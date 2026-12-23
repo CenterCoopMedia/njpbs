@@ -762,8 +762,8 @@
     const regex = kind === 'monthly' ? /^\d{4}-(0[1-9]|1[0-2])$/ : /^\d{4}$/;
     const result=m.history.slice(0,180).filter(r=>r && regex.test(String(r.date)) &&
       (r.value===null || numberOrNull(r.value)!==null)).map(r=>({date:String(r.date),value:r.value,sourceUrl:r.sourceUrl}));
-    // Each month of these figures stands beside the year before, so January alone is a comparison.
-    const least=m.id==='housingpermits'||m.id==='precipitation'?1:2;
+    // Each month of these figures stands beside the year before or its normal, so January alone is a comparison.
+    const least=['housingpermits','precipitation','temperature'].includes(m.id)?1:2;
     if (result.length<least || result.filter(r=>r.value!==null).length<least) return [];
     for (let i=1;i<result.length;i++) if (result[i].date<=result[i-1].date) return [];
     return result;
@@ -1151,7 +1151,7 @@
     medianincome:{heading:incomeView==='regional'?'Regional median household income':'New Jersey vs. United States',scope:'2025 ACS one-year estimates · 2025 inflation-adjusted dollars · zero-based scale',reading:'Both views use the same Census survey and reporting year. Medians are not adjusted for regional living costs; 90% sampling margins are shown for every estimate.'},
     housingpermits:housingChartCopy(m),
     voterregistration:voterChartCopy(m),
-    temperature:{heading:'Which months were warmer or colder than normal?',scope:'January–October 2026 · temperature departure from the matching 1991–2020 normal · °F',reading:'January and February were colder than normal; March–October were warmer. October was 1.9°F above normal. Values use one revised Rutgers nClimDiv statewide monthly series.'}
+    temperature:temperatureChartCopy(m)
   }[m.id]||{heading:m.chartTitle||m.title,scope:m.period||'',reading:m.historyChartNote||''});
 
   let incomeView='national';
@@ -1287,39 +1287,48 @@
 
 
   function v11TemperatureRows(m){
-  if(m?.id!=='temperature'||m.editorialOverride||m.status!=='verified'||!Array.isArray(m.monthlyReference)||m.monthlyReference.length!==10)return [];
-  const rows=m.monthlyReference;
-  if(rows.some((r,i)=>r.date!==`2026-${String(i+1).padStart(2,'0')}`||
+  if(m?.id!=='temperature'||m.editorialOverride||m.status!=='verified'||!Array.isArray(m.monthlyReference)||!m.monthlyReference.length||m.monthlyReference.length>12)return [];
+  const rows=m.monthlyReference,year=String(rows[0].date).slice(0,4);
+  if(rows.some((r,i)=>r.date!==`${year}-${String(i+1).padStart(2,'0')}`||
     ![r.value,r.normal,r.departure].every(Number.isFinite)||
     Math.abs(Number((r.value-r.normal).toFixed(1))-r.departure)>.001))return [];
   if(m.value!==rows.at(-1).value)return [];
   return rows;
 }
 
+  const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function temperatureChartCopy(m){
+  if(m.id!=='temperature'||!Array.isArray(m.monthlyReference)||!m.monthlyReference.length)return {};
+  const {last,year,now,range}=ytdSpan(m),names=test=>m.monthlyReference.filter(r=>test(r.departure)).map(r=>metroMonth(r.date).split(' ')[0]).join(', ');
+  const groups=[['Warmer than normal',names(d=>d>0)],['Colder than normal',names(d=>d<0)],['Equal to normal',names(d=>d===0)]].filter(x=>x[1]).map(x=>`${x[0]}: ${x[1]}.`).join(' ');
+  return {heading:'Which months were warmer or colder than normal?',scope:`${range} ${year} · temperature departure from the matching 1991–2020 normal · °F`,
+    reading:m.datasetRelease?`${groups} ${now} was ${last.departure===0?'equal to':`${Math.abs(last.departure).toFixed(1)}°F ${last.departure<0?'below':'above'}`} normal. Monthly values can be revised.`:'January and February were colder than normal; March–October were warmer. October was 1.9°F above normal. Values use one revised Rutgers nClimDiv statewide monthly series.'};
+}
+
   function v11TemperatureMarkup(m,instance="page"){
   const rows=v11TemperatureRows(m);if(!rows.length)return '<p class="measure__note">Current monthly temperature observations require source review.</p>';
-  const copy=v7ChartCopy(m),last=rows.at(-1),url=safeUrl(m.sourceUrl),months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'];
+  const copy=v7ChartCopy(m),{last,year,now,all}=ytdSpan(m),release=m.datasetRelease,url=safeUrl(m.sourceUrl);
   return `<section class="history-block v7-history v11-temperature" aria-label="New Jersey monthly average temperatures and departures">
     <dl class="v9-numeric-deltas">
-      <div><dt>October 2026 statewide average</dt><dd class="v9-number">${last.value.toFixed(1)}°F</dd><dd class="v9-explainer">From the Rutgers nClimDiv statewide monthly table.</dd></div>
-      <div><dt>Compared with October normal · ${last.normal.toFixed(1)}°F</dt><dd class="v9-number">+${last.departure.toFixed(1)}°F</dd><dd class="v9-explainer">Warmer than the matching 1991–2020 October normal.</dd></div>
+      <div><dt>${now} ${year} statewide average</dt><dd class="v9-number">${last.value.toFixed(1)}°F</dd><dd class="v9-explainer">From ${release?'one statewide monthly series':'the Rutgers nClimDiv statewide monthly table'}.</dd></div>
+      <div><dt>Compared with ${now} normal · ${last.normal.toFixed(1)}°F</dt><dd class="v9-number">${v9Signed(last.departure,1)}°F</dd><dd class="v9-explainer">${last.departure===0?'Equal to':last.departure<0?'Colder than':'Warmer than'} the matching 1991–2020 ${now} normal.</dd></div>
     </dl>
     <div class="history-block__head"><p class="history-block__title">${escape(copy.heading)}</p><p class="history-block__unit">${escape(copy.scope)}</p></div>
     <div class="history-plot">${v7Viz(m,false,instance)}${v7Viz(m,true,instance)}</div>
     <p class="v7-reading">${escape(copy.reading)}</p>
-    <p class="v9-period-note">The bars show monthly <strong>departures from normal</strong>, not the actual monthly temperatures. No partial-year 2026 average is presented as a completed annual figure.</p>
-    <details class="v9-precip-archive"><summary>View all ten months as a data table</summary><div class="history-table-scroller"><table class="v9-history-table">
-      <caption>Monthly New Jersey temperatures in 2026 and their 1991–2020 normals</caption>
+    <p class="v9-period-note">The bars show monthly <strong>departures from normal</strong>, not the actual monthly temperatures. ${release?`No average for ${year} as a whole is shown.`:'No partial-year 2026 average is presented as a completed annual figure.'}</p>
+    <details class="v9-precip-archive"><summary>View ${all} as a data table</summary><div class="history-table-scroller"><table class="v9-history-table">
+      <caption>Monthly New Jersey temperatures in ${year} and their 1991–2020 normals</caption>
       <thead><tr><th scope="col">Month</th><th scope="col">Actual mean</th><th scope="col">Normal</th><th scope="col">Difference</th></tr></thead>
-      <tbody>${rows.map((r,i)=>`<tr><th scope="row">${months[i]}</th><td>${r.value.toFixed(1)}°F</td><td>${r.normal.toFixed(1)}°F</td><td>${r.departure>0?'+':''}${r.departure.toFixed(1)}°F</td></tr>`).join('')}</tbody></table></div></details>
-    <details class="v7-source-notes"><summary>Method and revisions</summary><p>${escape(m.methodNote||'')}</p>${url?`<p><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">Rutgers statewide monthly temperature source<span class="sr-only"> (opens in new tab)</span></a></p>`:''}</details>
+      <tbody>${rows.map((r,i)=>`<tr><th scope="row">${monthNames[i]}</th><td>${r.value.toFixed(1)}°F</td><td>${r.normal.toFixed(1)}°F</td><td>${r.departure>0?'+':''}${r.departure.toFixed(1)}°F</td></tr>`).join('')}</tbody></table></div></details>
+    <details class="v7-source-notes"><summary>Method and revisions</summary><p>${escape(m.methodNote||'')}</p>${url?`<p><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${release?escape(m.source):'Rutgers statewide monthly temperature source'}<span class="sr-only"> (opens in new tab)</span></a></p>`:''}</details>
   </section>`;
 }
 
   function v11TemperatureCSV(m){
-  const rows=v11TemperatureRows(m),header=['month','nj_mean_temperature_2026_f','normal_1991_2020_f','departure_from_normal_f','source_url','source_checked'];
+  const rows=v11TemperatureRows(m),header=['month',`nj_mean_temperature_${String(rows[0]?.date).slice(0,4)}_f`,'normal_1991_2020_f','departure_from_normal_f','source_url','source_checked'];
   const data=[header,...rows.map(r=>[r.date,r.value.toFixed(1),r.normal.toFixed(1),r.departure.toFixed(1),m.sourceUrl,m.checked])];
-  return data.map(row=>row.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
+  return releaseCSV(m,data);
 }
 
   function v7Viz(m,compact=false,instance="page"){
@@ -1388,18 +1397,19 @@
       // Fahrenheit departures, not percentage changes or whole-year averages.
       const sourceRows=v11TemperatureRows(m);if(!sourceRows.length)return '';
       H=compact?348:360;
-      const zero=162,pixelsPerDegree=22;
+      const {year}=ytdSpan(m),high=Math.max(...sourceRows.map(r=>Math.abs(r.departure))),scale=[1,2,5,10,20].find(n=>high<=6*n);
+      const zero=162,pixelsPerDegree=22/scale;
       const x=i=>left+(right-left)*(i+.5)/sourceRows.length,step=(right-left)/sourceRows.length;
       for(const n of [-6,-4,-2,0,2,4,6]){
-        const py=zero-n*pixelsPerDegree;
+        const py=zero-n*scale*pixelsPerDegree;
         marks+=v7Line(left,py,right,py,n===0?C.highlight:C.grid,n===0?2:1);
-        marks+=v7Text(left-10,py+5,(n>0?'+':'')+n+'°F',compact?15:17,500,'end',C.secondary);
+        marks+=v7Text(left-10,py+5,(n>0?'+':'')+n*scale+'°F',compact?15:17,500,'end',C.secondary);
       }
-      const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'];
       sourceRows.forEach((r,i)=>{
         const bw=Math.min(compact?25:57,step*.68),xx=x(i)-bw/2,yy=zero-r.departure*pixelsPerDegree;
-        marks+=`<g><title>${escape(names[i]+' 2026: '+r.value.toFixed(1)+'°F; normal '+r.normal.toFixed(1)+'°F; departure '+(r.departure>0?'+':'')+r.departure.toFixed(1)+'°F')}</title>${v7Rect(xx,Math.min(zero,yy),bw,Math.abs(yy-zero),r.departure>=0?C.highlight:C.data)}</g>`;
-        marks+=tickLabel(x(i),bottom+43,names[i]);
+        marks+=`<g><title>${escape(monthNames[i]+' '+year+': '+r.value.toFixed(1)+'°F; normal '+r.normal.toFixed(1)+'°F; departure '+(r.departure>0?'+':'')+r.departure.toFixed(1)+'°F')}</title>${v7Rect(xx,Math.min(zero,yy),bw,Math.abs(yy-zero),r.departure>=0?C.highlight:C.data)}</g>`;
+        // A narrow chart has no room for more than ten names, so it names every second month.
+        if(!compact||sourceRows.length<11||(sourceRows.length-i)%2===1)marks+=tickLabel(x(i),bottom+43,monthNames[i]);
       });
     }
     else if(m.id==='minimumwage'){
@@ -2657,7 +2667,7 @@
       </table></div><p class="v10-table-note">${adds?'The sectors above sum to the official statewide net change.':'The sectors above are rounded separately, so they do not add up exactly to the official statewide net change.'} Bars are proportional to each industry’s absolute month-to-month change, with zero at the center; counts are shown explicitly. The next monthly report may revise these preliminary values.</p>`;
     }
     if(m.id==='temperature'&&Array.isArray(m.monthlyReference)){
-      content+=`<p class="v10-table-note">Each month is compared with its own 1991–2020 normal. These are monthly averages, not a year-to-date annual mean.</p><div class="v10-table-wrap"><table class="v10-reference-table"><caption>New Jersey monthly average temperature, 2026</caption><thead><tr><th scope="col">Month</th><th scope="col">2026</th><th scope="col">Normal</th><th scope="col">Difference</th></tr></thead><tbody>${m.monthlyReference.map(r=>`<tr><th scope="row">${escape(monthText(r.date))}</th><td>${r.value.toFixed(1)}°F</td><td>${r.normal.toFixed(1)}°F</td><td>${r.departure>=0?'+':''}${r.departure.toFixed(1)}°F</td></tr>`).join('')}</tbody></table></div>`;
+      content+=`<p class="v10-table-note">Each month is compared with its own 1991–2020 normal. These are monthly averages, not a year-to-date annual mean.</p><div class="v10-table-wrap"><table class="v10-reference-table"><caption>New Jersey monthly average temperature, ${ytdSpan(m).year}</caption><thead><tr><th scope="col">Month</th><th scope="col">${ytdSpan(m).year}</th><th scope="col">Normal</th><th scope="col">Difference</th></tr></thead><tbody>${m.monthlyReference.map(r=>`<tr><th scope="row">${escape(monthText(r.date))}</th><td>${r.value.toFixed(1)}°F</td><td>${r.normal.toFixed(1)}°F</td><td>${r.departure>=0?'+':''}${r.departure.toFixed(1)}°F</td></tr>`).join('')}</tbody></table></div>`;
     }
     if(m.id==='temperature'&&Array.isArray(m.annualHistory)){
       content+=`<details open class="v10-annual-history"><summary>Completed annual statewide temperatures, 2015–2025</summary><div class="v10-table-wrap"><table class="v10-reference-table"><caption>New Jersey completed annual average temperatures, Rutgers nClimDiv</caption><thead><tr><th scope="col">Year</th><th scope="col">Average</th></tr></thead><tbody>${m.annualHistory.map(r=>`<tr><th scope="row">${r.year}</th><td>${r.meanTempF.toFixed(1)}°F</td></tr>`).join('')}</tbody></table></div><p>Completed calendar years only; no annual figure for 2026 yet.</p></details>`;
@@ -2742,7 +2752,7 @@
   function v10ExportSummaryRows(m){
     const base=(m.comparisonsPublic||[]).map(x=>`${x.label}: ${x.value}${x.period?' ('+x.period+')':''}`);
     if(m.id==='voterregistration')base.push('21-county totals and official source reports are provided in CSV / HTML; no municipality values');
-    if(m.id==='temperature')base.push('Monthly departures from matching 1991–2020 normals, Jan–Oct 2026; not annual');
+    if(m.id==='temperature')base.push(`Monthly departures from matching 1991–2020 normals, ${ytdShort(m)} ${ytdSpan(m).year}; not annual`);
     if(m.id==='industryjobs'&&Array.isArray(m.industryBreakdown)){const total=m.industryBreakdown.reduce((sum,r)=>sum+r.change,0);base.push(`${m.industryBreakdown.length} industry sector changes sum to ${total>0?'+':total<0?'−':''}${Math.abs(total).toLocaleString('en-US')} jobs${total===m.value?'':' because each is rounded separately'}; NOT job gains by occupation. See CSV/HTML for full signed series.`);}
     return base;
   }

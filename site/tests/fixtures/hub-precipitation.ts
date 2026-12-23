@@ -1,4 +1,5 @@
-import { HUB_NORMALS_TITLE, HUB_PRECIPITATION_SERIES } from "../../../packages/content-core/src/data-hub-precipitation";
+import { HUB_NORMALS_TITLE } from "../../../packages/content-core/src/data-hub-normals";
+import { HUB_PRECIPITATION_SERIES } from "../../../packages/content-core/src/data-hub-precipitation";
 import type { DatasetPublicProjection } from "../../../packages/content-core/src/data-figure";
 
 // Synthetic numbers. No source data.

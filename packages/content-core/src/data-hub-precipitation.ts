@@ -13,6 +13,13 @@ import {
   type HubPublished,
 } from "./data-hub-electricity.ts";
 import { areMonthsInARow, isFullMonth, monthName, shiftMonth, yearToDate } from "./data-hub-months.ts";
+import {
+  departurePalette,
+  HUB_NORMALS_TITLE,
+  monthlyNormals,
+  normalGroups,
+  type DeparturePalette,
+} from "./data-hub-normals.ts";
 import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 
 /** The precipitation figure reads two years of monthly totals and the 12 monthly normals. */
@@ -23,7 +30,6 @@ type PrecipitationRelease = Pick<
 /** The source gives its table no series identifier, so the Data Hub names it after the table's own codes. */
 export const HUB_PRECIPITATION_SERIES = "RUTGERS-NCLIMDIV-PCPN-NJ00";
 export const HUB_PRECIPITATION_SOURCE = "https://climate.rutgers.edu/";
-export const HUB_NORMALS_TITLE = "1991–2020 normal";
 /** The chart has room for a month this far above its normal. No New Jersey month comes near it. */
 const LARGEST_MONTH = 30;
 
@@ -74,8 +80,6 @@ const isInches = (value: number | null): value is number =>
   value !== null && value >= 0 && value <= LARGEST_MONTH && Math.abs(cents(value) - value) < 1e-9;
 const sum = (rows: Month[], field: "value" | "previousYear" | "normal") =>
   cents(rows.reduce((total, row) => total + row[field], 0));
-/** January to December, as the categories name them. */
-const MONTHS = Array.from({ length: 12 }, (_, index) => monthName(shiftMonth("2000-01", index), "long", false));
 function months(release: PrecipitationRelease): Month[] | string {
   const last = release.period.end.slice(0, 7),
     year = Number(last.slice(0, 4)),
@@ -98,16 +102,12 @@ function months(release: PrecipitationRelease): Month[] | string {
     !points.every((point) => isInches(point.value))
   )
     return `points: The Data Hub precipitation figure needs the inches for each month in a row, from January ${year - 1} or earlier to the last month of the period. Date each total the first of its month. Every month needs a number from 0 to ${LARGEST_MONTH} with two decimal places at most, because the figure adds the months.`;
-  const normals = release.breakdown?.rows ?? [];
-  if (
-    release.breakdown?.title !== HUB_NORMALS_TITLE ||
-    normals.length !== 12 ||
-    !normals.every((row, index) => row.label === MONTHS[index] && row.value > 0 && isInches(row.value))
-  )
+  const normals = monthlyNormals(release.breakdown, (value) => value > 0 && isInches(value));
+  if (!normals)
     return `breakdown: The Data Hub precipitation figure needs the monthly normals as categories. Use the title “${HUB_NORMALS_TITLE}” and 12 categories from January to December, each in inches with two decimal places at most.`;
   const rows = points.slice(12).map(({ period, value }, index): Month => {
     const date = period.slice(0, 7),
-      normal = normals[index].value;
+      normal = normals[index];
     return {
       date,
       month: monthName(date, "short", false),
@@ -250,35 +250,15 @@ export function applyHubPrecipitation(
   );
 }
 
-type Palette = { secondary: string; grid: string; data: string; highlight: string };
-/** The built embed already holds the resolved design tokens. Its zero line has the color of a wet month. */
-function builtPalette(shell: string): Palette {
-  return {
-    secondary: /<text [^>]*fill="([^"]+)"/.exec(shell)![1],
-    grid: /<line [^>]*stroke="([^"]+)" stroke-width="1"/.exec(shell)![1],
-    data: /<rect [^>]*fill="([^"]+)"/.exec(shell)![1],
-    highlight: /<line [^>]*stroke="([^"]+)" stroke-width="2"/.exec(shell)![1],
-  };
-}
 const f = (value: number) => value.toFixed(1);
 /** Say which months were wet and dry. The reader has the same text. */
 function reading(rows: Month[], totals: Totals): string {
   const { range } = span(rows),
     gap = totals.differenceFromNormal;
-  const names = (test: (departure: number) => boolean) =>
-    rows
-      .filter((row) => test(row.departure))
-      .map((row) => monthName(row.date, "long", false))
-      .join(", ");
-  const groups = [
-    ["Wetter than normal", names((departure) => departure > 0)],
-    ["Drier than normal", names((departure) => departure < 0)],
-    ["Equal to normal", names((departure) => departure === 0)],
-  ].flatMap(([label, list]) => (list ? [`${label}: ${list}.`] : []));
-  return `${groups.join(" ")} The ${range} total was ${gap === 0 ? "equal to" : `${Math.abs(gap).toFixed(2)} inches ${gap < 0 ? "below" : "above"}`} normal. Monthly values can be revised.`;
+  return `${normalGroups(rows, "Wetter than", "Drier than")} The ${range} total was ${gap === 0 ? "equal to" : `${Math.abs(gap).toFixed(2)} inches ${gap < 0 ? "below" : "above"}`} normal. Monthly values can be revised.`;
 }
 /** Same drawing as the reader's precipitation chart; a test holds the two equal. */
-function chart(rows: Month[], totals: Totals, compact: boolean, color: Palette): string {
+function chart(rows: Month[], totals: Totals, compact: boolean, color: DeparturePalette): string {
   const W = compact ? 480 : 1000,
     H = compact ? 330 : 352,
     left = compact ? 67 : 90,
@@ -322,7 +302,7 @@ export function hubPrecipitationEmbed(shell: string, metric: HubPrecipitationMet
   const { last, year, prior, now, several, range, short } = span(rows),
     difference = ytd[`differenceFrom${prior}`] as number;
   const chartBody = () => {
-    const color = builtPalette(shell);
+    const color = departurePalette(shell);
     return `<p class="context">${hubEscape(metric.insight)}</p><section class="history-block v7-history v9-precip-context" aria-label="${year} precipitation and comparison periods">
       <dl class="v9-numeric-deltas" aria-label="${range.replace("–", " through ")} comparison">
       <div><dt>Same ${several ? "months" : "month"} in ${prior} · ${inches(ytd.priorYearTotal)}</dt><dd class="v9-number">${signed(difference)} in.</dd><dd class="v9-explainer">${year} is ${beside(difference, ytd.priorYearTotal)} ${range} ${prior}.</dd></div>
