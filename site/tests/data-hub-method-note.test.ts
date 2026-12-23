@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { DatasetPublicProjection } from "../../packages/content-core/src/data-figure";
 import { applyHubRelease } from "../../packages/content-core/src/data-hub-releases";
 import { absenceProjection } from "./fixtures/hub-absence";
+import { budgetProjection } from "./fixtures/hub-budget";
 import { electricityProjection } from "./fixtures/hub-electricity";
 import { familyCareProjection } from "./fixtures/hub-familycare";
 import { graduationProjection } from "./fixtures/hub-graduation";
@@ -19,12 +20,14 @@ import { snapProjection } from "./fixtures/hub-snap";
 import { temperatureProjection } from "./fixtures/hub-temperature";
 import { unemploymentProjection } from "./fixtures/hub-unemployment";
 import { uninsuredProjection } from "./fixtures/hub-uninsured";
+import { votersProjection } from "./fixtures/hub-voters";
 import { wageProjection } from "./fixtures/hub-wage";
 
 const reader = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
 const NOTE = "A method note of the release for this check.";
 const figures: Record<string, () => DatasetPublicProjection> = {
   absence: absenceProjection,
+  budget: budgetProjection,
   electricity: electricityProjection,
   familycare: familyCareProjection,
   graduation: graduationProjection,
@@ -39,6 +42,7 @@ const figures: Record<string, () => DatasetPublicProjection> = {
   temperature: temperatureProjection,
   unemployment: unemploymentProjection,
   uninsured: uninsuredProjection,
+  voters: votersProjection,
   wage: wageProjection,
 };
 
