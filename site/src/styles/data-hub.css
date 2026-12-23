@@ -3006,10 +3006,6 @@
   color: var(--color-data-hub-muted);
   margin: 0 0 0.5rem;
 }
-.familycare-plot-scroll {
-  max-width: 100%;
-  overflow-x: auto;
-}
 .familycare-svg {
   display: block;
   width: 100%;
@@ -3059,10 +3055,6 @@
   font-weight: 800;
 }
 @media (max-width: 650px) {
-  .familycare-svg {
-    width: 730px;
-    min-width: 730px;
-  }
   .familycare-toggle button {
     flex: 1;
     min-width: 145px;
@@ -3112,7 +3104,6 @@
   margin: 0 0 0.75rem;
   line-height: 1.5;
 }
-.data-hub .uninsured-chart-scroller,
 .data-hub .uninsured-table-scroller {
   overflow-x: auto;
   max-width: 100%;
@@ -3155,10 +3146,6 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 780px) {
-  .data-hub .uninsured-svg {
-    width: 900px;
-    min-width: 900px;
-  }
   .data-hub .uninsured-toggle button {
     flex: 1;
     min-width: 135px;
@@ -3192,7 +3179,6 @@
   margin: 0.25rem 0 0;
   line-height: 1.5;
 }
-.data-hub .snap-yoy-plot,
 .data-hub .snap-table-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -3215,7 +3201,7 @@
 }
 .data-hub .snap-yoy-table {
   width: 100%;
-  min-width: 660px;
+  min-width: 560px;
   border-collapse: collapse;
   font-size: 0.92rem;
   line-height: 1.4;
@@ -3268,10 +3254,6 @@
   line-height: 1.5;
 }
 @media (max-width: 760px) {
-  .data-hub .snap-yoy-svg {
-    width: 800px;
-    min-width: 800px;
-  }
   .data-hub .snap-yoy-heading {
     margin-bottom: 0.7rem;
   }
@@ -3324,7 +3306,6 @@
   font-size: 0.95rem;
   color: var(--color-data-hub-muted);
 }
-.data-hub .graduation-chart-scroll,
 .data-hub .graduation-table-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -3361,10 +3342,6 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 740px) {
-  .data-hub .graduation-svg {
-    min-width: 770px;
-    width: 770px;
-  }
   .data-hub .graduation-toggle button {
     flex: 1;
     min-width: 130px;
@@ -3412,7 +3389,6 @@
   line-height: 1.5;
   margin: 0.35rem 0;
 }
-.data-hub .gross-rent-chart-scroll,
 .data-hub .gross-rent-table-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -3447,10 +3423,6 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 750px) {
-  .data-hub .gross-rent-svg {
-    min-width: 790px;
-    width: 790px;
-  }
   .data-hub .gross-rent-toggle button {
     flex: 1;
     min-width: 135px;
@@ -3494,7 +3466,6 @@
 .data-hub .metro-cpi-panel p {
   line-height: 1.55;
 }
-.data-hub .metro-cpi-plot,
 .data-hub .metro-cpi-data {
   max-width: 100%;
   overflow-x: auto;
@@ -3531,13 +3502,67 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 730px) {
-  .data-hub .metro-cpi-svg {
-    min-width: 760px;
-    width: 760px;
-  }
   .data-hub .metro-cpi-toggle button {
     flex: 1;
     min-width: 145px;
+  }
+}
+
+/* These six figures have a second drawing for a narrow card. The reader puts it after the wide one.
+   The card's own width decides, because two cards side by side on a tablet are as narrow as a phone. */
+.data-hub .familycare-plot-scroll,
+.data-hub .familycare-table-scroll,
+.data-hub .uninsured-chart-scroller,
+.data-hub .uninsured-table-scroller,
+.data-hub .snap-yoy-plot,
+.data-hub .snap-table-scroll,
+.data-hub .graduation-chart-scroll,
+.data-hub .graduation-table-scroll,
+.data-hub .gross-rent-chart-scroll,
+.data-hub .gross-rent-table-scroll,
+.data-hub .metro-cpi-plot,
+.data-hub .metro-cpi-data,
+.data-hub .budget-table-scroll {
+  container-type: inline-size;
+}
+.data-hub .hub-phone-svg {
+  display: none;
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+}
+@container (max-width: 560px) {
+  .data-hub .hub-phone-svg {
+    display: block;
+  }
+  .data-hub .familycare-svg,
+  .data-hub .uninsured-svg,
+  .data-hub .snap-yoy-svg,
+  .data-hub .graduation-svg,
+  .data-hub .gross-rent-svg,
+  .data-hub .metro-cpi-svg,
+  .data-hub .hub-wide-word {
+    display: none;
+  }
+  .data-hub .familycare-values table,
+  .data-hub .uninsured-table,
+  .data-hub .snap-yoy-table,
+  .data-hub .graduation-exact-table,
+  .data-hub .gross-rent-table,
+  .data-hub .metro-cpi-data table {
+    min-width: 0;
+  }
+  .data-hub .familycare-values :is(th, td),
+  .data-hub .uninsured-table :is(th, td),
+  .data-hub .snap-yoy-table :is(th, td),
+  .data-hub .graduation-exact-table :is(th, td),
+  .data-hub .gross-rent-table :is(th, td),
+  .data-hub .metro-cpi-data :is(th, td),
+  .data-hub .budget-table :is(th, td) {
+    padding-inline: 0.3rem;
+  }
+  .data-hub .budget-table thead th:not(:first-child) {
+    white-space: normal;
   }
 }
 .data-hub .absence-grade {
