@@ -277,7 +277,7 @@ A release with categories has this field beside `points`:
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing.
 - Boardwalk does not check that the categories add up to `value`, except for the Data Hub jobs figure. Say in `methodNote` when they do not.
 - Readers see the categories in a table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub jobs figure needs `breakdown`. The electricity price, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub jobs figure needs `breakdown`. The electricity price, housing permits, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdown` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdown`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdown` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -348,6 +348,19 @@ Extra rules for the Data Hub SNAP figure. Boardwalk applies them when `source.se
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the months from January to the newest month, beside the same months a year before.
+
+Extra rules for the Data Hub housing permits figure. Boardwalk applies them when `source.seriesId` is `NJBPPRIV`, `unit` is `number` and the geography is the state of New Jersey:
+
+- `source.url` starts with `https://fred.stlouisfed.org/`, and `adjustment` is `not_seasonally_adjusted`.
+- `period` starts on January 1 and ends on the last day of the newest month of that year.
+- `points` has the housing units authorized in each month. It starts in January of the year before `period` or earlier, has every month in a row, each dated the first of its month, and ends with the last month of `period`.
+- Every month in those two years has a whole number from 1 to 20,000. A month cannot be missing, because the figure adds the months.
+- Send every month from the source's newest release, with its revisions.
+- `value` is the total of the months in `period`, not the newest point.
+- `comparators` is empty. The Data Hub compares the months with the same months a year before, from `points`.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows both years side by side. The title of the figure names the year of `period`.
 
 ### Schema file
 
