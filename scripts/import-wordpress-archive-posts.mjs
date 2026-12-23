@@ -105,6 +105,14 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup, { ar
   return { ...mediaIndex(assets), size: assets.length };
 }
 
+/** Stories whose text went into an NJ PBS Post of the same story, with the id of that Post. */
+export async function replacedStories(firestore) {
+  const records = await firestore.collection(RECORDS).select("postId").get();
+  return new Map(
+    records.docs.map((doc) => [doc.id, doc.data().postId]).filter(([id, postId]) => postId && postId !== id),
+  );
+}
+
 /**
  * Each story's slug: the one its Post or archive story holds, else the first free one. Slugs are settled
  * before any Post is written, so links between stories in one run point to final addresses.
@@ -112,14 +120,17 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup, { ar
 async function planSlugs(firestore, source, stories) {
   const owners = new Map();
   const current = new Map();
-  const [archived, posts] = await Promise.all(
-    [ARCHIVE_STORIES, "cmsPosts"].map((name) => firestore.collection(name).select("slug", "previousSlugs").get()),
-  );
+  const [archived, posts, replaced] = await Promise.all([
+    ...[ARCHIVE_STORIES, "cmsPosts"].map((name) => firestore.collection(name).select("slug", "previousSlugs").get()),
+    replacedStories(firestore),
+  ]);
   for (const doc of [...archived.docs, ...posts.docs]) {
     const { slug, previousSlugs = [] } = doc.data();
     current.set(doc.id, slug);
     for (const held of [slug, ...previousSlugs]) owners.set(held, doc.id);
   }
+  // A story that replaced an NJ PBS Post is at that Post's address.
+  for (const [id, postId] of replaced) if (current.has(postId)) current.set(id, current.get(postId));
   const slugs = new Map();
   for (const story of stories) {
     if (slugs.has(story.postId)) continue;
