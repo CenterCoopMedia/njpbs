@@ -289,3 +289,13 @@ it("points a link to an old address of an imported story at its Post, and only t
   expect(links.get(`${old}/news/video/the-budget/`)).toBeUndefined();
   expect(links.get(`${old}/video/the-budget/`)).toBe("/njspotlight/the-budget/");
 });
+
+it("drops a first line that only repeats the byline", () => {
+  const guests = new Map([["ann", "Ann Reed"], ["lee", "Lee Park"], ["sam", "Sam Cole"]]);
+  const taxonomy = [...guests.keys()].map(login => ({ taxonomy: "author", slug: `cap-${login}`, label: "" }));
+  const first = (line) => convertStory(story("1", { taxonomy, html: `<p><em>${line}</em></p><p>Text.</p>` }), {
+    source: "example-news", lookup: storyLookup([]), media: mediaIndex([]), links: new Map(), names: { users: new Map(), guests },
+  }).blocks[0].data.content.content[0].content[0].text;
+  expect(first("— Ann Reed, Lee Park and Sam Cole")).toBe("Text.");
+  expect(first("Ann Reed and Lee Park report")).toBe("Ann Reed and Lee Park report");
+});

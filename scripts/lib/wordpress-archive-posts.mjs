@@ -361,6 +361,15 @@ function withoutRepeatedLine(blocks, lines) {
   return [{ ...first, data: { ...first.data, content: { ...first.data.content, content: others } } }, ...rest];
 }
 
+/** The byline as some stories repeat it in their first line: "— Ann Reed, Lee Park and Sam Cole". */
+function bylineLine(story, names) {
+  const list = (names && storyCredits(story, names)?.credits) || [];
+  return list
+    .map(({ name }) => name)
+    .join(", ")
+    .replace(/, ([^,]*)$/, " and $1");
+}
+
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
 export function convertStory(story, { source, lookup, media, links, names }) {
   const options = {
@@ -390,7 +399,7 @@ export function convertStory(story, { source, lookup, media, links, names }) {
     }),
   });
   const ordered = (list) => list.map((block, order) => ({ ...block, order }));
-  const blocks = ordered(withoutRepeatedLine(converted, [storyTitle(story)]));
+  const blocks = ordered(withoutRepeatedLine(converted, [storyTitle(story), bylineLine(story, names)].filter(letters)));
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
   const featured = attachment ? media.find(attachment.attachmentUrl) : null;
   const image = featured?.kind === "image" ? featured : null;
