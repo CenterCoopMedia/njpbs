@@ -1,9 +1,10 @@
 import { previewDiagnostics } from "./preview-diagnostics.ts";
 import { createHash } from "node:crypto";
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { Socket } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -47,25 +48,32 @@ interface PreviewDependencies {
   prepare: typeof preparePrivatePreview;
 }
 
-/** No shell, ambient secret, NODE_OPTIONS or inherited credential descriptor. */
-export function privatePreviewBuildEnvironment(inputPath: string, sha256: string, claim: PreviewClaim, pageId: string,
-  collection = "cmsPages", persistent = false, deploymentEnvironment = "production") {
-  const environment = {
+/** The settings of a renderer process that do not depend on one preview. */
+export function previewRendererSettings(rendererSha: string, deploymentEnvironment = "production") {
+  return {
     PATH: "/usr/local/bin:/usr/bin:/bin",
     NODE_ENV: "production",
     ASTRO_TELEMETRY_DISABLED: "1",
     CMS_OFFLINE_BUILD: "1",
     TZ: "America/New_York",
     CMS_CONTENT_MODE: "draft",
+    CMS_PREVIEW_RENDERER_SHA: rendererSha,
+    // Environment-aware layouts must render the dev branches in a dev preview.
+    ...(deploymentEnvironment === "development" ? { CMS_DEPLOYMENT_ENVIRONMENT: "development" } : {}),
+  };
+}
+
+/** No shell, ambient secret, NODE_OPTIONS or inherited credential descriptor. */
+export function privatePreviewBuildEnvironment(inputPath: string, sha256: string, claim: PreviewClaim, pageId: string,
+  collection = "cmsPages", persistent = false, deploymentEnvironment = "production") {
+  const environment = {
+    ...previewRendererSettings(claim.rendererSha, deploymentEnvironment),
     CMS_PREVIEW_PAGE_ID: pageId,
     CMS_PREVIEW_QUEUE_ID: claim.queueId,
-    CMS_PREVIEW_RENDERER_SHA: claim.rendererSha,
     CMS_PREVIEW_INPUT_PATH: inputPath,
     CMS_PREVIEW_INPUT_SHA256: sha256,
     ...(collection === "cmsPosts" ? { CMS_PREVIEW_COLLECTION: collection } : {}),
     ...(persistent ? { CMS_PREVIEW_PERSISTENT: "1" } : {}),
-    // Environment-aware layouts must render the dev branches in a dev preview.
-    ...(deploymentEnvironment === "development" ? { CMS_DEPLOYMENT_ENVIRONMENT: "development" } : {}),
   };
   resolveCmsPreviewInput(environment);
   return environment;
@@ -118,16 +126,61 @@ export async function privatePreviewSandbox(environment: Record<string, string>,
   return { args, environment: { ...environment, CMS_PREVIEW_INPUT_PATH: "/preview/input.json" } };
 }
 
-export async function buildPrivatePreview(environment: Record<string, string>, outputDirectory: string): Promise<void> {
-  const sandbox = await privatePreviewSandbox(environment, outputDirectory);
-  await new Promise<void>((resolve, reject) => {
-    execFile("/usr/bin/bwrap", [...sandbox.args, "/usr/bin/node",
-      "--experimental-strip-types",
-      path.join(siteDirectory, "scripts/render-compiled-preview.ts")], {
-      cwd: siteDirectory, env: sandbox.environment, timeout: 120_000, killSignal: "SIGKILL",
-      maxBuffer: 2 * 1024 * 1024,
-    }, error => error ? reject(new Error("Private preview renderer failed")) : resolve());
+/** One renderer process, for one preview. It starts in its own empty workspace
+ * and loads the templates. It holds no content until render() writes the input
+ * of its only preview there, and it ends with that preview. */
+export async function startPrivateRender(settings: Record<string, string>, workspace: string) {
+  await mkdir(workspace, { mode: 0o700 });
+  const inputPath = path.join(workspace, "input.json"), dist = path.join(workspace, "dist");
+  await writeFile(inputPath, "", { flag: "wx", mode: 0o600 });
+  const sandbox = await privatePreviewSandbox({ ...settings, CMS_PREVIEW_INPUT_PATH: inputPath }, dist);
+  const child = spawn("/usr/bin/bwrap", [...sandbox.args, "/usr/bin/node", "--experimental-strip-types",
+    path.join(siteDirectory, "scripts/render-compiled-preview.ts")],
+  { cwd: siteDirectory, env: sandbox.environment, stdio: ["pipe", "ignore", "ignore"] });
+  let ended = false;
+  const succeeded = new Promise<boolean>(resolve => {
+    child.once("error", () => { ended = true; resolve(false); });
+    child.once("close", code => { ended = true; resolve(code === 0); });
   });
+  // A process that ended early is reported by its result, not by its closed pipe.
+  child.stdin.on("error", () => undefined);
+  // A waiting process must not keep a stopping container alive. It dies with its parent.
+  child.unref();
+  if (child.stdin instanceof Socket) child.stdin.unref();
+  return {
+    ended: () => ended,
+    stop: async () => {
+      child.kill("SIGKILL");
+      await succeeded;
+      await rm(workspace, { recursive: true, force: true });
+    },
+    render: async (environment: Record<string, string>, outputDirectory: string) => {
+      child.ref();
+      const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
+      try {
+        // The sandbox already sees this file, so its bytes must replace the empty ones in place.
+        await writeFile(inputPath, await readFile(environment.CMS_PREVIEW_INPUT_PATH));
+        child.stdin.end(JSON.stringify({ ...environment, CMS_PREVIEW_INPUT_PATH: "/preview/input.json" }));
+        if (!await succeeded) throw new Error("Private preview renderer failed");
+        await rm(outputDirectory, { recursive: true, force: true });
+        await rename(dist, outputDirectory);
+      } finally {
+        clearTimeout(timer);
+        child.kill("SIGKILL");
+        await rm(workspace, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+/** Render one preview in a renderer process of its own. */
+export async function buildPrivatePreview(environment: Record<string, string>, outputDirectory: string,
+  start: () => ReturnType<typeof startPrivateRender> = () => startPrivateRender(
+    previewRendererSettings(environment.CMS_PREVIEW_RENDERER_SHA, environment.CMS_DEPLOYMENT_ENVIRONMENT),
+    path.join(path.dirname(outputDirectory), "renderer"))): Promise<void> {
+  if (environment.CMS_OFFLINE_BUILD !== "1") throw new Error("Offline build signal is missing");
+  await assertPrivateBuildOutput(outputDirectory);
+  await (await start()).render(environment, outputDirectory);
 }
 
 async function privateJobDirectory(stateDirectory: string, queueId: string) {
