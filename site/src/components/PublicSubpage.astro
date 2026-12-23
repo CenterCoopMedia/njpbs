@@ -711,7 +711,7 @@ const articleClass = [
         <div class="public-page__copy" set:html={run.html} />
       ) : (
         <div class="public-page__blocks">
-          <CmsBlocks entry={{ ...cmsEntry, data: { ...cmsEntry.data, blocks: run.blocks } }} contained={false} />
+          <CmsBlocks entry={{ ...cmsEntry, data: { ...cmsEntry.data, blocks: run.blocks } }} precedingBlocks={run.preceding} contained={false} />
         </div>
       )
     )}

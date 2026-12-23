@@ -22,7 +22,7 @@ export interface CmsServiceAction extends LaunchLink {
 export type CmsServiceBodyPart =
   | { kind: "copy" | "section" | "note"; id: string; html: string }
   | { kind: "links"; id: string; actions: CmsServiceAction[] }
-  | { kind: "blocks"; blocks: PageBlock[] };
+  | { kind: "blocks"; blocks: PageBlock[]; preceding: PageBlock[] };
 
 export interface CmsServicePageProjection {
   /** Replaces the fixed body positions on a page that follows the saved block order. */
@@ -89,7 +89,7 @@ const sectionTextOptions = { externalLinksNewTab: true, standaloneLinkClass: "pu
 /** The type and the position of a block select its look, so staff can move every block. */
 function orderedBodyParts(blocks: PageBlock[]): CmsServiceBodyPart[] {
   const parts: CmsServiceBodyPart[] = [];
-  for (const block of blocks) {
+  for (const [index, block] of blocks.entries()) {
     if (block.type === "prose" && !block.layout) {
       if (block.data.content.content[0]?.type === "heading") {
         parts.push({ kind: "section", id: block.id, html: renderRichText(block.data.content, sectionTextOptions) });
@@ -105,7 +105,7 @@ function orderedBodyParts(blocks: PageBlock[]): CmsServiceBodyPart[] {
     } else {
       const last = parts.at(-1);
       if (last?.kind === "blocks") last.blocks.push(block);
-      else parts.push({ kind: "blocks", blocks: [block] });
+      else parts.push({ kind: "blocks", blocks: [block], preceding: blocks.slice(0, index) });
     }
   }
   return parts;

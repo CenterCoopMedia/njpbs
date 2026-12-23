@@ -1474,7 +1474,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
         textLinkActions={
           block.type === "cta_row" &&
           (usesOrderedServiceFrame(pageId)
-            ? firstVisibleBlockId !== block.id
+            ? !block.layout && firstVisibleBlockId !== block.id
             : ["caption-actions", "broadcast-actions", "contact-actions", "transition-actions"].includes(
                 block.section ?? "",
               ))

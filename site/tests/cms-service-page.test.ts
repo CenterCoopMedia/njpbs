@@ -110,6 +110,12 @@ describe("CMS service public-page projection", () => {
       expect(kinds(moved.map(({ section: _section, ...block }) => block as PageBlock))).toEqual(kinds(moved));
       const hidden = moved.map((block) => (block.id === note.id ? { ...block, visible: false } : block));
       expect(kinds(hidden).map(([, id]) => id)).toEqual(expected.slice(1));
+      const removed = moved.filter((block) => block.id !== note.id && block.id !== intro!.id);
+      expect(kinds(removed).map(([, id]) => id)).toEqual(expected.slice(1, -1));
+      expect(projectCmsServicePage({ ...serviceInput("about"), blocks: [] })).toMatchObject({
+        actions: [],
+        orderedBody: [],
+      });
     });
 
     it("keeps an added block at its place between the text sections", () => {

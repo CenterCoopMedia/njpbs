@@ -287,15 +287,34 @@ try {
   }
   const aboutRead = publishedPageRead("about", rendererSha);
   const [aboutActions, ...aboutSections] = pageCompositionSeed("about")!.blocks;
-  const addedDivider = { id: "added-divider", type: "divider", visible: true, data: {} } as PageBlock;
+  const added = [
+    { id: "added-divider", type: "divider", visible: true, data: {} },
+    {
+      id: "added-heading",
+      type: "prose",
+      visible: true,
+      data: {
+        content: {
+          type: "doc",
+          content: [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "Added heading" }] }],
+        },
+      },
+    },
+    {
+      id: "added-cards",
+      type: "card_grid",
+      visible: true,
+      data: { cards: [{ title: "Added card", href: "/contact/" }] },
+    },
+  ] as PageBlock[];
   // Staff order wins over the section names that older About records keep.
-  const aboutOrder = [aboutActions!, ...aboutSections.slice(4), addedDivider, ...aboutSections.slice(0, 4)];
+  const aboutOrder = [aboutActions!, ...aboutSections.slice(4), ...added, ...aboutSections.slice(0, 4)];
   aboutRead.page.blocks = aboutOrder.map((block, order) => ({ ...block, order }));
   const aboutHtml = await compiled.renderPublishedPage(
     await projectPublishedPageRead(aboutRead, "about", rendererSha, now),
   );
   const aboutPositions = aboutOrder
-    .filter((block) => block !== addedDivider)
+    .filter((block) => !added.includes(block))
     .map((block) => aboutHtml.indexOf(`data-block-id="${block.id}"`));
   assert(
     aboutPositions.every((position, i) => position >= 0 && (i === 0 || aboutPositions[i - 1]! < position)),
@@ -304,6 +323,11 @@ try {
   assert.match(aboutHtml, /class="public-page__actions"/);
   const divider = aboutHtml.slice(aboutPositions[5], aboutPositions[6]);
   assert.match(divider, /<hr/, "An added block stays between its neighbors");
+  assert.match(
+    aboutHtml,
+    /<h4 class="card-grid__title"><a href="\/contact\/">Added card</,
+    "A generated heading follows the text section before it",
+  );
   const staffRead = publishedPageRead("staff", rendererSha);
   const staffProfile = staffRead.authors[0] as Record<string, unknown>;
   staffProfile.photo = {
