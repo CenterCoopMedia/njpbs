@@ -3,7 +3,7 @@ const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
-const { FieldValue, Transaction } = require("firebase-admin/firestore");
+const { FieldValue } = require("firebase-admin/firestore");
 const {
   assertPublicDeploymentPointer,
   assertMediaPublicationReady,
@@ -13,6 +13,7 @@ const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { selectedAssets } = require("./public-content-projection");
 const { mediaReplacementRef } = require("./media-replacement");
 const { publiclyVisible } = require("./public-video-references");
+const { readFieldsInTransaction } = require("./transaction-field-read");
 const { visibleLayoutBlocks } = require("./content-layout");
 const { selectPublishedStoryCredits } = require("./published-story-credits");
 const { useFullBuildForPausedPost } = require("./transitional-post-fallback");
@@ -67,12 +68,6 @@ const MEDIA_DECISION_FIELDS = Object.freeze([
   "animated",
   "thumbnails",
 ]);
-// A wrapper that observes each read, such as the reader read-set recorder
-// (cms-reader-source-readset.js), takes references only and reads whole documents.
-const readFieldsInTransaction = (transaction, refs, fields) =>
-  transaction instanceof Transaction
-    ? transaction.getAll(...refs, { fieldMask: [...fields] })
-    : transaction.getAll(...refs);
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function refusal(message, scheduleDeferred) {
   return Object.assign(new Error(message), {
