@@ -55,7 +55,16 @@ const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1_000;
 const DELIVERY_RUN_LEASE_MILLIS = 330 * 1_000;
 const BATCH_SIZE = 25;
-const CALLBACK_PATTERN = /^br:1:(m|s|p|a|t|r|ip|b|rs|d|o|f|x):(br_[0-9a-f]{32})$/;
+// Each button holds the status that its card shows, so a press on an old card can be recognized.
+const CALLBACK_STATUS_CODES = Object.freeze({
+  open: "o",
+  acknowledged: "a",
+  in_progress: "i",
+  blocked: "b",
+  resolved: "r",
+  dismissed: "d",
+});
+const CALLBACK_PATTERN = /^br:1:(m|s|p|a|t|r|ip|b|rs|d|o|f|x):(?:([oaibrd]):)?(br_[0-9a-f]{32})$/;
 const REPORT_CATEGORY_LABELS = Object.freeze({
   bug: "Bug or error",
   suggestion: "Suggestion",
@@ -336,8 +345,8 @@ function renderTelegramCard(record) {
   ]);
 }
 
-function callbackData(action, reportId) {
-  return `br:1:${action}:${reportId}`;
+function callbackData(action, record) {
+  return `br:1:${action}:${CALLBACK_STATUS_CODES[record.status]}:${record.id}`;
 }
 
 function telegramKeyboard(record, menu = "primary", origin = ADMIN_ORIGIN) {
@@ -345,44 +354,44 @@ function telegramKeyboard(record, menu = "primary", origin = ADMIN_ORIGIN) {
   if (menu === "status") {
     const statusButtons = [];
     if (canTransitionBugReportStatus(record.status, "in_progress") && record.status !== "in_progress") {
-      statusButtons.push({ text: "Start work", callback_data: callbackData("ip", record.id) });
+      statusButtons.push({ text: "Start work", callback_data: callbackData("ip", record) });
     }
     if (canTransitionBugReportStatus(record.status, "blocked") && record.status !== "blocked") {
-      statusButtons.push({ text: "Mark blocked", callback_data: callbackData("b", record.id) });
+      statusButtons.push({ text: "Mark blocked", callback_data: callbackData("b", record) });
     }
     if (canTransitionBugReportStatus(record.status, "open") && record.status !== "open") {
-      statusButtons.push({ text: "Reopen", callback_data: callbackData("o", record.id) });
+      statusButtons.push({ text: "Reopen", callback_data: callbackData("o", record) });
     }
     if (statusButtons.length) rows.push(statusButtons);
-    rows.push([{ text: "Back", callback_data: callbackData("p", record.id) }]);
+    rows.push([{ text: "Back", callback_data: callbackData("p", record) }]);
     return { inline_keyboard: rows };
   }
   if (menu === "more") {
     rows.push([
-      { text: "Change status", callback_data: callbackData("s", record.id) },
+      { text: "Change status", callback_data: callbackData("s", record) },
       ...(canTransitionBugReportStatus(record.status, "resolved") && record.status !== "resolved"
-        ? [{ text: "Resolve", callback_data: callbackData("rs", record.id) }]
+        ? [{ text: "Resolve", callback_data: callbackData("rs", record) }]
         : []),
     ]);
     if (canTransitionBugReportStatus(record.status, "dismissed") && record.status !== "dismissed") {
-      rows.push([{ text: "Dismiss", callback_data: callbackData("d", record.id) }]);
+      rows.push([{ text: "Dismiss", callback_data: callbackData("d", record) }]);
     }
-    rows.push([{ text: "Back", callback_data: callbackData("p", record.id) }]);
+    rows.push([{ text: "Back", callback_data: callbackData("p", record) }]);
     return { inline_keyboard: rows };
   }
   const primaryIssue = record.links?.githubIssues?.[0];
   const handoffPending = record.githubDelivery?.state === "pending";
   if (!primaryIssue && !handoffPending) {
     rows.push([
-      { text: "File issue", callback_data: callbackData("f", record.id) },
-      { text: "File + fix", callback_data: callbackData("x", record.id) },
+      { text: "File issue", callback_data: callbackData("f", record) },
+      { text: "File + fix", callback_data: callbackData("x", record) },
     ]);
   } else if (primaryIssue?.url) {
     rows.push([{ text: `Open issue #${primaryIssue.number}`, url: primaryIssue.url }]);
   }
   rows.push([{ text: "Open CMS report", url: reportUrl(record.id, origin) }]);
   if (!["resolved", "dismissed"].includes(record.status)) {
-    rows.push([{ text: "Ignore", callback_data: callbackData("d", record.id) }]);
+    rows.push([{ text: "Ignore", callback_data: callbackData("d", record) }]);
   }
   return { inline_keyboard: rows };
 }
@@ -616,7 +625,7 @@ function parseCallbackData(value) {
   if (nudge)
     return { action: nudge[1] === "a" ? "nudge_approve" : "nudge_ignore", reportId: nudge[2], nudgeId: nudge[3] };
   const match = CALLBACK_PATTERN.exec(value ?? "");
-  return match ? { action: match[1], reportId: match[2] } : null;
+  return match ? { action: match[1], statusCode: match[2] ?? null, reportId: match[3] } : null;
 }
 
 function isActiveAdminProfile(profile, tiersActive = false) {
@@ -647,6 +656,16 @@ function callbackAdminAction(action) {
   if (action === "f") return { action: "create_github_issue" };
   if (action === "x") return { action: "create_github_issue_and_fix" };
   return null;
+}
+
+function callbackAnswer(result, cardRefreshFailed) {
+  if (result.outOfDate) {
+    return cardRefreshFailed
+      ? "This card is out of date. Nothing was changed. Open the CMS report for current status."
+      : "This card was out of date. Nothing was changed. Check the updated card, then press again.";
+  }
+  if (cardRefreshFailed) return "Report saved. Open the CMS report for current status.";
+  return result.replayed ? "This action was already applied." : "Report updated.";
 }
 
 async function createTelegramWebhookHandler(deps = {}) {
@@ -735,9 +754,13 @@ async function createTelegramWebhookHandler(deps = {}) {
         res.status(200).send("OK");
         return;
       }
+      const cardIsCurrent = parsed.statusCode === CALLBACK_STATUS_CODES[record.status];
       if (parsed.action === "m" || parsed.action === "s" || parsed.action === "p") {
         const menu = parsed.action === "m" ? "more" : parsed.action === "s" ? "status" : "primary";
-        await client.editKeyboard(chatId, messageId, telegramKeyboard(record, menu, origin));
+        const keyboard = telegramKeyboard(record, menu, origin);
+        // The new buttons hold the current status, so the text above them must show it too.
+        if (cardIsCurrent) await client.editKeyboard(chatId, messageId, keyboard);
+        else await client.editMessage(chatId, messageId, renderTelegramCard(record), keyboard);
         await client.answerCallbackQuery(query.id, "Actions updated.");
         res.status(200).send("OK");
         return;
@@ -756,6 +779,8 @@ async function createTelegramWebhookHandler(deps = {}) {
           throw new BugReportTriageError(409, "Callback receipt does not match this action");
         }
         result = { record, changed: false, replayed: true };
+      } else if (!cardIsCurrent) {
+        result = { record, changed: false, outOfDate: true };
       } else {
         result = await commitAdminAction({
           firestore,
@@ -801,14 +826,7 @@ async function createTelegramWebhookHandler(deps = {}) {
         });
       }
       try {
-        await client.answerCallbackQuery(
-          query.id,
-          cardRefreshFailed
-            ? "Report saved. Open the CMS report for current status."
-            : result.replayed
-              ? "This action was already applied."
-              : "Report updated.",
-        );
+        await client.answerCallbackQuery(query.id, callbackAnswer(result, cardRefreshFailed));
       } catch (error) {
         logger.error("Bug report Telegram callback answer failed", {
           reportId: parsed.reportId,

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Old report cards in Telegram no longer change a report",
+  "body": "A button on a Telegram report card now works only while the card shows the report's current status. If the status changed after the card was sent, nothing is changed. The card updates, and you can press again. Cards sent before this update need one extra press the first time.",
+  "prs": []
+}
