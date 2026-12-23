@@ -225,7 +225,7 @@ describe("Data Hub unemployment rate from an approved dataset release", () => {
     }
   });
 
-  it("refuses margins of error, because no figure shows one from a release", () => {
+  it("refuses margins of error, because this figure does not show them", () => {
     const { release } = unemploymentProjection();
     const [first, ...points] = release.points;
     const [comparator] = release.comparators;

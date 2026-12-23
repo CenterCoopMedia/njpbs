@@ -281,7 +281,7 @@ A release with categories has this field beside `points`:
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
 - Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. The student groups of the graduation figure overlap and never add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
 - Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub FamilyCare, graduation, jobs, precipitation and temperature figures need `breakdowns` with exactly one list. The electricity price, housing permits, metro inflation rate, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub FamilyCare, graduation, jobs, precipitation and temperature figures need `breakdowns` with exactly one list. The electricity price, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -297,7 +297,7 @@ A release from a survey can have margins of error:
 - It is a number of 0 or more, without a plus or minus sign, in the unit of its value. When `unit` is `percent` or `percent_change`, it counts percentage points. For `percent` it is 100 at most, because no proportion can be further from its estimate.
 - Leave it out when the source gives none. A `0` tells readers that the margin is zero.
 - Readers see it in words below the main value, in a column of the tables, and in the CSV and JSON files.
-- No Data Hub figure shows margins of error from a release yet, so Boardwalk refuses a release for a Data Hub figure that has one.
+- The Data Hub median rent needs a margin of error for every estimate. The other Data Hub figures do not show margins, so Boardwalk refuses a release for one of them that has one.
 
 To send `marginOfError`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first.
 
@@ -447,6 +447,20 @@ Extra rules for the Data Hub graduation rate. Boardwalk applies them when `sourc
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the last six classes at most.
+
+Extra rules for the Data Hub median rent. Boardwalk applies them when `source.seriesId` is `ACS1-B25064_001E-NJ`, `unit` is `usd_month` and the geography is the state of New Jersey. The Census Bureau names the variable `B25064_001E`. The Data Hub adds the survey and the state:
+
+- Every estimate is the median gross rent from Table B25064 of the American Community Survey one-year estimates. Do not send five-year estimates.
+- `source.url` is on `https://data.census.gov/`, `https://www.census.gov/` or `https://www2.census.gov/`, and contains `B25064`.
+- `period` is one full calendar year, the survey year.
+- `points` has one point, dated January 1 of the survey year, with the `value` and the `marginOfError` of the release.
+- `comparators` has the United States (`nation`, `US`), New York (`state`, `NY`) and Pennsylvania (`state`, `PA`), in any order. Each has the same `period` and the same `source.url` as the release.
+- Each estimate is in whole dollars, from 1,000 to 4,000.
+- `marginOfError` is required on the release, the point and each comparator. It is in whole dollars above 0, and 10% of its estimate at most.
+- There is no `breakdowns` field.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows New Jersey beside the United States, and all four places in a second view. It calculates the difference between New Jersey and the United States. When the two margins can explain that difference, it says that the difference is not statistically significant.
 
 ### Schema file
 

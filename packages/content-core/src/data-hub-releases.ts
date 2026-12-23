@@ -7,6 +7,7 @@ import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
 import { applyHubPermits, hubPermitsProblem, isHubPermits } from "./data-hub-permits.ts";
 import { applyHubPrecipitation, hubPrecipitationProblem, isHubPrecipitation } from "./data-hub-precipitation.ts";
 import { applyHubPropertyTax, hubPropertyTaxProblem, isHubPropertyTax } from "./data-hub-property-tax.ts";
+import { applyHubRent, hubRentProblem, isHubRent } from "./data-hub-rent.ts";
 import { applyHubSnap, hubSnapProblem, isHubSnap } from "./data-hub-snap.ts";
 import { applyHubTemperature, hubTemperatureProblem, isHubTemperature } from "./data-hub-temperature.ts";
 import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
@@ -78,6 +79,13 @@ const HUB_RELEASES = {
     problem: hubPropertyTaxProblem,
     apply: applyHubPropertyTax,
   },
+  medianrent: {
+    name: "median rent",
+    short: "median rent",
+    is: isHubRent,
+    problem: hubRentProblem,
+    apply: applyHubRent,
+  },
   snap: {
     name: "SNAP figure",
     short: "SNAP",
@@ -110,6 +118,8 @@ const SHOW_CATEGORIES: HubReleaseFigure[] = [
   "precipitation",
   "temperature",
 ];
+/** Figures that draw the margin of error of every estimate in a release. */
+const SHOW_MARGINS: HubReleaseFigure[] = ["medianrent"];
 type Release = DatasetPublicProjection["release"];
 
 /** The Data Hub figure this release describes, or null. */
@@ -120,7 +130,7 @@ export const hubReleaseName = (id: HubReleaseFigure): string => HUB_RELEASES[id]
 /** Staff message when a Data Hub Page holds a second data figure for one Hub figure. */
 export const hubReleaseRepeated = (id: HubReleaseFigure): string =>
   `The Data Hub shows one ${HUB_RELEASES[id].name}. Keep one ${HUB_RELEASES[id].short} data figure.`;
-/** The form path of the first margin of error in a release, or null. No Data Hub figure draws one from a release yet. */
+/** The form path of the first margin of error in a release, or null. */
 function marginPath(release: Release): string | null {
   const lists: [string, DatasetMargin[]][] = [
     ["points", release.points],
@@ -143,7 +153,7 @@ export function hubReleaseProblem(release: Release): string | null {
   if (!id) return null;
   const problem = HUB_RELEASES[id].problem(release);
   if (problem) return problem;
-  const margin = marginPath(release);
+  const margin = SHOW_MARGINS.includes(id) ? null : marginPath(release);
   if (margin)
     return `${margin}: The Data Hub ${HUB_RELEASES[id].name} does not show margins of error. Remove them from this release.`;
   if (!release.breakdowns || SHOW_CATEGORIES.includes(id)) return null;
