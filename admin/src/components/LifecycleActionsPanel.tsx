@@ -449,16 +449,16 @@ export function LifecycleActionsPanel({
     return onTransition ? undefined : "Lifecycle actions are not connected in this workspace.";
   }
 
-  // The confirmation and the menu buttons leave the screen with the new status, and focus on
-  // them would drop to the page body. Move it to the document title unless the person has
-  // already gone on to another control.
+  // The confirmation and the publishing menu button leave the screen with the new status, and
+  // focus on them would drop to the page body. Move it to the document title. Focus on a control
+  // that stays, such as Save draft or a link in the More menu, is left alone.
   function focusTitleBeforeControlsLeave() {
     const active = document.activeElement;
     if (
       !active ||
       active === document.body ||
       confirmationRef.current?.contains(active) ||
-      active.closest(".editor-actions, .post-template-action-menu, .workspace-more-panel")
+      active.closest(".editor-actions .post-template-actions")
     ) {
       document.getElementById("page-title")?.focus({ preventScroll: true });
     }

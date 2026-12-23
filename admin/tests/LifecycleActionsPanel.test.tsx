@@ -1084,9 +1084,13 @@ describe("LifecycleActionsPanel", () => {
   });
 
   it.each([
-    ["moves focus to the document title when the used control leaves", false],
-    ["leaves focus on a control the person moved to during the request", true],
-  ])("%s", async (_name, movedOn) => {
+    ["moves focus to the document title when the confirmation leaves", null, "Edit post"],
+    ["moves focus to the document title when the publishing menu button leaves", "Review & publish", "Edit post"],
+    ["leaves focus on a field the person moved to", "Headline", "Headline"],
+    ["leaves focus on Save draft", "Save draft", "Save draft"],
+    ["leaves focus on a link in the More menu", "Boardwalk guide", "Boardwalk guide"],
+  ])("%s", async (_name, movedTo, expected) => {
+    const control = (name: string) => screen.getByLabelText(name);
     let finish = () => {};
     const transition = vi.fn(
       () =>
@@ -1107,8 +1111,13 @@ describe("LifecycleActionsPanel", () => {
     const changed = vi.fn();
     render(
       <>
-        <h1 id="page-title" tabIndex={-1}>Edit post</h1>
+        <h1 id="page-title" tabIndex={-1} aria-label="Edit post">Edit post</h1>
         <input aria-label="Headline" />
+        <div className="editor-actions">
+          <button aria-label="Save draft" />
+          <div className="post-template-actions"><button aria-label="Review & publish" /></div>
+          <div className="workspace-more-panel"><a href="/guide" aria-label="Boardwalk guide">Guide</a></div>
+        </div>
         <LifecycleActionsPanel
           baseVersion={4}
           canArchive={false}
@@ -1127,10 +1136,10 @@ describe("LifecycleActionsPanel", () => {
     const confirm = screen.getByRole("button", { name: "Confirm unpublish" });
     expect(confirm).toHaveFocus();
     fireEvent.click(confirm);
-    if (movedOn) screen.getByLabelText("Headline").focus();
+    if (movedTo) control(movedTo).focus();
     finish();
     await waitFor(() => expect(changed).toHaveBeenCalled());
-    expect(movedOn ? screen.getByLabelText("Headline") : screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    expect(control(expected)).toHaveFocus();
   });
 
   it("omits Delete when an editor can unpublish but cannot delete", () => {
