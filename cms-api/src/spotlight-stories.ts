@@ -26,8 +26,8 @@ export type SpotlightStoryChange = { id: string; row: SpotlightStoryRow | null }
  * sitemap. Firestore keeps the stories themselves: scripts/fill-spotlight-stories.mjs can fill an
  * empty database again. Development only until the move is approved (#1395).
  */
-export class SpotlightStories extends DurableObject {
-  constructor(ctx: DurableObjectState, env: Env) {
+export class SpotlightStories extends DurableObject<object> {
+  constructor(ctx: DurableObjectState, env: object) {
     super(ctx, env);
     this.ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS story (
