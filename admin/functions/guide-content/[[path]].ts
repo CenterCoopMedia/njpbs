@@ -231,7 +231,9 @@ async function serveVideo(
     ? await bucket.get(key)
     : object;
   if (!current?.body) return privateResponse("Guide access unavailable", 503);
-  const range = current === object ? satisfiedRange(current) : "absent";
+  // R2 reports the whole object as the range of a full read, so only a request
+  // that asked for a range can get a partial answer.
+  const range = requested !== "absent" && current === object ? satisfiedRange(current) : "absent";
   if (range === "invalid") return rangeError(current.size, asset.extension);
   const status = range === "absent" ? 200 : 206;
   return privateResponse(current.body, status, videoHeaders(current, asset.extension, range));
