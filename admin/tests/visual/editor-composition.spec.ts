@@ -210,16 +210,19 @@ test("Home hero and Passport expose canonical fields with one grouped outline en
   expect(await field.evaluate(element => (window as any).__heroField === element)).toBe(true);
 });
 
-test("history and unknown video checks use real unavailable-service states", async ({ page }) => {
+test("history and video rights use real unavailable-service states", async ({ page }) => {
   await open(page, "post", 390);
-  await expect(page.locator(".editor-resource-warning")).toContainText("could not be checked");
+  await expect(page.locator(".editor-resource-warning")).toHaveCount(0);
   await page.getByRole("button", { name: "Revision history", exact: true }).click();
   const pane = page.getByRole("dialog", { name: "Details", exact: true });
   await expect(pane).toBeVisible();
   await expect(pane).toContainText("Revision history could not be loaded.");
   await expect(pane.getByRole("button", { name: "Back to details", exact: true })).toBeVisible();
   await page.keyboard.press("Escape"); await expect(pane).toBeHidden();
-  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page.locator(".block-card-video").getByRole("button", { name: /^Edit uploaded video/ }).click();
+  await expect(pane).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Block", exact: true })).toHaveAttribute("aria-selected", "true");
+  await pane.getByRole("button", { name: "Review rights", exact: true }).click();
   const rights = page.getByRole("dialog", { name: "Video rights", exact: true });
   await expect(rights).toBeVisible();
   await expect(rights).toContainText("Video rights are unavailable");
@@ -227,9 +230,7 @@ test("history and unknown video checks use real unavailable-service states", asy
   await expect(rights.getByRole("button", { name: "Save rights", exact: true })).toHaveCount(0);
   await rights.getByRole("button", { name: "Close video rights", exact: true }).click();
   await expect(rights).toHaveCount(0);
-  await page.locator(".block-card-video").getByRole("button", { name: /^Edit uploaded video/ }).click();
   await expect(pane).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Block", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(pane.getByRole("textbox", { name: "Video title", exact: true })).toHaveCount(1);
 });
 

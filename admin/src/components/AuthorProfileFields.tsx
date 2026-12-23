@@ -33,7 +33,7 @@ export interface AuthorProfileFieldsProps {
    */
   onPhotoUpload?: (
     file: File,
-    options: { rightsBasis: AuthorPhotoRightsBasis; credit: string },
+    options: { rightsBasis: AuthorPhotoRightsBasis | null; credit: string },
   ) => Promise<MediaAssetSummary>;
   /** Saves a newly uploaded photo immediately instead of leaving it unsaved. */
   onPhotoUploaded?: (value: AuthorPhotoFormValue) => Promise<void>;

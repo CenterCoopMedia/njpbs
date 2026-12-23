@@ -8722,22 +8722,19 @@
   padding: var(--space-3);
 }
 
-.author-photo-rights-option,
-.author-photo-attest {
+.author-photo-rights-option {
   display: grid;
   gap: var(--space-2);
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
 }
 
-.author-photo-rights-option label,
-.author-photo-attest label {
+.author-photo-rights-option label {
   display: grid;
   gap: var(--space-1);
 }
 
-.author-photo-rights-option input,
-.author-photo-attest input {
+.author-photo-rights-option input {
   width: 1.15rem;
   height: 1.15rem;
   margin-top: 0.15rem;
@@ -8846,25 +8843,6 @@
 /* Lifecycle actions that are greyed out name themselves before their reason. */
 .lifecycle-actions-disabled-names {
   font-weight: 700;
-}
-
-/* Video rights warnings (#2759): one video per line, and long names wrap on a phone. */
-.lifecycle-video-rights {
-  display: grid;
-  flex: 1 1 auto;
-  gap: var(--space-1);
-  min-width: 0;
-  margin: 0;
-  padding-left: var(--space-4);
-  overflow-wrap: anywhere;
-}
-
-/* A zero-size marker that tells the panel when it is shown again after being collapsed.
-   It is out of the grid flow, so it adds no gap to the panel. */
-.lifecycle-video-rights-probe {
-  position: absolute;
-  width: 0;
-  height: 0;
 }
 
 /* Publish queue summary: the active count and, when there is one, the failed count beside it. */

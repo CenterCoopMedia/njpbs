@@ -9,7 +9,6 @@ import {
   updateSourceMediaMetadata,
   type SourceMediaAssetSummary,
 } from "../lib/source-media";
-import { videoRightsSaved } from "../lib/video-rights";
 import { useOptionalShell } from "../routes/ShellContext";
 import { VideoRightsFields, type VideoRightsValues } from "./media/VideoRightsFields";
 import { AsyncActionButton, Button, InlineMessage } from "./ui/Primitives";
@@ -191,7 +190,6 @@ export function VideoRightsDialog({
         }
         return;
       }
-      videoRightsSaved(response.asset);
       if (alive.current) {
         setLoaded({ ...loaded, asset: response.asset });
         setValues(valuesOf(response.asset));

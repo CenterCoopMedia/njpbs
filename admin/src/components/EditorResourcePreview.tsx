@@ -1,9 +1,7 @@
 import type { AdminBlock } from "../lib/block-factory";
-import { useVideoRightsWarnings, VIDEO_MISSING_WARNING, VIDEO_RIGHTS_UNCHECKED_WARNING } from "../lib/video-rights";
-import { useOptionalShell } from "../routes/ShellContext";
+import { useVideoMissing, VIDEO_MISSING_WARNING } from "../lib/video-rights";
 import { Button } from "./ui/Primitives";
 import { Icon } from "./ui/Icon";
-import { useVideoRightsReview } from "./useVideoRightsReview";
 
 const sourceNames: Record<string, string> = {
   spotlight_news: "NJ Spotlight News",
@@ -89,20 +87,9 @@ export function SectionSourcePreview({ block }: { block: AdminBlock }) {
 }
 
 /** The advisory comes from the existing library check, never from a dismissible UI flag. */
-export function VideoResourcePreview({
-  block,
-  onInspect,
-  onMediaPickerDirtyChange,
-}: {
-  block: AdminBlock;
-  onInspect?: () => void;
-  onMediaPickerDirtyChange?: (dirty: boolean) => void;
-}) {
-  const getIdToken = useOptionalShell()?.getIdToken;
+export function VideoResourcePreview({ block, onInspect }: { block: AdminBlock; onInspect?: () => void }) {
   const assetId = typeof block.data.assetId === "string" ? block.data.assetId : "";
-  const rights = useVideoRightsReview(assetId, onMediaPickerDirtyChange);
-  const warnings = useVideoRightsWarnings(assetId ? [assetId] : []);
-  const warning = warnings[0]?.message ?? (!getIdToken && assetId ? VIDEO_RIGHTS_UNCHECKED_WARNING : null);
+  const missing = useVideoMissing(assetId);
   return (
     <>
       <div className="editor-resource-summary editor-video-resource">
@@ -114,23 +101,20 @@ export function VideoResourcePreview({
           <small>Uploaded video · Source details are checked separately</small>
         </div>
       </div>
-      {warning ? (
+      {missing ? (
         <div className="editor-resource-warning" role="status">
           <span>
             <Icon name="flag" />
-            {warning}
+            {VIDEO_MISSING_WARNING}
           </span>
-          <Button
-            size="compact"
-            variant="ghost"
-            onClick={warning === VIDEO_MISSING_WARNING && onInspect ? onInspect : rights.open}
-          >
-            Review
-            <Icon name="chevron-right" />
-          </Button>
+          {onInspect ? (
+            <Button size="compact" variant="ghost" onClick={onInspect}>
+              Review
+              <Icon name="chevron-right" />
+            </Button>
+          ) : null}
         </div>
       ) : null}
-      {rights.dialog}
     </>
   );
 }

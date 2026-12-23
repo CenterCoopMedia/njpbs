@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LifecycleActionsPanel } from "../src/components/LifecycleActionsPanel";
-import { videoRightsWarning } from "../src/components/VideoBlockEditor";
+import { videoRightsReminder } from "../src/lib/video-rights";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { saveContentWithPublicVideos } from "../src/lib/publication-videos";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
@@ -146,7 +146,7 @@ describe("publishing content that holds a video block (#2751)", () => {
   });
 });
 
-describe("video rights warnings", () => {
+describe("video rights reminder", () => {
   const asset = (changes: Partial<SourceMediaAssetSummary>): SourceMediaAssetSummary => ({
     id: "clip-1", sourceId: "video-library", name: "Pending clip", description: null, originalName: "clip.mov",
     mimeType: "video/quicktime", kind: "video", sizeBytes: 10, preview: "browser",
@@ -154,10 +154,10 @@ describe("video rights warnings", () => {
     rightsStatus: "complete", version: 1, createdAt: null, updatedAt: null, ...changes,
   });
 
-  it("warns for pending rights and a missing license, and not otherwise", () => {
-    expect(videoRightsWarning(asset({ rightsStatus: "pending" }))).toMatch(/Rights are not confirmed/);
-    expect(videoRightsWarning(asset({ license: "" }))).toMatch(/no license recorded/);
-    expect(videoRightsWarning(asset({ license: null }))).toMatch(/no license recorded/);
-    expect(videoRightsWarning(asset({}))).toBeNull();
+  it("reminds for pending rights and a missing license, and not otherwise", () => {
+    expect(videoRightsReminder(asset({ rightsStatus: "pending" }))).toMatch(/Rights are not confirmed/);
+    expect(videoRightsReminder(asset({ license: "" }))).toMatch(/no license recorded/);
+    expect(videoRightsReminder(asset({ license: null }))).toMatch(/no license recorded/);
+    expect(videoRightsReminder(asset({}))).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import { MediaDialogNotice } from "../../context/MediaDialogContext";
 import { shootLocationProblem } from "../../lib/shoot-location";
 import { ShootLocationField } from "./ShootLocationField";
 import { mediaLabels } from "../../lib/media-labels";
+import { videoRightsReminder } from "../../lib/video-rights";
 import { useMediaFeedback, type MediaFeedback } from "../../lib/use-media-feedback";
 import { tagsToTokens, tokensToTags } from "../../lib/media-tags";
 import { MediaApprovals } from "./MediaApprovals";
@@ -361,6 +362,7 @@ export function VideoDetailsInspector({
       ) : null}
     </div>
   );
+  const rightsReminder = videoRightsReminder({ rightsStatus, license });
   const saveResult =
     saveMessage || conflict ? (
       <>
@@ -465,6 +467,9 @@ export function VideoDetailsInspector({
       </InspectorSection>
 
       <InspectorSection count={rightsStatus === "complete" ? "Recorded" : "Needs review"} id="rights" title="Rights">
+        {rightsReminder ? (
+          <p className="video-inspector-help">{rightsReminder} You can add these details at any time.</p>
+        ) : null}
         <VideoRightsFields
           values={{ rightsStatus, credit, license }}
           disabled={busy}

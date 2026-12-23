@@ -6,6 +6,9 @@
 // learn from a 403 body.
 const FORBIDDEN_MESSAGE = "You do not have permission to save this record.";
 
+// A draft without a section cannot publish or be scheduled. Its editor sees what is missing.
+const SECTION_REQUIRED_MESSAGE = "Choose a section before you publish or schedule this Story.";
+
 // A rejection that carries the status the client should see. Thrown from inside the
 // transaction so the read-dependent checks can refuse without a response object in
 // scope, then mapped back to a response by the catch below. This rides the `err.status`
@@ -19,4 +22,4 @@ class SaveRejection extends Error {
   }
 }
 
-module.exports = { FORBIDDEN_MESSAGE, SaveRejection };
+module.exports = { FORBIDDEN_MESSAGE, SECTION_REQUIRED_MESSAGE, SaveRejection };

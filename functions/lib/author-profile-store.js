@@ -244,10 +244,10 @@ function photoAuditShape(photo) {
   if (!photo) return null;
   return {
     assetId: photo.assetId,
-    rightsBasis: photo.rightsBasis,
+    rightsBasis: photo.rightsBasis ?? null,
     credit: photo.credit ?? null,
-    attestedAt: photo.attestedAt,
-    attestedBy: photo.attestedBy,
+    attestedAt: photo.attestedAt ?? null,
+    attestedBy: photo.attestedBy ?? null,
     focalX: photo.focalX,
     focalY: photo.focalY,
   };
@@ -285,9 +285,8 @@ async function resolveAuthorPhoto(
   const snapshot = await transaction.get(firestore.collection(MEDIA_ASSETS_COLLECTION).doc(request.assetId));
   const asset = snapshot.exists ? { id: snapshot.id, ...snapshot.data() } : null;
   // Integrity checks block. Library category and license do not: staff may use
-  // any active library image, and the rights basis they confirm is saved with
-  // the profile and its audit row. The Admin warns when the library license
-  // does not record the same basis. A photograph already on this profile may
+  // any active library image, and an optional rights basis is saved with
+  // the profile and its audit row. The profile shows a reminder without one. A photograph already on this profile may
   // omit a frame flag. A file the library marks animated is still refused.
   const alreadyAttached =
     existingPhoto !== null && existingPhoto !== undefined && existingPhoto.assetId === request.assetId;

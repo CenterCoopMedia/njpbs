@@ -124,16 +124,16 @@ See [Set the focal point](../metadata-and-media/#set-the-focal-point) for the
 pointer and keyboard steps. Save the profile after checking the crop.
 
 Upload a photo from the profile, or choose any image from the media library.
-If the image has no profile-photo rights record, the CMS shows a warning and
-asks how NJ PBS may use it. Your answer is saved with the profile. If the file
-is already in the media library, the CMS uses that copy.
+The photo rights and the photographer's credit are optional. You can save and
+publish the profile without them. The profile shows a reminder until you add
+them. If the file is already in the media library, the CMS uses that copy.
 
 A useful profile image:
 
 - Clearly identifies the person.
 - Has adequate resolution.
 - Uses a crop that works at small avatar size and on the public profile.
-- Includes accurate credit or rights information when required.
+- Includes a credit or rights details when you have them.
 - Does not reveal private information in the background.
 
 Set the focal point so the person's face remains visible across responsive
