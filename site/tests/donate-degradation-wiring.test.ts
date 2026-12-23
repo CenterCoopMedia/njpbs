@@ -554,6 +554,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "data-hub-budget.ts": 2,
   // The uninsured record links to its checked Census Bureau source and to the fixed Data Hub.
   "data-hub-uninsured.ts": 2,
+  // The voter record links to its checked state report, and the county table to all three.
+  "data-hub-voters.ts": 2,
   // Three existing constructors (race jumps, source and AP) plus the reviewed
   // candidate-link helper, whose URLs come only from the fixed 2026 roster map.
   "election-results-render.ts": 4,

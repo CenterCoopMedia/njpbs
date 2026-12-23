@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Update the Data Hub voter registration from a dataset",
+  "body": "The Data Hub can show each new count of registered voters from an approved dataset release. The release updates the statewide total, the changes since two earlier reports and the table of the 21 counties. Boardwalk checks that the counties add up to the total of each report. Add the dataset to the Data Hub page as a data figure and select Latest approved release.",
+  "prs": []
+}

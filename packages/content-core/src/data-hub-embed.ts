@@ -15,6 +15,7 @@ import { hubSnapEmbed, type HubSnapMetric } from "./data-hub-snap.ts";
 import { hubTemperatureEmbed, type HubTemperatureMetric } from "./data-hub-temperature.ts";
 import { hubUnemploymentEmbed, type HubUnemploymentMetric } from "./data-hub-unemployment.ts";
 import { hubUninsuredEmbed, type HubUninsuredMetric } from "./data-hub-uninsured.ts";
+import { hubVotersEmbed, type HubVotersMetric } from "./data-hub-voters.ts";
 import { hubWageEmbed, type HubWageMetric } from "./data-hub-wage.ts";
 import { SECURITY_HEADER_BASELINE } from "./public-security-headers";
 
@@ -92,12 +93,14 @@ const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" |
     const metric = readHubRelease<HubUninsuredMetric>(hub, "uninsured");
     return metric ? hubUninsuredEmbed(shell, metric, view) : shell;
   },
+  voterregistration(shell, hub, view) {
+    const metric = readHubRelease<HubVotersMetric>(hub, "voterregistration");
+    return metric ? hubVotersEmbed(shell, hub, metric, view) : shell;
+  },
 };
 
 /** Only the script-free public figure documents allow third-party framing.
- * The latest chronic absence, electricity, FamilyCare, graduation, household income, jobs, housing permits, median rent,
- * metro inflation, minimum wage, precipitation, property tax, SNAP, state budget, temperature, unemployment and uninsured embeds
- * show the record in the Hub page being served.
+ * The latest embed of every figure shows the record in the Hub page being served.
  * The latest embed of a figure with an announced value changes on that value's first New Jersey day. */
 export function serveDataHubEmbed(
   request: Request,

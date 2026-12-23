@@ -26,15 +26,14 @@ export function hubTextEmbed(
   shell: string,
   metric: HubTextMetric,
   view: "chart" | "number",
-  extra = "",
-  lead = "",
+  { lead = "", heading = "Useful comparisons", extra = "" }: { lead?: string; heading?: string; extra?: string } = {},
 ): string {
   const out = (url: string, label: string) =>
     `<a href="${hubEscape(url)}" target="_blank" rel="noopener noreferrer">${hubEscape(label)}<span class="sr-only"> (opens in new tab)</span></a>`;
   const summary =
     view === "number"
       ? ""
-      : `<section class="v10-benchmarks" aria-label="${hubEscape(metric.title)} comparisons">${lead}<h4>Useful comparisons</h4><dl>${metric.comparisonsPublic
+      : `<section class="v10-benchmarks" aria-label="${hubEscape(metric.title)} comparisons">${lead}<h4>${heading}</h4><dl>${metric.comparisonsPublic
           .map(
             (row) =>
               `<div class="v10-benchmark"><dt>${row.sourceUrl ? out(row.sourceUrl, row.label) : hubEscape(row.label)}</dt><dd>${row.value}</dd><dd class="v10-benchmark__detail">${row.detail} · ${row.period}</dd></div>`,

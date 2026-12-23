@@ -23,6 +23,7 @@ import { HUB_TEMPERATURE_SERIES } from "../../../packages/content-core/src/data-
 import { HUB_ABSENCE_SERIES } from "../../../packages/content-core/src/data-hub-absence";
 import { HUB_BUDGET_SERIES } from "../../../packages/content-core/src/data-hub-budget";
 import { HUB_UNINSURED_SERIES } from "../../../packages/content-core/src/data-hub-uninsured";
+import { HUB_VOTERS_SERIES } from "../../../packages/content-core/src/data-hub-voters";
 import { HUB_WAGE_SERIES } from "../../../packages/content-core/src/data-hub-wage";
 import {
   HUB_UNEMPLOYMENT_SERIES,
@@ -180,6 +181,13 @@ export function DataHubSectionFields({
           To change the public budget, add a Data figure block to this Page, choose the state budget dataset (Source
           series {HUB_BUDGET_SERIES}) and select Latest approved release. The dataset holds one enacted budget with 2
           lists of categories, the spending types and the departments. The budget shown here is the built-in one.
+        </p>
+      ) : null}
+      {block.data.sectionId === "voterregistration" ? (
+        <p className="block-preview-note">
+          To change the public count, add a Data figure block to this Page, choose the voter registration dataset
+          (Source series {HUB_VOTERS_SERIES}) and select Latest approved release. The dataset holds three dated reports,
+          each with the 21 counties as categories. The count shown here is the built-in one.
         </p>
       ) : null}
       {editorFieldsForBlock("data_hub_section").map((field) => {
