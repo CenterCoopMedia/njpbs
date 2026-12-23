@@ -66,6 +66,8 @@ it("reads the authors once a day", async () => {
   expect(await (await list(`${path}?a=2`, { authors }, "GET", kept))!.text()).toBe(xml);
   expect(authors).toHaveBeenCalledTimes(1);
   expect((await list(path, { authors: none }))!.status).toBe(503);
+  const broken = async () => { throw new Error("no cache"); };
+  expect((await list(path, { authors }, "GET", { match: broken, put: broken }))!.status).toBe(200);
 });
 
 it("names the sitemap in robots.txt and leaves other pages as they are", async () => {

@@ -107,7 +107,7 @@ export async function archiveListResponse(
   const { origin, pathname } = new URL(request.url);
   // The author list costs a database read for each author, and it changes little.
   const kept = pathname === AUTHORS_PATH ? new Request(`${origin}${AUTHORS_PATH}`) : null;
-  const copy = kept && (await cache.match(kept));
+  const copy = kept && (await cache.match(kept).catch(() => undefined));
   if (copy) return request.method === "HEAD" ? new Response(null, copy) : copy;
   const reading = listAt(origin, pathname, readers, request.headers.get("cf-connecting-ip") ?? "missing");
   if (!reading) return null;
@@ -126,7 +126,8 @@ export async function archiveListResponse(
       "cache-control": `public, max-age=${kept ? DAY_SECONDS : 300}`,
     },
   });
-  if (kept) await cache.put(kept, response.clone());
+  // The list does not need the copy, so a failed write must not hide it.
+  if (kept) await cache.put(kept, response.clone()).catch(() => {});
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
 
