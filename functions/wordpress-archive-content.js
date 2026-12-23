@@ -392,24 +392,26 @@ function convertWordPressStory({
     });
   }
   function table(node) {
-    const direct = children(node);
+    const visible = (parent) =>
+      children(parent).filter((child) => {
+        if (isHidden(child)) flag("hidden_markup", child.sourceCodeLocation);
+        return !isHidden(child);
+      });
+    const direct = visible(node);
     const rows = direct
-      .flatMap((child) => (["thead", "tbody", "tfoot"].includes(child.tagName) ? children(child) : [child]))
+      .flatMap((child) => (["thead", "tbody", "tfoot"].includes(child.tagName) ? visible(child) : [child]))
       .filter((child) => child.tagName === "tr");
-    const all = rows.map((row) => children(row).filter((cell) => ["th", "td"].includes(cell.tagName)));
+    const all = rows.map((row) => visible(row).filter((cell) => ["th", "td"].includes(cell.tagName)));
     // Old pages used empty columns as space.
     const used = (_, column) => all.some((row) => row[column] && !isEmpty(row[column]));
     const cells = all.map((row) => row.filter(used)).filter((row) => !row.every(isEmpty));
     const simple =
       cells[0]?.length &&
       (rows[0].parentNode.tagName === "thead" || cells[0].every(isBold)) &&
-      !direct.some(isHidden) &&
-      !rows.some(isHidden) &&
       cells.every((row, index) =>
         row.every(
           (cell) =>
             (index === 0 || cell.tagName === "td") &&
-            !isHidden(cell) &&
             (attr(cell, "rowspan") ?? "1") === "1" &&
             (attr(cell, "colspan") ?? "1") === "1",
         ),
@@ -617,13 +619,17 @@ function convertWordPressStory({
       // Firestore cannot hold a Post with three levels of lists. The third joins the second.
       for (const inner of items.flatMap((item) => item.content.filter(isList))) {
         inner.content = inner.content.flatMap((item) => {
-          const own = item.content.filter((piece) => !isList(piece));
-          const lists = item.content.filter(isList);
-          if (!lists.length) return [item];
-          return [
-            ...(plainText(own).trim() ? [{ ...item, content: own }] : []),
-            ...lists.flatMap(({ content }) => content),
-          ];
+          if (!item.content.some(isList)) return [item];
+          const split = [];
+          let own = null;
+          for (const piece of item.content) {
+            if (isList(piece)) {
+              split.push(...piece.content);
+              own = null;
+            } else if (own) own.content.push(piece);
+            else split.push((own = { ...item, content: [piece] }));
+          }
+          return split.filter(({ content }) => plainText(content).trim());
         });
       }
       return items.length ? [{ type: tag === "ul" ? "bulletList" : "orderedList", content: items }] : [];

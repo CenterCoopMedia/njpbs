@@ -200,7 +200,8 @@ export function uploadPath(url) {
   return path.split(/[\\/]/).includes("..") ? null : path;
 }
 
-function uploadKeys(url) {
+/** The paths that a file address can stand for: the file itself, then its original. */
+export function uploadKeys(url) {
   const path = uploadPath(url);
   if (!path) return [url];
   const original = path.replace(/-\d+x\d+(?=\.\w+$)/, "");

@@ -43,8 +43,7 @@ const opening = (name) => `(?<!\\[)\\[(?:${name})((?:\\s(?:"[^"]*"|'[^']*'|[^\\]
 /** Paragraphs for text that WordPress stores with blank lines between them. */
 const blankLineParagraphs = (source) =>
   source
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .split(/\r?\n\s*\r?\n/)
+    .split(/<!--[\s\S]*?-->|\r?\n\s*\r?\n/)
     .map((part) => part.trim())
     .filter(Boolean)
     .map((part) =>
@@ -169,13 +168,15 @@ const line = (text) => plainHtml(wordpressTypography(text ?? ""));
 const heading = (text) => (line(text) ? `<h3>${escape(line(text))}</h3>` : "");
 
 /** The theme's own blocks. They keep their text and media in the block comment, not in the body. */
-function themeBlocks({ lookup, insert, linkedCard, storyCard }) {
+function themeBlocks(html, { lookup, insert, linkedCard, storyCard }) {
   let cards = 0;
   const blockImage = (id, size) => {
     const attachment = id && lookup.attachment(String(id));
-    return attachment?.attachmentUrl ? figure(attachment, undefined, size) : "";
+    if (attachment?.attachmentUrl) return figure(attachment, undefined, size);
+    // The converter reports an image with no file.
+    return id ? `<img src="missing-${escape(String(id))}">` : "";
   };
-  return {
+  const blocks = {
     // WordPress opens the answer on a click.
     "spotlight-details-summary": ({ title, subtitle, display_image: shown, image, content }) => [
       heading(title),
@@ -221,6 +222,20 @@ function themeBlocks({ lookup, insert, linkedCard, storyCard }) {
         caption && `<p>${caption}</p>`,
       ],
   };
+  return (
+    html
+      // The converter reports a block with no source here.
+      .replace(/<!--\s*wp:acf\/([\w-]+)\s+(\{[\s\S]*?\})\s*\/-->/g, (match, name, attrs) => {
+        let data;
+        try {
+          data = JSON.parse(attrs).data ?? {};
+        } catch {
+          return match;
+        }
+        const parts = blocks[name]?.(data);
+        return parts ? parts.filter(Boolean).join("\n\n") : match;
+      })
+  );
 }
 
 /**
@@ -282,13 +297,7 @@ export function storyBodyHtml(story, lookup) {
       url: target.permalink,
       photo: target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
     });
-  const blocks = themeBlocks({ lookup, insert, linkedCard, storyCard });
-  let html = infogramFrames(story.html)
-    // The converter reports a block with no source here.
-    .replace(/<!--\s*wp:acf\/([\w-]+)\s+(\{[\s\S]*?\})\s*\/-->/g, (match, name, attrs) => {
-      const parts = blocks[name]?.(JSON.parse(attrs).data ?? {});
-      return parts ? parts.filter(Boolean).join("\n\n") : match;
-    })
+  let html = infogramFrames(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }))
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )

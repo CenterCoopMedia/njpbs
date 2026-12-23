@@ -209,15 +209,15 @@ it("distinguishes empty input from source that requires review before import", (
 
 it("keeps the text of a form around a story, of a table no block can show, and of a third list level", () => {
   const { blocks } = convert(`<form><p>In a form</p><input value="Join"></form>
-<table><tr><td>U.S. Senate</td></tr><tr><td>Ann Reed</td><td><b>55%</b></td></tr></table>
+<table><tr><td>U.S. Senate</td></tr><tr><td>Ann Reed</td><td hidden>Note</td><td><b>55%</b></td></tr></table>
 <table><tr><td><b>Town</b></td><td></td><td><b>Votes</b></td></tr><tr><td>Dover</td><td></td><td>12</td></tr></table>
-<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>`);
+<ul><li>a<ul><li>b<ul><li>c</li></ul><p>d</p></li></ul></li></ul>`);
   expect(checkEditableBlocks(blocks).map(block => block.type)).toEqual(["prose", "data_table", "prose"]);
   expect(renderBlock(checkEditableBlocks(blocks)[0])).toBe(
     "<p>In a form</p><p>U.S. Senate</p><p>Ann Reed · <strong>55%</strong></p>",
   );
   expect(blocks[1].data.csv).toBe('"Town","Votes"\n"Dover","12"');
   expect(renderBlock(checkEditableBlocks(blocks)[2])).toBe(
-    "<ul><li><p>a</p><ul><li><p>b</p></li><li><p>c</p></li></ul></li></ul>",
+    "<ul><li><p>a</p><ul><li><p>b</p></li><li><p>c</p></li><li><p>d</p></li></ul></li></ul>",
   );
 });
