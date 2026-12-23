@@ -146,6 +146,9 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       ...network,
       purgeConfig: config(),
       operationId: event.params.queueId,
+      // The marker of a removal can come later than ten seconds, and a missed check costs staff
+      // one to two minutes. The purge and this wait stay under the sixty-second limit and claim.
+      removalWaitMs: 40_000,
     });
   };
 }

@@ -496,11 +496,12 @@ describe("public Worker candidate receipts", () => {
       async () => response({ snapshot: null, figures: null }), ...input.slice(1)))
       .resolves.not.toHaveProperty("datasetFiguresDigest");
     // A removal is not complete before the public 410 carries its own durable marker.
-    const replies = [response({ marker: null }), response()];
+    // Before that, the 410 can carry the marker of an earlier removal of the same Post.
+    const replies = [response({ marker: null }), response({ marker: "B".repeat(20) }), response()];
     await expect(postRecovery.readPublicPostReceipt(state, async () => replies.shift(), ...input.slice(1))).resolves.toMatchObject({ visible: false });
     expect(replies).toHaveLength(0);
-    await expect(postRecovery.readPublicPostReceipt(state, async () => response({ marker: "B".repeat(20) }), ...input.slice(1)))
-      .rejects.toThrow("Public Post receipt is unavailable");
+    await expect(postRecovery.readPublicPostReceipt(state, async () => response({ marker: "B".repeat(20) }),
+      AbortSignal.timeout(1_500), ...input.slice(2))).rejects.toThrow();
     // A renderer activated after acceptance serves the slug from its section:
     // the proof follows that one 301 and judges the answer at the new address.
     const urls = [];

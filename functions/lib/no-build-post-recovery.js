@@ -183,8 +183,13 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
     return readPublicPostAfterRefresh(`${target.origin}${location}`, fetchPublic, signal, headers, observed);
   };
   let response = await read();
-  // The publisher writes the durable withdrawal marker while this check runs.
-  while (!state.visible && response.status === 410 && !response.headers.has("x-njpbs-durable-withdrawal-operation")) {
+  // The publisher writes the durable withdrawal marker while this check runs. Until then, a Post
+  // that was removed before still answers with the marker of that earlier removal.
+  while (
+    !state.visible &&
+    response.status === 410 &&
+    response.headers.get("x-njpbs-durable-withdrawal-operation") !== state.operationId
+  ) {
     await response.body?.cancel();
     await delay(1_000, undefined, { signal });
     response = await read();
@@ -477,6 +482,7 @@ async function recoverNoBuildPostDetail({
   now = Date.now,
   target = deploymentPublicationTarget(firestore),
   headers = {},
+  removalWaitMs = 10_000,
 }) {
   target = assertReadbackTarget(firestore, target);
   const readHeaders = publicReadbackHeaders(target, headers);
@@ -645,7 +651,7 @@ async function recoverNoBuildPostDetail({
       }
       return;
     }
-    receipt = await withinDeadline(10_000, (signal) =>
+    receipt = await withinDeadline(removalWaitMs, (signal) =>
       readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders),
     );
     await settleBuildQueue(firestore, {
