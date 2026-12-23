@@ -45,6 +45,8 @@ const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
 const MEANING_INDEX_PATH = "/search/meaning-index.json";
+/** Files that hold text of other pages. This Worker filters them by the source of the text. */
+const isSearchTextPath = (path: string) => path === MEANING_INDEX_PATH || path.startsWith("/pagefind/");
 const DTO_BYTES_MAX = 2 * 1024 * 1024;
 // One background file may contain 16 MiB of raw bytes. Its base64 response and
 // bounded receipt envelope have a separate limit from Post/catalog decisions.
@@ -564,7 +566,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         const options: NoBuildPostReadOptions | undefined = isIndependentPostBackgroundPath(path)
           ? {
               ...(usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs ? { withdrawalCatalog: true } : {}),
-              ...(path === MEANING_INDEX_PATH ? { meaningWithdrawalSources: true } : {}),
+              ...(isSearchTextPath(path) ? { meaningWithdrawalSources: true } : {}),
               withdrawnAddresses: true,
             }
           : undefined;
@@ -1328,7 +1330,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       }
       if (declared) declarations.push(declared);
       const readWithdrawals = declared ? async () => declared.catalog : dependencies.readWithdrawnSlugs!;
-      const canReread = retryExpired && (requiredRevision === null || !path.startsWith("/pagefind/"));
+      const canReread = retryExpired && (requiredRevision === null || !!declared || !path.startsWith("/pagefind/"));
       const reread = (response: Response | null) => {
         void response?.body?.cancel().catch(() => {});
         return publicReader.fetch(request, declarations, false, withdrawalObserved || requiredRevision !== null);

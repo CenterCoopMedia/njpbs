@@ -16,6 +16,16 @@ const gas = "nj-to-ring-in-the-new-year-with-a-small-cut-in-the-state-gas-tax";
 const saved = (name: string) => readFileSync(new URL(`../fixtures/public-lists/${name}`, import.meta.url), "utf8");
 const json = JSON.stringify({ apiVersion: 1, items: [{ url: `https://njpbs.org/posts/${aclu}/`, title: "Story" }] });
 
+/** A Pagefind result file, as the search build writes it. */
+const resultFile = (url: string, source: string | null = url) => gzipSync(`pagefind_dcd${JSON.stringify({
+  url, content: "Story words", word_count: 2, filters: {}, meta: { title: "Story", ...(source ? { source } : {}) }, anchors: [] })}`);
+async function resultOf(response: Response) {
+  const text = await response.text();
+  expect(text.startsWith("pagefind_dcd")).toBe(true);
+  const { url, content, meta } = JSON.parse(text.slice(12));
+  return { url, content, meta };
+}
+
 function list(copy: BodyInit, options: {
   slugs?: string[]; absent?: (path: string) => Promise<boolean>; catalog?: () => Promise<WithdrawnSlugs>;
   target?: typeof production; reply?: NoBuildPostReply | (() => NoBuildPostReply); purge?: boolean; assetStatus?: number;
@@ -165,7 +175,8 @@ describe("withdrawal coverage for the last verified background list", () => {
     const bytes = Buffer.from("retained dependency").toString("base64");
     const worker = list("release copy", { reply: { ...reply, bytes }, assetStatus: 404, catalog: async () => covered() });
     expect(await (await worker.read(path)).text()).toBe("retained dependency");
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true,
+      ...(path.startsWith("/pagefind/") ? { meaningWithdrawalSources: true } : {}) });
   });
 
   it.each([true, false])("filters known removals from the fallback (verified origin receipt: %s)", async fromReceipt => {
@@ -228,7 +239,6 @@ describe("a release-time list copy after an unpublish", () => {
 
   it.each([
     ["/search/meaning-index.json", json],
-    ["/pagefind/fragment/en_1.pf_fragment", gzipSync(`pagefind_dcd${json}`)],
     ["/posts/", `<p><a href="/posts/${aclu}/">Story</a></p>`],
   ])("uses the withdrawal policy for %s when the withdrawn Post is outside a removable entry", async (path, copy) => {
     const refused = await list(copy as BodyInit, { slugs: [aclu] }).read(path);
@@ -238,6 +248,17 @@ describe("a release-time list copy after an unpublish", () => {
     const served = await list(copy as BodyInit, { slugs: [gas] }).read(path);
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer())).toEqual(Buffer.from(copy as never));
+  });
+
+  it("answers a deployed search result file of a withdrawn Post with a withdrawn result", async () => {
+    const path = "/pagefind/fragment/en_1.pf_fragment";
+    const copy = resultFile(`/posts/${aclu}/`);
+    expect(await resultOf(await list(copy, { slugs: [aclu] }).read(path))).toEqual({ url: "/", content: "", meta: { withdrawn: "true" } });
+    const kept = await list(copy, { slugs: [gas] }).read(path);
+    expect(Buffer.from(await kept.arrayBuffer())).toEqual(copy);
+    // A current owner shows that the Post was published again after the catalog entry.
+    const republished = await list(copy, { slugs: [aclu], absent: async () => false }).read(path);
+    expect(Buffer.from(await republished.arrayBuffer())).toEqual(copy);
   });
 
   it("removes known withdrawals from a deployed API page and a source-stamped meaning index", async () => {
@@ -425,6 +446,40 @@ describe("the withdrawals the CMS names with background bytes that predate them 
       expect(body).not.toContain(aclu);
       expect(body).toContain(`/posts/${gas}/`);
     }
+  });
+
+  it.each([
+    ["the withdrawn Page", page, page, true],
+    ["the withdrawn Post", `/posts/${aclu}/`, `/posts/${aclu}/`, true],
+    ["another address of the withdrawn Post's text", "/copied/", `/posts/${aclu}/`, true],
+    ["a page that can hold copied text", "/", null, true],
+    ["another Post", `/posts/${gas}/`, `/posts/${gas}/`, false],
+  ])("keeps keyword search during a withdrawal and handles the result file of %s", async (_name, url, source, withdrawn) => {
+    const file = resultFile(url, source);
+    const worker = list("release copy", { reply: declared(file, postAndPage), catalog: lagging });
+    const path = "/pagefind/fragment/en_2.pf_fragment";
+    const response = await worker.read(path);
+    const head = await worker.read(path, { method: "HEAD" });
+    expect([response.status, head.status, await head.text(), response.headers.get("cache-control")]).toEqual([200, 200, "", "no-store"]);
+    if (withdrawn) expect(await resultOf(response)).toEqual({ url: "/", content: "", meta: { withdrawn: "true" } });
+    else expect(Buffer.from(await response.arrayBuffer())).toEqual(file);
+    expect(worker.requests[0]).toEqual({ withdrawalCatalog: true, meaningWithdrawalSources: true, withdrawnAddresses: true });
+    expect(worker.assetReads()).toBe(0);
+  });
+
+  it.each(["/pagefind/pagefind.js", "/pagefind/index/en_1.pf_index"])("serves the retained %s during a withdrawal", async path => {
+    const response = await list("release copy", { reply: declared("index bytes", postAndPage), catalog: lagging }).read(path);
+    expect([response.status, await response.text()]).toEqual([200, "index bytes"]);
+  });
+
+  it("asks again for a result file when a purge arrives during the check", async () => {
+    let purged = false;
+    const worker = list("release copy", { reply: declared(resultFile(`/posts/${aclu}/`), postAndPage), catalog: lagging,
+      absent: async () => { if (!purged) { purged = true; worker.purge(); } return true; } });
+    const response = await worker.read("/pagefind/fragment/en_3.pf_fragment");
+    expect(response.status).toBe(200);
+    expect((await resultOf(response)).meta).toEqual({ withdrawn: "true" });
+    expect(worker.requests).toHaveLength(2);
   });
 
   it("still refuses a copy that names a withdrawal outside a removable entry", async () => {

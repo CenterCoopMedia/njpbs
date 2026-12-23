@@ -83,9 +83,9 @@ function requiredPostWithdrawalRevision(context, receipt, output) {
     : context.withdrawalRevision;
 }
 
-// The Worker can match these outputs against the withdrawn addresses. Meaning
-// search carries source paths for that match. Pagefind and Home have separate
-// serving rules because they can copy text under other addresses.
+// The Worker can match these outputs against the withdrawn addresses. Both
+// search indexes ("meaningSearch") carry source paths for that match, because
+// they can copy text under other addresses. Home has its own serving rule.
 const addressedOutputs = new Set([
   "listings",
   "authors",

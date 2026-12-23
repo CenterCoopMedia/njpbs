@@ -124,7 +124,12 @@ catalog. Outputs that cannot carry a Page (lists, feed, content API, Programs,
 events and the video catalog) receive no Page addresses. The meaning index
 receives addresses when the Worker requests source filtering. It serves a
 retained index with source paths after dropping passages with a withdrawn
-source or result URL and passages with an unproven source. Without recorded
+source or result URL and passages with an unproven source. The keyword index
+(Pagefind) follows the same rule. Its scripts and word index stay available, and
+the Worker answers the result file of a withdrawn or unproven page with an empty
+result marked `withdrawn`, which the search page leaves out. The word index can
+still match the withdrawn words until search is built again, but no result shows
+them. Without recorded
 addresses, the Worker can still serve a list when the intervening withdrawals
 cover only Posts and the durable catalog covers their revision.
 
@@ -139,7 +144,8 @@ withdrawal authority. The Worker filters known removals before sending a
 copy. A copy with a confirmed withdrawn entry that cannot be removed from its
 format still returns 503. A deployed copy also requires the independent
 catalog when the origin has no usable receipt. The Page owner handles Home
-through its own serving path, and Pagefind files keep their own graph checks.
+through its own serving path. Pagefind files have no such fallback: without
+recorded addresses they need the durable catalog.
 
 Removal of a Post that was never listed does not fence the list. Every publication was `noindex` without
 a custom content link, and Home does not place it (`everListed: false` on the Post owner).

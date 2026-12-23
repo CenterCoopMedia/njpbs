@@ -592,12 +592,11 @@ describe("Post background publication at the database, artifact and HTTP boundar
     for (const path of files.search) {
       expect((await serve(path, addressReader)).headers.get("x-njpbs-unavailable-reason"), path)
         .toBe("background-withdrawal-unverified");
-      if (path !== meaningPath) expect((await serve(path, meaningReader)).status, path).toBe(503);
+      const response = await serve(path, meaningReader);
+      expect(response.status, path).toBe(200);
+      expect(JSON.parse(response.headers.get(background.WITHDRAWN_ADDRESSES_HEADER)))
+        .toEqual({ revision: 1, posts: [], pages: page.paths });
     }
-    const meaning = await serve(meaningPath, meaningReader);
-    expect(meaning.status).toBe(200);
-    expect(JSON.parse(meaning.headers.get(background.WITHDRAWN_ADDRESSES_HEADER)))
-      .toEqual({ revision: 1, posts: [], pages: page.paths });
     const retainedMeaning = await serve(meaningPath, { ...meaningReader, retainedAggregate: true });
     expect(retainedMeaning.status).toBe(200);
     expect(JSON.parse(retainedMeaning.headers.get(background.WITHDRAWN_ADDRESSES_HEADER)))

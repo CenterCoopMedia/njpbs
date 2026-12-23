@@ -9,7 +9,15 @@ interface SearchResult {
   url: string;
   excerpt: string;
   content?: string;
-  meta: { title?: string; contentLinkUrl?: string; contentLinkNewTab?: string; archive?: string; archiveDate?: string };
+  meta: {
+    title?: string;
+    /** The Worker sends this in place of a page that is no longer public. */
+    withdrawn?: string;
+    contentLinkUrl?: string;
+    contentLinkNewTab?: string;
+    archive?: string;
+    archiveDate?: string;
+  };
 }
 interface SearchIndex {
   filters(): Promise<Record<string, Record<string, number>>>;
@@ -32,8 +40,29 @@ async function loadResults(term: string, limit: number, filters: Record<string, 
   const index = await loadIndex();
   const search = Object.keys(filters).length ? await index.search(term || null, { filters }) : await index.search(term);
   const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
-  const results = await Promise.all(matches.slice(0, limit).map((result) => result.data()));
-  return { results, total: matches.length };
+  const results: SearchResult[] = [];
+  let next = 0;
+  let omitted = 0;
+  let partial = false;
+  // A withdrawn page and a result file that fails leave a gap, which the next matches fill.
+  while (results.length < limit && next < matches.length) {
+    const batch = matches.slice(next, next + limit - results.length);
+    next += batch.length;
+    const loads = await Promise.allSettled(batch.map((result) => result.data()));
+    const failures = loads.filter((load) => load.status === "rejected");
+    const shown = loads.flatMap((load) =>
+      load.status === "fulfilled" && !load.value.meta.withdrawn ? [load.value] : [],
+    );
+    results.push(...shown);
+    omitted += batch.length - shown.length;
+    partial ||= failures.length > 0;
+    // Nothing in this batch loaded, so more requests would probably fail too.
+    if (failures.length === batch.length) {
+      if (!results.length) throw failures[0].reason;
+      break;
+    }
+  }
+  return { results, total: matches.length - omitted, partial };
 }
 
 function resultItem(result: SearchResult): HTMLLIElement {
@@ -156,6 +185,7 @@ export function mountSiteSearch(root: HTMLElement): void {
       // Bound the wait; a reload starts a fresh worker and clears its failed cache.
       let keywordUnavailable = false;
       let movedFocus = false;
+      let partial = false;
       function render(results: SearchResult[], total: number) {
         const focused =
           document.activeElement instanceof HTMLAnchorElement && list.contains(document.activeElement)
@@ -188,6 +218,10 @@ export function mountSiteSearch(root: HTMLElement): void {
             ? `${total} ${total === 1 ? "result" : "results"} ${queryLabel}. Showing ${results.length}.`
             : `No results ${queryLabel}. ${emptyHint}`;
         if (keywordUnavailable) status.textContent += " Keyword search is unavailable.";
+        if (partial)
+          status.textContent += spanish
+            ? " Algunos resultados no se pudieron cargar."
+            : " Some results could not load.";
         if (loadingMore && !movedFocus) {
           items[previousCount]?.querySelector("a")?.focus();
           movedFocus = true;
@@ -203,11 +237,12 @@ export function mountSiteSearch(root: HTMLElement): void {
       ]).catch((error) => {
         if (filtered || !meaning?.ready) throw error;
         keywordUnavailable = true;
-        return { results: [] as SearchResult[], total: 0 };
+        return { results: [] as SearchResult[], total: 0, partial: false };
       });
       if (keywordPendingRevision === request) keywordPendingRevision = null;
       clearTimeout(timeout);
       if (request !== revision) return;
+      partial = keyword.partial;
       if (record && !keywordUnavailable && !filtered) recordSiteSearch(term, keyword.total);
       // Successful keyword results must not wait for local model inference.
       render(keyword.results, keyword.total);

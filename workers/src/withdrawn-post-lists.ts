@@ -20,7 +20,7 @@ const SITEMAP: Format = {
   address: new RegExp(`(?:<loc>|href=")${ADDRESS}`, "g"),
   entries: [/<xhtml:link [^>]*>/g, /<url>[\s\S]*?<\/url>/g],
 };
-/** The content API, the meaning index and Pagefind fragments. */
+/** The content API and the meaning index. */
 const JSON_LIST: Format = { address: new RegExp(`"url":\\s*"${ADDRESS}`, "g"), entries: [] };
 /** A single HTML page, such as a Program: it lists no entries, so it can only prove that it names no withdrawal. */
 const PAGE: Format = { address: new RegExp(`(?:href="|"url":\\s*")${ADDRESS}`, "g"), entries: [] };
@@ -160,6 +160,58 @@ function normalizedPath(value: unknown): string | null {
   return value.split(/[?#]/, 1)[0].replace(/(?:\/index\.html|\/)$/, "") + "/";
 }
 
+/** The withdrawn Pages, and the paths of the withdrawn Posts that these addresses name. */
+async function withdrawnPaths(
+  addresses: unknown[],
+  catalog: WithdrawnSlugs,
+  pages: readonly string[],
+  readAbsence?: ReadAbsence,
+): Promise<Set<string | null>> {
+  const slugs = new Set<string>();
+  if (catalog.slugs.size > 0)
+    for (const address of addresses) {
+      const path = normalizedPath(address);
+      const slug = path && postSlugForPath(path);
+      if (slug && catalog.slugs.has(slug)) slugs.add(slug);
+    }
+  const withdrawn = new Set(pages.map(normalizedPath));
+  await Promise.all(
+    [...slugs].map(async (slug) => {
+      if (await ownerAbsent(slug, readAbsence)) for (const path of postRoutePaths(slug)) withdrawn.add(path);
+    }),
+  );
+  return withdrawn;
+}
+
+const FRAGMENT_PREFIX = "pagefind_dcd";
+/** Pagefind reads this as a result file, and the search page leaves it out. */
+const WITHDRAWN_FRAGMENT = `${FRAGMENT_PREFIX}${JSON.stringify({
+  url: "/",
+  content: "",
+  word_count: 0,
+  filters: {},
+  meta: { withdrawn: "true" },
+  anchors: [],
+})}`;
+
+/** One Pagefind result file holds one page. During a withdrawal, a page with no source mark can
+ * hold copied text of the withdrawn item, as Home and the lists do. */
+async function withdrawnFragment(
+  text: string,
+  catalog: WithdrawnSlugs,
+  pages: readonly string[],
+  sourceRequired: boolean,
+  readAbsence?: ReadAbsence,
+): Promise<boolean> {
+  if (!text.startsWith(FRAGMENT_PREFIX)) throw new Error("Invalid search result file");
+  const fragment = JSON.parse(text.slice(FRAGMENT_PREFIX.length)) as { url?: unknown; meta?: { source?: unknown } };
+  const url = normalizedPath(fragment.url);
+  const source = normalizedPath(fragment.meta?.source);
+  if (!url || (sourceRequired && !source)) return true;
+  const withdrawn = await withdrawnPaths([url, source], catalog, pages, readAbsence);
+  return withdrawn.has(url) || (source !== null && withdrawn.has(source));
+}
+
 async function withoutWithdrawnMeaningPassages(
   text: string,
   catalog: WithdrawnSlugs,
@@ -169,21 +221,11 @@ async function withoutWithdrawnMeaningPassages(
   const index = JSON.parse(text);
   if (index?.version !== 1 || index.withdrawalSources !== 1 || !Array.isArray(index.passages)) return null;
   const passages = index.passages as ({ sourcePath?: string; url?: string } | null)[];
-  const candidates = new Set<string>();
-  if (catalog.slugs.size > 0) {
-    for (const passage of passages) {
-      for (const address of [passage?.sourcePath, passage?.url]) {
-        const path = normalizedPath(address);
-        const slug = path && postSlugForPath(path);
-        if (slug && catalog.slugs.has(slug)) candidates.add(slug);
-      }
-    }
-  }
-  const withdrawn = new Set(pages.map(normalizedPath));
-  await Promise.all(
-    [...candidates].map(async (slug) => {
-      if (await ownerAbsent(slug, readAbsence)) for (const path of postRoutePaths(slug)) withdrawn.add(path);
-    }),
+  const withdrawn = await withdrawnPaths(
+    passages.flatMap((passage) => [passage?.sourcePath, passage?.url]),
+    catalog,
+    pages,
+    readAbsence,
   );
   // Omit unproven passages, including Home and listing excerpts whose
   // containing URL gives no proof about the source of their text.
@@ -224,6 +266,11 @@ export async function withoutWithdrawnPosts(
     if (filtered !== null) return withFilteredBody(response, filtered);
     if (requiredRevision > 0 || withdrawnPages.length > 0) return null;
   }
+  if (path.startsWith("/pagefind/fragment/")) {
+    return (await withdrawnFragment(text, catalog, withdrawnPages, requiredRevision > 0, readAbsence))
+      ? withFilteredBody(response, WITHDRAWN_FRAGMENT)
+      : new Response(bytes, response);
+  }
   const format = formatFor(path);
   const useIds = (requiredRevision > 0 || catalog.postSlugsById.size > 0) && (format === FEED || contentFeedPath(path));
   let identifiedText = text;
@@ -261,7 +308,7 @@ export async function withoutWithdrawnPosts(
   const names = (part: string) =>
     namedSlugs(part, format).some((slug) => withdrawn.has(slug)) || namesPage(part, format, pages);
   if (identifiedText === text && !names(text)) return new Response(bytes, response);
-  // A search passage or fragment can hold another item's text under its own
+  // A search passage can hold another item's text under its own
   // address, so a JSON copy that names a withdrawal is never served.
   if (format === JSON_LIST && names(identifiedText)) {
     if (!contentFeedPath(path)) return null;

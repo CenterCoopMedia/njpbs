@@ -73,6 +73,7 @@ const description = program.genre ? `${program.title} on NJ PBS — ${program.ge
   description={description}
   preview={privatePreview}
   canonicalPath={canonicalPath}
+  meaningSearchSource={canonicalPath}
   noindex={privatePreview || Boolean(redirectFrom)}
   metaRefreshTo={redirectFrom ? canonicalPath : undefined}
 >
