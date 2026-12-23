@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "A studio session that just went active is not ended by mistake",
+  "body": "If a colleague makes a studio session active while you are confirming that it should end, Boardwalk now stops and asks you to check the session first.",
+  "prs": []
+}

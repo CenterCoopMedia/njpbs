@@ -430,7 +430,7 @@ describe("producer preparation without native control side effects", () => {
     expect(dialog).toHaveTextContent("Overlay 1 will not be cleared");
     fireEvent.click(within(dialog).getByRole("button", { name: "End studio session permanently" }));
     await screen.findByText(/Studio session ended permanently/);
-    expect(client.endSession).toHaveBeenCalledWith(expect.objectContaining({ baseGeneration: 1, state: "ended" }));
+    expect(client.endSession).toHaveBeenCalledWith(expect.objectContaining({ baseGeneration: 1, baseState: "active", state: "ended" }));
     expect(screen.getByRole("button", { name: "Clear Overlay 1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Take saved banner" })).toBeDisabled();
     expect(screen.getByRole("heading", { name: "Observed output" }).parentElement!.parentElement!).toHaveTextContent("Unknown");

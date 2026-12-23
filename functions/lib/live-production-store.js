@@ -237,6 +237,10 @@ async function saveMapping({ db, transaction, ref, session, request, actorId, no
 async function setState({ db, transaction, ref, session, request, now }) {
   checkVersion(session.generation, request.baseGeneration);
   const transitions = { draft: ["ready", "ended"], ready: ["active", "ended"], active: ["ended"], ended: [] };
+  if (!Object.hasOwn(transitions, request.baseState)) fail("Reload this page, then try again.");
+  // Going active keeps the generation, so it alone cannot show that a setup session is now a show (#1921).
+  if (session.state !== request.baseState)
+    fail("Someone else changed this session. Check its current state, then try again.", 409);
   if (!transitions[session.state].includes(request.state)) fail("Invalid session lifecycle change.", 409);
   if (request.state !== "ended") {
     const mapping = await getMapping(transaction, ref, session);

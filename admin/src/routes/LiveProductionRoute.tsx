@@ -991,6 +991,7 @@ function Workspace({
                     sessionId,
                     requestId: crypto.randomUUID(),
                     baseGeneration: view.session.generation,
+                    baseState: view.session.state,
                     state: "ended",
                   },
                   title: "End this studio session permanently?",

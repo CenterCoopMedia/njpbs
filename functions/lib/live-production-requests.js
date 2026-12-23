@@ -47,7 +47,7 @@ const STAFF_FIELDS = {
   create_session: ["title", "productionProgramId", "publicProgramId", "showPlanId"],
   get_session: [],
   set_mapping: ["baseMappingVersion", "deviceId", "inputs", "overlayInputs", "titleFilesConfirmed"],
-  set_session_state: ["baseGeneration", "state"],
+  set_session_state: ["baseGeneration", "baseState", "state"],
   list_banners: ["cursor"],
   save_banner: ["bannerId", "baseVersion", "text", "order"],
   archive_banner: ["bannerId", "baseVersion"],

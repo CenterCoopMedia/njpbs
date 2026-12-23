@@ -63,6 +63,7 @@ export type SessionStateRequest = {
   sessionId: string;
   requestId: string;
   baseGeneration: number;
+  baseState: ProductionSession["state"];
   state: "ready" | "active" | "ended";
 };
 export type LiveRequest =

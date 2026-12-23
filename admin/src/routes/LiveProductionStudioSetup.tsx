@@ -459,6 +459,7 @@ export function LiveProductionStudioSetup({
               sessionId: session.id,
               requestId: crypto.randomUUID(),
               baseGeneration: session.generation,
+              baseState: session.state,
               state: "ready",
             })
           }
@@ -474,6 +475,7 @@ export function LiveProductionStudioSetup({
               sessionId: session.id,
               requestId: crypto.randomUUID(),
               baseGeneration: session.generation,
+              baseState: session.state,
               state: "active",
             })
           }
