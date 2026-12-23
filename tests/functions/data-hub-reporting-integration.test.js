@@ -10,6 +10,8 @@ import contract from "../../functions/lib/data-hub-reporting.js";
 import preview from "../../functions/lib/data-hub-reporting-preview.js";
 import input from "../../functions/lib/data-hub-reporting-input.js";
 import {createHash} from "node:crypto";
+import reportingPosts from "../../functions/lib/data-hub-reporting-posts.js";
+import sources from "../../functions/lib/data-hub-reporting-sources.js";
 let app,firestore;
 const now=new Date("2026-10-22T12:00:00.000Z"),sha="a".repeat(40);
 const mapping={...contract.emptyReportingMapping(),posts:{tags:["wages"],categories:[]}};
@@ -67,4 +69,19 @@ it("loads optional reporting from the exact retained Spotlight file and rejects 
  await expect(input.readRetainedReporting({inputs,read:async()=>Buffer.from("changed")})).rejects.toThrow(/bytes changed/);
  const legacy=Buffer.from('{"cards":[]}');inputs.files["spotlight-news.json"]={...files["spotlight-news.json"],digest:createHash("sha256").update(legacy).digest("hex"),size:legacy.length};
  expect(await input.readRetainedReporting({inputs,read:async()=>legacy})).toBeUndefined();
+});
+
+it("projects the same stories without the text of the Posts",async()=>{
+ const blocks=[{id:"text",type:"paragraph",order:0,visible:true,data:{text:"Long story text"}}];
+ const stored={published:post("published"),revised:{...post("revised","draft"),publiclyVisible:true},legacy:post("legacy"),
+  stale:{...post("stale"),publicSourceVersion:2},future:{...post("future"),publishAt:"2026-10-23T12:00:00.000Z"},deleted:{...post("deleted"),deleted:true}};
+ delete stored.legacy.publiclyVisible;
+ for(const [id,value] of Object.entries(stored)) await firestore.doc(`cmsPosts/${id}`).set({...value,blocks,published:{...value.published,blocks}});
+ let rows;
+ const transaction={get:async query=>(rows=await query.get())};
+ const result=await reportingPosts.readReportingPosts({firestore,transaction,now});
+ const full=(await firestore.collection("cmsPosts").get()).docs.flatMap(row=>sources.projectReportingPost(row.id,row.data(),now.getTime())??[]);
+ expect(result).toEqual({failed:false,stories:full});
+ expect(full.map(story=>story.id).sort()).toEqual(["legacy","published","revised"]);
+ expect(JSON.stringify(rows.docs.map(row=>row.data()))).not.toContain("Long story text");
 });

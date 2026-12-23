@@ -7,7 +7,19 @@ async function readReportingPosts({ firestore, transaction, now = new Date() }) 
     .collection("cmsPosts")
     .where("published.metadata.type", "==", "post")
     .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published")))
-    .limit(1001);
+    .limit(1001)
+    // projectReportingPost uses no blocks and no working copy (#1981).
+    .select(
+      "deleted",
+      "publiclyVisible",
+      "status",
+      "publishAt",
+      "version",
+      "publicSourceVersion",
+      "published.publishedAt",
+      "published.sourceVersion",
+      "published.metadata",
+    );
   const rows = transaction ? await transaction.get(query) : await query.get();
   if (rows.size >= 1001) return { failed: true, stories: [] };
   const stories = rows.docs.flatMap((row) => {

@@ -6,6 +6,7 @@
 
 const { collectPublishedMediaUsage, MediaUsageError } = require("./media-usage");
 const { isDeepStrictEqual } = require("node:util");
+const { Filter } = require("firebase-admin/firestore");
 const { mediaProjection } = require("./media-contract");
 const { PAGE_EDITOR_TEMPLATES, editorTemplateForPage } = require("./public-page-contract");
 const { assertMediaPublicationReady, PublicDeploymentFenceError } = require("./public-deployment-pointer");
@@ -93,96 +94,92 @@ async function getAllBounded(firestore, refs) {
   return snapshots;
 }
 
-function addOwnerMedia(assetOwners, { collection, snapshot, owner }, requirements) {
-  let usage;
+function mediaOwner(collection, snapshot, owner) {
   try {
-    usage = collectPublishedMediaUsage({ collection, snapshot });
+    return { owner, usage: collectPublishedMediaUsage({ collection, snapshot }) };
   } catch (error) {
     if (error instanceof MediaUsageError) {
       throw new PublishedMediaSafetyError(`Public media owner ${owner} has invalid media references: ${error.message}`);
     }
     throw error;
   }
-  for (const assetId of usage.assetIds) {
-    if (!assetOwners.has(assetId)) assetOwners.set(assetId, owner);
-    const prior = requirements.get(assetId) ?? { requiresPdf: false, requiresImage: false };
-    requirements.set(assetId, {
-      requiresPdf: prior.requiresPdf || (usage.documentAssetIds ?? []).includes(assetId),
-      requiresImage: prior.requiresImage || (usage.imageAssetIds ?? usage.assetIds).includes(assetId),
-    });
+}
+
+// Each function gives the asset ids of one stored record, or null when a public build cannot contain it.
+function pageMediaOwner(snapshot) {
+  if (!snapshot.exists || editorTemplateForPage(snapshot.id) === null) return null;
+  const document = snapshot.data();
+  if (!hasPotentialPublicSnapshot(document)) return null;
+  return mediaOwner("cmsPages", document.published, `published page ${snapshot.id}`);
+}
+
+function postMediaOwner(snapshot) {
+  if (!snapshot.exists) return null;
+  const document = snapshot.data();
+  if (!hasPotentialPublicSnapshot(document) || !recordKindHasPublicRoute(document.published?.metadata?.type)) {
+    return null;
   }
+  return mediaOwner("cmsPosts", document.published, `published post ${snapshot.id}`);
+}
+
+function authorMediaOwner(snapshot) {
+  if (!snapshot.exists) return null;
+  return mediaOwner("cmsAuthorProfilesPublic", snapshot.data(), `public author ${snapshot.id}`);
+}
+
+function combineMediaOwners(pages, posts, authors) {
+  const assetOwners = new Map();
+  const requirements = new Map();
+  for (const { owner, usage } of [...pages, ...posts, ...authors]) {
+    for (const assetId of usage.assetIds) {
+      if (!assetOwners.has(assetId)) assetOwners.set(assetId, owner);
+      const prior = requirements.get(assetId) ?? { requiresPdf: false, requiresImage: false };
+      requirements.set(assetId, {
+        requiresPdf: prior.requiresPdf || (usage.documentAssetIds ?? []).includes(assetId),
+        requiresImage: prior.requiresImage || (usage.imageAssetIds ?? usage.assetIds).includes(assetId),
+      });
+    }
+  }
+  return { assetOwners, candidatePageCount: pages.length, requirements };
 }
 
 function collectPublishedArtifactMediaOwners({ pageSnapshots, postSnapshots, authorSnapshots }) {
-  const assetOwners = new Map();
-  const requirements = new Map();
-  let candidatePageCount = 0;
+  const owners = (snapshots, ownerOf) => snapshots.map(ownerOf).filter(Boolean);
+  return combineMediaOwners(
+    owners(pageSnapshots, pageMediaOwner),
+    owners(postSnapshots, postMediaOwner),
+    owners(authorSnapshots, authorMediaOwner),
+  );
+}
 
-  for (const snapshot of pageSnapshots) {
-    if (!snapshot.exists || editorTemplateForPage(snapshot.id) === null) continue;
-    const document = snapshot.data();
-    if (!hasPotentialPublicSnapshot(document)) continue;
-    candidatePageCount += 1;
-    addOwnerMedia(
-      assetOwners,
-      {
-        collection: "cmsPages",
-        snapshot: document.published,
-        owner: `published page ${snapshot.id}`,
-      },
-      requirements,
-    );
+/** Reads one record at a time and keeps only its asset ids, so memory does not grow with the text of the
+ * site (#1981). A transaction cannot stream, so it holds the rows of the query until they are read. */
+async function readMediaOwners(query, transaction, ownerOf) {
+  const owners = [];
+  for await (const snapshot of transaction ? (await transaction.get(query)).docs : query.stream()) {
+    const owner = ownerOf(snapshot);
+    if (owner) owners.push(owner);
   }
-
-  for (const snapshot of postSnapshots) {
-    if (!snapshot.exists) continue;
-    const document = snapshot.data();
-    if (!hasPotentialPublicSnapshot(document) || !recordKindHasPublicRoute(document.published?.metadata?.type)) {
-      continue;
-    }
-    addOwnerMedia(
-      assetOwners,
-      {
-        collection: "cmsPosts",
-        snapshot: document.published,
-        owner: `published post ${snapshot.id}`,
-      },
-      requirements,
-    );
-  }
-
-  for (const snapshot of authorSnapshots) {
-    if (!snapshot.exists) continue;
-    addOwnerMedia(
-      assetOwners,
-      {
-        collection: "cmsAuthorProfilesPublic",
-        snapshot: snapshot.data(),
-        owner: `public author ${snapshot.id}`,
-      },
-      requirements,
-    );
-  }
-
-  return { assetOwners, candidatePageCount, requirements };
+  return owners;
 }
 
 async function readPublishedMediaAssets({ firestore, transaction = null }) {
   if (!firestore || typeof firestore.getAll !== "function") {
     throw new PublishedMediaSafetyError("Published media safety cannot read the content store.");
   }
-  const [pageSnapshot, postSnapshot, authorSnapshot] = await Promise.all([
-    transaction ? transaction.get(firestore.collection("cmsPages")) : firestore.collection("cmsPages").get(),
-    transaction ? transaction.get(firestore.collection("cmsPosts")) : firestore.collection("cmsPosts").get(),
-    transaction
-      ? transaction.get(firestore.collection("cmsAuthorProfilesPublic"))
-      : firestore.collection("cmsAuthorProfilesPublic").get(),
-  ]);
-  const { assetOwners, candidatePageCount, requirements } = collectPublishedArtifactMediaOwners({
-    pageSnapshots: pageSnapshot.docs,
-    postSnapshots: postSnapshot.docs,
-    authorSnapshots: authorSnapshot.docs,
-  });
+  // Every record that hasPotentialPublicSnapshot can admit, without its working copy.
+  const publicRecords = (collection) =>
+    firestore
+      .collection(collection)
+      .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published")))
+      .select("deleted", "publiclyVisible", "status", "publishAt", "published");
+  const { assetOwners, candidatePageCount, requirements } = combineMediaOwners(
+    ...(await Promise.all([
+      readMediaOwners(publicRecords("cmsPages"), transaction, pageMediaOwner),
+      readMediaOwners(publicRecords("cmsPosts"), transaction, postMediaOwner),
+      readMediaOwners(firestore.collection("cmsAuthorProfilesPublic"), transaction, authorMediaOwner),
+    ])),
+  );
 
   const assetIds = [...assetOwners.keys()].sort();
   const assetRefs = assetIds.flatMap((assetId) => [

@@ -56,7 +56,11 @@ function store() {
     orderBy() { return this; },
     limit: (value) => collection(name, cursor, value, filters),
     startAfter: (value) => collection(name, value, count, filters),
+    select() { return this; },
+    async *stream() { yield* (await this.get()).docs; },
     where: (field, operator, value) => {
+      // The media safety check passes one composite filter and applies the same rule to each record itself.
+      if (operator === undefined) return collection(name, cursor, count, filters);
       if (operator !== "==") throw new Error("Unsupported fixture filter");
       return collection(name, cursor, count, [...filters, [field, value]]);
     },

@@ -34,9 +34,14 @@ function pad(value: number, width = 2): string {
   return String(value).padStart(width, "0");
 }
 
-/** The calendar and clock fields of an instant as they read in `timeZone`. */
-export function zonedParts(instant: number, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+// A formatter holds about 25 KB outside the JavaScript heap, where garbage collection does not count it.
+// One for each zone, not one for each call, keeps a loop over many records small (#1981).
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function zoneFormatter(timeZone: string): Intl.DateTimeFormat {
+  const held = zoneFormatters.get(timeZone);
+  if (held) return held;
+  const formatter = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -45,7 +50,14 @@ export function zonedParts(instant: number, timeZone: string) {
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(new Date(instant));
+  });
+  zoneFormatters.set(timeZone, formatter);
+  return formatter;
+}
+
+/** The calendar and clock fields of an instant as they read in `timeZone`. */
+export function zonedParts(instant: number, timeZone: string) {
+  const parts = zoneFormatter(timeZone).formatToParts(new Date(instant));
   const read = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   const fields = {
     year: read("year"),

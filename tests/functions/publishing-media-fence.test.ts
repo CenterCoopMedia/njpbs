@@ -1,12 +1,12 @@
 import { createRequire } from "node:module";
-import type { Firestore } from "firebase-admin/firestore";
-import { beforeAll, beforeEach, expect, it } from "vitest";
+import { QueryDocumentSnapshot, type Firestore } from "firebase-admin/firestore";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
 const requireModule = createRequire(import.meta.url);
 const { assertMediaLifecycleDeploymentFence, assertMediaPublicationReady, PublicDeploymentFenceError } =
   requireModule("../../functions/lib/public-deployment-pointer.js");
-const { assertPublishedMediaSafe } = requireModule("../../functions/lib/published-media-safety.js");
+const { assertPublishedMediaSafe, readPublishedMediaAssets } = requireModule("../../functions/lib/published-media-safety.js");
 
 let db: Firestore;
 const POINTER = { schemaVersion: 1, mediaLifecycleReady: true, state: "idle", activeGeneration: 7,
@@ -57,4 +57,41 @@ it("lets the site-wide check before every publish pass while a release is in fli
   await expect(assertPublishedMediaSafe({ firestore: db })).resolves.toMatchObject({ assetCount: 1 });
   await db.doc("system/publicDeployment").set({ ...POINTER, mediaLifecycleReady: false });
   await expect(assertPublishedMediaSafe({ firestore: db })).rejects.toThrow(/upload-one cannot enter public content/);
+});
+
+it.each([false, true])("reads the published copy of each public record and no other text (transaction: %s)", async (inTransaction) => {
+  const instant = "2026-11-01T12:00:00.000Z";
+  const image = (assetId: string) => [{ id: assetId, type: "image", order: 0, visible: true, data: { assetId } }];
+  const record = (assetId: string, fields: Record<string, unknown>) => ({ publishAt: instant, blocks: image(`${assetId}-working`),
+    published: { metadata: { type: "post" }, sourceVersion: 1, publishedAt: instant, blocks: image(assetId) }, ...fields });
+  const records = {
+    "cmsPosts/legacy": record("legacy", { status: "published" }),
+    "cmsPosts/revised": record("revised", { status: "draft", publiclyVisible: true }),
+    "cmsPosts/draft": record("draft", { status: "draft" }),
+    "cmsPosts/withdrawn": record("withdrawn", { status: "published", publiclyVisible: false }),
+    "cmsPosts/deleted": record("deleted", { status: "published", publiclyVisible: true, deleted: true }),
+    "cmsPages/contact": record("page", { status: "published", publiclyVisible: true }),
+  };
+  for (const [path, data] of Object.entries(records)) await db.doc(path).set(data);
+  await db.doc("cmsAuthorProfilesPublic/author").set({ photo: { assetId: "author" } });
+
+  const loaded: Record<string, unknown>[] = [];
+  const data = QueryDocumentSnapshot.prototype.data;
+  const spy = vi.spyOn(QueryDocumentSnapshot.prototype, "data").mockImplementation(function (this: QueryDocumentSnapshot) {
+    const value = data.call(this);
+    loaded.push(value);
+    return value;
+  });
+  try {
+    const result = inTransaction
+      ? await db.runTransaction((transaction) => readPublishedMediaAssets({ firestore: db, transaction }))
+      : await readPublishedMediaAssets({ firestore: db });
+    expect(result.assetIds).toEqual(["author", "legacy", "page", "revised"]);
+    expect(result.candidatePageCount).toBe(1);
+  } finally {
+    spy.mockRestore();
+  }
+  // The draft is not in the query, and no record brings its working copy.
+  expect(loaded).toHaveLength(6);
+  expect(JSON.stringify(loaded)).not.toMatch(/-working"|"assetId":"draft"/);
 });
