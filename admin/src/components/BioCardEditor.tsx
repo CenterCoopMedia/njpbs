@@ -64,9 +64,12 @@ export function BioCardEditor({
     );
   const selected = typeof block.data.profileId === "string" && block.data.profileId.length > 0;
   const image = block.data.image as ImageData | undefined;
+  // An imported card has no checked date (#1395). A person who edits it takes over its facts, so
+  // from then on the card holds the date field, and publishing needs a date.
+  const change = (next: Record<string, unknown>) => onChange({ asOf: "", ...next });
   const patchImage = (next: ImageData | undefined) => {
     const { image: _previous, ...rest } = block.data;
-    onChange(next ? { ...rest, image: next } : rest);
+    change(next ? { ...rest, image: next } : rest);
   };
   return (
     <section className="inline-block-surface bio-card-editor" aria-label="Bio card editor">
@@ -99,7 +102,7 @@ export function BioCardEditor({
                   onChange={(value) => {
                     const next = { ...block.data, [field.key]: value };
                     if ((field.key === "party" || field.key === "area") && value === "") delete next[field.key];
-                    onChange(next);
+                    change(next);
                   }}
                 />
               </div>
