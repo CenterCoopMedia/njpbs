@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Notices no longer cover the media selection bar",
+  "body": "When you select images or videos, a notice such as “Added 3 to favorites” now sits above the selection bar, so you can use every action while the notice shows.",
+  "prs": []
+}

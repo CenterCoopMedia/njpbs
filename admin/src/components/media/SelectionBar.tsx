@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, type ReactElement } from "react";
 import { useControlPresentation } from "../../context/ControlPresentationContext";
+import { useNoticeClearance } from "../../lib/notice-clearance";
 import type { PageSelectionState } from "../../lib/media-selection";
 import type { MediaTileAction, MediaTileActionId } from "../../lib/media-tile-actions";
 import { Checkbox } from "../ui/Checkbox";
@@ -67,7 +68,9 @@ export function SelectionBar({
   const reasonId = useId();
   const presentation = useControlPresentation();
   const dock = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
   const visible = count > 0;
+  useNoticeClearance(bar, visible);
   useLayoutEffect(() => {
     const element = dock.current;
     const parent = element?.parentElement;
@@ -115,6 +118,7 @@ export function SelectionBar({
         className="media-selection-bar"
         data-presentation={presentation}
         data-dense-actions={promoted.length >= 3 || undefined}
+        ref={bar}
         role="group"
         onFocusCapture={(event) => {
           const port = event.currentTarget;

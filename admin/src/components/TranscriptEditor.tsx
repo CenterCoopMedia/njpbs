@@ -38,6 +38,7 @@ import { Popover } from "./ui/Popover";
 import { Button, InlineMessage, Select, TextInput, Textarea } from "./ui/Primitives";
 import type { CommentThread } from "../lib/media-comment-threads";
 import type { MediaComment } from "../lib/media-feedback";
+import { useNoticeClearance } from "../lib/notice-clearance";
 import { transcriptCommentGroups } from "../lib/transcript-playback";
 import { passageQuote, type PickedPassage } from "../lib/media-comment-time";
 import {
@@ -234,6 +235,10 @@ export function TranscriptEditor({
   const [timingOpen, setTimingOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const cancelButton = useRef<HTMLButtonElement>(null);
+  const editActions = useRef<HTMLDivElement>(null);
+  const selectionActions = useRef<HTMLDivElement>(null);
+  useNoticeClearance(editActions, editing);
+  useNoticeClearance(selectionActions, selecting);
   const editorForm = useRef<HTMLFormElement>(null);
   const focusSpeaker = useRef<string>();
   const lastMode = useRef<EditMode>("text");
@@ -1546,7 +1551,7 @@ export function TranscriptEditor({
         </nav>
       ) : null}
       {editing ? (
-        <div className="transcript-edit-actions">
+        <div className="transcript-edit-actions" ref={editActions}>
           {tooMany ? (
             <p role="alert">
               {editMode === "captions"
@@ -1595,7 +1600,7 @@ export function TranscriptEditor({
         </div>
       ) : null}
       {selecting ? (
-        <div className="transcript-selection-bar" role="region" aria-label="Clip selection">
+        <div className="transcript-selection-bar" ref={selectionActions} role="region" aria-label="Clip selection">
           <p role="status">
             {selectedCount} passages selected
             {hiddenSelectedCount > 0 ? ` · ${hiddenSelectedCount} outside this page or filter` : ""}.
