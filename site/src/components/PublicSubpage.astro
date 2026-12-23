@@ -705,12 +705,12 @@ const articleClass = [
     )
   }
 
-  {cmsService?.orderedBody && cmsEntry ? <section class="public-page__body" aria-label={`${page.title} details`}>
+  {cmsService?.orderedBody && cmsEntry ? <section class="public-page__body public-page__body--ordered" aria-label={`${page.title} details`}>
     {renderOrderedServiceBody(cmsService.orderedBody).map((run) =>
       "html" in run ? (
         <div class="public-page__copy" set:html={run.html} />
       ) : (
-        <div>
+        <div class="public-page__blocks">
           <CmsBlocks entry={{ ...cmsEntry, data: { ...cmsEntry.data, blocks: run.blocks } }} contained={false} />
         </div>
       )
