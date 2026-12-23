@@ -1,3 +1,4 @@
+import { EditorReadOnlyBoundary } from "../src/components/EditorReadOnlyBoundary";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NewsletterSignupEditor } from "../src/components/NewsletterSignupEditor";
@@ -39,12 +40,17 @@ describe("Newsletter signup editor", () => {
     expect(onChange).toHaveBeenCalledWith({ newsletterIds: ["weekly"] }, true);
   });
 
-  it("disables editing controls in read-only mode", () => {
-    render(<NewsletterSignupEditor data={{ newsletterIds: ["weekly"] }} onChange={vi.fn()} readOnly />);
-    expect(screen.getByRole("textbox", { name: "Heading" })).toBeDisabled();
-    expect(screen.getByRole("textbox", { name: "Introduction" })).toBeDisabled();
-    expect(screen.getByRole("textbox", { name: "Find newsletters" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
+  it("keeps fields reachable and refuses changes in read-only mode", () => {
+    const onChange = vi.fn();
+    render(<EditorReadOnlyBoundary readOnly><NewsletterSignupEditor data={{ newsletterIds: ["weekly"] }} onChange={onChange} readOnly /></EditorReadOnlyBoundary>);
+    for (const name of ["Heading", "Introduction", "Find newsletters"]) {
+      expect(screen.getByRole("textbox", { name })).toBeEnabled();
+      expect(screen.getByRole("textbox", { name })).toHaveAttribute("readonly");
+    }
+    const remove = screen.getByRole("button", { name: "Remove" });
+    expect(remove).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(remove);
+    expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Search newsletters" })).toBeDisabled();
   });
 });

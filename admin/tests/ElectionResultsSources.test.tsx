@@ -264,7 +264,8 @@ describe("shared election source controls", () => {
     const { api } = transport({ connection: connected() }); editor(api);
     await screen.findByRole("button", { name: "Pause updates" });
     fireEvent.click(screen.getByRole("button", { name: "Edit election results 1" }));
-    expect(await screen.findByRole("textbox", { name: "Office" })).toBeDisabled();
+    expect(await screen.findByRole("textbox", { name: "Office" })).toHaveAttribute("readonly");
+    expect(screen.getByRole("combobox", { name: "Race status" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Add race" })).toBeDisabled();
   });
   it("reviews the exact pending digest with complete attribution and exposes visible mutation progress", async () => {

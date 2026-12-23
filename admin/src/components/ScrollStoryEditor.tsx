@@ -39,7 +39,6 @@ export function ScrollStoryEditor({
   return (
     <fieldset
       className="inline-block-surface"
-      disabled={readOnly}
       aria-invalid={hasError || undefined}
       aria-describedby={hasError ? errorId : undefined}
     >

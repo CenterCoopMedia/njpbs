@@ -149,11 +149,7 @@ export function isInlineBlockType(type: BlockType): boolean {
   return INLINE_TYPES.includes(type);
 }
 
-function InlineRecordCard({
-  block,
-  onChange,
-  readOnly = false,
-}: Pick<BlockSurfaceProps, "block" | "onChange" | "readOnly">) {
+function InlineRecordCard({ block, onChange }: Pick<BlockSurfaceProps, "block" | "onChange">) {
   const { loadRecord } = useContext(ContentShelfSources);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [chosen, setChosen] = useState<{ title: string; status: string; available?: boolean } | null>(null);
@@ -209,12 +205,9 @@ function InlineRecordCard({
         <p>Choose a record for this card.</p>
       )}
       <div className="button-row">
-        <Button disabled={readOnly} onClick={() => setPickerOpen(true)}>
-          {id ? "Change record" : "Choose record"}
-        </Button>
+        <Button onClick={() => setPickerOpen(true)}>{id ? "Change record" : "Choose record"}</Button>
         {id ? (
           <Button
-            disabled={readOnly}
             onClick={() => {
               setChosen(null);
               onChange({ recordKind: kind, recordId: "" });
@@ -227,7 +220,6 @@ function InlineRecordCard({
       <label>
         Display
         <Select
-          disabled={readOnly}
           value={String(block.data.variant ?? "card")}
           onChange={(event) => onChange({ ...block.data, variant: event.target.value })}
         >
@@ -350,7 +342,7 @@ export function InlineBlockSurface({
         />
       );
     case "record_card":
-      return <InlineRecordCard block={block} readOnly={readOnly} onChange={onChange} />;
+      return <InlineRecordCard block={block} onChange={onChange} />;
     case "prose":
       return (
         <InlineProse
@@ -418,7 +410,6 @@ export function InlineBlockSurface({
       return (
         <fieldset
           className="inline-block-surface"
-          disabled={readOnly}
           aria-invalid={hasError || undefined}
           aria-describedby={hasError ? errorId : undefined}
         >
@@ -557,7 +548,7 @@ export function InlineBlockSurface({
       );
     case "embed_anchor":
       return (
-        <fieldset disabled={readOnly}>
+        <fieldset>
           <legend>Signup embed</legend>
           {editorFieldsForBlock("embed_anchor").map((field) => (
             <FieldRenderer
@@ -717,14 +708,12 @@ function InlineSponsorStrip({ block, hasError, errorId, readOnly = false, onChan
         id={`block-${block.id}-heading`}
         maxLength={120}
         value={String(data.heading ?? "")}
-        disabled={readOnly}
         onChange={(event) => onChange({ ...data, heading: event.target.value })}
       />
       <label htmlFor={`block-${block.id}-layout`}>Layout</label>
       <Select
         id={`block-${block.id}-layout`}
         value={String(data.layout ?? "row")}
-        disabled={readOnly}
         onChange={(event) => onChange({ ...data, layout: event.target.value }, true)}
       >
         <option value="row">Row</option>
@@ -757,7 +746,6 @@ function InlineSponsorStrip({ block, hasError, errorId, readOnly = false, onChan
               Down
             </Button>{" "}
             <Button
-              disabled={readOnly}
               aria-label={`Remove ${names[id]?.name ?? id}`}
               onClick={() => replace(ids.filter((item) => item !== id))}
             >
@@ -771,7 +759,7 @@ function InlineSponsorStrip({ block, hasError, errorId, readOnly = false, onChan
         <TextInput
           id={`block-${block.id}-query`}
           value={query}
-          disabled={readOnly || busy}
+          disabled={busy}
           onChange={(event) => setQuery(event.target.value)}
         />
         <Button disabled={readOnly || busy || !sources.loadLibrarySelection} onClick={() => void search()}>

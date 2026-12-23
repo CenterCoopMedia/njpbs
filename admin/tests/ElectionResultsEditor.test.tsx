@@ -35,7 +35,8 @@ describe("manual race editing", () => {
       <ElectionResultsEditor block={{ ...block, data: { races: [{ ...race, office: "Changed office" }] } }} readOnly onChange={() => { throw Error("Locked draft changed"); }} />
     </ElectionResultsReview.Provider>);
     expect(screen.getByText("Needs approval")).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Office" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Office" })).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "Office" })).toHaveAttribute("readonly");
     expect(screen.getByRole("button", { name: "Add race" })).toBeDisabled();
     const history = screen.getByText("Race approval history");
     fireEvent.click(history);

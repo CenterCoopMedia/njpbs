@@ -135,7 +135,6 @@ export function InlineDataTable({
                       ref={fileInput}
                       className="inline-data-table__file-input"
                       type="file"
-                      disabled={readOnly}
                       accept=".csv,text/csv"
                       aria-label="Choose CSV file"
                       tabIndex={-1}
@@ -152,11 +151,7 @@ export function InlineDataTable({
                       onChange={changeCsv}
                       actions={
                         <>
-                          <ActionControl
-                            action="upload-csv"
-                            disabled={readOnly}
-                            onClick={() => fileInput.current?.click()}
-                          />
+                          <ActionControl action="upload-csv" onClick={() => fileInput.current?.click()} />
                           <ActionControl action="export-csv" disabled={readOnly || !counts} onClick={exportFile} />
                         </>
                       }

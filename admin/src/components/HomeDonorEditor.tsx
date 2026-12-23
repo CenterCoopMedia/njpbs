@@ -17,7 +17,7 @@ export function HomeDonorEditor({
     if (!readOnly) onChange({ ...block.data, cards: [{ ...card, ...change }] });
   };
   return (
-    <fieldset disabled={readOnly}>
+    <fieldset>
       <legend>Donor-advised giving</legend>
       <label>
         Heading

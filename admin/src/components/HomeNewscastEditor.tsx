@@ -73,7 +73,6 @@ export function HomeNewscastEditor({
         Newscast source
         <Select
           value={data.showId}
-          disabled={readOnly}
           onChange={(event) => {
             if (event.target.value === HOME_NEWSCAST_SHOW_ID) edit("showId", event.target.value, true);
           }}
@@ -101,26 +100,16 @@ export function HomeNewscastEditor({
       )}
       <label>
         Heading
-        <TextInput
-          value={data.heading}
-          disabled={readOnly}
-          maxLength={120}
-          onChange={(event) => edit("heading", event.target.value)}
-        />
+        <TextInput value={data.heading} maxLength={120} onChange={(event) => edit("heading", event.target.value)} />
       </label>
       <label>
         Summary
-        <Textarea
-          value={data.summary}
-          disabled={readOnly}
-          maxLength={2000}
-          onChange={(event) => edit("summary", event.target.value)}
-        />
+        <Textarea value={data.summary} maxLength={2000} onChange={(event) => edit("summary", event.target.value)} />
       </label>
       <p>The summary is one paragraph. Line breaks and tabs become spaces.</p>
       <label>
         Layout
-        <Select value={data.layout} disabled={readOnly} onChange={(event) => edit("layout", event.target.value, true)}>
+        <Select value={data.layout} onChange={(event) => edit("layout", event.target.value, true)}>
           <option value="feature">Poster beside copy</option>
           <option value="compact">Compact stacked card</option>
         </Select>
@@ -134,12 +123,7 @@ export function HomeNewscastEditor({
       ).map(([key, label]) => (
         <label key={key}>
           {label}
-          <TextInput
-            value={data[key]}
-            disabled={readOnly}
-            maxLength={120}
-            onChange={(event) => edit(key, event.target.value)}
-          />
+          <TextInput value={data[key]} maxLength={120} onChange={(event) => edit(key, event.target.value)} />
         </label>
       ))}
     </section>

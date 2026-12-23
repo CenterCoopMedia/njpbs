@@ -18,7 +18,7 @@ export function HomeBandBackgroundField({
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
 }) {
   return (
-    <fieldset disabled={readOnly}>
+    <fieldset>
       <FieldRenderer
         {...media}
         field={{

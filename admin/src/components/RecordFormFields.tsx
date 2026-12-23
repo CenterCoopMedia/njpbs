@@ -673,45 +673,47 @@ export function RecordFormFields({
                   {coverageRegistryMissing ? (
                     <p>No coverage labels are published yet. You can still choose NJ Decides election artwork.</p>
                   ) : null}
-                  <LiveBlogEditor
-                    value={record.liveBlog as LiveBlogDraft}
-                    saved={savedLiveBlog}
-                    followUpBaselineKnown={followUpBaselineKnown}
-                    coverageControl={
-                      coverage.status !== "unavailable" && !coverageRegistryMissing ? (
-                        <CoverageLabelSelect
-                          record={record}
-                          id={`${formId}-live-blog-coverage`}
-                          disabled={interactionLocked || !canSave}
-                          onChange={changeCoverageLabel}
-                        />
-                      ) : undefined
-                    }
-                    published={
-                      (record.published as { metadata?: { liveBlog?: LiveBlogData } } | undefined)?.metadata?.liveBlog
-                    }
-                    readOnly={interactionLocked || !canSave}
-                    onChange={changeLiveBlog}
-                    defaultCredits={record.credits as StoryCredit[]}
-                    focusOnMount={focusNewLiveBlog}
-                    onRemove={removeLiveBlog}
-                    authors={bylineAuthors}
-                    authorsUnavailable={bylineAuthorsUnavailable}
-                    authorsLoading={bylineAuthorsLoading}
-                    error={errors.liveBlog}
-                    publicationIssue={liveBlogIssue}
-                    controlId={`${formId}-live-blog`}
-                    entryKeys={liveBlogEntryKeys}
-                    selfAuthorId={selfAuthorId}
-                    canManageAuthorProfiles={canManageAuthorProfiles}
-                    showPublicationWarnings={!publishLiveBlogDirectly}
-                    media={{
-                      loadMedia,
-                      mediaPickerUnavailable,
-                      mediaCategories,
-                      onMediaPickerDirtyChange,
-                    }}
-                  />
+                  <EditorReadOnlyBoundary readOnly={interactionLocked || !canSave}>
+                    <LiveBlogEditor
+                      value={record.liveBlog as LiveBlogDraft}
+                      saved={savedLiveBlog}
+                      followUpBaselineKnown={followUpBaselineKnown}
+                      coverageControl={
+                        coverage.status !== "unavailable" && !coverageRegistryMissing ? (
+                          <CoverageLabelSelect
+                            record={record}
+                            id={`${formId}-live-blog-coverage`}
+                            disabled={interactionLocked || !canSave}
+                            onChange={changeCoverageLabel}
+                          />
+                        ) : undefined
+                      }
+                      published={
+                        (record.published as { metadata?: { liveBlog?: LiveBlogData } } | undefined)?.metadata?.liveBlog
+                      }
+                      readOnly={interactionLocked || !canSave}
+                      onChange={changeLiveBlog}
+                      defaultCredits={record.credits as StoryCredit[]}
+                      focusOnMount={focusNewLiveBlog}
+                      onRemove={removeLiveBlog}
+                      authors={bylineAuthors}
+                      authorsUnavailable={bylineAuthorsUnavailable}
+                      authorsLoading={bylineAuthorsLoading}
+                      error={errors.liveBlog}
+                      publicationIssue={liveBlogIssue}
+                      controlId={`${formId}-live-blog`}
+                      entryKeys={liveBlogEntryKeys}
+                      selfAuthorId={selfAuthorId}
+                      canManageAuthorProfiles={canManageAuthorProfiles}
+                      showPublicationWarnings={!publishLiveBlogDirectly}
+                      media={{
+                        loadMedia,
+                        mediaPickerUnavailable,
+                        mediaCategories,
+                        onMediaPickerDirtyChange,
+                      }}
+                    />
+                  </EditorReadOnlyBoundary>
                   {publishLiveBlogDirectly ? (
                     <LiveBlogDirectPublish
                       disabledReason={liveBlogDirectDisabledReason}

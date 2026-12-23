@@ -96,7 +96,6 @@ export function DocumentListEditor({
                 <TextInput
                   required
                   maxLength={300}
-                  disabled={readOnly}
                   value={item.title}
                   onChange={(event) => change(item.itemId, { title: event.target.value })}
                 />
@@ -104,7 +103,6 @@ export function DocumentListEditor({
               <label>
                 Organization <span className="sr-only">for {item.title || `notice ${index + 1}`}</span>
                 <Select
-                  disabled={readOnly}
                   value={item.publisher ?? ""}
                   onChange={(event) =>
                     change(item.itemId, {
@@ -137,7 +135,6 @@ export function DocumentListEditor({
                   action="remove-item"
                   label="Remove"
                   variant="ghost"
-                  disabled={readOnly}
                   ref={(node) => {
                     if (node) removeRefs.current.set(item.itemId, node);
                     else removeRefs.current.delete(item.itemId);

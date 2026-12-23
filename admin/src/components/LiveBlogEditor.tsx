@@ -205,7 +205,6 @@ export function LiveBlogEditor({
             <label htmlFor={`${prefix}-branding`}>Coverage branding</label>
             <Select
               id={`${prefix}-branding`}
-              disabled={readOnly}
               value={value.branding ?? ""}
               onChange={(event) => {
                 if (!readOnly)
@@ -224,7 +223,6 @@ export function LiveBlogEditor({
           <label htmlFor={`${prefix}-coverage-state`}>Coverage status</label>
           <Select
             id={`${prefix}-coverage-state`}
-            disabled={readOnly}
             value={value.coverageState}
             onChange={(event) => {
               if (!readOnly)
@@ -240,7 +238,7 @@ export function LiveBlogEditor({
           Ended blogs show updates from oldest to newest. Ongoing and paused blogs show the newest updates first.
           Corrections keep their original publication time and link.
         </p>
-        <fieldset className="editor-field" disabled={readOnly}>
+        <fieldset className="editor-field">
           <legend>Live blog appearance</legend>
           {(
             [
@@ -257,7 +255,6 @@ export function LiveBlogEditor({
               <Checkbox
                 label={label}
                 checked={presentation[key]}
-                disabled={readOnly}
                 aria-describedby={`${prefix}-${key}-help`}
                 onChange={(event) => {
                   if (!readOnly)
@@ -329,7 +326,7 @@ export function LiveBlogEditor({
                       </span>
                     </summary>
                     {activeId === key ? (
-                      <fieldset className="live-blog-editor__fields" disabled={readOnly}>
+                      <fieldset className="live-blog-editor__fields">
                         <legend className="sr-only">{label}</legend>
                         {withdrawing ? (
                           <>
@@ -349,7 +346,6 @@ export function LiveBlogEditor({
                             </p>
                             {!withdrawn ? (
                               <Button
-                                disabled={readOnly}
                                 onClick={() => {
                                   pendingFocus.current = { id: entry.id, field: "headline" };
                                   explanation(entry.id, "withdrawal", undefined);
@@ -490,7 +486,6 @@ export function LiveBlogEditor({
                               <ActionControl
                                 action="remove-item"
                                 accessibleName={`Remove draft update: ${label}`}
-                                disabled={readOnly}
                                 ref={(node) => {
                                   if (node) removeRefs.current.set(entry.id, node);
                                   else removeRefs.current.delete(entry.id);
@@ -544,7 +539,6 @@ export function LiveBlogEditor({
               <div className="button-row">
                 <Button
                   ref={cancelRemoveBlogRef}
-                  disabled={readOnly}
                   onClick={() => {
                     returnToRemoveBlog.current = true;
                     setConfirmRemoveBlog(false);
@@ -553,7 +547,6 @@ export function LiveBlogEditor({
                   Cancel
                 </Button>
                 <Button
-                  disabled={readOnly}
                   onClick={() => {
                     if (!readOnly) onRemove();
                   }}
@@ -563,7 +556,7 @@ export function LiveBlogEditor({
               </div>
             </div>
           ) : (
-            <Button ref={removeBlogRef} disabled={readOnly} onClick={() => setConfirmRemoveBlog(true)}>
+            <Button ref={removeBlogRef} onClick={() => setConfirmRemoveBlog(true)}>
               Remove live blog
             </Button>
           )

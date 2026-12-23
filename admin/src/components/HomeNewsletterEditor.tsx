@@ -96,7 +96,7 @@ export function HomeNewsletterEditor({
         Published Newsletter
         <Select
           value={selected}
-          disabled={readOnly || !catalog || snapshot?.status !== "ready"}
+          disabled={!catalog || snapshot?.status !== "ready"}
           onChange={(event) => choose(event.target.value)}
         >
           <option value="">Choose a published Newsletter</option>
@@ -128,14 +128,13 @@ export function HomeNewsletterEditor({
         <p role="alert">Published Newsletters are unavailable. Reload to try again.</p>
       ) : null}
       {catalog && selected && homeCatalogJson(data.selectionReceipt) !== homeCatalogJson(catalog.receipt) ? (
-        <Button disabled={readOnly} onClick={() => change({ selectionReceipt: catalog.receipt }, true)}>
+        <Button onClick={() => change({ selectionReceipt: catalog.receipt }, true)}>
           Use current published Newsletter
         </Button>
       ) : null}
       <label>
         Heading
         <TextInput
-          disabled={readOnly}
           value={data.heading ?? ""}
           maxLength={120}
           onChange={(event) => change({ heading: event.target.value.replace(/[\r\n\t]+/g, " ") })}
@@ -144,7 +143,6 @@ export function HomeNewsletterEditor({
       <label>
         Summary
         <Textarea
-          disabled={readOnly}
           value={data.intro ?? ""}
           maxLength={2000}
           onChange={(event) => change({ intro: event.target.value.replace(/[\r\n\t]+/g, " ") })}
@@ -154,7 +152,6 @@ export function HomeNewsletterEditor({
       <label>
         Button text
         <TextInput
-          disabled={readOnly}
           value={data.actionLabel ?? ""}
           maxLength={120}
           onChange={(event) => change({ actionLabel: event.target.value.replace(/[\r\n\t]+/g, " ") })}

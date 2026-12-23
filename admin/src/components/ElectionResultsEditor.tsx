@@ -20,6 +20,7 @@ import { FieldRenderer } from "./FieldRenderer";
 import { ActionControl } from "./ui/ActionControl";
 import { Select, TextInput } from "./ui/Primitives";
 import "./ElectionResultsEditor.css";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 
 const photoField: EditorField = {
   key: "photo",
@@ -122,7 +123,7 @@ export function ElectionResultsEditor({
                 {approved ? `Approved revision ${approval.revision}` : "Needs approval"}
               </span>
             </summary>
-            <fieldset disabled={manualReadOnly}>
+            <EditorReadOnlyBoundary readOnly={manualReadOnly}>
               <legend className="sr-only">{name}</legend>
               <div className="election-results-editor__fields">
                 <label>
@@ -381,7 +382,6 @@ export function ElectionResultsEditor({
                       action="remove-item"
                       label="Remove candidate"
                       accessibleName={`Remove ${candidate.name || `candidate ${candidateIndex + 1}`} from ${name}`}
-                      disabled={manualReadOnly}
                       onClick={() => {
                         focusAfterRemoval.current = race.id;
                         update(
@@ -421,7 +421,6 @@ export function ElectionResultsEditor({
                   action="remove-item"
                   label="Remove race"
                   accessibleName={`Remove ${name} from results`}
-                  disabled={manualReadOnly}
                   onClick={() => {
                     focusAfterRemoval.current = null;
                     update(
@@ -432,7 +431,7 @@ export function ElectionResultsEditor({
                   }}
                 />
               </div>
-            </fieldset>
+            </EditorReadOnlyBoundary>
             {approval ? (
               <details className="election-results-editor__history">
                 <summary>Race approval history</summary>
