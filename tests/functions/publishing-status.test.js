@@ -39,6 +39,17 @@ describe("the publishing state that staff see", () => {
       .toEqual({ failed: { listings: { ...entry, checkedAt: time + 5 * minute } } });
   });
 
+  it("counts blocked output of an earlier release only when its replacement gave up", () => {
+    const blocked = failing("listings", "release_mismatch", { terminalFailure: true });
+    expect(next(undefined, [blocked])).toEqual({ failed: { listings: entry } });
+  });
+
+  it("never starts before the last good output, which holds every earlier change", () => {
+    const verifiedAt = since + 5 * minute;
+    const released = failing("listings", undefined, { good: good(verifiedAt) });
+    expect(next(undefined, [released]).failed.listings.since).toBe(verifiedAt);
+  });
+
   it("ends for each page once its output verified after the failure, and keeps the other page's own start", () => {
     const later = time + minute;
     const both = next({ failed: { home: entry } }, [failing("home"), failing("listings", undefined, { pendingSince: later })], later);

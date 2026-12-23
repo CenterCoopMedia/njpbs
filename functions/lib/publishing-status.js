@@ -29,9 +29,11 @@ function nextFailure(prior, family, time) {
   if (prior && !recovered(health, prior.failedAt)) {
     return time - prior.checkedAt < HEARTBEAT_MS ? prior : { ...prior, checkedAt: time };
   }
-  if (!DOWN_REASONS.has(alarm)) return null;
-  const since = Number.isFinite(health.pendingSince) ? Math.min(time, health.pendingSince) : time;
-  return { since, failedAt: time, checkedAt: time };
+  // A release makes its own new output, so blocked older output counts only when that gave up.
+  if (!DOWN_REASONS.has(alarm) && !(alarm === "release_mismatch" && health.terminalFailure)) return null;
+  // After a release the first waiting change can be older than the last good output, which holds it.
+  const start = Math.max(health.pendingSince || 0, health.good?.receipt?.verifiedAt || 0);
+  return { since: start ? Math.min(time, start) : time, failedAt: time, checkedAt: time };
 }
 
 /** Returns the record to write, or null when the stored one still holds. */
