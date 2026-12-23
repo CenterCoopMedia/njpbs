@@ -229,6 +229,17 @@ async function moveToPosts(firestore, id, user, { now = new Date().toISOString()
 }
 
 /**
+ * What readers see of an archive story: the fields of the Post that took it over, null when staff
+ * removed it, or undefined while the archive copy counts. `own` is the Post made from the story
+ * and `target` the NJ PBS Post that replaces it as soon as staff publish the replacement.
+ */
+function takenOver(own, target) {
+  if (target?.publiclyVisible && target.published.metadata.spotlightNews) return target.published.metadata;
+  if (own?.firstPublishedAt) return own.publiclyVisible ? own.published.metadata : null;
+  return target?.firstPublishedAt && !target.publiclyVisible ? null : undefined;
+}
+
+/**
  * The archive story at a slug as a published Post read, or null. Once staff publish the Post
  * made from a story, that Post alone decides what readers see, also after it is unpublished.
  * A story that a Post at another address replaced answers with that address.
@@ -245,11 +256,10 @@ async function readArchiveStory(firestore, slug, now = new Date()) {
   if (post.data()?.firstPublishedAt) return null;
   const replaced = replacedPost(doc.id, record);
   if (replaced) {
-    // Until staff publish the replacement, readers still see both copies.
-    const target = (await firestore.doc(`cmsPosts/${replaced}`).get()).data();
-    if (!target?.publiclyVisible) return null;
-    const { metadata } = target.published;
-    if (metadata.spotlightNews) return metadata.slug === slug ? null : { kind: "moved-story", slug: metadata.slug };
+    // Until staff publish the replacement, readers still see the archive copy.
+    const metadata = takenOver(undefined, (await firestore.doc(`cmsPosts/${replaced}`).get()).data());
+    if (metadata === null) return null;
+    if (metadata) return metadata.slug === slug ? null : { kind: "moved-story", slug: metadata.slug };
   }
   try {
     const read = await readPublishedPost({
@@ -290,4 +300,5 @@ module.exports = {
   readArchiveStory,
   searchArchive,
   spotlightArchiveEnabled,
+  takenOver,
 };

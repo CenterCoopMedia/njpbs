@@ -2,6 +2,11 @@ import { formatEditorialDate } from "../../packages/content-core/src/editorial-d
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { renderInShell, siteShell } from "./public-shell";
 
+/** Another address of a person, for example with a middle initial. */
+interface MovedAuthor {
+  moved: string;
+}
+
 interface ArchiveAuthor {
   name: string;
   /** The first page of this author. */
@@ -62,9 +67,9 @@ export async function archiveAuthorResponse(
   if (!readAuthor || !["GET", "HEAD"].includes(request.method) || !AUTHOR_PATH.test(pathname)) return served;
   const key = `spotlight-archive-authors/v1${pathname}`;
   const refresh = async () => {
-    const author = (await readAuthor(pathname)) as ArchiveAuthor | null;
-    if (author) await store?.put(key, JSON.stringify(author));
-    else await store?.delete(key);
+    const author = (await readAuthor(pathname)) as ArchiveAuthor | MovedAuthor | null;
+    // The page does not need the copy, so a failed write must not hide it.
+    await (author ? store?.put(key, JSON.stringify(author)) : store?.delete(key))?.catch(() => {});
     return author;
   };
   const stored = store?.get(key).catch(() => null);
@@ -73,11 +78,22 @@ export async function archiveAuthorResponse(
   if (response.status !== 404 && response.status !== 503) return response;
   try {
     const copy = await stored;
-    let author: ArchiveAuthor | null;
+    let author: ArchiveAuthor | MovedAuthor | null;
     if (copy) {
-      author = await copy.json<ArchiveAuthor>();
+      author = await copy.json<ArchiveAuthor | MovedAuthor>();
       if ((deps.now ?? Date.now()) - copy.uploaded.getTime() > FRESH_MS) deps.waitUntil(refresh().catch(() => {}));
     } else author = await refresh();
+    if (author && "moved" in author) {
+      if (!AUTHOR_PATH.test(author.moved)) throw new Error("Invalid author address");
+      return new Response(null, {
+        status: 301,
+        headers: {
+          ...SECURITY_HEADER_BASELINE,
+          location: author.moved,
+          "cache-control": "public, max-age=0, must-revalidate",
+        },
+      });
+    }
     const shell = author && (await siteShell(response, origin, deps.fetchAsset));
     const html =
       author &&

@@ -10,6 +10,7 @@
 // Joining follows AP style, matching `storyCreditsByline` in the content core:
 // "A", "A and B", "A, B and C", with no serial comma.
 import { formatEditorialDate } from "../lib/editorial-date-format";
+import { archiveAuthorSlug } from "../../../packages/content-core/src/archive-authors";
 import { postCreditHref } from "../lib/post-index-links";
 
 interface Credit {
@@ -25,9 +26,11 @@ interface Props {
   updatedAt: string | null;
   updatedDate: string | null;
   archive?: boolean;
+  /** The Post came from the NJ Spotlight site, so its names open the pages of the archive authors. */
+  wordPressStory?: boolean;
 }
 
-const { credits, displayDate, updateShown, updatedAt, updatedDate, archive } = Astro.props as Props;
+const { credits, displayDate, updateShown, updatedAt, updatedDate, archive, wordPressStory } = Astro.props as Props;
 
 // The separator that precedes each credit, so the joined line reads as prose
 // without building it from a single interpolated string (which would have to
@@ -36,6 +39,13 @@ const separatorBefore = (index: number): string => {
   if (index === 0) return "";
   if (index === credits.length - 1) return " and ";
   return ", ";
+};
+
+const creditHref = (credit: Credit): string | null => {
+  if (archive && !credit.slug) return null;
+  if (!wordPressStory || credit.authorId) return postCreditHref(credit);
+  const author = archiveAuthorSlug(credit.name);
+  return author && `/authors/${author}/`;
 };
 
 const published = formatEditorialDate(displayDate);
@@ -48,7 +58,7 @@ const hasCredits = credits.length > 0;
     <span class="post-byline__credits">
       <span class="post-byline__label">By</span>{" "}
       {credits.map((credit, index) => {
-        const href = archive && !credit.slug ? null : postCreditHref(credit);
+        const href = creditHref(credit);
         return (
           <>
             {separatorBefore(index)}

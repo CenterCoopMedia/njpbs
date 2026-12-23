@@ -53,7 +53,17 @@ it("keeps not found for an unknown author and does not say it when the read fail
   const missing = shell();
   expect(await answer(missing, none)).toBe(missing);
   expect(none.store.delete).toHaveBeenCalledOnce();
+  const unwritable = setup();
+  unwritable.store.put.mockRejectedValue(new Error("unavailable"));
+  expect((await answer(shell(), unwritable)).status).toBe(200);
   const failed = setup();
   failed.readAuthor.mockRejectedValue(new Error("unavailable"));
   expect((await answer(shell(), failed)).status).toBe(503);
+});
+
+it("sends another address of a person to the right page", async () => {
+  const deps = setup();
+  deps.readAuthor.mockResolvedValue({ moved: "/authors/ann-reed/" });
+  const response = await answer(shell(), deps, "/authors/ann-b-reed/");
+  expect([response.status, response.headers.get("location")]).toEqual([301, "/authors/ann-reed/"]);
 });

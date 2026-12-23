@@ -6,9 +6,8 @@ import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-f
 const { authorDocuments, readArchiveAuthor } = createRequire(import.meta.url)("../../functions/lib/spotlight-authors.js");
 const firestore = isolatedFirestore("spotlight-authors");
 const map = {
-  organizations: ["Example News"],
   same: { "Ann B. Reed": "Ann Reed" },
-  staff: { "Lee Park": "lee-park" },
+  staff: { "Lee Park": "lee-park", "Max J. Cole": "max-cole" },
 };
 const story = (number, ...names) => ({
   slug: `story-${number}`,
@@ -21,8 +20,17 @@ beforeEach(() => clearEmulatorFirestore(
   `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${firestore.projectId}/databases/(default)/documents`,
   { method: "DELETE" }));
 
+it("sends the other addresses of a person to the right page", async () => {
+  await Promise.all([save(1, "Ann B. Reed"), save(2, "Max J. Cole")]);
+  await firestore.doc("cmsAuthorSlugs/max-cole").set({});
+  expect(await indexSpotlightAuthors({ firestore, map, apply: true })).toMatchObject({ authors: 2 });
+  expect(await readArchiveAuthor(firestore, "/authors/ann-b-reed/")).toEqual({ moved: "/authors/ann-reed/" });
+  expect(await readArchiveAuthor(firestore, "/authors/max-j-cole/")).toEqual({ moved: "/authors/max-cole/" });
+  expect(await readArchiveAuthor(firestore, "/authors/ann-b-reed/2/")).toBeNull();
+});
+
 it("lists a person's stories on one page, and keeps organizations and staff pages out of it", async () => {
-  await Promise.all([save(1, "Ann Reed"), save(2, "Ann B. Reed", "Lee Park"), save(3, "Example News"), save(4, "Cole O’Dea, Example Radio")]);
+  await Promise.all([save(1, "Ann Reed"), save(2, "Ann B. Reed", "Lee Park"), save(3, "WNYC"), save(4, "Cole O’Dea, Example Radio")]);
   await firestore.doc("cmsAuthorSlugs/lee-park").set({});
   expect(await indexSpotlightAuthors({ firestore, map, apply: true })).toEqual({ stories: 4, authors: 3, staff: 1 });
   expect(await readArchiveAuthor(firestore, "/authors/ann-reed/")).toMatchObject({
@@ -30,7 +38,7 @@ it("lists a person's stories on one page, and keeps organizations and staff page
   expect(await readArchiveAuthor(firestore, "/authors/lee-park/")).toBeNull();
   expect(await readArchiveAuthor(firestore, "/authors/lee-park/njspotlight/")).toMatchObject({ total: 1 });
   expect(await readArchiveAuthor(firestore, "/authors/cole-odea-example-radio/")).toMatchObject({ total: 1 });
-  for (const path of ["/authors/ann-reed/1/", "/authors/ann-reed/2/", "/authors/ann-reed/njspotlight/", "/authors/example-news/"])
+  for (const path of ["/authors/ann-reed/1/", "/authors/ann-reed/2/", "/authors/ann-reed/njspotlight/", "/authors/wnyc/"])
     expect(await readArchiveAuthor(firestore, path)).toBeNull();
 });
 
@@ -52,6 +60,27 @@ it("shows what readers see of a story that staff edited or removed", async () =>
     published: { metadata: { title: "New title", date: "2020-01-03", slug: "story-2", credits: [{ kind: "custom", name: "Ann Reed" }] } } });
   expect(await indexSpotlightAuthors({ firestore, map, apply: true })).toMatchObject({ stories: 2, authors: 1 });
   expect(await readArchiveAuthor(firestore, "/authors/ann-reed/")).toMatchObject({ total: 1 });
+});
+
+it("keeps the archive copy until staff publish the Post that replaces it", async () => {
+  await save(1, "Ann Reed");
+  await firestore.doc("wordpressArchivePosts/wp-example-news-1").set({ postId: "post-1" });
+  const target = (publiclyVisible, metadata) => firestore.doc("cmsPosts/post-1").set({
+    firstPublishedAt: "2020-01-01", publiclyVisible, published: { metadata: { title: "NJ PBS title", slug: "nj-pbs", date: "2020-01-02", ...metadata } } });
+  const titles = async () => (await readArchiveAuthor(firestore, "/authors/ann-reed/")).stories.map(({ title }) => title);
+  await firestore.doc("cmsPosts/post-1").set({ status: "draft", publiclyVisible: false });
+  await indexSpotlightAuthors({ firestore, map, apply: true });
+  expect(await titles()).toEqual(["Story 1"]);
+  await target(true, { credits: [{ kind: "custom", name: "Lee Park" }] });
+  expect(await indexSpotlightAuthors({ firestore, map, apply: true })).toMatchObject({ stories: 1, staff: 0 });
+  expect(await titles()).toEqual(["Story 1"]);
+  await target(true, { spotlightNews: true, credits: [{ kind: "custom", name: "Ann Reed" }] });
+  expect(await titles()).toEqual(["NJ PBS title"]);
+  // Staff unpublish the Post made from the story when the NJ PBS Post replaces it.
+  await firestore.doc("cmsPosts/wp-example-news-1").set({ firstPublishedAt: "2026-01-01", publiclyVisible: false });
+  expect(await titles()).toEqual(["NJ PBS title"]);
+  await target(false, { spotlightNews: true });
+  expect(await titles()).toEqual([]);
 });
 
 it("divides many stories over pages and refuses an address with two owners", async () => {
