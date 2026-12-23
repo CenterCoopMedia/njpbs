@@ -274,10 +274,10 @@ A release with categories has this field beside `points`:
 ```
 
 - `title` has 1 to 300 characters. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once.
-- Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation figure is the one exception: its categories are the normals for 12 months.
-- Boardwalk does not check that the categories add up to `value`, except for the Data Hub jobs figure. Say in `methodNote` when they do not, and say there what the precipitation categories are.
+- Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
+- Boardwalk does not check that the categories add up to `value`, except for the Data Hub jobs figure. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
 - Readers see the categories in a table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub jobs figure and precipitation figure need `breakdown`. The electricity price, housing permits, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub jobs, precipitation and temperature figures need `breakdown`. The electricity price, housing permits, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdown` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdown`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdown` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -375,6 +375,20 @@ Extra rules for the Data Hub precipitation figure. Boardwalk applies them when `
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows how far each month is from its normal. The title of the figure names the year of `period`.
+
+Extra rules for the Data Hub temperature figure. Boardwalk applies them when `source.seriesId` is `RUTGERS-NCLIMDIV-AVGT-NJ00`, `unit` is `fahrenheit` and the geography is the state of New Jersey. The source publishes no series identifier, so the Data Hub defines this one:
+
+- `source.url` starts with `https://climate.rutgers.edu/`, and `adjustment` is `not_applicable`.
+- `period` is one full calendar month, the newest month.
+- `points` has the mean temperature of each month in a row, for 13 months or more, each dated the first of its month. It ends with the month of `period`.
+- Each of the last 13 months has a number above 0 and up to 100, with one decimal place at most. None of them can be missing.
+- Send every month from the source's newest table, with its revisions.
+- `value` equals the newest point.
+- `breakdown` has the normal for each month, with the same `title`, order and labels as the precipitation figure. Each normal is above 0 and up to 100, with one decimal place at most.
+- `comparators` is empty. The Data Hub compares the newest month with the year before, from `points`, and with its normal, from `breakdown`.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows the months from January to the newest month, each beside its normal.
 
 ### Schema file
 

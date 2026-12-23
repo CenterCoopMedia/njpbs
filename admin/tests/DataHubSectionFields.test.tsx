@@ -82,6 +82,11 @@ it("tells editors how approved precipitation reaches the Data Hub", () => {
   expect(screen.getByText(/RUTGERS-NCLIMDIV-PCPN-NJ00/)).toHaveTextContent("the 1991–2020 normal for each month as categories");
 });
 
+it("tells editors how an approved temperature reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "warmth"), data: { sectionId: "temperature", heading: "", introduction: "" } }} usedSections={["temperature"]} onChange={() => {}} />);
+  expect(screen.getByText(/RUTGERS-NCLIMDIV-AVGT-NJ00/)).toHaveTextContent("the mean of each of the last 13 months or more");
+});
+
 it("tells editors how an approved SNAP count reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "benefits"), data: { sectionId: "snap", heading: "", introduction: "" } }} usedSections={["snap"]} onChange={() => {}} />);
   expect(screen.getByText(/NJDFD-SNAP-PERSONS/)).toHaveTextContent("from January of the year before");

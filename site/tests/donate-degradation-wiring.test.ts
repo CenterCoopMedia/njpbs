@@ -528,6 +528,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "data-hub-permits.ts": 4,
   // The precipitation record links to its checked climate.rutgers.edu source (three links) and the fixed Data Hub.
   "data-hub-precipitation.ts": 4,
+  // The temperature record links to its checked climate.rutgers.edu source (three links) and the fixed Data Hub.
+  "data-hub-temperature.ts": 4,
   // The SNAP record links to its checked www.nj.gov/humanservices/ source (two links, and one built by a helper)
   // and to the compiled policy page.
   "data-hub-snap.ts": 4,
