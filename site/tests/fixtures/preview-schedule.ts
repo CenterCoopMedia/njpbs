@@ -1,6 +1,6 @@
 import type { PreparedHomeExternalInputs } from "../../src/lib/no-build-home-sources";
 import type { CloudSchedulePacket } from "../../src/lib/cloud-schedule-packet-types";
-import { freezePreviewSchedule } from "../../src/lib/preview-schedule";
+import { freezePreviewSchedule } from "../../scripts/preview-schedule-capture";
 import { buildScheduleExport } from "../../src/lib/schedule-export";
 import type { BakedScheduleData, ScheduleFeedDay } from "../../src/lib/schedule-feed";
 import { hash, packetPrefix, sourceIdentity } from "../../src/lib/schedule-packet-contents";

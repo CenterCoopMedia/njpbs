@@ -16,19 +16,6 @@ export interface FrozenPreviewSchedule {
 }
 export type PreviewSchedule = ReturnType<typeof openSchedulePacket>;
 
-export function freezePreviewSchedule(
-  inputs: FrozenPreviewSchedule["inputs"],
-  json: Buffer,
-  pdf: Buffer,
-): FrozenPreviewSchedule {
-  const { schemaVersion, operationId, runtime, contentDigest, checkedAt, files, schedulePacket } = inputs;
-  return {
-    inputs: { schemaVersion, operationId, runtime, contentDigest, checkedAt, files, schedulePacket },
-    json: json.toString("base64"),
-    pdf: pdf.toString("base64"),
-  };
-}
-
 /** A Schedule or Live preview requires a complete packet; no other preview can carry one. */
 export function readFrozenPreviewSchedule(
   value: unknown,

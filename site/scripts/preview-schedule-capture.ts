@@ -1,12 +1,25 @@
 import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
 import type { Firestore } from "firebase-admin/firestore";
-import { freezePreviewSchedule, type FrozenPreviewSchedule } from "../src/lib/preview-schedule.ts";
+import type { FrozenPreviewSchedule } from "../src/lib/preview-schedule.ts";
 import { readCloudSchedulePacket, type PacketStorage } from "../src/lib/schedule-packet-contents.ts";
 import { EditorialPreviewContextNotReadyError } from "./cms-preview-editorial-context.ts";
 
 const require = createRequire(import.meta.url);
 const { PUBLIC_CONTEXT_PATH } = require("../../functions/lib/public-context-revision.js");
+
+export function freezePreviewSchedule(
+  inputs: FrozenPreviewSchedule["inputs"],
+  json: Buffer,
+  pdf: Buffer,
+): FrozenPreviewSchedule {
+  const { schemaVersion, operationId, runtime, contentDigest, checkedAt, files, schedulePacket } = inputs;
+  return {
+    inputs: { schemaVersion, operationId, runtime, contentDigest, checkedAt, files, schedulePacket },
+    json: json.toString("base64"),
+    pdf: pdf.toString("base64"),
+  };
+}
 
 /** Capture the accepted packet that the public Schedule Page reads now. The
  * preview reads its two immutable files and never creates a feed or a PDF. */
