@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "fixed",
+  "title": "A new post keeps the area you pick early",
+  "body": "An area or other field that you changed while a new post was still loading your byline could go back to blank. Your change now stays.",
+  "prs": []
+}

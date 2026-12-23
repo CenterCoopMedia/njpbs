@@ -840,7 +840,8 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       settledRef.current = { record: next, clean: settledRef.current.clean };
     }
     recordRef.current = next;
-    setRecord(next);
+    // An edit can be queued after the last render and before this effect. Add to it, do not replace it.
+    setRecord((current) => (current === previous ? next : { ...current, section: next.section }));
   }, [kind, interactionLocked, newPostSections]);
 
   // The self byline default, applied late (#1040).
@@ -884,7 +885,8 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       settledRef.current = { record: next, clean: settledRef.current.clean };
     }
     recordRef.current = next;
-    setRecord(next);
+    // An edit can be queued after the last render and before this effect. Add to it, do not replace it.
+    setRecord((current) => (current === prev ? next : { ...current, credits }));
   }, [selfAuthorId, fields, interactionLocked]);
 
   // If this form unmounts, clear any saving signal it raised so the workspace does not stay
