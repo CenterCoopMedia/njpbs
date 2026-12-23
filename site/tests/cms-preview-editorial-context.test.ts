@@ -958,17 +958,24 @@ it("serves the first preview of a release from the content of that release, with
   expect(f.history).toHaveBeenCalledOnce();
 });
 
-it.each(["withdrawal", "history-expired", "sealed-before", "batch", "missing-copy"])(
-  "keeps waiting for the content job when the release content cannot be trusted: %s",
-  async (reason) => {
-    const f = await released(reason === "withdrawal" ? 3 : 4);
-    if (reason === "history-expired") f.history.mockRejectedValue(new Error("read time is too old"));
-    if (reason === "sealed-before") f.rows.get(LAST_SEALED_EDITORIAL_CONTEXT).publication = f.publication;
-    if (reason === "batch") f.rows.get(batchPath).generation += 1;
-    if (reason === "missing-copy") f.objects.delete(f.releaseKey);
-    await expect(f.read()).rejects.toMatchObject({ code: "preview_context_refreshing" });
-  },
-);
+it.each([
+  "withdrawal",
+  "history-expired",
+  "history-missing",
+  "cutoff-missing",
+  "sealed-before",
+  "batch",
+  "missing-copy",
+])("keeps waiting for the content job when the release content cannot be trusted: %s", async (reason) => {
+  const f = await released(reason === "withdrawal" ? 3 : 4);
+  if (reason === "history-expired") f.history.mockRejectedValue(new Error("read time is too old"));
+  if (reason === "history-missing") f.history.mockResolvedValue(undefined);
+  if (reason === "cutoff-missing") delete f.rows.get(batchPath).cutoffAt;
+  if (reason === "sealed-before") f.rows.get(LAST_SEALED_EDITORIAL_CONTEXT).publication = f.publication;
+  if (reason === "batch") f.rows.get(batchPath).generation += 1;
+  if (reason === "missing-copy") f.objects.delete(f.releaseKey);
+  await expect(f.read()).rejects.toMatchObject({ code: "preview_context_refreshing" });
+});
 
 it.each(["withdrawal", "release"])("refuses release content when a %s follows before the freeze", async (race) => {
   const f = await released();
