@@ -497,11 +497,14 @@ describe("public Worker candidate receipts", () => {
       .resolves.not.toHaveProperty("datasetFiguresDigest");
     // A removal is not complete before the public 410 carries its own durable marker.
     // Before that, the 410 can carry the marker of an earlier removal of the same Post.
-    const replies = [response({ marker: null }), response({ marker: "B".repeat(20) }), response()];
-    await expect(postRecovery.readPublicPostReceipt(state, async () => replies.shift(), ...input.slice(1))).resolves.toMatchObject({ visible: false });
+    const proved = (fetchPublic, signal, observed = {}) => postRecovery.untilRemovalProved(
+      () => postRecovery.readPublicPostReceipt(state, fetchPublic, signal, ...input.slice(2)), signal, observed);
+    const replies = [new Response(null, { status: 503 }), response({ marker: null }), response({ marker: "B".repeat(20) }), response()];
+    await expect(proved(async () => replies.shift(), input[1])).resolves.toMatchObject({ visible: false });
     expect(replies).toHaveLength(0);
-    await expect(postRecovery.readPublicPostReceipt(state, async () => response({ marker: "B".repeat(20) }),
-      AbortSignal.timeout(1_500), ...input.slice(2))).rejects.toThrow();
+    const observed = {};
+    await expect(proved(async () => response({ marker: "B".repeat(20) }), AbortSignal.timeout(1_500), observed)).rejects.toThrow();
+    expect(observed.refusal.message).toContain("x-njpbs-durable-withdrawal-operation expected");
     // A renderer activated after acceptance serves the slug from its section:
     // the proof follows that one 301 and judges the answer at the new address.
     const urls = [];

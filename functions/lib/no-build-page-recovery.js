@@ -521,7 +521,7 @@ async function recoverNoBuildPageDetail({
   deadline = now() + 45_000,
   fetchPurge,
   purgeConfig,
-  removalWaitMs,
+  removalWaitMs = 10_000,
 }) {
   target = pagePublicationTarget({ firestore, target });
   target = assertReadbackTarget(firestore, target);
