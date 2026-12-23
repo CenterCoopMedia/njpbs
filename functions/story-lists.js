@@ -18,7 +18,6 @@ const { parsePublishInstant } = require("./lib/publish-instant");
 const { resolveDisplayDate } = require("./lib/editorial-dates");
 const { STORY_LISTS_COLLECTION, STORY_LIST_MAX, storyListError, publishedStoryList } = require("./lib/story-list");
 
-const MAX_LISTS = 500;
 const MUTATION_ACTIONS = Object.freeze(["save", "publish", "unpublish", "remove"]);
 const FIELDS = Object.freeze({
   list: ["action"],
@@ -308,7 +307,7 @@ function createCmsStoryListsHandler({ firestore = db, requirePrincipalFn = requi
         throw new StoryListError(403, "You do not have permission to use story lists.");
       res.set("Cache-Control", "private, no-store");
       if (request.action === "list") {
-        const rows = await firestore.collection(STORY_LISTS_COLLECTION).limit(MAX_LISTS).get();
+        const rows = await firestore.collection(STORY_LISTS_COLLECTION).get();
         const lists = rows.docs.map((row) => summary(row.id, row.data()));
         lists.sort((a, b) => a.name.localeCompare(b.name, "en-US"));
         return res.status(200).json({ success: true, lists });

@@ -97,6 +97,14 @@ describe("Story lists in Boardwalk", () => {
     expect((await db.collection("cmsVersionHistory").get()).size).toBe(3);
   });
 
+  it("lists every story list, also beyond 500", async () => {
+    const writer = db.bulkWriter();
+    for (let index = 0; index < 501; index += 1)
+      void writer.set(db.doc(`cmsStoryLists/list-${String(index).padStart(12, "0")}`), { name: `List ${index}`, postIds: [], version: 1 });
+    await writer.close();
+    expect((await done({ action: "list" })).lists).toHaveLength(501);
+  });
+
   it("answers a repeated request with its own result", async () => {
     await done(change());
     expect(await done(change())).toMatchObject({ changed: false, list: { version: 1 } });
