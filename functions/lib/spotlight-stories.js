@@ -8,6 +8,7 @@
 const { isDeepStrictEqual } = require("node:util");
 const { CMS_EDGE_HEADER } = require("./cms-edge");
 const { visibleLayoutBlocks } = require("./content-layout");
+const { readArchiveMedia } = require("./spotlight-archive-media");
 const { IMPORT_RECORDS, STORIES, STORY_ID, bylineText, takenOver } = require("./spotlight-archive");
 
 const API_ORIGIN = "https://dev-api.example.org";
@@ -42,6 +43,17 @@ const storyText = (blocks) =>
     .map(({ type, data }) => BLOCK_TEXT[type]?.(data) ?? "")
     .join("\n");
 
+const leadAssetId = ({ leadMedia, heroImage }) =>
+  leadMedia === undefined && typeof heroImage === "string"
+    ? heroImage
+    : leadMedia?.kind === "image"
+      ? leadMedia.data.assetId
+      : null;
+
+/** The ID that WordPress gave the story in the old feed. */
+const oldGuid = (id, postType) =>
+  `https://www.njspotlightnews.org/?${postType === "post" ? "" : `post_type=${postType}&`}p=${id.split("-").at(-1)}`;
+
 /** Each ID with the story that readers see now, or with null when they see none. */
 async function storyChanges(firestore, ids) {
   const read = (paths) => (paths.length ? firestore.getAll(...paths.map((path) => firestore.doc(path))) : []);
@@ -58,21 +70,32 @@ async function storyChanges(firestore, ids) {
       doc.data(),
     ]),
   );
-  return ids.map((id, index) => {
+  const stories = ids.map((id, index) => {
     const post = own[index].data();
     const target = targets.get(targetIds[index]);
     // A Post that staff wrote here has no archive copy. It counts while it is an NJ Spotlight story.
     const metadata = STORY_ID.test(id) ? takenOver(post, target) : takenOver(undefined, post);
     const source = [target, post].find((doc) => metadata && doc?.published?.metadata === metadata);
     const published = metadata === undefined ? copies[index].data()?.published : source?.published;
+    return { published, source, record: records[index].data() ?? copies[index].data()?.record ?? {} };
+  });
+  const assetIds = [
+    ...new Set(stories.flatMap(({ published }) => (published && leadAssetId(published.metadata)) || [])),
+  ];
+  const media = await readArchiveMedia(firestore, assetIds, firestore);
+  const images = new Map(assetIds.map((assetId, index) => [assetId, media[index].publicSnapshot.data()]));
+  return ids.map((id, index) => {
+    const { published, source, record } = stories[index];
     if (!published) return { id, row: null };
     const { slug, title, date, credits, summary, leadMedia, categories = [], tags = [] } = published.metadata;
-    const { postDateUtc, postType } = records[index].data() ?? copies[index].data()?.record ?? {};
+    const { postDateUtc, postType } = record;
+    const image = images.get(leadAssetId(published.metadata));
     const publishedAt = postDateUtc ?? source?.firstPublishedAt ?? published.publishedAt;
     return {
       id,
       row: {
         id,
+        guid: postType ? oldGuid(id, postType) : `urn:njpbs:content:post:${id}`,
         slug,
         title,
         date,
@@ -81,6 +104,7 @@ async function storyChanges(firestore, ids) {
         publishedAt,
         modifiedAt: source?.published.publishedAt ?? publishedAt,
         video: postType ? postType === "njt_video" : Boolean(leadMedia && leadMedia.kind !== "image"),
+        image: image ? { url: image.url, mimeType: image.mimeType, width: image.width, height: image.height } : null,
         categories,
         tags,
         body: storyText(published.blocks),

@@ -8,6 +8,7 @@ const SPOTLIGHT_STORIES = (workerEnv as unknown as { SPOTLIGHT_STORIES: DurableO
   .SPOTLIGHT_STORIES;
 const row = (id: string, title: string, body = "") => ({
   id,
+  guid: `urn:${id}`,
   slug: id,
   title,
   date: "2020-01-02",
@@ -16,6 +17,7 @@ const row = (id: string, title: string, body = "") => ({
   publishedAt: "2020-01-02T05:00:00Z",
   modifiedAt: "2020-01-02T05:00:00Z",
   video: false,
+  image: null,
   categories: ["Education", "Education"],
   tags: ["Education", "Water"],
   body,

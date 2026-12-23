@@ -4,6 +4,8 @@ import { hasServerCredential } from "./record-code";
 /** One published NJ Spotlight story or video. `body` is its plain text, for the search. */
 export type SpotlightStoryRow = {
   id: string;
+  /** The ID in the feed. A story of the old site keeps its old one, so feed readers do not show it again. */
+  guid: string;
   slug: string;
   title: string;
   /** The calendar day that readers see. */
@@ -14,6 +16,8 @@ export type SpotlightStoryRow = {
   publishedAt: string;
   modifiedAt: string;
   video: boolean;
+  /** The opening picture. */
+  image: { url: string; mimeType: string; width: number; height: number } | null;
   categories: string[];
   tags: string[];
   body: string;
@@ -33,7 +37,7 @@ export class SpotlightStories extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS story (
         n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, slug TEXT NOT NULL, title TEXT NOT NULL, date TEXT NOT NULL,
         byline TEXT NOT NULL, summary TEXT NOT NULL, published_at TEXT NOT NULL, modified_at TEXT NOT NULL,
-        video INTEGER NOT NULL
+        video INTEGER NOT NULL, guid TEXT NOT NULL, image TEXT
       );
       CREATE INDEX IF NOT EXISTS story_published ON story (published_at);
       CREATE TABLE IF NOT EXISTS topic (
@@ -58,11 +62,24 @@ export class SpotlightStories extends DurableObject<Env> {
           sql.exec("DELETE FROM story WHERE n = ?", old.n);
         }
         if (!row) continue;
-        const { slug, title, date, byline, summary, publishedAt, modifiedAt, video, body } = row;
+        const { slug, title, date, byline, summary, publishedAt, modifiedAt, video, guid, image, body } = row;
         const { n } = sql
           .exec<{ n: number }>(
-            "INSERT INTO story VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING n",
-            ...[old?.n ?? null, id, slug, title, date, byline, summary, publishedAt, modifiedAt, Number(video)],
+            "INSERT INTO story VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING n",
+            ...[
+              old?.n ?? null,
+              id,
+              slug,
+              title,
+              date,
+              byline,
+              summary,
+              publishedAt,
+              modifiedAt,
+              Number(video),
+              guid,
+              image && JSON.stringify(image),
+            ],
           )
           .one();
         for (const [topics, isCategory] of [

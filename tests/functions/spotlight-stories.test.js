@@ -33,7 +33,9 @@ beforeEach(() => clearEmulatorFirestore(
   { method: "DELETE" }));
 
 it("fills the database with the stories that readers see", async () => {
-  await archive(ID, "post", { categories: ["Education"], tags: ["Schools"], leadMedia: { kind: "embed", data: {} } }, [
+  const file = { url: "https://media.example.org/a.jpg", mimeType: "image/jpeg", width: 900, height: 600 };
+  await firestore.doc("spotlightArchiveMedia/lead").set({ record: { ...file, altText: "" } });
+  await archive(ID, "post", { categories: ["Education"], tags: ["Schools"], leadMedia: { kind: "image", data: { assetId: "lead" } } }, [
     block("prose", { content: { type: "doc", content: [
       paragraph(text("Wa"), text("ter", { type: "bold" }), { type: "hardBreak" }, text("rises")),
       { type: "bulletList", content: [{ type: "listItem", content: [paragraph(text("One"))] }, { type: "listItem", content: [paragraph(text("Two"))] }] },
@@ -65,12 +67,14 @@ it("fills the database with the stories that readers see", async () => {
   expect(titles()).toEqual({ [ID]: "Story", "wp-example-news-2": "Replacement", "new-story": "New story",
     "wp-example-news-4": "Early", "wp-example-news-5": "No time" });
   const { body, ...row } = rows.get(ID);
-  expect(row).toEqual({ id: ID, slug: "story-1", title: "Story", date: "2020-01-02", byline: "Ann Reed", summary: "Short",
+  expect(row).toEqual({ id: ID, guid: "https://www.njspotlightnews.org/?p=1", image: file, slug: "story-1", title: "Story", date: "2020-01-02", byline: "Ann Reed", summary: "Short",
     publishedAt: "2020-01-02T05:00:00Z", modifiedAt: "2020-01-02T05:00:00Z", video: false, categories: ["Education"], tags: ["Schools"] });
   expect(body.split(/\s+/).filter(Boolean)).toEqual(["Water", "rises", "One", "Two", "A", "river", "First", "Peña", "won", "Big", "Votes", "\"County\"", "\"Essex\""]);
-  expect(rows.get("wp-example-news-2").video).toBe(true);
+  expect(rows.get("wp-example-news-2")).toMatchObject({ video: true, image: null,
+    guid: "https://www.njspotlightnews.org/?post_type=njt_video&p=2" });
   expect(rows.get("wp-example-news-5").publishedAt).toBe("2026-02-02T00:00:00Z");
-  expect(rows.get("new-story")).toMatchObject({ publishedAt: "2026-01-01T10:00:00Z", video: false });
+  expect(rows.get("new-story")).toMatchObject({ publishedAt: "2026-01-01T10:00:00Z", video: false,
+    guid: "urn:njpbs:content:post:new-story" });
   // A database with a story that readers do not see is an error, not a success.
   await save([{ id: "left-over", row: {} }]);
   await expect(fillSpotlightStories({ firestore, save })).rejects.toThrow("holds 6 stories");
