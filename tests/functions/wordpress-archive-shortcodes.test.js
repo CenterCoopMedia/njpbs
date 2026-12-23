@@ -229,6 +229,12 @@ it("shows a cover's photo once, without the headline it repeats", () => {
   expect(blocks[0].data.content.content.map(node => node.type)).toEqual(["paragraph", "heading"]);
   expect(JSON.stringify(blocks)).not.toMatch(/The summary/);
   expect(report.issues.map(issue => issue.code)).toEqual(["missing_alt"]);
+  const reworded = convert(story("1", {
+    excerpt: "Rising water threatens an old forest in the south",
+    html: '<!-- wp:cover --><div class="wp-block-cover"><video class="wp-block-cover__video-background" src="/a.mp4"></video><h2>Rising water threatens to drown an old forest</h2><p>One reader wrote about an old forest path near home</p></div><!-- /wp:cover -->',
+  }));
+  expect(reworded.report.issues).toEqual([]);
+  expect(reworded.blocks[0].data.content.content).toHaveLength(1);
   const logo = photo("8", "2022/04/logo.jpg");
   const kept = convert(story("1", {
     excerpt: "The summary",
