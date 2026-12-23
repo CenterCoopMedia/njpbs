@@ -1443,6 +1443,39 @@ describe("Costs save coordinator", () => {
       action: "savePeriodAmount", lineId: "claude", period: "2026-09", amountCents: 2000, baseAmountCents: 1000,
     }));
   });
+  it("saves later text in a row whose first save got no answer (#1921)", async () => {
+    const savedView = ledger(true);
+    let offline = true;
+    const load = vi.fn(async () => {
+      if (offline && mutate.mock.calls.length) throw new Error("Sanitized read offline.");
+      return structuredClone(savedView);
+    });
+    const mutate = vi.fn(async (request: any) => {
+      if (request.line.baseRevision !== savedView.lines[0].revision) {
+        throw new Error("Someone else changed this after you opened it.");
+      }
+      Object.assign(savedView.lines[0], { notes: request.line.notes, revision: `${savedView.lines[0].revision}+` });
+      // The server saved it, and the connection stopped before the answer.
+      if (mutate.mock.calls.length === 1) throw new TypeError("Sanitized connection failure.");
+      return { success: true };
+    });
+    render(<CostLedgerSurface load={load} mutate={mutate} />);
+    await ready();
+    standing();
+    change("Claude notes", "First text");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.getByText("Saved view needs a reload")).toBeVisible());
+    expect(screen.getByRole("alert")).toHaveTextContent("so it may be saved");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("No changes were saved");
+    expect(screen.getByRole("textbox", { name: "Claude notes" })).toHaveValue("First text");
+    offline = false;
+    fireEvent.click(screen.getByRole("button", { name: "Reload saved costs" }));
+    await saved();
+    expect(screen.queryByText(/pending change/)).toBeNull();
+    change("Claude notes", "First text and more");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(savedView.lines[0].notes).toBe("First text and more"));
+  });
   it("distinguishes confirmed writes from reload failure and prevents duplicate submission", async () => {
     const savedView = ledger(true);
     let offline = false;

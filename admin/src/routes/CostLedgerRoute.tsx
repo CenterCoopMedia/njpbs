@@ -21,6 +21,7 @@ import { CostMonthReview } from "./CostMonthReview";
 import { useAuth } from "../context/AuthContext";
 import { canManageSettings } from "../lib/access";
 import { cmsCostLedger } from "../lib/functions";
+import { uploadUnanswered } from "../lib/upload-failure";
 import { RequireCapability } from "./RequireCapability";
 import {
   Button,
@@ -278,7 +279,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
           reloadRequiredRef.current = true;
           setReloadRequired(true);
           setSaveError(
-            `The write succeeded for ${completedOperations.current.map((operation) => operation.label).join(", ")}. Reload failed: ${message(error, "view unavailable").replace(/[.!?]+$/, "")}. Reload saved costs before another write.`,
+            `${completedOperations.current.length ? `The write succeeded for ${completedOperations.current.map((operation) => operation.label).join(", ")}` : "The last write had no answer, so it may be saved"}. Reload failed: ${message(error, "view unavailable").replace(/[.!?]+$/, "")}. Reload saved costs before another write.`,
             "batch",
           );
           return false;
@@ -534,14 +535,26 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
           break;
         }
       }
-      const reloaded = completed.length ? await refresh(view.period, completed) : true;
+      // A write with no answer can still be saved. Reload before the next write, so that a draft which was saved
+      // starts from its own save, and later text in it is not refused as a coworker's change.
+      const unanswered = failure !== undefined && uploadUnanswered(failure);
+      if (unanswered) {
+        reloadRequiredRef.current = true;
+        setReloadRequired(true);
+      }
+      const reloaded = completed.length || unanswered ? await refresh(view.period, completed) : true;
       if (failure) {
         setSaveReportHadFailure(true);
         const saved = completed.length
           ? `Saved ${completed.length} of ${operations.length}: ${completed.map((operation) => operation.label).join("; ")}. `
-          : "No changes were saved. ";
+          : unanswered
+            ? ""
+            : "No changes were saved. ";
         const remaining = operations.slice(failedAt + 1);
-        const detail = `${saved}Failed: ${operations[failedAt].label}. ${message(failure, "Request failed.")} ${remaining.length ? `Not sent: ${remaining.map((operation) => operation.label).join("; ")}.` : ""}`;
+        const failed = unanswered
+          ? `No answer came for ${operations[failedAt].label}, so it may be saved. Check it below before you send it again.`
+          : `Failed: ${operations[failedAt].label}. ${message(failure, "Request failed.")}`;
+        const detail = `${saved}${failed} ${remaining.length ? `Not sent: ${remaining.map((operation) => operation.label).join("; ")}.` : ""}`;
         failedBatchReport.current = detail;
         setSaveReport(detail);
         if (reloaded) setSaveError(detail, failureScope, failureIdentity);
