@@ -91,6 +91,13 @@ it("serves lastGood reference search and the single previous asset graph with th
   expect((await f.request("/pagefind/pagefind.js")).status).toBe(503);
 });
 
+it("passes an asset that no output lists, and keeps one that only an unregistered output lists", async () => {
+  const f = await fixture();
+  expect(await f.route("/_astro/unknown.css")).toEqual({ kind: "pass" });
+  f.rows.set("cmsBackgroundOutputs/home", { receipt: { assets: [{ path: "/_astro/home.css" }] } });
+  expect(await f.route("/_astro/home.css")).toBeNull();
+});
+
 it.each(["digest", "foreign path", "oversize", "total bytes", "duplicate", "count"])("refuses a search reference with invalid %s", async mode => {
   const f = await fixture();
   const ref = f.good.fileManifest;

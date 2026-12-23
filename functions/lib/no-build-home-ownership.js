@@ -14,6 +14,10 @@ const validId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/
 const validOperationId = (value) => typeof value === "string" && /^[A-Za-z0-9]{20}$/.test(value);
 const validSha = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
 
+// The last prepared provider snapshot of this instance. Its key holds the digests of all input
+// files and the publication, and the stored files never change, so a new input is a new key (#1771).
+let preparedHomeSources = null;
+
 function refuse(message = "Home publication ownership is unavailable.") {
   throw operatorRefusal(Object.assign(new Error(message), { status: 409 }));
 }
@@ -136,6 +140,12 @@ async function readHomeSourcesInTransaction({
   let homeSources;
   try {
     const readers = require("./home-retained-sources");
+    const preparedKey =
+      externalInputs != null && !readHomeSource
+        ? JSON.stringify([admission.backgroundBucket, externalInputs, publication])
+        : null;
+    if (preparedKey && preparedHomeSources?.key === preparedKey)
+      return { homeSources: structuredClone(preparedHomeSources.value), publication, ...identity };
     const artifacts = readHomeSource
       ? null
       : require("./post-background-storage").createPostBackgroundStorage(admission.backgroundBucket);
@@ -146,6 +156,7 @@ async function readHomeSourcesInTransaction({
       externalInputs != null
         ? await readers.readPreparedHomeSources({ inputs: externalInputs, read, publication })
         : await readers.readRetainedHomeSources({ source, read });
+    if (preparedKey) preparedHomeSources = { key: preparedKey, value: structuredClone(homeSources) };
   } catch {
     refuse("The retained Home provider snapshot is unavailable.");
   }
