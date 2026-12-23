@@ -245,6 +245,16 @@ describe("corrected transcript alignment jobs", () => {
     expect(processor.selectedTranscriptOutputs(saved).outputs["segments.json"]).toBe("aligned-segments");
     expect(await alignment.completeAlignmentJob(args)).toEqual({ completed: true, available: true });
     expect(writeAlignment).toHaveBeenCalledTimes(1);
+    // A second press after a lost answer, or from an old tab, keeps the approved timing (#1921).
+    const auditRows = () => [...store.rows.keys()].filter((path) => path.startsWith("admin_logs/")).length;
+    const rowsBefore = auditRows();
+    const again = await transcriptJobs.commitTranscriptEdit({ firestore: store.firestore, source,
+      request: { ...request, segments: [], speakerNames: {}, speakerRoles: {}, reviewed: true },
+      job: saved, actor: { ...actor, uid: "staff", displayName: "Second press" },
+      renditionBucket: config.bucket, audit: (value) => value });
+    expect(again).toMatchObject({ editRevision: 2, reviewedByName: "Staff", alignmentState: "ready" });
+    expect(store.rows.get(`mediaSourceTranscriptJobs/${transcriptId}`)).toEqual(saved);
+    expect(auditRows()).toBe(rowsBefore);
   });
 
   it("aligns a saved transcript with the viewing copy in use after a new copy is made", async () => {
