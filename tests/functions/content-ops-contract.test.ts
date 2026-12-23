@@ -7,7 +7,9 @@ import contract from "../../functions/lib/author-profile-contract.js";
 import { blockEditorReducer, initialBlockEditorState, type BlockEditorAction } from "../../admin/src/lib/block-editor-state";
 import { createBlock, type AdminBlock } from "../../admin/src/lib/block-factory";
 import { editableBlocksForPublicPage } from "../../admin/src/lib/public-page-block-ownership";
-import { pageBlocksSaveRequest, recordSaveRequest, storedPageContentFromDocument } from "../../admin/src/lib/content-save-request";
+import { pageBlocksSaveRequest, recordOnFoundDraft, recordSaveRequest, storedPageContentFromDocument } from "../../admin/src/lib/content-save-request";
+import { defaultValueForField } from "../../admin/src/lib/field-defaults";
+import { recordFieldsFor, type RecordKind } from "../../packages/content-core/src/editor-admin";
 import { moveStoryCredit, type StoryCredit } from "../../packages/content-core/src/story-credits";
 import { freezeLiveBlogData } from "../../packages/content-core/src/live-blog-draft";
 import { handleContentOps } from "../../cms-api/src/content-ops-route";
@@ -416,5 +418,72 @@ describe("content API contract with the Boardwalk editor", () => {
     expect(res.body).toMatchObject({ lockHeld: true, holder: { ownerName: "Emery" } });
     expect((await captured("cmsPages", PAGE)).document).toMatchObject({ version: 4 });
     expect((await db.collection("cmsEditorLocks").doc(`cmsPages:${PAGE}`).get()).data()).toMatchObject({ ownerId: STAFF });
+  });
+});
+
+// The first save is stored, but its answer is lost. The editor sends it again, then sends the newer text
+// to that record (#1921). The form still has its empty values, such as the URL slug.
+describe("newer text after a first save that got no answer", () => {
+  beforeAll(() => {
+    if (!admin.apps.length) admin.initializeApp({ projectId: PROJECT });
+    db = admin.firestore();
+  });
+  beforeEach(async () => {
+    await reset();
+    await db.collection("sections").doc("station").set({ id: "station", label: "Station", order: 1 });
+  });
+
+  // The generic Staff record is retired, so nobody can create one.
+  const filled: Record<Exclude<RecordKind, "staff">, Record<string, unknown>> = {
+    post: { title: "Budget vote", credits: [{ kind: "custom", name: "NJ PBS staff" }], leadMedia: null, blocks: [] },
+    program: { title: "Budget week", description: richText("A week of budget coverage.") },
+    event: { title: "Budget night", startsAt: "2026-12-01T19:00:00.000Z", registrationLabel: "Register",
+      description: richText("Doors open at 6 PM.") },
+    sponsor: { name: "WNET", href: "https://www.wnet.org" },
+    newsletter: { title: "Budget notes", body: richText("Budget news.") },
+  };
+
+  it.each(Object.keys(filled) as Array<keyof typeof filled>)("saves the text to the same %s", async (kind) => {
+    const empty = Object.fromEntries(recordFieldsFor(kind).filter(field => !field.path && field.key !== "coverageLabelId")
+      .map(field => [field.key, defaultValueForField(field)]));
+    const form: Record<string, unknown> = { ...empty, ...filled[kind], section: "station" };
+    const nameKey = "title" in filled[kind] ? "title" : "name";
+    const handler = saveHandler(STAFF);
+    const create = recordSaveRequest(kind, form, { idempotencyKey: "create-attempt-0001" });
+    const lost = await call(handler, create);
+    expect(lost.statusCode, String(lost.body.error)).toBe(200);
+    const replay = await call(handler, create);
+    expect(replay.body.replayed).toBe(true);
+    const stored = replay.body.document as Record<string, unknown>;
+
+    const changed = { ...form, [nameKey]: "Newer text" };
+    const edit = await call(handler, recordSaveRequest(kind, recordOnFoundDraft(changed, create, stored)));
+    expect(edit.statusCode, String(edit.body.error)).toBe(200);
+    expect(edit.body.id).toBe(lost.body.id);
+    expect(edit.body.document).toMatchObject({ [nameKey]: "Newer text", version: 2, slug: stored.slug,
+      previousSlugs: stored.previousSlugs, locale: stored.locale, publishAt: stored.publishAt });
+  });
+
+  it("keeps a URL slug that staff type after the lost answer", async () => {
+    const form = { title: "Budget vote", slug: "", section: "station", blocks: [] };
+    const create = recordSaveRequest("post", form, { idempotencyKey: "create-attempt-0001" });
+    const { body } = await call(saveHandler(STAFF), create);
+    const edit = await call(saveHandler(STAFF), recordSaveRequest("post",
+      recordOnFoundDraft({ ...form, slug: "my-own-address" }, create, body.document as Record<string, unknown>)));
+    expect(edit.statusCode, String(edit.body.error)).toBe(200);
+    expect(edit.body.document).toMatchObject({ slug: "my-own-address", version: 2 });
+  });
+
+  it.each(["budget", "budget-2027"])("saves a page's new title at the address %s", async (slug) => {
+    const create = { collection: "cmsPages", slug: "budget", section: "station", idempotencyKey: "create-attempt-0001",
+      document: { title: "Budget", template: "genericPage", blocks: [] } };
+    const lost = await call(saveHandler(STAFF), create);
+    expect(lost.statusCode, String(lost.body.error)).toBe(200);
+    const replay = await call(saveHandler(STAFF), create);
+    const edit = await call(saveHandler(STAFF), { collection: "cmsPages", id: replay.body.id, slug,
+      document: { title: "Newer title" }, baseVersion: (replay.body.document as { version: number }).version });
+    expect(edit.statusCode, String(edit.body.error)).toBe(200);
+    expect(edit.body.id).toBe(lost.body.id);
+    expect(edit.body.document).toMatchObject({ title: "Newer title", slug, version: 2 });
   });
 });

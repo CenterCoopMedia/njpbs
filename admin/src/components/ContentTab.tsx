@@ -9,6 +9,7 @@ import {
   pageBlocksSaveRequest,
   readVersion,
   readSaveBaseVersion,
+  recordOnFoundDraft,
   recordSaveRequest,
   storedPageContentFromDocument,
   type StoredPageContent,
@@ -46,6 +47,7 @@ import {
   HttpError,
   type BulkArchiveItem,
   type GetContentResponse,
+  type SaveContentRequest,
   type MediaListQuery,
   type PublicRuntimeReceipt,
 } from "../lib/functions";
@@ -318,8 +320,12 @@ export function ContentTab({
   const pendingCreateNonces = useRef(new Map<RecordKind, string>());
   // The last create of each kind that got no answer. The server may have made that record.
   const unansweredCreates = useRef(new Map<RecordKind, ReturnType<typeof recordSaveRequest>>());
-  // The record that a repeated create returned, while its form still has no id.
-  const foundCreates = useRef(new Map<RecordKind, { section?: string; fields: Record<string, unknown> }>());
+  // The record that a repeated create returned, and that create, while its form still has no id.
+  const foundCreates = useRef(
+    new Map<RecordKind, { sent: ReturnType<typeof recordSaveRequest>; stored: Record<string, unknown> }>(),
+  );
+  // The last create of a page that got no answer.
+  const unansweredPage = useRef<SaveContentRequest | null>(null);
   const pendingPostDuplicateNonces = useRef(new Map<string, string>());
   // Keep the complete authenticated snapshot and its trusted composition marker together.
   // Legacy Home shelf saves need the raw blocks to restore every ignored value byte-for-byte;
@@ -356,13 +362,42 @@ export function ContentTab({
         can(principal, "content.edit.any", { section: contentSectionForPublicPage(id) ?? undefined }),
       load: loadDirectoryPages,
       create: async ({ title, slug, section, idempotencyKey }) => {
-        const response = await cmsSaveContent(await getIdToken(), {
+        const idToken = await getIdToken();
+        const document = { title, template: "genericPage", blocks: [] };
+        let request: SaveContentRequest = {
           collection: "cmsPages",
           slug,
           section,
           idempotencyKey,
-          document: { title, template: "genericPage", blocks: [] },
-        });
+          document,
+        };
+        // As for records (#1921): find the page that the unanswered create made, then edit that page.
+        const unanswered = unansweredPage.current;
+        if (
+          unanswered?.idempotencyKey === idempotencyKey &&
+          unanswered.section === section &&
+          !recordsEqual({ ...unanswered }, { ...request })
+        ) {
+          const first = await cmsSaveContent(idToken, unanswered).catch((error: unknown) => {
+            // Refused as invalid, so the earlier create made nothing.
+            if (error instanceof HttpError && error.status === 400) return null;
+            throw error;
+          });
+          if (first) {
+            const { id, version } = first.document as { id: string; version: number };
+            request = { collection: "cmsPages", id, slug, document: { title }, baseVersion: version };
+          }
+        }
+        let response;
+        try {
+          response = await cmsSaveContent(idToken, request);
+        } catch (error) {
+          if (request.id === undefined && !(error instanceof HttpError && error.status < 500)) {
+            unansweredPage.current = request;
+          }
+          throw error;
+        }
+        unansweredPage.current = null;
         if (typeof response.document.id !== "string") throw new Error("The new page receipt is missing its ID.");
         return { id: response.document.id };
       },
@@ -967,8 +1002,8 @@ export function ContentTab({
     ): Promise<RecordSaveReceipt> => {
       const isNew = typeof record.id !== "string";
       const found = isNew ? foundCreates.current.get(kind) : undefined;
-      if (found && (found.fields.unassignedDraft === true || (record.section || undefined) === found.section)) {
-        record = { ...record, ...found.fields };
+      if (found && (found.stored.unassignedDraft === true || (record.section || undefined) === found.sent.section)) {
+        record = recordOnFoundDraft(record, found.sent, found.stored);
       }
       const creating = typeof record.id !== "string";
       let assertReviewActive: (() => void) | undefined;
@@ -1006,11 +1041,10 @@ export function ContentTab({
         if (first) {
           // Kept until a save is answered, so every further retry edits this record. If an edit was
           // stored but not answered, the next one gets the usual version conflict and its review.
-          const { id, version, unassignedDraft } = first.document;
-          const fields = { id, version, unassignedDraft };
-          foundCreates.current.set(kind, { section: unanswered.section, fields });
-          if (request.section === unanswered.section || unassignedDraft === true) {
-            request = recordSaveRequest(kind, { ...record, ...fields }, requestOptions);
+          const stored = first.document;
+          foundCreates.current.set(kind, { sent: unanswered, stored });
+          if (request.section === unanswered.section || stored.unassignedDraft === true) {
+            request = recordSaveRequest(kind, recordOnFoundDraft(record, unanswered, stored), requestOptions);
           }
         }
       }
