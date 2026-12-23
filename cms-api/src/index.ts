@@ -463,18 +463,29 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
 
   /** The archive story at a Spotlight address, or null. Development only (#1395). */
   async getArchiveStory(path: string): Promise<unknown> {
+    const reply = await this.#readArchive("archive-story-v1", path, /^\/njspotlight\/[a-z0-9-]{1,480}\/$/);
+    return (reply as { story?: unknown } | null)?.story ?? null;
+  }
+
+  /** One page of an archive author's stories, or null. Development only (#1395). */
+  async getArchiveAuthor(path: string): Promise<unknown> {
+    const reply = await this.#readArchive("archive-author-v1", path, /^\/authors\/[a-z0-9-]{1,200}\/[a-z0-9/]{0,20}$/);
+    return (reply as { author?: unknown } | null)?.author ?? null;
+  }
+
+  async #readArchive(mode: string, path: string, allowed: RegExp): Promise<unknown> {
     if (pageReaderEnvironment(this.env) !== "development") return null;
-    if (!this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !/^\/njspotlight\/[a-z0-9-]{1,480}\/$/.test(path))
-      throw new PublicContentRpcError("Archive story request was refused");
+    if (!this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !allowed.test(path))
+      throw new PublicContentRpcError("Archive request was refused");
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
       method: "POST",
       headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "archive-story-v1", path }),
+      body: JSON.stringify({ mode, path }),
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
-    return ((await boundedJson(response, 2 * 1024 * 1024)) as { story?: unknown })?.story ?? null;
+    return boundedJson(response, 2 * 1024 * 1024);
   }
 
   async getNoBuildPage(

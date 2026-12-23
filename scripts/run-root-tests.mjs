@@ -24,6 +24,7 @@ export const OWNED_ROOT_TESTS = {
   // test:public-worker
   "tests/public-background-runtime.test.ts": "package.json",
   "tests/public-worker.test.ts": "workers/vitest.public-worker.config.mts",
+  "tests/public-archive-author.test.ts": "workers/vitest.public-worker.config.mts",
   "tests/preview-worker.test.ts": "workers/vitest.preview-worker.config.mts",
   // test:staff-sites
   "tests/dev-preview-staff-origin.test.ts": "package.json",

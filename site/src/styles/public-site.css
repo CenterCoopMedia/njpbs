@@ -1656,3 +1656,33 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
   margin: 0.4rem 0 0;
   color: var(--text-dim);
 }
+
+/* ---- Author of the NJ Spotlight archive ---- */
+.archive-author {
+  padding-block: 2rem 3.5rem;
+}
+.archive-author__stories {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.archive-author__stories li {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+.archive-author__stories a {
+  font-weight: 700;
+}
+.archive-author__stories time {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+.archive-author__pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1.75rem;
+}

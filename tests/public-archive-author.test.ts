@@ -1,0 +1,59 @@
+import { expect, it, vi } from "vitest";
+import { archiveAuthorHtml, archiveAuthorResponse } from "../workers/src/public-archive-author";
+
+const author = {
+  name: "Ann <Reed>", path: "/authors/ann-reed/", total: 51, page: 1, pages: 2,
+  stories: [{ title: "Rail & road", date: "2020-05-01", slug: "rail-road" }],
+};
+const shell = () => new Response('<title>x</title><meta name="robots" content="noindex"><main id="main">Not found</main>',
+  { status: 404, headers: { "content-type": "text/html" } });
+const request = (path = "/authors/ann-reed/") => new Request(`https://example.org${path}`);
+const setup = (copy?: { json(): Promise<unknown>; uploaded: Date }) => {
+  const tasks: Promise<unknown>[] = [];
+  const store = { get: vi.fn(async () => copy ?? null), put: vi.fn(async () => null), delete: vi.fn(async () => undefined) };
+  return { tasks, store, readAuthor: vi.fn(async (): Promise<unknown> => author), fetchAsset: async () => shell(),
+    waitUntil: (task: Promise<unknown>) => void tasks.push(task) };
+};
+const answer = (response: Response, deps: ReturnType<typeof setup>, path?: string) =>
+  archiveAuthorResponse(request(path), Promise.resolve(response), deps as never);
+
+it("writes names and titles as text and links the next page", () => {
+  const html = archiveAuthorHtml(author);
+  expect(html).toContain("<h1>Ann &lt;Reed&gt;</h1>");
+  expect(html).toContain('<a href="/njspotlight/rail-road/">Rail &amp; road</a>');
+  expect(html).toContain('rel="next" href="/authors/ann-reed/2/"');
+  expect(html).not.toContain('rel="prev"');
+});
+
+it("leaves a built page, another address and production as they are", async () => {
+  const deps = setup();
+  const built = new Response("staff");
+  const missing = shell();
+  expect(await answer(built, deps)).toBe(built);
+  expect(await answer(missing, deps, "/posts/ann-reed/")).toBe(missing);
+  expect(await answer(missing, { ...deps, readAuthor: undefined as never })).toBe(missing);
+  expect(deps.readAuthor).not.toHaveBeenCalled();
+});
+
+it("answers from its own copy without a wait for the content service", async () => {
+  const deps = setup({ json: async () => author, uploaded: new Date() });
+  const response = await answer(new Response(null, { status: 503 }), deps);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain("Rail &amp; road");
+  expect(deps.readAuthor).not.toHaveBeenCalled();
+  const old = setup({ json: async () => author, uploaded: new Date(0) });
+  expect((await answer(shell(), old)).status).toBe(200);
+  await Promise.all(old.tasks);
+  expect(old.store.put).toHaveBeenCalledOnce();
+});
+
+it("keeps not found for an unknown author and does not say it when the read fails", async () => {
+  const none = setup();
+  none.readAuthor.mockResolvedValue(null);
+  const missing = shell();
+  expect(await answer(missing, none)).toBe(missing);
+  expect(none.store.delete).toHaveBeenCalledOnce();
+  const failed = setup();
+  failed.readAuthor.mockRejectedValue(new Error("unavailable"));
+  expect((await answer(shell(), failed)).status).toBe(503);
+});
