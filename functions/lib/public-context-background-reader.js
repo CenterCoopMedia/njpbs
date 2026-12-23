@@ -22,7 +22,8 @@ const { publicationTarget } = require("./publication-target");
 const { outputWithdrawalDelta } = require("./listed-withdrawal");
 
 /** The registered aggregate namespaces keep their own cloud authority. Detail Post
- * ownership and new-operation admission do not govern their public readers. */
+ * ownership and new-operation admission do not govern their public readers.
+ * @returns {Promise<{ kind: string, record?: any, context?: any, aggregateAuthority?: any, backgroundBucket?: string } | null>} */
 async function readPublicContextBackgroundInTransaction({ firestore, transaction, path, rendererSha }) {
   const output = outputForPath(path);
   const videoCatalog = output === VIDEO_CATALOG_OUTPUT;
