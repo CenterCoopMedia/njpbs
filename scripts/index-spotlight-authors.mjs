@@ -17,7 +17,7 @@ import { assertDevArchiveProject } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
 const { STORIES, takenOver } = require("../functions/lib/spotlight-archive.js");
-const { AUTHORS, authorDocuments } = require("../functions/lib/spotlight-authors.js");
+const { AUTHORS, authorDocuments, customNames } = require("../functions/lib/spotlight-authors.js");
 
 export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
   const field = "published.metadata";
@@ -44,9 +44,8 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
     const post = takenOver(own.get(storyId), target.get(replaced.get(storyId)));
     const metadata = post === undefined ? copies.get(storyId) : post;
     if (!metadata) return [];
-    const { title, date, slug, credits = [] } = metadata;
-    // A registered credit has no name here: that person's staff page lists the Post already.
-    return [{ id: storyId, title, date, slug, names: credits.flatMap(({ name }) => name ?? []) }];
+    const { title, date, slug } = metadata;
+    return [{ id: storyId, title, date, slug, names: customNames(metadata) }];
   });
   const documents = authorDocuments(stories, map, new Set(staff.docs.map((doc) => doc.id)));
   if (apply) {

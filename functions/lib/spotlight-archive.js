@@ -289,6 +289,7 @@ module.exports = {
   IMPORT_RECORDS,
   INDEX,
   STORIES,
+  STORY_ID,
   archiveHoldsSlug,
   claimReplacement,
   draftFromArchive,
