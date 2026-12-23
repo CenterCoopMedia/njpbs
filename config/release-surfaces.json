@@ -944,7 +944,7 @@
     {"id":"ema-staff-request","kind":"app","sources":["functions/staff-access.js"],"states":["email_verification","pending","denied","expired","ready"]},
     {"id":"ema-verification-reservation","kind":"app","sources":["functions/staff-access.js"],"states":["preparing","queued","rate_limited","failed"]},
     {"id":"ema-staff-email","kind":"app","sources":["functions/staff-access-email.js","functions/staff-access.js"],"states":["pending","sending","sent","failed","unknown"]},
-    {"id":"ema-staff-alert","kind":"app","sources":["functions/lib/staff-access-notification.js"],"states":["pending","sending","delivered","terminal_failed","unknown"]},
+    {"id":"ema-staff-alert","kind":"app","sources":["functions/lib/staff-access-notification.js"],"states":["pending","sending","delivered","terminal_failed","unknown","for_coordinator"]},
     {"id":"ema-password-reset","kind":"app","sources":["functions/staff-access.js"],"states":["eligible","cooldown"]},
     {"id":"ema-staff-account","kind":"app","sources":["functions/deactivate-staff.js","functions/reactivate-staff.js"],"states":["active","cms_disabled","auth_disabled","reactivation_pending","offboarding_public_profile","offboarding_sign_in","offboarding_complete"]},
     {"id":"ema-access-mode","kind":"app","sources":["functions/lib/access-tier-activation.js","functions/staff-access-level.js"],"states":["legacy","tier_active"]},
