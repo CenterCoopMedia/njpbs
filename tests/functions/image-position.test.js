@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { crc32 } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 const functionsRequire = createRequire(new URL("../../functions/package.json", import.meta.url));
@@ -78,6 +79,65 @@ describe("the GPS position of an image that is published unchanged", () => {
       expect(kept).not.toMatch(/40,44|74,10/);
       expect(kept).toHaveLength(xmp(inner).length);
     }
+  });
+
+  it("removes an EXIF position that has an unknown tag beside it", async () => {
+    for (const format of ["jpeg", "png", "webp", "avif"]) {
+      const original = await photo(format, { exif: { IFD0: CREDITS, IFD3: GPS } });
+      // The first entry of the GPS block, GPSLatitudeRef, in both byte orders.
+      const at = [[1, 0, 2, 0, 2, 0, 0, 0], [0, 1, 0, 2, 0, 0, 0, 2]].map((entry) => original.indexOf(Buffer.from(entry))).find((found) => found >= 0);
+      for (const index of [0, 2]) {
+        const changed = Buffer.from(original);
+        // An unknown tag, then an unknown type.
+        changed.fill(0x77, at + index, at + index + 2);
+        if (format === "png") {
+          const part = changed.indexOf("eXIf");
+          const end = part + 4 + changed.readUInt32BE(part - 4);
+          changed.writeUInt32BE(crc32(changed.subarray(part, end)), end);
+        }
+        expect(holdsLatitude(changed)).toBe(true);
+        const cleaned = withoutPosition(changed);
+        expect(holdsLatitude(cleaned)).toBe(false);
+        expect((await pixels(cleaned)).equals(await pixels(original))).toBe(true);
+        expect(readImageCredits(await sharp(cleaned).metadata())).toMatchObject({ credit: "Pat Photographer", copyright: "NJ PBS" });
+      }
+    }
+  });
+
+  it("drops compressed XMP that is too large to read, and keeps the picture", async () => {
+    const large = xmp(`<rdf:Description ${NAMESPACES} exif:GPSLatitude="40,44.15N"/>${" ".repeat(4 * 1024 * 1024)}`);
+    const original = await photo("png", { xmpText: large });
+    expect((await sharp(original).metadata()).xmp.toString()).toContain("40,44.15N");
+    const cleaned = withoutPosition(original);
+    expect((await sharp(cleaned, { failOn: "warning" }).metadata()).xmp).toBeUndefined();
+    expect((await pixels(cleaned)).equals(await pixels(original))).toBe(true);
+  });
+
+  it.each(["jpeg", "png", "webp"])("drops the XMP of a %s file with too many GPS names, and keeps the picture", async (format) => {
+    const many = xmp(`<rdf:Description ${NAMESPACES}>${"<exif:GPSNote>x</exif:GPSNote>".repeat(1000)}<exif:GPSLatitude>40,44.15N</exif:GPSLatitude></rdf:Description>`);
+    const original = await photo(format, { exif: { IFD0: CREDITS }, xmpText: many });
+    expect((await sharp(original).metadata()).xmp.toString()).toContain("40,44.15N");
+    const cleaned = withoutPosition(original);
+    const { xmp: kept, ...details } = await sharp(cleaned, { failOn: "warning" }).metadata();
+    expect(kept?.toString().trim() ?? "").toBe("");
+    expect(readImageCredits(details)).toMatchObject({ credit: "Pat Photographer", copyright: "NJ PBS" });
+    expect((await pixels(cleaned)).equals(await pixels(original))).toBe(true);
+  });
+
+  it("makes an EXIF block unreadable when its directories overlap", async () => {
+    // Many headers that all point to one large directory.
+    const headers = 200;
+    const entries = 2000;
+    const directory = headers * 8;
+    const file = Buffer.alloc(directory + 2 + entries * 12);
+    for (let index = 0; index < headers; index += 1) {
+      file.write("II*\0", index * 8, "latin1");
+      file.writeUInt32LE(directory - index * 8, index * 8 + 4);
+    }
+    file.writeUInt16LE(entries, directory);
+    const cleaned = withoutPosition(file);
+    expect(cleaned.lastIndexOf("II*\0", undefined, "latin1")).toBe(0);
+    expect(cleaned.subarray(directory).equals(file.subarray(directory))).toBe(true);
   });
 
   it("leaves a field of the same name in another namespace", async () => {
