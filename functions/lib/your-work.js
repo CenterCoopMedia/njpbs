@@ -30,6 +30,7 @@ const { postRouteContracts } = require("./no-build-post-ownership");
 const { postPathFor } = require("./post-slug-contract");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { sourceMediaQuery } = require("./source-media-query");
+const { sameOriginal } = require("./video-preview-job");
 
 const ROWS_PER_GROUP = 4;
 const OWN_STORIES = 30;
@@ -61,6 +62,7 @@ const STORY_FIELDS = [
   "updatedBy",
   "createdBy",
   "section",
+  "unassignedDraft",
   "deleted",
   "version",
   "contentVersion",
@@ -77,7 +79,17 @@ const STORY_FIELDS = [
   "published.metadata.spotlightNews",
   "published.metadata.spotlightArchive",
 ];
-const TRANSCRIPT_FIELDS = ["assetId", "sourceId", "requestedBy", "createdAt", "phase", "active"];
+const TRANSCRIPT_FIELDS = [
+  "assetId",
+  "sourceId",
+  "sourceObjectKey",
+  "sourceObjectVersionId",
+  "sourceSizeBytes",
+  "requestedBy",
+  "createdAt",
+  "phase",
+  "active",
+];
 
 const isoString = (value) => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null);
 const time = (value) => (value ? Date.parse(value) : 0);
@@ -106,16 +118,17 @@ async function openUploads({ firestore, uid, sources, now }) {
   // Sessions last one day, so all open ones fit in one small read.
   const snapshot = await firestore
     .collection("mediaSourceUploads")
-    .where("status", "==", "active")
+    // A transfer whose last step failed can stay "completing" until the person resumes it.
+    .where("status", "in", ["active", "completing"])
     .where("expiresAt", ">=", now)
     .orderBy("expiresAt", "asc")
     .limit(OPEN_UPLOADS)
-    .select("actorUid", "sourceId", "originalName", "metadata.name", "createdAt", "stoppedAt")
+    .select("status", "actorUid", "sourceId", "originalName", "metadata.name", "createdAt", "stoppedAt")
     .get();
   return snapshot.docs.flatMap((document) => {
     const session = document.data();
     if (session.actorUid !== uid || !sources.has(session.sourceId)) return [];
-    const stoppedAt = isoString(session.stoppedAt);
+    const stoppedAt = session.status === "active" ? isoString(session.stoppedAt) : null;
     return [
       {
         id: document.id,
@@ -185,8 +198,12 @@ async function videoRows({ firestore, uid, sources, mayRequestTranscript }) {
     if (seen.has(row.id)) continue;
     seen.add(row.id);
     const job = row.data();
+    const asset = videos.get(job.assetId);
+    // A replaced file keeps its video ID. A job for the file before it says nothing about this one.
+    // The parser takes only active videos and leaves the field out.
+    if (!asset || !sameOriginal({ ...asset, lifecycle: "active" }, job)) continue;
     // For a colleague's video, only this person's own request makes it their work.
-    if (!videos.has(job.assetId) || (videos.get(job.assetId).createdBy !== uid && job.requestedBy !== uid)) continue;
+    if (asset.createdBy !== uid && job.requestedBy !== uid) continue;
     jobsByAsset.set(job.assetId, [...(jobsByAsset.get(job.assetId) ?? []), job]);
   }
   const fullPage = jobPages.some((page) => page.size === TRANSCRIPTS_PER_READ);

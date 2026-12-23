@@ -2745,7 +2745,9 @@ function publicSiteChromeTransport(): PublicSiteChromeSettingsTransport {
 // ?yourWork=1 shows the section on Home; "none", "error" and "files" (files could not be read) show the other results.
 function yourWorkFromAddress(): ComponentProps<typeof NewsroomHome>["loadYourWork"] {
   const wanted = new URLSearchParams(window.location.search).get("yourWork");
-  return wanted === null ? undefined : (YOUR_WORK_LOADERS[wanted] ?? YOUR_WORK_LOADERS.full);
+  if (wanted === null) return undefined;
+  // Compare with the known names, so a word in the address never picks a method of the object.
+  return Object.entries(YOUR_WORK_LOADERS).find(([name]) => name === wanted)?.[1] ?? YOUR_WORK_LOADERS.full;
 }
 const YOUR_WORK_LOADERS: Record<string, () => Promise<YourWorkResponse>> = {
   full: galleryDelayed(async () => yourWorkFixture()),

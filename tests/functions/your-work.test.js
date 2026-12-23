@@ -53,6 +53,9 @@ const asset = (id, extra = {}) => ({
 const job = (assetId, phase, extra = {}) => ({
   assetId,
   sourceId: video.id,
+  sourceObjectKey: `shared/objects/${assetId}.mov`,
+  sourceObjectVersionId: "v1",
+  sourceSizeBytes: 100,
   requestedBy: "staff-1",
   phase,
   active: ["pending", "starting", "running"].includes(phase),
@@ -137,6 +140,25 @@ describe("files in Your work", () => {
       expect.objectContaining({ id: "open", state: "upload_unfinished", at: ago(3) }),
     ]);
     expect(files[1].fault).toBeUndefined();
+  });
+
+  it("keeps an upload that waits for its last step, and does not call it stopped", async () => {
+    await put("mediaSourceUploads", { waiting: upload({ status: "completing", stoppedAt: ago(1) }) });
+    const { files } = await read();
+    expect(files).toEqual([expect.objectContaining({ id: "waiting", state: "upload_unfinished", at: ago(3) })]);
+  });
+
+  it("reads the transcript of the current file, not of the file it replaced", async () => {
+    await put("mediaSourceAssets", {
+      running: asset("running", { objectVersionId: "v2" }),
+      fresh: asset("fresh", { objectVersionId: "v2" }),
+    });
+    await put("mediaSourceTranscriptJobs", {
+      a: job("running", "ready"),
+      b: job("running", "running", { sourceObjectVersionId: "v2", createdAt: ago(1) }),
+      c: job("fresh", "ready"),
+    });
+    expect(states((await read()).files)).toEqual({ running: "transcript_started", fresh: "uploaded" });
   });
 
   it("shows the transcript state of the person's videos and of videos they asked about", async () => {
@@ -282,6 +304,16 @@ describe("stories in Your work", () => {
     const user = account();
     user.principal.grants = [{ role: "editor", sections: ["news"] }];
     expect((await read({ user })).drafts.map((row) => row.id)).toEqual(["news"]);
+  });
+
+  it("keeps an editor's own draft that has no section yet", async () => {
+    await put("cmsPosts", {
+      own: story({ unassignedDraft: true }),
+      theirs: story({ unassignedDraft: true, createdBy: "staff-2" }),
+    });
+    const user = account();
+    user.principal.grants = [{ role: "editor", sections: ["news"] }];
+    expect((await read({ user })).drafts.map((row) => row.id)).toEqual(["own"]);
   });
 });
 
