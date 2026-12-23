@@ -54,9 +54,9 @@ CMS through `cms-deploy.yml`, and staff keep publishing while it runs.
 Before the production GO, test each storage read that is new for an account. With a token of that component's own
 production account, call `GET https://storage.googleapis.com/storage/v1/b/<bucket>/iam/testPermissions?permissions=storage.objects.get`.
 The answer must list `storage.objects.get`. A development pass does not prove it, because each target has its own
-accounts and grants. On December 23, 2026, the production preview renderer account could not read
-`njpbs-public-artifacts`, and no release check found it; every Schedule and Live preview would have failed after the
-release. Delete this paragraph when a release preflight tests these grants on production.
+accounts and grants. On December 23, 2026, the production preview renderer account could not read the public
+artifact bucket, and no release check found it; every Schedule and Live preview would have failed after the release.
+Delete this paragraph when a release preflight tests these grants on production.
 
 ## Component and authority map
 
