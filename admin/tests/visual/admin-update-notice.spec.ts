@@ -94,34 +94,3 @@ test("an update preserves a real settings draft and Reload respects its exit gua
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await capture(page, "settings-unsaved-320");
 });
-
-for (const width of [390, 1280]) {
-  test(`an update keeps the Live production workspace inside its full-height grid at ${width}px`, async ({ page }) => {
-    await page.route("**/src/lib/live-production-access.ts", async route => {
-      const response = await route.fetch();
-      await route.fulfill({ response, body: (await response.text()).replace(
-        'import.meta.env.VITE_LIVE_PRODUCTION_ENABLED === "true"', "true",
-      ) });
-    });
-    await page.route("**/admin-status.json", route => route.fulfill({ json: manifest }));
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/live-production.html?host=boardwalk");
-    const workspace = page.locator(".live-workspace");
-    await expect(workspace).toBeVisible();
-    await page.getByLabel("Production session").selectOption("rehearsal");
-    await page.getByRole("button", { name: "Show", exact: true }).click();
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    const notice = page.locator(".admin-update-notice");
-    await expect(notice).toBeVisible();
-    const shellBounds = (await page.locator(".workspace-shell").boundingBox())!;
-    const bodyBounds = (await page.locator(".workspace-body").boundingBox())!;
-    const noticeBounds = (await notice.boundingBox())!;
-    const workspaceBounds = (await workspace.boundingBox())!;
-    const rows = await page.locator(".workspace-shell").evaluate(shell => getComputedStyle(shell).gridTemplateRows.split(" "));
-    expect(rows).toHaveLength(2);
-    expect(bodyBounds.height).toBeGreaterThan(200);
-    expect(noticeBounds.y + noticeBounds.height).toBeLessThanOrEqual(bodyBounds.y + 1);
-    expect(bodyBounds.y + bodyBounds.height).toBeLessThanOrEqual(shellBounds.y + shellBounds.height + 1);
-    expect(workspaceBounds.y + workspaceBounds.height).toBeLessThanOrEqual(shellBounds.y + shellBounds.height + 1);
-  });
-}

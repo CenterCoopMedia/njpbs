@@ -1,5 +1,13 @@
 import { expect, test } from "./fixtures";
 
+const updateManifest = {
+  schemaVersion: 2,
+  status: "current",
+  build: { revision: "f".repeat(40), builtAt: "2026-11-04T17:00:00.000Z" },
+  milestone: null,
+  milestones: null,
+};
+
 test.beforeEach(async ({ page }) => {
   // Admit this local fixture to the enabled production layout, independent of
   // the gallery server's default feature flag. Keep the real shell and styles.
@@ -142,5 +150,30 @@ for (const host of ["boardwalk", "studio"]) {
     await page.getByRole("button", { name: "Import CSV", exact: true }).click();
     await page.getByRole("button", { name: "Discard and leave", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Import banner CSV", exact: true })).toBeFocused();
+  });
+}
+
+for (const width of [390, 1280]) {
+  test(`an update keeps the Live production workspace inside its full-height grid at ${width}px`, async ({ page }) => {
+    await page.route("**/admin-status.json", route => route.fulfill({ json: updateManifest }));
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/live-production.html?host=boardwalk");
+    const workspace = page.locator(".live-workspace");
+    await expect(workspace).toBeVisible();
+    await page.getByLabel("Production session").selectOption("rehearsal");
+    await page.getByRole("button", { name: "Show", exact: true }).click();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const notice = page.locator(".admin-update-notice");
+    await expect(notice).toBeVisible();
+    const shellBounds = (await page.locator(".workspace-shell").boundingBox())!;
+    const bodyBounds = (await page.locator(".workspace-body").boundingBox())!;
+    const noticeBounds = (await notice.boundingBox())!;
+    const workspaceBounds = (await workspace.boundingBox())!;
+    const rows = await page.locator(".workspace-shell").evaluate(shell => getComputedStyle(shell).gridTemplateRows.split(" "));
+    expect(rows).toHaveLength(2);
+    expect(bodyBounds.height).toBeGreaterThan(200);
+    expect(noticeBounds.y + noticeBounds.height).toBeLessThanOrEqual(bodyBounds.y + 1);
+    expect(bodyBounds.y + bodyBounds.height).toBeLessThanOrEqual(shellBounds.y + shellBounds.height + 1);
+    expect(workspaceBounds.y + workspaceBounds.height).toBeLessThanOrEqual(shellBounds.y + shellBounds.height + 1);
   });
 }
