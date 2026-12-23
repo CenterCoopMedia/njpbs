@@ -91,6 +91,7 @@ async function serve(
       await admitReleaseAuthority(env.CMS_API, deadline);
     },
     read: (wanted) => env.CMS_API.getDatasetDownload(wanted, target.environment),
+    list: () => env.CMS_API.getDatasetList(target.environment),
     waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (download) return download;

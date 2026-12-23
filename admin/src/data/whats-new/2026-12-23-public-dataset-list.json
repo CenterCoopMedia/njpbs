@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Give partners one list of the public datasets",
+  "body": "njpbs.org/api/v1/datasets.json lists the datasets that public pages use, with their period, source, license and download addresses. A dataset that is approved but on no page is not in the list. The public API page explains it.",
+  "prs": []
+}

@@ -7,6 +7,7 @@ NJ PBS serves JSON and CSV for approved releases unless their export rights are 
 | `/api/v1/datasets/<datasetId>/<releaseId>.json` or `.csv` | The release’s current approved revision |
 | The same path with `?revision=<n>` | That approved revision |
 | `/api/v1/datasets/<datasetId>/latest.json` or `.csv` | The latest approved release |
+| `/api/v1/datasets.json` | The list of the datasets that a published page uses and that have a public file. It names no dataset that is approved but on no page. Cached for 5 minutes |
 
 The JSON contains the public projection with its source, dates and license. The CSV begins with the headline value and its coverage dates, followed by one row per observation and reviewed comparison. Each row includes the release, source, dates and license. An apostrophe prefixes text cells that start like a formula.
 

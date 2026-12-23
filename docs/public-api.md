@@ -117,7 +117,13 @@ The link holds the dataset's id and the release's id:
 | `/api/v1/datasets/<dataset id>/<release id>.csv` | One release, with any later corrections. |
 | `/api/v1/datasets/<dataset id>/<release id>.csv?revision=<n>` | One release as it was at that revision. Use this address to cite or check a number. |
 
-Change `.csv` to `.json` for the JSON file. There is no public list of datasets.
+Change `.csv` to `.json` for the JSON file.
+
+`/api/v1/datasets.json` lists the datasets that a page on njpbs.org uses, by title. Each one has
+its id, its period and place, its source and license, and the addresses of its latest files as
+`csvUrl` and `jsonUrl`. The [NJ Data Hub](https://njpbs.org/data-hub/) shows most of them as
+figures. The list can be up to 5 minutes old.
+
 To try the addresses, use New Jersey's average residential electricity price:
 [CSV](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.csv) or
 [JSON](https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.json).
@@ -198,6 +204,6 @@ Web pages on other sites can read these files directly.
 
 ## Versions
 
-Each JSON reply has `apiVersion: 1`. A dataset's JSON file has `schemaVersion: 1`
+Each JSON reply has `apiVersion: 1`, and so does the list of datasets. A dataset's JSON file has `schemaVersion: 1`
 instead. Its `license` is `null` when NJ PBS has no license on record. Version 1 only gains new optional fields. A change that removes or renames
 a field, or changes its meaning, gets a new address under `/api/v2/`.
