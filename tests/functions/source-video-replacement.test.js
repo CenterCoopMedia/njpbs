@@ -11,6 +11,7 @@ import writtenAddresses from "../../functions/lib/written-video-addresses.js";
 import runtime from "../../functions/source-video-replacement.js";
 import viewingCopies from "../../functions/lib/video-viewing-copy.js";
 import sourceMedia from "../../functions/source-media.js";
+import s3MediaSource from "../../functions/lib/s3-media-source.js";
 import previews from "../../functions/video-previews.js";
 import previewJob from "../../functions/lib/video-preview-job.js";
 import previewProcessor from "../../functions/lib/video-preview-processor.js";
@@ -1716,11 +1717,11 @@ describe("the choice before a new file of a public video goes into use", () => {
     await processPreview(); await promote(providers.prepareCopy); clock++;
   }
   /** The media read endpoint, with only the storage signer supplied. */
-  async function watch(body = {}, currentActor = actor, afterSign = async () => {}) {
+  async function watch(body = {}, currentActor = actor, afterSign = async () => {}, read = undefined) {
     const signed = [];
     const handler = sourceMedia.createCmsCreateSourceMediaReadHandler({ firestore: db, requirePrincipalFn: async () => currentActor,
       registryFn: () => new Map([[source.id, source]]), authorizeFn: async () => true, log: { error() {} },
-      createReadFn: async (_source, asset) => { signed.push(asset); await afterSign(); return { url: "https://signed.example.test/file" }; } });
+      createReadFn: read ?? (async (_source, asset) => { signed.push(asset); await afterSign(); return { url: "https://signed.example.test/file" }; }) });
     const res = { statusCode: 200, set() {}, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
     await handler({ method: "POST", headers: { "content-type": "application/json" },
       body: { sourceId: source.id, assetId, action: "preview", replacementId: (await record()).sessionId, ...body } }, res);
@@ -1826,6 +1827,17 @@ describe("the choice before a new file of a public video goes into use", () => {
       expect([400, 403, 404]).toContain(refused.res.statusCode);
       expect(refused.signed).toEqual([]);
     }
+    // Without its viewing copy, the waiting version never plays as its browser-ready original.
+    const storage = missing => s3MediaSource.createS3MediaSourceReader({ renditionBucket: "fixture-derived", renditionExpectedBucketOwner: source.expectedBucketOwner, region: "us-east-2" }, {
+      getSignedUrlFn: async (_client, command) => `https://signed.example.test/${command.input.Key}`,
+      S3ClientCtor: class { async send({ input }) {
+        if (missing && input.Key === candidate.rendition.web.objectKey) throw Object.assign(Error("missing"), { name: "NotFound", $metadata: { httpStatusCode: 404 } });
+        return { VersionId: input.VersionId, ContentLength: video.length };
+      } },
+    });
+    const play = async missing => (await watch({}, actor, undefined, storage(missing))).res;
+    expect((await play(false)).body.access.url).toContain(candidate.rendition.web.objectKey);
+    expect((await play(true)).statusCode).toBeGreaterThanOrEqual(400);
     // A choice during signing keeps the link back.
     expect((await watch({}, actor, () => choose("discard"))).res.statusCode).toBe(404);
   });

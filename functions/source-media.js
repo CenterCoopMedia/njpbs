@@ -474,7 +474,9 @@ async function readSourceMediaAsset(firestore, { assetId, replacementId }) {
   if (!replacementId) return parseSourceMediaAsset(snapshot.id, snapshot.data());
   const record = (await replacementRef(firestore, assetId).get()).data();
   if (record?.state !== "review" || record.sessionId !== replacementId) return null;
-  return parseSourceMediaAsset(snapshot.id, { ...snapshot.data(), ...record.candidate });
+  // Staff approve this exact viewing copy, so a preview must fail when it cannot be read. A preview of a
+  // browser-ready original would play the original in its place.
+  return parseSourceMediaAsset(snapshot.id, { ...snapshot.data(), ...record.candidate, preview: "download_only" });
 }
 
 function createCmsCreateSourceMediaReadHandler(deps = {}) {
