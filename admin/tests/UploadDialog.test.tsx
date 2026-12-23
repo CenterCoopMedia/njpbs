@@ -392,6 +392,21 @@ describe("upload dialog", () => {
     expect(screen.getByRole("button", { name: /^Start upload/ })).toBeDisabled();
   });
 
+  it("holds Start for a video whose place is coordinates, until staff correct it (#832)", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([video()]));
+    const place = await screen.findByRole("combobox", { name: "Where it was shot" });
+    fireEvent.change(place, { target: { value: "40.7357, -74.1724" } });
+    expect(await screen.findByText("0 files ready · 1 video needs a place name")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Start upload/ })).toBeDisabled();
+    fireEvent.change(place, { target: { value: "Newark City, Essex County" } });
+    const start = await screen.findByRole("button", { name: "Start upload (1 file)" });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(startVideoUpload).toHaveBeenCalledOnce());
+    expect(vi.mocked(startVideoUpload).mock.calls[0][3]).toMatchObject({ shootLocation: "Newark City, Essex County" });
+  });
+
   it("shows the selected file's details and keeps them per file", async () => {
     renderDialog();
     act(() => routeChosenFiles([image(), video()]));

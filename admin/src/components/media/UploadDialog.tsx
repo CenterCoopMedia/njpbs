@@ -78,6 +78,7 @@ import { MediaUploadTagInput } from "./MediaTagInput";
 import { chooseFileAgain } from "./shell-video-rows";
 import { SCOPED_UPLOAD_ACCEPT, useMediaUploadQueue, type MediaUploadQueue } from "./useMediaUploadQueue";
 import { mediaLabels } from "../../lib/media-labels";
+import { shootLocationProblem } from "../../lib/shoot-location";
 import { ShootLocationField } from "./ShootLocationField";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";
@@ -713,19 +714,24 @@ export function UploadDialogBody({
     !selectedVideo && library.current?.file && library.current.status !== "succeeded" ? library.current : undefined;
   const shownVideo = selectedVideo ?? (selectedLibrary ? undefined : videoRows[0]);
   const selectedKey = shownVideo ? `video-${shownVideo.id}` : selectedLibrary ? `library-${selectedLibrary.id}` : "";
-  const videoTitleMissing = videoRows.filter((row) => !metadataFor(queue!.withAssignment(row)).name);
-  const readyCount =
-    libraryItems.filter((item) => item.status === "pending").length + videoRows.length - videoTitleMissing.length;
+  const videoDetails = videoRows.map((row) => metadataFor(queue!.withAssignment(row)));
+  // The video queue starts all or none, so a video that it would refuse holds Start.
+  const videoTitleMissing = videoDetails.filter((details) => !details.name).length;
+  const videoPlaceRefused = videoDetails.filter(
+    (details) => details.name && shootLocationProblem(details.shootLocation),
+  ).length;
+  const videoHeld = videoTitleMissing + videoPlaceRefused;
+  const readyCount = libraryItems.filter((item) => item.status === "pending").length + videoRows.length - videoHeld;
   const attentionCount =
     lookupVideos.length +
     video.restored.length +
     rejected.length +
     libraryItems.filter((item) => item.status === "failed").length +
-    videoTitleMissing.length;
+    videoHeld;
   // Files still waiting for their queue: Start waits for them, so its count stays true.
   const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length;
-  const blocked = readyCount === 0 || videoTitleMissing.length > 0 || preparing > 0;
-  const otherAttention = attentionCount - videoTitleMissing.length;
+  const blocked = readyCount === 0 || videoHeld > 0 || preparing > 0;
+  const otherAttention = attentionCount - videoHeld;
   // Every listed file that will upload counts, also one still waiting for its queue or for the video
   // library: "Same details for every file" then appears with the rows and does not push the list's
   // notices down once the files settle into their queues.
@@ -989,9 +995,12 @@ export function UploadDialogBody({
                   ? `Preparing ${plural(preparing, "file")}…`
                   : [
                       `${plural(readyCount, "file")} ready`,
-                      // A video without a title holds the whole start, so the footer says why.
-                      videoTitleMissing.length
-                        ? `${plural(videoTitleMissing.length, "video")} ${videoTitleMissing.length === 1 ? "needs" : "need"} a title`
+                      // A video without a title, or with coordinates for its place, holds the whole start, so the footer says why.
+                      videoTitleMissing
+                        ? `${plural(videoTitleMissing, "video")} ${videoTitleMissing === 1 ? "needs" : "need"} a title`
+                        : "",
+                      videoPlaceRefused
+                        ? `${plural(videoPlaceRefused, "video")} ${videoPlaceRefused === 1 ? "needs" : "need"} a place name`
                         : "",
                       otherAttention ? `${otherAttention} ${otherAttention === 1 ? "needs" : "need"} attention` : "",
                     ]
