@@ -9,7 +9,6 @@ import { applyHubRelease, hubReleaseProblem } from "../../packages/content-core/
 import { dataHubEmbedPages } from "../src/lib/data-hub-embed-pages";
 import { INFLATION_RATES, inflationProjection } from "./fixtures/hub-inflation";
 import { jobsProjection } from "./fixtures/hub-jobs";
-import { unemploymentProjection } from "./fixtures/hub-unemployment";
 
 const reader = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
 const pages = await dataHubEmbedPages({ DATA_HUB_PUBLIC: "1" });
