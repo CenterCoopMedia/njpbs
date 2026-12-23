@@ -269,7 +269,7 @@ describe("Data Hub SNAP releases that Boardwalk refuses", () => {
     ["an older newest month", { points: release.points.slice(0, -1) }, "value"],
     ["a comparison", { comparators: [comparator] }, "comparators"],
     ["categories", { breakdowns: [{ title: "By county", rows: [{ label: "Essex", value: 3 }] }] }, "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(snapProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
   });

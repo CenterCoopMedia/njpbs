@@ -183,7 +183,7 @@ the address with `?revision=`, so other people can check the same numbers.
 
 The files hold only approved numbers. NJ PBS does not publish drafts, releases that
 wait for review, staff names or permission records. Some figures have no download
-because the source does not allow it or NJ PBS has not confirmed that it may offer the file.
+because the source does not allow it.
 
 ### If a download does not work
 

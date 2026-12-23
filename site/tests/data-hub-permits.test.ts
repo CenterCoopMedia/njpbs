@@ -275,7 +275,7 @@ describe("Data Hub housing permits releases that Boardwalk refuses", () => {
     ["the newest month as the value", { value: 2350 }, "value"],
     ["a comparison", { comparators: [comparator] }, "comparators"],
     ["categories", { breakdowns: [{ title: "By type", rows: [{ label: "Homes", value: 3 }] }] }, "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(permitsProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
   });

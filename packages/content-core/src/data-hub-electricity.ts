@@ -74,7 +74,7 @@ export function hubCategories({ breakdowns }: Pick<DatasetRelease, "breakdowns">
 /** Rights and credit rules for every release the Hub shows. */
 export function hubReuseProblem(reuse: Pick<DatasetRelease["reuse"], "exports" | "note">): string | null {
   // The Hub offers downloads and third-party embeds for every figure it shows.
-  if (reuse.exports !== "allowed") return "reuse.exports: Clear export rights before the Data Hub shows this figure.";
+  if (reuse.exports === "denied") return "reuse.exports: The Data Hub cannot show a figure with denied export rights.";
   // Image downloads draw the credit on fixed lines. Other scripts have characters wider than the line allows.
   if (
     !/^[\t\n\r\u0020-\u007e\u00a0-\u017e\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac\u2122]*$/.test(

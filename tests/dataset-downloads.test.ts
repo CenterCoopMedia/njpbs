@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   datasetDownloadCsv, datasetDownloadHref, datasetDownloadJson, parseDatasetDownloadUrl,
 } from "../packages/content-core/src/dataset-downloads";
-import { datasetReleaseDownloadable, isDatasetDownloadRequest } from "../packages/content-core/src/datasets";
+import { datasetDownloadBeforeUse, datasetReleaseDownloadable, isDatasetDownloadRequest } from "../packages/content-core/src/datasets";
 import { downloadableProjection as downloadable } from "./fixtures/dataset-download";
 
 const parse = (path: string) => parseDatasetDownloadUrl(new URL(`https://njpbs.org${path}`));
@@ -28,10 +28,12 @@ describe("dataset download addresses", () => {
     expect(isDatasetDownloadRequest({ datasetId: "a", releaseId: "b", revision: null, format: "csv", extra: 1 })).toBe(false);
     expect(isDatasetDownloadRequest({ datasetId: 12, releaseId: "b", revision: null, format: "csv" })).toBe(false);
   });
-  it("offers downloads only with export rights", () => {
+  it("closes downloads only with denied export rights", () => {
     expect(datasetReleaseDownloadable({ exports: "allowed" })).toBe(true);
     expect(datasetReleaseDownloadable({ exports: "denied" })).toBe(false);
-    expect(datasetReleaseDownloadable({ exports: "unknown" })).toBe(false);
+    expect(datasetReleaseDownloadable({ exports: "unknown" })).toBe(true);
+    expect(datasetDownloadBeforeUse({ exports: "allowed" })).toBe(true);
+    expect(datasetDownloadBeforeUse({ exports: "unknown" })).toBe(false);
   });
 });
 

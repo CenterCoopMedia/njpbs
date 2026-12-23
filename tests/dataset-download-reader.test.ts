@@ -14,13 +14,13 @@ function store(docs: Record<string, unknown>) {
     collection: (name: string) => ({ doc: (id: string) => doc(`${path}/${name}/${id}`) }) });
   return { firestore: { doc }, reads };
 }
-function approved(reuse: Record<string, string>, archived = false, earlier: Record<string, string> = reuse) {
+function approved(reuse: Record<string, string>, archived = false, earlier: Record<string, string> = reuse, publishedUseCount?: number) {
   const at = (rights: Record<string, string>) => ({ ...datasetRelease(), reuse: { display: "allowed", exports: "allowed", evidence: "Synthetic", note: "Example agency", ...rights } });
   const revision = (n: number, release: ReturnType<typeof at>) => ({ datasetId: "rate", releaseId: "sep", revision: n, digest: digest(release), release,
     approvedAt: "2026-10-20T14:00:00.000Z" });
   const first = at(earlier), second = { ...at(reuse), changeKind: "correction", changeNote: "Corrected." };
   return store({
-    "cmsDatasets/rate": { approvedReleaseId: "sep", archived },
+    "cmsDatasets/rate": { approvedReleaseId: "sep", archived, publishedUseCount },
     "cmsDatasets/rate/releases/sep": { approvedRevision: 2, approvedDigest: digest(second) },
     "cmsDatasets/rate/releases/sep/revisions/1": revision(1, first),
     "cmsDatasets/rate/releases/sep/revisions/2": revision(2, second),
@@ -66,9 +66,13 @@ describe("dataset download reader", () => {
     expect(await readDatasetDownload({ ...approved({ exports: "denied" }, false, {}), request: request("sep", 1) })).toEqual({ kind: "gone" });
     expect(await readDatasetDownload({ ...approved({}, false, { exports: "denied" }), request: request("sep", 1) })).toEqual({ kind: "gone" });
   });
-  it("withdraws a file when the dataset is archived or the release lacks export rights, not when it lacks a license", async () => {
+  it("withdraws a file when the dataset is archived or export rights are denied, not when the license is empty", async () => {
     expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }, true), request: request(null) })).toEqual({ kind: "gone" });
-    expect(await readDatasetDownload({ ...approved({ exports: "unknown" }), request: request(null) })).toEqual({ kind: "gone" });
+    // Unknown export rights open the file when a public page uses the dataset, so an unused one stays private.
+    for (const [publishedUseCount, kind] of [[undefined, "gone"], [0, "gone"], [1, "download"]] as const)
+      for (const revision of [null, 1])
+        expect((await readDatasetDownload({ ...approved({ exports: "unknown" }, false, { exports: "unknown" }, publishedUseCount), request: request(revision && "sep", revision) })).kind).toBe(kind);
+    expect((await readDatasetDownload({ ...approved({ exports: "denied" }, false, {}, 1), request: request(null) })).kind).toBe("gone");
     for (const license of [{}, { license: "" }])
       expect(await readDatasetDownload({ ...approved(license as Record<string, string>), request: request(null) })).toMatchObject({ kind: "download", projection: { revision: 2 } });
     expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0", exports: "denied" }), request: request("sep", 2) })).toEqual({ kind: "gone" });

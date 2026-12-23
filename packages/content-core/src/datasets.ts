@@ -152,8 +152,12 @@ export function isDatasetDownloadRequest(value: unknown): value is DatasetDownlo
   );
 }
 
-/** Export rights alone open or close the public downloads. A release without a license says so in its files. */
+/** Only denied export rights stop the public downloads. A release without a license says so in its files. */
 export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], "exports">): boolean {
+  return reuse.exports !== "denied";
+}
+/** Allowed export rights open the downloads at approval. Unknown ones wait until a public page uses the dataset. */
+export function datasetDownloadBeforeUse(reuse: Pick<DatasetRelease["reuse"], "exports">): boolean {
   return reuse.exports === "allowed";
 }
 
@@ -164,8 +168,9 @@ export function datasetRightsReminder(
   if (reuse.display === "denied") return null;
   const open = [
     ...(reuse.display === "unknown" ? ["display rights"] : []),
+    ...(reuse.exports === "unknown" ? ["export rights"] : []),
     ...(reuse.evidence.trim() ? [] : ["the permission evidence"]),
-    ...(reuse.exports !== "allowed" || reuse.license?.trim() ? [] : ["the public download license"]),
+    ...(reuse.exports === "denied" || reuse.license?.trim() ? [] : ["the public download license"]),
   ];
   const names = open.length > 1 ? `${open.slice(0, -1).join(", ")} and ${open.at(-1)}` : open[0];
   return names ? `Not filled in yet: ${names}. You can add this at any time.` : null;

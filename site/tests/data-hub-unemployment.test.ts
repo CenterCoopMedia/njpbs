@@ -302,7 +302,7 @@ describe("Data Hub unemployment releases that Boardwalk refuses", () => {
       { comparators: [{ ...us, source: { ...us.source, url: "https://example.org/" } }] },
       "comparators",
     ],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = unemploymentProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

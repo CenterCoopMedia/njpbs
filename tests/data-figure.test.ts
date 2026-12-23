@@ -175,7 +175,7 @@ describe("data figure renderer", () => {
     expect(renderDataFigure("figure-a", data, licensed)).toContain("unavailable");
   });
 
-  it("links the files of the shown revision only when the release has export rights", () => {
+  it("links the files of the shown revision unless export rights are denied", () => {
     expect(renderDataFigure("figure-a", data, projection())).not.toContain("Download the data");
     const licensed = projection();
     licensed.release.reuse = { ...licensed.release.reuse, exports: "allowed", license: "CC <BY> 4.0" };

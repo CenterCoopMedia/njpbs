@@ -259,7 +259,7 @@ describe("Data Hub property tax releases that Boardwalk refuses", () => {
       "comparators",
     ],
     ["categories", { breakdowns: [{ title: "Parts", rows: [{ label: "Schools", value: 6000 }] }] }, "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = propertyTaxProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

@@ -307,7 +307,7 @@ describe("Data Hub precipitation releases that Boardwalk refuses", () => {
     ["normals in another order", normals([...normalRows].reverse()), "breakdowns"],
     ["short month names", normals(normalRows.map((row) => ({ ...row, label: row.label.slice(0, 3) }))), "breakdowns"],
     ["a normal of zero", normals(normalRows.map((row) => ({ ...row, value: 0 }))), "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(precipitationProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
   });

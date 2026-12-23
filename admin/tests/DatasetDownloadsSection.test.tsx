@@ -8,8 +8,8 @@ import feed from "../../tests/fixtures/plugins/electricity-feed.json";
 const release = vi.fn();
 const writeText = vi.fn();
 const reuse = (patch: object) => ({ release: { ...feed.data, reuse: { ...feed.data.reuse, ...patch } } });
-const show = (patch: Partial<DatasetRecord> = {}) => {
-  render(<DatasetDownloads api={{ release } as unknown as DatasetApi}
+const show = (patch: Partial<DatasetRecord> = {}, used = false) => {
+  render(<DatasetDownloads used={used} api={{ release } as unknown as DatasetApi}
     record={{ id: "rates", approvedReleaseId: "release-1", archived: false, ...patch } as DatasetRecord} />);
   // jsdom fires toggle when the section opens.
   screen.getByText("Public downloads").closest("details")!.open = true;
@@ -38,10 +38,17 @@ it("shows the addresses of a release without a license", async () => {
   expect(await screen.findAllByRole("link")).toHaveLength(2);
 });
 
-it.each(["unknown", "denied"])("names the step that opens a download with %s export rights", async (exports) => {
+it("shows the addresses with unknown export rights when a public page uses the dataset", async () => {
+  release.mockResolvedValue(reuse({ exports: "unknown", license: "" }));
+  show({}, true);
+  expect(await screen.findAllByRole("link")).toHaveLength(2);
+});
+
+it.each([["unknown", false, /opens when a public page uses this dataset/], ["denied", true, /^Export rights are denied/]] as const)(
+"says why a dataset with %s export rights has no download", async (exports, used, words) => {
   release.mockResolvedValue(reuse({ exports, license: "Public domain" }));
-  show();
-  expect(await screen.findByText(/To offer one, set Export rights to allowed, then/)).toBeInTheDocument();
+  show({}, used);
+  expect(await screen.findByText(words)).toBeInTheDocument();
   expect(screen.queryByRole("link")).toBeNull();
 });
 

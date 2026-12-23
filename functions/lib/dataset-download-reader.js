@@ -1,11 +1,12 @@
 "use strict";
-const { isDatasetDownloadRequest, datasetReleaseDownloadable } = require("./datasets");
+const { isDatasetDownloadRequest, datasetDownloadBeforeUse, datasetReleaseDownloadable } = require("./datasets");
 const { readApprovedDatasetProjection, approvedRevisionProjection } = require("./dataset-dependencies");
 
 /**
  * The approved projection a public download serves (#1179), or why it serves none.
  * - "missing" (404): no such dataset, release or approved revision.
- * - "gone" (410): the dataset is archived, or the release's current revision or the named one lacks export rights.
+ * - "gone" (410): the dataset is archived, or the release's current revision or the named one has denied export
+ *   rights, or unknown ones while no public page uses the dataset.
  * An earlier approved revision stays available, because published figures link it until their refresh republishes them.
  * Reads three documents (the dataset, the release head and its approved revision), and a fourth for an earlier revision.
  */
@@ -37,8 +38,10 @@ async function readDatasetDownload({ firestore, request }) {
     datasetId: request.datasetId,
     version: { mode: "pinned", releaseId },
   });
-  // The current revision decides withdrawal, so a correction that removes export rights withdraws every revision.
-  if (!datasetReleaseDownloadable(current.release.reuse)) return { kind: "gone" };
+  // The current revision decides withdrawal, so a correction that denies export rights withdraws every revision.
+  const open = ({ reuse }) =>
+    datasetReleaseDownloadable(reuse) && (record.publishedUseCount > 0 || datasetDownloadBeforeUse(reuse));
+  if (!open(current.release)) return { kind: "gone" };
   if (request.revision === null || request.revision === current.revision)
     return { kind: "download", projection: current };
   const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(request.revision)))).data();
@@ -48,9 +51,7 @@ async function readDatasetDownload({ firestore, request }) {
     releaseId,
     revision: request.revision,
   });
-  return datasetReleaseDownloadable(earlier.release.reuse)
-    ? { kind: "download", projection: earlier }
-    : { kind: "gone" };
+  return open(earlier.release) ? { kind: "download", projection: earlier } : { kind: "gone" };
 }
 
 module.exports = { readDatasetDownload };

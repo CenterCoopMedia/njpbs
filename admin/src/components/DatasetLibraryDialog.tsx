@@ -795,7 +795,14 @@ export function DatasetLibraryDialog({
             ) : null}
             {record && !record.archived && rightsReminder ? <p className="field-hint">{rightsReminder}</p> : null}
             {/* A new approval or a different record starts the check again. */}
-            {record ? <DatasetDownloads key={`${record.id}:${record.version}`} api={api} record={record} /> : null}
+            {record ? (
+              <DatasetDownloads
+                key={`${record.id}:${record.version}:${totalUseCount > 0}`}
+                api={api}
+                record={record}
+                used={totalUseCount > 0}
+              />
+            ) : null}
             {record?.state === "approved" && !dirty && !viewingDiscarded ? (
               <div className="button-row dataset-release-actions">
                 <Button

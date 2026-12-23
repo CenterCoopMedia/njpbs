@@ -351,7 +351,7 @@ describe("Data Hub chronic absence releases that Boardwalk refuses", () => {
       },
       "comparators",
     ],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = absenceProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

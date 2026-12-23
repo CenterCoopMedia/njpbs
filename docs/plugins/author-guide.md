@@ -307,14 +307,14 @@ Extra rules for the Data Hub electricity price. Boardwalk applies them when `sou
 - `period` is one full calendar month.
 - `points` has one New Jersey value for that month and one for the same month a year earlier. `value` equals the newer one.
 - `comparators` has one U.S. value for each of those two months, with series `EIA-EPM-5.6.A-US-RES` and the same publisher, address and adjustment as the release.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 Extra rules for the Data Hub minimum wage. Boardwalk applies them when `source.seriesId` is `NJDOL-MINIMUM-WAGE-MOST-WORKERS`, `unit` is `usd_hour` and the geography is the state of New Jersey:
 
 - `source.url` starts with `https://www.nj.gov/labor/`.
 - `points` has the rate for most workers on January 1 of each year, in dollars. It has three years or more and no gaps, and each rate is below $100. The newest point can be an announced rate, for no later than the January 1 after `releasedOn`.
 - `period` is one full calendar year: the year of the newest point or the year before it. `value` equals the point for that year.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the newest rate as announced until January 1 of its year in New Jersey. On that day it becomes the current rate without a new feed. The chart shows the last eight rates.
 
@@ -325,7 +325,7 @@ Extra rules for the Data Hub unemployment rate. Boardwalk applies them when `sou
 - `points` has 61 months or more in a row, each dated the first of its month, and ends with the month in `period`. A month that the source did not publish has a `null` value and a `missingReason`. The newest 61 months have two rates or more. Each rate is above 0, below 25 and has one decimal place at most.
 - `value` equals the newest point.
 - `comparators` has one U.S. rate for the same month, with series `LNS14000000`, the same adjustment and an address that starts with `https://www.bls.gov/`. Boardwalk needs a `comparisonNote`, because the U.S. rate comes from a different survey.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the newest 61 months.
 
@@ -339,7 +339,7 @@ Extra rules for the Data Hub jobs figure. Boardwalk applies them when `source.se
 - `comparators` has the number of New Jersey nonfarm jobs in the same month, with series `SMS34000000000000001`, the same adjustment and an address that starts with `https://www.nj.gov/labor/`. BLS files count in thousands, so multiply by 1,000.
 - `breakdowns` has one list, with the change in each major industry. The changes add up to `value`, or differ only by rounding: 50 jobs for each industry and 50 more.
 - Every number is a whole number of hundreds. A loss is negative.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub sorts the industries from the largest gain to the largest loss. It writes the featured finding from the same release.
 
@@ -351,7 +351,7 @@ Extra rules for the Data Hub metro inflation rate. Boardwalk applies them when `
 - `value` equals the newest point.
 - `comparators` has one U.S. 12-month rate for the same month, with series `CUUR0000SA0`, the same adjustment and an address that starts with `https://www.bls.gov/`. Boardwalk needs a `comparisonNote`, because the U.S. rate covers a different area.
 - Each rate is 0 or more, below 25 and has one decimal place at most. The bars start at zero, so the figure cannot show a negative rate.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the newest 12 months.
 
@@ -364,7 +364,7 @@ Extra rules for the Data Hub SNAP figure. Boardwalk applies them when `source.se
 - A count differs from the same month a year before by 50% at most.
 - `value` equals the newest point.
 - `comparators` is empty. The Data Hub compares each month with the same month a year before, from `points`.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the months from January to the newest month, beside the same months a year before.
 
@@ -377,7 +377,7 @@ Extra rules for the Data Hub housing permits figure. Boardwalk applies them when
 - Send every month from the source's newest release, with its revisions.
 - `value` is the total of the months in `period`, not the newest point.
 - `comparators` is empty. The Data Hub compares the months with the same months a year before, from `points`.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows both years side by side. The title of the figure names the year of `period`.
 
@@ -391,7 +391,7 @@ Extra rules for the Data Hub precipitation figure. Boardwalk applies them when `
 - `value` is the total of the months in `period`, not the newest point.
 - `breakdowns` has one list, with the normal for each month. Its `title` is `1991–2020 normal`, with an en dash. Its `rows` are the 12 months in order, with the labels `January` to `December`. Send all 12, also when `period` is shorter. Each normal is more than 0 and 30 at most, with two decimal places at most.
 - `comparators` is empty. The Data Hub compares the months with the year before, from `points`, and with the normals, from `breakdowns`.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows how far each month is from its normal. The title of the figure names the year of `period`.
 
@@ -405,7 +405,7 @@ Extra rules for the Data Hub temperature figure. Boardwalk applies them when `so
 - `value` equals the newest point.
 - `breakdowns` has one list, with the normal for each month and the same `title`, order and labels as the precipitation figure. Each normal is above 0 and up to 100, with one decimal place at most.
 - `comparators` is empty. The Data Hub compares the newest month with the year before, from `points`, and with its normal, from `breakdowns`.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the months from January to the newest month, each beside its normal.
 
@@ -418,7 +418,7 @@ Extra rules for the Data Hub FamilyCare figure. Boardwalk applies them when `sou
 - `value` equals the newest point.
 - `breakdowns` has one list, with the people in each eligibility category of the newest month. Its `rows` have the labels `Aged`, `Blind`, `Disabled`, `Non-ABD Children` and `Non-ABD Adults`, in any order. They add up to `value` exactly.
 - `comparators` is empty. The Data Hub compares the newest month with January and with the month before, from `points`.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub adds `Aged`, `Blind` and `Disabled` together in its chart, and shows all five in its table.
 
@@ -430,7 +430,7 @@ Extra rules for the Data Hub property tax bill. Boardwalk applies them when `sou
 - Each bill is in whole dollars, from 1,000 to 100,000. The newest bill differs from the bill of the year before by 25% at most.
 - `value` equals the newest point.
 - `comparators` is empty, and there is no `breakdowns` field. The Data Hub compares the newest year with the year before, from `points`.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the newest bill and the change from the year before, without a chart. The earlier years are in the JSON download of the figure.
 
@@ -444,7 +444,7 @@ Extra rules for the Data Hub graduation rate. Boardwalk applies them when `sourc
 - `value` equals the newest point.
 - `breakdowns` has one list, with the rate of each student group in the newest class. Its `rows` have the labels `Economically disadvantaged` and `Students with disabilities`, in any order.
 - `comparators` is empty. The Data Hub compares the newest class with the class before it and with the first class in the chart, from `points`.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the last six classes at most.
 
@@ -458,7 +458,7 @@ Extra rules for the Data Hub median rent. Boardwalk applies them when `source.se
 - Each estimate is in whole dollars, from 1,000 to 4,000.
 - `marginOfError` is required on the release, the point and each comparator. It is in whole dollars above 0, and 10% of its estimate at most.
 - There is no `breakdowns` field.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows New Jersey beside the United States, and all four places in a second view. It calculates the difference between New Jersey and the United States. When the two margins are large enough to explain that difference, it says so.
 
@@ -473,7 +473,7 @@ Extra rules for the Data Hub household income. Boardwalk applies them when `sour
 - Each estimate is in whole dollars, from 40,000 to 300,000.
 - `marginOfError` is required on the release, both points and each comparator. It is in whole dollars above 0, and 10% of its estimate at most.
 - There is no `breakdowns` field.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows New Jersey beside the United States, and all four places in a second view. It calculates the change from the year before and the difference from the United States. It uses the margins to say if the change from the year before is statistically significant. When the margins are large enough to explain the difference from the United States, it says so.
 
@@ -487,7 +487,7 @@ Extra rules for the Data Hub uninsured rate. Boardwalk applies them when `source
 - `breakdowns` has one list, with the New Jersey rate of each age group. Its `rows` have the labels `Adults ages 19–64` and `Children under 19`, in any order. The first label has an en dash.
 - Each rate is a percent from 0.5 to 40 with one decimal at most, such as `7.7`.
 - `marginOfError` is required on the release, the point, the comparator and both categories. It is in percentage points with one decimal at most, above 0, 3 at most, and not larger than its rate.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows New Jersey beside the United States, and the two age groups in a second view. It calculates the difference between New Jersey and the United States. When the two margins are large enough to explain that difference, it says so.
 
@@ -501,7 +501,7 @@ Extra rules for the Data Hub chronic absence rate. Boardwalk applies them when `
 - `breakdowns` has one list, with the statewide rate of each grade in the school year of `period`. Its 13 `rows` have the labels `Kindergarten` and `Grade 1` to `Grade 12`, in any order. The statewide rate is between the lowest and the highest of them.
 - Each rate is a percent from 1 to 60 with one decimal at most, such as `14.4`.
 - `comparators` is an empty list.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the 13 grades beside the statewide rate. It calculates the change from the year before and finds the grades with the highest and the lowest rate.
 
@@ -517,7 +517,7 @@ Extra rules for the Data Hub state budget. Boardwalk applies them when `source.s
 - The list `Departments and accounts` has 8 to 24 rows, one for each department and account in the source. Each label has 2 to 60 letters, spaces or common punctuation. Do not send a group for the small departments, because the Data Hub makes the group `Other departments and accounts`.
 - Every amount is above 0. Each list adds up to `value` exactly.
 - `comparators` is an empty list.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the five spending types in one view. The second view has the six largest departments and accounts, one group for all the others, and a table with every one of them.
 
@@ -531,7 +531,7 @@ Extra rules for the Data Hub voter registration. Boardwalk applies them when `so
 - Each list has 21 `rows`, one for each county, in any order. The label is the name only, such as `Cape May`. The counties add up to the statewide total of that report exactly. If a report does not add up, use another report.
 - Each count is a whole number above 0. The statewide totals are from 3 million to 12 million. The state and each county change by 25% at most between the reports.
 - Party counts have no place in the release, because the Data Hub does not show them.
-- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+- `reuse.exports` is `allowed` or `unknown`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub calculates the two statewide changes and the change of each county from the year before. It links to all three reports.
 

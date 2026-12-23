@@ -1,16 +1,22 @@
 import { useState } from "react";
-import { datasetReleaseDownloadable, type DatasetRecord } from "../../../packages/content-core/src/datasets";
+import {
+  datasetDownloadBeforeUse,
+  datasetReleaseDownloadable,
+  type DatasetRecord,
+} from "../../../packages/content-core/src/datasets";
 import { DATASET_DOWNLOAD_PREFIX } from "../../../packages/content-core/src/dataset-downloads";
 import type { DatasetApi } from "../lib/datasets";
 import { publicSiteUrl } from "../lib/dev-origins";
 import { Button } from "./ui/Primitives";
 
-/** Names what keeps the approved release private, in the words of the fields in this editor. */
-const CLOSED =
-  "The latest approved release has no public download. To offer one, set Export rights to allowed, then approve the change.";
+/** Why the approved release has no public download, in the words of the fields in this editor. */
+const DENIED = "Export rights are denied, so the latest approved release has no public download.";
+const UNUSED =
+  "The public download opens when a public page uses this dataset. To open it now, set Export rights to allowed, then approve the change.";
 
 /** The public CSV and JSON addresses of one dataset, or the reason it has none (#1741). */
-export function DatasetDownloads({ api, record }: { api: DatasetApi; record: DatasetRecord }) {
+export function DatasetDownloads({ api, record, used }: { api: DatasetApi; record: DatasetRecord; used: boolean }) {
+  const [reason, setReason] = useState("");
   const [state, setState] = useState<"unread" | "reading" | "failed" | "open" | "closed">("unread");
   const [copied, setCopied] = useState("");
   const releaseId = record.approvedReleaseId;
@@ -24,7 +30,9 @@ export function DatasetDownloads({ api, record }: { api: DatasetApi; record: Dat
     setState("reading");
     try {
       const { release } = await api.release(record.id, releaseId);
-      setState(datasetReleaseDownloadable(release.reuse) ? "open" : "closed");
+      const denied = !datasetReleaseDownloadable(release.reuse);
+      setReason(denied ? DENIED : UNUSED);
+      setState(!denied && (used || datasetDownloadBeforeUse(release.reuse)) ? "open" : "closed");
     } catch {
       setState("failed");
     }
@@ -77,7 +85,7 @@ export function DatasetDownloads({ api, record }: { api: DatasetApi; record: Dat
             <p role="status">{copied}</p>
           </>
         ) : null}
-        {!blocked && state === "closed" ? <p>{CLOSED}</p> : null}
+        {!blocked && state === "closed" ? <p>{reason}</p> : null}
       </div>
     </details>
   );

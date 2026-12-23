@@ -197,7 +197,7 @@ describe("Data Hub minimum wage from an approved dataset release", () => {
       "points",
     ],
     ["a value from another year", { value: 17.5 }, "value"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = wageProjection(changes);
     expect(hubWageProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

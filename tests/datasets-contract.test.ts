@@ -107,11 +107,11 @@ describe("dataset release trust boundary", () => {
     expect(datasetRightsReminder({ display: "allowed", exports: "denied", evidence: " " })).toMatch(/the permission evidence/);
     expect(datasetRightsReminder({ display: "allowed", exports: "denied", evidence: "Letter on file" })).toBeNull();
     expect(datasetRightsReminder({ display: "denied", exports: "allowed", evidence: "" })).toBeNull();
-    // Only a release with public downloads needs a license.
+    // A release without public downloads needs no license.
     expect(datasetRightsReminder({ display: "allowed", exports: "allowed", evidence: "Letter on file", license: " " }))
       .toBe("Not filled in yet: the public download license. You can add this at any time.");
-    expect(datasetRightsReminder({ display: "unknown", exports: "allowed", evidence: "" }))
-      .toBe("Not filled in yet: display rights, the permission evidence and the public download license. You can add this at any time.");
+    expect(datasetRightsReminder(emptyDatasetRelease().reuse))
+      .toBe("Not filled in yet: display rights, export rights, the permission evidence and the public download license. You can add this at any time.");
     expect(datasetRightsReminder({ display: "allowed", exports: "allowed", evidence: "Letter on file", license: "CC BY 4.0" })).toBeNull();
   });
   it("keeps the license optional", () => {

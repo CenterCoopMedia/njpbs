@@ -316,7 +316,7 @@ describe("Data Hub median rent releases that Boardwalk refuses", () => {
       "comparators.1",
     ],
     ["categories", { breakdowns: [{ title: "Rooms", rows: [{ label: "One", value: 1500 }] }] }, "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = rentProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

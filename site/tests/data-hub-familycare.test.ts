@@ -336,7 +336,7 @@ describe("Data Hub FamilyCare releases that Boardwalk refuses", () => {
     ["an unknown category", groups([...rows.slice(0, 4), { ...rows[4], label: "Adults" }]), "breakdowns"],
     ["categories with another total", groups([...rows.slice(0, 4), { ...rows[4], value: 5 }]), "breakdowns"],
     ["a comparison", { comparators: [comparator] }, "comparators"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(familyCareProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
   });
