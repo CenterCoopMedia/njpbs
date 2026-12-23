@@ -158,6 +158,7 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
   let canResumeReservation = false;
   let homeWarning = null;
   let withdrawalBuildPending = false;
+  let pageRemoved = false;
   const settlement = stored?.publishBuildSettlement;
   let pageReceipt = null;
   let publicationTransport = null;
@@ -261,6 +262,7 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
       queueId = outputs.queueId;
       queueStatus = outputs.queueStatus;
       homeWarning = outputs.warning ?? homeWarning;
+      pageRemoved = outputs.pageRemoved;
       withdrawalBuildPending = true;
       canResumeReservation = false;
     }
@@ -288,6 +290,7 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
     ...(publicationTransport ? { publicationTransport } : {}),
     ...(pageConfirmation ? { pageConfirmation } : {}),
     ...(withdrawalBuildPending ? { withdrawalBuildPending: true } : {}),
+    ...(pageRemoved ? { pageRemoved: true } : {}),
     ...(homeWarning ? { homeWarning } : {}),
     ...(collection === "cmsPosts" ? require("./lib/no-build-post-proof-state").postProofMetadata(stored) : {}),
   };

@@ -208,6 +208,53 @@ describe("public version evidence", () => {
     await screen.findByText(/Saved version 3/);
     expect(screen.queryByRole("button", { name: "Retry removal" })).not.toBeInTheDocument();
   });
+  it.each([
+    { queueStatus: "pending", text: "The page is removed. Lists and search are updating." },
+    { queueStatus: "failed", text: "The page is removed. Lists and search were not updated. Retry removal." },
+  ])("shows Not live as soon as the page is removed, while lists are $queueStatus (#2026)", async ({ queueStatus, text }) => {
+    vi.stubGlobal("crypto", webcrypto);
+    // The public inventory still names the Post: it is one of the lists that wait.
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+      url.includes("_content-status") ? receipt() : identity)));
+    vi.mocked(cmsGetPublicationStatus).mockResolvedValue({ ...saved(queueStatus), publication: {
+      ...saved(queueStatus).publication, publicBuildQueueId: "queue-one", publiclyVisible: false,
+      publicSourceVersion: null, publicUpdatePending: true, withdrawalBuildPending: true, pageRemoved: true,
+    } });
+    const view = render(<PublicContentStatusProvider getIdToken={async () => "test-token"}>
+      <PublishedVersionStatus collection="cmsPosts" documentId="post-one" workingVersion={12} canRetryWithdrawal />
+      <PublishedVersionStatus collection="cmsPosts" documentId="post-one" workingVersion={12} workingStatus="draft"
+        documentBar={{ kind: "post", draftState: "saved" }} />
+    </PublicContentStatusProvider>);
+    expect((await screen.findAllByText(text))[0]).toBeVisible();
+    const bar = view.container.querySelector(".editor-document-version-state");
+    if (queueStatus === "pending") expect(bar).toHaveTextContent(/^Not live/);
+    else expect(bar).toHaveTextContent(text);
+    expect(screen.getAllByText("Not live")[0]).toBeVisible();
+    expect(view.container.querySelector('[data-public-state="live"]')).toBeNull();
+    expect(screen.queryByText(/Removal is queued|Removal did not complete/)).not.toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "Retry removal" });
+    if (queueStatus === "failed") expect(retry).toBeEnabled();
+    else expect(retry).toBeDisabled();
+  });
+  it("does not say that a publish has not started before the server answers for that version (#2026)", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+      url.includes("_content-status") ? receipt() : identity)));
+    vi.mocked(cmsGetPublicationStatus).mockResolvedValue(saved("success"));
+    const editor = (version: number, pending: boolean) => <PublicContentStatusProvider getIdToken={async () => "test-token"}>
+      <PublishedVersionStatus collection="cmsPosts" documentId="post-one" workingVersion={version} publicUpdatePending={pending} canRetry />
+    </PublicContentStatusProvider>;
+    const view = render(editor(12, false));
+    await screen.findByText(/Saved version 3/);
+    let answer: (value: Awaited<ReturnType<typeof cmsGetPublicationStatus>>) => void = () => {};
+    vi.mocked(cmsGetPublicationStatus).mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    view.rerender(editor(13, true));
+    expect(await screen.findByText("Checking publication status.")).toBeVisible();
+    expect(screen.queryByText(/has not started/)).not.toBeInTheDocument();
+    await waitFor(() => expect(cmsGetPublicationStatus).toHaveBeenCalledTimes(2));
+    await act(async () => { answer({ ...saved("pending"), publication: { ...saved("pending").publication, workingVersion: 13 } }); });
+    expect(await screen.findByText("The saved copy is queued")).toBeVisible();
+  });
   it("retains the slower Home removal warning after detail removal is confirmed and the editor reloads", async () => {
     const warning = "Removal is taking the slower path; the story stays on Home until the full build finishes";
     vi.stubGlobal("crypto", webcrypto);
