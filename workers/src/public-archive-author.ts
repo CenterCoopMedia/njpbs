@@ -50,17 +50,13 @@ export function archiveAuthorHtml(author: ArchiveAuthor): string {
 /** The line on a staff page that opens the person's stories in the archive. */
 function withArchiveLine(page: Response, { path, total }: ArchiveAuthor): Response {
   const line = `<p class="archive-author__line"><a href="${escapeHtml(path)}">${total.toLocaleString("en-US")} ${total === 1 ? "story" : "stories"} from NJ Spotlight News</a></p>`;
-  const changed = new HTMLRewriter()
+  return new HTMLRewriter()
     .on(".author-work__head", {
       element(element) {
         element.after(line, { html: true });
       },
     })
     .transform(page);
-  const headers = new Headers(changed.headers);
-  // The tag belongs to the page without the line.
-  headers.delete("etag");
-  return new Response(changed.body, { status: changed.status, headers });
 }
 
 /** A staff page as built, with the archive line when the Worker's copy has stories of this person. */
@@ -83,7 +79,11 @@ async function staffPage(
         .catch(() => {}),
     );
   const author = await copy?.json<ArchiveAuthor | null>().catch(() => null);
-  return author ? withArchiveLine(page, author) : page;
+  // The tag belongs to the built page. With it, a browser would keep the page without the line.
+  const headers = new Headers(page.headers);
+  headers.delete("etag");
+  const open = new Response(page.body, { status: page.status, headers });
+  return author ? withArchiveLine(open, author) : open;
 }
 
 /**
