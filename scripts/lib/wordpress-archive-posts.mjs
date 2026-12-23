@@ -287,7 +287,7 @@ const pageKey = (url) => {
 const OLD_SITE = /^(?:www\.)?njspotlight(?:news)?\.(?:org|com)$/i;
 
 /**
- * The story a link to the old site names: its WordPress id, or the path of its page. NJ Spotlight's
+ * The story a link to the old site names: its WordPress id, its name, or the path of its page. NJ Spotlight's
  * first site used /stories/YY/MMDD/HHMM/ and /stories/YY/MM/DD/slug/; WordPress keeps those stories
  * at /20YY/MM/YY-MMDD-HHMM/ and /20YY/MM/YY-MM-DD-slug/, and redirects the first form to the second.
  */
@@ -295,6 +295,9 @@ function oldSitePage(href) {
   const url = URL.canParse(href) ? new URL(href) : null;
   if (!url || !OLD_SITE.test(url.hostname)) return null;
   const path = url.pathname.replace(/\/*$/, "/");
+  // These folders are gone, and the old site has no redirect for them. The story kept its name.
+  const [, name] = /^\/news\/(?:video|uncategorized|\d{4}\/\d\d\/\d\d)\/([^/]+)\/$/.exec(path) ?? [];
+  if (name) return { key: `name:${name.toLowerCase()}`, hash: url.hash };
   const id = /^\/(?:news\/)?$/.test(path) && url.searchParams.get("p");
   if (id) return { key: `id:${id}`, hash: url.hash };
   const key = path
@@ -306,9 +309,18 @@ function oldSitePage(href) {
 /**
  * New addresses for links in imported bodies. A link to an imported story goes to its Post
  * and a link to a registered file goes to the media store. Every other link stays as it was.
+ * `archive` holds all stories of the site, so a name that two of them have is never used.
  */
-export function linkIndex({ stories, slugs, media }) {
+export function linkIndex({ stories, archive = stories, slugs, media }) {
   const pages = new Map();
+  const names = new Map();
+  for (const story of archive) {
+    const key = story.sourceStatus === "publish" && oldSitePage(story.permalink)?.key;
+    if (!key) continue;
+    // A story of the first site has its date before the name.
+    const name = /(?:\d\d-\d\d-\d\d-)?([^/]*)\/?$/.exec(key.toLowerCase())[1];
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
   for (const story of stories) {
     const slug = slugs.get(story.postId);
     if (!slug) continue;
@@ -316,7 +328,11 @@ export function linkIndex({ stories, slugs, media }) {
     pages.set(pageKey(story.permalink)?.key, path);
     pages.set(`id:${story.postId}`, path);
     const old = oldSitePage(story.permalink);
-    if (old) pages.set(old.key, path);
+    if (!old) continue;
+    pages.set(old.key, path);
+    // A dated story was never in the folders that lead to a name.
+    const name = old.key.toLowerCase().split("/").at(-2);
+    if (names.get(name) === 1) pages.set(`name:${name}`, path);
   }
   return {
     get(href) {

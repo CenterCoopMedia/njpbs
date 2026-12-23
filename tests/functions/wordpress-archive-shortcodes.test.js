@@ -266,6 +266,9 @@ it("points a link to an old address of an imported story at its Post, and only t
     story("2", { permalink: `${old}/2012/07/12-0730-2133/` }),
     story("3", { permalink: `${old}/2013/03/13-03-14-a-school/` }),
     story("4", { permalink: `${old}/video/a-clip/` }),
+    story("5", { permalink: `${old}/video/the-budget/` }),
+    story("7", { permalink: `${old}/video/a-school/` }),
+    story("6", { permalink: `${old}/2020/05/the-budget/` }),
   ];
   const href = (url) => {
     const { blocks } = convert(story("1", { html: `<p><a href="${url}">Read it</a></p>` }), others);
@@ -276,6 +279,13 @@ it("points a link to an old address of an imported story at its Post, and only t
   expect(href("http://www.njspotlight.com/stories/12/0730/2133/")).toBe("/njspotlight/story-2/");
   expect(href(`${old}/stories/13/03/14/a-school/?ref=mail#top`)).toBe("/njspotlight/story-3/#top");
   expect(href(`${old}/?p=3`)).toBe("/njspotlight/story-3/");
-  for (const url of [`${old}/?p=9`, `${old}/news/video/a-clip/`, "https://example.org/video/a-clip/"])
+  for (const folder of ["video", "uncategorized", "2012/01/19"])
+    expect(href(`${old}/news/${folder}/a-clip/`)).toBe("/njspotlight/story-4/");
+  for (const url of [`${old}/?p=9`, `${old}/news/video/the-budget/`, `${old}/news/a-clip/`, `${old}/news/video/a-school/`,
+    "https://example.org/video/a-clip/"])
     expect(href(url)).toBe(url);
+  // A second story with the name counts when it is not in this load.
+  const links = linkIndex({ stories: [others[3]], archive: others, slugs: new Map([["5", "the-budget"]]), media: mediaIndex([]) });
+  expect(links.get(`${old}/news/video/the-budget/`)).toBeUndefined();
+  expect(links.get(`${old}/video/the-budget/`)).toBe("/njspotlight/the-budget/");
 });

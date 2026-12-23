@@ -177,7 +177,7 @@ export async function archiveContext({
     lookup,
     media,
     slugs,
-    links: linkIndex({ stories: eligible, slugs, media }),
+    links: linkIndex({ stories: eligible, archive: stories, slugs, media }),
     terms: storyTermMapper(mapArchiveTaxonomy(stories)),
     names: bylineNames(rows, extraBylines),
   };
@@ -195,7 +195,7 @@ export async function archiveContext({
       return false;
     }
   });
-  return { ...context, links: linkIndex({ stories: importable, slugs, media }) };
+  return { ...context, links: linkIndex({ stories: importable, archive: stories, slugs, media }) };
 }
 
 async function slugTaken(tx, firestore, slug, id) {
