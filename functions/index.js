@@ -99,6 +99,7 @@ lazyExport("onSourceMediaUploadSweep", "./source-media-uploads");
 lazyExport("cmsSourceMediaMetadataBatch", "./source-media-metadata-batch");
 lazyExport("cmsGetSourceVideoReplacement", "./source-video-replacement");
 lazyExport("cmsRollbackSourceVideoReplacement", "./source-video-replacement");
+lazyExport("cmsChooseSourceVideoReplacement", "./source-video-replacement");
 lazyExport("cmsRequestVideoViewingCopy", "./source-video-replacement");
 lazyExport("onSourceVideoReplacementTick", "./source-video-replacement");
 lazyExport("cmsListMediaUsage", "./list-media-usage");

@@ -149,7 +149,7 @@ const COMPOSED_CODES = {
   "author-profile-store.js": Object.values(AUDIT_ACTIONS),
   "cost-ledger-store.js": Object.values(costLedgerStore.AUDIT_ACTIONS),
   "datasets.js": DATASET_MUTATION_ACTIONS.map(action => `dataset.${action}`),
-  "source-video-replacement.js": ["replace", "rollback"].flatMap(
+  "source-video-replacement.js": ["replace", "rollback", "discard"].flatMap(
     (action) => [`media.video.${action}`, `media.video.viewing_copy.${action}`],
   ),
   "plugin-intake.js": ["plugin.version.activate", "plugin.version.rollback"],

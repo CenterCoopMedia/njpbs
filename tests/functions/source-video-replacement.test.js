@@ -10,6 +10,8 @@ import retired from "../../functions/lib/retired-video-copies.js";
 import writtenAddresses from "../../functions/lib/written-video-addresses.js";
 import runtime from "../../functions/source-video-replacement.js";
 import viewingCopies from "../../functions/lib/video-viewing-copy.js";
+import sourceMedia from "../../functions/source-media.js";
+import s3MediaSource from "../../functions/lib/s3-media-source.js";
 import previews from "../../functions/video-previews.js";
 import previewJob from "../../functions/lib/video-preview-job.js";
 import previewProcessor from "../../functions/lib/video-preview-processor.js";
@@ -79,6 +81,7 @@ async function call(action, body, currentActor = actor, runtimeCleanup = false, 
     resume: [value => uploadContract.parseSessionRequest(value), uploads.resumeUpload, "upload"],
     complete: [value => uploadContract.parseSessionRequest(value, { requiresVersion: true }), uploads.completeUpload, "upload"],
     rollback: [value => runtime.parseReplacementRequest(value, true), async ({ firestore, actor, source, request }) => ({ asset: await versions.requestVideoRollback({ firestore, actor, source, ...request, now: clock, sessionId: randomUUID() }) }), "metadata"],
+    choose: [runtime.parseReplacementChoice, async ({ firestore, actor, source, request }) => ({ asset: await versions.chooseReplacement({ firestore, actor, source, ...request, now: clock }) }), "metadata"],
   }[action];
   const handler = uploads.makeHandler({ maxBytes: 96 * 1024, parse, run, operation }, {
     firestore: db, registryFn: () => new Map([[source.id, source]]), requirePrincipalFn: async () => currentActor,
@@ -127,6 +130,18 @@ async function promote(prepareCopy = async () => null) {
     requestTranscript: async ({ record }) => { calls.push(["transcript", record.assetId]); }, transcriptConfig: () => ({}) });
   const current = (await assetRef().get()).data(); remember(current); return current;
 }
+async function choose(action, currentActor = actor, overrides = {}) {
+  const { sessionId } = (await replacementRef().get()).data();
+  return call("choose", { sourceId: source.id, assetId, replacementId: sessionId, action, ...overrides }, currentActor);
+}
+/** The new file of a public video waits until staff watch it and choose it. */
+async function chooseNewFile(prepareCopy) {
+  await promote(prepareCopy);
+  expect((await replacementRef().get()).data().state).toBe("review");
+  const response = await choose("use");
+  expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+}
+async function promoteChosen(prepareCopy) { await chooseNewFile(prepareCopy); return promote(prepareCopy); }
 async function replace() { const sessionId = await upload(); await processPreview(); return { sessionId, current: await promote() }; }
 
 // Exercise the real copy and withdrawal owners through actual SDK HTTP boundaries.
@@ -581,7 +596,7 @@ describe("replacement through the real publication admission owner", () => {
     const providers = publicCopyProviders();
     try {
       const original = (await assetRef().get()).data(); await providers.seed(original);
-      await upload(); await processPreview(); const current = await promote(providers.prepareCopy);
+      await upload(); await processPreview(); const current = await promoteChosen(providers.prepareCopy);
       const currentMedia = (await db.doc(`cmsPublicVideos/${assetId}`).get()).data().media;
       expect((await call("rollback", { sourceId: source.id, assetId, expectedVersion: current.version, confirmed: true })).statusCode).toBe(200);
       let failedMedia;
@@ -981,7 +996,7 @@ describe("replacement publication authorization", () => {
         expect((await requestRef.get()).data().urls).toContain(media.url);
         checked = true;
       });
-      await promote(providers.prepareCopy);
+      await promoteChosen(providers.prepareCopy);
       expect(checked).toBe(true);
       expect((await requestRef.get()).data().urls).toEqual([older]);
       await providers.recover();
@@ -995,6 +1010,7 @@ describe("replacement publication authorization", () => {
       const originalMedia = await providers.seed(original);
       await upload(); await processPreview();
       const candidateMedia = providers.urls((await replacementRef().get()).data().candidate, 1);
+      await chooseNewFile(providers.prepareCopy);
       await expect(promote(async input => {
         const copy = await providers.prepareCopy(input);
         await db.doc(`cmsPublicVideos/${assetId}`).update({ "operation.id": "changed-copy-owner", "operation.expiresAt": 0 });
@@ -1497,7 +1513,7 @@ describe("a new viewing copy of the same original", () => {
       const publicRecord = async () => (await db.doc(`cmsPublicVideos/${assetId}`).get()).data();
       await request(); await processPreview();
       expect((await publicRecord()).media).toEqual(media);
-      const after = await promote(providers.prepareCopy);
+      const after = await promoteChosen(providers.prepareCopy);
       expect((await publicRecord()).webVersionId).toBe(after.rendition.web.objectVersionId);
       expect(providers.publicObjects.has(new URL(media.url).pathname.slice(1))).toBe(true);
       await promote(providers.prepareCopy);
@@ -1535,7 +1551,7 @@ describe("the public copy that a replacement leaves behind", () => {
   async function move(from, to) { await postRef().set(post(to)); await providers.withdraw(event(post(from), post(to)), clock); }
   async function swap() {
     const from = await media();
-    await upload(); await processPreview(); await promote(providers.prepareCopy);
+    await upload(); await processPreview(); await promoteChosen(providers.prepareCopy);
     const to = await media();
     await move(from, to);
     return { from, to };
@@ -1590,7 +1606,7 @@ describe("the public copy that a replacement leaves behind", () => {
     const scheduled = { type: "post", status: "scheduled", blocks: [{ ...video(), data: { sourceId: source.id, assetId } }] };
     await postRef().set(scheduled);
     const from = await media();
-    await upload(); await processPreview(); await promote(providers.prepareCopy);
+    await upload(); await processPreview(); await promoteChosen(providers.prepareCopy);
     expect((await media()).url).not.toBe(from.url);
     expect(served(from)).toEqual([true, true]);
     const canceled = { ...scheduled, status: "draft" };
@@ -1677,5 +1693,153 @@ describe("the public copy that a replacement leaves behind", () => {
     await tick(false);
     expect((await retiredCopies()).map(row => row.expiresAt)).toEqual([null]);
     expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).data().urls).toEqual([from.url, from.posterUrl]);
+  });
+});
+
+describe("the choice before a new file of a public video goes into use", () => {
+  let providers, before, current;
+  const record = async () => (await replacementRef().get()).data();
+  const publicRecord = async () => (await db.doc(`cmsPublicVideos/${assetId}`).get()).data();
+  const alerts = async (uid = actor.uid) => (await db.collection(`mediaAlerts/${uid}/alerts`).get()).docs.map(row => row.data());
+  const status = () => runtime.getReplacement({ firestore: db, request: { sourceId: source.id, assetId }, now: clock });
+  const colleague = { ...actor, uid: "choosing-colleague", email: "colleague@example.test", displayName: "Colleague" };
+  const viewer = { ...actor, principal: { id: actor.uid, grants: [] } };
+  beforeEach(async () => {
+    providers = publicCopyProviders();
+    before = (await assetRef().get()).data();
+    current = await providers.seed(before);
+    await db.doc(`users/${colleague.uid}`).set({ active: true, accessTier: "admin" });
+  });
+  afterEach(() => providers.close());
+  async function wait(kind = "file") {
+    if (kind === "file") await upload();
+    else await viewingCopies.requestViewingCopy({ firestore: db, actor, source, assetId, expectedVersion: 1, now: clock });
+    await processPreview(); await promote(providers.prepareCopy); clock++;
+  }
+  /** The media read endpoint, with only the storage signer supplied. */
+  async function watch(body = {}, currentActor = actor, afterSign = async () => {}, read = undefined) {
+    const signed = [];
+    const handler = sourceMedia.createCmsCreateSourceMediaReadHandler({ firestore: db, requirePrincipalFn: async () => currentActor,
+      registryFn: () => new Map([[source.id, source]]), authorizeFn: async () => true, log: { error() {} },
+      createReadFn: read ?? (async (_source, asset) => { signed.push(asset); await afterSign(); return { url: "https://signed.example.test/file" }; }) });
+    const res = { statusCode: 200, set() {}, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; } };
+    await handler({ method: "POST", headers: { "content-type": "application/json" },
+      body: { sourceId: source.id, assetId, action: "preview", replacementId: (await record()).sessionId, ...body } }, res);
+    return { res, signed };
+  }
+
+  it.each(["file", "viewing_copy"])("keeps the current copy for readers until staff choose the new %s", async kind => {
+    await wait(kind); await promote(providers.prepareCopy);
+    const waiting = await record();
+    expect(waiting).toMatchObject({ state: "review", leaseUntil: 0 });
+    const asset = (await assetRef().get()).data();
+    expect(versions.binary(asset)).toEqual(versions.binary(before));
+    expect(sourceContract.parseSourceMediaAsset(assetId, asset).replacement).toMatchObject({ state: "review", requestedBy: "Editor" });
+    expect(await publicRecord()).toMatchObject({ media: current });
+    expect(providers.publicObjects.size).toBe(2);
+    expect(await retiredCopies()).toEqual([]);
+    expect(await status()).toMatchObject({ state: "review", scope: kind, candidate: { id: waiting.sessionId, originalName: waiting.candidate.originalName } });
+    expect(await alerts()).toEqual([expect.objectContaining({ kind: "video_version", outcome: "review", scope: kind })]);
+    // Another replacement or viewing copy waits for this choice.
+    expect((await start()).statusCode).toBe(409);
+
+    expect((await choose("use")).statusCode).toBe(200);
+    expect((await choose("use")).statusCode).toBe(200);
+    const promoted = await promote(providers.prepareCopy);
+    expect(promoted.rendition.web).toEqual(waiting.candidate.rendition.web);
+    expect((await publicRecord()).media.url).not.toBe(current.url);
+    expect(await status()).toMatchObject({ state: "complete", candidate: null });
+    expect(await alerts()).toEqual([expect.objectContaining({ outcome: "in_use" })]);
+  });
+  it("puts the new file of a private video into use at once", async () => {
+    await db.doc(`cmsPublicVideos/${assetId}`).update({ revoked: true });
+    await wait();
+    expect(await record()).toMatchObject({ state: "complete" });
+  });
+  it("asks when the video becomes public while its new file is being put into use", async () => {
+    await db.doc(`cmsPublicVideos/${assetId}`).delete();
+    await upload(); await processPreview();
+    await promote(async input => { await providers.seed(before); return providers.prepareCopy(input); });
+    expect(await record()).toMatchObject({ state: "review" });
+    expect(await publicRecord()).toMatchObject({ media: current });
+    expect((await publicRecord()).operation).toBeUndefined();
+    // The file that nobody chose was never copied to a public address.
+    expect(providers.publicObjects.size).toBe(2);
+    expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
+  });
+  it("lets a colleague choose, checks their permission, and tells the person who asked", async () => {
+    await wait();
+    expect((await choose("use", viewer)).statusCode).toBe(403);
+    expect((await choose("discard", viewer)).statusCode).toBe(403);
+    const manager = { ...actor, principal: { id: actor.uid, grants: [{ role: "editor", sections: ["news"], registeredMediaSections: ["news"] }] } };
+    await db.doc("cmsPosts/other-section").set({ type: "post", status: "scheduled", section: "sports", title: "Final score",
+      blocks: [{ type: "video", visible: true, order: 0, data: { sourceId: source.id, assetId } }] });
+    const refused = await choose("use", manager);
+    expect(refused.statusCode).toBe(403);
+    expect(await record()).toMatchObject({ state: "review" });
+    expect((await choose("use", colleague)).statusCode).toBe(200);
+    await promote(providers.prepareCopy);
+    expect(await alerts()).toEqual([expect.objectContaining({ outcome: "in_use", actorUid: colleague.uid })]);
+    expect(await alerts(colleague.uid)).toEqual([]);
+    const audit = (await db.collection("admin_logs").where("action", "==", "media.video.replace").get()).docs;
+    expect(audit.map(row => row.data().actorUid)).toEqual([colleague.uid]);
+  });
+  it.each(["file", "viewing_copy"])("discards a new %s, keeps its private file and frees the video for another one", async kind => {
+    await wait(kind);
+    const { sessionId, candidate } = await record();
+    expect((await choose("discard", colleague)).statusCode).toBe(200);
+    expect((await choose("discard", colleague)).statusCode).toBe(200);
+    expect(await record()).toMatchObject({ state: "canceled" });
+    expect(await record()).not.toHaveProperty("candidate");
+    const asset = (await assetRef().get()).data();
+    expect(asset).not.toHaveProperty("replacement");
+    expect(versions.binary(asset)).toEqual(versions.binary(before));
+    expect((await supersededVersions()).map(row => row.binary)).toEqual([candidate]);
+    expect(await alerts()).toEqual([]);
+    const action = kind === "file" ? "media.video.discard" : "media.video.viewing_copy.discard";
+    expect((await db.collection("admin_logs").where("action", "==", action).get()).docs.map(row => row.data().actorUid)).toEqual([colleague.uid]);
+    expect((await status()).history[0]).toMatchObject({ action: "discard", by: "Colleague" });
+    expect((await choose("use", actor, { replacementId: sessionId })).statusCode).toBe(409);
+    await promote(providers.prepareCopy);
+    expect(await publicRecord()).toMatchObject({ media: current });
+    expect((await start()).statusCode).toBe(200);
+  });
+  it("refuses a choice that names another file", async () => {
+    await wait();
+    expect((await choose("use", actor, { replacementId: randomUUID() })).statusCode).toBe(409);
+    expect((await choose("keep")).statusCode).toBe(400);
+    expect(await record()).toMatchObject({ state: "review" });
+  });
+  it("restores the previous file without another choice", async () => {
+    await upload(); await processPreview(); await promoteChosen(providers.prepareCopy); clock++;
+    expect((await call("rollback", { sourceId: source.id, assetId, expectedVersion: 2, confirmed: true }, colleague)).statusCode).toBe(200);
+    expect(versions.binary(await promote(providers.prepareCopy))).toMatchObject({ objectKey: before.objectKey });
+    expect(await alerts()).toEqual([expect.objectContaining({ outcome: "in_use", restores: false })]);
+    expect(await alerts(colleague.uid)).toEqual([expect.objectContaining({ outcome: "in_use", restores: true })]);
+  });
+  it("signs a preview of the waiting file only for people who can replace it", async () => {
+    await wait();
+    const { candidate } = await record();
+    const { res, signed } = await watch();
+    expect(res.statusCode, JSON.stringify(res.body)).toBe(200);
+    expect(signed[0].rendition.web).toEqual(candidate.rendition.web);
+    expect((await watch({ replacementId: undefined })).signed[0].rendition.web).toEqual(before.rendition.web);
+    for (const refused of [await watch({}, viewer), await watch({ action: "download" }), await watch({ replacementId: randomUUID() })]) {
+      expect([400, 403, 404]).toContain(refused.res.statusCode);
+      expect(refused.signed).toEqual([]);
+    }
+    // Without its viewing copy, the waiting version never plays as its browser-ready original.
+    const storage = missing => s3MediaSource.createS3MediaSourceReader({ renditionBucket: "fixture-derived", renditionExpectedBucketOwner: source.expectedBucketOwner, region: "us-east-2" }, {
+      getSignedUrlFn: async (_client, command) => `https://signed.example.test/${command.input.Key}`,
+      S3ClientCtor: class { async send({ input }) {
+        if (missing && input.Key === candidate.rendition.web.objectKey) throw Object.assign(Error("missing"), { name: "NotFound", $metadata: { httpStatusCode: 404 } });
+        return { VersionId: input.VersionId, ContentLength: video.length };
+      } },
+    });
+    const play = async missing => (await watch({}, actor, undefined, storage(missing))).res;
+    expect((await play(false)).body.access.url).toContain(candidate.rendition.web.objectKey);
+    expect((await play(true)).statusCode).toBeGreaterThanOrEqual(400);
+    // A choice during signing keeps the link back.
+    expect((await watch({}, actor, () => choose("discard"))).res.statusCode).toBe(404);
   });
 });

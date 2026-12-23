@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Replace a video's file without losing its place on the site",
+  "body": "Open a video, find File versions in its details and choose Replace file. You can also make a new viewing copy from the original. If the video is on the site, readers keep the current one until you choose Watch and choose, play the new one and use it. You can restore the previous one for 14 days, and the file history lists each file. A media alert on Home tells you when the new file is ready to watch, is in use, or failed. A video with a transcript gets a new transcript for its new file.",
+  "requires": "video-replacement",
+  "prs": []
+}

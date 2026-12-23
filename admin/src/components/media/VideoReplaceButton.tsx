@@ -20,6 +20,7 @@ import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cach
 import { videoVersionFailure } from "../../lib/video-version-text";
 import { videoFilePeriods } from "../../lib/file-history";
 import { FileHistoryList } from "./FileHistoryList";
+import { VideoReplacementReview, type WaitingVideoVersion } from "./VideoReplacementReview";
 import "./MediaReplaceButton.css";
 
 const ACCEPT = ".mp4,.m4v,.mov,.webm,.mpeg,.mpg,.mkv,.avi,.wmv,.mxf";
@@ -78,7 +79,8 @@ export function VideoReplaceButton({
     descriptionId = useId();
   const heading = useRef<HTMLHeadingElement>(null),
     rollbackTrigger = useRef<HTMLButtonElement>(null),
-    copyTrigger = useRef<HTMLButtonElement>(null);
+    copyTrigger = useRef<HTMLButtonElement>(null),
+    reviewTrigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null),
     restoreFocus = useRef(false),
     historyRequest = useRef(false);
@@ -106,6 +108,8 @@ export function VideoReplaceButton({
   const [recoveryMessage, setRecoveryMessage] = useState("");
   const [status, setStatus] = useState<VideoReplacementStatus>(),
     [historyOpen, setHistoryOpen] = useState(false);
+  // Kept apart from the status, so a status check does not close the player that staff watch.
+  const [reviewing, setReviewing] = useState<WaitingVideoVersion | null>(null);
   // Reopened viewers can still have their pre-upload descriptor.
   const [polling, setPolling] = useState(true);
   const [processing, setProcessing] = useState(processingState(asset.replacement?.state));
@@ -391,9 +395,13 @@ export function VideoReplaceButton({
   const pending = processing;
   const migrationFailed = (status ? status.errorCode : asset.replacement?.errorCode) === "publication_refresh_failed";
   const errorCode = status ? status.errorCode : asset.replacement?.errorCode;
+  const waiting = !pending && (status ? status.state : asset.replacement?.state) === "review";
+  const changeDisabled = disabled || busy || pending || waiting || migrationFailed;
   const copyOnly = (status?.scope ?? asset.replacement?.scope) === "viewing_copy";
   const previousIsCopy = status?.previous?.scope === "viewing_copy";
   const previousName = previousIsCopy ? "viewing copy" : "file";
+  const watchFirst =
+    confirming === "rollback" ? "" : " If the video is on the site, you watch the new one before readers get it.";
   const failed = !pending && !busy && !error && (status?.state ?? asset.replacement?.state) === "failed";
   const expired = Boolean(status?.previous && Date.parse(status.previous.expiresAt) <= now);
   const statusMessage =
@@ -405,15 +413,17 @@ export function VideoReplaceButton({
           : copyOnly
             ? "Preparing the viewing copy. The current viewing copy stays available."
             : "Preparing replacement and updating published players. The current viewing copy stays available."
-        : failed
-          ? ""
-          : status?.state === "complete"
-            ? status.lastAction === "rollback"
-              ? `Previous ${copyOnly ? "viewing copy" : "video file"} restored.`
-              : copyOnly
-                ? "New viewing copy in use."
-                : "Video file replaced."
-            : message;
+        : waiting
+          ? `The new ${copyOnly ? "viewing copy" : "file"} is ready to watch.`
+          : failed
+            ? ""
+            : status?.state === "complete"
+              ? status.lastAction === "rollback"
+                ? `Previous ${copyOnly ? "viewing copy" : "video file"} restored.`
+                : copyOnly
+                  ? "New viewing copy in use."
+                  : "Video file replaced."
+              : message;
   const fileHistory = status ? videoFilePeriods(status, asset) : { periods: [], older: false };
   // The previous file is the one that was in use before the current one. A previous viewing copy has
   // no row of its own, so its note is on the copy that took its place.
@@ -421,7 +431,7 @@ export function VideoReplaceButton({
     ? fileHistory.periods.find(({ kind }) => kind === "viewing_copy")
     : fileHistory.periods.filter(({ kind }) => kind === "file")[1];
   const restoreNote =
-    status?.previous && !expired && !pending
+    status?.previous && !expired && !pending && !waiting
       ? `${previousIsCopy ? "The copy before it can" : "Can"} be restored until ${restoreTime.format(new Date(status.previous.expiresAt))}`
       : null;
   return (
@@ -433,11 +443,7 @@ export function VideoReplaceButton({
       <h3 ref={heading} tabIndex={-1}>
         File versions
       </h3>
-      <Button
-        ref={trigger}
-        disabled={disabled || busy || pending || migrationFailed}
-        onClick={() => input.current?.click()}
-      >
+      <Button ref={trigger} disabled={changeDisabled} onClick={() => input.current?.click()}>
         {transfer.current ? "Resume replacement" : "Replace file"}
       </Button>
       <input
@@ -446,7 +452,7 @@ export function VideoReplaceButton({
         type="file"
         accept={ACCEPT}
         aria-label={`Choose a replacement video for ${asset.name}`}
-        disabled={disabled || busy || pending || migrationFailed}
+        disabled={changeDisabled}
         onChange={(event) => {
           const chosen = event.target.files?.[0];
           event.target.value = "";
@@ -466,7 +472,7 @@ export function VideoReplaceButton({
       ) : null}
       <Button
         ref={copyTrigger}
-        disabled={disabled || busy || pending || migrationFailed || asset.viewingCopy?.state !== "ready"}
+        disabled={changeDisabled || asset.viewingCopy?.state !== "ready"}
         onClick={() => {
           if (originalUnavailable) {
             setError("A new viewing copy needs the original file. Restore the original, then try again.");
@@ -521,8 +527,9 @@ export function VideoReplaceButton({
         </p>
         <p id={descriptionId}>
           {confirming === "viewing_copy" || (confirming === "rollback" && previousIsCopy)
-            ? "The original file, transcript, clips and placements stay the same. The current viewing copy stays in use until the other one is ready. You can then restore the copy it replaced for 14 days."
-            : `The video keeps its ID, metadata and placements. The current video stays live while the replacement processes. One previous file is available for rollback for 14 days; replacing again removes that older rollback option. ${confirming === "rollback" ? "The previous file has its own transcript. Corrections to the current transcript do not move to it." : "If this video has a transcript, the new file gets a new one. Corrections to the current transcript do not move to it."}`}
+            ? "The original file, transcript, clips and placements stay the same. The current viewing copy stays in use until the other one is ready. You can then restore the copy it replaced for 14 days." +
+              watchFirst
+            : `The video keeps its ID, metadata and placements. The current video stays live while the replacement processes.${watchFirst} One previous file is available for rollback for 14 days; replacing again removes that older rollback option. ${confirming === "rollback" ? "The previous file has its own transcript. Corrections to the current transcript do not move to it." : "If this video has a transcript, the new file gets a new one. Corrections to the current transcript do not move to it."}`}
         </p>
         <div className="media-form-actions">
           <Button variant="primary" disabled={disabled || busy} aria-busy={busy} onClick={() => void run()}>
@@ -549,6 +556,31 @@ export function VideoReplaceButton({
           </p>
         ) : null}
       </dialog>
+      {reviewing ? (
+        <VideoReplacementReview
+          asset={asset}
+          candidate={reviewing}
+          getIdToken={getIdToken}
+          onBusyChange={(value) => callbacks.current.onBusyChange(value)}
+          onClose={() => {
+            setReviewing(null);
+            requestAnimationFrame(() => reviewTrigger.current?.focus());
+          }}
+          onChosen={(action, updated) => {
+            setReviewing(null);
+            setMessage(
+              action === "discard"
+                ? `The new ${reviewing.copyOnly ? "viewing copy" : "file"} was discarded. The current one stays in use.`
+                : "",
+            );
+            setStatus(undefined);
+            setProcessing(action === "use");
+            setPolling(true);
+            callbacks.current.onUpdated(updated);
+            requestAnimationFrame(() => heading.current?.focus());
+          }}
+        />
+      ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {recoveryMessage ? <p role="status">{recoveryMessage}</p> : null}
       {statusError ? <p role="alert">{statusError}</p> : null}
@@ -575,6 +607,18 @@ export function VideoReplaceButton({
               ? `You can restore the previous ${previousName}.`
               : "Replace the original file, or make a new viewing copy from it.")}
         </p>
+        {waiting ? (
+          <Button
+            ref={reviewTrigger}
+            disabled={disabled || busy || !status?.candidate}
+            onClick={() => {
+              setError("");
+              if (status?.candidate) setReviewing({ ...status.candidate, copyOnly });
+            }}
+          >
+            Watch and choose
+          </Button>
+        ) : null}
         {restoreNote ? (
           <Button
             ref={rollbackTrigger}

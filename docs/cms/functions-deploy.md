@@ -202,6 +202,11 @@ preflight instead of after the Functions deploy.
 `CMS_VIDEO_REPLACEMENT_ENABLED` shows **File versions** to staff, with file
 replacement, restore and new viewing copies. It does not turn on deletion.
 
+When a video has a public copy, its new file or viewing copy waits in the state
+`review`. Readers keep the current copy until a staff member plays the new one in
+**Watch and choose** and uses it. That person needs permission to publish every use
+of the video. A video without a public copy changes at once, and so does a restore.
+
 A replacement never deletes a private file. The original, its replica, its viewing
 copies and its transcripts stay in private storage, also after the 14 days in which
 staff can restore the previous version.

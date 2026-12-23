@@ -1,8 +1,0 @@
-{
-  "date": "2026-12-22",
-  "kind": "new",
-  "title": "Home tells you when your video's new file is ready",
-  "body": "After you give a video a new file or viewing copy, you get one media alert when it is in use, or one that says why it failed and what to do next. The alert opens the video.",
-  "requires": "video-replacement",
-  "prs": []
-}

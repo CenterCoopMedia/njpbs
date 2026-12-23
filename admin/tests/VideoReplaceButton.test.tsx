@@ -655,3 +655,113 @@ it("does not call a restored viewing copy new", async () => {
   expect(restored).toHaveTextContent(/^Viewing copyIn use since.*Restored by Editor/);
   expect(made).toHaveTextContent(/^New viewing copyIn use on.*Made by Editor/);
 });
+
+describe("choosing the new file of a video that is on the site", () => {
+  const waiting = (scope?: "viewing_copy") => ({ ...asset, replacement: { scope, state: "review" as const, requestedAt: null, requestedBy: "Editor" } });
+  let answers: Record<string, () => Response>;
+  beforeEach(() => {
+    // jsdom has no dialogs or media playback.
+    HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.open = true; };
+    answers = {
+      cmsGetSourceVideoReplacement: () => Response.json(status({ state: "review", asset: waiting(), history: [],
+        candidate: { id: "waiting-1", originalName: "corrected.mp4" },
+        previous: { id: "old", originalName: "older.mp4", expiresAt: "2026-11-10T00:00:00Z" } })),
+      cmsCreateSourceMediaRead: () => Response.json({ success: true, access: { url: "https://media.example.test/new.mp4" } }),
+      cmsChooseSourceVideoReplacement: () => Response.json({ asset: { ...asset, replacement: { state: "ready", requestedAt: null, requestedBy: "Editor" } } }),
+    };
+    answer = endpoint => answers[endpoint]();
+  });
+  const sent = (endpoint: string) => requests.filter(row => row.endpoint === endpoint).map(row => row.body);
+  async function open(shown = waiting()) {
+    show({ asset: shown });
+    const button = screen.getByRole("button", { name: "Watch and choose" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    return screen.findByRole("dialog", { name: /^Watch the new/ });
+  }
+
+  it("blocks other file changes while the new file waits", async () => {
+    show({ asset: waiting() });
+    expect(screen.getByText("The new file is ready to watch.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Watch and choose" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Watch and choose" })).toBeEnabled());
+    for (const name of ["Replace file", "Make a new viewing copy"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Restore previous/ })).toBeNull();
+  });
+
+  it("uses the new file only after it played", async () => {
+    const dialog = await open();
+    const use = within(dialog).getByRole("button", { name: "Use this file" });
+    expect(within(dialog).getByRole("button", { name: "Decide later" })).toHaveFocus();
+    const player = await within(dialog).findByLabelText("New file of County meeting");
+    expect(sent("cmsCreateSourceMediaRead")).toEqual([{ sourceId: "video-library", assetId: asset.id, action: "preview", replacementId: "waiting-1" }]);
+    expect(use).toBeDisabled();
+    fireEvent.playing(player);
+    expect(use).toBeEnabled();
+    fireEvent.click(use); fireEvent.click(use);
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ replacement: expect.objectContaining({ state: "ready" }) })));
+    expect(sent("cmsChooseSourceVideoReplacement")).toEqual([{ sourceId: "video-library", assetId: asset.id, replacementId: "waiting-1", action: "use" }]);
+    expect(screen.queryByRole("dialog", { name: /^Watch the new/ })).toBeNull();
+    expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("keeps the player open while the video's details refresh, and pauses the current video", async () => {
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    const props = { userId: "editor", canReplace: true, getIdToken: async () => "fixture-token", onUpdated, onBusyChange };
+    const page = (shown: SourceMediaAssetSummary) => <><video aria-label="Current video" /><VideoReplaceButton asset={shown} {...props} /></>;
+    // The list still has the state before the new file was ready.
+    const view = render(page({ ...asset, replacement: { state: "ready", requestedAt: null, requestedBy: "Editor" } }));
+    const button = await screen.findByRole("button", { name: "Watch and choose" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(pause.mock.contexts).toEqual([screen.getByLabelText("Current video")]);
+    const player = await screen.findByLabelText("New file of County meeting");
+    fireEvent.playing(player);
+    view.rerender(page(waiting()));
+    await waitFor(() => expect(sent("cmsGetSourceVideoReplacement")).toHaveLength(2));
+    expect(screen.getByLabelText("New file of County meeting")).toBe(player);
+    expect(screen.getByRole("button", { name: "Use this file" })).toBeEnabled();
+    pause.mockRestore();
+  });
+
+  it("asks again before it discards the new file", async () => {
+    answers.cmsChooseSourceVideoReplacement = () => {
+      answers.cmsGetSourceVideoReplacement = () => Response.json(status({ state: "canceled", history: [] }));
+      return Response.json({ asset });
+    };
+    const dialog = await open();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
+    expect(within(dialog).getByRole("button", { name: "Go back" })).toHaveFocus();
+    expect(sent("cmsChooseSourceVideoReplacement")).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard new file" }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(asset));
+    expect(sent("cmsChooseSourceVideoReplacement")).toEqual([expect.objectContaining({ action: "discard" })]);
+  });
+
+  it("keeps the dialog and the choice when the request fails", async () => {
+    answers.cmsChooseSourceVideoReplacement = () => Response.json({ error: "You do not have permission to publish this video" }, { status: 403 });
+    const dialog = await open();
+    fireEvent.playing(await within(dialog).findByLabelText("New file of County meeting"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Use this file" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("You do not have permission to publish this video");
+    expect(within(dialog).getByRole("button", { name: "Use this file" })).toBeEnabled();
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a file that will not play, and opens it again on request", async () => {
+    const dialog = await open();
+    fireEvent.error(await within(dialog).findByLabelText("New file of County meeting"));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("The new file did not play.");
+    expect(within(dialog).getByRole("button", { name: "Use this file" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+    await within(dialog).findByLabelText("New file of County meeting");
+    expect(sent("cmsCreateSourceMediaRead")).toHaveLength(2);
+  });
+
+  it("names a viewing copy", async () => {
+    answers.cmsGetSourceVideoReplacement = () => Response.json(status({ state: "review", scope: "viewing_copy", asset: waiting("viewing_copy"),
+      candidate: { id: "waiting-1", originalName: "meeting.mp4" } }));
+    const dialog = await open(waiting("viewing_copy"));
+    expect(within(dialog).getByRole("button", { name: "Use this viewing copy" })).toBeDisabled();
+  });
+});

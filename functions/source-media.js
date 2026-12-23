@@ -46,6 +46,7 @@ const { createOriginalStorage, refreshListedOriginals } = require("./lib/source-
 const { safeStorageDiagnostic } = require("./lib/source-original-state");
 const { READ_SECRETS, privateVideoStorage } = require("./lib/private-video-runtime");
 const { createPrivateVideoReader } = require("./lib/private-video-reader");
+const { replacementRef, requireReplacePermission } = require("./lib/source-video-replacement");
 
 const MAX_SOURCE_JSON_BYTES = 8 * 1024;
 const FUNCTION_SERVICE_ACCOUNT = productionServiceAccount("boardwalk-s3-media");
@@ -466,6 +467,22 @@ function sourceMediaReadIdentity(asset, action) {
   ]);
 }
 
+/**
+ * The video, or the video with the new file that waits for a choice.
+ * @param {any} firestore
+ * @param {{ assetId: string, replacementId?: string }} request
+ */
+async function readSourceMediaAsset(firestore, { assetId, replacementId }) {
+  const snapshot = await firestore.collection("mediaSourceAssets").doc(assetId).get();
+  if (!snapshot.exists) return null;
+  if (!replacementId) return parseSourceMediaAsset(snapshot.id, snapshot.data());
+  const record = (await replacementRef(firestore, assetId).get()).data();
+  if (record?.state !== "review" || record.sessionId !== replacementId) return null;
+  // Staff approve this exact viewing copy, so a preview must fail when it cannot be read. A preview of a
+  // browser-ready original would play the original in its place.
+  return parseSourceMediaAsset(snapshot.id, { ...snapshot.data(), ...record.candidate, preview: "download_only" });
+}
+
 function createCmsCreateSourceMediaReadHandler(deps = {}) {
   const firestore = deps.firestore ?? db;
   const requirePrincipalFn = deps.requirePrincipalFn ?? requirePrincipal;
@@ -488,16 +505,15 @@ function createCmsCreateSourceMediaReadHandler(deps = {}) {
       const actor = await requirePrincipalFn(req);
       const source = registryFn().get(request.sourceId);
       await authorizeFn({ firestore, actor, source, operation: "read" });
-      const snapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
-      const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
+      if (request.replacementId) requireReplacePermission(actor, source);
+      const asset = await readSourceMediaAsset(firestore, request);
       if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) {
         throw new SourceObjectError(404, "Media asset not found");
       }
       const access = await createReadFn(source, asset, request.action);
       // Storage verification and signing await external services. A promotion or
       // deletion during that work must not release the earlier file's URL.
-      const freshSnapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
-      const fresh = freshSnapshot.exists ? parseSourceMediaAsset(freshSnapshot.id, freshSnapshot.data()) : null;
+      const fresh = await readSourceMediaAsset(firestore, request);
       if (!fresh || fresh.sourceId !== source.id || !objectKeyWithinSource(source, fresh.objectKey)) {
         throw new SourceObjectError(404, "Media asset not found");
       }
