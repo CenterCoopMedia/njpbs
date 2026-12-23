@@ -1497,15 +1497,6 @@ describe("withdrawn public video HTTP reachability", () => {
   });
 });
 
-it("withdraws an unreferenced public copy promptly while retaining the private rollback version", async () => {
-  const retained = firestore.doc(`mediaSourceReplacements/${assetId}/versions/prior`);
-  await retained.set({ state: "retained", expiresAt: Date.now() + 14 * 86400_000, publicMedia: media });
-  const stores = providers();
-  await consumer(stores)(await change("cmsPosts", "one", record({ publiclyVisible: false })));
-  for (const url of [media.url, media.posterUrl]) expect(stores.get(url).status).toBe(404);
-  expect((await retained.get()).data().state).toBe("retained");
-});
-
 it("keeps a withdrawal pending while an acknowledged delete leaves the copy served", async () => {
   const stores = providers();
   stores.ignoreDelete(true);

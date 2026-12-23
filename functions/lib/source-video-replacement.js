@@ -13,11 +13,11 @@ const {
 const { writeVideoVersionAlert } = require("./media-alerts");
 const { enqueueVideoSearchShard } = require("./video-search-outbox");
 const { REQUEST_COLLECTION } = require("./public-video-withdrawal");
+const { retirePublicCopy } = require("./retired-video-copies");
 const { VIEWING_COPY, previewJobKey } = require("./video-preview-job");
 const { viewingCopyInUse } = require("./video-viewing-copy-use");
 
 const REPLACEMENTS = "mediaSourceReplacements";
-const PURGE_QUEUE = "mediaSourceVideoPurgeQueue";
 const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 const BUSY_STATES = ["uploading", "processing", "ready", "promoting"];
 const BINARY_FIELDS = [
@@ -97,7 +97,7 @@ async function requirePublicationPermission({ firestore, transaction, actor, ass
     refuse("You do not have permission to publish this video", 403);
   }
 }
-// A viewing-copy scope limits promotion, rollback and cleanup to one conversion
+// A viewing-copy scope limits promotion and rollback to one conversion
 // attempt. Records without a scope replace the original file.
 const scopeOf = (value) => (value?.scope === VIEWING_COPY ? { scope: VIEWING_COPY } : {});
 function replacementSummary(record) {
@@ -236,13 +236,6 @@ async function storeReplacementCandidate({ firestore, session, candidate, actor,
           sourceId: session.sourceId,
           binary: binary(candidate),
           state: "superseded",
-          expiresAt: now,
-          publicMedia: null,
-        });
-        tx.set(firestore.collection(PURGE_QUEUE).doc(`${session.assetId}-${failedId}`), {
-          assetId: session.assetId,
-          versionId: failedId,
-          expiresAt: now,
         });
       }
       if (record?.sessionId === session.id && record.state === "uploading") {
@@ -300,8 +293,8 @@ async function previewReplacementTarget(tx, db, job, rendition, changes) {
     asset = current.data();
   if (record?.sessionId !== job.replacementSessionId || record.state !== "processing") return null;
   if (asset?.lifecycle !== "active" || !sameBinary(asset, record.base)) {
-    // Let an already submitted workflow settle before cleanup can remove its
-    // output prefix. A provider can otherwise recreate bytes after deletion.
+    // Let an already submitted workflow settle, so that the retired record names
+    // the files that it wrote.
     if ((job.phase === "running" || changes?.phase === "running") && !["ready", "failed"].includes(rendition?.state)) {
       return {
         ...record.candidate,
@@ -311,8 +304,7 @@ async function previewReplacementTarget(tx, db, job, rendition, changes) {
         replacementUnavailable: true,
       };
     }
-    const versionId = `failed-${previewJobKey(job)}`,
-      expiresAt = Date.now();
+    const versionId = `failed-${previewJobKey(job)}`;
     const ref = replacementRef(db, job.assetId);
     tx.set(ref.collection("versions").doc(versionId), {
       ...scopeOf(job),
@@ -320,13 +312,6 @@ async function previewReplacementTarget(tx, db, job, rendition, changes) {
       sourceId: job.sourceId,
       binary: binary({ ...record.candidate, ...(rendition ? { rendition } : {}) }),
       state: "superseded",
-      expiresAt,
-      publicMedia: null,
-    });
-    tx.set(db.collection(PURGE_QUEUE).doc(`${job.assetId}-${versionId}`), {
-      assetId: job.assetId,
-      versionId,
-      expiresAt,
     });
     tx.update(ref, { state: "failed", errorCode: "replacement_video_changed", candidate: FieldValue.delete() });
     if (asset?.lifecycle === "active") {
@@ -367,13 +352,6 @@ function saveReplacementPreview(tx, db, job, rendition, candidate) {
       sourceId: job.sourceId,
       binary: binary({ ...candidate, rendition }),
       state: "superseded",
-      expiresAt: Date.now(),
-      publicMedia: null,
-    });
-    tx.set(db.collection(PURGE_QUEUE).doc(`${job.assetId}-${versionId}`), {
-      assetId: job.assetId,
-      versionId,
-      expiresAt: Date.now(),
     });
   }
 }
@@ -457,23 +435,12 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
     };
     const id = copyOnly ? `copy-${asset.rendition.attemptId}` : sourceMediaFileVersion(asset.objectVersionId),
       at = new Date(now).toISOString();
-    if (previous && !replacedFile && previous.state !== "deleting" && (!rollback || previousRef.id !== id)) {
-      tx.update(previousRef, rollback ? { state: "restored" } : { state: "superseded", expiresAt: now });
+    if (previous && !replacedFile && (!rollback || previousRef.id !== id)) {
+      tx.update(previousRef, { state: rollback ? "restored" : "superseded" });
     }
-    if (previous && !replacedFile) {
-      if (rollback) tx.delete(firestore.collection(PURGE_QUEUE).doc(`${assetId}-${previousRef.id}`));
-      else if (previous.state !== "deleting")
-        tx.set(firestore.collection(PURGE_QUEUE).doc(`${assetId}-${previousRef.id}`), {
-          assetId,
-          versionId: previousRef.id,
-          expiresAt: now,
-        });
+    if (publicCopy?.record) {
+      retirePublicCopy({ firestore, transaction: tx, assetId, sessionId, media: publicCopy.previous.media, now });
     }
-    tx.set(firestore.collection(PURGE_QUEUE).doc(`${assetId}-${id}`), {
-      assetId,
-      versionId: id,
-      expiresAt: now + RETENTION_MS,
-    });
     tx.set(ref.collection("versions").doc(id), {
       ...scopeOf(record),
       ...(keptFileId ? { earlierFileId: keptFileId } : {}),
@@ -481,7 +448,6 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       checksum: previousChecksum,
       assetId,
       sourceId: asset.sourceId,
-      publicMedia: publicCopy?.previous?.media ?? null,
       state: "retained",
       retainedAt: at,
       expiresAt: now + RETENTION_MS,
@@ -554,7 +520,7 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
 }
 
 /** Permanent admission failures release the candidate/rollback without changing live bytes. */
-async function failReplacementPromotion({ firestore, ref, sessionId, now, errorCode, publicMedia }) {
+async function failReplacementPromotion({ firestore, ref, sessionId, errorCode }) {
   await firestore.runTransaction(async (tx) => {
     const current = (await tx.get(ref)).data();
     const assetRef = firestore.doc(`mediaSourceAssets/${ref.id}`),
@@ -571,13 +537,6 @@ async function failReplacementPromotion({ firestore, ref, sessionId, now, errorC
         sourceId: current.sourceId,
         binary: current.candidate,
         state: "superseded",
-        expiresAt: now,
-        publicMedia: publicMedia ?? null,
-      });
-      tx.set(firestore.collection(PURGE_QUEUE).doc(`${ref.id}-${versionId}`), {
-        assetId: ref.id,
-        versionId,
-        expiresAt: now,
       });
     }
     // A refused rollback leaves the completed replacement's owner refresh in
@@ -651,7 +610,6 @@ async function requestVideoRollback({
 
 module.exports = {
   REPLACEMENTS,
-  PURGE_QUEUE,
   RETENTION_MS,
   BUSY_STATES,
   BINARY_FIELDS,

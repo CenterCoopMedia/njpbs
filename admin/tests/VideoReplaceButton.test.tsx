@@ -26,7 +26,7 @@ function choose(name = "corrected.mp4") {
   });
 }
 function status(overrides = {}) {
-  return { asset, state: "complete", migrationPending: false, transcriptPending: false, previous: null, previousDeleted: false, olderHistory: false,
+  return { asset, state: "complete", migrationPending: false, transcriptPending: false, previous: null, previousExpired: false, olderHistory: false,
     history: [{ action: "replace", at: "2026-11-03T14:20:00Z", by: "Editor", originalName: "corrected.mp4" }], ...overrides };
 }
 beforeEach(() => {
@@ -278,22 +278,15 @@ describe("video Replace file", () => {
     await waitFor(() => expect(requests.find(row => row.endpoint === endpoint)?.body).toMatchObject(
       action === "replacement" ? { replacement: { expectedVersion: 3 } } : { expectedVersion: 3 }));
   });
-  it("renders file history and hides expired rollback with the 14-day deletion label", async () => {
-    answer = () => Response.json(status({ previousDeleted: true }));
+  it("renders file history and hides restore after its 14 days", async () => {
+    answer = () => Response.json(status({ previousExpired: true }));
     show(); fireEvent.click(screen.getByRole("button", { name: "View file history" }));
-    expect(await screen.findByText("Previous version deleted after 14 days")).toBeVisible();
+    expect(await screen.findByText("The 14 days to restore the previous file have ended.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Restore previous file" })).toBeNull();
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent(/corrected\.mp4In use since Nov 3, 2026.*Added by Editor/);
     expect(rows[1]).toHaveTextContent("First file");
-  });
-  it("reports expired cleanup as pending until deletion is confirmed", async () => {
-    answer = () => Response.json(status({ previousCleanupPending: true }));
-    show(); fireEvent.click(screen.getByRole("button", { name: "View file history" }));
-    expect(await screen.findByText(/Previous file’s restore window has ended/)).toBeVisible();
-    expect(screen.queryByText("Previous version deleted after 14 days")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Restore previous file" })).toBeNull();
   });
   it("requires confirmation before rollback and keeps the same video identity", async () => {
     answer = endpoint => Response.json(endpoint === "cmsGetSourceVideoReplacement" ? status({ previous: {
@@ -361,7 +354,7 @@ it("hides rollback automatically when its 14-day retention expires in an open vi
     expect(screen.getByRole("button", { name: "Restore previous file" })).toBeVisible();
     await act(async () => { await vi.advanceTimersByTimeAsync(1001); });
     expect(screen.queryByRole("button", { name: "Restore previous file" })).toBeNull();
-    expect(screen.getByText(/Previous file’s restore window has ended/)).toBeVisible();
+    expect(screen.getByText(/14 days to restore the previous file have ended/)).toBeVisible();
     expect(screen.queryByText("Previous version deleted after 14 days")).toBeNull();
   } finally { vi.useRealTimers(); }
 });

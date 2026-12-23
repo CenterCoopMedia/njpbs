@@ -610,10 +610,8 @@ export function VideoReplaceButton({
               />
               {fileHistory.older ? <p>Older files are not listed.</p> : null}
               {restoreNote && !restorable ? <p>{restoreNote}</p> : null}
-              {status.previousDeleted ? (
-                <p>Previous version deleted after 14 days</p>
-              ) : status.previousCleanupPending || expired ? (
-                <p>Previous {copyOnly ? "viewing copy" : "file"}’s restore window has ended.</p>
+              {status.previousExpired || expired ? (
+                <p>The 14 days to restore the previous {copyOnly ? "viewing copy" : "file"} have ended.</p>
               ) : null}
             </>
           ) : null}

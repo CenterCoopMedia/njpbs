@@ -362,12 +362,6 @@ const onPublicVideoWithdrawalRecovery = onSchedule(
 module.exports = {
   defaultR2,
   MEDIA_CACHE_PURGE_TOKEN,
-  purgeVideoReplacementCopies: (urls) =>
-    require("./lib/public-video-withdrawal").purgeCopies({
-      urls,
-      config: { zoneId: MEDIA_ZONE_ID.value(), token: MEDIA_CACHE_PURGE_TOKEN.value() },
-      fetchImpl: fetch,
-    }),
   cmsPublishSourceVideo,
   createCmsPublishSourceVideoHandler,
   createPublicVideoWithdrawalHandler,

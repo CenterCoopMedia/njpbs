@@ -6,8 +6,8 @@
  * It uses the file replacement flow with the "viewing_copy" scope: the new copy is
  * converted beside the current one, promoted by the same scheduler, and the old copy
  * stays restorable for the same 14 days. The scope changes three things. The job
- * document is named by its attempt, promotion changes only the rendition, and cleanup
- * deletes only that attempt's files.
+ * document is named by its attempt, promotion changes only the rendition, and a retired
+ * version names only that attempt.
  */
 const { randomUUID } = require("node:crypto");
 const {

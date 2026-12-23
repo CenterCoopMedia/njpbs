@@ -927,7 +927,7 @@
     {"id":"ema-clip","kind":"media","sources":["functions/video-clips.js"],"states":["pending","running","ready","failed","cancelled","needs_reconciliation","expired"]},
     {"id":"ema-video-replacement","kind":"media","sources":["functions/lib/source-video-replacement.js","functions/source-video-replacement.js"],"states":["uploading","processing","ready","promoting","complete","failed","canceled"]},
     {"id":"ema-replacement-followup","kind":"media","sources":["functions/source-video-replacement.js"],"states":["migration_pending","migration_failed","migration_done","transcript_pending","transcript_done"]},
-    {"id":"ema-video-retention","kind":"media","sources":["functions/lib/source-video-replacement-cleanup.js","functions/lib/source-video-replacement.js"],"states":["retained","restoring","restored","superseded","deleting"]},
+    {"id":"ema-video-retention","kind":"media","sources":["functions/lib/source-video-replacement-cleanup.js","functions/lib/source-video-replacement.js"],"states":["retained","restoring","restored","superseded"]},
     {"id":"ema-original-availability","kind":"media","sources":["functions/lib/source-original-state.js"],"states":["available","archived","restoring","restored"]},
     {"id":"ema-original-restore","kind":"media","sources":["functions/lib/source-originals.js"],"states":["requesting","restoring","restored","stale","failed"]},
     {"id":"ema-media-bin","kind":"media","sources":["functions/lib/media-purge-executor.js","functions/set-media-lifecycle.js","functions/update-media.js"],"states":["active","tombstoned","purging","purged"]},

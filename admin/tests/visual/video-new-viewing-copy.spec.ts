@@ -27,7 +27,7 @@ for (const width of [390, 1280]) {
         lastAction: state === "complete" ? "replace" : null, migrationPending: false, transcriptPending: false,
         previous: state === "complete"
           ? { id: "copy-1", scope: "viewing_copy", originalName: "interview.mp4", expiresAt: new Date(Date.now() + 86_400_000).toISOString() } : null,
-        previousDeleted: false, history: [], olderHistory: false,
+        previousExpired: false, history: [], olderHistory: false,
       });
       if (endpoint === "cmsRequestVideoViewingCopy") {
         sent.push(request.postDataJSON());

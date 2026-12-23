@@ -13,8 +13,8 @@ export interface VideoReplacementStatus {
   migrationPending: boolean;
   transcriptPending: boolean;
   previous: { id: string; scope?: VideoReplacementScope; originalName: string; expiresAt: string } | null;
-  previousDeleted: boolean;
-  previousCleanupPending?: boolean;
+  /** The 14 days to restore the previous version have ended. Its private files stay in storage. */
+  previousExpired?: boolean;
   history: {
     action: string;
     scope?: VideoReplacementScope;
