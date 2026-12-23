@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "A record no longer jumps while Boardwalk checks who is editing it",
+  "body": "When you open an event, program, sponsor card or newsletter card, its working version and public site status now stay on the page while Boardwalk checks whether someone else is editing it. Before, they could disappear for a moment and the page moved up and down.",
+  "prs": []
+}

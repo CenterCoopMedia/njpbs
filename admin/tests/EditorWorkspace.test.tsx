@@ -5398,6 +5398,39 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     expect(within(band).queryByRole("button")).toBeNull();
   });
 
+  it("keeps the version band while the lease answer is still on its way", async () => {
+    const locks = fakeEditorLockClient();
+    let answer: ((lock: EditorLock | null) => void) | undefined;
+    const client: EditorLockClient = {
+      ...locks.client,
+      subscribe: (_surfaceKey, onLock) => {
+        answer = onLock;
+        return () => {};
+      },
+    };
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={contributor}
+          editorLockActor={{ id: "c", name: "Casey Contributor" }}
+          editorLockClient={client}
+          loadRecord={async () => ({
+            status: "ready",
+            record: { version: 9, contentVersion: 4, status: "draft", title: "Budget town hall" },
+          })}
+          surface={{ kind: "record", record: "event", id: "event-1" }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByLabelText("Publication status")).toHaveTextContent("Version 4 · Draft");
+    expect(screen.getByText("Checking whether someone else is editing")).toBeTruthy();
+
+    act(() => answer?.(courtesyLock("c", "Casey Contributor")));
+    expect(await screen.findByText("You are editing this in another tab or window")).toBeTruthy();
+    expect(screen.getAllByLabelText("Publication status")).toHaveLength(1);
+  });
+
   it("shows the newer save and a failed card update on a locked card, with no retry", async () => {
     const locks = fakeEditorLockClient(courtesyLock("c", "Casey Contributor"));
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, found: true,
