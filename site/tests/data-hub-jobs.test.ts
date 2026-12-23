@@ -285,7 +285,7 @@ describe("Data Hub jobs by industry from an approved dataset release", () => {
 describe("Data Hub jobs releases that Boardwalk refuses", () => {
   const release = jobsProjection().release;
   const [level] = release.comparators;
-  const rows = release.breakdown!.rows;
+  const rows = release.breakdowns![0].rows;
   it.each([
     ["a quarter", { period: { ...release.period, end: "2027-06-30" } }, "period.start"],
     ["an unadjusted series", { adjustment: "not_seasonally_adjusted" }, "adjustment"],
@@ -317,9 +317,14 @@ describe("Data Hub jobs releases that Boardwalk refuses", () => {
       { comparators: [{ ...level, source: { ...level.source, url: "https://example.org/" } }] },
       "comparators",
     ],
-    ["no industries", { breakdown: undefined }, "breakdown"],
-    ["one industry", { breakdown: { title: "One", rows: [{ label: "All", value: 5300 }] } }, "breakdown"],
-    ["a missing industry", { breakdown: { title: "Nine", rows: rows.filter((_, index) => index !== 6) } }, "breakdown"],
+    ["two lists of industries", { breakdowns: [...release.breakdowns!, { title: "Again", rows }] }, "breakdowns"],
+    ["no industries", { breakdowns: undefined }, "breakdowns"],
+    ["one industry", { breakdowns: [{ title: "One", rows: [{ label: "All", value: 5300 }] }] }, "breakdowns"],
+    [
+      "a missing industry",
+      { breakdowns: [{ title: "Nine", rows: rows.filter((_, index) => index !== 6) }] },
+      "breakdowns",
+    ],
     ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = jobsProjection(changes);

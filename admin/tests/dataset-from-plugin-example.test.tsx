@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 import ConnectedDatasetLibrary, { DatasetLibraryDialog } from "../src/components/DatasetLibraryDialog";
@@ -145,8 +145,8 @@ it("saves the categories staff add, and no categories after they remove the last
   render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
     initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
   const saved = () => mocks.post.mock.calls.filter(([, , body]) => body.action === "save").map(([, , body]) => JSON.parse(JSON.stringify(body.release)));
-  fireEvent.click(await screen.findByText("Categories (0 of 24)"));
-  fireEvent.click(screen.getByRole("button", { name: "Add category" }));
+  fireEvent.click(await screen.findByText("Categories (0 of 4 lists)"));
+  fireEvent.click(screen.getByRole("button", { name: "Add category list" }));
   fireEvent.click(screen.getByRole("button", { name: "Add category" }));
   fireEvent.change(screen.getByLabelText("Category table title"), { target: { value: "By use" } });
   fireEvent.change(screen.getByLabelText("Category 1 name"), { target: { value: "Homes" } });
@@ -154,22 +154,48 @@ it("saves the categories staff add, and no categories after they remove the last
   fireEvent.change(screen.getByLabelText("Category 2 name"), { target: { value: "Shops" } });
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(saved()).toHaveLength(1));
-  expect(saved()[0]).toEqual({ ...templateFeed.data, breakdown: { title: "By use", rows: [{ label: "Homes", value: 24.5 }, { label: "Shops", value: 0 }] } });
+  expect(saved()[0]).toEqual({ ...templateFeed.data, breakdowns: [{ title: "By use", rows: [{ label: "Homes", value: 24.5 }, { label: "Shops", value: 0 }] }] });
   fireEvent.click(await screen.findByRole("button", { name: "Remove category 1" }));
   expect(screen.getByRole("button", { name: "Remove category 1" })).toHaveFocus();
   expect(screen.getByLabelText("Category 1 name")).toHaveValue("Shops");
   fireEvent.click(screen.getByRole("button", { name: "Remove category 1" }));
-  expect(screen.getByRole("button", { name: "Add category" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Add category list" })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(saved()).toHaveLength(2));
   expect(saved()[1]).toEqual(templateFeed.data);
 });
 
+it("edits each category list by itself, up to 4 lists", async () => {
+  const dataset = { id: "rates", title: "Electricity rates", workingReleaseId: "release-1", approvedReleaseId: null, version: 5, state: "draft", archived: false,
+    canEdit: true, canApprove: true, workingRelease: { ...templateFeed.data, breakdowns: ["By use", "By county"].map((title) => ({ title, rows: [{ label: "One", value: 1 }, { label: "Two", value: 2 }] })) } };
+  mocks.post.mockImplementation(async (_name, _token, body) => ({ dataset: { ...dataset, workingRelease: body.release ?? dataset.workingRelease },
+    useCount: 0, affectedUseCount: 0, uses: [] }));
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  fireEvent.click(await screen.findByText("Categories (2 of 4 lists)"));
+  const list = (number: number) => within(screen.getByRole("group", { name: new RegExp(`^Category list ${number} `) }));
+  fireEvent.change(list(2).getByLabelText("Category 2 name"), { target: { value: "Essex" } });
+  fireEvent.click(list(2).getByRole("button", { name: "Remove category 1" }));
+  expect(list(2).getByRole("button", { name: "Remove category 1" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Add category list" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add category list" }));
+  expect(screen.getByRole("button", { name: "Add category list" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Remove category list 4" }));
+  expect(screen.getByRole("button", { name: "Remove category list 3" })).toHaveFocus();
+  // The last category takes its list with it.
+  fireEvent.click(list(3).getByRole("button", { name: "Remove category 1" }));
+  expect(screen.getByRole("button", { name: "Remove category list 2" })).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(actions()).toContain("save"));
+  expect(mocks.post.mock.calls.find(([, , body]) => body.action === "save")![2].release.breakdowns).toEqual([
+    { title: "By use", rows: [{ label: "One", value: 1 }, { label: "Two", value: 2 }] }, { title: "By county", rows: [{ label: "Essex", value: 2 }] }]);
+});
+
 it("marks the category that Boardwalk refuses", async () => {
-  const dataset = { id: "rates", title: "Electricity rates", workingRelease: { ...templateFeed.data, breakdown: { title: "By use", rows: [{ label: "Homes", value: 1 }, { label: "Homes", value: 2 }] } },
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: { ...templateFeed.data, breakdowns: [{ title: "By county", rows: [{ label: "Essex", value: 3 }] }, { title: "By use", rows: [{ label: "Homes", value: 1 }, { label: "Homes", value: 2 }] }] },
     workingReleaseId: "release-1", approvedReleaseId: null, version: 5, state: "draft", archived: false, canEdit: true, canApprove: true };
   mocks.post.mockImplementation(async (_name, _token, body) => {
-    if (body.action === "save") throw new Error("breakdown.rows.1.label: Use each category once.");
+    if (body.action === "save") throw new Error("breakdowns.1.rows.1.label: Use each category once.");
     return { dataset, useCount: 0, affectedUseCount: 0, uses: [] };
   });
   render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {

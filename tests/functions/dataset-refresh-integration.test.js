@@ -1160,11 +1160,11 @@ describe("durable dataset correction refresh", () => {
   });
 
   it("refuses categories the form refuses, and shows approved ones on the figure", async () => {
-    const split = (rows) => ({ ...datasetRelease(), breakdown: { title: "By industry", rows } });
+    const split = (rows) => ({ ...datasetRelease(), breakdowns: [{ title: "By industry", rows }] });
     const save = (release) => call({ action: "save", title: "Categories", release, requestId: randomUUID() });
     const many = Array.from({ length: 25 }, (_, index) => ({ label: `Industry ${index}`, value: 1 }));
-    for (const [rows, message] of [[many, "breakdown: "], [[{ label: "x".repeat(161), value: 1 }], "breakdown.rows.0.label: "],
-      [[{ label: "Construction", value: 101 }], "breakdown.rows.0.value: "], [[many[0], many[0]], "breakdown.rows.1.label: "]]) {
+    for (const [rows, message] of [[many, "breakdowns.0: "], [[{ label: "x".repeat(161), value: 1 }], "breakdowns.0.rows.0.label: "],
+      [[{ label: "Construction", value: 101 }], "breakdowns.0.rows.0.value: "], [[many[0], many[0]], "breakdowns.0.rows.1.label: "]]) {
       const refused = await save(split(rows));
       expect(refused.status).toBe(400);
       expect(refused.body.error).toContain(message);
@@ -1173,7 +1173,7 @@ describe("durable dataset correction refresh", () => {
     record = (await transition(record, "review")).body.dataset;
     record = (await transition(record, "approve", { expectedUseCount: 0 })).body.dataset;
     const { figure } = (await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } })).body;
-    expect(figure.release.breakdown).toEqual(split([{ label: "Construction", value: 1.5 }, { label: "Government", value: 0 }]).breakdown);
+    expect(figure.release.breakdowns).toEqual(split([{ label: "Construction", value: 1.5 }, { label: "Government", value: 0 }]).breakdowns);
   });
 
   it("publishes an approved unemployment rate to the Data Hub Page and refuses a release the Hub cannot show", async () => {
@@ -1238,7 +1238,7 @@ describe("durable dataset correction refresh", () => {
     const jobs = (value, changes = {}) => ({ ...datasetRelease(), label: "Monthly change in jobs", unit: "jobs", value, period: april,
       adjustment: "seasonally_adjusted",
       points: Array.from({ length: 12 }, (_, index) => ({ period: firstDay(index), value: index === 11 ? value : 100 })),
-      breakdown: { title: "Jobs by industry", rows: [{ label: "Construction", value: value + 400 }, { label: "Manufacturing", value: -400 }] },
+      breakdowns: [{ title: "Jobs by industry", rows: [{ label: "Construction", value: value + 400 }, { label: "Manufacturing", value: -400 }] }],
       comparators: [{ label: "Nonfarm jobs", unit: "jobs", value: 4400000, period: april, geography: { level: "state", code: "NJ", label: "New Jersey" },
         adjustment: "seasonally_adjusted", source: { ...report, seriesId: "SMS34000000000000001" }, comparisonNote: "" }],
       source: { ...report, seriesId: "NJDOL-NONFARM-JOBS-MONTHLY-CHANGE" },
@@ -1268,7 +1268,7 @@ describe("durable dataset correction refresh", () => {
     expect(await shown()).toBe(5300);
 
     const correction = { changeKind: "correction", changeNote: "Revised" };
-    record = await saveDataset(jobs(5200, { ...correction, breakdown: { title: "Jobs by industry", rows: jobs(5200).breakdown.rows.map((row) => ({ ...row, value: Math.abs(row.value) })) } }), record);
+    record = await saveDataset(jobs(5200, { ...correction, breakdowns: [{ title: "Jobs by industry", rows: jobs(5200).breakdowns[0].rows.map((row) => ({ ...row, value: Math.abs(row.value) })) }] }), record);
     record = (await transition(record, "review")).body.dataset;
     const refused = await transition(record, "approve", { expectedUseCount: 1 });
     expect(refused.status).toBe(409);

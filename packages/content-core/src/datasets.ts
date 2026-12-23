@@ -2,6 +2,7 @@
 export const DATASET_COLLECTION = "cmsDatasets";
 export const MAX_DATASET_BYTES = 200 * 1024;
 /** A release can split its value into categories, such as industries. */
+export const MAX_BREAKDOWNS = 4;
 export const MAX_BREAKDOWN_ROWS = 24;
 export const MAX_BREAKDOWN_LABEL = 160;
 export const DATASET_UNITS = [
@@ -67,7 +68,8 @@ export interface DatasetRelease {
   geography: DatasetGeography;
   adjustment: (typeof DATASET_ADJUSTMENTS)[number];
   points: DatasetPoint[];
-  breakdown?: DatasetBreakdown;
+  /** The measure split into categories, one list for each way to split it. A release without a split has no list. */
+  breakdowns?: DatasetBreakdown[];
   chartText: string;
   methodNote: string;
   comparators: DatasetComparator[];
@@ -216,20 +218,32 @@ function source(value: unknown, path: string, complete: boolean) {
   }
   if (value.seriesId !== undefined) text(value.seriesId, 120, `${path}.seriesId`, false);
 }
-function breakdown(value: unknown, unit: unknown, complete: boolean) {
-  fields(value, ["title", "rows"], "breakdown");
-  text(value.title, 300, "breakdown.title", complete);
+function breakdown(value: unknown, unit: unknown, list: string, complete: boolean) {
+  fields(value, ["title", "rows"], list);
+  text(value.title, 300, `${list}.title`, complete);
   if (!Array.isArray(value.rows) || !value.rows.length || value.rows.length > MAX_BREAKDOWN_ROWS)
-    fail("breakdown", `Use 1 to ${MAX_BREAKDOWN_ROWS} categories.`);
+    fail(list, `Use 1 to ${MAX_BREAKDOWN_ROWS} categories.`);
   const labels = new Set<string>();
   for (const [index, row] of value.rows.entries()) {
-    const path = `breakdown.rows.${index}`;
+    const path = `${list}.rows.${index}`;
     fields(row, ["label", "value"], path);
     text(row.label, MAX_BREAKDOWN_LABEL, `${path}.label`, complete);
     number(row.value, unit, `${path}.value`);
     const label = row.label.trim();
     if (label && labels.has(label)) fail(`${path}.label`, "Use each category once.");
     labels.add(label);
+  }
+}
+function breakdowns(value: unknown, unit: unknown, complete: boolean) {
+  if (!Array.isArray(value) || !value.length || value.length > MAX_BREAKDOWNS)
+    fail("breakdowns", `Use 1 to ${MAX_BREAKDOWNS} lists of categories, or none.`);
+  const titles = new Set<string>();
+  for (const [index, item] of value.entries()) {
+    const list = `breakdowns.${index}`;
+    breakdown(item, unit, list, complete);
+    const title = item.title.trim();
+    if (title && titles.has(title)) fail(`${list}.title`, "Give each list its own title.");
+    titles.add(title);
   }
 }
 /** The same strict input boundary is used by the form and the trusted API. */
@@ -247,7 +261,7 @@ export function validateDatasetRelease(
       "geography",
       "adjustment",
       "points",
-      "breakdown",
+      "breakdowns",
       "chartText",
       "methodNote",
       "comparators",
@@ -298,7 +312,7 @@ export function validateDatasetRelease(
       if (point.missingReason !== undefined) fail(path, "Only a missing observation has a missing-data reason.");
     }
   }
-  if (value.breakdown !== undefined) breakdown(value.breakdown, value.unit, complete);
+  if (value.breakdowns !== undefined) breakdowns(value.breakdowns, value.unit, complete);
   if (!Array.isArray(value.comparators) || value.comparators.length > 3)
     fail("comparators", "Use at most three comparisons.");
   for (const [index, comparator] of value.comparators.entries()) {

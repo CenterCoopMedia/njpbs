@@ -3,6 +3,7 @@ import type { DatasetRelease } from "./datasets.ts";
 import {
   connectedHubGuidance,
   HUB_SOURCE_DATA,
+  hubCategories,
   hubCredit,
   hubDateLabel,
   hubDownloads,
@@ -19,7 +20,7 @@ import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
  * from an approved dataset release. */
 type JobsRelease = Pick<
   DatasetRelease,
-  "unit" | "value" | "period" | "geography" | "adjustment" | "points" | "comparators" | "source" | "breakdown"
+  "unit" | "value" | "period" | "geography" | "adjustment" | "points" | "comparators" | "source" | "breakdowns"
 > & { reuse: Pick<DatasetRelease["reuse"], "exports" | "note"> };
 /** BLS has one series for the payroll level and none for its monthly change, so the change has its own name. */
 export const HUB_JOBS_SERIES = "NJDOL-NONFARM-JOBS-MONTHLY-CHANGE";
@@ -107,14 +108,14 @@ function jobs(release: JobsRelease): Jobs | string {
   );
   if (levels.length !== 1)
     return `comparators: The Data Hub jobs figure needs one seasonally adjusted New Jersey payroll level for the same month, as a full number of jobs, with the source series ${HUB_JOBS_LEVEL_SERIES} and a source address that starts with ${HUB_JOBS_SOURCE}.`;
-  const rows = release.breakdown?.rows ?? [];
+  const rows = hubCategories(release)?.rows ?? [];
   if (rows.length < 2 || rows.some((row) => !isCount(row.value)))
-    return "breakdown: The Data Hub jobs figure needs the monthly change in each major industry as categories. Each change is a number of jobs in whole hundreds.";
+    return "breakdowns: The Data Hub jobs figure needs the monthly change in each major industry as one list of categories. Each change is a number of jobs in whole hundreds.";
   // Each number is rounded to a hundred, so an honest set can miss the statewide change by a little.
   const sum = rows.reduce((total, row) => total + row.value, 0),
     allowed = 50 * (rows.length + 1);
   if (Math.abs(sum - release.value) > allowed)
-    return `breakdown: The industry changes add up to ${signedJobs(sum)}, and the statewide change is ${signedJobs(release.value)}. Rounding explains a difference of ${allowed} or less. Check for a missing industry or a wrong sign.`;
+    return `breakdowns: The industry changes add up to ${signedJobs(sum)}, and the statewide change is ${signedJobs(release.value)}. Rounding explains a difference of ${allowed} or less. Check for a missing industry or a wrong sign.`;
   return (
     hubReuseProblem(release.reuse) ?? {
       changes: points.map((point) => point.value),
@@ -226,7 +227,7 @@ export function applyHubJobs(
     insight: `${leaders(industries)} Industry sectors are not occupations.`,
     source,
     sourceUrl,
-    chartTitle: release.breakdown!.title,
+    chartTitle: hubCategories(release)!.title,
     methodNote: release.methodNote,
     historyChartNote: release.chartText,
     comparisonsPublic: comparisons,

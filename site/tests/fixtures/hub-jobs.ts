@@ -53,7 +53,7 @@ export function jobsProjection(
         value,
         ...(value === null ? { missingReason: "Not published" } : {}),
       })),
-      breakdown: { title: "Jobs by <industry>", rows: industries.map(([label, value]) => ({ label, value })) },
+      breakdowns: [{ title: "Jobs by <industry>", rows: industries.map(([label, value]) => ({ label, value })) }],
       comparators: [
         {
           label: "Nonfarm jobs",

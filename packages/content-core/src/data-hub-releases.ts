@@ -92,9 +92,9 @@ export function hubReleaseProblem(release: Release): string | null {
   if (!id) return null;
   const problem = HUB_RELEASES[id].problem(release);
   // The jobs figure draws industries. The precipitation and temperature figures draw normals.
-  if (problem || !release.breakdown || ["industryjobs", "precipitation", "temperature"].includes(id)) return problem;
+  if (problem || !release.breakdowns || ["industryjobs", "precipitation", "temperature"].includes(id)) return problem;
   // The others must not take categories and hide them from readers.
-  return `breakdown: The Data Hub ${HUB_RELEASES[id].name} does not show categories. Remove them from this release.`;
+  return `breakdowns: The Data Hub ${HUB_RELEASES[id].name} does not show categories. Remove them from this release.`;
 }
 /** Replace the compiled record of the figure this release describes. */
 export function applyHubRelease(html: string, projection: DatasetPublicProjection, downloadOrigin?: string): string {

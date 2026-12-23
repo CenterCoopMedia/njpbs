@@ -32,7 +32,7 @@ export function temperatureProjection(
       geography: { level: "state", code: "NJ", label: "New Jersey" },
       adjustment: "not_applicable",
       points: [...before, ...now].map((value, index) => ({ period: month(index), value })),
-      breakdown: { title: HUB_NORMALS_TITLE, rows: meanNormalRows },
+      breakdowns: [{ title: HUB_NORMALS_TITLE, rows: meanNormalRows }],
       comparators: [],
       chartText: "Monthly means.",
       methodNote: "Mean of the whole state <each month>.",

@@ -1,4 +1,5 @@
 import type { DatasetRelease } from "./datasets.ts";
+import { hubCategories } from "./data-hub-electricity.ts";
 import { monthName, shiftMonth } from "./data-hub-months.ts";
 
 /** The climate figures compare each month with its normal. A release holds the 12 normals as categories. */
@@ -7,9 +8,10 @@ export const HUB_NORMALS_TITLE = "1991–2020 normal";
 const MONTHS = Array.from({ length: 12 }, (_, index) => monthName(shiftMonth("2000-01", index), "long", false));
 /** The normals from January to December, or null when one is missing or wrong. */
 export function monthlyNormals(
-  breakdown: DatasetRelease["breakdown"],
+  release: Pick<DatasetRelease, "breakdowns">,
   isValid: (value: number) => boolean,
 ): number[] | null {
+  const breakdown = hubCategories(release);
   const rows = breakdown?.rows ?? [];
   return breakdown?.title === HUB_NORMALS_TITLE &&
     rows.length === 12 &&
