@@ -457,6 +457,14 @@ async function capturedFixture() {
 
 it("captures native replies with server read-only transactions, query absence and complete source rows", async () => {
   const fixture = await capturedFixture();
+  if (!capsule) {
+    // A published story list adds a query and the records of its other stories to the Post read.
+    const story = structuredClone((await db.doc(`cmsPosts/${postId}`).get()).data()!);
+    Object.assign(story.published.metadata, { slug: "listed-story", title: "Listed story" });
+    await db.doc("cmsPosts/listed-story").set({ ...story, slug: "listed-story", publiclyVisible: true });
+    await db.doc("cmsStoryLists/contract-list").set({ version: 1, name: "Contract list", postIds: [postId, "listed-story"],
+      published: { name: "Contract list", postIds: [postId, "listed-story"] } });
+  }
   const captureApp = initializeAdmin({ projectId: target.projectId }, `capture-${randomUUID()}`);
   const captureDb = getFirestore(captureApp);
   const original = new Map<string, any>();
@@ -477,6 +485,11 @@ it("captures native replies with server read-only transactions, query absence an
   expect(JSON.parse(captured.replies.previewRequest).ready.status).toBe("ready");
   expect(captured.documents.some((row: any) => row.path === `cmsPosts/${postId}`)).toBe(true);
   expect(captured.documents.some((row: any) => row.path === "system/cmsPublicationRuntime")).toBe(true);
+  if (!capsule) {
+    expect(JSON.parse(captured.replies.postChrome).published.storyList.name).toBe("Contract list");
+    for (const path of ["cmsStoryLists/contract-list", "cmsPosts/listed-story"])
+      expect(captured.documents.some((row: { path: string }) => row.path === path)).toBe(true);
+  }
   const owner = (await db.doc(`system/publicDeployment/noBuildPostOwners/${postId}`).get()).data()!;
   expect(captured.documents.some((row: any) => row.path === `cmsPublishQueue/${owner.operationId}`)).toBe(true);
   expect(captured.readset.some((row: any) => row.target.kind === "query")).toBe(true);

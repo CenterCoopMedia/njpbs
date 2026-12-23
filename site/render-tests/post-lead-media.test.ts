@@ -261,6 +261,61 @@ describe("the video-first text path", () => {
   );
 });
 
+describe("a story list (#351)", () => {
+  const image = {
+    id: "list-picture",
+    url: "https://media.njpbs.org/cms-media/list/one.jpg",
+    mimeType: "image/jpeg",
+    width: 800,
+    height: 450,
+  };
+  function storyList(path: string) {
+    return {
+      name: "The cost of clean water",
+      items: [
+        { title: "River towns & prices", path: "/posts/member-a/", date: "2026-12-02", assetId: image.id },
+        { title: "This story", path, current: true },
+        { title: "Old address story", path: "/njspotlight/member-c/", date: "2026-12-11" },
+      ],
+      assets: [image],
+    };
+  }
+  async function renderWith(list: boolean, layout: (typeof LEAD_LAYOUTS)[number] = "standard") {
+    const fixture = postLeadFixture(layout, "image") as ReturnType<typeof postLeadFixture> & { storyList?: unknown };
+    const slug = String(fixture.document.published.metadata.slug);
+    if (list) fixture.storyList = storyList(`/posts/${slug}/`);
+    return compiled.renderPublishedPost(
+      projectPublishedPostRead(fixture, slug, compiled.rendererSha, new Date("2026-10-07T13:00:00Z"))!,
+    );
+  }
+  it.each(LEAD_LAYOUTS)("shows the same list under the headline and after a %s story", async (layout) => {
+    const html = await renderWith(true, layout);
+    const line = html.match(/<details class="story-list-line"[^>]*>[\s\S]*?<\/details>/)?.[0] ?? "";
+    const box = html.match(/<section class="story-list-box[^"]*"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
+    expect(line).toMatch(/Part 2 of 3: <strong[^>]*>The cost of clean water<\/strong>/);
+    expect(box).toContain("Three stories");
+    for (const part of [line, box]) {
+      expect([...part.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([
+        "/posts/member-a/",
+        "/njspotlight/member-c/",
+      ]);
+      expect(part).toMatch(/<li aria-current="page"[^>]*>[\s\S]*?This story[\s\S]*?You are reading this/);
+      expect(part).toContain("River towns &amp; prices");
+    }
+    expect(box).toMatch(
+      /<img src="https:\/\/media\.njpbs\.org\/cms-media\/list\/one\.jpg" width="800" height="450" alt="" loading="lazy"/,
+    );
+    expect(html.indexOf("</h1>")).toBeLessThan(html.indexOf("story-list-line"));
+    const story = { standard: "post-body", "special-report": "special-report__body" }[layout as string];
+    expect(
+      html.indexOf(story ?? `${layout === "interactive" ? "interactive-data" : "multimedia-feature"}__body`),
+    ).toBeLessThan(html.indexOf('class="story-list-box'));
+  });
+  it.each(LEAD_LAYOUTS)("adds nothing to a %s story in no list", async (layout) => {
+    expect(await renderWith(false, layout)).not.toMatch(/class="story-list-/);
+  });
+});
+
 describe("related links in the Reading layout", () => {
   const links = [
     { title: "First related story", path: "/posts/related-a/" },

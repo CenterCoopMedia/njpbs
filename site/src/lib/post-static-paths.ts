@@ -4,6 +4,7 @@ import { cmsRoutedContentEnabled } from "./build-target";
 import { isSpanishPostSlug, isSpotlightPostRoute } from "./public-content-routes";
 import { resolvePublicCreditLinks } from "./public-author-links";
 import type { RelatedPostLink } from "../../../packages/content-core/src/related-posts.ts";
+import type { StoryListView } from "./story-list.ts";
 import { liveRelatedLinks } from "./related-links.ts";
 
 type PostEntry = CollectionEntry<"cmsPosts">;
@@ -15,6 +16,7 @@ export type PublicPostProps =
       redirectFrom?: string;
       alternatePath?: string;
       relatedLinks?: readonly RelatedPostLink[];
+      storyList?: StoryListView;
     };
 
 // `section` is the route folder: "posts" or the NJ Spotlight "njspotlight". A

@@ -41,7 +41,11 @@ const props: Props =
         },
         credits: resolvePublicCreditLinks(renderPost.credits, renderContext.content.authors),
         ...(renderContext.content.kind === "public-post-shadow"
-          ? { alternatePath: renderContext.content.alternatePath, relatedLinks: renderContext.content.relatedLinks }
+          ? {
+              alternatePath: renderContext.content.alternatePath,
+              relatedLinks: renderContext.content.relatedLinks,
+              storyList: renderContext.content.storyList,
+            }
           : renderContext.content.kind === "private-preview"
             ? {
                 relatedLinks: liveRelatedLinks(
@@ -67,6 +71,7 @@ const language =
     : "en";
 const alternatePath = index || redirectFrom || outbound?.external ? undefined : props.alternatePath;
 const relatedLinks = index || redirectFrom ? undefined : props.relatedLinks;
+const storyList = index || redirectFrom ? undefined : props.storyList;
 const alternateLanguage = language === "es" ? "en" : "es";
 const editionPaths = alternatePath
   ? language === "es"
@@ -147,7 +152,13 @@ const articleJsonLd =
             </a>
           </p>
         )}
-        <PostPresentation entry={entry} credits={credits} canonicalUrl={canonicalUrl} relatedLinks={relatedLinks} />
+        <PostPresentation
+          entry={entry}
+          credits={credits}
+          canonicalUrl={canonicalUrl}
+          relatedLinks={relatedLinks}
+          storyList={storyList}
+        />
       </>
     )}
   </PublicSiteLayout>

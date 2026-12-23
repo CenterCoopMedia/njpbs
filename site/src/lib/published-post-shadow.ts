@@ -1,4 +1,5 @@
 import { isRelatedPostLinks, type RelatedPostLink } from "../../../packages/content-core/src/related-posts.ts";
+import { projectStoryList, type StoryListView } from "./story-list.ts";
 import {
   contentLinkReadFits,
   contentLinkDirectoryFits,
@@ -50,6 +51,7 @@ export type PublishedPostContent = Omit<CmsPreviewContent, "kind" | "target" | "
   readonly contentLinks?: readonly ContentLinkEntry[];
   readonly alternatePath?: string;
   readonly relatedLinks?: readonly RelatedPostLink[];
+  readonly storyList?: StoryListView;
   readonly navigationPages: readonly { pageId: string; path: string }[];
   readonly target: Readonly<{
     documentId: string;
@@ -312,6 +314,7 @@ export function projectPublishedPostRead(
     }
   }
   const relatedLinks = projectRelatedLinks(input.relatedLinks);
+  const storyList = projectStoryList(input.storyList, post.path);
   // The editor's Post catalog is the one list of block types the Post template
   // renders. Any other type is refused by name before it reaches the renderer.
   const outsideCatalog = post.blocks.find((block) => !SECTION_BLOCK_CATALOG.post.includes(block.type));
@@ -330,6 +333,7 @@ export function projectPublishedPostRead(
     authors,
     ...(typeof alternatePath === "string" ? { alternatePath } : {}),
     ...(relatedLinks ? { relatedLinks } : {}),
+    ...(storyList ? { storyList } : {}),
     ...projectChrome(input),
     ...joined,
   });

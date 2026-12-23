@@ -148,6 +148,20 @@ it("refreshes a static story whose only request-time input is its related links"
   await db.doc("cmsPosts/related-one").delete();
 });
 
+it("refreshes a static story that is in a published story list (#351)", async () => {
+  const document = post(); document.published.blocks.pop();
+  const read = await fixture(document);
+  const member = structuredClone(postFixture.document);
+  Object.assign(member.published.metadata, { slug: "member-one", title: "Member story" });
+  await db.doc("cmsPosts/member-one").set(member);
+  await db.doc("cmsStoryLists/water").set({ version: 1, name: "Water", postIds: ["shadow-fixture", "member-one"] });
+  expect(await read()).toEqual({ kind: "pass" });
+  await db.doc("cmsStoryLists/water").update({ published: { name: "Water", postIds: ["shadow-fixture", "member-one"] } });
+  const decision = await read();
+  expect(decision.kind).toBe("code-post");
+  expect(decision.published.storyList.items.map((item: { path: string }) => item.path)).toEqual([path, "/posts/member-one/"]);
+});
+
 it("refreshes a CTA-only newsletter reference after approval and withdrawal", async () => {
   const document = post(); document.published.blocks.pop();
   const read = await fixture(document);

@@ -43,6 +43,7 @@
     "schedule-copy": "packages/content-core/src/schedule-copy.ts",
     "scroll-story": "packages/content-core/src/scroll-story.ts",
     "spotlight-archive-paths": "packages/content-core/src/spotlight-archive-paths.ts",
+    "story-list": "packages/content-core/src/story-list.ts",
     "town-lookup": "packages/content-core/src/town-lookup.ts",
     "video-block": "packages/content-core/src/video-block.ts"
   }
