@@ -16,6 +16,7 @@ import { liveBlogPostingJsonLd } from "../lib/live-blog-structured-data";
 import { containsVideo } from "../../../packages/content-core/src/video-block";
 import { isSpanishPostSlug } from "../lib/public-content-routes";
 import { resolveNjDecidesSocialImage } from "../lib/nj-decides-social-images";
+import { isWordPressStory } from "../lib/post-layout";
 import type { PublicPostProps } from "../lib/post-static-paths";
 import { liveRelatedLinks } from "../lib/related-links.ts";
 
@@ -80,7 +81,7 @@ const baseArticleJsonLd =
     ? null
     : newsArticleJsonLd({
         title: post.title,
-        description: post.seo?.description ?? (post.summary || (post.spotlightArchive ? post.excerpt : "")),
+        description: post.seo?.description ?? (post.summary || (isWordPressStory(post) ? post.excerpt : "")),
         canonicalPath,
         datePublished: post.archivePublishedAt ?? post.displayDate,
         dateModified: post.updateShown ? post.updatedDate : null,
