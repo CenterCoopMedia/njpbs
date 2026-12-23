@@ -294,7 +294,7 @@ A release from a survey can have margins of error:
 ```
 
 - A margin of error is always at the 90% confidence level. The Census Bureau publishes this level. If your source uses another level, leave the field out and give the margin and its level in `methodNote`.
-- It is a number of 0 or more, without a plus or minus sign, in the unit of its value. When `unit` is `percent` or `percent_change`, it counts percentage points.
+- It is a number of 0 or more, without a plus or minus sign, in the unit of its value. When `unit` is `percent` or `percent_change`, it counts percentage points. For `percent` it is 100 at most, because no proportion can be further from its estimate.
 - Leave it out when the source gives none. A `0` tells readers that the margin is zero.
 - Readers see it in words below the main value, in a column of the tables, and in the CSV and JSON files.
 - No Data Hub figure shows margins of error from a release yet, so Boardwalk refuses a release for a Data Hub figure that has one.
