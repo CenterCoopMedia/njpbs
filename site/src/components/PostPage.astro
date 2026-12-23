@@ -190,7 +190,6 @@ const sidebarGroups = groupLinkCardDirectories(
         <figure class="post-hero">
           <div class="post-hero__frame">
             <img src={hero.url} width={hero.width} height={hero.height} alt={heroAlt} {...heroLoading} />
-            <span class="post-hero__wash" aria-hidden="true"></span>
           </div>
           <PostImageCaption caption={post.heroImageCaption} credit={hero.credit} />
         </figure>
@@ -515,15 +514,6 @@ const sidebarGroups = groupLinkCardDirectories(
     display: block;
     width: 100%;
     height: auto;
-  }
-
-  .post-hero__wash {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background:
-      linear-gradient(145deg, rgba(255, 255, 255, 0.08), transparent 32%),
-      linear-gradient(180deg, transparent 76%, rgba(6, 7, 15, 0.18));
   }
 
   .post--mixed .post-masthead__signal {
