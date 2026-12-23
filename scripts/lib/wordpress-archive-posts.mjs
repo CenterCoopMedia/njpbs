@@ -309,9 +309,18 @@ function oldSitePage(href) {
 /**
  * New addresses for links in imported bodies. A link to an imported story goes to its Post
  * and a link to a registered file goes to the media store. Every other link stays as it was.
+ * `archive` holds all stories of the site, so a name that two of them have is never used.
  */
-export function linkIndex({ stories, slugs, media }) {
+export function linkIndex({ stories, archive = stories, slugs, media }) {
   const pages = new Map();
+  const names = new Map();
+  for (const story of archive) {
+    const key = story.sourceStatus === "publish" && oldSitePage(story.permalink)?.key;
+    if (!key) continue;
+    // A story of the first site has its date before the name.
+    const name = /(?:\d\d-\d\d-\d\d-)?([^/]*)\/?$/.exec(key.toLowerCase())[1];
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
   for (const story of stories) {
     const slug = slugs.get(story.postId);
     if (!slug) continue;
@@ -321,11 +330,9 @@ export function linkIndex({ stories, slugs, media }) {
     const old = oldSitePage(story.permalink);
     if (!old) continue;
     pages.set(old.key, path);
-    // A link with only a name stays as it was when two stories have that name. A story of the first
-    // site has its date before the name. It was never in those folders, but its name counts too.
-    const [, date, ownName] = /(\d\d-\d\d-\d\d-)?([^/]*)\/?$/.exec(old.key.toLowerCase());
-    const name = `name:${ownName}`;
-    pages.set(name, date || pages.has(name) ? null : path);
+    // A dated story was never in the folders that lead to a name.
+    const name = old.key.toLowerCase().split("/").at(-2);
+    if (names.get(name) === 1) pages.set(`name:${name}`, path);
   }
   return {
     get(href) {

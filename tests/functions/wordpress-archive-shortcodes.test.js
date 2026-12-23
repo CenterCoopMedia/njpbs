@@ -284,4 +284,8 @@ it("points a link to an old address of an imported story at its Post, and only t
   for (const url of [`${old}/?p=9`, `${old}/news/video/the-budget/`, `${old}/news/a-clip/`, `${old}/news/video/a-school/`,
     "https://example.org/video/a-clip/"])
     expect(href(url)).toBe(url);
+  // A second story with the name counts when it is not in this load.
+  const links = linkIndex({ stories: [others[3]], archive: others, slugs: new Map([["5", "the-budget"]]), media: mediaIndex([]) });
+  expect(links.get(`${old}/news/video/the-budget/`)).toBeUndefined();
+  expect(links.get(`${old}/video/the-budget/`)).toBe("/njspotlight/the-budget/");
 });
