@@ -654,7 +654,7 @@ Module._load = function (request, ...rest) {
       });
       expect(result.status, result.stderr).toBe(1);
       expect(result.stderr).toContain("routed:true");
-      expect(result.stderr.trim().split("\n").at(-1)).toBe('{"ready":false,"error":"browser_sign_in_failed"}');
+      expect(result.stderr.trim().split("\n").at(-1)).toBe('{"ready":false,"error":"browser_sign_in_failed","cause":"Error"}');
       expect(result.stderr).not.toContain("synthetic");
     } finally {
       for (const fd of fds) fs.closeSync(fd);

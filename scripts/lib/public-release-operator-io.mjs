@@ -5,12 +5,16 @@ import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { kindCause } from "./provider-call.mjs";
 import protocol from "../../functions/lib/public-release-pair.js";
 import targets from "../../functions/lib/publication-target.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-export function operatorRefused() {
-  throw new Error("Public release operator refused; preserve the original packet and read its attempt");
+export function operatorRefused(error) {
+  throw new Error(
+    "Public release operator refused; preserve the original packet and read its attempt",
+    error && kindCause(error),
+  );
 }
 export function parseOperatorArgs(args, modes = ["--apply", "--readback"]) {
   if (
@@ -50,8 +54,8 @@ export function assertOperatorSource(commitSha) {
       !assertDevelopmentSource(options.cwd)
     )
       operatorRefused();
-  } catch {
-    operatorRefused();
+  } catch (error) {
+    operatorRefused(error);
   }
 }
 /** Public credential identity and vault pointer only; never a credential value. */

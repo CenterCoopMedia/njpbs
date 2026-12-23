@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { failureText } from "./lib/provider-call.mjs";
 import { parseDevOperatorCredential } from "./lib/dev-proof-admission.mjs";
 
 const require = createRequire(import.meta.url);
@@ -137,7 +138,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       process.exitCode = code;
     },
     (error) => {
-      console.error(error.message);
+      console.error(failureText(error));
       process.exitCode = 2;
     },
   );

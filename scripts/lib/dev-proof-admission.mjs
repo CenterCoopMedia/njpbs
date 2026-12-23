@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { isatty } from "node:tty";
+import { kindCause } from "./provider-call.mjs";
 
 const PROJECT = "njpbs-site-dev";
 const require = createRequire(import.meta.url);
@@ -8,8 +9,8 @@ export function parseDevOperatorCredential(input) {
   let account;
   try {
     account = JSON.parse(input);
-  } catch {
-    throw new Error("dev_operator_credential_required");
+  } catch (error) {
+    throw new Error("dev_operator_credential_required", kindCause(error));
   }
   if (
     account?.type !== "service_account" ||
@@ -55,8 +56,8 @@ export async function openDevAdmission(stream) {
       try {
         const snapshot = await db.doc("system/noBuildPostAdmission").get();
         return snapshot.data();
-      } catch {
-        throw new Error("dev_admission_read_failed");
+      } catch (error) {
+        throw new Error("dev_admission_read_failed", kindCause(error));
       }
     },
     readEditor: async (uid) => {
@@ -71,8 +72,8 @@ export async function openDevAdmission(stream) {
               email: value.email,
             }
           : null;
-      } catch {
-        throw new Error("dev_editor_profile_read_failed");
+      } catch (error) {
+        throw new Error("dev_editor_profile_read_failed", kindCause(error));
       }
     },
     close: () => deleteApp(app),

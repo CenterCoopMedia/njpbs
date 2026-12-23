@@ -57,6 +57,12 @@ export async function resolveBrowserTarget(env = process.env) {
   return { target, adminOrigin: values.CMS_DEV_ADMIN_ORIGIN, accessOrigins, access: true };
 }
 
+// The cause as lib/provider-call.mjs builds it. This file runs from a partial checkout and imports nothing of it.
+// The code or class only: a browser or parse error can quote the page or the credential.
+const kindCause = (error) => ({
+  cause: Object.assign(new Error(error?.code ?? error?.constructor?.name ?? "none"), { name: "FaultCause" }),
+});
+
 export const LAUNCH_OPTIONS = {
   channel: "chrome",
   headless: true,
@@ -94,7 +100,8 @@ export async function verifyBrowserSafety(browser) {
       throw new Error("browser_sandbox_required");
     }
   } catch (error) {
-    throw new Error(error?.message === "browser_sandbox_required" ? error.message : "browser_safety_check_failed");
+    if (error?.message === "browser_sandbox_required") throw error;
+    throw new Error("browser_safety_check_failed", kindCause(error));
   } finally {
     await cdp?.detach().catch(() => {});
   }
@@ -177,7 +184,7 @@ async function readPipe(stream, timeoutMs = CREDENTIAL_TIMEOUT_MS) {
     return input;
   } catch (error) {
     if (error?.message === "credential_timeout") throw error;
-    throw new Error("invalid_credential");
+    throw new Error("invalid_credential", kindCause(error));
   } finally {
     clearTimeout(timeout);
     if (!stream.destroyed) stream.destroy();
@@ -280,7 +287,7 @@ export async function openAuthenticatedCmsBrowser({
   } catch (error) {
     if (browser) await browser.close().catch(() => {});
     if (BROWSER_SAFETY_ERRORS.includes(error?.message)) throw error;
-    throw new Error("browser_sign_in_failed");
+    throw new Error("browser_sign_in_failed", kindCause(error));
   }
 }
 
@@ -399,8 +406,8 @@ async function readAccessHeaders() {
     return developmentInstallAccess(
       await readPipe(createReadStream("", { fd: ACCESS_CREDENTIAL_FD, autoClose: true })),
     );
-  } catch {
-    throw new Error("invalid_access_credential");
+  } catch (error) {
+    throw new Error("invalid_access_credential", kindCause(error));
   }
 }
 
@@ -456,7 +463,8 @@ async function main() {
       ...BROWSER_SAFETY_ERRORS,
     ];
     const code = allowed.includes(error?.message) ? error.message : "browser_unavailable";
-    process.stderr.write(`${JSON.stringify({ ready: false, error: code })}\n`);
+    const cause = error?.cause?.name === "FaultCause" ? error.cause.message : undefined;
+    process.stderr.write(`${JSON.stringify({ ready: false, error: code, cause })}\n`);
     process.exitCode = 1;
   }
 }

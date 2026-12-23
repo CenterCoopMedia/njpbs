@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import pairs from "../../functions/lib/public-release-pair.js";
 import pairWork from "../../functions/lib/public-release-pair-work.js";
+import { kindCause } from "./provider-call.mjs";
 
 export const PRIVATE_PREFLIGHT_ATTEMPTS = "privatePairPreflightAttempts";
 const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
@@ -21,15 +22,15 @@ const DEFINITE_REFUSALS = new Set([
 const matches = (pattern, value) => typeof value === "string" && pattern.test(value);
 const object = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value));
 export class PrivatePairPreflightError extends Error {
-  constructor(code, uncertain = false) {
-    super("Private pair preflight refused");
+  constructor(code, uncertain = false, error = undefined) {
+    super("Private pair preflight refused", error && kindCause(error));
     this.name = "PrivatePairPreflightError";
     this.code = code;
     this.uncertain = uncertain;
   }
 }
-const refuse = (code, uncertain = false) => {
-  throw new PrivatePairPreflightError(code, uncertain);
+const refuse = (code, uncertain = false, error = undefined) => {
+  throw new PrivatePairPreflightError(code, uncertain, error);
 };
 const exact = (value, keys) => {
   if (!object(value) || Object.keys(value).length !== keys.length || keys.some((key) => !Object.hasOwn(value, key)))
@@ -56,8 +57,8 @@ function identity(kind, value) {
       const pair = pairs.parsePublicReleasePair(value);
       pairWork.assertPrivatePairResources(pair);
       return pair;
-    } catch {
-      refuse("preflight-input-invalid");
+    } catch (error) {
+      refuse("preflight-input-invalid", false, error);
     }
   }
   if (kind === "publisher") {
@@ -129,8 +130,8 @@ function readerInstallationResult(plan, value) {
       "origin",
     ]);
     exact(value.publisher, ["pairDigest", "publisher", "readerContractDigest", "capabilities"]);
-  } catch {
-    refuse("private-preflight-not-ready");
+  } catch (error) {
+    refuse("private-preflight-not-ready", false, error);
   }
   const deployment = value.seals.deployment,
     publisher = value.publisher;
@@ -238,7 +239,7 @@ async function boundedJson(response, uncertain) {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch (error) {
     if (error instanceof PrivatePairPreflightError) throw error;
-    refuse("preflight-response-invalid", uncertain);
+    refuse("preflight-response-invalid", uncertain, error);
   } finally {
     await reader.cancel();
   }
@@ -314,8 +315,8 @@ export function createPrivatePairPreflightCaller({
     let observation;
     try {
       observation = await assertTargetCurrent({ plan });
-    } catch {
-      refuse("preflight-target-unavailable");
+    } catch (error) {
+      refuse("preflight-target-unavailable", false, error);
     }
     if (observation !== plan.installedTargetDigest) refuse("preflight-target-changed");
   };
@@ -344,8 +345,8 @@ export function createPrivatePairPreflightCaller({
         redirect: "error",
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
       });
-    } catch {
-      refuse("preflight-request-uncertain", uncertain);
+    } catch (error) {
+      refuse("preflight-request-uncertain", uncertain, error);
     }
     return boundedJson(response, uncertain);
   };
@@ -353,8 +354,8 @@ export function createPrivatePairPreflightCaller({
     let token;
     try {
       token = await readToken();
-    } catch {
-      refuse("preflight-credential-unavailable");
+    } catch (error) {
+      refuse("preflight-credential-unavailable", false, error);
     }
     if (typeof token !== "string" || !token || /[\r\n]/.test(token)) refuse("preflight-credential-unavailable");
     const envelope = await request(
@@ -421,8 +422,8 @@ export function createPrivatePairPreflightCaller({
         let url;
         try {
           url = new URL(session.exchange_url);
-        } catch {
-          refuse("preflight-response-invalid", true);
+        } catch (error) {
+          refuse("preflight-response-invalid", true, error);
         }
         if (
           url.protocol !== "https:" ||
@@ -488,6 +489,7 @@ export function createPrivatePairPreflightCaller({
           : new PrivatePairPreflightError(
               signal?.aborted ? "preflight-cancelled" : "preflight-attempt-uncertain",
               true,
+              error,
             );
       await firestore
         .runTransaction(async (tx) => {
@@ -510,10 +512,11 @@ export function createPrivatePairPreflightCaller({
       return await invoke(input, progress);
     } catch (error) {
       if (error instanceof PrivatePairPreflightError) throw error;
-      // SDK and injected-boundary errors may quote credentials; keep no cause.
+      // SDK and injected-boundary errors may quote credentials; keep the category only.
       throw new PrivatePairPreflightError(
         signal?.aborted ? "preflight-cancelled" : "preflight-boundary-unavailable",
         progress.reserved,
+        error,
       );
     }
   };

@@ -1,4 +1,5 @@
 import { assertDevelopmentSource } from "./render-development-config.mjs";
+import { failureKind } from "./lib/provider-call.mjs";
 import { readFileSync, realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -121,9 +122,9 @@ async function main() {
   }
 }
 main().catch((error) => {
-  const detail = mismatch && error instanceof mismatch ? `: ${error.message}` : "";
+  const detail = mismatch && error instanceof mismatch ? error.message : failureKind(error);
   process.stderr.write(
-    `Private preview pair operation was not confirmed${detail}; preserve and reconcile the original attempt\n`,
+    `Private preview pair operation was not confirmed: ${detail}; preserve and reconcile the original attempt\n`,
   );
   process.exitCode = 1;
 });

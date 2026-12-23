@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
 import protocol from "../functions/lib/public-release-pair.js";
+import { failureKind } from "./lib/provider-call.mjs";
 import history from "./lib/superseded-publication-history.cjs";
 import {
   operatorRefused,
@@ -43,8 +44,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const result = await runSupersededHistoryOperator(process.argv.slice(2));
     process.stdout.write(`${JSON.stringify(result)}\n`);
-  } catch {
-    process.stderr.write("Superseded history command refused. Preserve the original packet and listing.\n");
+  } catch (error) {
+    process.stderr.write(
+      `Superseded history command refused (${failureKind(error)}). Preserve the original packet and listing.\n`,
+    );
     process.exitCode = 1;
   }
 }

@@ -1,3 +1,4 @@
+import { kindCause } from "./provider-call.mjs";
 import { repositoryMatches } from "./repository-identity.mjs";
 import { chmodSync, lstatSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -338,8 +339,8 @@ function functionsSecretEntries(repoRoot) {
     return readdirSync(resolve(repoRoot, "functions"))
       .filter((name) => name.startsWith(".secret"))
       .sort();
-  } catch {
-    throw new Error("Admin E2E could not inspect the Functions source directory.");
+  } catch (error) {
+    throw new Error("Admin E2E could not inspect the Functions source directory.", kindCause(error));
   }
 }
 
@@ -352,16 +353,16 @@ export function assertNoFunctionsSecretFiles(repoRoot) {
 function secretOverrideMetadata(path) {
   try {
     return lstatSync(path);
-  } catch {
-    throw new Error("Admin E2E secret override is unavailable.");
+  } catch (error) {
+    throw new Error("Admin E2E secret override is unavailable.", kindCause(error));
   }
 }
 
 function secretOverrideContent(path) {
   try {
     return readFileSync(path, "utf8");
-  } catch {
-    throw new Error("Admin E2E secret override is unreadable.");
+  } catch (error) {
+    throw new Error("Admin E2E secret override is unreadable.", kindCause(error));
   }
 }
 
@@ -392,8 +393,8 @@ export function createFunctionsSecretOverride(repoRoot) {
       mode: 0o600,
     });
     chmodSync(path, 0o600);
-  } catch {
-    throw new Error("Admin E2E could not create the Functions secret override.");
+  } catch (error) {
+    throw new Error("Admin E2E could not create the Functions secret override.", kindCause(error));
   }
   const metadata = secretOverrideMetadata(path);
   const receipt = {
@@ -412,8 +413,8 @@ export function cleanupFunctionsSecretOverride(receipt) {
   assertFunctionsSecretOverride(receipt);
   try {
     unlinkSync(receipt.path);
-  } catch {
-    throw new Error("Admin E2E could not remove the Functions secret override.");
+  } catch (error) {
+    throw new Error("Admin E2E could not remove the Functions secret override.", kindCause(error));
   }
   receipt.removed = true;
   if (functionsSecretEntries(receipt.repoRoot).length > 0) {

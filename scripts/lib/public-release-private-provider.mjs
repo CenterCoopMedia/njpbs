@@ -1,7 +1,8 @@
+import { kindCause } from "./provider-call.mjs";
 import { waitForWorkerReadback } from "./cloudflare-worker-readback.mjs";
 export class PrivateProviderNotSent extends Error {
-  constructor() {
-    super("Private provider effect was not sent");
+  constructor(error) {
+    super("Private provider effect was not sent", error && kindCause(error));
     this.name = "PrivateProviderNotSent";
   }
 }

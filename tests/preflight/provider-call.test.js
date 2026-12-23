@@ -3,7 +3,7 @@ import { request as httpRequest } from "node:http";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
-import { ABSENT_EXIT, CALLER_REFUSED, failureText, faultCause, faultKind, faultLine, kindCause, httpFault, main, permanentFailure, providerCall, providerCallSync, providerGcloud, providerJson, providerWrite, readBackWrite } from "../../scripts/lib/provider-call.mjs";
+import { ABSENT_EXIT, CALLER_REFUSED, failureKind, failureText, faultCause, faultKind, faultLine, kindCause, httpFault, main, permanentFailure, providerCall, providerCallSync, providerGcloud, providerJson, providerWrite, readBackWrite } from "../../scripts/lib/provider-call.mjs";
 
 const options = () => ({ wait: vi.fn().mockResolvedValue(), log: vi.fn() });
 const http = (status, headers = {}) => httpFault(new Response(null, { status, headers }));
@@ -225,6 +225,15 @@ describe("provider call rule", () => {
       Object.assign(new Error("private"), { status: 2, stderr: "private" }), new TypeError("private"), new (class ReferencedRecordError extends Error {})("private")];
     expect(faults.map(faultKind)).toEqual(["HTTP 503", "ENOENT", "code 7", "provider-http-refused", "auth/invalid-credential", "Error", "Error", "exit 2", "TypeError", "Error"]);
     expect(failureText(new Error("Fixed sentence", kindCause(new Error("private", { cause: new Error("private") }))))).toBe("Fixed sentence; cause: Error");
+  });
+
+  it("keeps the first cause through each wrap, and withholds a message that is not ours", () => {
+    const first = new Error("step_failed", kindCause(Object.assign(new Error("private"), { code: "ECONNRESET" })));
+    const last = new Error("Command refused", kindCause(first));
+    expect(failureKind(last)).toBe("Command refused; cause: ECONNRESET");
+    expect(failureKind(Object.assign(last, { code: "preflight-refused" }))).toBe("preflight-refused; cause: ECONNRESET");
+    expect(failureKind(new Error("dev_target_required"))).toBe("dev_target_required");
+    expect(failureKind(new Error("private text for someone@example.org"))).toBe("Error");
   });
 
   it("names Git's own failure line, and the exit code of a command that named none", () => {

@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { ADMIN_ORIGIN, PUBLIC_ORIGIN, openDevEditor, openCredentialPipe } from "./lib/dev-editor-browser.mjs";
+import { failureKind } from "./lib/provider-call.mjs";
 import { openDevAdmission } from "./lib/dev-proof-admission.mjs";
 
 const run = promisify(execFile);
@@ -728,8 +729,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       `${JSON.stringify({ result: receipt.result, mode: receipt.mode, cleanup: receipt.cleanup })}\n`,
     );
     if (receipt.result !== "pass") process.exitCode = 1;
-  } catch {
-    process.stderr.write("Dev proof could not start. Check arguments and fd 3.\n");
+  } catch (error) {
+    process.stderr.write(`Dev proof could not start (${failureKind(error)}). Check arguments and fd 3.\n`);
     process.exitCode = 1;
   }
 }
