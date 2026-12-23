@@ -690,6 +690,11 @@ export interface EditorField {
    */
   requiredWhen?: string;
   /**
+   * Releases `required` while the record does not hold this key at all. An empty value still
+   * counts as missing. An imported bio card (#1395) has no checked date, because nobody checked it.
+   */
+  releasedWhenAbsent?: true;
+  /**
    * For a `url` field: sibling text fields that give the link its accessible name. A
    * filled link needs at least one of them before it can publish, because a linked image
    * with no alt text or caption is a link a screen reader cannot name.
@@ -1380,6 +1385,7 @@ const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } =
       help: "The date these facts were verified. Recheck roles before publishing.",
       kind: "date",
       required: true,
+      releasedWhenAbsent: true,
     },
   ],
   prose: [

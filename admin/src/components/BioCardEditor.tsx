@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { editorFieldsForBlock, type EditorField } from "../../../packages/content-core/src/editor-admin";
 import type { ImageData } from "../../../packages/content-core/src/content-model";
-import { editorFieldValidationMessage } from "../lib/field-validation";
+import { editorFieldValidationMessage, fieldIsRequired } from "../lib/field-validation";
 import type { AdminBlock } from "../lib/block-factory";
 import type { MediaCategoryDefinition } from "../lib/functions";
 import { BioPickerDialog } from "./BioPickerDialog";
@@ -52,6 +52,7 @@ export function BioCardEditor({
   const [pickerOpen, setPickerOpen] = useState(false);
   const fields = editorFieldsForBlock("bio_card")
     .filter((field) => !["profileId", "kind", "image"].includes(field.key))
+    .map((field) => ({ ...field, required: fieldIsRequired(field, block.data) }))
     .map((field) =>
       field.key === "area" && block.data.kind === "organization"
         ? {

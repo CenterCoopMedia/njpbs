@@ -15,9 +15,7 @@ export function blockContentError(
       const error = electionResultsError(block.data, complete && visible.has(block.id));
       if (error) return error;
     }
-    // An imported bio card has no checked date. A staff card always holds the field, at least empty.
-    const undated = block.type === "bio_card" && block.data.asOf === undefined;
-    const fields = editorFieldsForBlock(block.type).filter((field) => !(undated && field.key === "asOf"));
+    const fields = editorFieldsForBlock(block.type);
     if (block.type === "content_shelf") {
       // Admission includes future writer values before the editor offers them.
       const presentation = fields.find((field) => field.key === "presentation");

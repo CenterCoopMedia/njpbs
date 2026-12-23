@@ -22,6 +22,17 @@ function session(uid: string, getIdToken = vi.fn(async () => "staff-token")) {
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe("bio selection in an article", () => {
+  it("asks for the checked date, except on an imported card that never had one", () => {
+    const undated: Record<string, unknown> = { ...profile };
+    delete undated.asOf;
+    const show = (data: Record<string, unknown>) => {
+      render(<BioCardEditor hasError onChange={vi.fn()} block={{ id: "b1", type: "bio_card", order: 0, visible: true, data }} />);
+      const missing = screen.queryByText("Facts checked is required.") !== null;
+      cleanup();
+      return missing;
+    };
+    expect([show(undated), show({ ...undated, asOf: "" }), show(profile)]).toEqual([false, true, false]);
+  });
   it("loads only on request, searches, previews and inserts a public snapshot", async () => {
     const loader = vi.fn(async () => catalog); const change = vi.fn();
     render(<BioCatalogProvider loader={loader} sessionKey="writer"><Draft change={change} /></BioCatalogProvider>);
