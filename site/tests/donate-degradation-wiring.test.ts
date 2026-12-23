@@ -520,6 +520,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   // The minimum wage record links to its checked www.nj.gov/labor/ source (three links), the card anchor
   // and the fixed Data Hub.
   "data-hub-wage.ts": 5,
+  // The unemployment record links to its checked www.nj.gov/labor/ source (three links) and the fixed Data Hub.
+  "data-hub-unemployment.ts": 4,
   // Three existing constructors (race jumps, source and AP) plus the reviewed
   // candidate-link helper, whose URLs come only from the fixed 2026 roster map.
   "election-results-render.ts": 4,

@@ -1159,6 +1159,60 @@ describe("durable dataset correction refresh", () => {
     expect(await announced()).toBe(17.75);
   });
 
+  it("publishes an approved unemployment rate to the Data Hub Page and refuses a release the Hub cannot show", async () => {
+    // Synthetic rates for 61 months that end in April 2027.
+    const firstDay = (index) => new Date(Date.UTC(2022, 3 + index, 1)).toISOString().slice(0, 10);
+    const april = { start: "2027-04-01", end: "2027-04-30", label: "April 2027" };
+    const rate = (value, changes = {}) => ({ ...datasetRelease(), label: "Unemployment rate", unit: "percent", value, period: april,
+      adjustment: "seasonally_adjusted",
+      points: Array.from({ length: 61 }, (_, index) => index === 49 ? { period: firstDay(index), value: null, missingReason: "Not published" }
+        : { period: firstDay(index), value: index === 60 ? value : 6 }),
+      comparators: [{ label: "U.S.", unit: "percent", value: 4.4, period: april, geography: { level: "nation", code: "US", label: "United States" },
+        adjustment: "seasonally_adjusted", source: { publisher: "Example bureau", title: "National rate", url: "https://www.bls.gov/example.htm", seriesId: "LNS14000000" }, comparisonNote: "A different survey." }],
+      source: { publisher: "Example agency", title: "Jobs report", url: "https://www.nj.gov/labor/example.shtml", seriesId: "LASST340000000000003" },
+      reuse: { display: "allowed", exports: "allowed", evidence: "Synthetic", note: "" }, releasedOn: "2027-05-20", verifiedOn: "2027-05-20", ...changes });
+    const hubRef = firestore.doc("cmsPages/data-hub");
+    const shown = async () => hubReleaseBinding({ ...(await hubRef.get()).data().published,
+      dataHubCompositionVersion: 1 }).projections[0].release.value;
+    let record = await saveDataset(rate(5.3));
+    record = (await transition(record, "review")).body.dataset;
+    record = (await transition(record, "approve", { expectedUseCount: 0 })).body.dataset;
+    const first = (await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } })).body.figure;
+    const block = { ...dataFigureBlock("figure-hub", record.id, { mode: "latestApproved" }), order: 25 };
+    const source = { id: "data-hub", title: "Data Hub", status: "draft", version: 2, createdBy: actor.uid, previousSlugs: [],
+      dataHubCompositionVersion: 1, blocks: [block, ...hubComposition.defaultDataHubBlocks()] };
+    const published = freezeSource("cmsPages", source, first);
+    const operationId = `${"D".repeat(19)}6`;
+    const owner = { ...pageOwner(operationId, published), pageId: "data-hub", path: "/data-hub/", ownedPaths: ["/data-hub/"] };
+    const batch = db.batch();
+    batch.update(db.doc("system/noBuildPostAdmission"), { "families.pages.ids": ["data-hub"] });
+    batch.update(db.doc(pageOwnership.PAGE_CAPABILITY_PATH), { dataHubReportingVersion: 1, dataHubCompositionVersion: 1 });
+    batch.set(db.doc("cmsPages/data-hub"), { ...source, version: 8, publiclyVisible: true, published });
+    batch.set(db.doc(`${pageOwnership.PAGE_OWNER_COLLECTION}/data-hub`), owner);
+    batch.set(db.doc(`cmsPublishQueue/${operationId}`), { status: "success", transport: "page-no-build-v1", noBuildPage: owner, backgroundRuntime: runtime });
+    batch.set(pageOwnership.pageRouteRef(db, "/data-hub/"), { schemaVersion: 1, pageId: "data-hub", path: "/data-hub/" });
+    await batch.commit();
+    await writeUsage("cmsPages", "data-hub", published);
+    expect(await shown()).toBe(5.3);
+
+    const correction = { changeKind: "correction", changeNote: "Revised" };
+    record = await saveDataset(rate(5.2, { ...correction, comparators: [] }), record);
+    record = (await transition(record, "review")).body.dataset;
+    const refused = await transition(record, "approve", { expectedUseCount: 1 });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain("needs one seasonally adjusted U.S. rate for the same month");
+
+    record = await saveDataset(rate(5.2, correction), record);
+    record = (await transition(record, "review")).body.dataset;
+    expect(await shown()).toBe(5.3);
+    const approved = await transition(record, "approve", { expectedUseCount: 1 });
+    expect(approved.status, approved.body.error).toBe(200);
+    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: approved.body.dataset.refreshJobId });
+    const [task] = [...(await ownerTasks(approved.body.dataset.refreshJobId)).values()];
+    expect(task, task.error ?? "").toMatchObject({ status: "pending", error: null });
+    expect(await shown()).toBe(5.2);
+  });
+
   it("moves only latest-approved owners to a new release and withdraws every use after archive proof", async () => {
     const september = datasetRelease();
     let record = await saveDataset(september);

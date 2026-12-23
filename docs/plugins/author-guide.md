@@ -277,6 +277,17 @@ Extra rules for the Data Hub minimum wage. Boardwalk applies them when `source.s
 
 The Data Hub shows the newest rate as announced until January 1 of its year in New Jersey. On that day it becomes the current rate without a new feed. The chart shows the last eight rates.
 
+Extra rules for the Data Hub unemployment rate. Boardwalk applies them when `source.seriesId` is `LASST340000000000003`, `unit` is `percent` and the geography is the state of New Jersey:
+
+- `source.url` starts with `https://www.nj.gov/labor/`, and `adjustment` is `seasonally_adjusted`.
+- `period` is one full calendar month.
+- `points` has 61 months or more in a row, each dated the first of its month, and ends with the month in `period`. A month that the source did not publish has a `null` value and a `missingReason`. Each rate is above 0, below 25 and has one decimal place at most.
+- `value` equals the newest point.
+- `comparators` has one U.S. rate for the same month, with series `LNS14000000`, the same adjustment and an address that starts with `https://www.bls.gov/`. Boardwalk needs a `comparisonNote`, because the U.S. rate comes from a different survey.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows the newest 61 months.
+
 ### Schema file
 
 Your schema must be as strict as Boardwalk's rules or stricter. Use JSON Schema draft 2020-12, `additionalProperties: false` on each object, a `maxLength` on each string, a `maxItems` on each list, and no remote `$ref`. Boardwalk compiles the schema in strict mode at install, so an unknown keyword or format fails the install. Boardwalk checks `format: "date"`, so an impossible date such as `2026-02-30` fails. Rules that a schema cannot state, such as "one full calendar month", are checked by Boardwalk after the schema. This plugin sends exactly two points, so its schema allows exactly two; Boardwalk's own limit is 240. This is the schema for the example, `schemas/electricity-price.schema.json`.

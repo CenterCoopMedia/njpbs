@@ -148,7 +148,9 @@ function insight(now: number, date: string, before: number | null, year: number 
   }
   if (year !== null) {
     const change = gap(now, year);
-    parts.push(change === 0 ? `the same as in ${lastYear}` : `${size(change)} ${change > 0 ? "above" : "below"} ${lastYear}`);
+    parts.push(
+      change === 0 ? `the same as in ${lastYear}` : `${size(change)} ${change > 0 ? "above" : "below"} ${lastYear}`,
+    );
   }
   const change = gap(now, us);
   const national = `the U.S. ${named(date, "long", false)} unemployment rate of ${percent(us)}`;
@@ -171,15 +173,9 @@ export function applyHubUnemployment(
   const { shown, us } = read;
   const seed = JSON.parse(HUB_SOURCE_DATA.exec(html)![2]);
   const index = seed.metrics.findIndex((item: { id: string }) => item.id === "unemployment");
-  const {
-    // These describe the compiled series and its own check.
-    historyNote: _note,
-    historyRetrieved: _retrieved,
-    historyVerificationUrl: _verification,
-    nextCheck,
-    nextReleaseLabel,
-    ...base
-  } = seed.metrics[index];
+  const { nextCheck, nextReleaseLabel, ...base } = seed.metrics[index];
+  // These describe the compiled series and its own check.
+  for (const field of ["historyNote", "historyRetrieved", "historyVerificationUrl"]) delete base[field];
   const now = release.value,
     date = shown.at(-1)!.date,
     period = named(date, "long"),
@@ -294,7 +290,7 @@ function builtPalette(shell: string): Palette {
   };
 }
 const f = (value: number) => value.toFixed(1);
-/** "October 2025 observation" or "October 2025 and May 2026 observations". */
+/** Say which months the line leaves out. The reader has the same text. */
 function reading(rows: Month[]): string {
   const missing = rows.filter((row) => row.value === null).map((row) => named(row.date, "long"));
   if (!missing.length) return "Each point on the line is the rate for one month.";
@@ -317,7 +313,15 @@ function chart(metric: HubUnemploymentMetric, compact: boolean, color: Palette):
     maximum = Math.max(8, Math.ceil(highest / step) * step);
   const x = (index: number) => left + ((right - left) * index) / end,
     y = (value: number) => bottom - (value / maximum) * (bottom - top);
-  const text = (px: number, py: number, value: string, fontSize: number, weight: number, anchor: string, fill: string) =>
+  const text = (
+    px: number,
+    py: number,
+    value: string,
+    fontSize: number,
+    weight: number,
+    anchor: string,
+    fill: string,
+  ) =>
     `<text x="${f(px)}" y="${f(py)}" fill="${fill}" text-anchor="${anchor}" font-size="${fontSize}" font-weight="${weight}" font-family="PBS Sans,Avenir Next,Segoe UI,Arial,sans-serif">${hubEscape(value)}</text>`;
   let marks = "";
   for (let tick = 0; tick <= maximum; tick += step)
@@ -345,7 +349,15 @@ function chart(metric: HubUnemploymentMetric, compact: boolean, color: Palette):
       color.secondary,
     );
   marks += `<circle cx="${f(x(end))}" cy="${f(y(metric.value))}" r="7" fill="${color.highlight}" stroke="${color.bg}" stroke-width="2"/>`;
-  marks += text(right - 6, y(metric.value) - 21, plainPercent(metric.value), compact ? 21 : 24, 750, "end", color.highlight);
+  marks += text(
+    right - 6,
+    y(metric.value) - 21,
+    plainPercent(metric.value),
+    compact ? 21 : 24,
+    750,
+    "end",
+    color.highlight,
+  );
   const missing = rows.filter((row) => row.value === null).map((row) => row.date);
   const id = `viz-unemployment-page-${compact ? "mobile" : "desktop"}`;
   return `<svg class="history-svg--${compact ? "mobile" : "desktop"} v7-viz" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">Five-year monthly trend</title><desc id="${id}-desc">Five-year monthly trend. ${reading(rows)}. ${rows.length} sourced points from ${rows[0].date} to ${rows[end].date}.${missing.length ? ` Missing observations: ${missing.join(", ")}.` : ""}</desc>${marks}</svg>`;
