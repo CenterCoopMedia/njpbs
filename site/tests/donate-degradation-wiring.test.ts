@@ -383,7 +383,7 @@ const donateRenderSites: ReadonlyArray<{
     source: "../../packages/content-core/src/bio-render.ts",
     landmarks: [
       { name: "validated public bio data", binding: /if \(!isBioCardData\(data, true\)\) return "";/g, occurrences: 1 },
-      { name: "source anchor", binding: /<a href="\$\{escapeHtml\(data\.sourceUrl\)\}">/g, occurrences: 1 },
+      { name: "source anchor", binding: /<a href="\$\{escapeHtml\(source\)\}">/g, occurrences: 1 },
     ],
   },
   {
