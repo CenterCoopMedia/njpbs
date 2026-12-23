@@ -168,3 +168,26 @@ it("opens a dataset from the list when its public update status cannot be read",
   expect(screen.getByLabelText("Dataset title")).toHaveValue("Electricity rates");
   expect(screen.getByText(/This dataset has 2 published figures/)).toBeVisible();
 });
+
+it("closes at once after changes are discarded, while the list loads", async () => {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
+    approvedReleaseId: null, version: 1, state: "draft", archived: false, canEdit: true, canApprove: false };
+  let lists = 0;
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action !== "list") return { dataset, useCount: 0, affectedUseCount: 0, uses: [] };
+    lists += 1;
+    return lists === 1 ? { datasets: [dataset], nextCursor: null } : new Promise(() => {});
+  });
+  const onClose = vi.fn();
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <DatasetLibraryDialog api={api} principal={publisher} onClose={onClose} /> }])} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit dataset" }));
+  const title = await screen.findByLabelText("Dataset title");
+  await waitFor(() => expect(title).toBeEnabled());
+  fireEvent.change(title, { target: { value: "Changed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Back to datasets" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Discard/ }));
+  await waitFor(() => expect(lists).toBe(2));
+  expect(screen.queryByLabelText("Dataset title")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(onClose).toHaveBeenCalledOnce();
+});
