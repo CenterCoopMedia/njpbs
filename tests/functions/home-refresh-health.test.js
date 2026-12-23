@@ -84,13 +84,26 @@ describe("the alarm while a Page owns the homepage", () => {
 
   it("speaks when new stories keep replacing a refresh that fails", async () => {
     const later = start + 20 * minute;
-    await publishStory(second, 2, { waitingSince: start, attempts: 1, claim: null, nextAttemptAt: later + minute });
+    await publishStory(second, 2, { waitingSince: start, attempts: 1, claim: "running", nextAttemptAt: later + minute });
     await check(later);
     expect(messages).toEqual([]);
-    await taskRef(second).update({ attempts: 2 });
+    await taskRef(second).update({ triedBefore: true });
     await check(later);
     expect(messages).toHaveLength(1);
     expect((await failedHome()).since).toBe(start);
+  });
+
+  it("sees a recovery that a new story replaced before the next look", async () => {
+    await taskRef(first).update(exhausted);
+    await check(start + 8 * minute);
+    const provenAt = start + 8 * minute + 1;
+    await publishStory(second, 2, { provenAt });
+    await check(start + 9 * minute);
+    expect(await failedHome()).toBeUndefined();
+    await taskRef(second).update(exhausted);
+    await check(start + 16 * minute);
+    expect((await failedHome()).since).toBeGreaterThanOrEqual(provenAt);
+    expect(messages).toHaveLength(2);
   });
 
   it("holds a late refresh while publishing is paused, but not a failed one", async () => {

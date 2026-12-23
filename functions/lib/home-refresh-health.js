@@ -9,24 +9,50 @@
 // - nothing touched the task for 15 minutes after it was due, or a change waits for 15 minutes and at
 //   least one try failed (home_refresh_delayed).
 //
-// A new story replaces the task and gets new tries. The new task keeps the time of the first change
-// that still waits (`waitingSince`), so frequent publishing cannot defer the alarm.
+// A new story replaces the task and gets new tries. The new task keeps what the alarm needs from the
+// earlier ones, so frequent publishing can neither defer the alarm nor hide a recovery:
+// `waitingSince` (the first change that still waits), `triedBefore` (a try for it failed) and
+// `provenAt` (the last time that the homepage was proven).
 
 const REFRESH_ALERT_AFTER_MS = 15 * 60_000;
 const HOME_REFRESH_REASONS = ["home_refresh_failed", "home_refresh_delayed"];
 
-const waiting = (pendingSince, reason = null) => ({
+const waiting = (pendingSince, reason = null, provenAt = null) => ({
   current: false,
-  good: null,
+  good: provenAt ? { receipt: { verifiedAt: provenAt } } : null,
   reason,
   terminalFailure: reason === "home_refresh_failed",
   pendingSince,
 });
 
 /** When the oldest change that this task must show was published. */
-function homeRefreshWaitingSince(snapshot) {
-  return snapshot.data()?.waitingSince ?? snapshot.createTime?.toMillis();
+const waitingSinceOf = (snapshot) => snapshot.data()?.waitingSince ?? snapshot.createTime?.toMillis();
+
+/** A failure during a release gives its try back, so it does not count here. */
+const tryFailed = (task) => task.triedBefore === true || task.attempts >= 2 || (task.attempts >= 1 && !task.claim);
+
+/** Reads only. What a new refresh task keeps from the state that it replaces. */
+async function carriedRefreshStateInTransaction({ firestore, transaction, owner }) {
+  const signal = owner.homeRefresh;
+  if (!signal) return {};
+  const superseded = signal.status === "superseded";
+  const snapshot = await transaction.get(
+    firestore.doc(superseded ? `cmsPublishQueue/${owner.operationId}` : signal.taskPath),
+  );
+  const row = snapshot.data();
+  if (!row) return {};
+  const kept = superseded || signal.status === "verified" ? { provenAt: provenTime(row) } : pendingState(snapshot, row);
+  return Object.fromEntries(Object.entries(kept).filter(([, value]) => value === true || Number.isFinite(value)));
 }
+
+const provenTime = (row) =>
+  ["verified", "success"].includes(row.status) ? row.completedAt?.toMillis?.() : row.provenAt;
+
+const pendingState = (snapshot, task) => ({
+  waitingSince: waitingSinceOf(snapshot),
+  triedBefore: tryFailed(task),
+  provenAt: task.provenAt,
+});
 
 async function readPendingTask({ firestore, transaction, signal }) {
   if (
@@ -58,14 +84,13 @@ async function readHomeRefreshHealthInTransaction({ firestore, transaction, owne
     return ["pending", "failed"].includes(queue?.status) ? waiting(null) : { current: true };
   }
   const { snapshot, task } = await readPendingTask({ firestore, transaction, signal });
-  const since = homeRefreshWaitingSince(snapshot);
+  const since = waitingSinceOf(snapshot);
   if (task.status === "failed" && task.nextAttemptAt === null && task.claim == null)
-    return waiting(since, "home_refresh_failed");
+    return waiting(since, "home_refresh_failed", task.provenAt);
   // A retry by hand sets the due time to 0, so the last write bounds it.
   const due = Math.max(task.nextAttemptAt ?? 0, snapshot.updateTime.toMillis());
-  // The second try starts only after a real failure; a failure during a release gives its try back.
-  const failing = task.attempts >= 2 && time - since >= REFRESH_ALERT_AFTER_MS;
-  return waiting(since, failing || time - due >= REFRESH_ALERT_AFTER_MS ? "home_refresh_delayed" : null);
+  const failing = tryFailed(task) && time - since >= REFRESH_ALERT_AFTER_MS;
+  return waiting(since, failing || time - due >= REFRESH_ALERT_AFTER_MS ? "home_refresh_delayed" : null, task.provenAt);
 }
 
-module.exports = { HOME_REFRESH_REASONS, homeRefreshWaitingSince, readHomeRefreshHealthInTransaction };
+module.exports = { HOME_REFRESH_REASONS, carriedRefreshStateInTransaction, readHomeRefreshHealthInTransaction };
