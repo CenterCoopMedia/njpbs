@@ -56,8 +56,8 @@ async function setup({ observe = true } = {}) {
   session = created.session;
   session = (await staffCall("set_mapping", { baseMappingVersion: 1, deviceId: device.deviceId, inputs })).session;
   await agentCall("verify_mapping", { mappingVersion: session.mappingVersion, inputs, fields });
-  session = (await staffCall("set_session_state", { baseGeneration: session.generation, state: "ready" })).session;
-  session = (await staffCall("set_session_state", { baseGeneration: session.generation, state: "active" })).session;
+  session = (await staffCall("set_session_state", { baseGeneration: session.generation, baseState: session.state, state: "ready" })).session;
+  session = (await staffCall("set_session_state", { baseGeneration: session.generation, baseState: session.state, state: "active" })).session;
   if (observe) await agentCall("observe", { observation: sample() });
 }
 
@@ -212,7 +212,7 @@ describe("private live production Firestore and HTTP boundary", () => {
     expect(changed.session.state).toBe("draft");
     expect(changed.session.generation).toBe(session.generation + 1);
     session = changed.session;
-    const stale = await invoke({ action: "set_session_state", sessionId: session.id, requestId: randomUUID(), baseGeneration: session.generation, state: "ready" });
+    const stale = await invoke({ action: "set_session_state", sessionId: session.id, requestId: randomUUID(), baseGeneration: session.generation, baseState: session.state, state: "ready" });
     expect(stale.statusCode).toBe(409);
     const mismatch = await invoke({ action: "verify_mapping", sessionId: session.id, deviceId: device.deviceId,
       mappingVersion: 3, inputs, fields, inputTypes }, { agent: true });
@@ -232,8 +232,8 @@ describe("private live production Firestore and HTTP boundary", () => {
     }
     expect((await agentCall("verify_mapping", { mappingVersion: 3, inputs: textInputs, overlayInputs, fields })).mapping)
       .toMatchObject({ inputs: textInputs, overlayInputs, state: "commissioned" });
-    session = (await staffCall("set_session_state", { baseGeneration: session.generation, state: "ready" })).session;
-    session = (await staffCall("set_session_state", { baseGeneration: session.generation, state: "active" })).session;
+    session = (await staffCall("set_session_state", { baseGeneration: session.generation, baseState: session.state, state: "ready" })).session;
+    session = (await staffCall("set_session_state", { baseGeneration: session.generation, baseState: session.state, state: "active" })).session;
     await agentCall("observe", { observation: sample() });
     const text = templateId === "headline" ? headline("Layered headline") : { templateId, name: "Studio name", title: "" };
     const row = await banner(text);
@@ -393,7 +393,7 @@ describe("private live production Firestore and HTTP boundary", () => {
     expect((await agentCall("fence", { commandId: clear.id })).allowed).toBe(true);
   });
   it("admits and observes managed Clear before any native sample, using the zero sentinel", async () => {
-    await staffCall("set_session_state", { baseGeneration: session.generation, state: "ended" });
+    await staffCall("set_session_state", { baseGeneration: session.generation, baseState: session.state, state: "ended" });
     observationSequence = 0;
     await setup({ observe: false });
     const clear = (await staffCall("command", { commandId: randomUUID(), sessionGeneration: session.generation,
@@ -663,8 +663,27 @@ describe("private live production Firestore and HTTP boundary", () => {
     expect((await db.doc(`liveProductionDevices/${device.deviceId}`).get()).data().activeSessionId).toBeNull();
     expect((await agentCall("fence", { commandId: take.id })).allowed).toBe(false);
     expect((await agentCall("heartbeat", { timingId: "after-remap" })).fences.lastSequence).toBe(1);
-    session = (await staffCall("set_session_state", { baseGeneration: session.generation, state: "ended" })).session;
+    session = (await staffCall("set_session_state", { baseGeneration: session.generation, baseState: session.state, state: "ended" })).session;
     expect((await agentCall("fence", { commandId: take.id })).allowed).toBe(false);
+  });
+  it("does not end a session that went active while the end dialog was open (#1921)", async () => {
+    session = (await staffCall("set_mapping", { baseMappingVersion: 2, deviceId: device.deviceId, inputs })).session;
+    await agentCall("verify_mapping", { mappingVersion: session.mappingVersion, inputs, fields });
+    const ready = (await staffCall("set_session_state", { baseGeneration: session.generation, baseState: "draft", state: "ready" })).session;
+    const end = { action: "set_session_state", sessionId: session.id, requestId: randomUUID(), baseGeneration: ready.generation, baseState: "ready", state: "ended" };
+    // A colleague starts the show before the first person confirms.
+    const active = (await staffCall("set_session_state", { baseGeneration: ready.generation, baseState: "ready", state: "active" })).session;
+    expect(active.generation).toBe(ready.generation);
+    const refused = await invoke(end);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.body.error).toBe("Someone else changed this session. Check its current state, then try again.");
+    expect((await ok({ action: "get_session", sessionId: session.id })).session.state).toBe("active");
+    expect((await db.doc(`liveProductionDevices/${device.deviceId}`).get()).data().activeSessionId).toBe(session.id);
+    expect((await invoke({ ...end, requestId: randomUUID(), baseState: undefined })).statusCode).toBe(400);
+    // A repeat of an answered request still returns its first result.
+    const confirmed = { ...end, requestId: randomUUID(), baseState: "active" };
+    expect((await ok(confirmed)).session.state).toBe("ended");
+    expect(await ok(confirmed)).toMatchObject({ replayed: true, session: { state: "ended" } });
   });
   it("denies staff without existing global edit access and rejects inactive or mismatched devices", async () => {
     for (const user of [{ ...staff, approvedActive: false }, { ...staff, principal: { grants: [{ role: "staff" }] } },

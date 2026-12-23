@@ -88,9 +88,9 @@ describe("studio enrollment Firestore/Auth/HTTP boundary", () => {
           inputTypes: { headline: "GT", name_title: "GT" }, titleFiles: { headline: null, name_title: null } } }, verified);
     expect(verified.statusCode).toBe(200);
     session = (await staffCall({ action: "set_session_state", requestId: randomUUID(), sessionId: session.id,
-      baseGeneration: session.generation, state: "ready" })).session;
+      baseGeneration: session.generation, baseState: session.state, state: "ready" })).session;
     session = (await staffCall({ action: "set_session_state", requestId: randomUUID(), sessionId: session.id,
-      baseGeneration: session.generation, state: "active" })).session;
+      baseGeneration: session.generation, baseState: session.state, state: "active" })).session;
     const call = async () => {
       const res = response();
       await live.createLiveProductionHandler({ firestore: db, clock: () => now, agent: true,

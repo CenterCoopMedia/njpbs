@@ -228,7 +228,7 @@ describe("studio connection controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Make active" }));
     await screen.findByText(/Session is active/);
     expect(api.calls.filter(body => body.action === "set_session_state")).toMatchObject([
-      { baseGeneration: 2, state: "ready" }, { baseGeneration: 2, state: "active" },
+      { baseGeneration: 2, baseState: "draft", state: "ready" }, { baseGeneration: 2, baseState: "ready", state: "active" },
     ]);
     expect(screen.getByLabelText("Load studio input details")).toBeDisabled();
     expect(api.calls.some(body => body.action === "command")).toBe(false);

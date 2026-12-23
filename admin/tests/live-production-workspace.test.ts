@@ -62,7 +62,7 @@ describe("cmsLiveProduction adapter", () => {
     expect((await client.archive({ action: "archive_banner", sessionId: session.id, requestId: "archive", bannerId: "headline-banner", baseVersion: 1 })).archived).toBe(true);
     const csv = "templateId,headline,name,title\nheadline,news,,";
     expect(await client.importCsv({ action: "import_csv", sessionId: session.id, requestId: "import", csv, archiveExisting: true })).toEqual([added]);
-    expect(await client.endSession({ action: "set_session_state", sessionId: session.id, requestId: "end", baseGeneration: 1, state: "ended" })).toEqual(ended);
+    expect(await client.endSession({ action: "set_session_state", sessionId: session.id, requestId: "end", baseGeneration: 1, baseState: "active", state: "ended" })).toEqual(ended);
     expect(call.mock.calls.map(([body]) => body.action)).toEqual(["create_session", "save_banner", "archive_banner", "import_csv", "set_session_state"]);
     expect(call.mock.calls[1][0]).not.toHaveProperty("bannerId");
     expect(call.mock.calls[3][0]).toMatchObject({ csv, archiveExisting: true });
@@ -74,7 +74,7 @@ describe("cmsLiveProduction adapter", () => {
     call.mockResolvedValue({ success: true, banners: [banners()[0], banners()[0]] });
     await expect(client.importCsv({ action: "import_csv", sessionId: session.id, requestId: "import", csv: "any" })).rejects.toThrow(/reconciliation/);
     call.mockResolvedValue({ success: true, session: { ...session, state: "ended", generation: 1 } });
-    await expect(client.endSession({ action: "set_session_state", sessionId: session.id, requestId: "end", baseGeneration: 1, state: "ended" })).rejects.toThrow(/reconciliation/);
+    await expect(client.endSession({ action: "set_session_state", sessionId: session.id, requestId: "end", baseGeneration: 1, baseState: "active", state: "ended" })).rejects.toThrow(/reconciliation/);
   });
   it("pages the authorized program source without inventing a separate catalog", async () => {
     const source = vi.fn().mockResolvedValue({ programs: [{ id: "program-id", title: "Program title" }], nextPage: 3 });
