@@ -107,7 +107,7 @@ describe("CMS service public-page projection", () => {
       const moved = reorder([lead!, note, ...rest.reverse(), intro!]);
       const expected = moved.slice(1).map((block) => block.id);
       expect(kinds(moved).map(([, id]) => id)).toEqual(expected);
-      expect(kinds(moved.map(({ section: _section, ...block }) => block as PageBlock))).toEqual(kinds(moved));
+      expect(kinds(moved.map((block) => ({ ...block, section: undefined })))).toEqual(kinds(moved));
       const hidden = moved.map((block) => (block.id === note.id ? { ...block, visible: false } : block));
       expect(kinds(hidden).map(([, id]) => id)).toEqual(expected.slice(1));
       const removed = moved.filter((block) => block.id !== note.id && block.id !== intro!.id);
