@@ -562,6 +562,12 @@ function transcriptSummary(job) {
       ].includes(job.errorCode))
       ? { errorCode: job.errorCode }
       : {}),
+    // A free retry that stops with the same error as the attempt before it will probably stop again.
+    ...(["failed", "needs_reconciliation"].includes(job.phase) &&
+    job.errorCode &&
+    job.errorCode === job.previousErrorCode
+      ? { repeatedFailure: true }
+      : {}),
   };
 }
 

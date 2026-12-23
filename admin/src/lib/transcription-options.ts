@@ -8,7 +8,6 @@ export interface TranscriptionBudget {
   consumedSubmissions: number;
   consumedAudioSeconds: number;
   remainingAudioSeconds: number;
-  outstanding?: number;
 }
 export interface TranscriptionOptions {
   success: true;
@@ -25,7 +24,7 @@ export interface TranscriptionOptions {
     maxDurationSeconds: number;
   };
   limits: {
-    requester: { audioSeconds: number; outstanding: number };
+    requester: { audioSeconds: number };
     global: { audioSeconds: number };
   };
   budget: { day: string; requester: TranscriptionBudget; global: TranscriptionBudget };

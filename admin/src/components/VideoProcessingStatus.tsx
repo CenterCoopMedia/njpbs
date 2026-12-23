@@ -33,8 +33,7 @@ const statusHelp: Record<string, string> = {
     "The saved transcript result could not be verified. An administrator must check the original request and provider account before trying again. The request will not be submitted again automatically.",
   local_audio_preparation_failed:
     "The service could not prepare this video’s audio after three tries. Ask a CMS administrator to check the video.",
-  paid_budget_unavailable:
-    "Paid transcription is waiting for the paid allowance or another paid request to finish. Daily limits reset at midnight UTC.",
+  paid_budget_unavailable: "Paid transcription is waiting for paid minutes. The daily minutes reset at midnight UTC.",
   billing_unavailable:
     "Processing cannot start while billing is unavailable. Ask a CMS administrator to check billing.",
   transcription_failed:

@@ -170,10 +170,6 @@ it.each([
   const first = await call("request", { ...body, attemptKey: "11111111-1111-4111-8111-111111111111" }, { paid });
   expect(first.statusCode).toBe(200);
   const id = first.body.transcript.id;
-  if (paid) {
-    const job = (await ref(id).get()).data();
-    await firestore.collection("mediaTranscriptionBudgets").doc(job.budgetReservation.slotRecord).delete();
-  }
   await ref(id).update({ active: false, phase: "ready", outputs: { txt: "text" } });
   const again = await call("request", { ...body, attemptKey: "22222222-2222-4222-8222-222222222222" }, { paid });
   expect(again.statusCode).toBe(200);
@@ -285,8 +281,6 @@ describe("paid slot recovery from saved descendants", () => {
     expect(replies[1].body.transcript.id).toBe(id);
     expect((await ref(id).get()).data()).toMatchObject({ previousTranscriptId: selected });
     expect((await firestore.collection(jobs.TRANSCRIPT_LIMITS).doc("outstanding").get()).data()).toEqual({ activeIds: [id] });
-    const actorLimitId = createHash("sha256").update(actor.uid).digest("hex");
-    expect((await firestore.collection(jobs.TRANSCRIPT_LIMITS).doc(actorLimitId).get()).data()).toEqual({ activeId: id });
     expect((await ref(ancestor.id).get()).data()).toEqual(before);
     expect((await ancestor.budgetRef.get()).data()).toMatchObject({ consumedSubmissions: 1, consumedAudioSeconds: 60 });
     expect(await jobs.claimTranscript(firestore, ref(id), source)).not.toBeNull();
@@ -343,44 +337,36 @@ it("admits one free retry when the same predecessor races with different recogni
   expect(rows.size).toBe(1);
 });
 
-it("allows only one active free retry per staff member across predecessors", async () => {
+it("runs free retries of different transcripts at the same time and sets no daily number", async () => {
   const previous = await uncertain();
-  const otherPrevious = "f".repeat(64);
-  await ref(otherPrevious).set({ ...(await ref(previous).get()).data(), id: otherPrevious, phase: "failed", active: false });
-  const admitted = await call("request", { ...identity, ...settings, provider: "local", newAttemptOf: previous,
-    attemptKey: "11111111-1111-4111-8111-111111111111" });
-  expect(admitted.statusCode).toBe(200);
-  const blocked = await call("request", { ...identity, languageCode: "es-US", maxSpeakers: 9,
-    provider: "local", newAttemptOf: otherPrevious, attemptKey: "22222222-2222-4222-8222-222222222222" });
-  expect(blocked.statusCode).toBe(429);
-  expect(blocked.body.error).toBe("You already have an active free transcript retry");
+  // Counters from before #2044 are at the old limit and name an active retry.
+  const actorRecord = createHash("sha256").update(JSON.stringify(["free-transcript-retry-actor-v1", actor.uid])).digest("hex");
+  await firestore.collection("mediaSourceTranscriptFreeRetryLimits").doc(actorRecord)
+    .set({ kind: "actor", day: new Date().toISOString().slice(0, 10), count: 5, activeId: "f".repeat(64) });
+  for (let index = 1; index <= 7; index++) {
+    const older = String(index).repeat(64);
+    await ref(older).set({ ...(await ref(previous).get()).data(), id: older, phase: "failed", active: false });
+    const result = await call("request", { ...identity, languageCode: "en-US", maxSpeakers: index + 1,
+      provider: "local", newAttemptOf: older });
+    expect(result.statusCode).toBe(200);
+    expect(result.body.cached).toBe(false);
+  }
+  expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).where("provider", "==", "local").where("active", "==", true).get()).size).toBe(7);
 });
 
-it("caps free retries at five per UTC day after active and ready cache reuse", async () => {
-  const previous = await uncertain();
-  let fifth;
-  for (let index = 0; index < 5; index++) {
-    const result = await call("request", { ...identity, languageCode: "en-US", maxSpeakers: index + 2,
-      provider: "local", newAttemptOf: previous,
-      attemptKey: `${String(index + 1).repeat(8)}-${String(index + 1).repeat(4)}-4${String(index + 1).repeat(3)}-8${String(index + 1).repeat(3)}-${String(index + 1).repeat(12)}` });
-    expect(result.statusCode).toBe(200);
-    fifth = result.body.transcript;
-    if (index < 4) await ref(result.body.transcript.id).update({ active: false, phase: "failed" });
-  }
-  const activeCache = await call("request", { ...identity, languageCode: "en-US", maxSpeakers: 6,
-    provider: "local", newAttemptOf: previous, attemptKey: "66666666-6666-4666-8666-666666666666" });
-  expect(activeCache.statusCode).toBe(200); expect(activeCache.body.cached).toBe(true);
-  expect(activeCache.body.transcript.id).toBe(fifth.id);
-  await ref(fifth.id).update({ active: false, phase: "ready" });
-  const readyCache = await call("request", { ...identity, languageCode: "en-US", maxSpeakers: 6,
-    provider: "local", newAttemptOf: previous, attemptKey: "77777777-7777-4777-8777-777777777777" });
-  expect(readyCache.statusCode).toBe(200); expect(readyCache.body.cached).toBe(true);
-  expect(readyCache.body.transcript.id).toBe(fifth.id);
-  const blocked = await call("request", { ...identity, languageCode: "en-US", maxSpeakers: 7,
-    provider: "local", newAttemptOf: previous, attemptKey: "88888888-8888-4888-8888-888888888888" });
-  expect(blocked.statusCode).toBe(429);
-  expect(blocked.body.error).toBe("You have reached five free transcript retries today");
-});
+it.each([["local_input_failed", true], ["local_processing_failed", false]])(
+  "says when a free retry stops with the same error as the attempt before it (%s)", async (errorCode, repeated) => {
+    const first = await call("request", { ...identity, ...settings, provider: "local" });
+    const stop = { active: false, phase: "needs_reconciliation" };
+    await ref(first.body.transcript.id).update({ ...stop, errorCode: "local_input_failed" });
+    const retry = await call("request", { ...identity, ...settings, provider: "local", newAttemptOf: first.body.transcript.id });
+    expect(retry.statusCode).toBe(200);
+    expect(retry.body.transcript.repeatedFailure).toBeUndefined();
+    await ref(retry.body.transcript.id).update({ ...stop, errorCode });
+    const saved = await call("get", { ...identity, transcriptId: retry.body.transcript.id });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.body.transcript.repeatedFailure).toBe(repeated || undefined);
+  });
 
 it.each([undefined, "local"])("keeps initial local requests outside free retry counters (provider %s)", async (provider) => {
   const initial = await call("request", { ...identity, ...settings, ...(provider ? { provider } : {}) });
@@ -415,11 +401,11 @@ it.each([{ enabled: false }, { localEnabled: false }])("refuses an initial local
   expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).get()).size).toBe(0);
 });
 
-it("fails closed when a free retry counter is malformed", async () => {
+it("fails closed when the free retry record of a transcript is malformed", async () => {
   const previous = await uncertain();
-  const actorRecord = createHash("sha256").update(JSON.stringify(["free-transcript-retry-actor-v1", actor.uid])).digest("hex");
-  await firestore.collection("mediaSourceTranscriptFreeRetryLimits").doc(actorRecord)
-    .set({ kind: "actor", day: "2026-10-28", count: "five", activeId: "f".repeat(64) });
+  const record = createHash("sha256").update(JSON.stringify(["free-transcript-retry-predecessor-v1", previous])).digest("hex");
+  await firestore.collection("mediaSourceTranscriptFreeRetryLimits").doc(record)
+    .set({ kind: "predecessor", previousTranscriptId: previous, activeId: "not-a-job" });
   const result = await call("request", { ...identity, ...settings, provider: "local", newAttemptOf: previous });
   expect(result.statusCode).toBe(503);
   expect(result.body.error).toBe("Free transcript retry limits need an administrator's check");

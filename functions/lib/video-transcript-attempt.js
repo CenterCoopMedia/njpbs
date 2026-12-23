@@ -7,7 +7,6 @@ const { PAID_FALLBACK_POLICY } = require("./video-transcript-fallback-policy");
 
 const TERMINAL_PHASES = new Set(["ready", "failed", "needs_reconciliation", "cancelled", "stale"]);
 const FREE_RETRY_LIMITS = "mediaSourceTranscriptFreeRetryLimits";
-const FREE_RETRY_DAILY_LIMIT = 5;
 const JOB_ID = /^[a-f0-9]{64}$/;
 
 function parseNewAttempt(value, attemptKey) {
@@ -128,91 +127,49 @@ function assertAttemptProvider(job, provider, credential) {
   }
 }
 
-function validUtcDay(day) {
-  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
-  const value = new Date(`${day}T00:00:00Z`);
-  return Number.isFinite(value.getTime()) && value.toISOString().slice(0, 10) === day;
-}
-
 function limitError() {
   return new SourceMediaValidationError("Free transcript retry limits need an administrator's check", 503);
 }
 
-async function pointedRetryJob(tx, firestore, record, expected) {
-  if (!record) return null;
+// One free retry of the same earlier transcript runs at a time. Nothing counts retries per person or per day.
+async function readFreeRetrySlot(tx, firestore, previousTranscriptId) {
+  const ref = firestore.collection(FREE_RETRY_LIMITS).doc(
+    createHash("sha256")
+      .update(JSON.stringify(["free-transcript-retry-predecessor-v1", previousTranscriptId]))
+      .digest("hex"),
+  );
+  const snapshot = await tx.get(ref);
+  if (!snapshot.exists) return ref;
+  const record = snapshot.data();
+  if (
+    !record ||
+    Object.keys(record).sort().join(",") !== "activeId,kind,previousTranscriptId" ||
+    record.kind !== "predecessor" ||
+    record.previousTranscriptId !== previousTranscriptId ||
+    !JOB_ID.test(record.activeId)
+  ) {
+    throw limitError();
+  }
   const job = (await tx.get(firestore.collection("mediaSourceTranscriptJobs").doc(record.activeId))).data();
   if (
     !job ||
     job.id !== record.activeId ||
     job.provider !== "local" ||
     job.requestedProvider !== "local" ||
-    (expected.previousTranscriptId && job.previousTranscriptId !== expected.previousTranscriptId) ||
-    (expected.requestedBy && job.requestedBy !== expected.requestedBy) ||
+    job.previousTranscriptId !== previousTranscriptId ||
     typeof job.active !== "boolean" ||
     job.active === TERMINAL_PHASES.has(job.phase)
   ) {
     throw limitError();
   }
-  return job;
-}
-
-async function readFreeRetryLimits(tx, firestore, previousTranscriptId, actorUid, day) {
-  const predecessorRef = firestore.collection(FREE_RETRY_LIMITS).doc(
-    createHash("sha256")
-      .update(JSON.stringify(["free-transcript-retry-predecessor-v1", previousTranscriptId]))
-      .digest("hex"),
-  );
-  const actorRef = firestore.collection(FREE_RETRY_LIMITS).doc(
-    createHash("sha256")
-      .update(JSON.stringify(["free-transcript-retry-actor-v1", actorUid]))
-      .digest("hex"),
-  );
-  const [predecessorSnapshot, actorSnapshot] = await Promise.all([tx.get(predecessorRef), tx.get(actorRef)]);
-  const predecessor = predecessorSnapshot.data();
-  const actor = actorSnapshot.data();
-  if (
-    predecessorSnapshot.exists &&
-    (!predecessor ||
-      Object.keys(predecessor).sort().join(",") !== "activeId,kind,previousTranscriptId" ||
-      predecessor.kind !== "predecessor" ||
-      predecessor.previousTranscriptId !== previousTranscriptId ||
-      !JOB_ID.test(predecessor.activeId))
-  ) {
-    throw limitError();
-  }
-  if (
-    actorSnapshot.exists &&
-    (!actor ||
-      Object.keys(actor).sort().join(",") !== "activeId,count,day,kind" ||
-      actor.kind !== "actor" ||
-      !validUtcDay(actor.day) ||
-      !Number.isSafeInteger(actor.count) ||
-      actor.count < 1 ||
-      actor.count > FREE_RETRY_DAILY_LIMIT ||
-      !JOB_ID.test(actor.activeId))
-  ) {
-    throw limitError();
-  }
-  const [predecessorJob, actorJob] = await Promise.all([
-    pointedRetryJob(tx, firestore, predecessor, { previousTranscriptId }),
-    pointedRetryJob(tx, firestore, actor, { requestedBy: actorUid }),
-  ]);
-  if (predecessorJob?.active) {
+  if (job.active) {
     throw new SourceMediaValidationError("A free transcript retry is already active for this earlier request", 429);
   }
-  if (actorJob?.active) {
-    throw new SourceMediaValidationError("You already have an active free transcript retry", 429);
-  }
-  const count = actor?.day === day ? actor.count : 0;
-  if (count >= FREE_RETRY_DAILY_LIMIT) {
-    throw new SourceMediaValidationError("You have reached five free transcript retries today", 429);
-  }
-  return { predecessorRef, actorRef, day, count };
+  return ref;
 }
 
-function reserveFreeRetryLimits(tx, limits, previousTranscriptId, id) {
-  tx.set(limits.predecessorRef, { kind: "predecessor", previousTranscriptId, activeId: id });
-  tx.set(limits.actorRef, { kind: "actor", day: limits.day, count: limits.count + 1, activeId: id });
+function reserveFreeRetrySlot(tx, ref, previousTranscriptId, id) {
+  tx.set(ref, { kind: "predecessor", previousTranscriptId, activeId: id });
 }
 
 module.exports = {
@@ -221,6 +178,6 @@ module.exports = {
   readAttemptSlot,
   finishedAttempt,
   assertAttemptProvider,
-  readFreeRetryLimits,
-  reserveFreeRetryLimits,
+  readFreeRetrySlot,
+  reserveFreeRetrySlot,
 };

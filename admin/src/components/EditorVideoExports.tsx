@@ -628,7 +628,7 @@ export function EditorVideoExports({
               ) : null}
             </div>
             {selected.canCancel ? (
-              <p>Cancellation is available before processing starts. It does not restore the daily allowance.</p>
+              <p>Cancellation is available before processing starts. It does not give back daily export time.</p>
             ) : null}
             {selected.state === "ready" ? (
               <>

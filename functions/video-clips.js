@@ -58,10 +58,15 @@ const { assertOriginalReadable, safeStorageDiagnostic } = require("./lib/source-
 const ENABLED = defineString("CMS_MEDIA_CLIP_PROCESSING_ENABLED", { default: "false" });
 const EDITOR_EXPORTS_ENABLED = defineString("CMS_MEDIA_EDITOR_EXPORTS_ENABLED", { default: "false" });
 const ORIGINAL_COPIES_ENABLED = defineString("CMS_MEDIA_ORIGINAL_COPIES_ENABLED", { default: "false" });
-const USER_CLIP_EXPORTS_PER_DAY = 30;
-const GLOBAL_CLIP_EXPORTS_PER_DAY = 120;
+// Web MP4 clips use no editor time, so a daily count bounds them. Every other format is bounded by editor time only.
+const USER_WEB_CLIPS_PER_DAY = 300;
+const GLOBAL_WEB_CLIPS_PER_DAY = 1200;
+const USER_UNFINISHED_EXPORTS = 5;
+const CLIP_TICK_PAGE_SIZE = 120;
 const USER_EDITOR_SECONDS_PER_DAY = 24 * 60 * 60;
 const GLOBAL_EDITOR_SECONDS_PER_DAY = 4 * USER_EDITOR_SECONDS_PER_DAY;
+// The station passing this much editor time in one UTC day writes one log line. It refuses nothing.
+const EDITOR_SECONDS_NOTICE = 10 * 60 * 60;
 // For an editor format, these worker codes come only from inspecting the pinned original, so a retry fails again.
 // Rate and scan codes are left out: the output check raises them too. A source-export length mismatch is left out:
 // that job's identity excludes the web copy, so a corrected web copy must be able to retry it.
@@ -112,16 +117,28 @@ function editorExportsEnabled() {
 function originalCopiesEnabled() {
   return ORIGINAL_COPIES_ENABLED.value() === "true";
 }
+function durationLabel(totalMinutes) {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const part = (value, unit) => (value ? [`${value} ${unit}${value === 1 ? "" : "s"}`] : []);
+  return [...part(hours, "hour"), ...part(minutes, "minute")].join(" ") || "less than 1 minute";
+}
+function resetLabel(resetAt) {
+  const format = (options) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", ...options });
+  const time = format({ hour: "numeric", minute: "2-digit" }).format(resetAt);
+  return `${time} ET on ${format({ month: "long", day: "numeric" }).format(resetAt)}`;
+}
 function quotaProblem(scope, unit, limit, used, now, needed) {
   const resetAt = new Date(now);
   resetAt.setUTCHours(24, 0, 0, 0);
   const remaining = Math.max(0, limit - used);
-  const owner = scope === "person" ? "Your" : "The station's";
+  const person = scope === "person";
+  // Round the need up and the rest down, so the text never shows enough time for a refused export.
   const message =
     unit === "exports"
-      ? `${owner} daily allowance of ${limit} video exports has been reached. ${remaining} exports remain.`
-      : `This export needs ${needed} seconds of ${scope === "person" ? "your" : "the station's"} daily editor export allowance. ProRes and Avid exports count more than their length because they cost more to convert. ${remaining} seconds remain of ${limit} seconds.`;
-  return Object.assign(problem(429, `${message} Resets at 00:00 UTC on ${resetAt.toISOString().slice(0, 10)}.`), {
+      ? `${person ? "You have" : "The station has"} reached the daily limit for web video clips.`
+      : `This export needs ${durationLabel(Math.ceil(needed / 60))} of ${person ? "your" : "the station's"} daily export time. Time left today: ${durationLabel(Math.floor(remaining / 60))}. ProRes and Avid exports use more time than their length because they cost more to convert.`;
+  return Object.assign(problem(429, `${message} The limit resets at ${resetLabel(resetAt)}.`), {
     code: "clip_export_quota",
     quota: { scope, unit, limit, remaining, resetAt: resetAt.toISOString() },
   });
@@ -147,8 +164,11 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
     .doc(createHash("sha256").update(actor.uid).digest("hex"));
   const day = new Date(now).toISOString().slice(0, 10);
   const dayRef = firestore.collection("mediaSourceClipLimits").doc(`day-${day}`);
+  let stationPassedNotice = false;
   const admit = (checkedOriginal) =>
     firestore.runTransaction(async (tx) => {
+      // A transaction can run again, so only its last run decides.
+      stationPassedNotice = false;
       const [assetSnapshot, limitSnapshot, daySnapshot] = await Promise.all([
         tx.get(assetRef),
         tx.get(limitRef),
@@ -241,12 +261,17 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
         throw problem(409, "A saved retryable export is required for a legacy frame rate retry");
       }
       const limit = limitSnapshot.data() ?? {};
-      if (limit.activeId && limit.activeId !== id) {
-        const active = (await tx.get(firestore.collection(CLIP_JOBS).doc(limit.activeId))).data();
-        if (active?.active || active?.phase === "needs_reconciliation")
-          throw problem(429, "Wait for your current clip export to finish");
-      }
-      const userCount = limit.day === day ? limit.count : 0;
+      // A record from before #2044 holds one activeId.
+      const heldIds = (limit.activeIds ?? (limit.activeId ? [limit.activeId] : [])).filter((heldId) => heldId !== id);
+      const heldJobs = await Promise.all(heldIds.map((heldId) => tx.get(firestore.collection(CLIP_JOBS).doc(heldId))));
+      const unfinishedIds = heldIds.filter((_, index) => {
+        const held = heldJobs[index].data();
+        return held?.active || held?.phase === "needs_reconciliation";
+      });
+      if (unfinishedIds.length >= USER_UNFINISHED_EXPORTS)
+        throw problem(429, "Wait for one of your video exports to finish");
+      const webClips = jobFormat(request) === "web_mp4" ? 1 : 0;
+      const userCount = limit.day === day ? (limit.count ?? 0) : 0;
       let originalLimitRef = null;
       if (jobFormat(request) === "original_copy") {
         originalLimitRef = firestore.collection("mediaSourceClipLimits").doc("original-active");
@@ -265,10 +290,10 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
         jobFormat(request),
         scope === "source" ? web.durationSeconds : (request.outMs - request.inMs) / 1000,
       );
-      if (userCount >= USER_CLIP_EXPORTS_PER_DAY)
-        throw quotaProblem("person", "exports", USER_CLIP_EXPORTS_PER_DAY, userCount, now);
-      if (globalCount >= GLOBAL_CLIP_EXPORTS_PER_DAY)
-        throw quotaProblem("station", "exports", GLOBAL_CLIP_EXPORTS_PER_DAY, globalCount, now);
+      if (webClips && userCount >= USER_WEB_CLIPS_PER_DAY)
+        throw quotaProblem("person", "exports", USER_WEB_CLIPS_PER_DAY, userCount, now);
+      if (webClips && globalCount >= GLOBAL_WEB_CLIPS_PER_DAY)
+        throw quotaProblem("station", "exports", GLOBAL_WEB_CLIPS_PER_DAY, globalCount, now);
       if (userEditorSeconds + editorSeconds > USER_EDITOR_SECONDS_PER_DAY)
         throw quotaProblem("person", "seconds", USER_EDITOR_SECONDS_PER_DAY, userEditorSeconds, now, editorSeconds);
       if (globalEditorSeconds + editorSeconds > GLOBAL_EDITOR_SECONDS_PER_DAY)
@@ -304,8 +329,15 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
         failures: 0,
       };
       tx.set(ref, job);
-      tx.set(limitRef, { day, count: userCount + 1, editorSeconds: userEditorSeconds + editorSeconds, activeId: id });
-      tx.set(dayRef, { count: globalCount + 1, editorSeconds: globalEditorSeconds + editorSeconds });
+      tx.set(limitRef, {
+        day,
+        count: userCount + webClips,
+        editorSeconds: userEditorSeconds + editorSeconds,
+        activeIds: [...unfinishedIds, id],
+      });
+      tx.set(dayRef, { count: globalCount + webClips, editorSeconds: globalEditorSeconds + editorSeconds });
+      stationPassedNotice =
+        globalEditorSeconds <= EDITOR_SECONDS_NOTICE && globalEditorSeconds + editorSeconds > EDITOR_SECONDS_NOTICE;
       if (originalLimitRef) tx.set(originalLimitRef, { activeId: id });
       tx.create(
         firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
@@ -331,11 +363,15 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
       );
       return actorClipSummary(job, actor, asset, now);
     });
-  const result = await admit();
-  if (!result.originalCheck) return result;
-  // Do not hold shared quota locks during S3 authentication or HEAD. Admission rechecks the asset and limits.
-  assertOriginalReadable(await originalStorage.head(source, result.originalCheck));
-  return admit(result.originalCheck);
+  let result = await admit();
+  if (result.originalCheck) {
+    // Do not hold shared quota locks during S3 authentication or HEAD. Admission rechecks the asset and limits.
+    assertOriginalReadable(await originalStorage.head(source, result.originalCheck));
+    result = await admit(result.originalCheck);
+  }
+  // The jawn-ops log watch reads this exact message and tells the coordinator once per day.
+  if (stationPassedNotice) logger.warn("Station passed 10 paid video export hours", { day });
+  return result;
 }
 // Completed exports own their output bytes for seven days, independently of
 // later replacements. Running/cancel/retry operations still bind to current input.
@@ -761,7 +797,7 @@ async function processClipTick({
     .where("leaseUntil", "<=", now())
     .orderBy("leaseUntil")
     .orderBy("__name__")
-    .limit(GLOBAL_CLIP_EXPORTS_PER_DAY);
+    .limit(CLIP_TICK_PAGE_SIZE);
   const hasCursor = after && Number.isFinite(afterLeaseUntil);
   let snapshots = await (hasCursor ? query.startAfter(afterLeaseUntil, after) : query).get();
   if (hasCursor && snapshots.docs.length === 0) snapshots = await query.get();
@@ -938,8 +974,9 @@ const onVideoClipTick = onSchedule(
   () => processClipTick(),
 );
 module.exports = {
-  USER_CLIP_EXPORTS_PER_DAY,
-  GLOBAL_CLIP_EXPORTS_PER_DAY,
+  USER_WEB_CLIPS_PER_DAY,
+  GLOBAL_WEB_CLIPS_PER_DAY,
+  USER_UNFINISHED_EXPORTS,
   cmsRequestVideoClip,
   cmsGetVideoClip,
   cmsCreateVideoClipRead,

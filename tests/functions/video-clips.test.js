@@ -1,12 +1,14 @@
 // Functions test group: unit
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import { createRequire } from "node:module";
 import clips from "../../functions/video-clips.js";
 import contract from "../../functions/lib/video-clip-contract.js";
 import sourceContract from "../../functions/lib/source-media-contract.js";
 import rendition from "../../functions/lib/source-media-rendition.js";
 import originals from "../../functions/lib/source-originals.js";
 const now = Date.parse("2026-09-15T15:00:00Z");
+const logger = createRequire(new URL("../../functions/video-clips.js", import.meta.url))("firebase-functions/logger");
 const source = { id: "video-library", prefix: "objects/", expectedBucketOwner: "123456789012", roleArn: "role" };
 function stored() {
   const asset = { id: "asset", sourceId: source.id, lifecycle: "active", name: "Video", originalName: "video.mp4", nameSort: "video",
@@ -98,13 +100,13 @@ describe("private clip exports", () => {
     expect(first.state).toBe("queued");
     expect((await submitOriginal()).id).toBe(first.id);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(db.records.get("mediaSourceClipLimits/day-2026-09-15").count).toBe(1);
+    expect(db.records.get("mediaSourceClipLimits/day-2026-09-15").editorSeconds).toBe(4);
   });
   it.each(["replacement", "quota"])("rechecks %s after the unlocked original check", async change => {
     const db = firestore();
     const originalStorage = originals.createOriginalStorage({ region: "us-east-2" }, { client: { send: async () => {
       if (change === "replacement") db.records.get("mediaSourceAssets/asset").objectVersionId = "replacement";
-      else db.records.set("mediaSourceClipLimits/day-2026-09-15", { count: clips.GLOBAL_CLIP_EXPORTS_PER_DAY });
+      else db.records.set("mediaSourceClipLimits/day-2026-09-15", { count: 0, editorSeconds: 4 * 86400 });
       return { VersionId: "original-v1", ContentLength: 1000 };
     } } });
     await expect(clips.requestClip({ firestore: db, source, actor: { uid: "staff" },
@@ -324,24 +326,65 @@ describe("private clip exports", () => {
     db.records.get("mediaSourceAssets/asset").lifecycle = "deleted";
     await expect(submit(db)).rejects.toMatchObject({ status: 404 });
   });
-  it("bounds active exports and daily starts", async () => {
-    const db = firestore(); await submit(db);
-    await expect(submit(db, { inMs: 2000 })).rejects.toMatchObject({ status: 429 });
-    db.records.set("mediaSourceClipLimits/day-2026-09-15", { count: 120 });
-    await expect(clips.requestClip({ firestore: db, actor: { uid: "other" }, source, request: { ...request, inMs: 3000 }, now })).rejects.toMatchObject({ status: 429 });
+  it("holds five unfinished exports per person and frees a place when one finishes", async () => {
+    const db = firestore(); const held = [];
+    // A record from before #2044 names one export.
+    const userKey = `mediaSourceClipLimits/${createHash("sha256").update("staff").digest("hex")}`;
+    const first = await submit(db); held.push(first.id);
+    db.records.set(userKey, { day: "2026-09-15", count: 1, editorSeconds: 0, activeId: first.id });
+    for (let index = 2; index <= clips.USER_UNFINISHED_EXPORTS; index++) held.push((await submit(db, { inMs: 1000 + index })).id);
+    expect(clips.USER_UNFINISHED_EXPORTS).toBe(5);
+    expect(db.records.get(userKey).activeIds).toEqual(held);
+    const refusal = { status: 429, message: "Wait for one of your video exports to finish" };
+    await expect(submit(db, { inMs: 2000 })).rejects.toMatchObject(refusal);
+    // An unconfirmed export may still use the converter, so it keeps its place.
+    Object.assign(getJob(db, held[0]), { phase: "needs_reconciliation", active: false });
+    await expect(submit(db, { inMs: 2000 })).rejects.toMatchObject(refusal);
+    await clips.requestClip({ firestore: db, actor: { uid: "other" }, source, request: { ...request, inMs: 3000 }, now });
+    Object.assign(getJob(db, held[1]), { phase: "ready", active: false });
+    const next = await submit(db, { inMs: 2000 });
+    expect(db.records.get(userKey).activeIds).toEqual([held[0], ...held.slice(2), next.id]);
   });
-  it("allows thirty clip exports per person per day", async () => {
-    expect(clips.USER_CLIP_EXPORTS_PER_DAY).toBe(30);
-    expect(clips.GLOBAL_CLIP_EXPORTS_PER_DAY).toBe(120);
-    const db = firestore(); const first = await submit(db);
-    Object.assign(getJob(db, first.id), { phase: "ready", active: false });
-    const userLimitKey = [...db.records.keys()].find(key => key.startsWith("mediaSourceClipLimits/") && !key.includes("day-") && key !== "mediaSourceClipLimits/original-active");
-    db.records.get(userLimitKey).count = 29;
-    const thirtieth = await submit(db, { inMs: 3000 });
-    Object.assign(getJob(db, thirtieth.id), { phase: "ready", active: false });
-    expect(db.records.get(userLimitKey).count).toBe(30);
+  it("starts five exports of one person in one tick", async () => {
+    const db = firestore();
+    for (let index = 0; index < 5; index++) await submit(db, { inMs: 1000 + index });
+    const client = { send: vi.fn(async () => ({})) };
+    await clips.processClipTick({ firestore: db, config: { source, workflowArn: "arn:aws:states:us-east-2:123456789012:stateMachine:x" },
+      client, originalClient: { send: vi.fn() }, now: () => now + 1, assertBillingEnabledFn: async () => {} });
+    expect(client.send).toHaveBeenCalledTimes(5);
+    const jobs = [...db.records].filter(([key]) => key.startsWith(`${contract.CLIP_JOBS}/`)).map(([, job]) => job);
+    expect(jobs.map(job => job.phase)).toEqual(Array(5).fill("running"));
+  });
+  it("counts web clips only: 300 per person, and no count stops an editor export", async () => {
+    expect(clips.USER_WEB_CLIPS_PER_DAY).toBe(300);
+    expect(clips.GLOBAL_WEB_CLIPS_PER_DAY).toBe(1200);
+    const db = firestore(); await submit(db);
+    const userKey = `mediaSourceClipLimits/${createHash("sha256").update("staff").digest("hex")}`;
+    db.records.get(userKey).count = 299;
+    await submit(db, { inMs: 3000 });
+    expect(db.records.get(userKey).count).toBe(300);
     await expect(submit(db, { inMs: 4000 })).rejects.toMatchObject({ status: 429, code: "clip_export_quota",
-      quota: { scope: "person", unit: "exports", limit: 30, remaining: 0, resetAt: "2026-09-16T00:00:00.000Z" } });
+      message: "You have reached the daily limit for web video clips. The limit resets at 8:00 PM ET on September 15.",
+      quota: { scope: "person", unit: "exports", limit: 300, remaining: 0, resetAt: "2026-09-16T00:00:00.000Z" } });
+    db.records.get("mediaSourceClipLimits/day-2026-09-15").count = 1200;
+    await submit(db, { format: "broadcast_mxf" });
+    expect(db.records.get(userKey)).toMatchObject({ count: 300, editorSeconds: 4 });
+  });
+  it("logs one line when the station passes 10 paid export hours, and stops nobody", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      const db = firestore(); const day = "mediaSourceClipLimits/day-2026-09-15";
+      const lines = () => warn.mock.calls.filter(([message]) => message === "Station passed 10 paid video export hours");
+      db.records.set(day, { count: 0, editorSeconds: 35996 });
+      await submit(db, { format: "broadcast_mxf" });
+      expect(db.records.get(day).editorSeconds).toBe(36000);
+      await submit(db);
+      expect(lines()).toEqual([]);
+      await submit(db, { format: "broadcast_mxf", inMs: 2000 });
+      expect(lines()).toEqual([["Station passed 10 paid video export hours", { day: "2026-09-15" }]]);
+      await submit(db, { format: "broadcast_mxf", inMs: 3000 });
+      expect(lines()).toHaveLength(1);
+    } finally { warn.mockRestore(); }
   });
   it("bounds original-based daily conversion duration independently of attempt count", async () => {
     const db = firestore();
@@ -369,7 +412,7 @@ describe("private clip exports", () => {
     await expect(refusal).rejects.toMatchObject({ status: 429, code: "clip_export_quota",
       quota: { scope: "person", unit: "seconds", remaining: 86400 } });
     await expect(clips.requestClip({ firestore: db, source, actor: { uid: "staff" }, request: sourceRequest, now }))
-      .rejects.toThrow("This export needs 86404 seconds of your daily editor export allowance.");
+      .rejects.toThrow("This export needs 24 hours 1 minute of your daily export time. Time left today: 24 hours. ProRes and Avid exports use more time than their length because they cost more to convert. The limit resets at 8:00 PM ET on September 15.");
   });
   it("cancels only the exact unclaimed attempt and retains quota accounting", async () => {
     const db = firestore(); const first = await submit(db); const job = getJob(db, first.id);

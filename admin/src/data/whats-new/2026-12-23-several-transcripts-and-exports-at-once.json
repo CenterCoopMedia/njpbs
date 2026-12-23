@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Request several transcripts and video exports at once",
+  "body": "You can request several paid transcripts without waiting for each one, and have five video exports in progress. Broadcast, ProRes, Avid and original exports no longer have a daily number; only daily export time limits them. If an export does not fit, Boardwalk shows the time left. Free transcript retries have no daily limit. If a retry stops with the same error twice, the video page says so and suggests what to do next.",
+  "prs": []
+}

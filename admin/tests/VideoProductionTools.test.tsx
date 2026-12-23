@@ -566,7 +566,7 @@ describe("processing status refresh", () => {
 
 describe("controlled request errors", () => {
   it("shows a quota refusal without losing the selected clip range", async () => {
-    const message = "Your daily allowance of 30 video exports has been reached. 0 exports remain. Resets at 00:00 UTC on 2026-10-01.";
+    const message = "You have reached the daily limit for web video clips. The limit resets at 8:00 PM ET on September 30.";
     vi.mocked(postFunction).mockImplementation(async endpoint => {
       if (endpoint === "cmsRequestVideoClip") throw Object.assign(new Error(message), { status: 429, data: { code: "clip_export_quota" } });
       return { success: true, clips: [] };
@@ -588,7 +588,7 @@ describe("controlled request errors", () => {
     ["request_transcript", 409, "Prepare the viewing copy before transcribing", "Reopen the video"],
     ["request_transcript", 429, "The station has 500 queued or running local transcripts. Wait for a transcript to finish, then try again", "500 local transcripts queued or running"],
     ["request_clip", 409, "Choose a range within a ready web viewing copy", "select the range again"],
-    ["request_clip", 429, "Wait for your current clip export to finish", "active clip export"],
+    ["request_clip", 429, "Wait for one of your video exports to finish", "Wait for one to finish"],
     ["request_clip", 429, "Unknown limit detail", "request limit"],
     ["download_approved_captions", 409, 'Cue 4 has "🎉", which broadcast captions cannot show. Correct it and approve again.', "Cue 4 has"],
     ["download_approved_captions", 409, "Cues 1, 2 overlap from 00:00:10.000 to 00:00:12.000 and are too long to show in turn in broadcast captions. Shorten or retime them and approve again.", "Cues 1, 2 overlap"],
