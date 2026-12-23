@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 it("serves copied Data Hub embeds through the legacy Snippet and public Worker", async () => {
-  const base = "/data/figures/industryjobs/embed/";
+  const base = "/data/figures/snap/embed/";
   const cases = [
     ["?view=chart", ""],
     ["?view=number", "number/"],

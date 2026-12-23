@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Update the Data Hub jobs figure from a dataset",
+  "body": "The Data Hub can show each new jobs report from an approved dataset release, with the change in each industry. The release also updates the featured finding. Add the dataset to the Data Hub page as a data figure and select Latest approved release.",
+  "prs": []
+}

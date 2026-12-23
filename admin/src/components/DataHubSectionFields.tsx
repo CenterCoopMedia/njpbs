@@ -4,6 +4,7 @@ import {
   HUB_ELECTRICITY_SERIES,
   HUB_ELECTRICITY_US_SERIES,
 } from "../../../packages/content-core/src/data-hub-electricity";
+import { HUB_JOBS_LEVEL_SERIES, HUB_JOBS_SERIES } from "../../../packages/content-core/src/data-hub-jobs";
 import { HUB_WAGE_SERIES } from "../../../packages/content-core/src/data-hub-wage";
 import {
   HUB_UNEMPLOYMENT_SERIES,
@@ -14,7 +15,7 @@ import { dataHubSectionSource } from "../lib/data-hub-section-source";
 import { FieldRenderer } from "./FieldRenderer";
 
 /** Use the Page field controls; compiled source data has no editing field.
- * An approved electricity, minimum wage or unemployment dataset on this Page replaces that record in public. */
+ * An approved electricity, jobs, minimum wage or unemployment dataset on this Page replaces that record in public. */
 export function DataHubSectionFields({
   block,
   usedSections,
@@ -41,6 +42,14 @@ export function DataHubSectionFields({
           series {HUB_WAGE_SERIES}) and select Latest approved release. The dataset holds one rate for each January 1.
           An announced rate becomes the current rate on its first day in New Jersey, so you can approve it early. The
           rate shown here is the built-in one.
+        </p>
+      ) : null}
+      {block.data.sectionId === "industryjobs" ? (
+        <p className="block-preview-note">
+          To change the public numbers, add a Data figure block to this Page, choose the jobs dataset (Source series{" "}
+          {HUB_JOBS_SERIES}, with the number of jobs from series {HUB_JOBS_LEVEL_SERIES}) and select Latest approved
+          release. The dataset holds the change for each of the last 12 months or more, and the industries as
+          categories. The release also updates the featured finding. The numbers shown here are the built-in ones.
         </p>
       ) : null}
       {block.data.sectionId === "unemployment" ? (
