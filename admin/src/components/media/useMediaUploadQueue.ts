@@ -18,6 +18,7 @@ import {
   uploadSavedMessage,
   type MediaUploader,
 } from "../../lib/library-upload";
+import { photoFilePlace } from "../../lib/photo-file-place";
 import { shootLocationProblem } from "../../lib/shoot-location";
 import { dropUploadFile, keepUploadFile, noteUploadFailure } from "../../lib/upload-file-store";
 import { splitUploadFiles, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
@@ -100,6 +101,8 @@ interface MediaUploadQueueItem {
   licenseOverridden: boolean;
   credit: string;
   shootLocation: string;
+  /** The place came from the photo file, so a place typed for every file replaces it. */
+  shootLocationFromFile?: boolean;
   tags: UploadMediaTagDraft;
   metadataUpdateRequested: boolean;
   metadataRequestOverridden: boolean;
@@ -289,6 +292,7 @@ export function useMediaUploadQueue({
   const internalController = useRef<AbortController | null>(null);
   const activeController = uploadController ?? internalController;
   const stopBatchRequested = useRef(false);
+  const filePlaces = useRef(new WeakMap<File, string>());
   const [owner] = useState(() => hostOwner ?? newUploadOwner());
   const [restored] = useState(() => draftStore?.peek() as MediaUploadFormDraft | undefined);
   const itemCounter = useRef(restored?.nextItemId ?? 1);
@@ -311,6 +315,7 @@ export function useMediaUploadQueue({
     licenseOverridden: seed?.licenseOverridden ?? false,
     credit: seed?.credit ?? "",
     shootLocation: seed?.shootLocation ?? "",
+    shootLocationFromFile: seed?.shootLocationFromFile,
     tags: seed?.tags ?? EMPTY_UPLOAD_MEDIA_TAGS,
     metadataUpdateRequested: seed?.metadataUpdateRequested ?? batchMetadataRequested,
     metadataRequestOverridden: seed?.metadataRequestOverridden ?? false,
@@ -568,6 +573,26 @@ export function useMediaUploadQueue({
       setCurrentIndex(placeholder || replaceCompleted ? 0 : existing.length);
       return next;
     });
+    for (const file of accepted) if (!retried.get(file)) void fillPlaceFromFile(file);
+  }
+
+  /** Starts a photo with the city saved in it. A place that staff typed or cleared stays. */
+  function withFilePlace(item: MediaUploadQueueItem): MediaUploadQueueItem {
+    const shootLocation = item.file && filePlaces.current.get(item.file);
+    const untouched = item.status === "pending" && !item.shootLocation && item.shootLocationFromFile === undefined;
+    return shootLocation && untouched ? { ...item, shootLocation, shootLocationFromFile: true } : item;
+  }
+
+  async function fillPlaceFromFile(file: File) {
+    const place = await photoFilePlace(file);
+    if (!place) return;
+    filePlaces.current.set(file, place);
+    setItems((existing) => existing.map(withFilePlace));
+  }
+
+  /** A file's own place. Empty when the place typed for every file replaces the one from the file. */
+  function ownPlace(item: MediaUploadQueueItem) {
+    return item.shootLocationFromFile && batchShootLocation.trim() ? "" : item.shootLocation;
   }
 
   if (addFilesRef) addFilesRef.current = addFiles;
@@ -700,7 +725,8 @@ export function useMediaUploadQueue({
       asset: null,
       name: item.name.trim() || batchTitle.trim(),
       description: item.description.trim() || batchDescription.trim(),
-      shootLocation: item.shootLocation.trim() || batchShootLocation.trim(),
+      shootLocation: ownPlace(item).trim() || batchShootLocation.trim(),
+      shootLocationFromFile: item.shootLocationFromFile && !batchShootLocation.trim(),
     };
   }
 
@@ -906,7 +932,8 @@ export function useMediaUploadQueue({
         const nextIndex = queue.findIndex((item) => item.status === "pending");
         if (nextIndex < 0) break;
         setCurrentIndex(nextIndex);
-        const result = await uploadItem(queue, nextIndex);
+        // A slow drive can answer after the batch starts, and the batch works on its own list.
+        const result = await uploadItem(queue.map(withFilePlace), nextIndex);
         queue = result.queue;
         if (result.stopped) {
           stopped = true;
@@ -997,6 +1024,7 @@ export function useMediaUploadQueue({
     items,
     nextPendingIndex,
     owner,
+    ownPlace,
     pending,
     pendingIncoming,
     previewUrl,

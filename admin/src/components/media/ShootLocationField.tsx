@@ -1,5 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { MAX_SHOOT_LOCATION_LENGTH, shootLocationMatches, shootLocationProblem } from "../../lib/shoot-location";
+import {
+  looksLikeAddress,
+  MAX_SHOOT_LOCATION_LENGTH,
+  shootLocationMatches,
+  shootLocationProblem,
+} from "../../lib/shoot-location";
 import { useFloatingPosition } from "../ui/floating";
 import { TextInput } from "../ui/Primitives";
 import "./StaffPicker.css";
@@ -36,6 +41,7 @@ export function ShootLocationField({
   const matches = open ? shootLocationMatches(value) : [];
   const expanded = matches.length > 0 && !disabled;
   const problem = shootLocationProblem(value);
+  const hint = !problem && looksLikeAddress(value);
   const position = useFloatingPosition(
     expanded,
     () => field.current?.getBoundingClientRect() ?? null,
@@ -94,7 +100,7 @@ export function ShootLocationField({
         aria-controls={listId}
         aria-expanded={expanded}
         aria-activedescendant={expanded && active >= 0 ? `${listId}-${active}` : undefined}
-        aria-describedby={problem ? `${listId}-problem` : undefined}
+        aria-describedby={problem || hint ? `${listId}-note` : undefined}
         aria-invalid={problem ? true : undefined}
         placeholder={placeholder || "Town, county or other place"}
         maxLength={MAX_SHOOT_LOCATION_LENGTH}
@@ -109,8 +115,13 @@ export function ShootLocationField({
         onKeyDown={onKeyDown}
       />
       {problem ? (
-        <span className="field-error" id={`${listId}-problem`}>
+        <span className="field-error" id={`${listId}-note`}>
           {problem}
+        </span>
+      ) : null}
+      {hint ? (
+        <span className="field-hint" id={`${listId}-note`}>
+          Enter a town or a place name, not a street address.
         </span>
       ) : null}
       <div

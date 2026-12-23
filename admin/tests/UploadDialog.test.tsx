@@ -7,6 +7,7 @@ import UploadDialog, { UploadDialogFrame } from "../src/components/media/UploadD
 import { cmsStopUpload, cmsUpdateMediaMetadata, type MediaAssetSummary, type MediaCategoryDefinition } from "../src/lib/functions";
 import { pruneKeptUploads } from "../src/lib/upload-file-store";
 import { installTestIndexedDb } from "./helpers/indexed-db";
+import { iptcJpeg } from "./helpers/jpeg-details";
 import { uploadMediaReusingDuplicates } from "../src/lib/media-upload";
 import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
 import {
@@ -173,6 +174,88 @@ describe("upload dialog", () => {
       ["shore.png", "Newark City, Essex County"],
       ["second.png", "Essex County"],
       ["agenda.pdf", undefined],
+    ]);
+  });
+
+  it("starts a photo with the city saved in it, until staff type a place (#832)", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(async (_token, file) => ({
+      success: true,
+      asset: { id: file.name, name: file.name, kind: "image" } as MediaAssetSummary,
+    }));
+    renderDialog();
+    const newark = { 90: "Newark", 95: "New Jersey" };
+    act(() =>
+      routeChosenFiles([iptcJpeg(newark, "kept.jpg"), iptcJpeg(newark, "cleared.jpg"), iptcJpeg(newark, "typed.jpg")]),
+    );
+    const own = () => screen.getByRole("combobox", { name: /^Where it was shot/ });
+    const shared = await screen.findByRole("combobox", { name: "Where the photos and videos were shot" });
+    await waitFor(() => expect(own()).toHaveValue("Newark City, Essex County"));
+    expect(own()).toHaveAccessibleName("Where it was shot (read from the photo)");
+
+    // A place for every file wins over the one in the file, and the file's place returns without it.
+    fireEvent.change(shared, { target: { value: "Ocean County" } });
+    expect(own()).toHaveValue("");
+    expect(own()).toHaveAttribute("placeholder", "Ocean County");
+    fireEvent.change(shared, { target: { value: "" } });
+    expect(own()).toHaveValue("Newark City, Essex County");
+
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    fireEvent.click(list.getByRole("button", { name: /^cleared\.jpg/ }));
+    fireEvent.change(own(), { target: { value: "" } });
+    fireEvent.click(list.getByRole("button", { name: /^typed\.jpg/ }));
+    fireEvent.change(own(), { target: { value: "Cape May City, Cape May County" } });
+    expect(own()).toHaveAccessibleName("Where it was shot");
+
+    fireEvent.click(screen.getByRole("button", { name: "Start upload (3 files)" }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(3));
+    expect(
+      vi.mocked(uploadMediaReusingDuplicates).mock.calls.map(([, file, metadata]) => [file.name, metadata.shootLocation]),
+    ).toEqual([
+      ["kept.jpg", "Newark City, Essex County"],
+      ["cleared.jpg", undefined],
+      ["typed.jpg", "Cape May City, Cape May County"],
+    ]);
+  });
+
+  it("uses a photo's place that arrives after the start, but never over a place that staff cleared (#832)", async () => {
+    const slow = (name: string) => {
+      const file = iptcJpeg({ 90: "Newark", 95: "New Jersey" }, name);
+      const { slice } = file;
+      let answer = () => undefined as void;
+      const wait = new Promise<void>((resolve) => (answer = resolve));
+      Object.defineProperty(file, "slice", {
+        value: (...range: [number, number]) => ({ arrayBuffer: () => wait.then(() => slice(...range).arrayBuffer()) }),
+      });
+      return { file, answer: () => act(async () => answer()) };
+    };
+    let finishFirst: () => void = () => undefined;
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(async (_token, file) => {
+      if (file.name === "first.png") await new Promise<void>((resolve) => (finishFirst = resolve));
+      return { success: true, asset: { id: file.name, name: file.name, kind: "image" } as MediaAssetSummary };
+    });
+    const late = slow("late.jpg");
+    const cleared = slow("cleared.jpg");
+    renderDialog();
+    act(() => routeChosenFiles([new File(["f"], "first.png", { type: "image/png" }), late.file, cleared.file]));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    fireEvent.click(list.getByRole("button", { name: /^cleared\.jpg/ }));
+    const own = screen.getByRole("combobox", { name: "Where it was shot" });
+    fireEvent.change(own, { target: { value: "Trenton" } });
+    fireEvent.change(own, { target: { value: "" } });
+    await cleared.answer();
+    expect(own).toHaveValue("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Start upload (3 files)" }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    await late.answer();
+    await act(async () => finishFirst());
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(3));
+    expect(
+      vi.mocked(uploadMediaReusingDuplicates).mock.calls.map(([, file, metadata]) => [file.name, metadata.shootLocation]),
+    ).toEqual([
+      ["first.png", undefined],
+      ["late.jpg", "Newark City, Essex County"],
+      ["cleared.jpg", undefined],
     ]);
   });
 
@@ -1076,6 +1159,34 @@ describe("upload dialog", () => {
       await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
       // A saved place is not replaced by the shared one.
       expect(vi.mocked(cmsUpdateMediaMetadata).mock.calls).toEqual([["token", bare, { shootLocation: "Ocean County" }]]);
+    });
+
+    it.each([
+      ["keep the reused photo's own place over the one in the file", "Trenton City, Mercer County", "", null],
+      ["save the place typed for every file, not the one in the file", null, "Ocean County", "Ocean County"],
+      ["fill an empty place from the file", null, "", "Newark City, Essex County"],
+    ])("%s (#832)", async (_name, savedPlace, shared, expected) => {
+      const reused = { ...existing, kind: "image", shootLocation: savedPlace } as MediaAssetSummary;
+      const added = { ...existing, id: "asset-new" };
+      vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+        async (_token, file) =>
+          (file.name === "photo.jpg"
+            ? { success: true, asset: reused, reusedDuplicate: true }
+            : { success: true, asset: added }) as never,
+      );
+      vi.mocked(cmsUpdateMediaMetadata).mockResolvedValue({ success: true, changed: true, asset: reused } as never);
+      const onUploaded = vi.fn();
+      renderDialog({ caller: { scope: "image", onUploaded } });
+      act(() => routeChosenFiles([iptcJpeg({ 90: "Newark", 95: "New Jersey" }), image()]));
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: /^Where it was shot/ })).toHaveValue("Newark City, Essex County"),
+      );
+      fireEvent.change(screen.getByRole("combobox", { name: "Where the photos and videos were shot" }), { target: { value: shared } });
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(2 files\)/ }));
+      await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+      expect(vi.mocked(cmsUpdateMediaMetadata).mock.calls.map(([, , typed]) => typed)).toEqual(
+        expected ? [{ shootLocation: expected }] : [],
+      );
     });
 
     it("save once per reused asset when two files have the same bytes, the later file's details winning", async () => {
