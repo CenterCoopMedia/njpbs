@@ -16,8 +16,12 @@ const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const reads = new WeakMap();
 const limits = new WeakMap();
 
+/** Every Page ends at the next station midnight: Schedule and Live open on the current day, and a
+ * sponsor card has calendar days. Midnight in New York is always a full hour. */
 function startPageReuse(transaction, startedAt = Date.now()) {
-  reads.set(transaction, { startedAt, until: startedAt + MAX_REUSE_MS });
+  const nextHour = (Math.floor(startedAt / HOUR_MS) + 1) * HOUR_MS;
+  const midnight = STATION_DAY.format(nextHour) !== STATION_DAY.format(startedAt) ? nextHour : Infinity;
+  reads.set(transaction, { startedAt, until: Math.min(startedAt + MAX_REUSE_MS, midnight) });
 }
 
 /** Record publication times, before or after the clock check that uses them. */
@@ -33,15 +37,6 @@ function noteClockChange(transaction, ...values) {
 
 function noteRecordClock(transaction, document) {
   noteClockChange(transaction, document?.publishAt, document?.published?.publishedAt);
-}
-
-/** Schedule and Live open on the current station day. Midnight in New York is always a full hour. */
-function noteStationMidnight(transaction) {
-  const read = reads.get(transaction);
-  if (!read) return;
-  const nextHour = (Math.floor(read.startedAt / HOUR_MS) + 1) * HOUR_MS;
-  if (nextHour < read.until && STATION_DAY.format(nextHour) !== STATION_DAY.format(read.startedAt))
-    read.until = nextHour;
 }
 
 /** The Page has an input that can fail or age without a new digest. It keeps the 60 s lease only. */
@@ -73,7 +68,6 @@ module.exports = {
   startPageReuse,
   noteClockChange,
   noteRecordClock,
-  noteStationMidnight,
   refusePageReuse,
   finishPageReuse,
   pageReuseUntil,

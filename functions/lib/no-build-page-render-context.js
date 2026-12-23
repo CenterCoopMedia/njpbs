@@ -32,7 +32,7 @@ const { selectedAssets, PublicContentProjectionError } = require("./public-conte
 const { PublishedMediaSafetyError } = require("./published-media-safety");
 const { publiclyVisible } = require("./public-video-references");
 const { parsePublishInstant } = require("./publish-instant");
-const { noteRecordClock, noteStationMidnight, refusePageReuse } = require("./public-page-reuse");
+const { noteRecordClock, refusePageReuse } = require("./public-page-reuse");
 
 function refuse(message) {
   throw operatorRefusal(Object.assign(new Error(`Build-free Page context: ${message}`), { status: 409 }));
@@ -369,7 +369,6 @@ async function readPageRenderDependenciesInTransaction({
           strictPublicReleaseInputs,
         })
       : undefined;
-  if (["schedule", "live"].includes(pageId)) noteStationMidnight(transaction);
   const schedule = ["schedule", "live"].includes(pageId)
     ? await require("./no-build-page-schedule-reader").readPageScheduleInputsInTransaction({
         firestore,

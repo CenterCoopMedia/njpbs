@@ -45,10 +45,8 @@ describe("how long a finished Page may be reused", () => {
     ["summer", "2026-07-24T03:55:00.000Z", "2026-07-24T04:00:00.000Z"],
     ["another hour", "2026-12-24T03:55:00.000Z", "2026-12-24T04:05:00.000Z"],
     ["the time before midnight comes near", "2026-12-24T04:45:00.000Z", "2026-12-24T04:55:00.000Z"],
-  ])("ends a Schedule page at midnight in New York: %s", (_name, now, until) => {
-    const { transaction, finish } = read(Date.parse(now));
-    reuse.noteStationMidnight(transaction);
-    expect(finish()).toBe(Date.parse(until));
+  ])("ends every page at midnight in New York: %s", (_name, now, until) => {
+    expect(read(Date.parse(now)).finish()).toBe(Date.parse(until));
   });
 
   it("gives no time to a refused read, another reply kind or a read that collected nothing", () => {
@@ -58,7 +56,7 @@ describe("how long a finished Page may be reused", () => {
     expect(refused.finish()).toBeUndefined();
     expect(read().finish({ kind: "gone" })).toBeUndefined();
     const other = {};
-    reuse.noteStationMidnight(other);
+    reuse.noteClockChange(other, at(minute));
     expect(reuse.pageReuseUntil(reuse.finishPageReuse(other, { kind: "page" }))).toBeUndefined();
   });
 });
