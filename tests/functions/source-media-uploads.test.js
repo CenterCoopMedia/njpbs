@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { describe, expect, it, vi } from "vitest";
 import uploads from "../../functions/source-media-uploads.js";
+import sourceContract from "../../functions/lib/source-media-contract.js";
 import uploadContract from "../../functions/lib/source-media-upload-contract.js";
 import previewJob from "../../functions/lib/video-preview-job.js";
 import s3Upload from "../../functions/lib/s3-media-upload.js";
@@ -1238,6 +1239,14 @@ describe("source media metadata", () => {
       before: expect.objectContaining({ name: "Old", version: 1, steward: null, shootLocation: null }),
       after: expect.objectContaining({ name: "New", version: 2, steward: "Archive team", shootLocation: "Newark City, Essex County" }),
     }));
+  });
+
+  it("leaves the parsed video without a place unchanged, so its search shard stays current (#832)", () => {
+    const parse = (fields) => sourceContract.parseSourceMediaAsset("asset-1", existingVideo(fields));
+    expect(parse({})).not.toHaveProperty("shootLocation");
+    expect(JSON.stringify(parse({ shootLocation: null }))).toBe(JSON.stringify(parse({})));
+    expect(parse({ shootLocation: "Trenton" }).shootLocation).toBe("Trenton");
+    expect(sourceContract.sourceMediaAssetSummary(parse({})).shootLocation).toBeNull();
   });
 
   it("takes an optional place for a video, and refuses coordinates (#832)", () => {

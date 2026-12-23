@@ -392,6 +392,7 @@ export function UploadDialogBody({
     delivered.current = true;
     const owner = libraryOwner.current;
     const onUploaded = caller.onUploaded;
+    const sharedPlace = libraryRef.current.batchShootLocation.trim();
     // Files with the same bytes reuse one asset: save its details once and hand it over once.
     const reusedByAsset = new Map<string, (typeof done)[number][]>();
     for (const item of done) {
@@ -400,7 +401,11 @@ export function UploadDialogBody({
       group.push(item);
       reusedByAsset.set(item.asset!.id, group);
     }
-    const saves = Promise.all([...reusedByAsset.values()].map((group) => keepTypedDetails(group, owner, getIdToken)));
+    const saves = Promise.all(
+      [...reusedByAsset.values()].map((group) =>
+        keepTypedDetails(withSharedPlace(group, sharedPlace), owner, getIdToken),
+      ),
+    );
     // The dialog closes before the saves settle, so the page warns on unload until they do.
     holdUploadWorkUntil(saves);
     void saves.then((kept) => {
@@ -1030,6 +1035,14 @@ const TYPED_FIELDS = [
   ["altText", "alt text"],
   ["shootLocation", "place"],
 ] as const;
+
+/** The place typed for every file goes to a reused photo that has none, typed or saved. */
+function withSharedPlace(items: readonly MediaUploadQueue["items"][number][], sharedPlace: string) {
+  const asset = items[0].asset!;
+  if (!sharedPlace || asset.kind !== "image" || asset.shootLocation) return items;
+  if (items.some((item) => item.shootLocation.trim())) return items;
+  return items.map((item) => ({ ...item, shootLocation: sharedPlace }));
+}
 
 /**
  * Saves the details typed for files that all reused one asset, once. Files with the same bytes

@@ -1041,6 +1041,28 @@ describe("upload dialog", () => {
       ]);
     });
 
+    it("save the place typed for every file onto a reused photo that has none (#832)", async () => {
+      const placed = { ...existing, id: "asset-placed", kind: "image", shootLocation: "Trenton City, Mercer County" };
+      const bare = { ...existing, kind: "image" };
+      vi.mocked(uploadMediaReusingDuplicates).mockImplementation(
+        async (_token, file) =>
+          ({ success: true, asset: file.name === "shore.png" ? bare : placed, reusedDuplicate: true }) as never,
+      );
+      vi.mocked(cmsUpdateMediaMetadata).mockImplementation(
+        async (_token, asset, typed) => ({ success: true, changed: true, asset: { ...asset, ...typed } }) as never,
+      );
+      const onUploaded = vi.fn();
+      renderDialog({ caller: { scope: "image", onUploaded } });
+      act(() => routeChosenFiles([image(), new File(["dune"], "dune.png", { type: "image/png" })]));
+      fireEvent.change(await screen.findByRole("combobox", { name: "Where the photos and videos were shot" }), {
+        target: { value: "Ocean County" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Start upload \(2 files\)/ }));
+      await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+      // A saved place is not replaced by the shared one.
+      expect(vi.mocked(cmsUpdateMediaMetadata).mock.calls).toEqual([["token", bare, { shootLocation: "Ocean County" }]]);
+    });
+
     it("save once per reused asset when two files have the same bytes, the later file's details winning", async () => {
       const updated = { ...existing, credit: "Beach desk", etag: '"shore.2"' };
       vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({
