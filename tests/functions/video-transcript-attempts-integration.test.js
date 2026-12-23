@@ -158,6 +158,44 @@ it("shares one active successor across staff action keys without a second paid r
   expect((await call("request", { ...identity, ...settings, provider: "local", newAttemptOf: previous, attemptKey: "33333333-3333-4333-8333-333333333333" })).statusCode).toBe(409);
 });
 
+it.each([
+  ["amazon-transcribe", false],
+  ["elevenlabs", true],
+])("returns a finished %s attempt to a page that still shows the older transcript (#1921)", async (provider, paid) => {
+  const previous = await uncertain();
+  const key = credentials.credentialIdentity(actor, { scope: "organization", provider: "elevenlabs" });
+  await firestore.collection(credentials.CREDENTIAL_COLLECTION).doc(key.id).set({ ...key, enabled: true, revision: 1 });
+  const body = { ...identity, ...settings, provider, newAttemptOf: previous,
+    ...(paid ? { credentialScope: "organization", credentialRevision: 1 } : {}) };
+  const first = await call("request", { ...body, attemptKey: "11111111-1111-4111-8111-111111111111" }, { paid });
+  expect(first.statusCode).toBe(200);
+  const id = first.body.transcript.id;
+  if (paid) {
+    const job = (await ref(id).get()).data();
+    await firestore.collection("mediaTranscriptionBudgets").doc(job.budgetReservation.slotRecord).delete();
+  }
+  await ref(id).update({ active: false, phase: "ready", outputs: { txt: "text" } });
+  const again = await call("request", { ...body, attemptKey: "22222222-2222-4222-8222-222222222222" }, { paid });
+  expect(again.statusCode).toBe(200);
+  expect(again.body).toMatchObject({ cached: true, transcript: { id } });
+  expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).get()).size).toBe(2);
+  // Asking for another attempt after the finished one still starts new work.
+  const wanted = await call("request", { ...body, newAttemptOf: id, attemptKey: "33333333-3333-4333-8333-333333333333" }, { paid });
+  expect(wanted.statusCode).toBe(200);
+  expect(wanted.body.cached).toBe(false);
+});
+
+it("refuses a first ElevenLabs request while other work on the video is active (#1921)", async () => {
+  const key = credentials.credentialIdentity(actor, { scope: "organization", provider: "elevenlabs" });
+  await firestore.collection(credentials.CREDENTIAL_COLLECTION).doc(key.id).set({ ...key, enabled: true, revision: 1 });
+  expect((await call("request", { ...identity, ...settings })).statusCode).toBe(200);
+  const paid = await call("request", { ...identity, ...settings, provider: "elevenlabs", credentialScope: "organization",
+    credentialRevision: 1 }, { paid: true });
+  expect(paid.statusCode).toBe(409);
+  expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).get()).size).toBe(1);
+  expect((await firestore.collection("mediaTranscriptionBudgets").get()).size).toBe(0);
+});
+
 it("keeps corrections on the loaded ready ID when a newer provider completes", async () => {
   const previous = await uncertain();
   const first = await call("request", { ...identity, ...settings, provider: "local", newAttemptOf: previous });

@@ -30,6 +30,7 @@ const {
   parseNewAttempt,
   transcriptAttempt,
   readAttemptSlot,
+  finishedAttempt,
   assertAttemptProvider,
 } = require("./lib/video-transcript-attempt");
 const CAPABILITY = {
@@ -236,11 +237,15 @@ async function admit({
       if (parentRef) tx.update(parentRef, { paidFallbackState: "waiting", fallbackTranscriptId: cached.id });
       return { job: cached, cached: true };
     }
-    const attemptSlot = request.newAttemptOf ? await readAttemptSlot(tx, firestore, asset, source, request) : null;
+    // The automatic paid fallback runs inside its own active parent, so it does not take the attempt slot.
+    const attemptSlot = parentRef ? null : await readAttemptSlot(tx, firestore, asset, source, request);
+    const usedCredential = { id: credential.id, revision: request.credentialRevision };
     if (attemptSlot?.job) {
-      assertAttemptProvider(attemptSlot.job, PROVIDER, { id: credential.id, revision: request.credentialRevision });
+      assertAttemptProvider(attemptSlot.job, PROVIDER, usedCredential);
       return { job: attemptSlot.job, cached: true };
     }
+    const finished = finishedAttempt(attemptSlot, request, PROVIDER, usedCredential);
+    if (finished) return { job: finished, cached: true };
     const outstanding = slot.data()?.jobId;
     const held = outstanding ? await tx.get(firestore.collection(TRANSCRIPT_JOBS).doc(outstanding)) : null;
     if (outstanding && (!held.exists || held.data().active === true))

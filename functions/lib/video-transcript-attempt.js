@@ -88,7 +88,24 @@ async function readAttemptSlot(tx, firestore, asset, source, request) {
   if (!existing && page.docs.length === 20) {
     throw new SourceMediaValidationError("Transcript request history needs an administrator's check", 503);
   }
-  return { ref, job: existing ?? null };
+  return { ref, job: existing ?? null, last: job && sourceMatches(asset, job, source) ? job : null };
+}
+
+// A page that was open before the last attempt finished still names the older transcript. Return the
+// finished attempt instead of buying the same one again (#1921). A failed attempt can be repeated.
+function finishedAttempt(slot, request, provider, credential) {
+  const last = slot?.last;
+  const previousId = last?.previousTranscriptId ?? last?.identity?.previousTranscriptId;
+  const sameCredential =
+    !credential ||
+    (last?.identity?.credentialId === credential.id && last.identity.credentialRevision === credential.revision);
+  return request.newAttemptOf &&
+    last?.phase === "ready" &&
+    last.provider === provider &&
+    previousId === request.newAttemptOf &&
+    sameCredential
+    ? last
+    : null;
 }
 
 function assertAttemptProvider(job, provider, credential) {
@@ -202,6 +219,7 @@ module.exports = {
   parseNewAttempt,
   transcriptAttempt,
   readAttemptSlot,
+  finishedAttempt,
   assertAttemptProvider,
   readFreeRetryLimits,
   reserveFreeRetryLimits,
