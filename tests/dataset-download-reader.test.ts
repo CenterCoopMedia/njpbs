@@ -73,8 +73,11 @@ describe("dataset download reader", () => {
       for (const revision of [null, 1])
         expect((await readDatasetDownload({ ...approved({ exports: "unknown" }, false, { exports: "unknown" }, publishedUseCount), request: request(revision && "sep", revision) })).kind).toBe(kind);
     expect((await readDatasetDownload({ ...approved({ exports: "denied" }, false, {}, 1), request: request(null) })).kind).toBe("gone");
-    for (const license of [{}, { license: "" }])
-      expect(await readDatasetDownload({ ...approved(license as Record<string, string>), request: request(null) })).toMatchObject({ kind: "download", projection: { revision: 2 } });
+    for (const license of [{}, { license: "" }] as Record<string, string>[]) {
+      // Someone without the publisher right may have approved it while it had no public file.
+      expect(await readDatasetDownload({ ...approved(license), request: request(null) })).toEqual({ kind: "gone" });
+      expect(await readDatasetDownload({ ...approved(license, false, license, 1), request: request(null) })).toMatchObject({ kind: "download", projection: { revision: 2 } });
+    }
     expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0", exports: "denied" }), request: request("sep", 2) })).toEqual({ kind: "gone" });
   });
   it("refuses a malformed request and a revision that fails its digest", async () => {

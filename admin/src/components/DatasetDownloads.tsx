@@ -12,7 +12,7 @@ import { Button } from "./ui/Primitives";
 /** Why the approved release has no public download, in the words of the fields in this editor. */
 const DENIED = "Export rights are denied, so the latest approved release has no public download.";
 const UNUSED =
-  "The public download opens when a public page uses this dataset. To open it now, set Export rights to allowed, then approve the change.";
+  "The public download opens when a public page uses this dataset. To open it now, set Export rights to allowed, fill in the license, then approve the change.";
 
 /** The public CSV and JSON addresses of one dataset, or the reason it has none (#1741). */
 export function DatasetDownloads({ api, record, used }: { api: DatasetApi; record: DatasetRecord; used: boolean }) {

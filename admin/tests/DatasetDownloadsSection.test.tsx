@@ -32,21 +32,16 @@ it("shows and copies both addresses of an approved release that allows downloads
   expect(writeText).toHaveBeenCalledWith(csv);
 });
 
-it("shows the addresses of a release without a license", async () => {
-  release.mockResolvedValue(reuse({ exports: "allowed", license: "" }));
-  show();
-  expect(await screen.findAllByRole("link")).toHaveLength(2);
-});
-
-it("shows the addresses with unknown export rights when a public page uses the dataset", async () => {
-  release.mockResolvedValue(reuse({ exports: "unknown", license: "" }));
+it.each(["allowed", "unknown"])("shows the addresses with %s export rights and no license when a public page uses the dataset", async (exports) => {
+  release.mockResolvedValue(reuse({ exports, license: "" }));
   show({}, true);
   expect(await screen.findAllByRole("link")).toHaveLength(2);
 });
 
-it.each([["unknown", false, /opens when a public page uses this dataset/], ["denied", true, /^Export rights are denied/]] as const)(
-"says why a dataset with %s export rights has no download", async (exports, used, words) => {
-  release.mockResolvedValue(reuse({ exports, license: "Public domain" }));
+const UNUSED = /opens when a public page uses this dataset/;
+it.each([["unknown", "Public domain", false, UNUSED], ["allowed", "", false, UNUSED], ["denied", "Public domain", true, /^Export rights are denied/]] as const)(
+"says why a dataset with %s export rights and license '%s' has no download", async (exports, license, used, words) => {
+  release.mockResolvedValue(reuse({ exports, license }));
   show({}, used);
   expect(await screen.findByText(words)).toBeInTheDocument();
   expect(screen.queryByRole("link")).toBeNull();

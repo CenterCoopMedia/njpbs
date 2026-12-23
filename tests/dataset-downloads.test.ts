@@ -32,7 +32,8 @@ describe("dataset download addresses", () => {
     expect(datasetReleaseDownloadable({ exports: "allowed" })).toBe(true);
     expect(datasetReleaseDownloadable({ exports: "denied" })).toBe(false);
     expect(datasetReleaseDownloadable({ exports: "unknown" })).toBe(true);
-    expect(datasetDownloadBeforeUse({ exports: "allowed" })).toBe(true);
+    expect(datasetDownloadBeforeUse({ exports: "allowed", license: "CC BY 4.0" })).toBe(true);
+    for (const license of [undefined, "", " "]) expect(datasetDownloadBeforeUse({ exports: "allowed", license })).toBe(false);
     expect(datasetDownloadBeforeUse({ exports: "unknown" })).toBe(false);
   });
 });

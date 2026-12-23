@@ -6,7 +6,7 @@ const { readApprovedDatasetProjection, approvedRevisionProjection } = require(".
  * The approved projection a public download serves (#1179), or why it serves none.
  * - "missing" (404): no such dataset, release or approved revision.
  * - "gone" (410): the dataset is archived, or the release's current revision or the named one has denied export
- *   rights, or unknown ones while no public page uses the dataset.
+ *   rights, or no public page uses the dataset while the rights are unknown or the license is empty.
  * An earlier approved revision stays available, because published figures link it until their refresh republishes them.
  * Reads three documents (the dataset, the release head and its approved revision), and a fourth for an earlier revision.
  */
