@@ -269,7 +269,11 @@ function AuthorProfilesSurface() {
         // refresh is reported on its own and never invites a second create.
         setCreateName("");
         open(response.profile);
-        setNotice("Staff profile created. It is not linked to a CMS account yet.");
+        setNotice(
+          response.existing
+            ? "A profile with this name is already here, so it was opened. No new profile was made. For another person with the same name, create the profile with a longer name, then edit it."
+            : "Staff profile created. It is not linked to a CMS account yet.",
+        );
         // The roster is ordered and paged by authorId. A freshly minted random id
         // cannot be prepended while retaining the old cursor without risking a
         // duplicate on the next page, so replace the first page and its cursor. The
@@ -282,7 +286,10 @@ function AuthorProfilesSurface() {
           clearFailures((_, key) => key !== "refresh");
         } catch (error) {
           // Keep the new profile in the list; load more skips it if a later page has it.
-          setProfiles((current) => [response.profile, ...current]);
+          setProfiles((current) => [
+            response.profile,
+            ...current.filter((profile) => profile.authorId !== response.profile.authorId),
+          ]);
           setLastRequestFailed(true);
           showFailure("refresh", {
             where: "roster",

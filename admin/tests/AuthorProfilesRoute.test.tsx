@@ -258,6 +258,20 @@ describe("staff profiles admin route", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens the profile that is already there when the name is created again (#1921)", async () => {
+    const existing = adminProfile({ authorId: "au_first", uid: null, displayName: "Raven Santana", version: 3 });
+    mocks.cmsListAuthorProfiles
+      .mockResolvedValueOnce({ apiVersion: 1, success: true, profiles: [existing], linkableUsers: [], nextCursor: null })
+      .mockRejectedValueOnce(new Error("offline"));
+    mocks.cmsCreateAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: existing, existing: true });
+    renderRoute("admin");
+    fireEvent.change(await screen.findByLabelText("New staff profile name"), { target: { value: "Raven Santana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    expect(await screen.findByRole("heading", { name: "Editing the profile for Raven Santana" })).toBeInTheDocument();
+    expect(screen.getByText(/No new profile was made/)).toBeInTheDocument();
+    expect(screen.queryByText(/Staff profile created/)).toBeNull();
+  });
+
   it("links an unlinked profile to an approved user without reminting it", async() =>
     {
     const
