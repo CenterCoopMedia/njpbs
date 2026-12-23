@@ -44,8 +44,9 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run functions:build
+      # Shard 3 also does the checks before the tests, because its tests take the least time.
       - name: Check Admin formatting
-        if: matrix.shard == 1
+        if: matrix.shard == 3
         run: |
           if ! npm run format:admin:check; then
             echo '::error::Run npm run format:admin to fix Admin formatting.'
@@ -56,7 +57,7 @@ jobs:
             exit 1
           fi
       - name: Admin build
-        if: matrix.shard == 1
+        if: matrix.shard == 3
         env:
           VITE_FIREBASE_API_KEY: demo-api-key
           VITE_FIREBASE_AUTH_DOMAIN: demo-njpbs.firebaseapp.com
@@ -66,10 +67,10 @@ jobs:
           BOARDWALK_PRIVATE_RESOURCES: optional
         run: npm run admin:build
       - name: Ensure supported sandboxed Chrome for the built boot check
-        if: matrix.shard == 1
+        if: matrix.shard == 3
         run: node .github/scripts/ensure-panel-browser-deps.mjs
       - name: Built Admin boot check
-        if: matrix.shard == 1
+        if: matrix.shard == 3
         run: npm run test:boot -w njpbs-admin
       - name: Admin tests
         # Use the same named shard command that developers can run locally.
