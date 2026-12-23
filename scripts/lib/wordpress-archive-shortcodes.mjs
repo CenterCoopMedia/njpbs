@@ -46,9 +46,9 @@ function replaceShortcode(html, name, paired, render) {
   return html.replace(pattern, (match, args = "", body) => render(attributes(args), body, args) ?? match);
 }
 
-function figure(attachment, caption = plainHtml(attachment.excerpt)) {
+function figure(attachment, caption = plainHtml(attachment.excerpt), size = "") {
   const alt = attachment.meta._wp_attachment_image_alt ?? "";
-  return `<figure><img src="${escape(attachment.attachmentUrl)}" alt="${escape(alt)}">${
+  return `<figure><img src="${escape(attachment.attachmentUrl)}" alt="${escape(alt)}"${size && ` class="${size}"`}>${
     caption ? `<figcaption>${escape(caption)}</figcaption>` : ""
   }</figure>`;
 }
@@ -155,12 +155,12 @@ export function storyBodyHtml(story, lookup) {
   };
   // An asset address can have spaces around it and a download name after it.
   const legacyAsset = (asset) => lookup.byGuid((asset ?? "").trim().replace(/\?.*$/, ""));
-  const legacyImage = ({ asset }) => {
+  const legacyImage = (asset, size) => {
     const attachment = legacyAsset(asset);
-    return attachment?.attachmentUrl ? figure(attachment) : null;
+    return attachment?.attachmentUrl ? figure(attachment, undefined, size) : null;
   };
   // The converter reports an image with no file, so the story goes to review.
-  const oldImage = (asset) => legacyImage({ asset }) ?? `<img src="${escape(asset.trim())}">`;
+  const oldImage = (asset, size) => legacyImage(asset, size) ?? `<img src="${escape(asset.trim())}">`;
   const storyLink = (target) =>
     target?.kind === "story" && target.sourceStatus === "publish"
       ? `<a href="${escape(target.permalink)}">${target.title}</a>`
@@ -206,7 +206,10 @@ export function storyBodyHtml(story, lookup) {
     (args, body) => `<blockquote>${body.trim()}${args.credit ? `<p>— ${escape(args.credit)}</p>` : ""}</blockquote>`,
   );
   html = replaceShortcode(html, "embed", true, (args, body) => `<iframe src="${escape(plainHtml(body))}"></iframe>`);
-  html = replaceShortcode(html, "spotlight-img|spotlight-thumb", false, legacyImage);
+  // The theme shows these photos in WordPress's medium size, beside the text.
+  html = replaceShortcode(html, "spotlight-img|spotlight-thumb", false, ({ asset }) =>
+    legacyImage(asset, "size-medium"),
+  );
   html = replaceShortcode(html, "spotlight-asset", false, ({ asset, title }) => {
     const url = legacyAsset(asset)?.attachmentUrl;
     return url ? `<a href="${escape(url)}">${escape(title || url)}</a>` : null;
@@ -286,9 +289,15 @@ export function storyBodyHtml(story, lookup) {
   html = html
     .replace(
       /(?<!\[)\[gallery:([^\]]+)\]/g,
-      (match, assets) => `<figure class="wp-block-gallery">${assets.split("|").map(oldImage).join("")}</figure>`,
+      (match, assets) =>
+        `<figure class="wp-block-gallery">${assets
+          .split("|")
+          .map((asset) => oldImage(asset))
+          .join("")}</figure>`,
     )
-    .replace(/(?<!\[)\[img-(?:narrow|wide):([^\]]+)\]/g, (match, asset) => oldImage(asset))
+    .replace(/(?<!\[)\[img-(narrow|wide):([^\]]+)\]/g, (match, size, asset) =>
+      oldImage(asset, size === "narrow" ? "size-medium" : ""),
+    )
     .replace(/(?<!\[)\[audio:(https?:[^\]\s]+)\]/g, (match, url) => `<audio src="${escape(url)}"></audio>`)
     .replace(
       /(?<!\[)\[link:\s*(https?:[^\]|\s]+)\|([^\]]+)\]/g,

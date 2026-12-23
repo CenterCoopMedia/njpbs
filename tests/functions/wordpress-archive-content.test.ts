@@ -135,6 +135,14 @@ it("converts legacy gallery and provider markup with scheme-relative URLs", () =
   expect(renderBlock(checkEditableBlocks(credentialLink.blocks)[0])).toBe("<p>Read the story</p>");
 });
 
+it("keeps the width of a photo that WordPress shows narrower than the text", () => {
+  const width = (attributes: string) =>
+    convert(`<p><img src="/uploads/pier.jpg" alt="Pier" ${attributes}></p>`).blocks[0].data.maxWidth;
+  expect(width('class="alignright size-medium" width="240"')).toBe(240);
+  expect(width('class="size-medium"')).toBe(300);
+  expect(width('width="1024"')).toBeUndefined();
+});
+
 it("puts a named block at its comment and gives a link its new address", () => {
   const { blocks, report } = convert('<p>Read <a href="https://archive.example.org/old/">more</a>.</p><!--archive-block:0--><p>End.</p>', {
     linkByUrl: new Map([["https://archive.example.org/old/", "/njspotlight/new/"]]),
