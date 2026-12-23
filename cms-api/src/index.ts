@@ -220,8 +220,15 @@ export interface NoBuildPostReply {
   withdrawn?: { revision: number; posts: { postId: string; slugs: string[] }[]; pages: string[] };
 }
 
+/** The origin's own limit (functions/lib/public-page-reuse.js). */
+const PAGE_REUSE_MAX_MS = 10 * 60_000;
+
 export interface NoBuildPageReply {
   decisionCacheUntil?: number;
+  /** Names the control documents of this decision; isPublicDecisionCurrent answers for it. */
+  decisionDigest?: string;
+  /** No finished page serves past this time without a full decision, even under a current digest. */
+  decisionReuseUntil?: number;
   kind:
     | "pass"
     | "page"
@@ -495,6 +502,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     includeCacheLease = false,
     scheduleProof = false,
     pageStatus = false,
+    includeReuse = false,
   ): Promise<NoBuildPageReply> {
     const environment = pageReaderEnvironment(this.env);
     const schedulePath = ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"].includes(path);
@@ -562,6 +570,8 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     )
       throw new PublicContentRpcError("Invalid Page projection");
     delete value.decisionCacheUntil;
+    delete value.decisionDigest;
+    delete value.decisionReuseUntil;
     const until = Number(response.headers.get("x-njpbs-public-decision-valid-until"));
     // The origin's existing cache owns the lifetime. Missing, expired or
     // implausible metadata cannot authorize an edge response-cache hit.
@@ -574,8 +584,38 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
       !["schedule-export", "schedule-unavailable"].includes(value.kind)
     ) {
       value.decisionCacheUntil = Math.min(until, now + 60_000);
+      const digest = response.headers.get("x-njpbs-public-decision-digest") ?? "";
+      const reuseUntil = Number(response.headers.get("x-njpbs-public-decision-reuse-until"));
+      if (
+        includeReuse === true &&
+        ["page", "context-page"].includes(value.kind) &&
+        /^[a-f0-9]{64}$/.test(digest) &&
+        Number.isSafeInteger(reuseUntil) &&
+        reuseUntil > now &&
+        reuseUntil <= now + PAGE_REUSE_MAX_MS + 5_000
+      ) {
+        value.decisionDigest = digest;
+        value.decisionReuseUntil = Math.min(reuseUntil, now + PAGE_REUSE_MAX_MS);
+      }
     }
     return value;
+  }
+
+  /** Whether the control documents behind a stored page are unchanged. Only a plain yes counts. */
+  async isPublicDecisionCurrent(digest: string): Promise<boolean> {
+    pageReaderEnvironment(this.env);
+    if (!this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !/^[a-f0-9]{64}$/.test(digest))
+      throw new PublicContentRpcError("Public decision request was refused");
+    const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({ mode: "public-decision-current-v1", digest }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new PublicContentRpcError("Public decision service is unavailable");
+    const value = (await boundedJson(response, 1024)) as { kind?: unknown; current?: unknown } | null;
+    return value?.kind === "decision-current" && value.current === true;
   }
 
   async getNoBuildPost(

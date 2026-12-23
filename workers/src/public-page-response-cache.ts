@@ -3,9 +3,13 @@ import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { publicationPostCacheTag } from "../../functions/lib/publication-target";
 
 const TTL_MS = 60_000;
+// The origin sends at most ten minutes (functions/lib/public-page-reuse.js).
+const REUSE_MAX_MS = 10 * 60_000;
 const MAX_BYTES = 2 * 1024 * 1024;
 const REVISION_HEADER = "x-njpbs-page-cache-revision";
 const EXPIRY_HEADER = "x-njpbs-page-cache-until";
+const DIGEST_HEADER = "x-njpbs-page-cache-digest";
+const REUSE_HEADER = "x-njpbs-page-cache-reuse-until";
 const HOME_FRESH_MS = 10_000;
 const HOME_FENCE_HEADER = "x-njpbs-home-cache-fence";
 const HOME_FRESH_HEADER = "x-njpbs-home-cache-until";
@@ -14,7 +18,10 @@ type HomeFence = { id: string; startedAt: number };
 // Transport lifetime is not part of publication identity or the second
 // authority comparison. The origin may renew its lease for identical content.
 export function pageDecisionIdentity(reply: NoBuildPageReply): string {
-  const { decisionCacheUntil: _until, ...decision } = reply;
+  const decision = { ...reply };
+  delete decision.decisionCacheUntil;
+  delete decision.decisionDigest;
+  delete decision.decisionReuseUntil;
   return JSON.stringify(decision);
 }
 async function digest(text: string): Promise<string> {
@@ -43,7 +50,8 @@ export function cacheablePageDecision(reply: NoBuildPageReply, now: number): boo
 }
 
 /** Stores completed, validated HTML under the original origin lease. Home can
- * qualify a shorter witnessed lease after recheck; other hits need fresh authority. */
+ * qualify a shorter witnessed lease after recheck; other hits need fresh authority:
+ * the same decision, or a yes from the origin for the digest it was built under. */
 export function createPublicPageResponseCache({
   cache,
   target,
@@ -94,11 +102,11 @@ export function createPublicPageResponseCache({
         (await fencePresent(candidate.homeFence)) && candidate.homeFreshUntil > now() && candidate.expiresAt > now()
       );
     },
-    async qualifyHome(reply: NoBuildPageReply, fence: HomeFence): Promise<void> {
-      const freshUntil = Math.min(fence.startedAt + HOME_FRESH_MS, reply.decisionCacheUntil ?? 0);
+    async qualifyHome(proven: { revision: string; expiresAt: number }, fence: HomeFence): Promise<void> {
+      const freshUntil = Math.min(fence.startedAt + HOME_FRESH_MS, proven.expiresAt);
       if (freshUntil <= now() || !(await fencePresent(fence.id))) return;
       const response = await cache.match(keyFor("/"));
-      if (!response || response.headers.get(REVISION_HEADER) !== (await digest(pageDecisionIdentity(reply)))) return;
+      if (!response || response.headers.get(REVISION_HEADER) !== proven.revision) return;
       const headers = new Headers(response.headers);
       headers.set(HOME_FENCE_HEADER, fence.id);
       headers.set(HOME_FRESH_HEADER, String(freshUntil));
@@ -119,10 +127,17 @@ export function createPublicPageResponseCache({
           return;
         const revision = response.headers.get(REVISION_HEADER) ?? "";
         const expiresAt = Number(response.headers.get(EXPIRY_HEADER));
+        const storedDigest = response.headers.get(DIGEST_HEADER) ?? "";
+        const storedReuse = Number(response.headers.get(REUSE_HEADER));
+        const reusable =
+          /^[a-f0-9]{64}$/.test(storedDigest) &&
+          Number.isSafeInteger(storedReuse) &&
+          storedReuse > now() &&
+          storedReuse <= now() + REUSE_MAX_MS;
         if (
           !/^[a-f0-9]{64}$/.test(revision) ||
           !Number.isSafeInteger(expiresAt) ||
-          expiresAt <= now() ||
+          (expiresAt <= now() && !reusable) ||
           expiresAt > now() + TTL_MS
         )
           return;
@@ -139,6 +154,8 @@ export function createPublicPageResponseCache({
         const homeFreshUntil = Number(headers.get(HOME_FRESH_HEADER));
         headers.delete(REVISION_HEADER);
         headers.delete(EXPIRY_HEADER);
+        headers.delete(DIGEST_HEADER);
+        headers.delete(REUSE_HEADER);
         headers.delete(HOME_FENCE_HEADER);
         headers.delete(HOME_FRESH_HEADER);
         headers.delete("Cache-Tag");
@@ -149,6 +166,7 @@ export function createPublicPageResponseCache({
           expiresAt,
           homeFence,
           homeFreshUntil,
+          reuse: reusable ? { digest: storedDigest, until: storedReuse } : null,
           response: new Response(body, { status: 200, headers }),
         };
       } catch {
@@ -180,7 +198,13 @@ export function createPublicPageResponseCache({
         // metadata describe only this completed render's original lifetime.
         cacheHeaders.set(REVISION_HEADER, revision);
         cacheHeaders.set(EXPIRY_HEADER, String(reply.decisionCacheUntil));
-        cacheHeaders.set("cache-control", "public, max-age=60");
+        let keepUntil = now() + TTL_MS;
+        if (reply.decisionDigest && reply.decisionReuseUntil) {
+          cacheHeaders.set(DIGEST_HEADER, reply.decisionDigest);
+          cacheHeaders.set(REUSE_HEADER, String(reply.decisionReuseUntil));
+          keepUntil = Math.max(keepUntil, reply.decisionReuseUntil);
+        }
+        cacheHeaders.set("cache-control", `public, max-age=${Math.ceil((keepUntil - now()) / 1000)}`);
         await cache.put(keyFor(path), new Response(stored.body, { headers: cacheHeaders }));
       } catch {
         /* A failed cache write cannot change a validated public reply. */
