@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "The Tab key no longer hides controls behind the save bar",
+  "body": "When you move through Admin settings on a phone, or through the video viewer, with the keyboard, the page now scrolls so that the control you reach stays clear of the bar at the edge of the screen.",
+  "prs": []
+}

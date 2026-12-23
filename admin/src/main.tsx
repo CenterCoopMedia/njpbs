@@ -4,6 +4,7 @@ import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
 import { ContentQuickActionsProvider } from "./context/ContentQuickActionsContext";
 import { installPointerFocusTracking } from "./lib/input-modality";
+import { installKeepFocusInView } from "./lib/keep-focus-in-view";
 import { initConsoleCapture } from "./lib/console-capture";
 import { installClientErrorReports } from "./lib/client-error-reports";
 import { publishPerfProbe } from "./lib/perf-receipts";
@@ -24,6 +25,7 @@ if (!root) {
 }
 
 installPointerFocusTracking();
+installKeepFocusInView();
 // Results announce through this region, so it must exist before the first one arrives.
 politeAnnouncer();
 
