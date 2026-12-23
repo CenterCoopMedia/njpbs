@@ -79,6 +79,7 @@ import {
 import type { PublicSettingBuildData } from "./public-artifact-bundle.ts";
 import {
   NJ_DECIDES_SETTINGS_ID,
+  isMediaAssetId,
   type PublicHomepageBannerSettingsValues,
 } from "../../../packages/content-core/src/cms-settings.ts";
 import { projectNjDecidesSettings } from "./nj-decides-settings.ts";
@@ -589,10 +590,10 @@ export async function readPublicArtifactContentFromDatabase(
             assetIdSet.add(id);
           }
       }
-      const banner = projectPublicHomepageBannerArtifact(setting)?.publishedSnapshot.values as
-        Partial<PublicHomepageBannerSettingsValues> | undefined;
-      const artworkAssetId = banner?.standard?.artworkAssetId;
-      if (artworkAssetId) {
+      // Only the projection of this read validates the banner, so the id is checked on its own here.
+      const banner = setting as { published?: { values?: Partial<PublicHomepageBannerSettingsValues> } } | undefined;
+      const artworkAssetId = banner?.published?.values?.standard?.artworkAssetId;
+      if (isMediaAssetId(artworkAssetId)) {
         if (!assetIdSet.has(artworkAssetId)) optionalBrandAssets.add(artworkAssetId);
         assetIdSet.add(artworkAssetId);
       }

@@ -915,7 +915,7 @@ function positiveVersion(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) > 0;
 }
 
-function isMediaAssetId(value: unknown): value is string {
+export function isMediaAssetId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && utf8Bytes(value) <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
 }
 
