@@ -247,7 +247,7 @@ function EditableAuthorProfileRoute() {
   // fixed. The server confines the scoped path to profile photographs, so nothing
   // here is what keeps a contributor out of the rest of the library.
   const uploadPhoto = useCallback(
-    async (file: File, options: { rightsBasis: AuthorPhotoRightsBasis; credit: string }) => {
+    async (file: File, options: { rightsBasis: AuthorPhotoRightsBasis | null; credit: string }) => {
       const token = await getIdToken();
       const response = await uploadAuthorPhoto(token, file, {
         displayName: values.displayName || profile?.displayName || "",

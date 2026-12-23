@@ -6,14 +6,12 @@ import type { AdminBlock } from "../lib/block-factory";
 import { createSourceMediaRead } from "../lib/source-media";
 import { MediaChooserDialog } from "./media/MediaChooserDialog";
 import { useOptionalShell } from "../routes/ShellContext";
-import { useVideoRightsWarnings, videoRightsWarning, VIDEO_MISSING_WARNING } from "../lib/video-rights";
+import { useVideoMissing, VIDEO_MISSING_WARNING } from "../lib/video-rights";
 import { FieldRenderer } from "./FieldRenderer";
 import { Button } from "./ui/Primitives";
 import "./VideoBlockEditor.css";
 import { useVideoRightsReview } from "./useVideoRightsReview";
 import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
-
-export { videoRightsWarning };
 
 /** The block data after staff choose a library video: the block keeps its own title, else takes the name. */
 export function chosenVideoData(data: Record<string, unknown>, asset: { id: string; name: string }) {
@@ -46,7 +44,7 @@ export function VideoBlockEditor({
   onMediaPickerDirtyChange?: (dirty: boolean) => void;
   /** Opens the caller's chooser instead of this block's own (lead media chooses images and videos). */
   onChooseVideo?: () => void;
-  /** Counts choices made in the caller's chooser, so a repeat choice reads rights again too. */
+  /** Counts choices made in the caller's chooser, so a repeat choice checks the library again too. */
   choices?: number;
 }) {
   const shell = useOptionalShell();
@@ -66,10 +64,9 @@ export function VideoBlockEditor({
     String(block.data.title ?? "").trim() ||
     (allowCaptionName ? String(block.data.caption ?? "").trim() : "") ||
     "Video";
-  // The library's current rights, read when the block opens and on every pick, even of the
-  // same video, since its rights may have changed (#2759).
+  // Checked when the block opens and on every pick, even of the same video (#2759).
   const [picks, setPicks] = useState(0);
-  const warning = useVideoRightsWarnings(assetId ? [assetId] : [], picks + choices)[0]?.message ?? null;
+  const missing = useVideoMissing(assetId, picks + choices);
   const fields = editorFieldsForBlock("video")
     .filter((field) => field.key !== "assetId")
     .map((field) =>
@@ -93,8 +90,6 @@ export function VideoBlockEditor({
     }
   }, [assetId, getIdToken]);
 
-  const rightsAction =
-    assetId && warning !== VIDEO_MISSING_WARNING ? <Button onClick={rights.open}>Review rights</Button> : null;
   return (
     <section className="inline-block-surface video-block-editor" aria-label="Video editor" tabIndex={-1}>
       <div className="video-editor-actions">
@@ -117,10 +112,13 @@ export function VideoBlockEditor({
           {unavailableReason}
         </p>
       ) : null}
-      {warning || rightsAction ? (
-        <div className={warning ? "video-editor-warning" : "video-editor-rights"} role={warning ? "status" : undefined}>
-          {warning ? <p>{warning}</p> : null}
-          {rightsAction}
+      {missing ? (
+        <div className="video-editor-warning" role="status">
+          <p>{VIDEO_MISSING_WARNING}</p>
+        </div>
+      ) : assetId ? (
+        <div className="video-editor-rights">
+          <Button onClick={rights.open}>Review rights</Button>
         </div>
       ) : null}
       {rights.dialog}

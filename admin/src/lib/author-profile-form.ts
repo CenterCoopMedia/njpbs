@@ -15,7 +15,6 @@ import {
   AUTHOR_PHOTO_CREDIT_MAX,
   SOCIAL_PLATFORMS,
   isPostReference,
-  authorPhotoCreditRequired,
   isAuthorPhotoRightsBasis,
   normalizeSocialLink,
   validateAuthorProfileDraft,
@@ -63,7 +62,7 @@ export interface AuthorPhotoFormValue {
   focalX: number;
   focalY: number;
   credit: string;
-  rightsBasis: AuthorPhotoRightsBasis;
+  rightsBasis: AuthorPhotoRightsBasis | null;
   /** Preview only. A save sends the asset id, not these addresses. */
   thumbnails?: readonly { url: string; width: number; height: number }[];
 }
@@ -127,7 +126,7 @@ export function photoFormValueFromAsset(
     height: number | null;
     thumbnails?: AuthorPhotoFormValue["thumbnails"];
   },
-  rightsBasis: AuthorPhotoRightsBasis,
+  rightsBasis: AuthorPhotoRightsBasis | null,
   credit: string,
 ): AuthorPhotoFormValue {
   return {
@@ -164,20 +163,19 @@ export function authorProfileFormFromProfile(
     displayName: profile.displayName ?? "",
     jobTitle: profile.jobTitle ?? "",
     bio: profile.bio ?? "",
-    photo:
-      stored && isAuthorPhotoRightsBasis(stored.rightsBasis)
-        ? {
-            assetId: stored.assetId,
-            url: stored.url,
-            width: stored.width,
-            height: stored.height,
-            focalX: stored.focalX,
-            focalY: stored.focalY,
-            credit: stored.credit ?? "",
-            rightsBasis: stored.rightsBasis,
-            ...(stored.thumbnails?.length ? { thumbnails: stored.thumbnails } : {}),
-          }
-        : null,
+    photo: stored
+      ? {
+          assetId: stored.assetId,
+          url: stored.url,
+          width: stored.width,
+          height: stored.height,
+          focalX: stored.focalX,
+          focalY: stored.focalY,
+          credit: stored.credit ?? "",
+          rightsBasis: isAuthorPhotoRightsBasis(stored.rightsBasis) ? stored.rightsBasis : null,
+          ...(stored.thumbnails?.length ? { thumbnails: stored.thumbnails } : {}),
+        }
+      : null,
     links,
     pinnedPostId: profile.pinnedPostId ?? null,
     hiddenPostIds: [...(profile.hiddenPostIds ?? [])],
@@ -259,8 +257,6 @@ export function validateAuthorProfileForm(values: AuthorProfileFormValues): Auth
     const credit = values.photo.credit.trim();
     if (credit.length > AUTHOR_PHOTO_CREDIT_MAX) {
       fieldErrors.photo = `Use ${AUTHOR_PHOTO_CREDIT_MAX} characters or fewer for the photo credit.`;
-    } else if (authorPhotoCreditRequired(values.photo.rightsBasis) && credit === "") {
-      fieldErrors.photo = "Add the photographer's credit for a licensed photo.";
     } else {
       photo = {
         assetId: values.photo.assetId,

@@ -546,7 +546,6 @@ export const BlockCard = memo(function BlockCard({
           resolvedDataFigureLabel={resolvedFigureLabel ?? undefined}
           editorFrame={view?.kind ?? undefined}
           onInspect={beginEditing}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           block={block}
           loadMedia={loadMedia}
           showPageSeedAssets={showPageSeedAssets}

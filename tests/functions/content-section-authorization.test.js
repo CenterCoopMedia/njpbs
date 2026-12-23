@@ -281,7 +281,11 @@ describe("unassigned post drafts", () => {
     expect(authorizeContentWrite(scoped("editor", ["watch"]), action).allowed).toBe(true);
     expect(authorizeContentWrite(scoped("editor", ["watch"], "other"), action).allowed).toBe(false);
     expect(authorizeContentWrite(scoped("editor", []), action).allowed).toBe(false);
-    expect(authorizeContentWrite(scoped("editor", ["watch"]), { ...action, publishing: true }).allowed).toBe(false);
+    expect(authorizeContentWrite(scoped("editor", ["watch"]), { ...action, publishing: true })).toMatchObject({
+      allowed: false,
+      code: "section_required",
+    });
+    expect(authorizeContentWrite(scoped("editor", ["watch"], "other"), { ...action, publishing: true }).code).toBeUndefined();
     expect(authorizeContentWrite(siteWide("admin"), { ...action, nextStatus: "approved" }).allowed).toBe(false);
   });
   it("does not turn legacy, assigned, or published records into owner-only drafts", () => {

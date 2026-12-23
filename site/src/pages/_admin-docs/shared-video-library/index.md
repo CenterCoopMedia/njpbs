@@ -440,7 +440,7 @@ the transfer first when you intend to continue it later.
       <li>Select <strong>Save details</strong> beside <strong>Close</strong> at the bottom of the dialog and wait for <strong>Video details saved</strong>.</li>
     </ol>
     <blockquote>
-      <p><strong>Before you save:</strong> Leave <strong>Rights review</strong> at <strong>Needs review</strong> until the required review is complete. Select <strong>Recorded</strong> only after that review. This example has no unsaved change, so <strong>Save details</strong> is unavailable.</p>
+      <p><strong>Before you save:</strong> Leave <strong>Rights review</strong> at <strong>Needs review</strong> until the required review is complete. Select <strong>Recorded</strong> only after that review. You can publish a Story with the video before the review is complete. The <strong>Rights</strong> section shows a reminder until then. This example has no unsaved change, so <strong>Save details</strong> is unavailable.</p>
     </blockquote>
     <p><strong>Recorded</strong> means that staff completed the rights review. It does not grant public-use rights, publish the file, or insert it into public content. These values do not grant rights for another file. The original filename, file size, and file type do not change when you edit details.</p>
     <p>Read-only staff can inspect Details, Rights, Tags, and File information and can use the header Download menu. The inspector shows <strong>Read-only media access</strong> instead of Save details and Delete from library.</p>

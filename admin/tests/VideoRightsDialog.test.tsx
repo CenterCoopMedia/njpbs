@@ -6,7 +6,7 @@ import { RecordForm } from "../src/components/RecordForm";
 import { PostTemplatesPage, type PostTemplatesApi } from "../src/routes/PostTemplatesRoute";
 import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView";
 import { VideoBlockEditor } from "../src/components/VideoBlockEditor";
-import { useVideoRightsWarnings, clearVideoRightsReads } from "../src/lib/video-rights";
+import { clearVideoReads } from "../src/lib/video-rights";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 import type { AdminBlock } from "../src/lib/block-factory";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
@@ -54,22 +54,18 @@ function server() {
   vi.stubGlobal("fetch", fetch);
   return state;
 }
-function Advisory({ id }: { id: string }) {
-  return <output aria-label="Other mounted rights check">{useVideoRightsWarnings([id]).length ? "Needs review" : "Recorded"}</output>;
-}
-function Harness({ id = "clip-a", postSave = vi.fn(), dirty = vi.fn(), inspect }: {
-  id?: string; postSave?: () => void; dirty?: (dirty: boolean) => void; inspect?: () => void;
+function Harness({ id = "clip-a", postSave = vi.fn(), dirty = vi.fn() }: {
+  id?: string; postSave?: () => void; dirty?: (dirty: boolean) => void;
 }) {
   const block: AdminBlock = { id: "video-block", type: "video", order: 0, visible: true,
     data: { sourceId: "video-library", assetId: id, title: "A boardwalk story" } };
   return <ShellProvider value={shell}><form onSubmit={event => { event.preventDefault(); postSave(); }}>
     <input aria-label="Unsaved headline" defaultValue="My draft headline" />
-    <section className="block-card" tabIndex={-1}><BlockPreview block={block} editorFrame="post" onInspect={inspect} onMediaPickerDirtyChange={dirty} /></section>
-    <Advisory id={id} />
+    <section className="block-card" tabIndex={-1}><VideoBlockEditor block={block} onChange={vi.fn()} onMediaPickerDirtyChange={dirty} /></section>
   </form></ShellProvider>;
 }
 async function open() {
-  fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Review rights" }));
   const dialog = await screen.findByRole("dialog", { name: "Video rights" });
   await within(dialog).findByText("Video clip-a");
   return within(dialog);
@@ -78,18 +74,19 @@ function fill(dialog: ReturnType<typeof within>) {
   fireEvent.change(dialog.getByRole("combobox", { name: "Rights review" }), { target: { value: "complete" } });
   fireEvent.change(dialog.getByRole("textbox", { name: "License" }), { target: { value: "Station owned" } });
 }
-afterEach(() => { cleanup(); clearVideoRightsReads(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); clearVideoReads(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("in-editor video rights (#3674)", () => {
-  it("keeps missing-video Review on the existing Details replacement path", async () => {
+  it("sends a missing video to its replacement in Details", async () => {
     const api = server(); delete api.assets["clip-a"];
-    const inspect = vi.fn(); const postSave = vi.fn(); render(<Harness inspect={inspect} postSave={postSave} />);
+    const inspect = vi.fn();
+    render(<ShellProvider value={shell}><BlockPreview editorFrame="post" onInspect={inspect} block={{ id: "video", type: "video",
+      order: 0, visible: true, data: { sourceId: "video-library", assetId: "clip-a", title: "Story" } }} /></ShellProvider>);
     await screen.findByText("This video is no longer in the media library. Choose another video.");
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect(inspect).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog", { name: "Video rights" })).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Unsaved headline" })).toHaveValue("My draft headline");
-    expect(api.writes).toHaveLength(0); expect(postSave).not.toHaveBeenCalled();
+    expect(api.writes).toHaveLength(0);
   });
   it("skips unchanged rights submissions before and after a save", async () => {
     const api = server(); render(<Harness />); const dialog = await open();
@@ -103,7 +100,7 @@ describe("in-editor video rights (#3674)", () => {
   });
   it("saves only library rights, refreshes mounted checks and keeps the Post draft and form separate", async () => {
     const api = server(); const postSave = vi.fn(); const dirty = vi.fn();
-    const view = render(<Harness postSave={postSave} dirty={dirty} />);
+    render(<Harness postSave={postSave} dirty={dirty} />);
     const dialog = await open();
     fill(dialog);
     fireEvent.change(dialog.getByRole("textbox", { name: "Credit" }), { target: { value: "NJ PBS News" } });
@@ -112,12 +109,10 @@ describe("in-editor video rights (#3674)", () => {
     await dialog.findByText("Video rights saved.");
     expect(api.writes).toEqual([{ sourceId: "video-library", assetId: "clip-a", expectedVersion: 4,
       changes: { rightsStatus: "complete", credit: "NJ PBS News", license: "Station owned" } }]);
-    await waitFor(() => expect(screen.getByLabelText("Other mounted rights check")).toHaveTextContent("Recorded"));
-    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
     expect(postSave).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: "Unsaved headline" })).toHaveValue("My draft headline");
     fireEvent.click(dialog.getByRole("button", { name: "Close video rights" }));
-    expect(view.container.querySelector(".block-card")).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Review rights" })).toHaveFocus();
     expect(dirty).toHaveBeenLastCalledWith(false);
   });
   it.each([false, true])("keeps rights read-only with a clear note when edit access is unavailable (read failure=%s)", async permissionError => {
@@ -138,22 +133,24 @@ describe("in-editor video rights (#3674)", () => {
       expect(screen.queryByRole("dialog", { name: "Video rights" })).toBeNull();
     }
   });
-  it("retains edits and warnings after a failed save and supports retry", async () => {
+  it("retains edits after a failed save and supports retry", async () => {
     const api = server(); api.writeStatus = 503;
     render(<Harness />); const dialog = await open(); fill(dialog);
     fireEvent.click(dialog.getByRole("button", { name: "Save rights" }));
     await dialog.findByRole("alert");
     expect(dialog.getByRole("textbox", { name: "License" })).toHaveValue("Station owned");
-    expect(screen.getByLabelText("Other mounted rights check")).toHaveTextContent("Needs review");
     api.writeStatus = 200;
     fireEvent.click(dialog.getByRole("button", { name: "Save rights" }));
     await dialog.findByText("Video rights saved.");
   });
   it.each(["unavailable", "missing"])("recovers from a %s asset read without a blank metadata write", async failure => {
-    const api = server(); api.readError = failure === "unavailable";
-    if (failure === "missing") delete api.assets["clip-a"];
+    const api = server();
     render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    const review = await screen.findByRole("button", { name: "Review rights" });
+    // The read fails, or the video is deleted, after the card is on screen.
+    if (failure === "missing") delete api.assets["clip-a"];
+    else api.readError = true;
+    fireEvent.click(review);
     const dialog = within(await screen.findByRole("dialog", { name: "Video rights" }));
     await dialog.findByRole("alert");
     expect(dialog.queryByRole("textbox")).toBeNull();
@@ -192,7 +189,7 @@ describe("in-editor video rights (#3674)", () => {
   });
   it("ignores a prior asset's late load when the selected video changes", async () => {
     const api = server(); const view = render(<Harness />);
-    const review = await screen.findByRole("button", { name: "Review" });
+    const review = await screen.findByRole("button", { name: "Review rights" });
     let release!: (value: Response) => void;
     api.readGate = { id: "clip-a", result: new Promise(resolve => { release = resolve; }) };
     fireEvent.click(review);
@@ -220,16 +217,14 @@ describe("in-editor video rights (#3674)", () => {
     await waitFor(() => expect(api.assets["clip-a"].version).toBe(5));
     expect(current.queryByText("Video rights saved.")).toBeNull();
     expect(current.getByRole("combobox", { name: "Rights review" })).toHaveValue("pending");
-    expect(screen.getByLabelText("Other mounted rights check")).toHaveTextContent("Needs review");
   });
-  it("does not clear warnings from a mismatched save receipt", async () => {
+  it("does not confirm a mismatched save receipt", async () => {
     const api = server(); api.receipt = video("clip-b", { version: 5, rightsStatus: "complete", license: "Station owned" });
     render(<Harness />); const dialog = await open(); fill(dialog);
     fireEvent.click(dialog.getByRole("button", { name: "Save rights" }));
     await dialog.findByText(/could not be confirmed/);
     expect(dialog.getByRole("button", { name: "Reload current rights" })).toBeVisible();
     expect(dialog.getByRole("button", { name: "Save rights" })).toBeDisabled();
-    expect(screen.getByLabelText("Other mounted rights check")).toHaveTextContent("Needs review");
     expect(dialog.getByRole("textbox", { name: "License" })).toHaveValue("Station owned");
   });
   it("asks before discarding rights edits and reloads saved values on reopen", async () => {

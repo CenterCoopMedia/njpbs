@@ -15,23 +15,22 @@ import { FocalPointControl } from "./FocalPointControl";
 import { AUTHOR_PROFILE_LIMITS, photoFormValueFromAsset, type AuthorPhotoFormValue } from "../lib/author-profile-form";
 import {
   AUTHOR_PHOTO_RIGHTS_BASES,
-  authorPhotoCreditRequired,
   checkAuthorPhotoAsset,
+  missingAuthorPhotoDetail,
   type AuthorPhotoRightsBasis,
 } from "../../../packages/content-core/src/author-profiles";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { MediaChooserDialog, type MediaChooserLoader } from "./media/MediaChooserDialog";
 import { AUTHOR_PROFILE_RELEASE_COPY, authorPhotoActionCopy } from "../lib/author-profile-release";
 
-// The photograph half of an author profile: choose a file, say what the right to
-// publish it is, place the square crop, and save.
+// The photograph half of an author profile: choose a file, place the square crop,
+// and save.
 //
 // Three decisions shape this surface.
 //
-// The attestation is a gate, not a footnote. Nothing uploads until someone has
-// said which rights basis applies and ticked the confirmation, because a
-// photograph of a real person goes onto a public page with no human review behind
-// it. This checkbox and the server's automated checks validate that attestation.
+// The rights choice and the credit are optional details. They never hold back an
+// upload or a save. The profile shows a reminder until they are filled in, and
+// the person can add or correct them on the saved photo at any time.
 //
 // New bytes make a new immutable asset. Choosing an existing image, or uploading
 // bytes the library already owns, reuses that asset instead of duplicating or
@@ -47,7 +46,7 @@ export interface AuthorPhotoFieldProps {
   /** Sends one file to the media library. Supplied by the route that has a token. */
   onUpload: (
     file: File,
-    options: { rightsBasis: AuthorPhotoRightsBasis; credit: string },
+    options: { rightsBasis: AuthorPhotoRightsBasis | null; credit: string },
   ) => Promise<MediaAssetSummary>;
   /**
    * Completes the profile attachment after the file reaches the media library.
@@ -76,12 +75,48 @@ export interface AuthorPhotoFieldProps {
   profileIsPublished?: boolean;
 }
 
-function missingRightsNotice(asset: MediaAssetSummary): string {
-  const recorded = asset.license?.trim()
-    ? `The media library records its license as "${asset.license.trim()}".`
-    : "The media library has no license for it.";
-  return `This image has no staff photo rights record. ${recorded} Choose how NJ PBS may use it below. Your choice is saved with this profile.`;
+/** The optional rights choice. A photo can be used and saved without it. */
+function PhotoRightsChoice({
+  value,
+  onChange,
+  name,
+  disabled,
+}: {
+  value: AuthorPhotoRightsBasis | null;
+  onChange: (value: AuthorPhotoRightsBasis) => void;
+  name: string;
+  disabled: boolean;
+}) {
+  return (
+    <fieldset className="author-photo-rights" disabled={disabled}>
+      <legend>How may NJ PBS use this photo? (optional)</legend>
+      {AUTHOR_PHOTO_RIGHTS_BASES.map((option) => (
+        <div className="author-photo-rights-option" key={option}>
+          <input
+            checked={value === option}
+            id={`${name}-${option}`}
+            name={name}
+            onChange={() => onChange(option)}
+            type="radio"
+            value={option}
+          />
+          <div className="editor-field-label-row">
+            <label htmlFor={`${name}-${option}`}>{AUTHOR_PHOTO_BASIS_LABELS[option].label}</label>
+            <InfoTooltip
+              label={AUTHOR_PHOTO_BASIS_LABELS[option].label}
+              content={AUTHOR_PHOTO_BASIS_LABELS[option].description}
+            />
+          </div>
+        </div>
+      ))}
+    </fieldset>
+  );
 }
+
+const PHOTO_DETAIL_REMINDERS = {
+  rights: "The photo rights are not filled in. You can add them at any time.",
+  credit: "The photographer's credit is not filled in. You can add it at any time.",
+} as const;
 
 function describeSize(value: AuthorPhotoFormValue): string | null {
   if (!value.width || !value.height) return null;
@@ -113,13 +148,11 @@ export function AuthorPhotoField({
   const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const { state: categoryRegistry } = useMediaCategories(pickerOpen && mediaCategories === undefined);
-  const [basis, setBasis] = useState<AuthorPhotoRightsBasis | "">("");
-  const [confirmed, setConfirmed] = useState(false);
+  const [basis, setBasis] = useState<AuthorPhotoRightsBasis | null>(null);
   const [credit, setCredit] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [choiceError, setChoiceError] = useState<string | null>(null);
-  const [rightsNotice, setRightsNotice] = useState<string | null>(null);
 
   // An upload finishes after other edits and saves, so it applies the photo
   // through the latest form value and callbacks, never those of its start.
@@ -176,6 +209,8 @@ export function AuthorPhotoField({
     };
   }, [pending]);
 
+  const missingDetail = value ? missingAuthorPhotoDetail(value) : null;
+
   const id = (name: string) => `${idPrefix}-photo-${name}`;
   const who = subject === "self" ? "your" : `${subjectName ?? "this person"}'s`;
 
@@ -183,19 +218,16 @@ export function AuthorPhotoField({
     setFile(null);
     setSelectedAsset(null);
     setPickerOpen(false);
-    setBasis("");
-    setConfirmed(false);
+    setBasis(null);
     setCredit("");
     setUploadError(null);
     setChoiceError(null);
-    setRightsNotice(null);
     if (fileInput.current) fileInput.current.value = "";
   }
 
   async function chooseFile(chosen: File | null): Promise<void> {
     setUploadError(null);
     setChoiceError(null);
-    setRightsNotice(null);
     if (!chosen) {
       setFile(null);
       return;
@@ -208,8 +240,7 @@ export function AuthorPhotoField({
       return;
     }
     setSelectedAsset(null);
-    setBasis("");
-    setConfirmed(false);
+    setBasis(null);
     setCredit("");
     setFile(chosen);
   }
@@ -223,60 +254,35 @@ export function AuthorPhotoField({
       setChoiceError(`That image cannot be a profile photo. ${problems.join(". ")}. Choose another image.`);
       return;
     }
-    // A library image without a profile-photo license can still be used. The
-    // rights choice made here is saved with the profile.
-    const assetBasis = authorPhotoRightsBasisForLicense(asset.license);
-    setRightsNotice(assetBasis === null ? missingRightsNotice(asset) : null);
     setFile(null);
     setSelectedAsset(asset);
-    setBasis(assetBasis ?? "");
+    setBasis(authorPhotoRightsBasisForLicense(asset.license));
     setCredit(asset.credit ?? "");
-    setConfirmed(false);
     setUploadError(null);
     setChoiceError(null);
     setPickerOpen(false);
     if (fileInput.current) fileInput.current.value = "";
   }
 
-  const creditRequired = basis !== "" && authorPhotoCreditRequired(basis);
   // A library image keeps its recorded basis. One without a profile-photo
-  // license asks for the basis, like a new upload.
+  // license offers the choice, like a new upload.
   const askBasis = selectedAsset === null || authorPhotoRightsBasisForLicense(selectedAsset.license) === null;
-  const readyToUse =
-    (file !== null || selectedAsset !== null) && basis !== "" && confirmed && (!creditRequired || credit.trim() !== "");
+  const readyToUse = file !== null || selectedAsset !== null;
 
   async function usePhoto(): Promise<void> {
-    if ((!file && !selectedAsset) || basis === "" || !confirmed) return;
+    if (!file && !selectedAsset) return;
     setUploading(true);
     setUploadError(null);
     try {
       const asset = file ? await onUpload(file, { rightsBasis: basis, credit }) : selectedAsset;
       if (!asset) return;
-      const storedBasis = authorPhotoRightsBasisForLicense(asset.license);
-      if (file && storedBasis === null) {
-        // The upload matched a library file without a profile-photo license.
-        // Show what the library records, keep the chosen basis, and confirm again.
-        setFile(null);
-        setSelectedAsset(asset);
-        setCredit(credit.trim() || (asset.credit ?? ""));
-        setConfirmed(false);
-        setRightsNotice(`This file is already in the media library. ${missingRightsNotice(asset)}`);
-        if (fileInput.current) fileInput.current.value = "";
-        return;
-      }
-      if (file && storedBasis !== null && (storedBasis !== basis || (asset.credit ?? "").trim() !== credit.trim())) {
-        setFile(null);
-        setSelectedAsset(asset);
-        setBasis(storedBasis);
-        setCredit(asset.credit ?? "");
-        setConfirmed(false);
-        setChoiceError(
-          "This image is already in the media library with different rights details. Review them and confirm again.",
-        );
-        if (fileInput.current) fileInput.current.value = "";
-        return;
-      }
-      const selectedPhoto = photoFormValueFromAsset(asset, basis, credit.trim());
+      // An upload can match a file that is already in the library. Details the
+      // library records fill the ones left empty here.
+      const selectedPhoto = photoFormValueFromAsset(
+        asset,
+        basis ?? authorPhotoRightsBasisForLicense(asset.license),
+        credit.trim() || (asset.credit ?? "").trim(),
+      );
       if (latest.current.locked) {
         resetChooser();
         setHeldPhoto(selectedPhoto);
@@ -306,7 +312,7 @@ export function AuthorPhotoField({
         Profile photo
         <InfoTooltip
           label="Profile photo"
-          content={`${AUTHOR_PROFILE_RELEASE_COPY.photoDescription(who)} Use a JPEG, PNG, WebP or AVIF image at least ${AUTHOR_PHOTO_MIN_DIMENSION} pixels on each side and under ${authorPhotoMegabytes()} MB. You must confirm the photo rights before it uploads. Removing takes the photo off ${who} profile when you save. The file stays in the media library.`}
+          content={`${AUTHOR_PROFILE_RELEASE_COPY.photoDescription(who)} Use a JPEG, PNG, WebP or AVIF image at least ${AUTHOR_PHOTO_MIN_DIMENSION} pixels on each side and under ${authorPhotoMegabytes()} MB. The photo rights and the credit are optional. Removing takes the photo off ${who} profile when you save. The file stays in the media library.`}
         />
       </h3>
 
@@ -366,30 +372,18 @@ export function AuthorPhotoField({
           />
           <p className="sr-only" id={id("file-hint")}>
             Use a JPEG, PNG, WebP or AVIF image at least {AUTHOR_PHOTO_MIN_DIMENSION} pixels on each side and under{" "}
-            {authorPhotoMegabytes()} MB. You must confirm the photo rights before it uploads.
+            {authorPhotoMegabytes()} MB. The photo rights and the credit are optional.
           </p>
 
           {value ? (
             <div className="author-photo-controls">
               <div className="author-profile-field">
                 <div className="editor-field-label-row">
-                  <label htmlFor={id("credit")}>
-                    Photo credit
-                    {authorPhotoCreditRequired(value.rightsBasis) ? <span aria-hidden="true"> *</span> : null}
-                  </label>
-                  <InfoTooltip
-                    label="Photo credit"
-                    content={
-                      authorPhotoCreditRequired(value.rightsBasis)
-                        ? "Required for a licensed photo. Stored with the photo."
-                        : "Optional. Stored with the photo when you add one."
-                    }
-                  />
+                  <label htmlFor={id("credit")}>Photo credit</label>
+                  <InfoTooltip label="Photo credit" content="Optional. Stored with the photo when you add one." />
                 </div>
                 <p className="sr-only" id={id("credit-hint")}>
-                  {authorPhotoCreditRequired(value.rightsBasis)
-                    ? "Required for a licensed photo. Stored with the photo."
-                    : "Optional. Stored with the photo when you add one."}
+                  Optional. Stored with the photo when you add one.
                 </p>
                 <TextInput
                   aria-describedby={
@@ -403,7 +397,13 @@ export function AuthorPhotoField({
                 />
               </div>
 
-              <p className="field-hint">Rights: {AUTHOR_PHOTO_BASIS_LABELS[value.rightsBasis].label}.</p>
+              <PhotoRightsChoice
+                disabled={disabled}
+                name={id("saved-basis")}
+                onChange={(rightsBasis) => onChange({ ...value, rightsBasis })}
+                value={value.rightsBasis}
+              />
+              {missingDetail ? <p className="field-hint">{PHOTO_DETAIL_REMINDERS[missingDetail]}</p> : null}
             </div>
           ) : null}
 
@@ -418,8 +418,6 @@ export function AuthorPhotoField({
               {choiceError}
             </p>
           ) : null}
-
-          {rightsNotice ? <InlineMessage tone="warning">{rightsNotice}</InlineMessage> : null}
 
           {file || selectedAsset ? (
             <>
@@ -439,37 +437,17 @@ export function AuthorPhotoField({
                 </div>
               ) : null}
               {askBasis ? (
-                <fieldset className="author-photo-rights" disabled={disabled || uploading}>
-                  <legend>
-                    How may NJ PBS use this photo? <span aria-hidden="true">*</span>
-                  </legend>
-                  {AUTHOR_PHOTO_RIGHTS_BASES.map((option) => (
-                    <div className="author-photo-rights-option" key={option}>
-                      <input
-                        checked={basis === option}
-                        id={id(`basis-${option}`)}
-                        name={id("basis")}
-                        onChange={() => setBasis(option)}
-                        type="radio"
-                        value={option}
-                      />
-                      <div className="editor-field-label-row">
-                        <label htmlFor={id(`basis-${option}`)}>{AUTHOR_PHOTO_BASIS_LABELS[option].label}</label>
-                        <InfoTooltip
-                          label={AUTHOR_PHOTO_BASIS_LABELS[option].label}
-                          content={AUTHOR_PHOTO_BASIS_LABELS[option].description}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </fieldset>
+                <PhotoRightsChoice
+                  disabled={disabled || uploading}
+                  name={id("basis")}
+                  onChange={setBasis}
+                  value={basis}
+                />
               ) : null}
 
-              {creditRequired ? (
+              {basis === "licensed-photo" ? (
                 <div className="author-profile-field">
-                  <label htmlFor={id("new-credit")}>
-                    Photographer's credit <span aria-hidden="true">*</span>
-                  </label>
+                  <label htmlFor={id("new-credit")}>Photographer's credit (optional)</label>
                   <TextInput
                     disabled={disabled || uploading}
                     id={id("new-credit")}
@@ -479,21 +457,6 @@ export function AuthorPhotoField({
                   />
                 </div>
               ) : null}
-
-              <div className="author-photo-attest">
-                <input
-                  checked={confirmed}
-                  disabled={disabled || uploading}
-                  id={id("attest")}
-                  onChange={(event) => setConfirmed(event.target.checked)}
-                  type="checkbox"
-                />
-                <label htmlFor={id("attest")}>
-                  I confirm NJ PBS may publish this photo
-                  {subject === "self" ? "" : " of this person"}, and that the person shown agreed to it.{" "}
-                  <span aria-hidden="true">*</span>
-                </label>
-              </div>
 
               {uploadError ? <InlineMessage tone="error">{uploadError}</InlineMessage> : null}
 

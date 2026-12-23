@@ -30,7 +30,6 @@ export type PageWorkspaceLifecycle = Pick<
   | "canUnpublish"
   | "publicationDisabledReason"
   | "disabledReason"
-  | "videos"
   | "onPublish"
   | "onSchedule"
   | "onSubmittingChange"
