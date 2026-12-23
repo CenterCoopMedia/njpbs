@@ -66,6 +66,7 @@ import type { RecordKind, SectionId } from "../../../packages/content-core/src/e
 import { contentSectionForPublicPage } from "../../../packages/content-core/src/content-sections";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
 import type { ExitSaveOutcome } from "../lib/exit-save";
+import { recordsEqual } from "../lib/record-equality";
 import { can, hasCapability, type Principal } from "../../../packages/content-core/src/rbac";
 import type { PageDirectoryApi } from "./PagesDirectory";
 import { pageCompositionSeed } from "../../../packages/content-core/src/page-composition-seeds";
@@ -315,6 +316,8 @@ export function ContentTab({
   // beside that surface so a successful create in another draft cannot consume or
   // clear the retry identity of a failed request (#542).
   const pendingCreateNonces = useRef(new Map<RecordKind, string>());
+  // The last create of each kind that got no answer. The server may have made that record.
+  const unansweredCreates = useRef(new Map<RecordKind, ReturnType<typeof recordSaveRequest>>());
   const pendingPostDuplicateNonces = useRef(new Map<string, string>());
   // Keep the complete authenticated snapshot and its trusted composition marker together.
   // Legacy Home shelf saves need the raw blocks to restore every ignored value byte-for-byte;
@@ -979,14 +982,39 @@ export function ContentTab({
       if (creating && !pendingCreateNonces.current.has(kind)) {
         pendingCreateNonces.current.set(kind, options?.createNonce ?? globalThis.crypto.randomUUID());
       }
-      const response = await cmsSaveContent(
-        idToken,
-        recordSaveRequest(kind, record, {
-          force: options?.force,
-          idempotencyKey: pendingCreateNonces.current.get(kind),
-        }),
-      );
-      if (creating) pendingCreateNonces.current.delete(kind);
+      const requestOptions = { force: options?.force, idempotencyKey: pendingCreateNonces.current.get(kind) };
+      let request = recordSaveRequest(kind, record, requestOptions);
+      const unanswered = creating ? unansweredCreates.current.get(kind) : undefined;
+      // The server addresses a create by its nonce and its content, so changed text under the
+      // same nonce makes a second record (#1921). Send the unanswered create again first: that
+      // returns the record it made, or makes it now. Then save the newer text to that record.
+      // An area can only be chosen on a create, so a changed area still makes its own record.
+      if (unanswered && !recordsEqual(unanswered, request)) {
+        const first = await cmsSaveContent(idToken, unanswered).catch((error: unknown) => {
+          // Refused as invalid, so the earlier create made nothing.
+          if (error instanceof HttpError && error.status === 400) return null;
+          throw error;
+        });
+        if (!first) unansweredCreates.current.delete(kind);
+        if (first && (request.section === unanswered.section || first.document.unassignedDraft === true)) {
+          // Kept until this save is answered: a further retry must find the same record.
+          const { id, version, unassignedDraft } = first.document;
+          request = recordSaveRequest(kind, { ...record, id, version, unassignedDraft }, requestOptions);
+        }
+      }
+      let response;
+      try {
+        response = await cmsSaveContent(idToken, request);
+      } catch (error) {
+        if (creating && !(error instanceof HttpError && error.status < 500)) {
+          unansweredCreates.current.set(kind, unansweredCreates.current.get(kind) ?? request);
+        }
+        throw error;
+      }
+      if (creating) {
+        pendingCreateNonces.current.delete(kind);
+        unansweredCreates.current.delete(kind);
+      }
       return {
         kind: "record-save-receipt",
         document: response.document,
@@ -999,6 +1027,7 @@ export function ContentTab({
 
   const abandonRecordCreate = useCallback((kind: RecordKind) => {
     pendingCreateNonces.current.delete(kind);
+    unansweredCreates.current.delete(kind);
   }, []);
   const pendingRecordCreateNonce = useCallback((kind: RecordKind) => pendingCreateNonces.current.get(kind), []);
 

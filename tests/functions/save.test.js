@@ -4626,6 +4626,42 @@ describe("cmsSaveContent function", () => {
     expect(await docsIn("cmsPosts")).toHaveLength(2);
   });
 
+  it("keeps one draft at its first address when newer text follows a replayed create (#1921)", async () => {
+    const handler = createCmsSaveHandler({
+      firestore: db,
+      requirePrincipalFn: adminOk,
+      mintId: sequentialMinter("rec"),
+      now: () => "2026-07-15T00:00:00.000Z",
+    });
+    const create = {
+      collection: "cmsPosts",
+      section: "watch",
+      document: postDraft(),
+      idempotencyKey: "create-attempt-0001",
+    };
+    // The answer to the first create is lost. The editor sends it again, then saves the newer text.
+    await handler(makeReq({ body: create }), makeRes());
+    const replay = makeRes();
+    await handler(makeReq({ body: create }), replay);
+    expect(replay.body.replayed).toBe(true);
+    const edit = makeRes();
+    await handler(
+      makeReq({
+        body: {
+          collection: "cmsPosts",
+          id: replay.body.id,
+          baseVersion: replay.body.document.version,
+          document: { ...postDraft(), summary: "Newer text" },
+        },
+      }),
+      edit,
+    );
+    expect(edit.statusCode).toBe(200);
+    const posts = await docsIn("cmsPosts");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ summary: "Newer text", version: 2, slug: replay.body.document.slug });
+  });
+
   it("treats a changed draft under a reused key as its own create (#542)", async () => {
     const handler = createCmsSaveHandler({
       firestore: db,
