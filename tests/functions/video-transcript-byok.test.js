@@ -208,7 +208,7 @@ describe("BYOK admission and safe discovery", () => {
   it("keeps a quota-blocked station request pending without using Amazon", async () => {
     const { args } = fallbackSetup();
     const refs=api.budgetRefs(args.firestore,actor.uid,new Date(now).toISOString().slice(0,10));
-    args.rows.set(refs.global.path,{consumedSubmissions:api.LIMITS.global.submissions});
+    args.rows.set(refs.global.path,{consumedAudioSeconds:api.LIMITS.global.audioSeconds});
     expect(await route(args)).toBe(false);
     expect(args.rows.get(`mediaSourceTranscriptJobs/${args.fallbackParentId}`)).toMatchObject({
       active:true,phase:"pending",paidFallbackState:"pending",
@@ -349,12 +349,20 @@ describe("BYOK admission and safe discovery", () => {
       const args = setup();
       const refs = api.budgetRefs(args.firestore, actor.uid, "2026-09-15");
       args.rows.set(refs[scope].path, {
-        reservedSubmissions: 1,
-        consumedSubmissions: api.LIMITS[scope].submissions - 1,
+        reservedAudioSeconds: 60,
+        consumedAudioSeconds: api.LIMITS[scope].audioSeconds - 60,
       });
       await expect(api.admit(args)).rejects.toMatchObject({ status: 429 });
     },
   );
+  it("admits a person past the old counts of 5 and 20 while minutes remain", async () => {
+    const args = setup();
+    const refs = api.budgetRefs(args.firestore, actor.uid, "2026-09-15");
+    args.rows.set(refs.requester.path, { consumedSubmissions: 30, consumedAudioSeconds: 600 });
+    args.rows.set(refs.global.path, { consumedSubmissions: 90, consumedAudioSeconds: 1800 });
+    await expect(api.admit(args)).resolves.toMatchObject({ cached: false });
+    expect(args.rows.get(refs.requester.path)).toMatchObject({ consumedSubmissions: 30, reservedSubmissions: 1 });
+  });
   it("enforces rounded audio reservation budget", async () => {
     const args = setup();
     const refs = api.budgetRefs(args.firestore, actor.uid, "2026-09-15");

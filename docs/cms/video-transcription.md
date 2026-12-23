@@ -16,7 +16,9 @@ is disabled.
 
 For another attempt, supply `provider: "local"` or `"amazon-transcribe"` with
 the terminal previous request's ID as `newAttemptOf`. An optional `attemptKey`
-must be a UUID v4. An explicit Amazon request requires a predecessor. Local
+must be a UUID v4. An explicit Amazon request requires a predecessor. Paid requests
+have no daily request count: the daily audio minutes per person and per station
+are the limit. Local
 retries retain the existing per-person daily and active-request limits.
 Matching active work under the same provider policy or a ready local result can
 be returned without consuming another local retry.

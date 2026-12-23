@@ -286,7 +286,7 @@ describe("paid slot recovery from saved descendants", () => {
     expect((await ref(id).get()).data()).toMatchObject({ previousTranscriptId: selected });
     expect((await firestore.collection(jobs.TRANSCRIPT_LIMITS).doc("outstanding").get()).data()).toEqual({ activeIds: [id] });
     const actorLimitId = createHash("sha256").update(actor.uid).digest("hex");
-    expect((await firestore.collection(jobs.TRANSCRIPT_LIMITS).doc(actorLimitId).get()).data()).toMatchObject({ count: 2, activeId: id });
+    expect((await firestore.collection(jobs.TRANSCRIPT_LIMITS).doc(actorLimitId).get()).data()).toEqual({ activeId: id });
     expect((await ref(ancestor.id).get()).data()).toEqual(before);
     expect((await ancestor.budgetRef.get()).data()).toMatchObject({ consumedSubmissions: 1, consumedAudioSeconds: 60 });
     expect(await jobs.claimTranscript(firestore, ref(id), source)).not.toBeNull();

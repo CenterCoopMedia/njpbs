@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Work fast without \"too many requests\" stops",
+  "body": "Previews, saves, publishing, live blog updates and uploads now have limits far above the speed of normal work, also when the whole newsroom works from one office. If you still reach a limit, Boardwalk says how many seconds to wait. Saves, lists and previews then try again by themselves. Publishing waits for your click. Paid transcripts no longer have a daily number of requests. The daily minutes are the only daily limit: 240 for each person and 600 for the station.",
+  "prs": []
+}

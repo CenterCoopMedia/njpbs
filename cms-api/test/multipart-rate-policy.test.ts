@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ENDPOINTS, RATE_POLICIES } from "../src/config";
 import { createCmsApiHandler, type CmsApiEnv } from "../src/index";
+import { leaveRateTokens } from "./rate-budget-fixture";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -13,16 +14,16 @@ describe("source multipart rate policy", () => {
   it("keeps video starts on the existing upload budget", () => {
     expect(ENDPOINTS.cmsStartSourceMediaUpload.rateClass).toBe("upload");
     expect(RATE_POLICIES.upload).toEqual({
-      actor: { capacity: 8, refillPerSecond: 1 / 30 },
-      ip: { capacity: 32, refillPerSecond: 4 / 30 },
+      actor: { capacity: 200, refillPerSecond: 2 },
+      ip: { capacity: 10_000, refillPerSecond: 100 },
     });
   });
 
   it("gives image uploads a batch budget separate from video starts", () => {
     expect(ENDPOINTS.cmsUploadMedia.rateClass).toBe("imageUpload");
     expect(RATE_POLICIES.imageUpload).toEqual({
-      actor: { capacity: 40, refillPerSecond: 1 / 3 },
-      ip: { capacity: 160, refillPerSecond: 4 / 3 },
+      actor: { capacity: 1_000, refillPerSecond: 10 },
+      ip: { capacity: 50_000, refillPerSecond: 500 },
     });
   });
 
@@ -121,7 +122,8 @@ describe("image byte admission through the Worker and real limiter", () => {
     });
     const older = worker.fetch(request(body), environment);
     await firstRead;
-    now = 3000;
+    await leaveRateTokens("actor", "imageUpload", "interleaved-image-uploads", 999, 0, 39);
+    now = 100;
     expect((await worker.fetch(request("small"), environment)).status).toBe(200);
     controller.enqueue(new Uint8Array(2 * 1024 * 1024));
     controller.close();
@@ -130,7 +132,7 @@ describe("image byte admission through the Worker and real limiter", () => {
     for (let index = 0; index < 39; index += 1) {
       outcomes.push((await worker.fetch(request("small"), environment)).status);
     }
-    // 40 initial units + one refill - two units for A - one for B = 38.
+    // 40 units before A + one refill - two units for A - one for B = 38.
     expect(outcomes.filter((status) => status === 200)).toHaveLength(38);
     expect(outcomes.at(-1)).toBe(429);
   });
@@ -181,7 +183,9 @@ describe("image byte admission through the Worker and real limiter", () => {
         });
       }
       // Each small photo still costs one request, preserving the 20-file form.
-      for (let index = 0; index < 20; index += 1) {
+      expect((await worker.fetch(request(16), environment)).status).toBe(200);
+      await leaveRateTokens("actor", "imageUpload", `byte-admission-${endpoint}`, 999, 1_000, 39);
+      for (let index = 1; index < 20; index += 1) {
         expect((await worker.fetch(request(16), environment)).status).toBe(200);
       }
       const large = await worker.fetch(request(19 * 1024 * 1024), environment);
@@ -190,7 +194,7 @@ describe("image byte admission through the Worker and real limiter", () => {
       expect((await worker.fetch(request(18 * 1024 * 1024), environment)).status).toBe(200);
       const refused = await worker.fetch(request(5 * 1024 * 1024), environment);
       expect(refused.status).toBe(429);
-      expect(refused.headers.get("retry-after")).toBe("39");
+      expect(refused.headers.get("retry-after")).toBe("2");
       expect(refused.headers.get("x-rate-limit-scope")).toBe("actor");
       expect(cancelled).toBe(true);
       expect(fetchOrigin).toHaveBeenCalledTimes(22);

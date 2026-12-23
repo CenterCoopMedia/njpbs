@@ -1,3 +1,4 @@
+import { rateLimitMessage } from "../lib/rate-limit";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, InlineMessage, Select } from "./ui/Primitives";
@@ -214,8 +215,6 @@ export function VideoTranscriptVariants({
   const budgetAvailable =
     !!budget &&
     !!options &&
-    budget.requester.remainingSubmissions >= 1 &&
-    budget.global.remainingSubmissions >= 1 &&
     budget.requester.remainingAudioSeconds >= seconds &&
     budget.global.remainingAudioSeconds >= seconds &&
     (budget.requester.outstanding ?? Infinity) < options.limits.requester.outstanding;
@@ -310,20 +309,21 @@ export function VideoTranscriptVariants({
       else if (status === 429) {
         const detail = error instanceof Error ? error.message : "";
         setRequestError(
-          detail === "A free transcript retry is already active for this earlier request"
-            ? "A free retry from this earlier transcript is already active. Check saved transcripts."
-            : detail === "You already have an active free transcript retry"
-              ? "Your active free transcript retry must finish before another one. Check saved transcripts."
-              : detail === "You have reached five free transcript retries today"
-                ? "You have used five free transcript retries today. This limit resets at midnight UTC."
-                : detail ===
-                    "An earlier Amazon request for this video is not confirmed yet. Choose that request in the saved transcript list to try again."
-                  ? detail
-                  : detail === "One transcription request is already outstanding"
-                    ? "An existing transcription request must finish first. Check the saved transcript list."
-                    : detail === "Daily transcription budget is reserved or used"
-                      ? "The daily transcription allowance is reserved or used. Reload the remaining limits; daily limits reset at midnight UTC."
-                      : "The request limit was reached. Check saved requests and reload the remaining limits before trying again.",
+          rateLimitMessage(error) ??
+            (detail === "A free transcript retry is already active for this earlier request"
+              ? "A free retry from this earlier transcript is already active. Check saved transcripts."
+              : detail === "You already have an active free transcript retry"
+                ? "Your active free transcript retry must finish before another one. Check saved transcripts."
+                : detail === "You have reached five free transcript retries today"
+                  ? "You have used five free transcript retries today. This limit resets at midnight UTC."
+                  : detail ===
+                      "An earlier Amazon request for this video is not confirmed yet. Choose that request in the saved transcript list to try again."
+                    ? detail
+                    : detail === "One transcription request is already outstanding"
+                      ? "An existing transcription request must finish first. Check the saved transcript list."
+                      : detail === "Daily transcription budget is reserved or used"
+                        ? "The daily transcription allowance is reserved or used. Reload the remaining limits; daily limits reset at midnight UTC."
+                        : "The request limit was reached. Check saved requests and reload the remaining limits before trying again."),
         );
       } else if (status === 403)
         setRequestError(
@@ -570,10 +570,9 @@ export function VideoTranscriptVariants({
           {paid && budget ? (
             <>
               <p>
-                Paid daily limits for {budget.day} (UTC): you have {budget.requester.remainingSubmissions} requests and{" "}
+                Paid daily limits for {budget.day} (UTC): you have{" "}
                 {Math.floor(budget.requester.remainingAudioSeconds / 60)} audio minutes remaining; the library has{" "}
-                {budget.global.remainingSubmissions} requests and {Math.floor(budget.global.remainingAudioSeconds / 60)}{" "}
-                minutes remaining.
+                {Math.floor(budget.global.remainingAudioSeconds / 60)} minutes remaining.
               </p>
               <p>
                 Your outstanding paid requests: {budget.requester.outstanding ?? "Not recorded"}. Reserved work is

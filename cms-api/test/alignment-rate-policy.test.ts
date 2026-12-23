@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { createCmsApiHandler, type CmsApiEnv } from "../src/index";
+import { leaveOneRateToken } from "./rate-budget-fixture";
 
 function request(endpoint: string, ip: string) {
   return new Request(`https://api.example.org/${endpoint}`, {
@@ -41,18 +42,18 @@ describe("alignment admission rate limits", () => {
       for (let index = 0; index < 30; index++) {
         expect((await api.fetch(request("cmsRequestVideoTranscript", ip), settings)).status).toBe(200);
       }
-      expect((await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings)).status).toBe(200);
-      expect((await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings)).status).toBe(200);
+      for (let index = 0; index < 20; index++) {
+        expect((await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings)).status).toBe(200);
+      }
       const denied = await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings);
       expect(denied.status).toBe(429);
       expect(denied.headers.get("x-rate-limit-scope")).toBe("actor");
-      expect(denied.headers.get("retry-after")).toBe("300");
+      expect(denied.headers.get("retry-after")).toBe("10");
       clock += 1000;
       expect((await api.fetch(request("cmsCancelVideoTranscriptAlignment", ip), settings)).status).toBe(200);
       expect(forwarded.map((url) => new URL(url).pathname)).toEqual([
         ...Array(30).fill("/cmsRequestVideoTranscript"),
-        "/cmsRequestVideoTranscriptAlignment",
-        "/cmsRequestVideoTranscriptAlignment",
+        ...Array(20).fill("/cmsRequestVideoTranscriptAlignment"),
         "/cmsCancelVideoTranscriptAlignment",
       ]);
     } finally {
@@ -74,14 +75,14 @@ describe("alignment admission rate limits", () => {
         },
       });
       const ip = "203.0.113.29";
-      for (let index = 0; index < 8; index += 1) {
-        expect((await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings)).status).toBe(200);
-      }
+      expect((await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings)).status).toBe(200);
+      await leaveOneRateToken("ip", "transcription", ip, 999, 1000);
+      expect((await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings)).status).toBe(200);
       const denied = await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings);
       expect(denied.status).toBe(429);
       expect(denied.headers.get("x-rate-limit-scope")).toBe("ip");
-      expect(denied.headers.get("retry-after")).toBe("75");
-      expect(forwarded).toBe(8);
+      expect(denied.headers.get("retry-after")).toBe("1");
+      expect(forwarded).toBe(2);
     } finally {
       log.mockRestore();
     }

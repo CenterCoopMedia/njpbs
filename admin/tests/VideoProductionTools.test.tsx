@@ -701,7 +701,3 @@ it("shows a failed saved-transcript read instead of a continuing check in its em
   expect(vi.mocked(postFunction).mock.calls.every(([name]) => name === "cmsGetVideoTranscript")).toBe(true);
 });
 
-it("gives a safe recovery when old paid accounting cannot be verified", () => {
-  const error = Object.assign(new Error("The paid transcript allowance cannot be verified. Ask an administrator to check paid limits or enable local processing"), { status: 429 });
-  expect(videoProductionMessage(error, "Safe fallback", "request_transcript")).toBe("The paid transcript allowance cannot be verified. Ask a CMS administrator to check paid limits or enable local processing.");
-});

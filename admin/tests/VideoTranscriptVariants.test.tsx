@@ -6,7 +6,7 @@ import { postFunction } from "../src/lib/functions";
 vi.mock("../src/lib/functions", () => ({ postFunction: vi.fn() }));
 const identity = { sourceId: "video-library", assetId: "video-1" };
 const variant: VideoTranscript = { id: "a".repeat(64), state: "ready", languageCode: "es-US", maxSpeakers: 3, processing: { provider: "elevenlabs", stage: "ready", requestedBy: null, requestedAt: null, startedAt: null, updatedAt: null, completedAt: null, percentComplete: null, statusCode: null } };
-const allowance = { reservedSubmissions: 0, reservedAudioSeconds: 0, consumedSubmissions: 0, consumedAudioSeconds: 0, remainingSubmissions: 5, remainingAudioSeconds: 3600, outstanding: 0 };
+const allowance = { reservedSubmissions: 0, reservedAudioSeconds: 0, consumedSubmissions: 0, consumedAudioSeconds: 0, remainingAudioSeconds: 3600, outstanding: 0 };
 const options = { success: true, enabled: true, credentials: [{ scope: "personal", provider: "elevenlabs", revision: 4, configured: true }, { scope: "organization", provider: "elevenlabs", revision: 8, configured: true }], provider: { id: "elevenlabs", model: "scribe_v2", wordTimings: true, languageCodes: ["en-US", "es-US"], maxSpeakers: { min: 2, max: 10 }, maxInputBytes: 2e9, minDurationSeconds: 0.1, maxDurationSeconds: 7200 }, limits: { requester: { submissions: 5, audioSeconds: 3600, outstanding: 1 }, global: { submissions: 20, audioSeconds: 14400 } }, budget: { day: "2026-09-15", requester: allowance, global: allowance } };
 const props = { identity, getIdToken: vi.fn().mockResolvedValue("token"), open: true, disabled: false, canRequest: true, settings: { languageCode: "en-US" as const, maxSpeakers: 10 }, duration: 1800, sizeBytes: 54_000_000, refresh: 0, onSelect: vi.fn(), onRequested: vi.fn(), onBusyChange: vi.fn() };
 beforeEach(() => {
@@ -210,7 +210,7 @@ it.each(["queued", "processing"] as const)("blocks another paid attempt while th
 it("blocks an Amazon attempt when the shared paid allowance is known to be used", async () => {
   const original = vi.mocked(postFunction).getMockImplementation()!;
   vi.mocked(postFunction).mockImplementation(async (...args) => args[0] === "cmsGetTranscriptionOptions"
-    ? { ...options, budget: { ...options.budget, requester: { ...allowance, remainingSubmissions: 0 } } } : original(...args));
+    ? { ...options, budget: { ...options.budget, requester: { ...allowance, remainingAudioSeconds: 0 } } } : original(...args));
   render(<VideoTranscriptVariants {...props} currentTranscript={{ ...variant, state: "failed" }} requestPolicy={{ enabled: true, provider: "local-whisper", localEnabled: true, fallbackEnabled: true }} />);
   await paid();
   fireEvent.change(screen.getByLabelText("Transcript provider"), { target: { value: "amazon-transcribe" } });
@@ -262,7 +262,7 @@ it("shows the paid button only after a free failure with the paid service on", a
 it("blocks the paid button when the daily paid limit is used", async () => {
   const original = vi.mocked(postFunction).getMockImplementation()!;
   vi.mocked(postFunction).mockImplementation(async (...args) => args[0] === "cmsGetTranscriptionOptions"
-    ? { ...options, budget: { ...options.budget, requester: { ...allowance, remainingSubmissions: 0 } } } : original(...args));
+    ? { ...options, budget: { ...options.budget, requester: { ...allowance, remainingAudioSeconds: 0 } } } : original(...args));
   render(<VideoTranscriptVariants {...props} currentTranscript={freeFailure("failed")} requestPolicy={localPolicy} />);
   await paid();
   expect(screen.getByRole("button", { name: "Use the paid service" })).toBeDisabled();

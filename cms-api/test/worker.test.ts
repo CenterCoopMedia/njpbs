@@ -1136,11 +1136,11 @@ describe("CMS API edge", () => {
     expect(verifyToken).toHaveBeenCalledTimes(5);
     expect(seenBuckets).toHaveLength(5);
     expect(seenBuckets).toEqual([
-      expect.stringMatching(/^v1:ip:read:/),
-      expect.stringMatching(/^v1:ip:read:/),
-      expect.stringMatching(/^v1:ip:read:/),
-      expect.stringMatching(/^v1:ip:publish:/),
-      expect.stringMatching(/^v1:ip:mutation:/),
+      expect.stringMatching(/^v1:ip:unverified:/),
+      expect.stringMatching(/^v1:ip:unverified:/),
+      expect.stringMatching(/^v1:ip:unverified:/),
+      expect.stringMatching(/^v1:ip:unverified:/),
+      expect.stringMatching(/^v1:ip:unverified:/),
     ]);
     expect(fetchOrigin).not.toHaveBeenCalled();
 
@@ -1752,7 +1752,8 @@ describe("CMS API edge", () => {
       expect(response.status).toBe(candidate.status);
       expect(getReader).not.toHaveBeenCalled();
     }
-    expect(verifyToken).toHaveBeenCalledTimes(3);
+    // Only the request without a token and the one without an edge secret skip the check.
+    expect(verifyToken).toHaveBeenCalledTimes(4);
   });
 
   it("buffers an accepted request only after both identity budgets", async () => {
@@ -1793,7 +1794,7 @@ describe("CMS API edge", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(order).toEqual(["ip", "verify", "actor", "body", "origin"]);
+    expect(order).toEqual(["verify", "actor", "ip", "body", "origin"]);
   });
 
   it("does not forward an invalid Firebase token", async () => {
@@ -1817,18 +1818,11 @@ describe("CMS API edge", () => {
 
 describe("staff-site admission rate limits", () => {
   const denied: ConsumeResult = { allowed: false, remaining: 0, retryAfterSeconds: 1 };
-  it("limits the IP before token verification or Firebase calls", async () => {
-    const verifyToken = vi.fn();
+  it("limits refused tokens per IP and never reaches Firebase", async () => {
+    const verifyToken = vi.fn().mockRejectedValue(new FirebaseTokenError());
     const fetchOrigin = vi.fn();
-    expect(
-      await validateStaffSiteAccess(
-        fakeEnv(() => denied),
-        "valid-token",
-        "203.0.113.1",
-        { verifyToken, fetchOrigin },
-      ),
-    ).toBe(429);
-    expect(verifyToken).not.toHaveBeenCalled();
+    const env = fakeEnv((name) => (name.startsWith("v1:ip:unverified:") ? denied : ALLOWED));
+    expect(await validateStaffSiteAccess(env, "forged-token", "203.0.113.1", { verifyToken, fetchOrigin })).toBe(429);
     expect(fetchOrigin).not.toHaveBeenCalled();
   });
   it("rejects a forged identity before its actor bucket or Firebase", async () => {
