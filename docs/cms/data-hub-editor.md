@@ -144,6 +144,8 @@ in 2025.
 The chronic absence figure can use the same path. Its release holds the statewide rate of each school year
 from 2024–25, and the 13 grades of the newest year as categories. It updates the chart by grade and the change
 from the year before. The state changed which students count in 2024–25, so a release cannot hold an earlier year.
+Before you approve a release, check that its method note says that a student needs at least 90 days in the count.
+The number-only embed shows no other text about this rule.
 
 For the other 2 figures, or when a reviewed source release is required, use a
 narrow data-only source PR under the current release controls:

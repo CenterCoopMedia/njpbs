@@ -495,7 +495,7 @@ Extra rules for the Data Hub chronic absence rate. Boardwalk applies them when `
 
 - Every rate is the share of public school students in New Jersey who were absent for at least 10% of their counted days. The source is the state detail file of the School Performance Reports, or another page of the state education department that has all the rates.
 - `source.url` starts with `https://www.nj.gov/education/`.
-- `period` is one school year, from July 1 to June 30. The first one is 2024–25, because the state changed which students count in that year. The text of the figure says that a student needs at least 90 days in the count. If the state changes this rule again, the figure needs a site change before the next release.
+- `period` is one school year, from July 1 to June 30. The first one is 2024–25, because the state changed which students count in that year. Say in `methodNote` that a student needs at least 90 days in the count, and what counts as chronically absent. The number-only embed shows no other text about this. If the state changes this rule again, the figure needs a site change before the next release.
 - `value` is the statewide rate for kindergarten through grade 12.
 - `points` has the statewide rate of the school year and of the year before, each dated June 30 of its school year. It can start earlier, with no year missing, but not before 2024–25. A release for 2024–25 has one point.
 - `breakdowns` has one list, with the statewide rate of each grade in the school year of `period`. Its 13 `rows` have the labels `Kindergarten` and `Grade 1` to `Grade 12`, in any order. The statewide rate is between the lowest and the highest of them.
