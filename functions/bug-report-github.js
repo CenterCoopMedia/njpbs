@@ -213,32 +213,12 @@ function renderGithubIssue(record, origin = ADMIN_ORIGIN) {
     "",
     "## Environment",
     "",
-    ...(environment.native
-      ? [
-          "- Source: Premiere native panel",
-          `- Trigger: ${markdownData(environment.native.mode)}`,
-          `- Panel view: ${markdownData(environment.native.view)}`,
-          `- Plugin: ${markdownData(environment.native.pluginVersion)}`,
-          `- Premiere: ${markdownData(environment.native.premiereVersion)}`,
-          `- UXP: ${markdownData(environment.native.uxpVersion)}`,
-          `- Platform: ${markdownData(environment.native.platform)}`,
-          ...(environment.native.pluginRevision
-            ? [`- Plugin revision (client-reported): \`${bounded(environment.native.pluginRevision, 40)}\``]
-            : []),
-          ...(record.automatic
-            ? [`- Occurrences: ${record.automatic.repeatCount} in the 15-minute incident window`]
-            : []),
-        ]
-      : [`- Admin route: \`${bounded(record.route?.path, 512)}\``]),
+    `- Admin route: \`${bounded(record.route?.path, 512)}\``,
     `- Build: \`${bounded(environment.buildRevision, 40)}\``,
     `- Deployment: ${titleCase(environment.deploymentEnvironment)}`,
-    ...(!environment.native
-      ? [
-          `- Browser: ${markdownData(environment.browser)}`,
-          `- Operating system: ${markdownData(environment.operatingSystem)}`,
-          `- Viewport: ${environment.viewport?.width ?? "?"} × ${environment.viewport?.height ?? "?"}`,
-        ]
-      : []),
+    `- Browser: ${markdownData(environment.browser)}`,
+    `- Operating system: ${markdownData(environment.operatingSystem)}`,
+    `- Viewport: ${environment.viewport?.width ?? "?"} × ${environment.viewport?.height ?? "?"}`,
     "",
     "## Evidence",
     "",

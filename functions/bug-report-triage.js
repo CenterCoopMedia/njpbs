@@ -32,7 +32,6 @@ const {
   reportForList,
   reportForReporter,
   reportForStaff,
-  shouldEmailBugReport,
 } = require("./lib/bug-report-contract");
 
 const MAX_LIST_RESULTS = 100;
@@ -561,7 +560,7 @@ async function commitAdminAction({
       validated.action === "update_resolution" &&
       canonicalJson(resolutionEmailLines(stored.actionableResolution)) !==
         canonicalJson(resolutionEmailLines(next.actionableResolution));
-    if (shouldEmailBugReport(next) && (statusChanged || resolutionChanged)) {
+    if (statusChanged || resolutionChanged) {
       transaction.create(
         firestore
           .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)

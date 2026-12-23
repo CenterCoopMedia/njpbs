@@ -107,23 +107,6 @@ export interface BugReportRecord {
     online?: boolean;
     timeZone?: string;
     diagnostics?: BrowserDiagnostics;
-    native?: {
-      source: "premiere";
-      mode: "manual" | "automatic";
-      pluginVersion: string;
-      premiereVersion: string;
-      uxpVersion: string;
-      pluginRevision?: string;
-      platform: "win32" | "darwin" | "unknown";
-      view: "connection" | "library" | "detail" | "return" | "settings";
-    };
-  };
-  automatic?: {
-    fingerprint: string;
-    repeatCount: number;
-    firstSeenAt: string;
-    lastSeenAt: string;
-    windowExpiresAt: string;
   };
   correlationIds: string[];
   status: BugReportStatus;

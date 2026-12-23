@@ -35,8 +35,8 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const LEASE_MS = 60_000;
 const RUN_LEASE_MS = 240_000;
 const RUN_BUDGET_MS = 170_000;
-const SUCCESS = new Set(["created", "updated", "unchanged", "not_boardwalk"]);
-const DRY_RUN_SUCCESS = new Set(["dry_run", "not_boardwalk"]);
+const SUCCESS = new Set(["created", "updated", "unchanged"]);
+const DRY_RUN_SUCCESS = new Set(["dry_run"]);
 const RETRYABLE_ERRORS = new Set([
   "ratelimited",
   "rate_limited",
@@ -328,7 +328,6 @@ function createBugReportSlackConsumer({ store, slack, config, now = Date.now, pr
       snapshot = await store.readSnapshot(reportId);
       if (!snapshot.record || snapshot.record.id !== reportId) return result(reportId, "blocked", "report_unavailable");
       verifyTestReport(snapshot.record, config);
-      if (snapshot.record.environment?.native) return result(reportId, "not_boardwalk");
       revision = sourceRevision(snapshot.record);
       if (!send) {
         buildSlackCard(snapshot.record, { config, now: now(), project });

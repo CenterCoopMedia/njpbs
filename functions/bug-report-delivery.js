@@ -15,12 +15,7 @@ const { adminLogEntry } = require("./lib/audit");
 const { accessTierReadsActive, userDocUsesAccessTier } = require("./lib/access-tier-activation");
 const { administrativeRoleFromUserDoc } = require("./lib/principal");
 const { ADMIN_ACCESS_REQUIRED } = require("./lib/staff-access-messages");
-const {
-  ADMIN_ORIGIN,
-  BUG_REPORT_COLLECTIONS,
-  canTransitionBugReportStatus,
-  shouldEmailBugReport,
-} = require("./lib/bug-report-contract");
+const { ADMIN_ORIGIN, BUG_REPORT_COLLECTIONS, canTransitionBugReportStatus } = require("./lib/bug-report-contract");
 const { resolutionEmailLines } = require("./lib/bug-report-email-resolution");
 const { STATUS_LABELS, reportProgress } = require("./lib/bug-report-progress");
 const { decideNudge, nudgeHistoryPatch } = require("./lib/bug-report-nudge");
@@ -257,8 +252,6 @@ function externalReport(record) {
     browser: truncate(environment.browser, 160),
     operatingSystem: truncate(environment.operatingSystem, 160),
     viewport: environment.viewport ? `${environment.viewport.width} × ${environment.viewport.height}` : "Unknown",
-    native: environment.native ?? null,
-    repeatCount: record.automatic?.repeatCount ?? null,
     relatedReports: (record.links?.relatedReportIds ?? []).slice(0, 10),
     issues: (record.links?.githubIssueNumbers ?? []).slice(0, 10),
     pullRequests: (record.links?.pullRequestNumbers ?? []).slice(0, 10),
@@ -271,7 +264,6 @@ function externalReport(record) {
 
 function renderTelegramCard(record) {
   const report = externalReport(record);
-  const source = report.native ? "Premiere" : "CMS";
   const category = reportCategoryLabel(report.category);
   const description =
     category && !report.tryingToDo
@@ -308,15 +300,9 @@ function renderTelegramCard(record) {
     : "No console messages captured.";
   return fitTelegramCard([
     category
-      ? `<b>${escapeHtml(category)} ${source} report · ${escapeHtml(report.status)}</b>`
-      : `<b>${escapeHtml(report.severity)} ${source} report · ${escapeHtml(report.status)}</b>`,
+      ? `<b>${escapeHtml(category)} CMS report · ${escapeHtml(report.status)}</b>`
+      : `<b>${escapeHtml(report.severity)} CMS report · ${escapeHtml(report.status)}</b>`,
     `<code>${escapeHtml(report.id)}</code>`,
-    ...(report.native
-      ? [
-          `<b>Source</b> Premiere native panel; ${escapeHtmlBounded(report.native.mode, 16)}`,
-          ...(report.repeatCount ? [`<b>Occurrences</b> ${report.repeatCount} in this 15-minute incident`] : []),
-        ]
-      : []),
     ...(category ? [`<b>Severity</b> ${escapeHtml(report.severity)}`] : []),
     "",
     ...description,
@@ -328,17 +314,10 @@ function renderTelegramCard(record) {
     `<b>Reporter</b> ${escapeHtmlBounded(report.reporter, 120)}`,
     `<b>Area</b> ${escapeHtml(report.area)}`,
     `<b>Time</b> ${escapeHtml(report.createdAt)}`,
-    report.native
-      ? `<b>View</b> ${escapeHtmlBounded(report.native.view, 24)}`
-      : `<b>Route</b> <code>${escapeHtmlBounded(report.route, 160)}</code>`,
+    `<b>Route</b> <code>${escapeHtmlBounded(report.route, 160)}</code>`,
     `<b>Record</b> ${escapeHtmlBounded(report.affectedRecord, 120)}`,
     `<b>Build</b> <code>${escapeHtml(report.buildRevision)}</code>`,
-    `<b>Client</b> ${escapeHtmlBounded(
-      report.native
-        ? `Plugin ${report.native.pluginVersion}; Premiere ${report.native.premiereVersion}; UXP ${report.native.uxpVersion}; ${report.native.platform}`
-        : `${report.browser}; ${report.operatingSystem}; ${report.viewport}`,
-      280,
-    )}`,
+    `<b>Client</b> ${escapeHtmlBounded(`${report.browser}; ${report.operatingSystem}; ${report.viewport}`, 280)}`,
     `<b>Owner</b> ${escapeHtmlBounded(report.owner, 100)}`,
     `<b>Linked work</b> ${escapeHtmlBounded(related, 220)}`,
     `<b>Engineering state</b> ${escapeHtmlBounded(engineering, 320)}`,
@@ -401,14 +380,9 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
   const category = reportCategoryLabel(record.category);
   const reportName = reporterReportName(record.category);
   const statusName = reporterStatusName(record.status);
-  const native = Boolean(record.environment?.native);
-  const reportSource = native ? "from the Premiere panel" : "in Boardwalk";
-  // Native descriptions can be generated diagnostics, so keep them out of mail.
-  const tryingToDo = native ? "" : reporterEmailExcerpt(record.tryingToDo, 160);
-  const happened = native ? "" : reporterEmailExcerpt(record.happened, 240);
-  const summary =
-    reporterEmailExcerpt((tryingToDo || happened).replace(/\s+/g, " "), 80) ||
-    (native ? "Premiere panel report" : "Your Boardwalk report");
+  const tryingToDo = reporterEmailExcerpt(record.tryingToDo, 160);
+  const happened = reporterEmailExcerpt(record.happened, 240);
+  const summary = reporterEmailExcerpt((tryingToDo || happened).replace(/\s+/g, " "), 80) || "Your Boardwalk report";
   const areaLabels = {
     sign_in_access: "Sign-in or access",
     content_editing: "Content editing",
@@ -449,23 +423,23 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
   if (eventType === "report_received") {
     subject = `We received your ${reportName}: ${summary}`;
     heading = `We received your ${reportName}`;
-    introduction = `We received your ${reportName} ${reportSource}.`;
+    introduction = `We received your ${reportName} in Boardwalk.`;
     nextSteps = "Someone will review it. You can follow the report for updates.";
   } else if (eventType === "report_acknowledged") {
     subject = `We are looking into your ${reportName}: ${summary}`;
     heading = "We are looking into it";
-    introduction = `A person is looking into your ${reportName} ${reportSource}.`;
+    introduction = `A person is looking into your ${reportName} in Boardwalk.`;
     nextSteps = "Follow the report for updates. You do not need to send it again.";
   } else if (eventType === "report_status_changed") {
     const terminal = record.status === "resolved" || record.status === "dismissed";
     subject = `Your ${reportName} is now ${statusName}: ${summary}`;
     heading = terminal ? `Report ${statusName}` : "Report status updated";
-    introduction = `Your ${reportName} ${reportSource} is now ${statusName}.`;
+    introduction = `Your ${reportName} in Boardwalk is now ${statusName}.`;
     updateLines = terminal ? resolutionLines : [];
   } else if (eventType === "report_resolution_updated") {
     subject = `Resolution updated for your ${reportName}: ${summary}`;
     heading = "Resolution updated";
-    introduction = `We updated the saved resolution for your ${reportName} ${reportSource}.`;
+    introduction = `We updated the saved resolution for your ${reportName} in Boardwalk.`;
     updateLines = resolutionLines;
   } else {
     throw new DeliveryError("Unknown bug report email template", { kind: "terminal" });
@@ -475,8 +449,8 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
     ...(category ? [{ label: "Category", value: category }] : []),
     ...(tryingToDo ? [{ label: "What you were trying to do", value: tryingToDo }] : []),
     ...(happened ? [{ label: "What you wrote", value: happened }] : []),
-    ...(!native && Object.hasOwn(areaLabels, record.area) ? [{ label: "Area", value: areaLabels[record.area] }] : []),
-    ...(!native && Object.hasOwn(severityLabels, record.severity)
+    ...(Object.hasOwn(areaLabels, record.area) ? [{ label: "Area", value: areaLabels[record.area] }] : []),
+    ...(Object.hasOwn(severityLabels, record.severity)
       ? [{ label: "Severity", value: severityLabels[record.severity] }]
       : []),
     { label: "Status", value: Object.hasOwn(STATUS_LABELS, record.status) ? STATUS_LABELS[record.status] : statusName },
@@ -890,16 +864,6 @@ async function claimOutboxRow(firestore, id, now = new Date()) {
       transaction.update(reportRef, nudgeHistoryPatch(record, row.nudgeId, { delivery: "cancelled" }));
       return null;
     }
-    if (row.channel === "email" && !shouldEmailBugReport(record)) {
-      transaction.update(ref, {
-        state: "suppressed",
-        nextAttemptAt: null,
-        leaseUntil: null,
-        lastError: null,
-        updatedAt: now,
-      });
-      return null;
-    }
     if (
       row.channel === "telegram" &&
       row.eventType !== "report_nudged" &&
@@ -913,36 +877,6 @@ async function claimOutboxRow(firestore, id, now = new Date()) {
         updatedAt: now,
       });
       return null;
-    }
-    if (row.eventType === "report_repeated" && record.automatic) {
-      if (!record.delivery?.telegramMessageId && record.deliveryStatus === "terminal_failed") {
-        transaction.update(ref, {
-          state: "terminal_failed",
-          nextAttemptAt: null,
-          leaseUntil: null,
-          lastError: "Initial Telegram delivery failed",
-          updatedAt: now,
-        });
-        return null;
-      }
-      if ((record.delivery?.telegramRepeatCount ?? 0) >= record.automatic.repeatCount) {
-        transaction.update(ref, {
-          state: "delivered",
-          nextAttemptAt: null,
-          leaseUntil: null,
-          deliveredAt: now,
-          updatedAt: now,
-        });
-        return null;
-      }
-      const nextEdit = Date.parse(record.delivery?.nextAutomaticEditAt ?? "");
-      if (!record.delivery?.telegramMessageId || record.deliveryStatus === "sending" || nextEdit > now.getTime()) {
-        transaction.update(ref, {
-          nextAttemptAt: new Date(Math.max(now.getTime() + 60000, nextEdit || 0)),
-          updatedAt: now,
-        });
-        return null;
-      }
     }
     const operation =
       row.channel === "telegram"
@@ -965,9 +899,6 @@ async function claimOutboxRow(firestore, id, now = new Date()) {
         "delivery.attemptCount": attemptCount,
         "delivery.lastAttemptAt": now.toISOString(),
         "delivery.lastError": null,
-        ...(row.eventType === "report_repeated"
-          ? { "delivery.nextAutomaticEditAt": new Date(now.getTime() + 60000).toISOString() }
-          : {}),
       });
     }
     return { id, ref, reportRef, record, ...row, operation, attemptCount };
@@ -981,27 +912,17 @@ async function settleOutboxSuccess(row, receipt, deps = {}) {
   await firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(row.ref);
     if (!snapshot.exists || snapshot.data().state !== "sending") return;
-    const currentReport =
-      row.record.automatic || row.eventType === "report_nudged" ? (await transaction.get(row.reportRef)).data() : null;
-    const deliveredRepeatCount = Math.max(
-      currentReport?.delivery?.telegramRepeatCount ?? 0,
-      row.record.automatic?.repeatCount ?? 0,
-    );
-    const repeatPending =
-      row.channel === "telegram" &&
-      row.eventType !== "report_nudged" &&
-      (currentReport?.automatic?.repeatCount ?? 0) > deliveredRepeatCount;
+    const currentReport = row.eventType === "report_nudged" ? (await transaction.get(row.reportRef)).data() : null;
     transaction.update(row.ref, {
-      state: repeatPending ? "pending" : "delivered",
+      state: "delivered",
       leaseUntil: null,
-      nextAttemptAt: repeatPending ? new Date(at.getTime() + 60000) : null,
+      nextAttemptAt: null,
       lastError: null,
       deliveredAt: at,
       updatedAt: at,
       ...(row.eventType === "report_nudged"
         ? { telegramChatId: String(receipt.chatId), telegramMessageId: String(receipt.messageId) }
         : {}),
-      ...(repeatPending ? { eventType: "report_repeated", attemptCount: 0 } : {}),
     });
     if (row.eventType === "report_nudged") {
       transaction.update(
@@ -1016,12 +937,6 @@ async function settleOutboxSuccess(row, receipt, deps = {}) {
         "delivery.attemptCount": row.attemptCount,
         "delivery.lastAttemptAt": at.toISOString(),
         "delivery.lastError": null,
-        ...(row.record.automatic
-          ? {
-              "delivery.telegramRepeatCount": deliveredRepeatCount,
-              "delivery.nextAutomaticEditAt": new Date(at.getTime() + 60000).toISOString(),
-            }
-          : {}),
       });
     }
   });
@@ -1061,9 +976,6 @@ async function settleOutboxFailure(row, error, deps = {}) {
         "delivery.attemptCount": row.attemptCount,
         "delivery.lastAttemptAt": at.toISOString(),
         "delivery.lastError": safeError,
-        ...(row.eventType === "report_repeated"
-          ? { "delivery.nextAutomaticEditAt": new Date(at.getTime() + 60000).toISOString() }
-          : {}),
       });
     }
   });

@@ -800,7 +800,6 @@ function reportForAdmin(record) {
     ...(record.fixPullRequestRepository !== undefined || record.fixPullRequestRepositoryId !== undefined
       ? { links: pullLinksForRepository(record.links, record.fixPullRequestRepository) }
       : {}),
-    ...(record.automatic ? { automatic: clone(record.automatic) } : {}),
     ...(typeof record.resolutionNote === "string" ? { resolutionNote: record.resolutionNote } : {}),
     progress: reportProgress(record),
   };
@@ -845,10 +844,6 @@ function reportForStaff(record) {
   };
 }
 
-function shouldEmailBugReport(record) {
-  return record.environment?.native?.mode !== "automatic";
-}
-
 module.exports = {
   MAX_SCREENSHOTS,
   evidenceDocumentId,
@@ -878,5 +873,4 @@ module.exports = {
   reportForList,
   reportForStaff,
   reportForReporter,
-  shouldEmailBugReport,
 };

@@ -214,7 +214,6 @@ function IssueRows({ issues, selectedNumber }: { issues: GithubIssueSummary[]; s
 }
 
 function Facts({ report }: { report: BugReportRecord }) {
-  const native = report.environment.native;
   return (
     <dl className="report-facts">
       <div>
@@ -231,61 +230,12 @@ function Facts({ report }: { report: BugReportRecord }) {
         <dt>Created</dt>
         <dd>{dateLabel(report.createdAt)}</dd>
       </div>
-      {native ? (
-        <>
-          <div>
-            <dt>Source</dt>
-            <dd>Premiere native panel ({native.mode})</dd>
-          </div>
-          <div>
-            <dt>Panel view</dt>
-            <dd>{native.view}</dd>
-          </div>
-          <div>
-            <dt>Plugin</dt>
-            <dd>{native.pluginVersion}</dd>
-          </div>
-          <div>
-            <dt>Premiere</dt>
-            <dd>{native.premiereVersion}</dd>
-          </div>
-          <div>
-            <dt>UXP</dt>
-            <dd>{native.uxpVersion}</dd>
-          </div>
-          <div>
-            <dt>System</dt>
-            <dd>{native.platform}</dd>
-          </div>
-          {native.pluginRevision ? (
-            <div>
-              <dt>Plugin revision (client-reported)</dt>
-              <dd>
-                <code>{native.pluginRevision.slice(0, 12)}</code>
-              </dd>
-            </div>
-          ) : null}
-          {report.automatic ? (
-            <>
-              <div>
-                <dt>Occurrences</dt>
-                <dd>{report.automatic.repeatCount} in this 15-minute incident</dd>
-              </div>
-              <div>
-                <dt>Last seen</dt>
-                <dd>{dateLabel(report.automatic.lastSeenAt)}</dd>
-              </div>
-            </>
-          ) : null}
-        </>
-      ) : (
-        <div>
-          <dt>Route</dt>
-          <dd>
-            <code>{report.route?.path}</code>
-          </dd>
-        </div>
-      )}
+      <div>
+        <dt>Route</dt>
+        <dd>
+          <code>{report.route?.path}</code>
+        </dd>
+      </div>
       {report.category ? (
         <div>
           <dt>Category</dt>
@@ -295,29 +245,25 @@ function Facts({ report }: { report: BugReportRecord }) {
         </div>
       ) : null}
       <div>
-        <dt>{native ? "Admin build" : "Build"}</dt>
+        <dt>Build</dt>
         <dd>
           <code>{report.environment.buildRevision.slice(0, 12)}</code>
         </dd>
       </div>
-      {!native ? (
-        <>
-          <div>
-            <dt>Browser</dt>
-            <dd>{report.environment.browser}</dd>
-          </div>
-          <div>
-            <dt>System</dt>
-            <dd>{report.environment.operatingSystem}</dd>
-          </div>
-          <div>
-            <dt>Viewport</dt>
-            <dd>
-              {report.environment.viewport?.width} × {report.environment.viewport?.height}
-            </dd>
-          </div>
-        </>
-      ) : null}
+      <div>
+        <dt>Browser</dt>
+        <dd>{report.environment.browser}</dd>
+      </div>
+      <div>
+        <dt>System</dt>
+        <dd>{report.environment.operatingSystem}</dd>
+      </div>
+      <div>
+        <dt>Viewport</dt>
+        <dd>
+          {report.environment.viewport?.width} × {report.environment.viewport?.height}
+        </dd>
+      </div>
     </dl>
   );
 }
