@@ -23,7 +23,7 @@ export function renderIsolatedSurfacePicker(
   isSameSurface: (current: Surface, value: Surface) => boolean,
 ) {
   return (
-    <div className="content-surface-picker" aria-label="Component surface picker">
+    <div className="content-surface-picker" role="group" aria-label="Component surface picker">
       {RECORD_DESTINATIONS.map((choice) => (
         <Button
           aria-label={choice.label}

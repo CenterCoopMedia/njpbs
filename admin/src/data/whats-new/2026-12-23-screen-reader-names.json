@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Screen readers now say the names of more groups",
+  "body": "The banner, header and coverage label previews, the Story metadata line, the Save page buttons and similar groups had a name that screen readers skipped. They now say it.",
+  "prs": []
+}

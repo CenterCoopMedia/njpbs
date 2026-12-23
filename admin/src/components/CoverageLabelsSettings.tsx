@@ -318,7 +318,7 @@ export function CoverageLabelsSettings({ load, save, publish }: CoverageLabelsSe
         <SettingsInspector label="Coverage label preview and publication">
           <h3>Preview</h3>
           {selected ? (
-            <div className="coverage-labels-settings__previews" aria-label="Coverage label previews">
+            <div className="coverage-labels-settings__previews" role="group" aria-label="Coverage label previews">
               {(["light", "dark"] as const).map((surface) => (
                 <div
                   key={surface}

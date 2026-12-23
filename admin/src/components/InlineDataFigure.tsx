@@ -346,6 +346,7 @@ export function InlineDataFigure({
           </p>
           <div
             className="dataset-figure-preview"
+            role="group"
             aria-label="Data figure preview"
             dangerouslySetInnerHTML={{ __html: preview }}
           />

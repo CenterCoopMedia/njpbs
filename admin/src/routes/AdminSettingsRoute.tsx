@@ -263,7 +263,7 @@ export function AdminSettingsForm({ load, save: saveSetting }: BannerSettingsTra
           {bytes} of {MAX_BANNER_HEADING_BYTES} bytes used.
         </p>
 
-        <div className="admin-settings-banner-preview" aria-label="Banner heading preview">
+        <div className="admin-settings-banner-preview" role="group" aria-label="Banner heading preview">
           <span>Build and milestone</span>
           <strong>{trimmedDraft || "A plain-language heading appears here"}</strong>
         </div>

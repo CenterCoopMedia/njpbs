@@ -241,14 +241,15 @@ export function AccountSettingsRoute() {
               </p>
             </div>
             <div
+              role="group"
               aria-label="Control presentation preview"
               className="control-presentation-preview"
               data-presentation={draft}
             >
-              <span aria-label="Edit" className="control-preview-item" title="Edit">
+              <span role="img" aria-label="Edit" className="control-preview-item" title="Edit">
                 {draft === "icons" ? <Icon name="sliders" /> : "Edit"}
               </span>
-              <span aria-label="Add" className="control-preview-item" title="Add">
+              <span role="img" aria-label="Add" className="control-preview-item" title="Add">
                 {draft === "icons" ? <Icon name="plus" /> : "Add"}
               </span>
             </div>

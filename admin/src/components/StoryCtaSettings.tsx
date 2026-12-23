@@ -307,6 +307,7 @@ function SampleStoryPreview({ rules }: { rules: readonly StoryCtaRule[] }) {
       {resolutions.length ? (
         <div
           className="story-cta-settings__preview-status"
+          role="group"
           aria-label="Newsletter preview sources"
           aria-busy={loading || undefined}
         >
@@ -588,6 +589,7 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
                       </Button>
                       <div
                         className="story-cta-settings__rule-actions"
+                        role="group"
                         aria-label={`Arrange ${rule.label || "untitled rule"}`}
                       >
                         <ActionControl
@@ -694,7 +696,7 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
                     <option value="newsletter_signup">Newsletter signup</option>
                   </Select>
                 </label>
-                <div className="story-cta-settings__content" aria-label="CTA content">
+                <div className="story-cta-settings__content" role="group" aria-label="CTA content">
                   {selected.content.type === "support_appeal" ? (
                     supportAppealFields.map((field) => (
                       <FieldRenderer

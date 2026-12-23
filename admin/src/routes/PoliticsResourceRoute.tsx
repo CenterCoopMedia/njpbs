@@ -285,7 +285,7 @@ function RecordDetails({
           <summary>
             Demographic snapshot <span>Selected ACS estimates</span>
           </summary>
-          <div className="politics-demographics" aria-label="Selected demographic estimates">
+          <div className="politics-demographics" role="group" aria-label="Selected demographic estimates">
             {demographics.map((column) => (
               <div key={column.key}>
                 <span>{column.label}</span>
@@ -692,7 +692,7 @@ export function PoliticsResourceRoute({ previewSource }: { previewSource?: Polit
                 Results update as you type.
               </p>
               {activeFilters.length ? (
-                <div className="politics-active-filters" aria-label="Active filters">
+                <div className="politics-active-filters" role="group" aria-label="Active filters">
                   <span>Filtered by</span>
                   {activeFilters.map((filter) => (
                     <button

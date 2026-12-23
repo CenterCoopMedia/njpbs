@@ -899,7 +899,8 @@ function VoiceoverLibrarySurface({
                           {duration ? (
                             <>
                               {" "}
-                              · <span aria-label={duration}>{take.duration_seconds!.toFixed(1)}s</span>
+                              · <span aria-hidden="true">{take.duration_seconds!.toFixed(1)}s</span>
+                              <span className="sr-only">{duration}</span>
                             </>
                           ) : null}
                         </span>
