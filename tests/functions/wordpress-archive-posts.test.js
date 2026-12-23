@@ -10,7 +10,10 @@ import { importArchivePosts, loadBylineMap } from "../../scripts/import-wordpres
 import {
   archiveMediaAssetId,
   assertDevArchiveProject,
+  convertStory,
+  mediaIndex,
   parseBylineMap,
+  storyLookup,
 } from "../../scripts/lib/wordpress-archive-posts.mjs";
 import { checkImportedSlug } from "../../scripts/lib/wordpress-archive-posts-verify.mjs";
 import { verifyArchivePosts } from "../../scripts/verify-wordpress-archive-posts.mjs";
@@ -217,6 +220,46 @@ function archiveImageRecord(assetId, revisionSha256, overrides = {}) {
     ...overrides,
   };
 }
+
+it("shows the opening photo once, without file labels or a repeated headline or credit", () => {
+  const url = "https://example.org/wp-content/uploads/2017/03/table.png";
+  const lead = ({ width = 1200, title = "Rail map", description = "", html }) => {
+    const asset = { assetId: "archive-photo", kind: "image", altText: "", sourceUrl: url, description, credit: "(Example Photo)" };
+    const { blocks, leadMedia } = convertStory(
+      {
+        postId: "1",
+        title: "Trains return",
+        permalink: "https://example.org/trains/",
+        html,
+        meta: {},
+        taxonomy: [],
+        featuredAttachmentId: "2",
+      },
+      {
+        source: "example-news",
+        lookup: { ...storyLookup([]), attachment: () => ({ attachmentUrl: url, title }) },
+        media: mediaIndex([{ ...asset, width }]),
+        links: new Map(),
+      },
+    );
+    return { caption: leadMedia.data.caption, body: JSON.stringify(blocks) };
+  };
+
+  expect(lead({ title: "Budget 2016 table", description: "Budget 2016 table", html: "<p>Text.</p>" }).caption).toBe(
+    undefined,
+  );
+  expect(lead({ title: "Ada Example", description: "Ada Example", html: "<p>Text.</p>" }).caption).toBe("Ada Example");
+
+  const credited = lead({ description: "File photo", html: "<p>File photo: (Example Photo)</p><p>Text.</p>" });
+  expect(credited.caption).toBe("File photo");
+  expect(credited.body).not.toContain("Example Photo");
+  expect(lead({ html: "<p>Trains return</p><p>Text.</p>" }).body).not.toContain("Trains return");
+
+  // The page leaves out a small lead, so the copy in the text must stay.
+  const html = `<p>Text.</p><p><img src="${url}"></p>`;
+  expect(lead({ html }).body).not.toContain("archive-photo");
+  expect(lead({ html, width: 300 }).body).toContain("archive-photo");
+});
 
 it("wires active registered archive media into body image blocks, draft leadMedia, and working mediaUsage", async () => {
   const attachment = JSON.parse((await readFile(fixture, "utf8")).split("\n")[3]);

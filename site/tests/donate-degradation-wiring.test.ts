@@ -517,6 +517,9 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "data-hub-electricity.ts": 7,
   // The script-free embed 404 links only to the fixed Data Hub destination.
   "data-hub-embed.ts": 1,
+  // The minimum wage record links to its checked www.nj.gov/labor/ source (three links), the card anchor
+  // and the fixed Data Hub.
+  "data-hub-wage.ts": 5,
   // Three existing constructors (race jumps, source and AP) plus the reviewed
   // candidate-link helper, whose URLs come only from the fixed 2026 roster map.
   "election-results-render.ts": 4,

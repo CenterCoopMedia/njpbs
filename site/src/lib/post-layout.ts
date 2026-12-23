@@ -1,3 +1,4 @@
+import { ARCHIVE_LEAD_MIN_WIDTH, isPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
 import { publicPostTopics } from "./post-formats";
 
 export type PostLayout = "visual" | "mixed" | "text";
@@ -33,6 +34,19 @@ const MIXED_LAYOUT_BLOCKS = new Set([
   "cta_row",
   "link_card",
 ]);
+
+/** The Post as its own page shows it. Lists keep the small archive photo that the page leaves out. */
+export function pagePost<T extends { heroImage: { assetId: string; width: number } | null; leadMedia?: unknown }>(
+  post: T,
+): T {
+  const { heroImage, leadMedia } = post;
+  const small =
+    isPostLeadMedia(leadMedia) &&
+    leadMedia.kind === "image" &&
+    heroImage?.assetId.startsWith("archive-") &&
+    heroImage.width < ARCHIVE_LEAD_MIN_WIDTH;
+  return small ? { ...post, heroImage: null, leadMedia: null } : post;
+}
 
 /**
  * Choose one deterministic public composition from the published snapshot.

@@ -4,12 +4,13 @@ import {
   HUB_ELECTRICITY_SERIES,
   HUB_ELECTRICITY_US_SERIES,
 } from "../../../packages/content-core/src/data-hub-electricity";
+import { HUB_WAGE_SERIES } from "../../../packages/content-core/src/data-hub-wage";
 import type { AdminBlock } from "../lib/block-factory";
 import { dataHubSectionSource } from "../lib/data-hub-section-source";
 import { FieldRenderer } from "./FieldRenderer";
 
 /** Use the Page field controls; compiled source data has no editing field.
- * An approved electricity dataset on this Page replaces that record in public. */
+ * An approved electricity or minimum wage dataset on this Page replaces that record in public. */
 export function DataHubSectionFields({
   block,
   usedSections,
@@ -28,6 +29,14 @@ export function DataHubSectionFields({
           series {HUB_ELECTRICITY_SERIES}; U.S. comparisons {HUB_ELECTRICITY_US_SERIES}) and select Latest approved
           release. Approving a new release then updates the Data Hub and its embeds. The price shown here is the
           built-in one.
+        </p>
+      ) : null}
+      {block.data.sectionId === "minimumwage" ? (
+        <p className="block-preview-note">
+          To change the public rate, add a Data figure block to this Page, choose the minimum wage dataset (Source
+          series {HUB_WAGE_SERIES}) and select Latest approved release. The dataset holds one rate for each January 1.
+          An announced rate becomes the current rate on its first day in New Jersey, so you can approve it early. The
+          rate shown here is the built-in one.
         </p>
       ) : null}
       {editorFieldsForBlock("data_hub_section").map((field) => {

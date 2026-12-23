@@ -64,6 +64,10 @@ export function isPostLeadMedia(value: unknown, complete = true): value is PostL
   }
 }
 
+/** WordPress kept many small photos for story lists only. A story page does not enlarge a photo
+ * from the NJ Spotlight archive that is narrower than this. */
+export const ARCHIVE_LEAD_MIN_WIDTH = 640;
+
 /** Missing new field reads the old image. Explicit invalid/new values never revive it. */
 export function readPostLeadMedia(post: Record<string, unknown>, complete = false): PostLeadMedia | null {
   if (post.leadMedia !== undefined) return isPostLeadMedia(post.leadMedia, complete) ? post.leadMedia : null;

@@ -27,7 +27,7 @@ import audit from "../../functions/lib/audit.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
 import { electionBlock, electionRace } from "../fixtures/election-results.ts";
 import hubComposition from "../../functions/lib/data-hub-composition.js";
-import { hubElectricityBinding } from "../../site/src/lib/data-hub-figure-binding.ts";
+import { hubReleaseBinding } from "../../site/src/lib/data-hub-figure-binding.ts";
 import electionApproval from "../../functions/lib/election-results-approval.js";
 
 const { db, admin } = firebase;
@@ -1053,8 +1053,8 @@ describe("durable dataset correction refresh", () => {
         comparators: [compared(us, 2026), compared(17.5, 2025)], source: priceSource, reuse: { display: "allowed", exports: "allowed", evidence: "Synthetic", note: "" }, releasedOn: "2026-11-24", verifiedOn: "2026-11-25", ...changes };
     };
     const hubRef = firestore.doc("cmsPages/data-hub");
-    const shown = async () => hubElectricityBinding({ ...(await hubRef.get()).data().published,
-      dataHubCompositionVersion: 1 }).projection.release.value;
+    const shown = async () => hubReleaseBinding({ ...(await hubRef.get()).data().published,
+      dataHubCompositionVersion: 1 }).projections[0].release.value;
     let record = await saveDataset(price(24.5, 18));
     record = (await transition(record, "review")).body.dataset;
     record = (await transition(record, "approve", { expectedUseCount: 0 })).body.dataset;
@@ -1105,6 +1105,58 @@ describe("durable dataset correction refresh", () => {
     expect(task, task.error ?? "").toMatchObject({ status: "pending", error: null });
     expect(await shown()).toBe(25.1);
     expect((await hubRef.get()).data()).toMatchObject({ publishBuildPending: true, version: 8 });
+  });
+
+  it("publishes an approved minimum wage to the Data Hub Page and refuses a release the Hub cannot show", async () => {
+    // Synthetic rates. The newest one is announced and not yet in force.
+    const wage = (announced, changes = {}) => ({ ...datasetRelease(), label: "Minimum hourly wage", unit: "usd_hour", value: 16.25,
+      period: { start: "2027-01-01", end: "2027-12-31", label: "2027" }, adjustment: "not_applicable",
+      points: [[2025, 14.5], [2026, 15], [2027, 16.25], [2028, announced]].map(([year, value]) => ({ period: `${year}-01-01`, value })),
+      comparators: [], source: { publisher: "Example agency", title: "Minimum wage", url: "https://www.nj.gov/labor/example.shtml", seriesId: "NJDOL-MINIMUM-WAGE-MOST-WORKERS" },
+      reuse: { display: "allowed", exports: "allowed", evidence: "Synthetic", note: "" }, releasedOn: "2027-10-01", verifiedOn: "2027-10-02", ...changes });
+    const hubRef = firestore.doc("cmsPages/data-hub");
+    const announced = async () => hubReleaseBinding({ ...(await hubRef.get()).data().published,
+      dataHubCompositionVersion: 1 }).projections[0].release.points.at(-1).value;
+    let record = await saveDataset(wage(17.5));
+    record = (await transition(record, "review")).body.dataset;
+    record = (await transition(record, "approve", { expectedUseCount: 0 })).body.dataset;
+    const first = (await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } })).body.figure;
+    const block = { ...dataFigureBlock("figure-hub", record.id, { mode: "latestApproved" }), order: 25 };
+    const source = { id: "data-hub", title: "Data Hub", status: "draft", version: 2, createdBy: actor.uid, previousSlugs: [],
+      dataHubCompositionVersion: 1, blocks: [block, ...hubComposition.defaultDataHubBlocks()] };
+    const published = freezeSource("cmsPages", source, first);
+    const operationId = `${"D".repeat(19)}5`;
+    const owner = { ...pageOwner(operationId, published), pageId: "data-hub", path: "/data-hub/", ownedPaths: ["/data-hub/"] };
+    const batch = db.batch();
+    batch.update(db.doc("system/noBuildPostAdmission"), { "families.pages.ids": ["data-hub"] });
+    batch.update(db.doc(pageOwnership.PAGE_CAPABILITY_PATH), { dataHubReportingVersion: 1, dataHubCompositionVersion: 1 });
+    batch.set(db.doc("cmsPages/data-hub"), { ...source, version: 8, publiclyVisible: true, published });
+    batch.set(db.doc(`${pageOwnership.PAGE_OWNER_COLLECTION}/data-hub`), owner);
+    batch.set(db.doc(`cmsPublishQueue/${operationId}`), { status: "success", transport: "page-no-build-v1", noBuildPage: owner, backgroundRuntime: runtime });
+    batch.set(pageOwnership.pageRouteRef(db, "/data-hub/"), { schemaVersion: 1, pageId: "data-hub", path: "/data-hub/" });
+    await batch.commit();
+    await writeUsage("cmsPages", "data-hub", published);
+    expect(await announced()).toBe(17.5);
+
+    const correction = { changeKind: "correction", changeNote: "Revised" };
+    record = await saveDataset(wage(17.75, { ...correction, points: wage(17.75).points.filter((_, index) => index !== 1) }), record);
+    record = (await transition(record, "review")).body.dataset;
+    const refused = await transition(record, "approve", { expectedUseCount: 1 });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain("with no gaps");
+    record = await saveDataset(wage(17.75, { ...correction, source: { ...wage(17.75).source, seriesId: "OTHER" } }), record);
+    record = (await transition(record, "review")).body.dataset;
+    expect((await transition(record, "approve", { expectedUseCount: 1 })).body.error).toContain("whether it is the minimum wage");
+
+    record = await saveDataset(wage(17.75, correction), record);
+    record = (await transition(record, "review")).body.dataset;
+    expect(await announced()).toBe(17.5);
+    const approved = await transition(record, "approve", { expectedUseCount: 1 });
+    expect(approved.status, approved.body.error).toBe(200);
+    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: approved.body.dataset.refreshJobId });
+    const [task] = [...(await ownerTasks(approved.body.dataset.refreshJobId)).values()];
+    expect(task, task.error ?? "").toMatchObject({ status: "pending", error: null });
+    expect(await announced()).toBe(17.75);
   });
 
   it("moves only latest-approved owners to a new release and withdraws every use after archive proof", async () => {

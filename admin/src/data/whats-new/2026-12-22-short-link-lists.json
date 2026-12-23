@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-22",
+  "kind": "improved",
+  "title": "Short lists of links have no search box",
+  "body": "Two to five link cards in a row now show only the cards. A row of six or more keeps the search box and the sort menu.",
+  "prs": []
+}

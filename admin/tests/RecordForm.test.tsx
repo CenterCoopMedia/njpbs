@@ -1,6 +1,6 @@
 import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView";
 import { expectReadOnlyControl } from "./helpers/read-only";
-import { StrictMode, type ReactElement } from "react";
+import { StrictMode, useLayoutEffect, type ReactElement } from "react";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RecordForm, type RecordSaveReceipt } from "../src/components/RecordForm";
@@ -2141,6 +2141,38 @@ describe("RecordForm self byline default (#1040)", () => {
 
     view.rerender(newPost(AUTHOR_ID));
     expect(screen.getByText("No byline yet.")).toBeTruthy();
+  });
+
+  it("keeps an area picked in the moment before the late credit is added", () => {
+    const areas = [{ id: "news", label: "News" }, { id: "watch", label: "Watch" }];
+    // Runs after the feed is drawn and before the form's own effect adds the credit.
+    function PickArea({ now }: { now: boolean }) {
+      useLayoutEffect(() => {
+        if (!now) return;
+        const area = screen.getByLabelText(/^Area/) as HTMLSelectElement;
+        area.value = "news";
+        area.dispatchEvent(new Event("change", { bubbles: true }));
+      }, [now]);
+      return null;
+    }
+    const open = (selfAuthorId: string | null) => (
+      <>
+        <RecordForm
+          kind="post"
+          canSave
+          onSave={() => {}}
+          sections={areas}
+          newPostSections={areas}
+          bylineAuthors={authors}
+          selfAuthorId={selfAuthorId}
+        />
+        <PickArea now={selfAuthorId !== null} />
+      </>
+    );
+    const view = render(open(null));
+    view.rerender(open(AUTHOR_ID));
+    expect(screen.getByText("Briana Vannozzi")).toBeTruthy();
+    expect((screen.getByLabelText(/^Area/) as HTMLSelectElement).value).toBe("news");
   });
 
   it("does not add a self credit to a stored post that has no byline", () => {
