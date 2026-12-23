@@ -255,6 +255,16 @@ describe("CMS preview serializer completion", () => {
     });
   });
 
+  it("tells staff and the record that a stored file was refused", async () => {
+    await seedQueue();
+    await claim();
+    await finish({ status: "failed", failureReason: "storage_access_refused" });
+    expect((await queueRef().get()).data()).toMatchObject({
+      status: "failed", previewUrl: null, failureReason: "storage_access_refused",
+      error: "The preview service was refused access to a stored file. Contact an administrator.",
+    });
+  });
+
   it.each(["raw private error", "other_code"])("refuses an unrecognized failure reason %s", async failureReason => {
     await seedQueue();
     await claim();

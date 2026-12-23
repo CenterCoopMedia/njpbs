@@ -23,6 +23,10 @@ const TOKEN_DIGEST = /^[a-f0-9]{64}$/;
 const SERIALIZER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const COMMIT_SHA = /^[a-f0-9]{40}$/;
 const TERMINAL_STATUSES = new Set(["ready", "failed", "expired"]);
+const FAILURE_MESSAGES = new Map([
+  ["preview_context_refreshing", "Previews are refreshing after a recent publish. Try again in a minute."],
+  ["storage_access_refused", "The preview service was refused access to a stored file. Contact an administrator."],
+]);
 const CLAIM_FIELDS = new Set(["schemaVersion", "serializerId", "rendererSha", "tokenDigest", "claimedAt"]);
 
 function serializerError(message) {
@@ -268,7 +272,7 @@ async function finishCmsPreviewQueue({
     !/^\d{13}$/.test(String(expiresAtMs)) ||
     !Number.isSafeInteger(currentTime) ||
     (status !== "ready" && status !== "failed") ||
-    (failureReason !== undefined && (status !== "failed" || failureReason !== "preview_context_refreshing"))
+    (failureReason !== undefined && (status !== "failed" || !FAILURE_MESSAGES.has(failureReason)))
   ) {
     serializerError("The CMS preview completion input is invalid");
   }
@@ -333,10 +337,10 @@ async function finishCmsPreviewQueue({
     }
     if (queue.status !== "building") serializerError("The CMS preview queue is not building");
     let terminalStatus = status;
-    let error = status === "failed" ? "Preview build failed. Try again or contact an administrator." : null;
-    if (failureReason === "preview_context_refreshing") {
-      error = "Previews are refreshing after a recent publish. Try again in a minute.";
-    }
+    let error =
+      status === "failed"
+        ? (FAILURE_MESSAGES.get(failureReason) ?? "Preview build failed. Try again or contact an administrator.")
+        : null;
     if (requestedAt + PREVIEW_BUILD_TIMEOUT_MS <= currentTime) {
       terminalStatus = "failed";
       error = PREVIEW_BUILD_TIMEOUT_ERROR;
