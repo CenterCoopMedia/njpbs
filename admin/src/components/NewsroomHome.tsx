@@ -33,7 +33,8 @@ import { BuildStatus, MilestoneStatus, useAdminStatus } from "./BuildMilestoneSt
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { ContentRowThumbnail } from "./ContentRowThumbnail";
 import { HomeDrafts } from "./HomeDrafts";
-import type { BulkArchiveOutcome } from "../lib/functions";
+import { YourWork } from "./YourWork";
+import type { BulkArchiveOutcome, YourWorkResponse } from "../lib/functions";
 import "./NewsroomHome.css";
 
 export type NewsroomRecord = ContentRecordSummary;
@@ -52,6 +53,8 @@ interface NewsroomHomeProps {
   /** The person's own post drafts. Home shows the list only to people who can create posts. */
   loadDrafts?: () => Promise<LibrarySelection>;
   archiveDraft?: (draft: ContentRecordSummary & { version: number }) => Promise<BulkArchiveOutcome | undefined>;
+  /** The person's own uploads, transcripts and stories. The section loads after the rest of Home. */
+  loadYourWork?: () => Promise<YourWorkResponse>;
   /** How many media alerts the person has. Left out for people without the media library. */
   loadMediaAlerts?: () => Promise<{ count: number; more: boolean }>;
   loadPublishActivity?: () => Promise<PublishActivitySummary>;
@@ -108,6 +111,7 @@ export function NewsroomHome({
   loadRecords,
   loadDrafts,
   archiveDraft,
+  loadYourWork,
   loadMediaAlerts,
   loadPublishActivity,
   loadAdminStatus = fetchAdminStatus,
@@ -243,6 +247,7 @@ export function NewsroomHome({
       </Link>
     </li>
   ) : null;
+  const alertsSettled = !loadMediaAlerts || alertCount !== "loading";
   const hasShortcuts = canCreate || canBrowsePages || canUseMediaLibrary || canViewActivity;
   const adminStatus = useAdminStatus(loadAdminStatus);
 
@@ -256,8 +261,19 @@ export function NewsroomHome({
         {homeActions}
       </div>
 
+      {loadYourWork ? (
+        <YourWork
+          start={state.status !== "loading" && publishState.status !== "loading" && alertsSettled}
+          refresh={attempt}
+          userId={currentUserId}
+          canViewPublishActivity={canViewPublishActivity}
+          loadYourWork={loadYourWork}
+        />
+      ) : null}
+
       {canBrowseRecords ? (
         <>
+          {loadYourWork ? <h3 className="newsroom-whole-heading">The whole newsroom</h3> : null}
           <div className="newsroom-status-grid" role="group" aria-label="Editorial status counts">
             <Panel className="newsroom-status-card" data-workflow="draft">
               <Link
@@ -421,7 +437,7 @@ export function NewsroomHome({
                 />
               ) : null}
               <Panel className="newsroom-next-panel" tone="soft">
-                <h3>Your work</h3>
+                <h3>My links</h3>
                 <ul className="newsroom-next-links">
                   <li>
                     <Link
@@ -529,7 +545,7 @@ export function NewsroomHome({
         <>
           {mediaAlertsLink ? (
             <Panel className="newsroom-next-panel" tone="soft">
-              <h3>Your work</h3>
+              <h3>My links</h3>
               <ul className="newsroom-next-links">{mediaAlertsLink}</ul>
             </Panel>
           ) : null}

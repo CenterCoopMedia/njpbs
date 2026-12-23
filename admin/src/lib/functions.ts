@@ -1498,6 +1498,42 @@ export function cmsListPages(idToken: string): Promise<{ success: true; pages: P
   return postFunction("cmsListContent", idToken, { view: "pages" });
 }
 
+interface WorkRow {
+  id: string;
+  title: string;
+  at: string | null;
+  /** The person has to act, or something went wrong. */
+  fault?: boolean;
+}
+export type FileWorkRow = WorkRow &
+  (
+    | { kind: "upload"; sourceId: string; state: "upload_stopped" | "upload_unfinished"; canRequestTranscript?: never }
+    | {
+        kind: "video";
+        sourceId: string;
+        state: "uploaded" | "transcript_started" | "transcript_ready" | "transcript_failed";
+        canRequestTranscript?: boolean;
+      }
+    | { kind: "image"; sourceId?: never; state: "uploaded"; canRequestTranscript?: never }
+  );
+export type StoryWorkRow = WorkRow & {
+  kind: import("./content-records").ContentRecordSummary["kind"];
+  state: "draft" | "approved" | "scheduled" | "not_live" | "live" | "published";
+  /** An earlier version is on the site while this one waits. */
+  update?: boolean;
+  path?: string;
+};
+/** The signed-in person's own work. A group is null when it could not be read. */
+export interface YourWorkResponse {
+  files: FileWorkRow[] | null;
+  drafts: StoryWorkRow[] | null;
+  published: StoryWorkRow[] | null;
+}
+
+export function cmsYourWork(idToken: string): Promise<YourWorkResponse> {
+  return postFunction("cmsListContent", idToken, { view: "your-work" });
+}
+
 export function cmsPublishedVocabulary(idToken: string) {
   return postFunction<import("../../../packages/content-core/src/published-vocabulary").PublishedVocabulary>(
     "cmsListContent",

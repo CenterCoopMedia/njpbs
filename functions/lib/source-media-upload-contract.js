@@ -275,6 +275,14 @@ function parseSessionRequest(value, { requiresVersion = false } = {}) {
   return parsed;
 }
 
+// The browser reports a transfer that failed. The version ties the report to the attempt it saw.
+function parseStoppedUploadRequest(value) {
+  if (value?.stopped === undefined) return parseSessionRequest(value);
+  const { stopped, ...session } = value;
+  if (stopped !== true) throw new SourceMediaValidationError("Stopped must be true");
+  return { ...parseSessionRequest(session, { requiresVersion: true }), stopped };
+}
+
 function parseDeleteSourceMediaRequest(value) {
   rejectUnknown(value, new Set(["sourceId", "assetId", "expectedVersion"]));
   return {
@@ -369,6 +377,7 @@ module.exports = {
   parseMetadataBatchRequest,
   parseMetadataUpdateRequest,
   parseSessionRequest,
+  parseStoppedUploadRequest,
   parseSignUploadPartsRequest,
   parseStartUploadRequest,
 };

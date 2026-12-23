@@ -229,6 +229,8 @@ import type { VideoTranscript } from "../lib/video-production";
 import { PluginScreenSurface } from "../routes/PluginScreenRoute";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { NewsroomHome, type NewsroomRecord } from "../components/NewsroomHome";
+import type { YourWorkResponse } from "../lib/functions";
+import { NO_WORK, yourWorkFixture } from "./your-work-data";
 import { RecordList, type RecordListPage } from "../components/RecordList";
 import { UsersTableSkeleton } from "../components/UsersTab";
 import { ContentStudioSkeleton } from "../components/EditorSkeleton";
@@ -2320,6 +2322,7 @@ function ShellSpecimen({
                   canViewPublishActivity
                   currentUserId="sa"
                   loadRecords={async () => HOME_SELECTION}
+                  loadYourWork={yourWorkFromAddress()}
                   loadMediaAlerts={
                     new URLSearchParams(window.location.search).has("mediaAlerts")
                       ? async () => ({ count: 2, more: false })
@@ -2738,6 +2741,20 @@ function publicSiteChromeTransport(): PublicSiteChromeSettingsTransport {
     },
   };
 }
+
+// ?yourWork=1 shows the section on Home; "none", "error" and "files" (files could not be read) show the other results.
+function yourWorkFromAddress(): ComponentProps<typeof NewsroomHome>["loadYourWork"] {
+  const wanted = new URLSearchParams(window.location.search).get("yourWork");
+  return wanted === null ? undefined : (YOUR_WORK_LOADERS[wanted] ?? YOUR_WORK_LOADERS.full);
+}
+const YOUR_WORK_LOADERS: Record<string, () => Promise<YourWorkResponse>> = {
+  full: galleryDelayed(async () => yourWorkFixture()),
+  none: galleryDelayed(async () => NO_WORK),
+  files: galleryDelayed(async () => ({ ...yourWorkFixture(), files: null })),
+  error: galleryDelayed(async () => {
+    throw new Error("The gallery holds no work.");
+  }),
+};
 
 // Loading specimens hold their loaders so the skeleton can be judged. With ?delay=<ms> they
 // resolve after that wait, so a layout-shift probe can watch the swap to loaded content.
@@ -3775,6 +3792,25 @@ export const SHOTS: Shot[] = [
           canViewPublishActivity={false}
           currentUserId="sa"
           loadRecords={galleryDelayed(async () => FULL_HOME_SELECTION)}
+        />
+      </MemoryRouter>
+    ),
+  },
+  {
+    id: "loading-your-work",
+    title: "Loading — Your work on Home",
+    note: "The person's own uploads, drafts and stories. The section waits for the rest of Home, then loads into the space it holds. Add ?delay=<ms> to watch both steps.",
+    render: () => (
+      <MemoryRouter>
+        <NewsroomHome
+          homeActions={<HomeShortcutsSpecimen />}
+          canBrowsePages
+          canBrowseRecords
+          canCreate
+          canViewPublishActivity={false}
+          currentUserId="sa"
+          loadRecords={galleryDelayed(async () => FULL_HOME_SELECTION)}
+          loadYourWork={YOUR_WORK_LOADERS.full}
         />
       </MemoryRouter>
     ),

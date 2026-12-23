@@ -1,0 +1,196 @@
+/* 32 px between the sections of Home, 16 px between the cards in one. */
+.your-work,
+.newsroom-whole-heading {
+  margin-block-start: calc(32px - var(--group-gap));
+}
+
+.your-work {
+  display: grid;
+  min-width: 0;
+  gap: var(--group-gap);
+}
+
+.your-work > h3,
+.newsroom-whole-heading {
+  color: var(--cms-ink);
+  font-size: var(--cms-font-lg);
+  font-weight: 700;
+  line-height: var(--cms-line-tight);
+}
+
+.your-work > h3:focus-visible {
+  outline: var(--cms-focus-width) solid var(--cms-focus);
+  outline-offset: 2px;
+}
+
+.your-work > h3:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.your-work-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--group-gap);
+}
+
+.panel.your-work-group {
+  /* One row: two lines of text with 3 and 4 px around them, the row padding and the rule. The
+     padding makes each link at least 24 px high. */
+  --work-row: calc(1.4 * (var(--cms-font-control) + var(--cms-font-sm)) + 14px + 10px + 1px);
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0;
+  border-color: var(--cms-line);
+  padding: var(--cms-space-2) min(var(--cms-space-4), 16px) var(--cms-space-3);
+  background: var(--cms-surface);
+  box-shadow: none;
+}
+
+.your-work-group-heading {
+  display: flex;
+  min-height: var(--cms-control-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cms-space-2);
+  margin-inline-end: -9px;
+}
+
+.your-work-group-heading h4 {
+  margin: 0;
+  color: var(--cms-ink);
+  font-size: var(--cms-font-base);
+  font-weight: 700;
+}
+
+.your-work-arrow-space {
+  height: var(--cms-control-height);
+}
+
+.your-work-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.your-work-group li {
+  display: grid;
+  min-height: var(--work-row);
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: var(--cms-space-3);
+  border-top: 1px solid var(--cms-line);
+  padding-block: 5px;
+}
+
+.your-work-group li > .icon {
+  width: 18px;
+  height: 18px;
+  margin-block-start: 4px;
+  color: var(--cms-ink-muted);
+}
+
+.your-work-group li[data-tone="good"] > .icon {
+  color: var(--cms-positive);
+}
+
+.your-work-group li[data-tone="wait"] > .icon {
+  color: var(--cms-scheduled);
+}
+
+.your-work-group li[data-tone="fault"] > .icon,
+.your-work-group li[data-tone="fault"] .your-work-state > span {
+  color: var(--cms-danger);
+}
+
+.your-work-group li > div {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+}
+
+.your-work-title {
+  color: var(--cms-ink);
+  font-size: var(--cms-font-control);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  padding-block: 3px;
+  text-decoration: none;
+}
+
+.your-work-state {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  column-gap: 0.35em;
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+  line-height: 1.4;
+}
+
+.your-work-state > * {
+  padding-block: 4px;
+}
+
+.your-work-state a {
+  flex: none;
+  color: var(--cms-brand-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.your-work-group a:focus-visible {
+  border-radius: var(--cms-radius-small);
+  outline: var(--cms-focus-width) solid var(--cms-focus);
+  outline-offset: 1px;
+}
+
+.your-work-unread {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--cms-space-3);
+  border-top: 1px solid var(--cms-line);
+  padding-block: var(--cms-space-3);
+}
+
+.your-work-unread p,
+.your-work-empty {
+  margin: 0;
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-base);
+}
+
+@media (hover: hover) {
+  a.your-work-title:hover {
+    text-decoration: underline;
+  }
+}
+
+/* Side by side, each card has room for four rows and each row is two single lines. The section is
+   then the same height for every person and every load. A long title is complete in its tooltip
+   and for a screen reader. */
+@media (min-width: 1001px) {
+  .your-work-group ul,
+  .your-work-unread {
+    min-height: calc(4 * var(--work-row));
+  }
+
+  .your-work-title,
+  .your-work-state > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .your-work-state {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (forced-colors: active) {
+  .panel.your-work-group {
+    border-color: CanvasText;
+  }
+}

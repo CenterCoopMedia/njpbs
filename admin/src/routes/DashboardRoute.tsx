@@ -18,7 +18,7 @@ import { fetchAdminStatus } from "../lib/admin-status";
 import { DEFAULT_CONTENT_QUERY, encodeContentQuery } from "../lib/content-query";
 import { MY_DRAFTS_QUERY } from "../components/HomeDrafts";
 import type { ContentRecordSummary } from "../lib/content-records";
-import { cmsBulkArchiveContent, cmsGetNewsroomBanner, cmsListContent } from "../lib/functions";
+import { cmsBulkArchiveContent, cmsGetNewsroomBanner, cmsListContent, cmsYourWork } from "../lib/functions";
 import { listMediaAlerts } from "../lib/media-feedback";
 import { loadPublishActivitySummary } from "../lib/publish-activity";
 import { useShell } from "./ShellContext";
@@ -54,6 +54,7 @@ export function DashboardRoute() {
       milestoneNumber: response.milestoneNumber,
     };
   }, [getIdToken]);
+  const loadYourWork = useCallback(async () => cmsYourWork(await getIdToken()), [getIdToken]);
   const loadMediaAlerts = useCallback(async () => {
     const { alerts, more } = await listMediaAlerts(await getIdToken());
     return { count: alerts.length, more };
@@ -79,6 +80,7 @@ export function DashboardRoute() {
       currentUserId={user.uid}
       loadRecords={loadRecords}
       loadDrafts={loadDrafts}
+      loadYourWork={loadYourWork}
       archiveDraft={canManageContentRecords(principal) ? archiveDraft : undefined}
       loadPublishActivity={async () => loadPublishActivitySummary(await getIdToken())}
       loadMediaAlerts={canAccessMediaWorkspace(principal) ? loadMediaAlerts : undefined}
