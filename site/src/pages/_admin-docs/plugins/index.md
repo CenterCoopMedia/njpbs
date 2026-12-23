@@ -187,7 +187,10 @@ dataset**. The figure gets exactly the version you reviewed.
 4. In the page editor, select **Add**, then **Data figure**. Boardwalk selects the
    plugin's dataset for the first figure you add.
 5. Under **Display**, choose **Compact** or **Expanded**.
-6. Save, preview and publish the page as usual.
+6. To change more, open **More options**. Show only the number, the chart or the table.
+   Write your own heading and introduction. Clear a box to hide the comparisons, the
+   categories, the method note or the download line. The preview shows the result.
+7. Save, preview and publish the page as usual.
 
 If you cannot open **Plugins**, or you want the figure in a post, open the page or
 post in the editor. Select **Add**, **Data figure**, then **Choose dataset**.
