@@ -16,6 +16,8 @@ import { assertCmsPreviewSourceCheckout, assertCmsPublicationDirectoriesSeparate
 import { preparePrivatePreview } from "./prepare-private-preview.mjs";
 import { previewOutputTarget } from "./preview-output-target.mjs";
 import { readPreviewHomeHeroPages } from "./preview-home-hero-pages.ts";
+import { usesSchedulePacket } from "../src/lib/preview-schedule.ts";
+import type { capturePreviewSchedule } from "./preview-schedule-capture.ts";
 import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const require = createRequire(import.meta.url);
@@ -38,6 +40,7 @@ interface PreviewDependencies {
   readPublicContext: (onRefreshing?: () => Promise<void>) => Promise<Awaited<ReturnType<typeof readPreviewPublicContext>> & {
     verifyBeforeFreeze?: () => Promise<void>;
   }>;
+  readSchedule: () => ReturnType<typeof capturePreviewSchedule>;
   setRefreshing: typeof setCmsPreviewContextRefreshing;
   build: typeof buildPrivatePreview;
   prepare: typeof preparePrivatePreview;
@@ -193,6 +196,7 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
       if (!publisherStateDirectory) throw new Error("Preview public context is not configured");
       return readPreviewPublicContext(publisherStateDirectory);
     },
+    readSchedule: () => { throw new Error("Preview schedule storage is not configured"); },
     build: buildPrivatePreview, prepare: preparePrivatePreview, ...dependencies };
   const measure = previewDiagnostics({ ...claim, ...startup?.() });
   await measure("source-check", () => operations.assertSource(claim.rendererSha));
@@ -319,13 +323,17 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
       const dataHubSources = identity.pageId === "data-hub" && collection === "cmsPages"
         ? await runReadOnlyTransaction(firestore,transaction => require("../../functions/lib/data-hub-reporting-context.js").readReportingContext({
           firestore,transaction,now:new Date(),page:queue?.snapshot})) : undefined;
+      const capture = usesSchedulePacket(collection, identity.pageId)
+        ? await measure("public-context", () => operations.readSchedule()) : undefined;
       payload = Buffer.from(JSON.stringify({ schemaVersion: 2,
         queueId: claim.queueId, rendererSha: claim.rendererSha, ...identity,
         snapshot: queue?.snapshot, assets: queue?.assets, publicContext,
         ...(homeHeroPages === undefined ? {} : { homeHeroPages }),
         ...(dataHubSources ? {dataHubSources} : {}),
+        ...(capture ? { schedule: capture.schedule } : {}),
         ...(draftLibraryCards ? { draftLibraryCards } : {}) }));
       await retained.verifyBeforeFreeze?.();
+      await capture?.verifyBeforeFreeze();
       if (inputStorage) {
         const input = payload;
         payload = await measure("input-freeze", () => inputStorage.freeze(claim.queueId, input));
@@ -353,6 +361,7 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     const artifact = await measure("pack", () => operations.prepare({ buildDirectory: outputDirectory,
       queueId: claim.queueId, pageId: identity.pageId, expiresAtMs: identity.expiresAtMs,
       collection, deploymentEnvironment: target.environment, projectId: target.projectId,
+      ...(frozen.schedule ? { schedulePdf: frozen.schedule.pdf } : {}),
       // The homepage has a fixed root route, including drafts with a preserved legacy slug.
       snapshot: collection === "cmsPages" && identity.pageId === "home" ? undefined : queue?.snapshot,
       ...(queue?.persistent === true ? { contentKey: queue.contentKey } : {}) }));

@@ -14,6 +14,7 @@ import {
   removePrivatePreviewJob,
 } from "../scripts/process-cms-preview";
 import { preparePrivatePreview } from "../scripts/prepare-private-preview.mjs";
+import { schedulePacketFixture } from "./fixtures/preview-schedule";
 
 const directories: string[] = [];
 const { previewContentKey } = createRequire(import.meta.url)("../../functions/lib/preview-target.js");
@@ -617,4 +618,39 @@ it("refuses a changed fallback authority before freezing or rendering the accept
   expect(test.dependencies.finish).toHaveBeenCalledWith(
     expect.objectContaining({ failureReason: "preview_context_refreshing" }),
   );
+});
+
+it.each(["schedule", "live"])("freezes the accepted packet with a saved %s Page and packs its PDF", async (pageId) => {
+  const test = await fixture();
+  test.queue.pageId = pageId;
+  Object.assign(test.queue.snapshot, { id: pageId, template: "programLanding" });
+  const { frozen, pdf } = schedulePacketFixture();
+  const verifyBeforeFreeze = vi.fn(async () => {});
+  const readSchedule = vi.fn(async () => ({ schedule: frozen, verifyBeforeFreeze }));
+  Object.assign(test.dependencies, { readSchedule });
+  expect(await test.run()).toEqual({ status: "ready" });
+  const environment = test.dependencies.build.mock.calls[0][0];
+  const input = JSON.parse(await readFile(environment.CMS_PREVIEW_INPUT_PATH, "utf8"));
+  expect(input).toMatchObject({ pageId, sourceVersion: 7, schedule: frozen });
+  expect(verifyBeforeFreeze).toHaveBeenCalledOnce();
+  expect(test.dependencies.prepare).toHaveBeenCalledWith(expect.objectContaining({ schedulePdf: pdf }));
+});
+
+it.each([
+  ["unavailable", new Error("The accepted schedule packet is unavailable"), undefined],
+  ["replaced during the read", new EditorialPreviewContextNotReadyError(), "preview_context_refreshing"],
+])("records a failed Schedule preview when the packet is %s", async (_label, error, failureReason) => {
+  const test = await fixture();
+  test.queue.pageId = "schedule";
+  Object.assign(test.queue.snapshot, { id: "schedule", template: "programLanding" });
+  const verifyBeforeFreeze = async () => {
+    throw error;
+  };
+  Object.assign(test.dependencies, {
+    readSchedule: async () => ({ schedule: schedulePacketFixture().frozen, verifyBeforeFreeze }),
+  });
+  expect(await test.run()).toEqual({ status: "failed" });
+  expect(test.dependencies.build).not.toHaveBeenCalled();
+  expect(test.upload).not.toHaveBeenCalled();
+  expect(test.dependencies.finish.mock.calls[0][0]).toMatchObject({ ...(failureReason ? { failureReason } : {}) });
 });

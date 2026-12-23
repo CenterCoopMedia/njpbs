@@ -41,6 +41,8 @@ export interface CmsPreviewContent {
   readonly homeSources?: import("../../../packages/content-core/src/home-rail-render").HomeSourceSnapshot;
   /** Fresh public Page dependencies for Home pins; never additional render targets. */
   readonly homeHeroPages?: readonly CmsPageBuildData[];
+  /** The same lineup and PDF description that the public Page renders. */
+  readonly schedule?: Pick<import("./page-schedule-packet").PageScheduleInputs, "data" | "exported">;
 }
 
 /** These values come from JSON and projections, not Maps, SDK objects or
@@ -154,6 +156,7 @@ export function projectCmsPreviewContent(
     programs,
     ...(input.homeHeroPages === undefined ? {} : { homeHeroPages: input.homeHeroPages }),
     ...(input.dataHubSources ? { dataHubSources: input.dataHubSources } : {}),
+    ...(input.schedule ? { schedule: { data: input.schedule.schedule, exported: input.schedule.exported } } : {}),
     recordCards: [
       ...(input.publicContext.recordCards ?? []).filter(
         (card) =>

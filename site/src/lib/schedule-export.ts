@@ -1,7 +1,7 @@
-import { scheduleDateKey } from "./schedule-view";
-import { isBroadcastDate } from "./broadcast-date";
+import { scheduleDateKey } from "./schedule-view.ts";
+import { isBroadcastDate } from "./broadcast-date.ts";
 import type { BakedScheduleData, ScheduleFeedDay } from "./schedule-feed";
-import { TVSS_TIME_ZONE } from "./schedule-feed";
+import { TVSS_TIME_ZONE } from "./schedule-feed.ts";
 
 export const SCHEDULE_STALE_AFTER_MS = 20 * 60 * 60 * 1_000;
 const EXPORT_TIME_KEY = "__njpbsScheduleExportTime";

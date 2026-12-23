@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const { previewTargetPath } = require("../../functions/lib/preview-target.js");
 const { RENDERED_POST_ROUTES } = require("../../functions/lib/post-slug-contract.js");
 const { publicationTarget } = require("../../functions/lib/publication-target.js");
+const SCHEDULE_PDF_PATH = "/schedule/downloads/nj-pbs-schedule.pdf";
 const DATASET_DOWNLOAD_PREFIX = "/api/v1/datasets/";
 const EXTENSIONS = new Set([
   ".avif",
@@ -94,8 +95,12 @@ function rewriteSrcset(source, rewrite) {
   return candidates.join(", ");
 }
 
+/** @typedef {{ buildDirectory: string, pageId: string, queueId: string, expiresAtMs: number,
+ *   collection?: string, snapshot?: any, contentKey?: string, schedulePdf?: Buffer, now?: number,
+ *   deploymentEnvironment?: string, projectId?: string }} PrivatePreviewInput */
 /** Pack only the requested HTML, its browser module graph and referenced assets.
  * No upload or filesystem write. The source build and frozen input stay intact.
+ * @param {PrivatePreviewInput} input
  */
 export async function preparePrivatePreview({
   buildDirectory,
@@ -105,6 +110,7 @@ export async function preparePrivatePreview({
   collection = "cmsPages",
   snapshot = undefined,
   contentKey = undefined,
+  schedulePdf = undefined,
   now = Date.now(),
   deploymentEnvironment = "production",
   projectId = "njpbs-site",
@@ -134,6 +140,20 @@ export async function preparePrivatePreview({
   const pending = [];
   const queued = new Set();
   const files = new Map();
+
+  function store(file, body) {
+    files.set(file, {
+      key: `${contentKey ? "saved" : "v1"}/${queueId}/${file}`,
+      body,
+      sha256: createHash("sha256").update(body).digest("hex"),
+      customMetadata: {
+        schema: "njpbs-preview-v1",
+        queueid: queueId,
+        expiresatms: String(expiresAtMs),
+        ...(contentKey ? { contentkey: contentKey } : {}),
+      },
+    });
+  }
 
   function add(file) {
     safeFile(file);
@@ -171,6 +191,13 @@ export async function preparePrivatePreview({
     if (url.origin !== "https://njpbs.org") return value;
     if (value.startsWith(DATASET_DOWNLOAD_PREFIX) && url.pathname.startsWith(DATASET_DOWNLOAD_PREFIX)) {
       return new URL(`${url.pathname}${url.search}${url.hash}`, publicOrigin).href;
+    }
+    // The public address serves the current PDF. This artifact links to the PDF
+    // of its own frozen lineup.
+    if (schedulePdf && url.pathname === SCHEDULE_PDF_PATH) {
+      const file = SCHEDULE_PDF_PATH.slice(1);
+      if (!files.has(file)) store(file, schedulePdf);
+      return `${base}${file}${url.search}${url.hash}`;
     }
     if (url.pathname === page.path) return `${base}${page.path.slice(1)}${url.search}${url.hash}`;
     // Other pages are not frozen in this artifact. Review links go to their
@@ -303,17 +330,7 @@ export async function preparePrivatePreview({
       }
       for (const asset of [...(module.css ?? []), ...(module.assets ?? [])]) add(asset);
     }
-    files.set(file, {
-      key: `${contentKey ? "saved" : "v1"}/${queueId}/${file}`,
-      body,
-      sha256: createHash("sha256").update(body).digest("hex"),
-      customMetadata: {
-        schema: "njpbs-preview-v1",
-        queueid: queueId,
-        expiresatms: String(expiresAtMs),
-        ...(contentKey ? { contentkey: contentKey } : {}),
-      },
-    });
+    store(file, body);
   }
   return { previewUrl: `${ORIGIN}${base}`, pageUrl: `${ORIGIN}${base}${page.path.slice(1)}`, files };
 }

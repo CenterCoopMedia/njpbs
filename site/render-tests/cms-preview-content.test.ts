@@ -6,10 +6,10 @@ import { projectCmsPreviewContent } from "../src/lib/cms-preview-content";
 import { projectCmsPage } from "../src/lib/cms-loader";
 import { projectPublishedPostRead } from "../src/lib/published-post-shadow";
 import { now, blocks, input, fixture, rendererSha } from "../tests/fixtures/cms-preview-content";
+import { schedulePacketFixture } from "../tests/fixtures/preview-schedule";
 import { postLeadFixture } from "../tests/fixtures/post-lead-media";
 import CmsBlocks from "../src/components/CmsBlocks.astro";
 import SchedulePageContent from "../src/components/SchedulePageContent.astro";
-import type { BakedScheduleData } from "../src/lib/schedule-feed";
 import { defaultDataHubBlocks } from "../../packages/content-core/src/data-hub-composition";
 import type { CmsRenderContext } from "../src/lib/cms-render-context";
 import { readFileSync } from "node:fs";
@@ -41,32 +41,13 @@ describe("existing templates with request-scoped content", () => {
         blocks: [],
         scheduleCopy,
       };
-      const sealed = fixture({ ...input(), pageId: "schedule", snapshot: draft });
+      const packet = schedulePacketFixture();
+      const sealed = fixture({ ...input(), pageId: "schedule", snapshot: draft, schedule: packet.frozen } as never);
       const content = projectCmsPreviewContent(sealed.bytes, sealed.request, now);
       expect(content.target).toMatchObject({ pagePath: route, sourceVersion: 7 });
-      const day = "2026-09-11";
-      const data: BakedScheduleData = {
-        source: "pbs-tvss",
-        generatedAt: now.toISOString(),
-        timeZone: "America/New_York",
-        request: { station: "WNJT", dates: [day] },
-        days: {
-          broadcast: [
-            {
-              date: day,
-              callsign: "wnjt",
-              kind: "broadcast",
-              feedCid: "fixture",
-              timeZone: "America/New_York",
-              entries: [],
-            },
-          ],
-          kids: [],
-        },
-      };
       const render = (page: NonNullable<ReturnType<typeof projectCmsPage>>) =>
         container.renderToString(SchedulePageContent, {
-          props: { entry: { id: "schedule", collection: "cmsPages", data: page }, data },
+          props: { entry: { id: "schedule", collection: "cmsPages", data: page }, data: content.schedule!.data },
           request: new Request(`https://njpbs.org${route}`),
           locals: { cmsRender: { content, homeSources: {} } as CmsRenderContext },
         });
@@ -100,6 +81,8 @@ describe("existing templates with request-scoped content", () => {
         const html = await render(page);
         expect(html).toMatch(/id="schedule-page-title"[^>]*>Upcoming broadcasts<\/h1>/);
         expect(html).toContain("Browse the week ahead. All times are Eastern.");
+        expect(html).toContain("Evening news broadcast");
+        expect(html).toMatch(/href="\/schedule\/downloads\/nj-pbs-schedule\.pdf"[^>]*data-schedule-download-shortcut/);
       }
     },
   );

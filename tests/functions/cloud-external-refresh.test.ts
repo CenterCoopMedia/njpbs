@@ -12,7 +12,7 @@ import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-f
 import { firebaseAdminRuntime } from "../../site/scripts/firebase-admin-runtime";
 import { cloudExternalRefresh, restoreCloudExternalInputs } from "../../site/scripts/cloud-external-refresh";
 import { backgroundStorageFixture } from "./background-storage-fixture";
-import { readCloudSchedulePacket } from "../../site/scripts/cloud-schedule-packet";
+import { readCloudSchedulePacket } from "../../site/src/lib/schedule-packet-contents";
 import { readPageSchedulePacket, type PageScheduleAuthority } from "../../site/src/lib/page-schedule-packet";
 import { loadScheduleData } from "../../site/src/lib/schedule-data";
 import { SCHEDULE_CORRECTIONS_PATH } from "../../site/scripts/schedule-correction-input";

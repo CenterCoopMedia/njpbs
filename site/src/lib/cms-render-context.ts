@@ -73,8 +73,10 @@ export function renderAuthors(context: CmsRenderContext): CollectionEntry<"cmsAu
   }));
 }
 
-/** Page processors supply the qualified Schedule packet. Full builds retain
+/** Page and preview processors supply the qualified Schedule packet. Full builds retain
  * their normal loader when no packet is in the render context. */
-export function renderSchedule(context: CmsRenderContext | undefined): PageScheduleInputs | undefined {
+export function renderSchedule(
+  context: CmsRenderContext | undefined,
+): Pick<PageScheduleInputs, "data" | "exported"> | undefined {
   return context && "schedule" in context.content ? context.content.schedule : undefined;
 }

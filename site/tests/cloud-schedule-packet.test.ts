@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { firebaseAdminRuntime } from "../scripts/firebase-admin-runtime";
 import { backgroundStorageFixture } from "../../tests/functions/background-storage-fixture";
-import { createCloudSchedulePacket, readCloudSchedulePacket } from "../scripts/cloud-schedule-packet";
+import { createCloudSchedulePacket } from "../scripts/cloud-schedule-packet";
+import { readCloudSchedulePacket } from "../src/lib/schedule-packet-contents";
 import type { PreparedHomeExternalInputs } from "../src/lib/no-build-home-sources";
 
 const require = createRequire(import.meta.url);

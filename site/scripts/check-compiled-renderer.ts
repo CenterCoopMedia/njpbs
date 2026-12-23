@@ -44,6 +44,8 @@ import {
 } from "../src/lib/public-homepage-banner";
 import { PUBLIC_SITE_CHROME_SETTINGS_ID, projectPublicSiteChromeArtifact } from "../src/lib/public-site-chrome";
 import { fixture, input, now, reservation } from "../tests/fixtures/cms-preview-content";
+import { schedulePacketFixture } from "../tests/fixtures/preview-schedule";
+import { usesSchedulePacket } from "../src/lib/preview-schedule";
 
 const directory = fileURLToPath(new URL("../.compiled-renderer", import.meta.url));
 const renderer = await import(pathToFileURL(path.join(directory, "server/entry.mjs")).href);
@@ -170,7 +172,10 @@ function pageInput(
   queueId = "Q".repeat(20),
 ): PreviewInput {
   const value = input("cmsPages", title, queueId);
-  Object.assign(value, { pageId: page.id });
+  Object.assign(value, {
+    pageId: page.id,
+    ...(usesSchedulePacket("cmsPages", page.id) ? { schedule: schedulePacketFixture().frozen } : {}),
+  });
   Object.assign(value.snapshot, { id: page.id, template: page.editorTemplate });
   return value;
 }
@@ -1361,6 +1366,8 @@ assert.ok(renamedScheduleHtml.includes("Compiled renamed schedule"));
 assert.ok(renamedScheduleHtml.includes("https://njpbs.org/compiled-schedule/"));
 assert.ok(renamedScheduleHtml.includes("data-native-schedule"));
 assert.ok(renamedScheduleHtml.includes("TV schedule"));
+assert.ok(renamedScheduleHtml.includes("Evening news broadcast"), "Schedule preview omitted its frozen lineup");
+assert.ok(renamedScheduleHtml.includes('href="/schedule/downloads/nj-pbs-schedule.pdf"'));
 
 const renamedStaff = pageInput(
   PUBLIC_PAGES.find((page) => page.id === "staff")!,
