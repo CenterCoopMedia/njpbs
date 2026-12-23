@@ -20,7 +20,8 @@ const richText = (node) => {
   return children.map(richText).join(children.some(({ type }) => type === "text") ? "" : "\n") || "\n";
 };
 
-const INLINE_ELEMENT = /^(a|abbr|b|bdi|bdo|cite|code|del|em|i|ins|kbd|mark|q|s|small|span|strong|sub|sup|time|u|wbr)$/;
+const INLINE_ELEMENT =
+  /^(a|abbr|b|bdi|bdo|big|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|q|rp|rt|ruby|s|samp|small|span|strike|strong|sub|sup|time|tt|u|var|wbr)$/;
 /** Entities become letters, and an inline tag inside a word does not divide it. */
 const htmlText = (node) => {
   if (node.nodeName === "#text") return node.value;

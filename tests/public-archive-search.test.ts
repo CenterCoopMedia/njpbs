@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { archiveSearchOf, archiveSearchResponse } from "../workers/src/public-archive-search";
+import { archiveSearchOf, archiveSearchPageRequest, archiveSearchResponse } from "../workers/src/public-archive-search";
 
 const page = (archive = true) => new Response(`<div data-site-search ${archive ? "data-archive-search" : ""} data-astro-cid-x1><noscript>Needs JavaScript</noscript>
 <form role="search"><input id="site-search-query" name="q"><button type="submit">Search</button><button type="reset">Clear</button><p id="search-hint">Results appear as you type.</p>
@@ -53,6 +53,14 @@ it("gives the site search the address, and leaves production and other pages as 
     expect(await answer(address, use, built)).toBe(built);
   }
   expect(search).not.toHaveBeenCalled();
+});
+
+it("asks for the complete built page, also when the browser has a copy", () => {
+  const headers = { "if-none-match": '"built"', range: "bytes=0-9", accept: "text/html" };
+  const sent = (path: string) => [...archiveSearchPageRequest(new Request(`https://example.org${path}`, { headers })).headers.keys()];
+  expect(sent("/search/")).toEqual(["accept"]);
+  expect(sent("/search/spotlight-archive/?q=a")).toEqual(["accept"]);
+  expect(sent("/about/")).toEqual(["accept", "if-none-match", "range"]);
 });
 
 it("reads only values that the form can send", () => {

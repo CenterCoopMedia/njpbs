@@ -1,4 +1,5 @@
 import { formatEditorialDate } from "../../packages/content-core/src/editorial-date-format";
+import { unconditionalAssetRequest } from "./public-worker";
 import type { SpotlightSearch, SpotlightSearchReply } from "../../cms-api/src/spotlight-stories";
 
 const SITE_SEARCH_PATH = "/search/";
@@ -132,6 +133,13 @@ function withResults(page: Response, search: SpotlightSearch, reply: Reply): Res
     .transform(page);
 }
 
+const isSearch = (request: Request) =>
+  request.method === "GET" && [SITE_SEARCH_PATH, ARCHIVE_SEARCH_PATH].includes(new URL(request.url).pathname);
+
+/** The request for the built page. The Worker changes that page, so it needs all of it each time. */
+export const archiveSearchPageRequest = (request: Request) =>
+  isSearch(request) ? unconditionalAssetRequest(request) : request;
+
 /**
  * The search of the NJ Spotlight archive, in the page that the site build made. The caller supplies
  * `search` only on development until the move is approved (#1395). The site search page gets a mark,
@@ -143,7 +151,7 @@ export async function archiveSearchResponse(
   search?: (search: SpotlightSearch, address: string) => Promise<Reply>,
 ): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
-  if (!search || request.method !== "GET" || ![SITE_SEARCH_PATH, ARCHIVE_SEARCH_PATH].includes(pathname)) return served;
+  if (!search || !isSearch(request)) return served;
   const wanted = archiveSearchOf(searchParams);
   const answer =
     pathname === ARCHIVE_SEARCH_PATH

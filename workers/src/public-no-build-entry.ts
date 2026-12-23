@@ -17,7 +17,7 @@ import { createNoBuildCodePostWorker } from "./no-build-code-post-worker";
 import { createPublicContentLastGood } from "./public-content-last-good";
 import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { archiveAuthorResponse } from "./public-archive-author";
-import { archiveSearchResponse } from "./public-archive-search";
+import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
 import { archiveStoryResponse } from "./public-archive-story";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
@@ -178,7 +178,8 @@ async function serve(
       return env.CMS_API.getNoBuildPost(path, rendererSha, method, probe);
     },
   });
-  const publicResponse = servePublicRequest(request, {
+  const pageRequest = target.environment === "development" ? archiveSearchPageRequest(request) : request;
+  const publicResponse = servePublicRequest(pageRequest, {
     fetchAsset,
     getPublishedPage: (pageId) => env.CMS_API.getPublishedPage(pageId),
     hubPage,
