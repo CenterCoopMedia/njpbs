@@ -309,13 +309,17 @@ describe("media collection service", () => {
   const listItems = (body, currentActor, deps) =>
     invoke(createCmsListMediaCollectionItemsHandler, body, currentActor, deps);
 
-  async function create(scope = "private", currentActor = actor()) {
+  async function create(
+    scope = "private",
+    currentActor = actor(),
+    name = scope === "private" ? "My selects" : "Team selects",
+  ) {
     const requestId = randomUUID();
     const result = await mutate({
       action: "create",
       requestId,
       scope,
-      name: scope === "private" ? "My selects" : "Team selects",
+      name,
       description: "Current choices",
     }, currentActor);
     expect(result.statusCode, JSON.stringify(result.body)).toBe(200);
@@ -1485,7 +1489,7 @@ describe("media collection service", () => {
 
   it("resolves accessible pins outside the page without exposing another account's private collection", async () => {
     const pinned = await create("private");
-    const first = await create("private");
+    const first = await create("private", actor(), "Second selects");
     const other = await create("private", actor("staff-2"));
     const shared = await create("all_staff");
     await db.doc(`mediaCollections/${pinned.id}`).update({ updatedAt: admin.firestore.Timestamp.fromMillis(1) });
@@ -1555,11 +1559,11 @@ describe("media collection service", () => {
       const inside = insideRequest.body.collection;
       const grants = {};
       for (const [name, permission] of [["view", "view"], ["organize", "organize"], ["manage", "manage_sharing"]]) {
-        const collection = await create();
+        const collection = await create("private", actor(), `Grant ${name}`);
         grants[name] = (await setSharing(collection, reader.uid, permission)).body.collection;
       }
       const nested = (await setSharing(inside, reader.uid, "view")).body.collection;
-      const elsewhere = await create();
+      const elsewhere = await create("private", actor(), "Elsewhere");
       await setSharing(elsewhere, "voiceover-collector", "view");
       await create("all_staff");
       await create("private", reader);
@@ -1585,7 +1589,7 @@ describe("media collection service", () => {
     it("pages without repeats and binds the cursor to the account and the shared list", async () => {
       const granted = [];
       for (let index = 0; index < 3; index += 1) {
-        const collection = await create();
+        const collection = await create("private", actor(), `Selects ${index}`);
         await setSharing(collection, reader.uid, "view");
         granted.unshift(collection.id);
       }
@@ -1751,10 +1755,39 @@ describe("media collection service", () => {
       expect((await move(inOther.id, parent.id)).statusCode).toBe(200);
       expectTaken(await change("restore", taken.id));
 
-      await made("Repeated");
-      await made("Repeated");
       const raced = await Promise.all([make("Race", other.id), make("race", other.id)]);
       expect(raced.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
+    });
+
+    it("refuses a used name at the top level of one private or all-staff list (#1921)", async () => {
+      const refused = (result) =>
+        expect([result.statusCode, result.body.code]).toEqual([409, "media_collection_name_taken"]);
+      const raced = await Promise.all([make("Shore"), make("shore")]);
+      expect(raced.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
+      const shore = raced.find(({ statusCode }) => statusCode === 200).body.collection;
+      const pines = await made("Pines");
+      refused(await change("update", pines.id, { name: "SHORE" }));
+      expect((await change("update", shore.id, { name: "SHORE" })).statusCode).toBe(200);
+      // The same name is free inside a collection, but that collection cannot then move to the top level.
+      const inside = await made("Shore", pines.id);
+      refused(await move(inside.id, null));
+      expect((await change("archive", shore.id)).statusCode).toBe(200);
+      // An older record has no parentId, and it is at the top level too.
+      const older = await made("Shore");
+      await db.doc(`mediaCollections/${older.id}`).update({ parentId: admin.firestore.FieldValue.delete() });
+      refused(await make("Shore"));
+      refused(await change("restore", shore.id));
+
+      // Each person has a list of private names, apart from the all-staff names.
+      const own = await made("Shore", null, { scope: "private" });
+      await made("Shore", null, { scope: "private", by: actor("staff-2") });
+      refused(await make("Shore", null, { scope: "private" }));
+      // A person who can organize a private collection can still rename it, and learns nothing about the others.
+      const spare = await made("Spare", null, { scope: "private" });
+      await setSharing(spare, "staff-2", "organize");
+      expect((await change("update", spare.id, { name: own.name }, actor("staff-2"))).statusCode).toBe(200);
+      // Equal names from before this rule stay, and other changes to them still work.
+      expect((await change("update", spare.id, { description: "Kept" })).statusCode).toBe(200);
     });
 
     it("keeps active collections out of archived parents", async () => {
