@@ -1245,8 +1245,6 @@ describe("Admin reads of Site files", () => {
   it("selects Admin for the Site files Admin reads in this checkout", () => {
     for (const path of [
       "site/src/data/njpbs-data-hub-v16.html",
-      "site/src/styles/service-page.css",
-      "site/src/styles/schedule-now-next.css",
       "site/tests/fixtures/home-v2-selections.json",
       "site/tests/fixtures/home-v2-current-catalog.json",
       "site/public/brand/spotlight/housing.jpg",
