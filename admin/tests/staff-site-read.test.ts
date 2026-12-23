@@ -167,6 +167,42 @@ describe("dev receipt reads over HTTP", () => {
     await expect(loadPublicContentStatus(signal())).rejects.toThrow("Sign in");
     expect(exchanges()).toHaveLength(0);
   });
+  it.each(["focus", "online", "visibilitychange"])("stops reading without a site sign-in until %s", async (event) => {
+    const page = Object.assign(new EventTarget(), { location: { origin: "https://dev-admin.example.org" } });
+    vi.stubGlobal("window", page);
+    const nativeFixture = fetch;
+    let signedIn = false;
+    let refused = 0;
+    vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+      if (signedIn) return nativeFixture(url, options);
+      refused += 1;
+      throw new TypeError("Failed to fetch");
+    });
+    const { loadPublicContentStatus } = await import("../src/lib/public-content-status");
+    await expect(loadPublicContentStatus(signal())).rejects.toThrow("Failed to fetch");
+    expect(refused).toBe(2);
+    for (let poll = 0; poll < 3; poll += 1)
+      await expect(loadPublicContentStatus(signal())).rejects.toThrow("Open the development site");
+    expect(refused).toBe(2);
+    signedIn = true;
+    admitted = true;
+    page.dispatchEvent(new Event(event));
+    expect((await loadPublicContentStatus(signal())).routes).toHaveLength(2);
+  });
+  it("keeps reading after a cancelled read", async () => {
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { location: { origin: "https://dev-admin.example.org" } }));
+    admitted = true;
+    const nativeFixture = fetch;
+    const controller = new AbortController();
+    vi.stubGlobal("fetch", async () => {
+      controller.abort();
+      throw new TypeError("Failed to fetch");
+    });
+    const { fetchStaffSiteRead } = await import("../src/lib/staff-site-read");
+    await expect(fetchStaffSiteRead(`${origin}/_publication.json`, { signal: controller.signal })).rejects.toThrow();
+    vi.stubGlobal("fetch", nativeFixture);
+    expect((await fetchStaffSiteRead(`${origin}/_publication.json`, { signal: signal() })).status).toBe(200);
+  });
   it("does not send a token from an unexpected Admin origin", async () => {
     vi.stubGlobal("window", { location: { origin: "https://admin.njpbs.org" } });
     const { loadPublicContentStatus } = await import("../src/lib/public-content-status");

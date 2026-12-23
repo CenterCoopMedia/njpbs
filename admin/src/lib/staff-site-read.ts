@@ -34,6 +34,30 @@ async function waitForSession(session: Promise<void>, signal?: AbortSignal | nul
   }
 }
 
+// Without a site sign-in, the development site redirects each read, and the browser reports only
+// a network error. Another poll cannot change that. Reads wait until the person comes back to
+// this tab, where opening the site has signed them in, or until the connection returns.
+let readsPaused = false;
+const RESUME_EVENTS = ["focus", "online", "visibilitychange"];
+
+function resumeReads(): void {
+  readsPaused = false;
+  for (const name of RESUME_EVENTS) window.removeEventListener(name, resumeReads, true);
+}
+
+async function readDevSite(url: string, options: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    if (error instanceof TypeError && !options.signal?.aborted) {
+      readsPaused = true;
+      // The capture phase runs before the listeners that start the next read.
+      for (const name of RESUME_EVENTS) window.addEventListener(name, resumeReads, true);
+    }
+    throw error;
+  }
+}
+
 // Production forwards the exact original request options. Dev renews only on
 // a 401 and shares an in-flight exchange across simultaneous receipt reads.
 export async function fetchStaffSiteRead(url: string, options: RequestInit): Promise<Response> {
@@ -41,8 +65,9 @@ export async function fetchStaffSiteRead(url: string, options: RequestInit): Pro
   if (window.location.origin !== "https://dev-admin.example.org" || new URL(url).origin !== publicSiteOrigin) {
     throw new Error("The development site origin was refused.");
   }
+  if (readsPaused) throw new Error("Open the development site, then return to this tab.");
   const devOptions: RequestInit = { ...options, credentials: "include", redirect: "error" };
-  const result = await fetch(url, devOptions);
+  const result = await readDevSite(url, devOptions);
   if (result.status !== 401) return result;
   await result.body?.cancel();
   options.signal?.throwIfAborted();
@@ -51,5 +76,5 @@ export async function fetchStaffSiteRead(url: string, options: RequestInit): Pro
   });
   await waitForSession(pendingSession, options.signal);
   options.signal?.throwIfAborted();
-  return fetch(url, devOptions);
+  return readDevSite(url, devOptions);
 }
