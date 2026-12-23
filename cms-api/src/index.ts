@@ -29,7 +29,12 @@ import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOp
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
 import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
-import { handleSpotlightStories, SpotlightStories } from "./spotlight-stories";
+import {
+  handleSpotlightStories,
+  SpotlightStories,
+  type SpotlightSearch,
+  type SpotlightSearchReply,
+} from "./spotlight-stories";
 import {
   PUBLIC_CONTENT_FUNCTION,
   PublicContentRpcError,
@@ -486,6 +491,17 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   async getArchiveAuthor(path: string): Promise<unknown> {
     const reply = await this.#readArchive("archive-author-v1", path, /^\/authors\/[a-z0-9-]{1,200}\/[a-z0-9/]{0,20}$/);
     return (reply as { author?: unknown } | null)?.author ?? null;
+  }
+
+  /** A search in the NJ Spotlight stories, or null without their database. Development only (#1395). */
+  async searchSpotlight(
+    search: SpotlightSearch,
+    address: string,
+  ): Promise<SpotlightSearchReply | { retryAfterSeconds: number } | null> {
+    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    const limit = await consume(this.env, "ip", "spotlightSearch", address, Date.now());
+    if (!limit.allowed) return { retryAfterSeconds: limit.retryAfterSeconds };
+    return this.env.SPOTLIGHT_STORIES.getByName("published").search(search);
   }
 
   async #readArchive(mode: string, path: string, allowed: RegExp): Promise<unknown> {

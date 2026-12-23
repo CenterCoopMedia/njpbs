@@ -22,7 +22,8 @@ export type RateClass =
   | "worker"
   | "accountRequest"
   | "accountRecovery"
-  | "desktopPairingPoll";
+  | "desktopPairingPoll"
+  | "spotlightSearch";
 
 export interface EndpointPolicy {
   contentType: "json" | "multipart" | "multipart-or-json";
@@ -336,6 +337,12 @@ export const RATE_POLICIES = Object.freeze({
   accountRecovery: {
     actor: { capacity: 2, refillPerSecond: 1 / 900 },
     ip: { capacity: 5, refillPerSecond: 1 / 180 },
+  },
+  // Readers have no account. One search at a time uses the database of NJ Spotlight stories,
+  // and the site search asks after each pause in typing.
+  spotlightSearch: {
+    actor: { capacity: 60, refillPerSecond: 1 },
+    ip: { capacity: 60, refillPerSecond: 1 },
   },
 } satisfies Record<RateClass, RatePolicy>);
 

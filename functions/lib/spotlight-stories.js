@@ -20,13 +20,13 @@ const richText = (node) => {
   return children.map(richText).join(children.some(({ type }) => type === "text") ? "" : "\n") || "\n";
 };
 
-const BLOCK_ELEMENT = /^(address|article|br|caption|div|dd|dt|figcaption|figure|h[1-6]|hr|li|p|section|t[dhr])$/;
+const INLINE_ELEMENT = /^(a|abbr|b|bdi|bdo|cite|code|del|em|i|ins|kbd|mark|q|s|small|span|strong|sub|sup|time|u|wbr)$/;
 /** Entities become letters, and an inline tag inside a word does not divide it. */
 const htmlText = (node) => {
   if (node.nodeName === "#text") return node.value;
   if (["script", "style"].includes(node.nodeName)) return "";
   const text = (node.childNodes ?? []).map(htmlText).join("");
-  return BLOCK_ELEMENT.test(node.nodeName) ? `\n${text}\n` : text;
+  return INLINE_ELEMENT.test(node.nodeName) ? text : `\n${text}\n`;
 };
 
 /** The words that a reader finds in a story. Author boxes and lists of other stories are not part of it. */

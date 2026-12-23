@@ -42,7 +42,7 @@ it("fills the database with the stories that readers see", async () => {
     ] } }),
     block("image", { caption: "A river", alt: "Not text" }), block("image", {}),
     block("image_gallery", { images: [{ caption: "First" }, {}] }),
-    block("html", { html: "<style>p{}</style><p>Pe&ntilde;a <b>w</b>on</p><p>Big</p>" }),
+    block("html", { html: "<style>p{}</style><p>Pe&ntilde;a <b>w</b>on</p><blockquote>Big</blockquote><blockquote>Day</blockquote>" }),
     block("data_table", { title: "Votes", csv: '"County"\n"Essex"' }),
     block("bio_card", { name: "Author box" }),
     block("prose", { content: { type: "doc", content: [paragraph(text("Hidden"))] } }, { visible: false }),
@@ -69,7 +69,7 @@ it("fills the database with the stories that readers see", async () => {
   const { body, ...row } = rows.get(ID);
   expect(row).toEqual({ id: ID, guid: "https://www.njspotlightnews.org/?p=1", image: file, slug: "story-1", title: "Story", date: "2020-01-02", byline: "Ann Reed", summary: "Short",
     publishedAt: "2020-01-02T05:00:00Z", modifiedAt: "2020-01-02T05:00:00Z", video: false, categories: ["Education"], tags: ["Schools"] });
-  expect(body.split(/\s+/).filter(Boolean)).toEqual(["Water", "rises", "One", "Two", "A", "river", "First", "Peña", "won", "Big", "Votes", "\"County\"", "\"Essex\""]);
+  expect(body.split(/\s+/).filter(Boolean)).toEqual(["Water", "rises", "One", "Two", "A", "river", "First", "Peña", "won", "Big", "Day", "Votes", "\"County\"", "\"Essex\""]);
   expect(rows.get("wp-example-news-2")).toMatchObject({ video: true, image: null,
     guid: "https://www.njspotlightnews.org/?post_type=njt_video&p=2" });
   expect(rows.get("wp-example-news-5").publishedAt).toBe("2026-02-02T00:00:00Z");

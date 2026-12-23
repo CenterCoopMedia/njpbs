@@ -139,6 +139,8 @@ function resultItem(result: SearchResult): HTMLLIElement {
 export function mountSiteSearch(root: HTMLElement): void {
   const archive = root.hasAttribute("data-archive-search");
   const archiveLink = root.querySelector<HTMLElement>("[data-archive-link]");
+  // Only the development Worker sets this address (#1395).
+  const spotlightSearch = root.dataset.spotlightSearch;
   const spanish = root.lang === "es";
   const form = root.querySelector<HTMLFormElement>("form")!;
   const input = form.querySelector<HTMLInputElement>("input")!;
@@ -176,6 +178,31 @@ export function mountSiteSearch(root: HTMLElement): void {
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) meaning?.dispose();
   });
+
+  let spotlightGroup: HTMLElement | undefined;
+  /** The first stories from the NJ Spotlight archive, in their own group. Without an answer there is no group. */
+  async function showSpotlight(term: string, request: number) {
+    const address = `${spotlightSearch}?${new URLSearchParams({ q: term })}`;
+    const response = await fetch(address, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) return;
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const stories = [...page.querySelectorAll(".search-results > li")].slice(0, 3);
+    if (request !== revision || !stories.length) return;
+    const group = document.createElement("section");
+    const heading = document.createElement("h2");
+    heading.textContent = "More from NJ Spotlight News";
+    // A copy of the empty list keeps the design of the results.
+    const items = list.cloneNode(false) as HTMLElement;
+    items.ariaLabel = "NJ Spotlight News stories";
+    items.append(...stories);
+    const all = document.createElement("a");
+    all.href = address;
+    all.textContent = "See all results from NJ Spotlight News";
+    group.append(heading, items, all);
+    spotlightGroup?.remove();
+    more.after(group);
+    spotlightGroup = group;
+  }
 
   async function search(limit = pageSize, record = false) {
     clearTimeout(debounce);
@@ -265,6 +292,7 @@ export function mountSiteSearch(root: HTMLElement): void {
       if (record && !keywordUnavailable && !filtered) recordSiteSearch(term, keyword.total);
       // Successful keyword results must not wait for local model inference.
       render(keyword.results, keyword.total);
+      if (spotlightSearch && !filtered && !loadingMore) void showSpotlight(term, request).catch(() => {});
       let results = keyword.results;
       let total = keyword.total;
       if (meaning?.ready && !filtered) {
@@ -324,6 +352,7 @@ export function mountSiteSearch(root: HTMLElement): void {
     // Invalidate on input, before the debounce or any asynchronous work finishes.
     revision += 1;
     list.replaceChildren();
+    spotlightGroup?.remove();
     more.hidden = true;
     recovery.hidden = !filtersUnavailable;
     const filtered = Object.keys(selectedFilters()).length > 0;
@@ -373,7 +402,7 @@ export function mountSiteSearch(root: HTMLElement): void {
     void loadIndex()
       .then((index) => index.filters())
       .then((filters) => {
-        if (archiveLink) archiveLink.hidden = !filters.archive?.[SPOTLIGHT_ARCHIVE_LABEL];
+        if (archiveLink) archiveLink.hidden = !spotlightSearch && !filters.archive?.[SPOTLIGHT_ARCHIVE_LABEL];
         for (const select of filterSelects) {
           const filter = select.dataset.searchFilter!;
           const restored =

@@ -1,8 +1,8 @@
 import { env as workerEnv } from "cloudflare:workers";
-import { runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { expect, it } from "vitest";
-import { createCmsApiHandler, type CmsApiEnv } from "../src/index";
-import type { SpotlightStories } from "../src/spotlight-stories";
+import { createCmsApiHandler, PublicContentEntrypoint, type CmsApiEnv } from "../src/index";
+import type { SpotlightSearch, SpotlightStories } from "../src/spotlight-stories";
 
 const SPOTLIGHT_STORIES = (workerEnv as unknown as { SPOTLIGHT_STORIES: DurableObjectNamespace<SpotlightStories> })
   .SPOTLIGHT_STORIES;
@@ -78,4 +78,63 @@ it("refuses a request without the server credential, and has no such address wit
   expect((await post([], {})).status).toBe(403);
   expect((await post([], { "x-njpbs-cms-edge": "fixture-edge", origin: "https://admin.njpbs.org" })).status).toBe(403);
   expect((await post([], undefined, false)).status).toBe(404);
+});
+
+const reader = (changes = {}) =>
+  new PublicContentEntrypoint(createExecutionContext(), {
+    ...workerEnv,
+    SPOTLIGHT_STORIES,
+    CMS_DEPLOYMENT_ENVIRONMENT: "development",
+    FIREBASE_PROJECT_ID: "njpbs-site-dev",
+    FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site-dev.cloudfunctions.net",
+    ADMIN_ORIGIN: "https://dev-admin.example.org",
+    ...changes,
+  } as unknown as CmsApiEnv);
+const all: SpotlightSearch = { query: "", topic: "", year: "", sort: "newest", page: 1 };
+
+it("finds stories by words, topic and year, best match or newest first", async () => {
+  const story = (id: string, title: string, year: number, body: string, categories: string[]) => ({
+    id,
+    row: { ...row(id, title, body), date: `${year}-03-04`, publishedAt: `${year}-03-04T05:00:00Z`, categories },
+  });
+  await post([
+    { id: "a", row: null },
+    { id: "b", row: null },
+    story("old", "School funding", 2012, "", ["Education"]),
+    story("new", "The budget", 2024, "The funding of each school. A charter school’s lease.", ["Budget"]),
+    ...Array.from({ length: 20 }, (_, n) => story(`more-${n}`, `Weather ${n}`, 2015, "", ["Weather"])),
+  ]);
+  const search = async (wanted: Partial<SpotlightSearch>) => {
+    const found = await reader().searchSpotlight({ ...all, ...wanted }, "192.0.2.1");
+    if (!found || !("stories" in found)) throw new Error("No answer");
+    return found;
+  };
+  const slugs = async (wanted: Parameters<typeof search>[0]) => (await search(wanted)).stories.map(({ slug }) => slug);
+  expect(await slugs({ query: "school funding", sort: "best" })).toEqual(["old", "new"]);
+  expect(await slugs({ query: "school funding" })).toEqual(["new", "old"]);
+  expect(await slugs({ query: "“school funding”" })).toEqual(["old"]);
+  expect(await slugs({ query: "school’s lease" })).toEqual(["new"]);
+  expect(await slugs({ query: 'title: "NEAR( OR *' })).toEqual([]);
+  expect(await slugs({ query: "?!" })).toEqual([]);
+  expect(await slugs({ topic: "Education", year: "2012" })).toEqual(["old"]);
+  expect(await slugs({ query: "school", year: "2024" })).toEqual(["new"]);
+  const second = await search({ page: 2 });
+  expect([second.total, second.pages, second.stories.length]).toEqual([22, 2, 2]);
+  expect([second.topics, second.years]).toEqual([
+    ["Budget", "Education", "Weather"],
+    ["2024", "2015", "2012"],
+  ]);
+});
+
+it("limits the searches of one connection, and has no answer outside development", async () => {
+  const replies = await Promise.all(Array.from({ length: 70 }, () => reader().searchSpotlight(all, "192.0.2.2")));
+  expect(replies.filter((reply) => reply && "retryAfterSeconds" in reply).length).toBeGreaterThan(5);
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).searchSpotlight(all, "192.0.2.3")).toBeNull();
+  const production = {
+    CMS_DEPLOYMENT_ENVIRONMENT: "production",
+    FIREBASE_PROJECT_ID: "njpbs-site",
+    FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site.cloudfunctions.net",
+    ADMIN_ORIGIN: "https://admin.njpbs.org",
+  };
+  expect(await reader(production).searchSpotlight(all, "192.0.2.4")).toBeNull();
 });
