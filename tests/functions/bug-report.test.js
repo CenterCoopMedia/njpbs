@@ -22,6 +22,7 @@ const PNG = Buffer.from(
 const {
   BugReportRateLimitError,
   MAX_SCREENSHOT_UPLOAD_BYTES,
+  RATE_MAX_REPORTS,
   cmsSubmitBugReport,
   createCmsSubmitBugReportHandler,
   deterministicReportId,
@@ -404,29 +405,23 @@ describe("atomic bug report persistence", () => {
     expect((await collectionRows("bugReportRateLimits"))[0].count).toBe(1);
   });
 
-  it("limits one reporter to five new reports per 15-minute window", async () => {
-    for (let index = 0; index < 5; index += 1) {
-      const suffix = String(index + 1).padStart(12, "0");
-      await persistBugReport({
-        firestore: db,
-        record: record(`11111111-1111-4111-8111-${suffix}`),
-        screenshots: [],
-        now: new Date(NOW.getTime() + index),
-        source: { ip: null, requestId: REQUEST_ID },
-      });
-    }
-
-    await expect(
-      persistBugReport({
-        firestore: db,
-        record: record("11111111-1111-4111-8111-000000000006"),
-        screenshots: [],
-        now: new Date(NOW.getTime() + 5_000),
-        source: { ip: null, requestId: REQUEST_ID },
-      }),
-    ).rejects.toBeInstanceOf(BugReportRateLimitError);
-    expect(await collectionRows("bug_reports")).toHaveLength(5);
-    expect(await collectionRows("admin_logs")).toHaveLength(5);
+  it("limits one reporter to 60 new reports per 15-minute window", async () => {
+    expect(RATE_MAX_REPORTS).toBe(60);
+    const report = (index, milliseconds) => persistBugReport({
+      firestore: db,
+      record: record(`11111111-1111-4111-8111-${String(index).padStart(12, "0")}`),
+      screenshots: [],
+      now: new Date(NOW.getTime() + milliseconds),
+      source: { ip: null, requestId: REQUEST_ID },
+    });
+    await report(1, 0);
+    const rates = await db.collection("bugReportRateLimits").get();
+    expect(rates.docs.map((row) => row.data().count)).toEqual([1]);
+    await rates.docs[0].ref.update({ count: RATE_MAX_REPORTS - 1 });
+    await report(2, 1);
+    await expect(report(3, 5_000)).rejects.toBeInstanceOf(BugReportRateLimitError);
+    expect(await collectionRows("bug_reports")).toHaveLength(2);
+    expect(await collectionRows("admin_logs")).toHaveLength(2);
   });
 
   it("returns a fixed reporter receipt from the HTTP handler", async () => {
