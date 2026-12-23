@@ -162,15 +162,16 @@ export function applyHubFamilyCare(
   if (typeof rows === "string") throw new Error(rows);
   const seed = JSON.parse(HUB_SOURCE_DATA.exec(html)![2]);
   const index = seed.metrics.findIndex((item: { id: string }) => item.id === "familycare");
-  // The release names its categories and their source. The compiled ones belong to the compiled month.
-  const { nextCheck, nextReleaseLabel, octoberEligibilityCategories, categorySourceUrl, ...built } =
-    seed.metrics[index];
+  const { nextCheck, nextReleaseLabel, ...built } = seed.metrics[index];
   const { first, last, before, baseYear, base, now, nowShort, current, prior, change, month, range } = span(rows);
   const source = `${release.source.publisher}, ${release.source.title}`,
     sourceUrl = release.source.url;
   const moved = (value: number) => `${people(Math.abs(value))} ${value < 0 ? "lower" : "higher"} than`;
   const metric: HubFamilyCareMetric = {
     ...built,
+    // The release names its categories and their source. The compiled ones belong to the compiled month.
+    octoberEligibilityCategories: undefined,
+    categorySourceUrl: undefined,
     // The compiled date holds until the source publishes again.
     ...(release.nextReleaseOn
       ? { nextCheck: release.nextReleaseOn, nextCheckLabel: "Next release" }
