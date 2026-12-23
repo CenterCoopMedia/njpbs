@@ -14,6 +14,7 @@ import { HUB_JOBS_LEVEL_SERIES, HUB_JOBS_SERIES } from "../../../packages/conten
 import { HUB_NORMALS_TITLE } from "../../../packages/content-core/src/data-hub-normals";
 import { HUB_PERMITS_SERIES } from "../../../packages/content-core/src/data-hub-permits";
 import { HUB_PRECIPITATION_SERIES } from "../../../packages/content-core/src/data-hub-precipitation";
+import { HUB_PROPERTY_TAX_SERIES } from "../../../packages/content-core/src/data-hub-property-tax";
 import { HUB_SNAP_SERIES } from "../../../packages/content-core/src/data-hub-snap";
 import { HUB_TEMPERATURE_SERIES } from "../../../packages/content-core/src/data-hub-temperature";
 import { HUB_WAGE_SERIES } from "../../../packages/content-core/src/data-hub-wage";
@@ -26,8 +27,8 @@ import { dataHubSectionSource } from "../lib/data-hub-section-source";
 import { FieldRenderer } from "./FieldRenderer";
 
 /** Use the Page field controls; compiled source data has no editing field.
- * An approved electricity, FamilyCare, jobs, housing permits, metro inflation, minimum wage, precipitation, SNAP,
- * temperature or unemployment dataset on this Page replaces that record in public. */
+ * An approved electricity, FamilyCare, jobs, housing permits, metro inflation, minimum wage, precipitation,
+ * property tax, SNAP, temperature or unemployment dataset on this Page replaces that record in public. */
 export function DataHubSectionFields({
   block,
   usedSections,
@@ -102,6 +103,13 @@ export function DataHubSectionFields({
           series {HUB_FAMILYCARE_SERIES}) and select Latest approved release. The dataset holds the number of people for
           each month from January, and the newest month in 5 eligibility categories. The number shown here is the
           built-in one.
+        </p>
+      ) : null}
+      {block.data.sectionId === "propertytax" ? (
+        <p className="block-preview-note">
+          To change the public number, add a Data figure block to this Page, choose the property tax dataset (Source
+          series {HUB_PROPERTY_TAX_SERIES}) and select Latest approved release. The dataset holds the average bill for
+          the newest year and the year before it, and can hold earlier years. The number shown here is the built-in one.
         </p>
       ) : null}
       {block.data.sectionId === "snap" ? (

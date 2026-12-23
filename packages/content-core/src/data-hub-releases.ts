@@ -5,6 +5,7 @@ import { applyHubInflation, hubInflationProblem, isHubInflation } from "./data-h
 import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
 import { applyHubPermits, hubPermitsProblem, isHubPermits } from "./data-hub-permits.ts";
 import { applyHubPrecipitation, hubPrecipitationProblem, isHubPrecipitation } from "./data-hub-precipitation.ts";
+import { applyHubPropertyTax, hubPropertyTaxProblem, isHubPropertyTax } from "./data-hub-property-tax.ts";
 import { applyHubSnap, hubSnapProblem, isHubSnap } from "./data-hub-snap.ts";
 import { applyHubTemperature, hubTemperatureProblem, isHubTemperature } from "./data-hub-temperature.ts";
 import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
@@ -60,6 +61,13 @@ const HUB_RELEASES = {
     is: isHubPrecipitation,
     problem: hubPrecipitationProblem,
     apply: applyHubPrecipitation,
+  },
+  propertytax: {
+    name: "property tax bill",
+    short: "property tax",
+    is: isHubPropertyTax,
+    problem: hubPropertyTaxProblem,
+    apply: applyHubPropertyTax,
   },
   snap: {
     name: "SNAP figure",

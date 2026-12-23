@@ -520,8 +520,12 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   // The FamilyCare record links to its checked www.nj.gov/humanservices/ source, to the compiled page of state reports
   // and to the fixed Data Hub: one link in the table, and one helper for the others.
   "data-hub-familycare.ts": 2,
-  // The jobs record links to its checked www.nj.gov/labor/ sources and the fixed Data Hub.
-  "data-hub-jobs.ts": 2,
+  // The jobs record links to its checked www.nj.gov/labor/ sources.
+  "data-hub-jobs.ts": 1,
+  // The property tax record links to its checked www.nj.gov/dca/ source.
+  "data-hub-property-tax.ts": 1,
+  // The embed of a figure without a chart links to the checked sources of its record and the fixed Data Hub.
+  "data-hub-text-embed.ts": 1,
   // The script-free embed 404 links only to the fixed Data Hub destination.
   "data-hub-embed.ts": 1,
   // The minimum wage record links to its checked www.nj.gov/labor/ source (three links), the card anchor

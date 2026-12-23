@@ -310,6 +310,8 @@
     const chart = allowedEmbed
       ? `<iframe class="card-embed" loading="lazy" title="Editor-supplied chart for ${escape(m.title)}" src="${escape(allowedEmbed)}" referrerpolicy="no-referrer" sandbox="allow-scripts"></iframe>`
       : makeChart(m);
+    // A connected card shows its method under the chart. These two figures have no chart.
+    const methodElsewhere=m.datasetRelease&&!['industryjobs','propertytax'].includes(m.id);
     return `<article class="measure ${historySeries(m).length && !allowedEmbed ? 'measure--history' : ''}" id="metric-${escape(m.id)}">
       <div class="measure__summary">
         <h4 tabindex="-1">${escape(m.title)}</h4>
@@ -324,8 +326,8 @@
         <div class="measure__actions" aria-label="Reuse ${escape(m.title)}"><button type="button" data-open-figure="${escape(m.id)}" data-figure-mode="embed">Embed / download</button></div>
         <p class="measure__source"><strong>Source:</strong> ${sourceAnchor}${creditText(m)}</p>
         ${m.nextCheck ? `<p class="measure__next"><strong>${escape(m.nextCheckLabel || 'Next review')}:</strong> ${escape(dateLabel(m.nextCheck))}</p>` : ''}
-        <details class="measure__details"><summary>${m.datasetRelease && !m.industryBreakdown ? 'Dates and period' : 'Definition and notes'}</summary>
-          ${m.datasetRelease && !m.industryBreakdown ? '' : `<p>${escape(m.methodNote || m.description || '')}</p>`}
+        <details class="measure__details"><summary>${methodElsewhere ? 'Dates and period' : 'Definition and notes'}</summary>
+          ${methodElsewhere ? '' : `<p>${escape(m.methodNote || m.description || '')}</p>`}
           ${m.released ? `<p>Source published: ${escape(dateLabel(m.released))}.</p>` : ''}
           <p>Checked by NJ PBS: ${escape(dateLabel(m.checked || seed.asOf))}. Period covered: ${escape(m.period || '')}.</p>
           ${m.editorialOverride ? '<p>This is an unpublished local draft. It has not been verified or approved.</p>' : ''}
