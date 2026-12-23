@@ -408,16 +408,21 @@ it("keeps the Post behind a typed hero address and omits a named Post that is no
   await saveHome({
     mode: "manual",
     items: [
-      item("typed", { href: "/posts/post-600/" }),
+      item("typed", { href: "/posts/post-1400/" }),
+      item("renamed", { href: "/posts/old-address/" }),
       item("withdrawn", { source: "cms_posts", sourceId: "withdrawn" }),
     ],
   });
   await writePosts([
-    ...Array.from({ length: 601 }, (_, index) => [`many-${index}`, homePost(index)]),
+    ...Array.from({ length: 1500 }, (_, index) => [
+      `many-${index}`,
+      homePost(index, index === 1450 ? { previousSlugs: ["old-address"] } : {}),
+    ]),
     ["withdrawn", homePost(2000, { slug: "withdrawn" }, { publiclyVisible: false })],
   ]);
   const ids = await homeIds();
-  expect(ids).toContain("many-600");
+  expect(ids).toHaveLength(200);
+  expect(ids).toEqual(expect.arrayContaining(["many-1400", "many-1450"]));
   expect(ids).not.toContain("withdrawn");
 }, 60_000);
 

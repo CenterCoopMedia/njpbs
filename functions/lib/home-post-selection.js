@@ -58,6 +58,19 @@ function onStationShelf({ document }) {
   return spotlightNews !== true && seo?.noindex !== true && !isSpanishPostSlug(slug);
 }
 
+/** The slugs of the Posts that a manual hero names with a typed address. */
+function heroPostSlugs(page) {
+  const hero = parseHomeHero(page?.homeHero);
+  const slugs = (hero?.mode === "manual" ? (hero.items ?? []) : []).flatMap(({ href }) => {
+    try {
+      return postSlugForPath(new URL(href, "https://njpbs.org").pathname) ?? [];
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(slugs)];
+}
+
 /** The order uses the automatic index on one field, so no composite index has to be ready before a
  * release. */
 async function readHomePostCandidates({ firestore, transaction, page }) {
@@ -84,10 +97,20 @@ async function readHomePostCandidates({ firestore, transaction, page }) {
   });
   const known = new Set(newest.map((row) => row.id));
   const named = homeSelectedPostIds(page ?? {}).filter((id) => !known.has(id));
-  const older = named.length
-    ? await transaction.getAll(...named.map((id) => posts.doc(id)), { fieldMask: FIELDS })
-    : [];
-  return [...newest, ...older.filter((row) => row.exists).flatMap(postRow)].sort(newestFirst);
+  const slugs = heroPostSlugs(page);
+  // A hero has at most 10 items, so one query holds every slug.
+  const [byId, ...bySlug] = await Promise.all([
+    named.length ? transaction.getAll(...named.map((id) => posts.doc(id)), { fieldMask: FIELDS }) : [],
+    ...(slugs.length
+      ? [
+          posts.where("published.metadata.slug", "in", slugs),
+          posts.where("published.metadata.previousSlugs", "array-contains-any", slugs),
+        ].map((query) => transaction.get(query.select(...FIELDS)))
+      : []),
+  ]);
+  const older = [...byId.filter((row) => row.exists), ...bySlug.flatMap(({ docs }) => docs)].flatMap(postRow);
+  const rows = new Map([...newest, ...older].map((row) => [row.id, row]));
+  return [...rows.values()].sort(newestFirst);
 }
 
 /** Which candidates get one of the cards: the Posts that Home names, the Posts that its hero rule
@@ -95,15 +118,7 @@ async function readHomePostCandidates({ firestore, transaction, page }) {
 function selectHomePosts({ page, rows, limit = HOME_POST_LIMIT }) {
   const hero = parseHomeHero(page?.homeHero);
   const ids = new Set(homeSelectedPostIds(page ?? {}));
-  const slugs = new Set(
-    (hero?.mode === "manual" ? (hero.items ?? []) : []).flatMap(({ href }) => {
-      try {
-        return postSlugForPath(new URL(href, "https://njpbs.org").pathname) ?? [];
-      } catch {
-        return [];
-      }
-    }),
-  );
+  const slugs = new Set(heroPostSlugs(page));
   const labels = hero?.values ?? [hero?.value];
   const matchesHero = ({ document: { published } }) => {
     if (!["category", "tag"].includes(hero?.mode) || hero.source !== "cms_posts") return false;
