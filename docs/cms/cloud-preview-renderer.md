@@ -63,6 +63,12 @@ drain. Missing bindings, rejected RPC or canceled wake preserve acceptance and
 the durable queue; the minute recovery trigger remains necessary. The container
 stops after three idle minutes.
 
+The journal stores the raw claim token before processing and preserves the
+same job/token across restarts. `cmsPreviewPublicContexts` contains only sealed
+identity/key/length/hash/receipt digest. Both collections deny browser clients.
+A retained claim requires its original source and token: never reset it or use
+timeout takeover to force a release.
+
 The launcher proves the exact clean source, the sealed templates and the sandbox
 once at container start, before it accepts work. A container that fails takes no
 job. Each job must name that same commit. Each render sees the source read-only
@@ -73,12 +79,6 @@ For a job that this process has just reserved, the public context loads beside
 the claim, and the input freezes beside the render. Packing and upload start
 only when the durable input equals the rendered one. A resumed job reads its
 frozen input first and runs these steps one after another.
-
-The journal stores the raw claim token before processing and preserves the
-same job/token across restarts. `cmsPreviewPublicContexts` contains only sealed
-identity/key/length/hash/receipt digest. Both collections deny browser clients.
-A retained claim requires its original source and token: never reset it or use
-timeout takeover to force a release.
 
 Recover with a full compatible reviewed CMS source, retaining the existing
 compatibility floor and every operator file the trusted workflow requires.
