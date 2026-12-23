@@ -172,6 +172,23 @@ describe("Data Hub metro inflation from an approved dataset release", () => {
     }
   });
 
+  it("moves the first rate away from an axis label at the same height", async () => {
+    const anchor = async (html: string, rate: string) => {
+      const page = mount(html);
+      try {
+        page.click(HISTORY);
+        return (await page.download("svg")).match(
+          new RegExp(`font-size="19"[^>]*text-anchor="(\\w+)"[^>]*>${rate}%<`),
+        )![1];
+      } finally {
+        await page.close();
+      }
+    };
+    // The history starts at 3.6%, next to the 4% label. The built-in history starts at 2.9%.
+    expect(await anchor(applyHubRelease(reader, inflationProjection()), "3\\.6")).toBe("start");
+    expect(await anchor(reader, "2\\.9")).toBe("middle");
+  });
+
   it.each([
     ["the same rate as the U.S.", ending(3.6), 3.6, "The metro rate is the same as the national rate."],
     ["a rate below the U.S.", ending(3.5), 3.6, "The metro rate is 0.1 percentage point below the national rate."],

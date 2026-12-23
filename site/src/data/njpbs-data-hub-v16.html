@@ -2358,7 +2358,9 @@
        const [xx,yy]=coords[i],name=metroMonth(r.month,'short',false);
        if(r.rate!==null)draw+=`<circle cx="${xx}" cy="${yy}" r="5" fill="${C.highlight}" stroke="${C.bg}" stroke-width="2"><title>${name} ${r.month.slice(0,4)}: ${r.rate.toFixed(1)}% year-over-year CPI-U in the NY–Newark metro</title></circle>`;
        draw+=tx(xx,bottom+40,name,17,530,"middle",C.secondary);
-       if(i===shown[0]||i===data.length-1)draw+=tx(xx,yy-18,r.rate.toFixed(1)+"%",19,770,"middle",C.ink);
+       // The first rate stands beside the axis. It moves right when an axis label is at its height.
+       const beside=i===0&&ticks.some(n=>Math.abs(yy-24-y(n))<18);
+       if(i===shown[0]||i===data.length-1)draw+=tx(xx,yy-18,r.rate.toFixed(1)+"%",19,770,beside?"start":"middle",C.ink);
      });
    }
    const id=`metro-${instance}-${view}`;
