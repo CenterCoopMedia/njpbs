@@ -64,14 +64,14 @@ export async function importSpotlightArchive({
 }) {
   const posts = new Set((await firestore.collection("cmsPosts").select().get()).docs.map(({ id }) => id));
   for (const id of (await replacedStories(firestore)).keys()) posts.add(id);
-  // The archive loads in parts, so a story also links to the stories that earlier runs loaded.
-  const loadedBefore = only && new Set((await firestore.collection(STORIES).select().get()).docs.map(({ id }) => id));
+  // The archive loads in parts, so a story also links to earlier stories, in the archive or in Posts.
+  const earlier = only && (await firestore.collection(STORIES).select().get()).docs.map(({ id }) => id);
   const context = await archiveContext({
     firestore,
     file,
     extraBylines,
     only,
-    linked: loadedBefore,
+    linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
   });
   const counts = { archived: 0, alreadyPosts: 0, review: {}, conversionIssues: {} };

@@ -127,7 +127,7 @@ it("keeps an archive address from a new Post on development only", async () => {
   expect(await holds(id)).toBe(false);
 });
 
-it("links a story of one load to a story of an earlier load", async () => {
+it("links a story of one load to a story of an earlier load, also after Edit", async () => {
   const folder = await mkdtemp(join(tmpdir(), "spotlight-archive-"));
   const file = join(folder, "linked.ndjson");
   const permalink = "https://example.org/2020/06/second/";
@@ -136,11 +136,16 @@ it("links a story of one load to a story of an earlier load", async () => {
     64: { sourceStatus: "publish", permalink, authorLogin: "reporter", html: "<p>Text.</p>", slug: "second",
       postDate: "2020-06-01T08:00:00", postDateUtc: "2020-06-01T12:00:00Z" },
   });
-  for (const postId of ["64", "62"])
-    await importSpotlightArchive({ firestore, file, apply: true, only: new Set([postId]) });
-  const target = (await firestore.doc("spotlightArchiveStories/wp-example-news-64").get()).data().slug;
-  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
-  expect(JSON.stringify(published.blocks)).toContain(`"/njspotlight/${target}/"`);
+  const load = postId => importSpotlightArchive({ firestore, file, apply: true, only: new Set([postId]) });
+  const linked = async () => {
+    await load("62");
+    const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+    return JSON.stringify(published.blocks).includes('"/njspotlight/second/"');
+  };
+  await load("64");
+  expect(await linked()).toBe(true);
+  expect((await call({ action: "edit", id: "wp-example-news-64" })).value).toMatchObject({ created: true });
+  expect(await linked()).toBe(true);
   await rm(folder, { recursive: true });
 });
 
