@@ -239,6 +239,15 @@ describe("Data Hub unemployment releases that Boardwalk refuses", () => {
     ["an unadjusted series", { adjustment: "not_seasonally_adjusted" }, "adjustment"],
     ["another website", { source: { ...release.source, url: "https://example.org/" } }, "source.url"],
     ["fewer than 61 months", { points: release.points.slice(-60) }, "points"],
+    [
+      "one rate after 60 missing months",
+      {
+        points: release.points
+          .slice(-61)
+          .map((point, index) => (index === 60 ? point : { ...point, value: null, missingReason: "Not published" })),
+      },
+      "points",
+    ],
     ["a month left out", { points: release.points.filter((_, index) => index !== 10) }, "points"],
     [
       "a date inside a month",

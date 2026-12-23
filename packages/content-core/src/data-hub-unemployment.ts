@@ -85,6 +85,8 @@ function rates(release: UnemploymentRelease): Rates | string {
   const { points } = release;
   if (
     points.length < MONTHS_SHOWN ||
+    // The reader draws a history of two rates or more.
+    points.slice(-MONTHS_SHOWN).filter((point) => point.value !== null).length < 2 ||
     points.some(
       (point, index) =>
         !point.period.endsWith("-01") ||
@@ -92,7 +94,7 @@ function rates(release: UnemploymentRelease): Rates | string {
         (point.value !== null && !isRate(point.value)),
     )
   )
-    return `points: The Data Hub unemployment rate needs ${MONTHS_SHOWN} months or more in a row, each dated the first of its month. Give a missing month no value and a reason. Each rate is above 0, below 25 and has one decimal place at most.`;
+    return `points: The Data Hub unemployment rate needs ${MONTHS_SHOWN} months or more in a row, each dated the first of its month. Give a missing month no value and a reason. The newest ${MONTHS_SHOWN} months need two rates or more. Each rate is above 0, below 25 and has one decimal place at most.`;
   const latest = points.at(-1)!;
   if (latest.period.slice(0, 7) !== month || latest.value !== release.value)
     return "value: The unemployment rate must equal the newest observation, and that observation must be for the reporting month.";

@@ -281,7 +281,7 @@ Extra rules for the Data Hub unemployment rate. Boardwalk applies them when `sou
 
 - `source.url` starts with `https://www.nj.gov/labor/`, and `adjustment` is `seasonally_adjusted`.
 - `period` is one full calendar month.
-- `points` has 61 months or more in a row, each dated the first of its month, and ends with the month in `period`. A month that the source did not publish has a `null` value and a `missingReason`. Each rate is above 0, below 25 and has one decimal place at most.
+- `points` has 61 months or more in a row, each dated the first of its month, and ends with the month in `period`. A month that the source did not publish has a `null` value and a `missingReason`. The newest 61 months have two rates or more. Each rate is above 0, below 25 and has one decimal place at most.
 - `value` equals the newest point.
 - `comparators` has one U.S. rate for the same month, with series `LNS14000000`, the same adjustment and an address that starts with `https://www.bls.gov/`. Boardwalk needs a `comparisonNote`, because the U.S. rate comes from a different survey.
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
