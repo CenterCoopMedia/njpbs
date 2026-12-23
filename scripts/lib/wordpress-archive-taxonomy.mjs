@@ -21,6 +21,8 @@ const textOf = (node) => (node.nodeName === "#text" ? node.value : (node.childNo
 const DROPPED_TAXONOMIES = new Set(["author", "post_format"]);
 // Keys, not slugs, so every spelling of the WordPress default category drops together.
 const DROPPED_CATEGORY_KEYS = new Set(["uncategorized"]);
+// Editors used this tag to keep a story off the WordPress home page. It says nothing to readers.
+const DROPPED_TAG_KEYS = new Set(["no homepage"]);
 
 /** The reader-facing label: decoded entities, no control characters, single spaces. */
 export function termLabel(label) {
@@ -100,7 +102,7 @@ export function mapArchiveTaxonomy(rows, { njpbs = {} } = {}) {
     }
   }
   const categories = mapKind(found.get("category"), njpbsSpellings(njpbs.categories), DROPPED_CATEGORY_KEYS);
-  const tags = mapKind(found.get("post_tag"), njpbsSpellings(njpbs.tags));
+  const tags = mapKind(found.get("post_tag"), njpbsSpellings(njpbs.tags), DROPPED_TAG_KEYS);
   const count = (list, test) => list.filter(test).length;
   const summary = Object.fromEntries(
     Object.entries({ categories, tags }).map(([kind, list]) => [

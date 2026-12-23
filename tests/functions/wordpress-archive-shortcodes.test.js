@@ -35,9 +35,11 @@ function convert(target, others = []) {
 
 it("turns NJ Spotlight shortcodes into the blocks their page shows", () => {
   const { blocks } = convert(story("1", {
-    html: '<p>Opening.</p>\n[spotlight-img asset=" /assets/12/0104/1"]\n[story id="2"]\n<p>End.</p>',
-  }), [story("2"), photo("9", "2012/01/chart.jpg", { guid: "/assets/12/0104/1", excerpt: "A chart" })]);
-  expect(blocks.map(block => block.type)).toEqual(["prose", "image", "link_card", "prose"]);
+    html: '<p>Opening.</p>\n[spotlight-img asset=" /assets/12/0104/1"]\n[story id="2"]\n<p>End.</p>\n[spotlight-img asset="/assets/12/0104/2"]',
+  }), [story("2"), photo("9", "2012/01/chart.jpg", { guid: "/assets/12/0104/1", excerpt: "A chart" }),
+    photo("10", "2012/01/car280_square.jpg", { guid: "/assets/12/0104/2", title: "car280_square", excerpt: "car280_square" })]);
+  expect(blocks.map(block => block.type)).toEqual(["prose", "image", "link_card", "prose", "image"]);
+  expect(blocks[4].data.caption).toBeFalsy();
   expect(blocks[1].data).toMatchObject({ assetId: "asset-9", caption: "A chart" });
   expect(blocks[2].data).toMatchObject({ url: "/njspotlight/story-2/", title: "Story 2" });
 });
