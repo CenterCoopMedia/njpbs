@@ -287,6 +287,8 @@ function bounded(work, signal) {
 // Internal to the CMS reply: public-content.js moves it into the reply body,
 // because a withdrawn address must not reach a public response header.
 const WITHDRAWN_ADDRESSES_HEADER = "X-Njpbs-Background-Withdrawn-Addresses";
+// Internal too: names the served bytes of a file that is kept in memory.
+const FILE_DIGEST_HEADER = "X-Njpbs-Background-File-Digest";
 function unavailable(reason) {
   return new Response("Content is being updated.", {
     status: 503,
@@ -452,6 +454,7 @@ function createPostBackgroundOutputs({
   runtime,
   build,
   artifacts,
+  listMemory = null,
   readContextInTransaction,
   searchFileCount = 0,
   now = () => Date.now(),
@@ -1146,8 +1149,14 @@ function createPostBackgroundOutputs({
         const file = files.find((value) => value.path === lookupPath);
         if (!file && withdrawalFence(state, reader) !== null) return unavailable("background-withdrawal-unverified");
         if (!file) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
-        const bytes = await bounded(() => artifacts.get(file.key, { signal }), signal);
-        requireValue(bytes instanceof Uint8Array && bytes.length === file.size && hash(bytes) === file.digest);
+        const load = async () => {
+          const stored = await artifacts.get(file.key, { signal });
+          requireValue(stored instanceof Uint8Array && hash(stored) === file.digest);
+          return stored;
+        };
+        const inMemory = listMemory?.holds(output) === true;
+        const bytes = await bounded(() => (inMemory ? listMemory.read(file, load) : load()), signal);
+        requireValue(bytes.length === file.size);
         const current = await authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate);
         requireValue(current);
         const fence = withdrawalFence(current, reader);
@@ -1174,6 +1183,7 @@ function createPostBackgroundOutputs({
             "X-Njpbs-Background-Verified-At": String(current.receipt.verifiedAt),
             ...(fence === null ? {} : { "X-Njpbs-Background-Withdrawal-Revision": String(fence.revision) }),
             ...(fence?.withdrawn ? { [WITHDRAWN_ADDRESSES_HEADER]: JSON.stringify(fence.withdrawn) } : {}),
+            ...(inMemory ? { [FILE_DIGEST_HEADER]: file.digest } : {}),
             ...(current.expiresAt === null ? {} : { "X-Njpbs-Background-Expires-At": String(current.expiresAt) }),
           },
         });
@@ -1190,6 +1200,7 @@ function createPostBackgroundOutputs({
 module.exports = {
   BackgroundContractError,
   WITHDRAWN_ADDRESSES_HEADER,
+  FILE_DIGEST_HEADER,
   createPostBackgroundOutputs,
   recoveryLanes,
   outputForPath,
