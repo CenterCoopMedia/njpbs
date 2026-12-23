@@ -32,6 +32,7 @@ const { admitAmazon } = require("./video-transcript-paid-budget");
 const {
   transcriptAttempt,
   readAttemptSlot,
+  finishedAttempt,
   assertAttemptProvider,
   readFreeRetryLimits,
   reserveFreeRetryLimits,
@@ -278,6 +279,8 @@ async function requestTranscript({
       assertAttemptProvider(attemptSlot.job, useLocal ? "local" : "amazon-transcribe");
       return { job: attemptSlot.job, cached: true };
     }
+    const finished = useLocal ? null : finishedAttempt(attemptSlot, request, "amazon-transcribe");
+    if (finished) return { job: finished, cached: true };
     let freeRetryLimits = null;
     if (request.provider === "local" && request.newAttemptOf) {
       freeRetryLimits = await readFreeRetryLimits(tx, firestore, request.newAttemptOf, actor.uid, day);

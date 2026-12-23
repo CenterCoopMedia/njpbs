@@ -23,7 +23,13 @@ be returned without consuming another local retry.
 
 `cmsRequestByokVideoTranscript` accepts `newAttemptOf` and `attemptKey` with its
 ElevenLabs credential fields. A retry preserves the earlier request and its
-history.
+history. A first request is also refused while other work on the video with the
+same language and speaker settings is active.
+
+A page that was open before a paid attempt finished can still name the older
+request as `newAttemptOf`. If the latest attempt followed that same request, used
+the same provider and key, and is ready, the server returns it and starts no new
+paid work. A failed attempt can be repeated.
 
 The ElevenLabs runner first recovers the existing normalized result. If it has
 the validated provider ID from the original completed response, it can retrieve

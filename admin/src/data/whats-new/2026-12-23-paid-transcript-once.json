@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "A paid transcript is not bought twice from an old tab",
+  "body": "If a colleague's paid transcript finished while your tab was open, asking for the same one again now shows their transcript. To buy another, choose the finished transcript first.",
+  "prs": []
+}
