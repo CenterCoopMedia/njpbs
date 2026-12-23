@@ -6,7 +6,7 @@ const logger = require("firebase-functions/logger");
 const FAILURES = "mediaTranscriptWorkerFailures";
 /** One bad recording is not a broken worker. Three different ones in a row are. */
 const ISSUE_AFTER = 3;
-const KEPT_JOBS = 20;
+const KEPT_RECORDINGS = 20;
 const RETRY_MS = 5 * 60_000;
 
 const failuresRef = (firestore, workerId) => firestore.collection(FAILURES).doc(workerId);
@@ -15,9 +15,11 @@ const failuresRef = (firestore, workerId) => firestore.collection(FAILURES).doc(
 async function countLocalFailure(tx, firestore, workerId, job, errorCode, now) {
   const ref = failuresRef(firestore, workerId);
   const earlier = (await tx.get(ref)).data() ?? {};
-  const jobIds = [...new Set([...(earlier.jobIds ?? []), job.id])].slice(-KEPT_JOBS);
+  // A retry of the same recording is a new job, so the recording is what counts. Its last job is kept for the log.
+  const others = (earlier.recordings ?? []).filter(({ assetId }) => assetId !== job.assetId);
+  const recordings = [...others, { assetId: job.assetId, jobId: job.id }].slice(-KEPT_RECORDINGS);
   tx.set(ref, {
-    jobIds,
+    recordings,
     errorCode,
     startedAt: earlier.startedAt ?? now,
     reportedAt: earlier.reportedAt ?? null,
@@ -28,7 +30,7 @@ async function countLocalFailure(tx, firestore, workerId, job, errorCode, now) {
 /** A finished transcript ends the run, so the next run opens its own issue. */
 function clearLocalFailures(tx, firestore, workerId) {
   tx.set(failuresRef(firestore, workerId), {
-    jobIds: [],
+    recordings: [],
     errorCode: null,
     startedAt: null,
     reportedAt: null,
@@ -36,19 +38,19 @@ function clearLocalFailures(tx, firestore, workerId) {
   });
 }
 
-const issueDue = (run, time) => run?.jobIds?.length >= ISSUE_AFTER && !run.reportedAt && !(run.retryAt > time);
+const issueDue = (run, time) => run?.recordings?.length >= ISSUE_AFTER && !run.reportedAt && !(run.retryAt > time);
 
 /** The issue that an agent works on. It names no recording: job ids are enough to find them. */
 function failureIssue(workerId, run) {
   return {
     id: `transcription-${workerId}-${run.startedAt}`,
     createdAt: new Date(run.startedAt).toISOString(),
-    title: `Transcription worker ${workerId} failed ${run.jobIds.length} recordings in a row`,
+    title: `Transcription worker ${workerId} failed ${run.recordings.length} recordings in a row`,
     body: [
       `The worker \`${workerId}\` has not finished a transcript since ${new Date(run.startedAt).toISOString()}. Other workers or the paid service take its jobs, so staff may see nothing.`,
       "",
       `- Last error: \`${run.errorCode}\``,
-      `- Jobs: ${run.jobIds.map((jobId) => `\`${jobId.slice(0, 12)}\``).join(", ")}`,
+      `- Jobs: ${run.recordings.map(({ jobId }) => `\`${jobId.slice(0, 12)}\``).join(", ")}`,
       "",
       "Read the worker's job log for these jobs, fix the cause, and wait for a `Worker job completed` line before you close this issue. The log and its lines are described in `infrastructure/boardwalk-transcription-worker/README.md`.",
     ].join("\n"),

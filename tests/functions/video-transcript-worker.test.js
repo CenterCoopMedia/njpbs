@@ -260,7 +260,8 @@ describe('a run of local transcription failures', () => {
     const s = store();
     for (const key of ['b', 'c', 'd']) {
       const jobId = key.repeat(64);
-      s.rows.set(`${worker.JOBS}/${jobId}`, { ...s.get(), id: jobId });
+      s.rows.set(`${worker.JOBS}/${jobId}`, { ...s.get(), id: jobId, assetId: `asset-${key}` });
+      s.rows.set(`mediaSourceAssets/asset-${key}`, s.rows.get('mediaSourceAssets/asset'));
     }
     s.get().active = false;
     return s;
@@ -296,8 +297,16 @@ describe('a run of local transcription failures', () => {
       await worker.routeLocalFallback({ ...s, now: at + 120_001, fallbackEnabled: true });
     }
     expect(s.get()).toMatchObject({ active: false, localFailureCount: 3 });
-    expect(runRow(s)).toMatchObject({ jobIds: [id], errorCode: 'worker_stopped' });
+    expect(runRow(s)).toMatchObject({ recordings: [{ assetId: 'asset', jobId: id }], errorCode: 'worker_stopped' });
     await check(now + 600_000);
+    expect(openIssue).not.toHaveBeenCalled();
+  });
+
+  it('counts one recording that staff request again and again only once', async () => {
+    const s = threeJobs(), { openIssue, check } = reports(s);
+    for (const key of ['b', 'c', 'd']) s.rows.get(`${worker.JOBS}/${key.repeat(64)}`).assetId = 'asset';
+    await fail(s); await fail(s); await fail(s); await check();
+    expect(runRow(s).recordings).toEqual([{ assetId: 'asset', jobId: 'd'.repeat(64) }]);
     expect(openIssue).not.toHaveBeenCalled();
   });
 
@@ -305,8 +314,8 @@ describe('a run of local transcription failures', () => {
     const s = threeJobs(), { openIssue, check } = reports(s);
     await fail(s); await fail(s);
     await worker.completeLocalJob(completeArgs({ ...s, request: await claim(s) }));
-    expect(runRow(s).jobIds).toEqual([]);
-    for (const key of ['b', 'c', 'd']) s.rows.set(`${worker.JOBS}/${key.repeat(64)}`, { ...store().get(), id: key.repeat(64) });
+    expect(runRow(s).recordings).toEqual([]);
+    for (const key of ['b', 'c', 'd']) s.rows.set(`${worker.JOBS}/${key.repeat(64)}`, { ...store().get(), id: key.repeat(64), assetId: `asset-${key}` });
     await fail(s); await fail(s); await check();
     expect(openIssue).not.toHaveBeenCalled();
     await fail(s); await check();
@@ -327,9 +336,9 @@ describe('a run of local transcription failures', () => {
   it('keeps the issue for a new run that starts while the old one is reported', async () => {
     const s = threeJobs();
     const { check } = reports(s, vi.fn(async () => {
-      s.rows.set(`${failures.FAILURES}/node-gpu-b`, { ...runRow(s), jobIds: ['new'], startedAt: now + 1, retryAt: 0 });
+      s.rows.set(`${failures.FAILURES}/node-gpu-b`, { ...runRow(s), recordings: [{ assetId: 'new', jobId: 'new' }], startedAt: now + 1, retryAt: 0 });
     }));
     await fail(s); await fail(s); await fail(s); await check();
-    expect(runRow(s)).toMatchObject({ jobIds: ['new'], reportedAt: null });
+    expect(runRow(s)).toMatchObject({ recordings: [{ assetId: 'new', jobId: 'new' }], reportedAt: null });
   });
 });
