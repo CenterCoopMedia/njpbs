@@ -2,6 +2,7 @@ import type { DatasetPublicProjection } from "./data-figure.ts";
 import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
 import { applyHubInflation, hubInflationProblem, isHubInflation } from "./data-hub-inflation.ts";
 import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
+import { applyHubSnap, hubSnapProblem, isHubSnap } from "./data-hub-snap.ts";
 import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
 import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
 
@@ -34,6 +35,13 @@ const HUB_RELEASES = {
     is: isHubWage,
     problem: hubWageProblem,
     apply: applyHubWage,
+  },
+  snap: {
+    name: "SNAP figure",
+    short: "SNAP",
+    is: isHubSnap,
+    problem: hubSnapProblem,
+    apply: applyHubSnap,
   },
   unemployment: {
     name: "unemployment rate",

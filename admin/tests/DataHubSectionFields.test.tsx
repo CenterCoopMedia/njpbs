@@ -72,6 +72,11 @@ it("tells editors how an approved inflation rate reaches the Data Hub", () => {
   expect(screen.getByText(/CUURS12ASA0/)).toHaveTextContent("the U.S. rate from series CUUR0000SA0");
 });
 
+it("tells editors how an approved SNAP count reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "benefits"), data: { sectionId: "snap", heading: "", introduction: "" } }} usedSections={["snap"]} onChange={() => {}} />);
+  expect(screen.getByText(/NJDFD-SNAP-PERSONS/)).toHaveTextContent("from January of the year before");
+});
+
 it("tells editors how an approved unemployment rate reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "jobs"), data: { sectionId: "unemployment", heading: "", introduction: "" } }} usedSections={["unemployment"]} onChange={() => {}} />);
   expect(screen.getByText(/LASST340000000000003/)).toHaveTextContent("one rate for each of the last 61 months or more");
