@@ -13,6 +13,7 @@ const release = "a".repeat(40), runtime = { owner: "cloudflare" as const, releas
 const taken = { postId: "taken-post", slugs: ["taken-story"] };
 const paths = { listings: "/posts/", feed: "/feeds/_catalog.json" };
 const index = "/feeds/_index.json", listFiles = [...Object.values(paths), index];
+const style = "/_astro/site.abc.css";
 const objects = new Map<string, Buffer>();
 let fileReads: string[] = [], onFileRead: (() => Promise<void>) | null = null;
 const artifacts = {
@@ -31,7 +32,8 @@ async function publish(id: string, text: string) {
   await background.createPostBackgroundOutputs({ firestore: db, enabled: true, runtime, recoveryOutputs: Object.keys(paths), artifacts,
     readContextInTransaction: (transaction: Transaction) => context.readPublicBackgroundContextInTransaction(transaction, db),
     build: async (task: { output: keyof typeof paths }) => ({ input: { kind: "public-background", rendererSha: release,
-      contextDigest: context.publicContextDigest(revision), routes: [] }, assets: [],
+      contextDigest: context.publicContextDigest(revision), routes: [] }, assets: task.output === "listings"
+        ? [{ path: style, bytes: Buffer.from("body { color: red; }"), contentType: "text/css" }] : [],
       files: [paths[task.output], ...(task.output === "feed" ? ["/feeds/news.xml", index] : [])].map(path => (
         { path, bytes: Buffer.from(`${path}: ${text}`), contentType: "text/plain" })) }),
   }).recover();
@@ -120,6 +122,17 @@ it("refuses bytes from memory when a Post is taken down after they are chosen", 
   const raced = await read("/posts/", { withdrawnAddresses: true });
   expect(fileReads).toHaveLength(1);
   expect(raced).toMatchObject({ status: 503, text: null });
+});
+
+it("does not keep the style and script files of a list page", async () => {
+  await publish("A", "taken-story");
+  const read = reader();
+  for (let request = 0; request < 2; request++) {
+    const { status, reply } = await read(style);
+    expect(status).toBe(200);
+    expect(reply.headers).not.toHaveProperty("x-njpbs-background-file-digest");
+  }
+  expect(fileReads).toHaveLength(2);
 });
 
 it("tries again after a failed or damaged file read", async () => {
