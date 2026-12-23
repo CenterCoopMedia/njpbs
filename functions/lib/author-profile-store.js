@@ -326,13 +326,19 @@ async function readTakenSlugs(transaction, firestore) {
   return new Set(snapshot.docs.map((doc) => doc.id));
 }
 
-/** The author of the NJ Spotlight archive at this address without a staff page, or null. */
-async function archiveHolder(transaction, firestore, slug) {
+/** The list of old NJ Spotlight stories at this address, or null. */
+async function archiveList(transaction, firestore, slug) {
   // On development only until management approves the move (#1395).
   if (process.env.CMS_DEPLOYMENT_ENVIRONMENT !== "development") return null;
   const { AUTHORS } = require("./spotlight-authors");
   const found = await transaction.get(firestore.doc(`${AUTHORS}/${slug}`));
-  return found.exists && !found.data().staff ? { ...found.data(), ref: found.ref } : null;
+  return found.exists ? found : null;
+}
+
+/** The old author at this address who has no staff page, or null. */
+async function archiveHolder(transaction, firestore, slug) {
+  const list = await archiveList(transaction, firestore, slug);
+  return list && !list.data().staff ? { ...list.data(), ref: list.ref } : null;
 }
 
 // -- identity ----------------------------------------------------------------
@@ -1202,10 +1208,15 @@ async function renameProfileSlug({
       throw new AuthorProfileError(409, "That author slug is already claimed");
     }
 
+    const oldStories = await archiveList(transaction, firestore, before.slug);
     const after = renameAuthorSlug(before, { slug, nowIso, actor: actorUid });
     const stored = await profileWithLibraryThumbnails(transaction, firestore, after);
     const publicChange = await assertPublicProfileMutationAllowed(transaction, firestore, before, stored);
     transaction.set(profileRef, stored);
+    if (oldStories?.data().staff) {
+      transaction.set(oldStories.ref.parent.doc(slug), { ...oldStories.data(), slug });
+      transaction.set(oldStories.ref, { slug: before.slug, moved: `/authors/${slug}/` });
+    }
     transaction.update(collections.slugs.doc(before.slug), {
       state: SLUG_STATE.retired,
       updatedAt: nowIso,

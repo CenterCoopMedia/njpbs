@@ -591,8 +591,14 @@ describe("manager-created staff profile lifecycle", () => {
         message: "2 old NJ Spotlight stories by Raven Santana are at the address of this profile." });
       expect((await publish("other")).profile.slug).toBe("raven-santana-2");
       expect((await held.get()).data().staff).toBe(false);
-      expect((await publish("same", "Raven Santaná")).profile.slug).toBe("raven-santana");
+      const { profile } = await publish("same", "Raven Santaná");
+      expect(profile.slug).toBe("raven-santana");
       expect((await held.get()).data().staff).toBe(true);
+      // The old stories stay with the person when an admin changes the address.
+      await renameProfileSlug({ firestore: db, authorId: profile.authorId, slug: "raven-s", expectedVersion: profile.version,
+        nowIso: LATER, actorUid: "uid-admin" });
+      expect((await db.doc("spotlightArchiveAuthors/raven-s").get()).data()).toMatchObject({ staff: true, total: 2, slug: "raven-s" });
+      expect((await held.get()).data()).toEqual({ slug: "raven-santana", moved: "/authors/raven-s/" });
     } finally {
       vi.unstubAllEnvs();
     }

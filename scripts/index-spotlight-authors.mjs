@@ -49,7 +49,7 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
   });
   // Staff can say in Boardwalk that an old author is the person of a staff page.
   const confirmed = current.docs.map((doc) => doc.data()).filter((author) => author.staff);
-  const staffMap = { ...Object.fromEntries(confirmed.map(({ name, slug }) => [name, slug])), ...map.staff };
+  const staffMap = { ...map.staff, ...Object.fromEntries(confirmed.map(({ name, slug }) => [name, slug])) };
   const documents = authorDocuments(stories, { ...map, staff: staffMap }, new Set(staff.docs.map((doc) => doc.id)));
   if (apply) {
     const writer = firestore.bulkWriter();
@@ -63,8 +63,8 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
   }
   return {
     stories: stories.length,
-    authors: documents.filter((author) => author.rows).length,
-    staff: documents.filter((author) => author.staff).length,
+    authors: documents.filter((author) => author.total).length,
+    staff: documents.filter((author) => author.staff && author.total).length,
   };
 }
 
