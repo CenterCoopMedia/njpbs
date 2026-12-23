@@ -278,9 +278,9 @@ A release with categories has this field beside `points`:
 - `breakdowns` has 1 to 4 lists of categories. Use one list for each way to split the measure.
 - `title` has 1 to 300 characters. Two lists cannot have the same title. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once in its list.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
-- Boardwalk does not check that the categories add up to `value`, except for the Data Hub jobs figure. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
+- Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare and jobs figures. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
 - Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub jobs, precipitation and temperature figures need `breakdowns` with exactly one list. The electricity price, housing permits, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub FamilyCare, jobs, precipitation and temperature figures need `breakdowns` with exactly one list. The electricity price, housing permits, metro inflation rate, minimum wage, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -392,6 +392,19 @@ Extra rules for the Data Hub temperature figure. Boardwalk applies them when `so
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the months from January to the newest month, each beside its normal.
+
+Extra rules for the Data Hub FamilyCare figure. Boardwalk applies them when `source.seriesId` is `NJDMAHS-FAMILYCARE-ENROLLMENT`, `unit` is `people` and the geography is the state of New Jersey. The state gives this series no identifier, so the Data Hub defines this one:
+
+- `source.url` starts with `https://www.nj.gov/humanservices/`, and `adjustment` is `not_seasonally_adjusted`.
+- `period` is one full calendar month, the newest month.
+- `points` has the number of people enrolled in each month in a row, each dated the first of its month. It starts in January of that year or earlier, and ends with the month of `period`. When `period` is January or February, it starts in January of the year before or earlier.
+- Every month from that January has a whole number from 1 to 3,000,000, and differs from that January by 25% at most. A month cannot be missing.
+- `value` equals the newest point.
+- `breakdowns` has one list, with the people in each eligibility category of the newest month. Its `rows` have the labels `Aged`, `Blind`, `Disabled`, `Non-ABD Children` and `Non-ABD Adults`, in any order. They add up to `value` exactly.
+- `comparators` is empty. The Data Hub compares the newest month with January and with the month before, from `points`.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub adds `Aged`, `Blind` and `Disabled` together in its chart, and shows all five in its table.
 
 ### Schema file
 

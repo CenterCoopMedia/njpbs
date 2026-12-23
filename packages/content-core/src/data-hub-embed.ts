@@ -1,4 +1,5 @@
 import { hubElectricityEmbed, readHubElectricity, readHubRelease } from "./data-hub-electricity.ts";
+import { hubFamilyCareEmbed, type HubFamilyCareMetric } from "./data-hub-familycare.ts";
 import { hubInflationEmbed, type HubInflationMetric } from "./data-hub-inflation.ts";
 import { hubJobsEmbed, type HubJobsMetric } from "./data-hub-jobs.ts";
 import { HUB_SCHEDULED_FIGURES, hubMetricOn, newJerseyDate } from "./data-hub-schedule.ts";
@@ -19,6 +20,10 @@ const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" |
   electricity(shell, hub, view) {
     const metric = readHubElectricity(hub);
     return metric ? hubElectricityEmbed(shell, metric, view) : shell;
+  },
+  familycare(shell, hub, view) {
+    const metric = readHubRelease<HubFamilyCareMetric>(hub, "familycare");
+    return metric ? hubFamilyCareEmbed(shell, metric, view) : shell;
   },
   industryjobs(shell, hub, view) {
     const metric = readHubRelease<HubJobsMetric>(hub, "industryjobs");
@@ -55,8 +60,8 @@ const releaseEmbeds: Record<string, (shell: string, hub: string, view: "chart" |
 };
 
 /** Only the script-free public figure documents allow third-party framing.
- * The latest electricity, jobs, housing permits, metro inflation, minimum wage, precipitation, SNAP,
- * temperature and unemployment embeds show the record in the Hub page being served.
+ * The latest electricity, FamilyCare, jobs, housing permits, metro inflation, minimum wage, precipitation,
+ * SNAP, temperature and unemployment embeds show the record in the Hub page being served.
  * The latest embed of a figure with an announced value changes on that value's first New Jersey day. */
 export function serveDataHubEmbed(
   request: Request,
