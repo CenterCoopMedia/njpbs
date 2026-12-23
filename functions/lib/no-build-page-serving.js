@@ -19,6 +19,7 @@ const { readPublicContextInTransaction, PUBLIC_CONTEXT_PATH } = require("./publi
 const { oncePerDocument, readTogether } = require("./transaction-documents");
 const { pagePublicationTarget } = require("./no-build-page-target");
 const { startPageReuse, finishPageReuse } = require("./public-page-reuse");
+const { timeStage } = require("./public-read-timing");
 
 async function readPageAuthorityInTransaction({ firestore, transaction, state, rendererSha, target, release = null }) {
   pagePublicationTarget({ firestore, target });
@@ -107,12 +108,9 @@ async function readNoBuildPageDecision({
   } catch (error) {
     if (!(error instanceof schedules.PageScheduleCaptureRequired)) throw error;
     try {
-      scheduleCapture = await schedules.capturePageSchedule({
-        firestore,
-        target,
-        rendererSha,
-        request: currentCodeRequest,
-      });
+      scheduleCapture = await timeStage("schedule", () =>
+        schedules.capturePageSchedule({ firestore, target, rendererSha, request: currentCodeRequest }),
+      );
       if (readScheduledDecision) return await readScheduledDecision({ capture: scheduleCapture, read });
       return await read();
     } catch (captureError) {
@@ -229,14 +227,10 @@ async function readNoBuildPageDecisionInTransaction({
   // Home retained provider bytes have a separate owner; that owner supplies
   // their sealed snapshot before this decision can serve either Home output.
   if (state.pageId === "home") {
-    const home = await require("./no-build-home-ownership").readHomeSourcesInTransaction({
-      firestore,
-      transaction,
-      state,
-      rendererSha,
-      target,
-      release,
-    });
+    const { readHomeSourcesInTransaction } = require("./no-build-home-ownership");
+    const home = await timeStage("homeSources", () =>
+      readHomeSourcesInTransaction({ firestore, transaction, state, rendererSha, target, release }),
+    );
     return {
       kind: path === "/_home-sources.json" ? "home-sources" : "page",
       receipt,
