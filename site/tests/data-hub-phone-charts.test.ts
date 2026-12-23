@@ -6,7 +6,6 @@ import { dataHubEmbedPages } from "../src/lib/data-hub-embed-pages";
 
 const html = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles/data-hub.css", import.meta.url), "utf8");
-const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1];
 const windows: Window[] = [];
 afterEach(async () => {
   await Promise.all(windows.splice(0).map((win) => win.happyDOM.close()));
@@ -15,6 +14,27 @@ function read(source: string) {
   const win = new Window({ settings: { disableIframePageLoading: true } });
   windows.push(win);
   win.document.body.innerHTML = source;
+  return win;
+}
+
+/** The Data Hub page after its own script has run. */
+function hub(
+  change?: (seed: {
+    metrics: {
+      id: string;
+      value: number | null;
+      metroCPI: { metroAnnualRate: number | null; monthlyMetro: { rate: number | null }[] };
+    }[];
+  }) => void,
+) {
+  const win = read(`<main class="data-hub">${html}</main>`);
+  const data = win.document.querySelector("#source-data")!;
+  if (change) {
+    const seed = JSON.parse(data.textContent);
+    change(seed);
+    data.textContent = JSON.stringify(seed);
+  }
+  win.eval(win.document.querySelector("script:not([type])")!.textContent);
   return win;
 }
 
@@ -35,8 +55,7 @@ const views: [string, string, string, string[]][] = [
 
 describe("Data Hub charts on a phone", () => {
   it.each(views)("draws %s (%s, %s) a second time for a small screen", (id, wide, view, values) => {
-    const win = read(`<main class="data-hub">${html}</main>`);
-    win.eval(script);
+    const win = hub();
     const card = win.document.querySelector(`#metric-${id}`)!;
     if (view)
       [...card.querySelectorAll("button[aria-pressed]")]
@@ -72,19 +91,11 @@ describe("Data Hub charts on a phone", () => {
 
   /** The phone labels of the inflation history after a change to its rates. */
   const historyLabels = (change: (months: { rate: number | null }[]) => void) => {
-    const win = read(
-      `<main class="data-hub">${html.replace(
-        /(<script id="source-data"[^>]*>)([\s\S]*?)(<\/script>)/,
-        (_all, open, json, close) => {
-          const seed = JSON.parse(json);
-          const metric = seed.metrics.find((row: { id: string }) => row.id === "inflationmetro");
-          change(metric.metroCPI.monthlyMetro);
-          metric.value = metric.metroCPI.metroAnnualRate = metric.metroCPI.monthlyMetro.at(-1).rate;
-          return open + JSON.stringify(seed).replace(/</g, "\\u003c") + close;
-        },
-      )}</main>`,
-    );
-    win.eval(script);
+    const win = hub((seed) => {
+      const metric = seed.metrics.find((row) => row.id === "inflationmetro")!;
+      change(metric.metroCPI.monthlyMetro);
+      metric.value = metric.metroCPI.metroAnnualRate = metric.metroCPI.monthlyMetro.at(-1)!.rate;
+    });
     (win.document.querySelector('#metric-inflationmetro [data-metro-view="history"]') as HTMLButtonElement).click();
     return [...win.document.querySelectorAll('#metric-inflationmetro .hub-phone-svg text[font-size="19"]')].map(
       (text) => ({
@@ -115,8 +126,7 @@ describe("Data Hub charts on a phone", () => {
     expect(always).toMatch(/\.hub-phone-svg \{\s*display: none/);
     expect(narrow).toMatch(/\.hub-phone-svg \{\s*display: block/);
     const hidden = narrow.match(/([^{}]*)\{\s*display: none/)![1];
-    const win = read(`<main class="data-hub">${html}</main>`);
-    win.eval(script);
+    const win = hub();
     for (const [id, wide] of new Map(views.map(([id, wide]) => [id, wide]))) {
       expect(hidden).toContain(`.data-hub .${wide}`);
       expect(css).not.toMatch(new RegExp(`\\.${wide} \\{[^}]*min-width`));
