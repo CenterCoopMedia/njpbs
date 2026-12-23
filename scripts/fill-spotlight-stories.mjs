@@ -15,7 +15,7 @@ import { assertDevArchiveProject } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
 const { STORIES } = require("../functions/lib/spotlight-archive.js");
-const { saveStories, storyChanges } = require("../functions/lib/spotlight-stories.js");
+const { saveCurrentStories, saveStories } = require("../functions/lib/spotlight-stories.js");
 
 const BATCH = 50;
 
@@ -25,16 +25,17 @@ export async function fillSpotlightStories({ firestore, save }) {
     firestore.collection("cmsPosts").where("published.metadata.spotlightNews", "==", true).select().get(),
     replacedStories(firestore),
   ]);
-  // A Post that replaces a story has its row at the ID of that story.
+  // A Post that replaces a story has its row at the ID of that story. That story can be a Post
+  // from before the archive, so the archive does not always hold it.
   const replacements = new Set(replaced.values());
   const own = posts.docs.map(({ id }) => id).filter((id) => !replacements.has(id));
-  const ids = [...new Set([...archived.docs.map(({ id }) => id), ...own])];
+  const ids = [...new Set([...archived.docs.map(({ id }) => id), ...replaced.keys(), ...own])];
   let shown = 0;
   let saved;
   for (let start = 0; start < ids.length; start += BATCH) {
-    const changes = await storyChanges(firestore, ids.slice(start, start + BATCH));
-    shown += changes.filter(({ row }) => row).length;
-    saved = await save?.(changes);
+    const batch = await saveCurrentStories(firestore, ids.slice(start, start + BATCH), save ?? (() => 0));
+    shown += batch.shown;
+    saved = batch.total;
   }
   if (save && saved !== shown) throw new Error(`The database holds ${saved} stories, and readers see ${shown}.`);
   return { stories: shown, notShown: ids.length - shown, applied: Boolean(save) };

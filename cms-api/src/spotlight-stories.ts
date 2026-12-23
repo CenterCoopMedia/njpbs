@@ -14,7 +14,8 @@ export type SpotlightStoryRow = {
   publishedAt: string;
   modifiedAt: string;
   video: boolean;
-  topics: string[];
+  categories: string[];
+  tags: string[];
   body: string;
 };
 /** Without a row, readers no longer see the story. */
@@ -35,7 +36,9 @@ export class SpotlightStories extends DurableObject {
         video INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS story_published ON story (published_at);
-      CREATE TABLE IF NOT EXISTS topic (topic TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (topic, n)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS topic (
+        topic TEXT NOT NULL, is_category INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (topic, is_category, n)
+      ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS topic_story ON topic (n);
       CREATE VIRTUAL TABLE IF NOT EXISTS story_text USING fts5(
         title, byline, summary, body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2'
@@ -55,14 +58,18 @@ export class SpotlightStories extends DurableObject {
           sql.exec("DELETE FROM story WHERE n = ?", old.n);
         }
         if (!row) continue;
-        const { slug, title, date, byline, summary, publishedAt, modifiedAt, video, topics, body } = row;
+        const { slug, title, date, byline, summary, publishedAt, modifiedAt, video, body } = row;
         const { n } = sql
           .exec<{ n: number }>(
             "INSERT INTO story VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING n",
             ...[old?.n ?? null, id, slug, title, date, byline, summary, publishedAt, modifiedAt, Number(video)],
           )
           .one();
-        for (const topic of new Set(topics)) sql.exec("INSERT INTO topic VALUES (?, ?)", topic, n);
+        for (const [topics, isCategory] of [
+          [row.categories, 1],
+          [row.tags, 0],
+        ] as const)
+          for (const topic of new Set(topics)) sql.exec("INSERT INTO topic VALUES (?, ?, ?)", topic, isCategory, n);
         sql.exec(
           "INSERT INTO story_text (rowid, title, byline, summary, body) VALUES (?, ?, ?, ?, ?)",
           ...[n, title, byline, summary, body],

@@ -16,7 +16,8 @@ const row = (id: string, title: string, body = "") => ({
   publishedAt: "2020-01-02T05:00:00Z",
   modifiedAt: "2020-01-02T05:00:00Z",
   video: false,
-  topics: ["Education", "Education", "Water"],
+  categories: ["Education", "Education"],
+  tags: ["Education", "Water"],
   body,
 });
 const post = (changes: unknown, headers: HeadersInit = { "x-njpbs-cms-edge": "fixture-edge" }, binding = true) =>

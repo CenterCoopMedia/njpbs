@@ -5,7 +5,9 @@
 //
 // Development only until the move is approved (#1395).
 
+const { isDeepStrictEqual } = require("node:util");
 const { CMS_EDGE_HEADER } = require("./cms-edge");
+const { visibleLayoutBlocks } = require("./content-layout");
 const { IMPORT_RECORDS, STORIES, STORY_ID, bylineText, takenOver } = require("./spotlight-archive");
 
 const API_ORIGIN = "https://dev-api.example.org";
@@ -17,15 +19,28 @@ const richText = (node) => {
   return children.map(richText).join(children.some(({ type }) => type === "text") ? "" : "\n") || "\n";
 };
 
+const BLOCK_ELEMENT = /^(address|article|br|caption|div|dd|dt|figcaption|figure|h[1-6]|hr|li|p|section|t[dhr])$/;
+/** Entities become letters, and an inline tag inside a word does not divide it. */
+const htmlText = (node) => {
+  if (node.nodeName === "#text") return node.value;
+  if (["script", "style"].includes(node.nodeName)) return "";
+  const text = (node.childNodes ?? []).map(htmlText).join("");
+  return BLOCK_ELEMENT.test(node.nodeName) ? `\n${text}\n` : text;
+};
+
 /** The words that a reader finds in a story. Author boxes and lists of other stories are not part of it. */
 const BLOCK_TEXT = {
   prose: ({ content }) => richText(content),
   image: ({ caption }) => caption,
+  embed: ({ caption }) => caption,
   image_gallery: ({ images }) => images.map(({ caption }) => caption).join("\n"),
-  html: ({ html }) => html.replace(/<(style|script)\b[\s\S]*?<\/\1>|<[^>]*>/gi, " "),
+  data_table: ({ title, csv }) => `${title}\n${csv}`,
+  html: ({ html }) => htmlText(require("parse5").parseFragment(html)),
 };
 const storyText = (blocks) =>
-  blocks.map(({ type, visible, data }) => (visible === false ? "" : (BLOCK_TEXT[type]?.(data) ?? ""))).join("\n");
+  visibleLayoutBlocks(blocks)
+    .map(({ type, data }) => BLOCK_TEXT[type]?.(data) ?? "")
+    .join("\n");
 
 /** Each ID with the story that readers see now, or with null when they see none. */
 async function storyChanges(firestore, ids) {
@@ -53,7 +68,7 @@ async function storyChanges(firestore, ids) {
     if (!published) return { id, row: null };
     const { slug, title, date, credits, summary, leadMedia, categories = [], tags = [] } = published.metadata;
     const { postDateUtc, postType } = records[index].data() ?? copies[index].data()?.record ?? {};
-    const publishedAt = postDateUtc ?? source.firstPublishedAt;
+    const publishedAt = postDateUtc ?? source?.firstPublishedAt ?? published.publishedAt;
     return {
       id,
       row: {
@@ -66,7 +81,8 @@ async function storyChanges(firestore, ids) {
         publishedAt,
         modifiedAt: source?.published.publishedAt ?? publishedAt,
         video: postType ? postType === "njt_video" : Boolean(leadMedia && leadMedia.kind !== "image"),
-        topics: [...categories, ...tags],
+        categories,
+        tags,
         body: storyText(published.blocks),
       },
     };
@@ -86,12 +102,27 @@ async function saveStories(changes, { secret, origin = API_ORIGIN, fetchImpl = f
   return (await response.json()).total;
 }
 
+/**
+ * Saves the present state of these stories. A publish or a removal can come between the read and
+ * the save, also from another run, so this reads again until the saved state is still the present one.
+ */
+async function saveCurrentStories(firestore, ids, save) {
+  let changes = await storyChanges(firestore, ids);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const total = await save(changes);
+    const current = await storyChanges(firestore, ids);
+    if (isDeepStrictEqual(current, changes)) return { total, shown: current.filter(({ row }) => row).length };
+    changes = current;
+  }
+  throw new Error("The NJ Spotlight stories changed during each save");
+}
+
 /** Brings the row of one Post up to date after its publish or its removal. */
 async function followStoryRow(firestore, postId, save) {
   const record = STORY_ID.test(postId)
     ? null
     : (await firestore.collection(IMPORT_RECORDS).where("postId", "==", postId).limit(1).get()).docs[0];
-  await save(await storyChanges(firestore, [record?.id ?? postId]));
+  await saveCurrentStories(firestore, [record?.id ?? postId], save);
 }
 
-module.exports = { followStoryRow, saveStories, storyChanges };
+module.exports = { followStoryRow, saveCurrentStories, saveStories };

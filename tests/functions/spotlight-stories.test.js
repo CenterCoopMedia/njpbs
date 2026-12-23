@@ -5,12 +5,12 @@ import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-f
 
 const require = createRequire(import.meta.url);
 const { createNoBuildPostConfirmationHandler } = require("../../functions/no-build-post-confirmation.js");
-const { saveStories } = require("../../functions/lib/spotlight-stories.js");
+const { saveCurrentStories, saveStories } = require("../../functions/lib/spotlight-stories.js");
 const firestore = isolatedFirestore("spotlight-stories");
 const ID = "wp-example-news-1";
 const text = (value, ...marks) => ({ type: "text", text: value, marks });
 const paragraph = (...content) => ({ type: "paragraph", content });
-const block = (type, data, rest) => ({ type, data, ...rest });
+const block = (type, data, rest) => ({ type, data, visible: true, ...rest });
 const published = (fields, blocks = []) => ({ published: { blocks, metadata: {
   title: "Story", slug: "story-1", date: "2020-01-02", summary: "Short", credits: [{ kind: "custom", name: "Ann Reed" }], ...fields } } });
 const archive = (id, postType, ...story) => firestore.doc(`spotlightArchiveStories/${id}`).set({
@@ -40,9 +40,12 @@ it("fills the database with the stories that readers see", async () => {
     ] } }),
     block("image", { caption: "A river", alt: "Not text" }), block("image", {}),
     block("image_gallery", { images: [{ caption: "First" }, {}] }),
-    block("html", { html: "<style>p{}</style><p>Table</p>" }),
+    block("html", { html: "<style>p{}</style><p>Pe&ntilde;a <b>w</b>on</p><p>Big</p>" }),
+    block("data_table", { title: "Votes", csv: '"County"\n"Essex"' }),
     block("bio_card", { name: "Author box" }),
     block("prose", { content: { type: "doc", content: [paragraph(text("Hidden"))] } }, { visible: false }),
+    { ...block("row", { columns: [1] }, { visible: false }), id: "row" },
+    block("prose", { content: { type: "doc", content: [paragraph(text("In a hidden row"))] } }, { layout: { rowId: "row", column: 0 } }),
   ]);
   await archive("wp-example-news-2", "njt_video", {});
   await archive("wp-example-news-3", "post", {});
@@ -51,18 +54,26 @@ it("fills the database with the stories that readers see", async () => {
   await post("replacement", true, { spotlightNews: true, title: "Replacement" });
   await post("new-story", true, { spotlightNews: true, title: "New story" });
   await post("nj-pbs-story", true, { spotlightNews: false });
+  // This story was a draft in Posts before the archive existed, so the archive has no copy.
+  await firestore.doc("wordpressArchivePosts/wp-example-news-4").set({ postId: "early", postType: "post", postDateUtc: null });
+  await post("early", true, { spotlightNews: true, title: "Early" });
+  await archive("wp-example-news-5", "post", { title: "No time" });
+  await firestore.doc("spotlightArchiveStories/wp-example-news-5").update({
+    "record.postDateUtc": null, "published.publishedAt": "2026-02-02T00:00:00Z" });
   const { rows, save, titles } = database();
-  expect(await fillSpotlightStories({ firestore, save })).toEqual({ stories: 3, notShown: 1, applied: true });
-  expect(titles()).toEqual({ [ID]: "Story", "wp-example-news-2": "Replacement", "new-story": "New story" });
+  expect(await fillSpotlightStories({ firestore, save })).toEqual({ stories: 5, notShown: 1, applied: true });
+  expect(titles()).toEqual({ [ID]: "Story", "wp-example-news-2": "Replacement", "new-story": "New story",
+    "wp-example-news-4": "Early", "wp-example-news-5": "No time" });
   const { body, ...row } = rows.get(ID);
   expect(row).toEqual({ id: ID, slug: "story-1", title: "Story", date: "2020-01-02", byline: "Ann Reed", summary: "Short",
-    publishedAt: "2020-01-02T05:00:00Z", modifiedAt: "2020-01-02T05:00:00Z", video: false, topics: ["Education", "Schools"] });
-  expect(body.split(/\s+/).filter(Boolean)).toEqual(["Water", "rises", "One", "Two", "A", "river", "First", "Table"]);
+    publishedAt: "2020-01-02T05:00:00Z", modifiedAt: "2020-01-02T05:00:00Z", video: false, categories: ["Education"], tags: ["Schools"] });
+  expect(body.split(/\s+/).filter(Boolean)).toEqual(["Water", "rises", "One", "Two", "A", "river", "First", "Peña", "won", "Big", "Votes", "\"County\"", "\"Essex\""]);
   expect(rows.get("wp-example-news-2").video).toBe(true);
+  expect(rows.get("wp-example-news-5").publishedAt).toBe("2026-02-02T00:00:00Z");
   expect(rows.get("new-story")).toMatchObject({ publishedAt: "2026-01-01T10:00:00Z", video: false });
   // A database with a story that readers do not see is an error, not a success.
   await save([{ id: "left-over", row: {} }]);
-  await expect(fillSpotlightStories({ firestore, save })).rejects.toThrow("holds 4 stories");
+  await expect(fillSpotlightStories({ firestore, save })).rejects.toThrow("holds 6 stories");
 });
 
 it("follows each publish and each removal", async () => {
@@ -84,6 +95,18 @@ it("follows each publish and each removal", async () => {
   await post("nj-pbs-story", true, {});
   await confirm("nj-pbs-story");
   expect(titles()).toEqual({ [ID]: "Replacement" });
+});
+
+it("does not bring back a story that staff remove during the save", async () => {
+  await post(ID, true, {});
+  const { save, titles } = database();
+  let removed = false;
+  await saveCurrentStories(firestore, [ID], async changes => {
+    if (!removed) await post(ID, false, {});
+    removed = true;
+    return save(changes);
+  });
+  expect(titles()).toEqual({});
 });
 
 it("sends the changes with the server credential, and repeats after a refusal", async () => {
