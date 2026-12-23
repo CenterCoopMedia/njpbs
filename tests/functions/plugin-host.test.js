@@ -832,8 +832,14 @@ describe("removing a plugin", () => {
     // The same id installs from another repository and connects again at the reused connection path.
     const again = await install(NEW, NEXT, 6262);
     expect(again.status, again.body.error).toBe(200);
-    expect(again.body.plugin).toMatchObject({ repository: NEW, repositoryId: 6262, enabled: false, version: 1 });
-    expect((await call({ action: "enable", pluginId: "moving-hub", baseVersion: 1 })).status).toBe(200);
+    expect(again.body.plugin).toMatchObject({ repository: NEW, repositoryId: 6262, enabled: false, version: 3 });
+    // A page opened before the removal holds the version of the old install, so it cannot change the new one.
+    for (const baseVersion of [1, 2]) {
+      expect((await call({ action: "enable", pluginId: "moving-hub", baseVersion })).status).toBe(409);
+      expect((await remove(baseVersion)).status).toBe(409);
+    }
+    expect((await db.doc("cmsPlugins/moving-hub").get()).data()).toEqual(again.body.plugin);
+    expect((await call({ action: "enable", pluginId: "moving-hub", baseVersion: 3 })).status).toBe(200);
     const reconnected = await connect(empty, 0);
     expect(reconnected.status, reconnected.body.error).toBe(200);
     expect(reconnected.body.connection).toMatchObject({ configRevision: 1, config: { datasetId: empty } });

@@ -276,6 +276,11 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
     // installed plugin stays off until an admin turns it on, so installing changes nothing live.
     if (before) fail("This plugin is installed. Send a new version through plugin intake.", 409);
     if (request.baseVersion !== 0) fail("This plugin changed. Reload it before continuing.", 409);
+    // Versions go on from the last removed install, so a page opened before the removal cannot change this one.
+    const removals = await transaction.get(
+      firestore.collection(PLUGIN_REMOVALS).where("pluginId", "==", pluginId).select("plugin.version"),
+    );
+    const lastVersion = Math.max(0, ...removals.docs.map((row) => row.data().plugin.version));
     const after = {
       schemaVersion: 1,
       id: pluginId,
@@ -289,7 +294,7 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
       requireVersionApproval: false,
       screenAudience: request.screenAudience,
       authorProvider: request.authorProvider,
-      version: 1,
+      version: lastVersion + 1,
       installedAt: now,
       installedBy: actor.uid,
       updatedAt: now,
