@@ -290,3 +290,57 @@ describe.each(targets)("preview authorization through stored principals: $collec
     expect((await db.collection("cmsPreviewQueue").get()).size).toBe(1);
   });
 });
+
+describe("an open editor's request for a warm renderer", () => {
+  async function wake(uid) {
+    const headers = {};
+    const response = {
+      statusCode: null, body: null, headersSent: false,
+      set(name, value) { headers[name] = value; return this; },
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.body = value; this.headersSent = true; return this; },
+    };
+    await preview.createCmsPreviewStatusHandler(deps())(
+      { method: "POST", headers: { authorization: `Bearer ${uid}` }, body: { wake: true } }, response);
+    return { statusCode: response.statusCode, body: response.body, headers };
+  }
+  const runtime = (fields) => db.doc("system/cmsPreviewRuntime").set({
+    schemaVersion: 1, phase: "ready", rendererSha, serializerId: "cloud-preview", ...fields,
+  });
+
+  it("names the ready renderer for signed-in staff and queues nothing", async () => {
+    await runtime();
+    expect(await wake("writer")).toEqual({
+      statusCode: 202, body: { success: true, waking: true }, headers: { "x-njpbs-preview-wake": rendererSha },
+    });
+    expect((await db.collection("cmsPreviewQueue").get()).size).toBe(0);
+  });
+  it("names the selected renderer of a retained pair", async () => {
+    await db.doc("system/cmsPreviewRuntime").set({
+      schemaVersion: 2, phase: "ready", epoch: 1, selectedPairId: "preview-new", recoveryPairId: "preview-old",
+      rendererSha, serializerId: "preview-new",
+    });
+    expect((await wake("writer")).headers).toEqual({
+      "x-njpbs-preview-wake": rendererSha, "x-njpbs-preview-pair": "preview-new",
+    });
+  });
+  it.each(["inactive", "unknown"])("refuses %s without a wake", async (uid) => {
+    await runtime();
+    const refused = await wake(uid);
+    expect(refused.statusCode).toBeGreaterThanOrEqual(400);
+    expect(refused.headers).toEqual({});
+  });
+  it("sends no wake while the renderer is updating or absent, or spending is stopped", async () => {
+    const quiet = { statusCode: 200, body: { success: true, waking: false }, headers: {} };
+    expect(await wake("writer")).toEqual(quiet);
+    await runtime({ phase: "paused" });
+    expect(await wake("writer")).toEqual(quiet);
+    await runtime({ schemaVersion: 2 });
+    expect(await wake("writer")).toEqual(quiet);
+    await runtime();
+    await db.doc("system/billing").set({ disabled: true });
+    const stopped = await wake("writer");
+    expect(stopped.statusCode).toBeGreaterThanOrEqual(400);
+    expect(stopped.headers).toEqual({});
+  });
+});

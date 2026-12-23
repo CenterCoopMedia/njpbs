@@ -88,6 +88,14 @@ it("retained pending work starts this pair through POST wake only", async () => 
     headers: { "x-njpbs-preview-request-id": version },
   });
 });
+it("an open editor starts the retained pair early, and never a candidate", async () => {
+  await worker().wake(identity.rendererSha, version, true);
+  expect(mocks.get).not.toHaveBeenCalled();
+  mocks.authority.mockResolvedValue({ mode: "retained" });
+  await worker().wake(identity.rendererSha, version, true);
+  expect(mocks.pending).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ startWhenReady: true }));
+  expect(mocks.fetch).toHaveBeenCalledOnce();
+});
 it("disabled immutable configuration does not start or stop a private candidate", async () => {
   const disabled = worker({ PREVIEW_RENDERER_ENABLED: "false" });
   await disabled.scheduled();
