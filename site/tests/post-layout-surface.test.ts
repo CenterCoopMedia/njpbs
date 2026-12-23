@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { choosePostLayout, pagePost } from "../src/lib/post-layout";
+import { choosePostLayout, pageEyebrow, pagePost } from "../src/lib/post-layout";
 
 const readSource = (relative: string) => readFileSync(new URL(relative, import.meta.url), "utf8");
 
@@ -31,5 +31,12 @@ describe("the public Post presentation", () => {
     expect(page("archive-one", 300)).toBe("text");
     expect(page("archive-one", 640)).toBe("visual");
     expect(page("asset-one", 300)).toBe("visual");
+  });
+
+  it("shows only the Area above the headline of an archive story", () => {
+    const story = { postId: "wp-njspotlight-news-1", categories: ["Politics"], tags: ["Al Example", "Transit"] };
+    expect(pageEyebrow(story)).toEqual({ category: "Politics", tag: null });
+    expect(pageEyebrow({ ...story, categories: [] })).toBeNull();
+    expect(pageEyebrow({ ...story, postId: "one" })).toEqual({ category: "Politics", tag: "Al Example" });
   });
 });

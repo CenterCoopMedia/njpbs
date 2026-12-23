@@ -91,3 +91,17 @@ export function postEyebrow(categories: readonly string[], tags: readonly string
     tag: firstNonEmpty(visibleTags.slice(categoryIndex + 1)),
   };
 }
+
+/**
+ * The line above the headline on a Post's own page. An archive story from WordPress has its
+ * tags in alphabetical order, so the first one says little: show only the Area, or nothing.
+ */
+export function pageEyebrow(post: {
+  postId: string;
+  categories: readonly string[];
+  tags: readonly string[];
+}): PostEyebrow | null {
+  if (!post.postId.startsWith("wp-njspotlight-news-")) return postEyebrow(post.categories, post.tags);
+  const category = firstNonEmpty(post.categories);
+  return category ? { category, tag: null } : null;
+}
