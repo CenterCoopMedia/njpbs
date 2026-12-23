@@ -488,8 +488,8 @@ You can restore the previous file or viewing copy for 14 days. Select **Restore 
 **Restore previous viewing copy**, then **Confirm rollback**. Boardwalk keeps one previous version for
 this, so another change removes the older choice. The previous file has its own transcript.
 
-**View file history** lists each file and viewing copy, the dates it was in use and the person who added,
-made or restored it.
+**View file history** lists the latest files and viewing copies, the dates each was in use and the person
+who added, made or restored it. After many changes, the oldest ones are not listed.
 
 ## Delete a video from the library
 
