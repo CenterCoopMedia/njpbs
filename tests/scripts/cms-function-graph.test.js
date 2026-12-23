@@ -172,10 +172,6 @@ describe("committed Functions module graph", () => {
   });
   it.each([
     ["firestoreRules", "firestore.rules"], ["firestoreIndexes", "firestore.indexes.json"], ["storageRules", "storage.rules"],
-    ["migrations", "scripts/backfill-page-seed-media.mjs"], ["migrations", "scripts/backfill-media-thumbnails.mjs"],
-    ["migrations", "scripts/seed-media-categories.mjs"], ["migrations", "scripts/backfill-media-category-assignments.mjs"],
-    ["migrations", "scripts/backfill-author-profiles.mjs"], ["migrations", "scripts/seed-content-sections.mjs"],
-    ["migrations", "scripts/backfill-byline-projections.mjs"], ["migrations", "scripts/backfill-media-discovery.mjs"],
   ])("fingerprints %s independently when only %s changes", async (component, file) => {
     const repo = repository();
     repo.write(file, "before");

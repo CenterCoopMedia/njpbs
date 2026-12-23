@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { parseMigrationSelection, selectMigrations } from "./lib/deployment-components.mjs";
 import { appendFileSync } from "node:fs";
 import { cert, deleteApp, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -74,20 +73,10 @@ async function loadCredential() {
 
 export function releasePlanOutputLines(
   plan,
-  {
-    deploySha,
-    edgeFingerprint,
-    configurationFingerprint,
-    variablesFingerprint,
-    rendererFingerprint,
-    selectedMigrations = [],
-    requestedMigrations = [],
-  },
+  { deploySha, edgeFingerprint, configurationFingerprint, variablesFingerprint, rendererFingerprint },
 ) {
   return [
     "preview_protocol=schema-one",
-    `selected_migrations=${selectedMigrations.join(",")}`,
-    `requested_migrations=${requestedMigrations.join(",")}`,
     `functions_mutated=${plan.functionsMutated}`,
     `function_deploy_targets=${plan.functionDeployTargets}`,
     `function_reasons=${JSON.stringify(plan.functionReasons ?? {})}`,
@@ -107,7 +96,6 @@ export function releasePlanOutputLines(
 }
 
 export async function main() {
-  const requestedMigrations = parseMigrationSelection(process.env.CMS_DEPLOY_MIGRATIONS ?? "");
   // Validate before credentials, provider reads or release-plan outputs.
   try {
     studioTitleFilesParameter(process.env.VITE_CMS_STUDIO_CONFIGURATION, process.env.VITE_LIVE_PRODUCTION_ENABLED);
@@ -303,10 +291,6 @@ export async function main() {
       }
       fail(`An in-progress CMS receipt is still active (${plan.releaseReason})`);
     }
-    const selectedMigrations = await selectMigrations(baseline?.sourceSha, deploySha, requestedMigrations, {
-      cwd: process.env.GITHUB_WORKSPACE,
-      functionsMutated: plan.functionsMutated,
-    });
     const output = process.env.GITHUB_OUTPUT;
     const lines = releasePlanOutputLines(plan, {
       deploySha,
@@ -314,8 +298,6 @@ export async function main() {
       configurationFingerprint,
       variablesFingerprint,
       rendererFingerprint,
-      selectedMigrations,
-      requestedMigrations,
     });
     process.stdout.write(`${lines.join("\n")}\n`);
     if (output) appendFileSync(output, `${lines.join("\n")}\n`);

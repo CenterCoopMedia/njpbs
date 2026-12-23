@@ -1,8 +1,8 @@
 # Functions, rules and migration contract
 
 Use the [coordinated release](deploy.md#releases) at its exact reviewed
-application SHA. Function code, Firestore rules/indexes, Storage rules and data
-repairs have independent inputs in the component table. Policy and repair edits
+application SHA. Function code, Firestore rules/indexes and Storage rules have
+independent inputs in the component table. Policy edits and data script edits
 do not select Functions or Preview uploads. Code releases still run ordered
 prerequisites. This contract describes the source; prove actual serving state
 from receipts and provider readback before calling a release live.
@@ -237,31 +237,42 @@ deletes copies in both modes. Deletion requires separate authorization and the v
 the R2 credentials and cache purge token of ordinary unpublishing. It needs no AWS
 role.
 
-## Repairs and readiness
+## Data scripts and readiness
 
-Keep each script's original apply/dry-run and credential contract. The current
-workflow selects changed repair scripts from the last completed Functions source
-or an explicit allowlisted request. Every current helper must exist in the
-reviewed source. Repair-only runs repeat idempotently until a completed Functions
-release advances that baseline; there is no one-time completion bit. Preserve
-this order and each postcondition:
+[deploy-cms.mjs](../../scripts/deploy-cms.mjs) is the only list of data scripts
+that a release runs. Each one repeats safely and runs on every CMS release:
 
-| Order | Script | Required postcondition before consumer |
+| Release step | Script | Required result before the next consumer |
 | --- | --- | --- |
-| 1 | `backfill-page-seed-media.mjs` | Referenced launch/seed media resolve through the public projection. |
-| 2 | `backfill-media-thumbnails.mjs` | Existing eligible media gain valid thumbnails without changing originals. |
-| 3 | `seed-media-categories.mjs` | Required managed category registry exists and validates. |
-| 4 | `backfill-media-category-assignments.mjs` | Category assignments satisfy the current multi-category contract. |
-| 5 | `backfill-author-profiles.mjs` | Approved mappings and public author/profile foundation exist; ambiguous bylines are reported, never guessed. |
-| 6 | `seed-content-sections.mjs` | Required section registry exists for editor/save validation. |
-| 7 | `backfill-byline-projections.mjs` | Byline projection matches validated public/working owner rules. |
-| 8 | `backfill-media-discovery.mjs` | Eligible current media have bounded discovery projections with source provenance. |
+| `seed` | `backfill-page-seed-media.mjs` | Referenced launch/seed media resolve through the public projection. |
+| `seed` | `seed-media-categories.mjs --if-needed` | Required managed category registry exists and validates. |
+| `seed` | `seed-content-sections.mjs --if-needed` | Required section registry exists for editor/save validation. |
+| `media-discovery` | `backfill-media-discovery.mjs --apply` | Eligible current media have bounded discovery projections with source provenance. |
 
-The scripts remain under [scripts/](../../scripts/); this consolidation changes
-none of them. A one-time done bit cannot protect records created later. Keep
-ongoing writer invariants or the explicit idempotent repair. Partial failures
-resume against current records, with transactional conflicts and omissions
-retained; no blanket overwrite to get a deployment green.
+No release runs the scripts below. An operator runs one by hand when its data
+needs repair. A production run needs its own authorization. The thumbnail,
+thumbnail job, category, author profile and byline scripts use the project of
+`CMS_TARGET`, and production when it is not set. The media credit script takes
+`--project`. The section, private copy and preview scripts always use production.
+
+| Script | Repairs | Without a flag |
+| --- | --- | --- |
+| `backfill-media-thumbnails.mjs` | Eligible media without valid thumbnails. It does not change originals. | Reports only; `--apply` writes |
+| `backfill-media-thumbnail-jobs.mjs` | Missing queue jobs for thumbnails that can be tried again. | Writes |
+| `backfill-media-category-assignments.mjs` | Media without a list of category assignments. | Writes |
+| `backfill-media-public-credit.mjs` | Public media credits: see [its repair identity](../config/media-credit-repair.md). | Reports only; `--apply` writes |
+| `backfill-author-profiles.mjs` | Active accounts without a private author profile. It reports an account without a display name and never guesses. | Writes |
+| `backfill-byline-projections.mjs` | Byline projections that do not match their author profile. | Writes |
+| `backfill-record-sections.mjs` | Records without a section, from an explicit mapping file. | Writes |
+| `backfill-private-video-copies.mjs` | Missing private copies of videos. | Reports only; `--apply` writes |
+| `backfill-video-previews.mjs` | Missing or failed video previews. | Reports only; `--apply` writes |
+
+To make a release run a data script, add it to a step in `deploy-cms.mjs`.
+
+A one-time done bit cannot protect records created later. Keep ongoing writer
+invariants or a script that repeats safely. Partial failures resume against
+current records, with transactional conflicts and omissions retained; no blanket
+overwrite to get a deployment green.
 
 Deploy rules/indexes before queries that require them and verify index READY,
 including public reader ownership queries. The three Firestore release commands
