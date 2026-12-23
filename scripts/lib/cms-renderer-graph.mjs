@@ -40,11 +40,11 @@ const LAUNCH_CONTRACTS = {
   "site/scripts/build-preview-runtime.mjs": "fb4657dc871f7bb473dcecb75b7c06c26286a16c",
   "site/scripts/compiled-renderer-adapter.mjs": "09993c3bd853657264f7fa20ba8c6bfaffeaa3aa",
   "site/scripts/process-cms-preview.ts": "2e3c5a42dd6eb3345baa698daa33ec52b04d242d",
-  "site/scripts/run-cms-preview-cloud.ts": "aa8a210eeb0de195bb1ca71e5ae6f6c6c405eb3a",
+  "site/scripts/run-cms-preview-cloud.ts": "1b0b8b6c45a124477476bf2d6f082cbb35f9247d",
   "site/scripts/render-compiled-preview.ts": "4f8bc132ec4a460149734b0b2c5e6a43f3481ab2",
   "site/scripts/cms-publication-runtime-guard.ts": "d55da64ab2d0cd037afe3b6cead1c42a9116cafa",
   [CONTRACT_COMPILER]: "9f6b4eba3bc8e0e432b5b6eaee854d4febd5e623",
-  "site/scripts/cms-preview-operator-checks.ts": "d6c68503575b378001082a83a9556eb95a578c71",
+  "site/scripts/cms-preview-operator-checks.ts": "8fe86eff1ba4268c34d444bf243000f0f0935955",
   // This build-only DOM evaluates the committed raw reader, whose bytes and
   // snapshots are covered by the Site guard. Any helper edit needs a new contract.
   "site/src/lib/data-hub-embed-pages.ts": "8b500b07bb1bd3b7249b557cdf6f6c41f1557936",
