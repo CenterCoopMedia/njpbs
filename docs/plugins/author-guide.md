@@ -275,9 +275,9 @@ A release with categories has this field beside `points`:
 
 - `title` has 1 to 300 characters. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing.
-- Boardwalk does not check that the categories add up to `value`. Say in `methodNote` when they do not.
+- Boardwalk does not check that the categories add up to `value`, except for the Data Hub jobs figure. Say in `methodNote` when they do not.
 - Readers see the categories in a table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub electricity price, minimum wage and unemployment rate do not show categories. Boardwalk refuses a release for one of them that has `breakdown`.
+- The Data Hub jobs figure needs `breakdown`. The electricity price, minimum wage and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdown` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdown`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdown` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -309,6 +309,20 @@ Extra rules for the Data Hub unemployment rate. Boardwalk applies them when `sou
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub shows the newest 61 months.
+
+Extra rules for the Data Hub jobs figure. Boardwalk applies them when `source.seriesId` is `NJDOL-NONFARM-JOBS-MONTHLY-CHANGE`, `unit` is `jobs` and the geography is the state of New Jersey:
+
+- `source.url` starts with `https://www.nj.gov/labor/`, and `adjustment` is `seasonally_adjusted`.
+- `period` is one full calendar month.
+- `points` has the change in nonfarm jobs from the month before, for 12 months or more in a row, each dated the first of its month. It ends with the month in `period`. A month that the source did not publish has a `null` value and a `missingReason`.
+- Send every change from the source's newest release, with its revisions. Boardwalk adds the last 12 changes to show the change over the year.
+- `value` equals the newest point.
+- `comparators` has the number of New Jersey nonfarm jobs in the same month, with series `SMS34000000000000001`, the same adjustment and an address that starts with `https://www.nj.gov/labor/`. BLS files count in thousands, so multiply by 1,000.
+- `breakdown` has the change in each major industry. The changes add up to `value`, or differ only by rounding: 50 jobs for each industry and 50 more.
+- Every number is a whole number of hundreds. A loss is negative.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub sorts the industries from the largest gain to the largest loss. It writes the featured finding from the same release.
 
 ### Schema file
 

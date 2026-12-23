@@ -515,6 +515,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   // The electricity record links to its checked www.eia.gov source, the card anchor, the fixed Data Hub
   // and the two fixed /api/v1/datasets/ download files.
   "data-hub-electricity.ts": 7,
+  // The jobs record links to its checked www.nj.gov/labor/ sources and the fixed Data Hub.
+  "data-hub-jobs.ts": 2,
   // The script-free embed 404 links only to the fixed Data Hub destination.
   "data-hub-embed.ts": 1,
   // The minimum wage record links to its checked www.nj.gov/labor/ source (three links), the card anchor

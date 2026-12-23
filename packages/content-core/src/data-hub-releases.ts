@@ -1,5 +1,6 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
 import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./data-hub-electricity.ts";
+import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
 import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
 import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
 
@@ -11,6 +12,13 @@ const HUB_RELEASES = {
     is: isHubElectricity,
     problem: hubElectricityProblem,
     apply: applyHubElectricity,
+  },
+  industryjobs: {
+    name: "jobs figure",
+    short: "jobs",
+    is: isHubJobs,
+    problem: hubJobsProblem,
+    apply: applyHubJobs,
   },
   minimumwage: {
     name: "minimum wage",
@@ -43,8 +51,8 @@ export function hubReleaseProblem(release: Release): string | null {
   const id = hubReleaseFigure(release);
   if (!id) return null;
   const problem = HUB_RELEASES[id].problem(release);
-  if (problem || !release.breakdown) return problem;
-  // A figure that does not draw categories must not take them and hide them from readers.
+  if (problem || !release.breakdown || id === "industryjobs") return problem;
+  // Only the jobs figure draws categories. The others must not take them and hide them from readers.
   return `breakdown: The Data Hub ${HUB_RELEASES[id].name} does not show categories. Remove them from this release.`;
 }
 /** Replace the compiled record of the figure this release describes. */
