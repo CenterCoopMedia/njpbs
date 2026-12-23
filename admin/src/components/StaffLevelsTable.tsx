@@ -11,7 +11,12 @@ import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { CAPABILITY_LABELS } from "../lib/capability-labels";
 import { accessStateFromUserDoc, principalFromUserDoc, type CmsUserDoc } from "../lib/principal";
 import { staffOffboarding } from "../lib/staff-offboarding";
-import type { ReactivateStaffRequest, StaffAccessLevelRequest } from "../lib/functions";
+import {
+  HttpError,
+  type DeactivateStaffRequest,
+  type ReactivateStaffRequest,
+  type StaffAccessLevelRequest,
+} from "../lib/functions";
 import { Button, EmptyState, InlineMessage, Select, StatusBadge, TableFrame, TextInput } from "./ui/Primitives";
 import "../routes/StaffRoute.css";
 
@@ -43,13 +48,14 @@ function StaffLevelRow({
   canManage: boolean;
   currentUserId?: string;
   onSetLevel: (request: StaffAccessLevelRequest) => Promise<void>;
-  onDeactivate?: (targetUid: string) => void | Promise<void>;
+  onDeactivate?: (request: DeactivateStaffRequest) => void | Promise<void>;
   onReactivate?: (request: ReactivateStaffRequest) => Promise<void>;
   onPin: (uid: string, pinned: boolean) => void;
   focusSearch: () => void;
 }) {
   const [editing, setEditing] = useState<{ expectedAccess: string; tier: AccessTier | "" } | null>(null);
-  const [offboarding, setOffboarding] = useState(false);
+  // The access that the open confirmation was about, or null while it is closed.
+  const [offboarding, setOffboarding] = useState<string | null>(null);
   // Stays open after a failed request, even once the row reads active, so the
   // Owner can retry the same level and finish turning sign-in back on.
   const [reactivating, setReactivating] = useState<AccessTier | null>(null);
@@ -80,7 +86,7 @@ function StaffLevelRow({
     if (canManage) return;
     if (editing || offboarding || reactivating) focusSearch();
     setEditing(null);
-    setOffboarding(false);
+    setOffboarding(null);
     setReactivating(null);
   }, [canManage, focusSearch]);
   const pinned = Boolean(editing || offboarding || reactivating || submitting || message);
@@ -133,15 +139,20 @@ function StaffLevelRow({
   }
 
   async function deactivate() {
-    if (!canManage || !onDeactivate || self || submitting) return;
+    if (!canManage || !onDeactivate || !offboarding || self || submitting) return;
     setSubmitting(true);
     setMessage(null);
     try {
-      await onDeactivate(user.id);
-      setOffboarding(false);
+      await onDeactivate({ targetUid: user.id, expectedAccess: offboarding });
+      setOffboarding(null);
       setMessage({ error: false, text: "Account deactivated and sessions revoked." });
       setReturnFocus("deactivate");
     } catch (error) {
+      // Open the confirmation again from the current access after a refusal.
+      if (error instanceof HttpError && error.status === 409) {
+        setOffboarding(null);
+        setReturnFocus("deactivate");
+      }
       setMessage({
         error: true,
         text: error instanceof Error ? error.message : "Offboarding could not finish. Retry session shutdown.",
@@ -207,7 +218,7 @@ function StaffLevelRow({
               disabled={self || !active || submitting}
               onClick={() => {
                 setEditing({ expectedAccess: accessState, tier: isAccessTier(user.accessTier) ? user.accessTier : "" });
-                setOffboarding(false);
+                setOffboarding(null);
                 setMessage(null);
               }}
             >
@@ -327,7 +338,7 @@ function StaffLevelRow({
                 disabled={self || submitting || editing !== null || reactivating !== null}
                 aria-label={`${active ? "Deactivate" : shutdown.action === "retry" ? "Retry offboarding for" : "Check offboarding for"} ${userLabel}`}
                 onClick={() => {
-                  setOffboarding(true);
+                  setOffboarding(accessState);
                   setMessage(null);
                 }}
               >
@@ -337,11 +348,11 @@ function StaffLevelRow({
             {onReactivate && !active && !reactivating ? (
               <Button
                 ref={reactivateButton}
-                disabled={self || submitting || offboarding}
+                disabled={self || submitting || offboarding !== null}
                 aria-label={`Reactivate ${userLabel}`}
                 onClick={() => {
                   setReactivating("viewer");
-                  setOffboarding(false);
+                  setOffboarding(null);
                   setMessage(null);
                 }}
               >
@@ -367,7 +378,7 @@ function StaffLevelRow({
                 variant="ghost"
                 disabled={submitting}
                 onClick={() => {
-                  setOffboarding(false);
+                  setOffboarding(null);
                   setReturnFocus("deactivate");
                 }}
               >
@@ -436,7 +447,7 @@ export function StaffLevelsTable({
   canManage: boolean;
   currentUserId?: string;
   onSetLevel: (request: StaffAccessLevelRequest) => Promise<void>;
-  onDeactivate?: (targetUid: string) => void | Promise<void>;
+  onDeactivate?: (request: DeactivateStaffRequest) => void | Promise<void>;
   onReactivate?: (request: ReactivateStaffRequest) => Promise<void>;
 }) {
   const [filter, setFilter] = useState("");

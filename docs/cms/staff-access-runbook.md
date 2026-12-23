@@ -134,7 +134,9 @@ clears legacy role/grants and records one before/after audit. A changed row,
 self-assignment or last-Owner removal refuses.
 
 `deactivateStaff` clears tier/roles/grants and CMS authority, audits, disables
-Auth and revokes sessions. Submitting a new access request cannot reactivate
+Auth and revokes sessions. It refuses when the person's access changed after the
+Owner opened the confirmation; an unfinished offboarding can still be retried.
+Submitting a new access request cannot reactivate
 that identity. Reactivate requires an Owner, inactive profile, verified target,
 active tier readers and Auth already disabled; finish Retry offboarding first.
 Select one level (Viewer by default). Old roles, grants, public author profile

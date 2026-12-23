@@ -781,11 +781,14 @@ export interface DeactivateStaffResponse {
 
 // Remove one staff account through the server-owned offboarding boundary. The function
 // clears CMS authority and audit state before disabling Firebase Auth and revoking active
-// sessions; callers may safely retry the same uid after a partial Auth failure.
-export function deactivateStaff(idToken: string, targetUid: string): Promise<DeactivateStaffResponse> {
-  return postFunction<DeactivateStaffResponse>("deactivateStaff", idToken, {
-    targetUid,
-  });
+// sessions; callers may safely retry the same request after a partial Auth failure.
+export interface DeactivateStaffRequest {
+  targetUid: string;
+  expectedAccess: string;
+}
+
+export function deactivateStaff(idToken: string, body: DeactivateStaffRequest): Promise<DeactivateStaffResponse> {
+  return postFunction<DeactivateStaffResponse>("deactivateStaff", idToken, body);
 }
 
 export interface ReactivateStaffRequest {

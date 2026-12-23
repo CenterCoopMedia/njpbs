@@ -8,6 +8,7 @@ import {
   it,
 } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";
+import principalPkg from "../../functions/lib/principal.js";
 import { initializeApp as initClient, deleteApp } from "firebase/app";
 import {
   getAuth,
@@ -17,6 +18,7 @@ import {
 } from "firebase/auth";
 
 const admin = adminPkg;
+const { accessStateFromUserDoc } = principalPkg;
 const PROJECT = "demo-njpbs";
 const REGION = "us-central1";
 const FUNCTIONS_HOST = process.env.FUNCTIONS_EMULATOR_HOST || "127.0.0.1:5001";
@@ -108,7 +110,10 @@ describe("staff deactivation through Auth and the deployed Function", () => {
     const target = await signInAs("deactivate-target@example.com");
     await seedUser(target.uid, { email: target.email, accessTier: "admin", active: true });
 
-    const res = await callFn("deactivateStaff", actor.token, { targetUid: target.uid });
+    const res = await callFn("deactivateStaff", actor.token, {
+      targetUid: target.uid,
+      expectedAccess: accessStateFromUserDoc({ accessTier: "admin", active: true }),
+    });
 
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toMatchObject({

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Deactivate checks that the person's access has not changed",
+  "body": "If another Owner changes or reactivates an account while you are confirming Deactivate, Boardwalk now stops and asks you to check the account first.",
+  "prs": []
+}
