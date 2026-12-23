@@ -97,10 +97,10 @@ export async function waitForAdminFiles(
 
 // The entry script and its preloaded modules. Files that Admin loads later are not named in the page.
 function adminPageScripts(html) {
-  const tags = html.match(/<(?:script|link)\b[^>]*>/g) ?? [];
+  const tags = html.match(/<(?:script|link)\b[^>]*>/gi) ?? [];
   const paths = tags
-    .filter((tag) => /\b(?:type="module"|rel="modulepreload")/.test(tag))
-    .map((tag) => /\b(?:src|href)="(\/assets\/[\w.-]{1,120}\.js)"/.exec(tag)?.[1]);
+    .filter((tag) => /\b(?:type="module"|rel="modulepreload")/i.test(tag))
+    .map((tag) => /\b(?:src|href)="(\/assets\/[\w.-]{1,120}\.js)"/i.exec(tag)?.[1]);
   return [...new Set(paths.filter(Boolean))];
 }
 
