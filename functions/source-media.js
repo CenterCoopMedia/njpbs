@@ -467,7 +467,11 @@ function sourceMediaReadIdentity(asset, action) {
   ]);
 }
 
-/** The video, or the video with the new file that waits for a choice. */
+/**
+ * The video, or the video with the new file that waits for a choice.
+ * @param {any} firestore
+ * @param {{ assetId: string, replacementId?: string }} request
+ */
 async function readSourceMediaAsset(firestore, { assetId, replacementId }) {
   const snapshot = await firestore.collection("mediaSourceAssets").doc(assetId).get();
   if (!snapshot.exists) return null;
