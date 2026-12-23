@@ -16,7 +16,10 @@ import {
 import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 
 /** The minimum wage figure reads one approved dataset release with a rate for each January 1. */
-type WageRelease = Pick<DatasetRelease, "unit" | "value" | "period" | "geography" | "points" | "source"> & {
+type WageRelease = Pick<
+  DatasetRelease,
+  "unit" | "value" | "period" | "geography" | "points" | "source" | "releasedOn"
+> & {
   reuse: Pick<DatasetRelease["reuse"], "exports" | "note">;
 };
 /** The dataset's Source series names the one series this figure describes. */
@@ -72,9 +75,14 @@ function rates(release: WageRelease): Rate[] | string {
   if (
     list.length < 3 ||
     release.points.some((point) => !point.period.endsWith("-01-01")) ||
-    list.some((rate, index) => rate.value <= 0 || (index > 0 && rate.year !== list[index - 1].year + 1))
+    list.some(
+      (rate, index) => rate.value <= 0 || rate.value >= 100 || (index > 0 && rate.year !== list[index - 1].year + 1),
+    )
   )
-    return "points: The Data Hub minimum wage needs a rate for January 1 of each year, with no gaps, for three years or more.";
+    return "points: The Data Hub minimum wage needs a rate for January 1 of each year, with no gaps, for three years or more. Each rate is above $0 and below $100.";
+  // The rate before the newest one is current when the release appears, so it must have started by then.
+  if (list.at(-1)!.year > Number(release.releasedOn.slice(0, 4)) + 1)
+    return "points: Include one announced rate at most. The newest rate can start no later than the January 1 after the source's release date.";
   const year = Number(release.period.start.slice(0, 4));
   if (release.period.start !== `${year}-01-01` || release.period.end !== `${year}-12-31` || year < list.at(-2)!.year)
     return "period: The Data Hub minimum wage needs one calendar year, either the year of the newest rate or the year before it.";
@@ -231,8 +239,8 @@ function builtPalette(shell: string): Palette {
   };
 }
 const f = (value: number) => value.toFixed(1);
-/** The reader drops trailing zeros beside a unit. */
-const hourly = (value: number) => `$${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}/hr`;
+/** Whole dollars have no cents beside the unit, as on the page. */
+const hourly = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}/hr`;
 const announcedDay = (future: Comparison) => future.label.split(" · ")[0];
 function reading(future?: Comparison): string {
   return `Each zero-based bar is an effective historical January 1 rate for most workers.${future ? ` The ${dollars(future.referenceValue!)} rate announced for ${announcedDay(future).replace("Jan.", "January")} is shown separately, not as an effective historical rate.` : ""}`;

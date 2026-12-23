@@ -962,7 +962,7 @@
     if(unit==='cents/kWh')return n+'¢/kWh';
     if(unit==='USD/month')return '$'+n+'/mo';
     if(unit==='USD/year'||unit==='USD')return '$'+n;
-    if(unit==='USD/hour')return '$'+n+'/hr';
+    if(unit==='USD/hour')return '$'+(Number.isInteger(value)?n:Number(value).toFixed(2))+'/hr';
     if(unit==='%')return n+'%';
     if(unit==='in')return n+' in.';
     return n+(unit?' '+unit:'');

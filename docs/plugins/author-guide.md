@@ -271,7 +271,7 @@ Extra rules for the Data Hub electricity price. Boardwalk applies them when `sou
 Extra rules for the Data Hub minimum wage. Boardwalk applies them when `source.seriesId` is `NJDOL-MINIMUM-WAGE-MOST-WORKERS`, `unit` is `usd_hour` and the geography is the state of New Jersey:
 
 - `source.url` starts with `https://www.nj.gov/labor/`.
-- `points` has the rate for most workers on January 1 of each year, in dollars. It has three years or more and no gaps. The newest point can be an announced rate.
+- `points` has the rate for most workers on January 1 of each year, in dollars. It has three years or more and no gaps, and each rate is below $100. The newest point can be an announced rate, for no later than the January 1 after `releasedOn`.
 - `period` is one full calendar year: the year of the newest point or the year before it. `value` equals the point for that year.
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 

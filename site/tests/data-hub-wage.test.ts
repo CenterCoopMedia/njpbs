@@ -190,6 +190,12 @@ describe("Data Hub minimum wage from an approved dataset release", () => {
       "period",
     ],
     ["an old period", { value: 15, period: { start: "2026-01-01", end: "2026-12-31", label: "2026" } }, "period"],
+    ["two announced rates", { releasedOn: "2026-10-01" }, "points"],
+    [
+      "a rate typed in cents",
+      { points: [...wageProjection().release.points.slice(0, -1), { period: "2028-01-01", value: 1750 }] },
+      "points",
+    ],
     ["a value from another year", { value: 17.5 }, "value"],
     ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
