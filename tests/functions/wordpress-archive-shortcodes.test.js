@@ -259,3 +259,23 @@ it("keeps the text of a link to a closed service and shows no byline on a number
   expect(storyCredits(story("1", { taxonomy }), names).credits).toEqual([]);
   expect(storyCredits(story("1", { taxonomy: taxonomy.slice(0, 1) }), names).credits).toHaveLength(1);
 });
+
+it("points a link to an old address of an imported story at its Post, and only then", () => {
+  const old = "https://www.njspotlightnews.org";
+  const others = [
+    story("2", { permalink: `${old}/2012/07/12-0730-2133/` }),
+    story("3", { permalink: `${old}/2013/03/13-03-14-a-school/` }),
+    story("4", { permalink: `${old}/video/a-clip/` }),
+  ];
+  const href = (url) => {
+    const { blocks } = convert(story("1", { html: `<p><a href="${url}">Read it</a></p>` }), others);
+    const [node] = blocks[0].data.content.content[0].content;
+    expect(node.text).toBe("Read it");
+    return node.marks[0].attrs.href;
+  };
+  expect(href("http://www.njspotlight.com/stories/12/0730/2133/")).toBe("/njspotlight/story-2/");
+  expect(href(`${old}/stories/13/03/14/a-school/?ref=mail#top`)).toBe("/njspotlight/story-3/#top");
+  expect(href(`${old}/?p=3`)).toBe("/njspotlight/story-3/");
+  for (const url of [`${old}/?p=9`, `${old}/news/video/a-clip/`, "https://example.org/video/a-clip/"])
+    expect(href(url)).toBe(url);
+});

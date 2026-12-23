@@ -149,11 +149,23 @@ async function planSlugs(firestore, source, stories) {
 const documentIds = async (firestore, collection) =>
   (await firestore.collection(collection).select().get()).docs.map(({ id }) => id);
 
-/** Everything a story's conversion needs, read once for the import and the verifier. */
-export async function archiveContext({ firestore, file, extraBylines = null, only = null, archiveMedia = false }) {
+/**
+ * Everything a story's conversion needs, read once for the import and the verifier. Links go to the
+ * stories in `only`, or to all, and to the stories whose document ids are in `linked`.
+ */
+export async function archiveContext({
+  firestore,
+  file,
+  extraBylines = null,
+  only = null,
+  linked = null,
+  archiveMedia = false,
+}) {
   const { source, rows } = await readArchiveRows(file);
   const stories = rows.filter((row) => row.kind === "story");
-  const eligible = stories.filter((story) => !importExclusion(story, only));
+  const eligible = stories.filter(
+    (story) => !importExclusion(story, linked?.has(archivePostId(source, story.postId)) ? null : only),
+  );
   const missing = [...(only ?? [])].filter((id) => !stories.some((story) => story.postId === id));
   if (missing.length) throw new ArchiveInputError(`The interchange file has no story ${missing.join(", ")}.`);
   const lookup = storyLookup(rows);
