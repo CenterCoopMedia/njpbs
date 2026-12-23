@@ -123,7 +123,7 @@
 .content-outline .block-outline-copy strong {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   overflow: hidden;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -365,7 +365,7 @@
   color: var(--cms-ink-muted);
 }
 .content-outline-shell[data-navigation-only] .content-outline .block-outline-copy strong {
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
 }
 .editor-arrange-surface .content-outline-shell[data-docked] .content-outline {
   position: static;

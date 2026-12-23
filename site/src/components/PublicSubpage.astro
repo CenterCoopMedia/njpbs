@@ -22,17 +22,20 @@ import ScheduleNowNext from "./ScheduleNowNext.astro";
 import { renderSchedule } from "../lib/cms-render-context";
 import { loadScheduleData } from "../lib/build/schedule-data";
 import type { CmsServicePageProjection } from "../lib/cms-service-page";
-import { renderServiceIntroduction, renderServiceNotice, renderServiceBody, servicePageClass } from "../lib/cms-service-render";
+import { renderOrderedServiceBody, renderServiceIntroduction, renderServiceNotice, renderServiceBody, servicePageClass } from "../lib/cms-service-render";
 import { njDecidesServiceHeading } from "../../../packages/content-core/src/nj-decides-page";
 import NjDecidesPageHeading from "./NjDecidesPageHeading.astro";
 import type { PageTheme } from "../../../packages/content-core/src/content-model";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
+import CmsBlocks from "./CmsBlocks.astro";
+import type { CollectionEntry } from "astro:content";
 import "../styles/service-page.css";
 
 interface Props {
   page: LaunchFallbackPage;
   pageTheme?: PageTheme;
   cmsService?: CmsServicePageProjection;
+  cmsEntry?: CollectionEntry<"cmsPages">;
   heroBackgroundImage?: {
     url: string;
     width: number;
@@ -84,6 +87,7 @@ const {
   page,
   pageTheme,
   cmsService,
+  cmsEntry,
   heroBackgroundImage,
   heroBackgroundPosition,
 } = Astro.props as Props;
@@ -701,7 +705,17 @@ const articleClass = [
     )
   }
 
-  {cmsService ? <Fragment set:html={renderServiceBody(cmsService)} /> : <section class="public-page__body" aria-label={`${page.title} details`}>
+  {cmsService?.orderedBody && cmsEntry ? <section class="public-page__body" aria-label={`${page.title} details`}>
+    {renderOrderedServiceBody(cmsService.orderedBody).map((run) =>
+      "html" in run ? (
+        <div class="public-page__copy" set:html={run.html} />
+      ) : (
+        <div>
+          <CmsBlocks entry={{ ...cmsEntry, data: { ...cmsEntry.data, blocks: run.blocks } }} contained={false} />
+        </div>
+      )
+    )}
+  </section> : cmsService ? <Fragment set:html={renderServiceBody(cmsService)} /> : <section class="public-page__body" aria-label={`${page.title} details`}>
     <div class="public-page__copy">
       {(
         <>

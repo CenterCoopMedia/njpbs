@@ -1762,7 +1762,11 @@ describe("ContentTab", () => {
       );
 
       const givingPage = pageId === "give" || pageId === "passport";
-      const actionLabel = givingPage ? "Edit Donation actions" : "Edit Hero actions";
+      const actionLabel = givingPage
+        ? "Edit Donation actions"
+        : pageId === "about"
+          ? "Edit buttons 1"
+          : "Edit Hero actions";
       const destinationsLabel = givingPage ? "Edit card set 6" : /^Edit .* destinations$/;
       // These controls have explicit accessible labels; avoid scanning the full preview tree.
       const editActions = await screen.findByLabelText(actionLabel, { selector: "button" }, { timeout: 10_000 });
