@@ -263,6 +263,14 @@ export function PublishedVersionStatus({
     saved?.recordPublication?.pageLive === true &&
     saved.recordPublication.status === "pending" &&
     saved.recordPublication.sourceVersion === pendingVersion;
+  // The server has answered for this record: its public update is not complete yet.
+  const recordUnconfirmed =
+    !metadata?.unavailable &&
+    !recordConfirmed &&
+    !recordPageLive &&
+    confirmedRecord !== undefined &&
+    confirmedRecord.status !== "success" &&
+    confirmedRecord.sourceVersion === pendingVersion;
   const pageRemoved = !metadata?.unavailable && saved?.pageRemoved === true && !saved.publiclyVisible;
   const canConfirm = Boolean(
     pageRemoved ||
@@ -281,6 +289,7 @@ export function PublishedVersionStatus({
     watchPublicReceipts &&
     !canConfirm &&
     !servedPost &&
+    !recordUnconfirmed &&
     (publicStatus?.state === "checking" || pageChecking || keyPending),
   );
   // A list row shows a running check in its badge. A line of its own would go away with the
@@ -429,6 +438,12 @@ export function PublishedVersionStatus({
               ? `Version ${publishedVersion} live`
               : "Published copy live"
             : "Not live";
+    } else if (recordUnconfirmed) {
+      liveLabel = withdrawal
+        ? "Removal not confirmed yet"
+        : publishedVersion
+          ? `Version ${publishedVersion} not live yet`
+          : "Not live yet";
     } else if (publicCheckRunning) {
       liveLabel = "Checking public site…";
     } else {

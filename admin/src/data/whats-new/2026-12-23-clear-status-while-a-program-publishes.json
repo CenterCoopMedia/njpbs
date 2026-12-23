@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Clear status while a Program or Event publishes",
+  "body": "After you published a Program or Event, Boardwalk showed \"Public status unavailable\" until the update was complete. It now shows which version is not live yet. When you unpublish, it shows that the removal is not confirmed yet.",
+  "prs": []
+}
