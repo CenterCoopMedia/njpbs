@@ -3911,9 +3911,10 @@ describe("BlockEditor draft settling across save shapes (#579)", () => {
 
 describe("BlockEditor add-block palette and outline guidance", () => {
   it("keeps the Data Hub picker open when the Page block limit refuses insertion", () => {
-    const blocks = Array.from({ length: 40 }, (_, order) => ({ ...createBlock("divider", `divider-${order}`), order }));
+    // A Page with a Data Hub section holds 60 blocks, so the first section counts toward that limit.
+    const blocks = Array.from({ length: 60 }, (_, order) => ({ ...createBlock("divider", `divider-${order}`), order }));
     render(<BlockEditor section="genericPage" pageId="data-hub" initialBlocks={blocks} newId={counterIds()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add content: position 41" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add content: position 61" }));
     const dialog = screen.getByRole("dialog", { name: "Add content" });
     fireEvent.click(within(dialog).getByRole("radio", { name: "Data Hub section" }));
     const commit = within(dialog).getByRole("button", { name: "Insert block" });
