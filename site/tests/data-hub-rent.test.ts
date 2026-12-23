@@ -227,7 +227,11 @@ describe("Data Hub median rent from an approved dataset release", () => {
 
   it.each([
     [{ nj: [1702, 21], us: [1802, 5] }, "$100 (5.5%) below the national $1,802", "$100 (−5.5%) in 2031. This is"],
-    [{ nj: [1802, 21], us: [1802, 5] }, "the same as the national $1,802", "survey estimates are the same in 2031. This is"],
+    [
+      { nj: [1802, 21], us: [1802, 5] },
+      "the same as the national $1,802 estimate for the same survey year and table. Each estimate has a margin of error",
+      "survey estimates are the same in 2031. Each estimate has a margin of error, so the true medians can differ. This is",
+    ],
     [
       { nj: [1815, 12], us: [1802, 5] },
       `same survey year and table. ${NOT_SIGNIFICANT}`,
