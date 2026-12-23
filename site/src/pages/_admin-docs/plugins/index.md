@@ -115,6 +115,15 @@ plugin shows **Held** until the draft is approved or discarded.
 
 ## Approve a release
 
+<figure class="admin-docs-video">
+<video controls preload="none" playsinline width="1280" height="720" poster="/guide-content/videos/plugin-figure.jpg" aria-label="Approve a plugin's numbers and place the figure" src="/guide-content/videos/plugin-figure.mp4">
+<track kind="chapters" src="/guide-content/videos/plugin-figure.vtt" srclang="en" label="Chapters" default></track>
+</video>
+<figcaption>Approve a plugin's numbers and place the figure. <a href="/guide/video-tutorials#approve-a-plugins-numbers-and-place-the-figure">Open this video in the tutorial list</a>.</figcaption>
+</figure>
+
+<p>Transcript: Approve a plugin's numbers and place the figure. <a href="/guide/video-tutorials#approve-a-plugins-numbers-and-place-the-figure">Read the full transcript in the tutorial list</a>.</p>
+
 Only publishers and admins can approve. Compare the numbers and dates with the
 source before you approve. After approval, readers can see the new numbers.
 

@@ -201,7 +201,7 @@ Written steps: [Metadata and media](/guide/metadata-and-media#open-the-media-lib
 <p>A collection groups media for one production. The files stay where they are.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Select Media library&quot; and &quot;Images, videos, audio and collections all live there.&quot; The pointer clicks it, and the next page opens.</li>
+<li>A callout says &quot;Select Media library&quot; and &quot;Collections live there too.&quot; The pointer clicks it, and the next page opens.</li>
 </ul>
 <p><strong>Step 1 of 7: Open the Collections tab</strong></p>
 <p>It lists your private collections and the ones for all staff.</p>
@@ -222,7 +222,7 @@ Written steps: [Metadata and media](/guide/metadata-and-media#open-the-media-lib
 <p>On the Videos tab, check the box on each one you want.</p>
 <p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
 <ul>
-<li>A callout says &quot;Point to a card&quot; and &quot;Its checkbox appears.&quot; The pointer rests on it.</li>
+<li>A callout says &quot;Point to a card&quot;. The pointer rests on it.</li>
 <li>A callout says &quot;Check the first video&quot;. The pointer clicks it.</li>
 <li>A callout says &quot;Check the next one&quot;. The pointer clicks it. The result callout says &quot;Then use Add to collection&quot;.</li>
 </ul>
@@ -282,6 +282,93 @@ Written steps: [Metadata and media](/guide/metadata-and-media#open-the-media-lib
 </details>
 
 Written steps: [Media collections](/guide/metadata-and-media#organize-a-media-collection).
+
+## Approve a plugin's numbers and place the figure
+
+<figure class="admin-docs-video">
+<video controls preload="none" playsinline width="1280" height="720" poster="/guide-content/videos/plugin-figure.jpg" aria-label="Approve a plugin's numbers and place the figure" src="/guide-content/videos/plugin-figure.mp4">
+<track kind="chapters" src="/guide-content/videos/plugin-figure.vtt" srclang="en" label="Chapters" default></track>
+</video>
+<figcaption>Approve a plugin's numbers and place the figure. <a href="/guide/video-tutorials#approve-a-plugins-numbers-and-place-the-figure">Open this video in the tutorial list</a>.</figcaption>
+</figure>
+
+<details><summary>Transcript: Approve a plugin's numbers and place the figure</summary>
+<p>Descriptive guide. The video has interface sounds, optional instrumental music, and no spoken narration.</p>
+<p><strong>Title</strong></p>
+<p>The NJ PBS logo and &quot;Approve a plugin's numbers and place the figure&quot;. The opening includes a screen preview, duration and step count.</p>
+<p>Outcome: &quot;You check new numbers from a plugin, publish them, and add their figure to a page.&quot;</p>
+<p><strong>Overview: Start from Home and the rail</strong></p>
+<p>A plugin brings a set of numbers into Boardwalk and keeps them current.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select Plugins&quot; and &quot;It is under Administration, for publishers and admins.&quot; The pointer clicks it, and the next page opens.</li>
+</ul>
+<p><strong>Step 1 of 6: Find the plugin that needs approval</strong></p>
+<p>The State column shows which plugin is waiting for you.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;New numbers are waiting&quot; and &quot;They are not public yet.&quot;</li>
+<li>A callout says &quot;Open the plugin&quot;. The pointer clicks it.</li>
+</ul>
+<p><strong>Step 2 of 6: Compare the numbers</strong></p>
+<p>Check the waiting numbers and dates against the source before you approve.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select Approve&quot; and &quot;Nothing publishes yet. The numbers open first.&quot; The pointer clicks it.</li>
+<li>A callout says &quot;Open the source to compare&quot;.</li>
+<li>A callout says &quot;The new number is in bold&quot; and &quot;July has no published number yet.&quot;</li>
+</ul>
+<p><strong>Step 3 of 6: Publish, then place the figure</strong></p>
+<p>If a number is wrong, select Cancel and tell the plugin's owner.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select Approve and publish&quot;. The pointer clicks it. The result callout says &quot;Later updates publish by themselves&quot;.</li>
+<li>A callout says &quot;Select Place on a page&quot;. The pointer clicks it.</li>
+</ul>
+<p><strong>Step 4 of 6: Choose a page for the figure</strong></p>
+<p>The page opens in the editor, ready for the figure.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Type the page's name&quot;. The pointer clicks it and types &quot;Libraries&quot;.</li>
+<li>A callout says &quot;Select Edit draft&quot;. The pointer clicks it, and the next page opens.</li>
+</ul>
+<p><strong>Step 5 of 6: Add the figure</strong></p>
+<p>Boardwalk selects the plugin's dataset for the first figure you add.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Select Add&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Choose Data figure&quot;. The pointer clicks it.</li>
+<li>A callout says &quot;Select Insert block&quot;. The pointer clicks it. The result callout says &quot;The approved number is in place&quot;.</li>
+</ul>
+<p><strong>Step 6 of 6: Check the version and save</strong></p>
+<p>The latest approved release keeps the figure current without another publish.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<ul>
+<li>A callout says &quot;Boardwalk selects this for you&quot; and &quot;Keep this reporting release holds one period instead.&quot;</li>
+<li>A callout says &quot;Select Save draft&quot;. The pointer clicks it. The result callout says &quot;Preview and publish as usual&quot;.</li>
+</ul>
+<p><strong>Tip: Read the words around the figure</strong></p>
+<p>An update changes the figure. It does not change the sentences on the page.</p>
+<p>The Boardwalk screen appears in a browser frame. Focus treatment identifies the named controls.</p>
+<p>Remember:</p>
+<ul>
+<li>Fix any sentence with an old number</li>
+</ul>
+<p><strong>Recap</strong></p>
+<p>&quot;Recap&quot;. Result pictures and confirmation marks accompany these points:</p>
+<ol>
+<li>Find the waiting plugin</li>
+<li>Compare with the source</li>
+<li>Approve and publish</li>
+<li>Choose a page</li>
+<li>Add a Data figure</li>
+<li>Check the version and save</li>
+</ol>
+<p><strong>End</strong></p>
+<p>The NJ PBS logo and &quot;More help: open the Boardwalk guide from Home.&quot;</p>
+</details>
+
+Written steps: [Approve a release](/guide/plugins#approve-a-release) and [Place a figure on a page](/guide/plugins#place-a-figure-on-a-page).
 
 ## Write, save, and publish a post
 

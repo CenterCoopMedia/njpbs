@@ -88,5 +88,11 @@
     "title": "Pause and resume a video upload",
     "page": "shared-video-library",
     "heading": "Pause, resume, or cancel a transfer"
+  },
+  {
+    "id": "plugin-figure",
+    "title": "Approve a plugin's numbers and place the figure",
+    "page": "plugins",
+    "heading": "Approve a release"
   }
 ]
