@@ -109,6 +109,9 @@ describe("MediaInspector viewer modes", () => {
     expect(saveMetadata.mock.calls[0][1]).toMatchObject({ shootLocation: "Montclair Township, Essex County" });
     expect(onSaveReceipt.mock.calls[0][0].previous).toMatchObject({ shootLocation: null });
 
+    fireEvent.change(field(), { target: { value: "12 Main Street, Newark" } });
+    expect(field()).toHaveAccessibleDescription("Enter a town or a place name, not a street address.");
+    expect(field()).not.toHaveAttribute("aria-invalid");
     fireEvent.change(field(), { target: { value: "40.7357, -74.1724" } });
     expect(field()).toHaveAccessibleDescription(/not coordinates/);
     fireEvent.submit(field().closest("form")!);

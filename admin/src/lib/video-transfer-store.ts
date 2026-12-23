@@ -1,4 +1,4 @@
-import { MAX_SHOOT_LOCATION_LENGTH, shootLocationProblem } from "./shoot-location";
+import { MAX_SHOOT_LOCATION_LENGTH, shootLocationProblem } from "../../../packages/content-core/src/shoot-location";
 import { EMPTY_UPLOAD_MEDIA_TAGS, uploadMediaTagsText, type UploadMediaTagDraft } from "./media-tags";
 import {
   startVideoUpload,

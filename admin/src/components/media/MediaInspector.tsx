@@ -24,7 +24,7 @@ import { DeleteMediaDialog, type MediaUsageSummary } from "./DeleteMediaDialog";
 import { ImageFileHistorySection } from "./ImageFileHistorySection";
 import { MediaUsageSection } from "./MediaUsageSection";
 import { deleteFailureMessage, deleteKindFor, logDeleteUsageError } from "../../lib/media-delete";
-import { shootLocationProblem } from "../../lib/shoot-location";
+import { shootLocationProblem } from "../../../../packages/content-core/src/shoot-location";
 import { ShootLocationField } from "./ShootLocationField";
 import { mediaLabels } from "../../lib/media-labels";
 import "./MediaViewerFrame.css";

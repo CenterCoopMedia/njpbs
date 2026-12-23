@@ -18,7 +18,8 @@ import {
   uploadSavedMessage,
   type MediaUploader,
 } from "../../lib/library-upload";
-import { shootLocationProblem } from "../../lib/shoot-location";
+import { photoFilePlace } from "../../lib/photo-file-place";
+import { shootLocationProblem } from "../../../../packages/content-core/src/shoot-location";
 import { dropUploadFile, keepUploadFile, noteUploadFailure } from "../../lib/upload-file-store";
 import { splitUploadFiles, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import { routeChosenFiles } from "../../lib/upload-router";
@@ -100,6 +101,8 @@ interface MediaUploadQueueItem {
   licenseOverridden: boolean;
   credit: string;
   shootLocation: string;
+  /** The place came from the photo file, so a place typed for every file replaces it. */
+  shootLocationFromFile?: boolean;
   tags: UploadMediaTagDraft;
   metadataUpdateRequested: boolean;
   metadataRequestOverridden: boolean;
@@ -311,6 +314,7 @@ export function useMediaUploadQueue({
     licenseOverridden: seed?.licenseOverridden ?? false,
     credit: seed?.credit ?? "",
     shootLocation: seed?.shootLocation ?? "",
+    shootLocationFromFile: seed?.shootLocationFromFile,
     tags: seed?.tags ?? EMPTY_UPLOAD_MEDIA_TAGS,
     metadataUpdateRequested: seed?.metadataUpdateRequested ?? batchMetadataRequested,
     metadataRequestOverridden: seed?.metadataRequestOverridden ?? false,
@@ -568,6 +572,25 @@ export function useMediaUploadQueue({
       setCurrentIndex(placeholder || replaceCompleted ? 0 : existing.length);
       return next;
     });
+    for (const file of accepted) if (!retried.get(file)) void fillPlaceFromFile(file);
+  }
+
+  /** Starts a photo with the city saved in it. Text that staff typed stays. */
+  async function fillPlaceFromFile(file: File) {
+    const shootLocation = await photoFilePlace(file);
+    if (!shootLocation) return;
+    setItems((existing) =>
+      existing.map((item) =>
+        item.file === file && item.status === "pending" && !item.shootLocation
+          ? { ...item, shootLocation, shootLocationFromFile: true }
+          : item,
+      ),
+    );
+  }
+
+  /** A file's own place. Empty when the place typed for every file replaces the one from the file. */
+  function ownPlace(item: MediaUploadQueueItem) {
+    return item.shootLocationFromFile && batchShootLocation.trim() ? "" : item.shootLocation;
   }
 
   if (addFilesRef) addFilesRef.current = addFiles;
@@ -700,7 +723,8 @@ export function useMediaUploadQueue({
       asset: null,
       name: item.name.trim() || batchTitle.trim(),
       description: item.description.trim() || batchDescription.trim(),
-      shootLocation: item.shootLocation.trim() || batchShootLocation.trim(),
+      shootLocation: ownPlace(item).trim() || batchShootLocation.trim(),
+      shootLocationFromFile: item.shootLocationFromFile && !batchShootLocation.trim(),
     };
   }
 
@@ -997,6 +1021,7 @@ export function useMediaUploadQueue({
     items,
     nextPendingIndex,
     owner,
+    ownPlace,
     pending,
     pendingIncoming,
     previewUrl,

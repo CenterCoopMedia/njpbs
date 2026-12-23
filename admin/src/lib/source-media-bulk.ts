@@ -1,5 +1,5 @@
 import type { MediaAssetSummary, UpdateMediaMetadata } from "./functions";
-import { shootLocationProblem } from "./shoot-location";
+import { shootLocationProblem } from "../../../packages/content-core/src/shoot-location";
 import type { SourceMediaAssetSummary, updateSourceMediaMetadata } from "./source-media";
 
 export const MAX_BULK_VIDEOS = 100;

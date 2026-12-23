@@ -724,11 +724,12 @@ describe("cmsUpdateMediaMetadata", () => {
     const patch = (shootLocation) => validateMediaMetadataPatch({ assetId: "asset-one", metadata: { shootLocation } });
     expect(patch("Newark City, Essex County")).toBeNull();
     expect(patch("Route 9, exit 38.5")).toBeNull();
+    expect(patch("12 Main Street, Newark")).toBeNull();
     expect(patch(null)).toBeNull();
     expect(patch("x".repeat(201))).toMatch(/200 characters/);
     expect(patch(42)).toMatch(/200 characters/);
     expect(patch("Newark\nEssex")).toMatch(/one line/);
-    for (const position of ["40.7357, -74.1724", "40.7357 N 74.1724 W", "40° 44' N", "maps/@40.7357,-74.1724,15z"]) {
+    for (const position of ["40.7357, -74.1724", "40.7357 N 74.1724 W", "40° 44' N", "maps/@40.7357,-74.1724,15z", "40 44 9 N 74 10 20 W", "Newark 40.73, 74.17"]) {
       expect(patch(position)).toMatch(/not coordinates/);
     }
 

@@ -78,7 +78,7 @@ import { MediaUploadTagInput } from "./MediaTagInput";
 import { chooseFileAgain } from "./shell-video-rows";
 import { SCOPED_UPLOAD_ACCEPT, useMediaUploadQueue, type MediaUploadQueue } from "./useMediaUploadQueue";
 import { mediaLabels } from "../../lib/media-labels";
-import { shootLocationProblem } from "../../lib/shoot-location";
+import { shootLocationProblem } from "../../../../packages/content-core/src/shoot-location";
 import { ShootLocationField } from "./ShootLocationField";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";
@@ -1547,6 +1547,11 @@ function VideoDetails({
   );
 }
 
+/** Says when the place came from the photo file, so staff know to check it. */
+function placeLabel(fromFile: boolean): string {
+  return fromFile ? `${mediaLabels.shootLocation} (read from the photo)` : mediaLabels.shootLocation;
+}
+
 function LibraryDetails({
   library,
   collections,
@@ -1561,6 +1566,7 @@ function LibraryDetails({
   const current = library.current!;
   const file = current.file!;
   const disabled = !library.canEditCurrent;
+  const place = library.ownPlace(current);
   const id = useId();
   // An edit to a file that failed its check makes it ready to start again.
   const update: typeof library.updateCurrent = (patch) =>
@@ -1708,13 +1714,13 @@ function LibraryDetails({
               />
             </label>
             <div className="video-inspector-field is-wide">
-              <label htmlFor={`${id}-shot`}>{mediaLabels.shootLocation}</label>
+              <label htmlFor={`${id}-shot`}>{placeLabel(Boolean(current.shootLocationFromFile && place))}</label>
               <ShootLocationField
                 id={`${id}-shot`}
-                value={current.shootLocation}
+                value={place}
                 placeholder={library.batchShootLocation}
                 disabled={disabled}
-                onChange={(shootLocation) => update({ shootLocation, error: null })}
+                onChange={(shootLocation) => update({ shootLocation, shootLocationFromFile: false, error: null })}
               />
             </div>
             <label className="upload-dialog-check is-wide">

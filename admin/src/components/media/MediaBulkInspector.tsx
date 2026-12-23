@@ -3,7 +3,7 @@ import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import type { MediaAssetSummary } from "../../lib/functions";
 import { cachedPoster } from "../../lib/media-session-cache";
 import { mediaLabels } from "../../lib/media-labels";
-import { shootLocationProblem } from "../../lib/shoot-location";
+import { shootLocationProblem } from "../../../../packages/content-core/src/shoot-location";
 import { mixedTagTokens, tagMatchFor, tagTokenEdit } from "../../lib/media-tags";
 import {
   emptyBulkMetadataDraft,

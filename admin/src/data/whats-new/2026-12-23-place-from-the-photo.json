@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Photos start with the city saved in them",
+  "body": "Many agency and staff photos have a city saved in the file. When you upload a JPEG photo like that, Where it was shot starts with that city. You can change or clear it before you start the upload. A place that you enter for every file is used instead. Boardwalk does not read a GPS position or a street from the photo.",
+  "prs": []
+}

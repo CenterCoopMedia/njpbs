@@ -7,6 +7,7 @@ import UploadDialog, { UploadDialogFrame } from "../src/components/media/UploadD
 import { cmsStopUpload, cmsUpdateMediaMetadata, type MediaAssetSummary, type MediaCategoryDefinition } from "../src/lib/functions";
 import { pruneKeptUploads } from "../src/lib/upload-file-store";
 import { installTestIndexedDb } from "./helpers/indexed-db";
+import { iptcJpeg } from "./helpers/jpeg-details";
 import { uploadMediaReusingDuplicates } from "../src/lib/media-upload";
 import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
 import {
@@ -173,6 +174,46 @@ describe("upload dialog", () => {
       ["shore.png", "Newark City, Essex County"],
       ["second.png", "Essex County"],
       ["agenda.pdf", undefined],
+    ]);
+  });
+
+  it("starts a photo with the city saved in it, until staff type a place (#832)", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(async (_token, file) => ({
+      success: true,
+      asset: { id: file.name, name: file.name, kind: "image" } as MediaAssetSummary,
+    }));
+    renderDialog();
+    const newark = { 90: "Newark", 95: "New Jersey" };
+    act(() =>
+      routeChosenFiles([iptcJpeg(newark, "kept.jpg"), iptcJpeg(newark, "cleared.jpg"), iptcJpeg(newark, "typed.jpg")]),
+    );
+    const own = () => screen.getByRole("combobox", { name: /^Where it was shot/ });
+    const shared = await screen.findByRole("combobox", { name: "Where the photos and videos were shot" });
+    await waitFor(() => expect(own()).toHaveValue("Newark City, Essex County"));
+    expect(own()).toHaveAccessibleName("Where it was shot (read from the photo)");
+
+    // A place for every file wins over the one in the file, and the file's place returns without it.
+    fireEvent.change(shared, { target: { value: "Ocean County" } });
+    expect(own()).toHaveValue("");
+    expect(own()).toHaveAttribute("placeholder", "Ocean County");
+    fireEvent.change(shared, { target: { value: "" } });
+    expect(own()).toHaveValue("Newark City, Essex County");
+
+    const list = within(screen.getByRole("list", { name: "Files to upload" }));
+    fireEvent.click(list.getByRole("button", { name: /^cleared\.jpg/ }));
+    fireEvent.change(own(), { target: { value: "" } });
+    fireEvent.click(list.getByRole("button", { name: /^typed\.jpg/ }));
+    fireEvent.change(own(), { target: { value: "Cape May City, Cape May County" } });
+    expect(own()).toHaveAccessibleName("Where it was shot");
+
+    fireEvent.click(screen.getByRole("button", { name: "Start upload (3 files)" }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(3));
+    expect(
+      vi.mocked(uploadMediaReusingDuplicates).mock.calls.map(([, file, metadata]) => [file.name, metadata.shootLocation]),
+    ).toEqual([
+      ["kept.jpg", "Newark City, Essex County"],
+      ["cleared.jpg", undefined],
+      ["typed.jpg", "Cape May City, Cape May County"],
     ]);
   });
 

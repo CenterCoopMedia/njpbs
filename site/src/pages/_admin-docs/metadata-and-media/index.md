@@ -607,8 +607,11 @@ Check:
   is used as an image.
 - **Where it was shot:** names the place of a photo or video. The field is
   optional and only staff see it. Start to type a New Jersey town or county and
-  choose it from the list, or type any other place. Boardwalk does not read a
-  location from the file, and it does not accept map coordinates.
+  choose it from the list, or type any other place, but not a street address.
+  When you upload a JPEG photo
+  with a city saved in it, the field starts with that city. You can change or
+  clear it. Boardwalk does not read a GPS position or a street from the file, and
+  it does not accept map coordinates.
 - **Credit:** identifies the required source or creator.
 - **License or usage note:** confirms that NJ PBS may use the asset as intended.
 - **Tags and category:** support future discovery.

@@ -12,7 +12,7 @@ import { deleteSourceMedia, updateSourceMediaMetadata, type SourceMediaAssetSumm
 import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } from "../../lib/video-frame-rate";
 import { formatMediaDuration, formatVideoBytes } from "../../lib/media-format";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
-import { shootLocationProblem } from "../../lib/shoot-location";
+import { shootLocationProblem } from "../../../../packages/content-core/src/shoot-location";
 import { ShootLocationField } from "./ShootLocationField";
 import { mediaLabels } from "../../lib/media-labels";
 import { useMediaFeedback, type MediaFeedback } from "../../lib/use-media-feedback";
