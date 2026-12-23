@@ -66,6 +66,7 @@ import type { RecordKind, SectionId } from "../../../packages/content-core/src/e
 import { contentSectionForPublicPage } from "../../../packages/content-core/src/content-sections";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
 import type { ExitSaveOutcome } from "../lib/exit-save";
+import { recordsEqual } from "../lib/record-equality";
 import { can, hasCapability, type Principal } from "../../../packages/content-core/src/rbac";
 import type { PageDirectoryApi } from "./PagesDirectory";
 import { pageCompositionSeed } from "../../../packages/content-core/src/page-composition-seeds";
@@ -315,6 +316,10 @@ export function ContentTab({
   // beside that surface so a successful create in another draft cannot consume or
   // clear the retry identity of a failed request (#542).
   const pendingCreateNonces = useRef(new Map<RecordKind, string>());
+  // The last create of each kind that got no answer. The server may have made that record.
+  const unansweredCreates = useRef(new Map<RecordKind, ReturnType<typeof recordSaveRequest>>());
+  // The record that a repeated create returned, while its form still has no id.
+  const foundCreates = useRef(new Map<RecordKind, { section?: string; fields: Record<string, unknown> }>());
   const pendingPostDuplicateNonces = useRef(new Map<string, string>());
   // Keep the complete authenticated snapshot and its trusted composition marker together.
   // Legacy Home shelf saves need the raw blocks to restore every ignored value byte-for-byte;
@@ -960,6 +965,11 @@ export function ContentTab({
       record: Record<string, unknown>,
       options?: { force?: boolean; createNonce?: string },
     ): Promise<RecordSaveReceipt> => {
+      const isNew = typeof record.id !== "string";
+      const found = isNew ? foundCreates.current.get(kind) : undefined;
+      if (found && (found.fields.unassignedDraft === true || (record.section || undefined) === found.section)) {
+        record = { ...record, ...found.fields };
+      }
       const creating = typeof record.id !== "string";
       let assertReviewActive: (() => void) | undefined;
       if (options?.force && !creating) {
@@ -979,14 +989,45 @@ export function ContentTab({
       if (creating && !pendingCreateNonces.current.has(kind)) {
         pendingCreateNonces.current.set(kind, options?.createNonce ?? globalThis.crypto.randomUUID());
       }
-      const response = await cmsSaveContent(
-        idToken,
-        recordSaveRequest(kind, record, {
-          force: options?.force,
-          idempotencyKey: pendingCreateNonces.current.get(kind),
-        }),
-      );
-      if (creating) pendingCreateNonces.current.delete(kind);
+      const requestOptions = { force: options?.force, idempotencyKey: pendingCreateNonces.current.get(kind) };
+      let request = recordSaveRequest(kind, record, requestOptions);
+      const unanswered = creating ? unansweredCreates.current.get(kind) : undefined;
+      // The server addresses a create by its nonce and its content, so changed text under the
+      // same nonce makes a second record (#1921). Send the unanswered create again first: that
+      // returns the record it made, or makes it now. Then save the newer text to that record.
+      // An area can only be chosen on a create, so a changed area still makes its own record.
+      if (unanswered && !recordsEqual(unanswered, request)) {
+        const first = await cmsSaveContent(idToken, unanswered).catch((error: unknown) => {
+          // Refused as invalid, so the earlier create made nothing.
+          if (error instanceof HttpError && error.status === 400) return null;
+          throw error;
+        });
+        unansweredCreates.current.delete(kind);
+        if (first) {
+          // Kept until a save is answered, so every further retry edits this record. If an edit was
+          // stored but not answered, the next one gets the usual version conflict and its review.
+          const { id, version, unassignedDraft } = first.document;
+          const fields = { id, version, unassignedDraft };
+          foundCreates.current.set(kind, { section: unanswered.section, fields });
+          if (request.section === unanswered.section || unassignedDraft === true) {
+            request = recordSaveRequest(kind, { ...record, ...fields }, requestOptions);
+          }
+        }
+      }
+      let response;
+      try {
+        response = await cmsSaveContent(idToken, request);
+      } catch (error) {
+        if (request.id === undefined && !(error instanceof HttpError && error.status < 500)) {
+          unansweredCreates.current.set(kind, request);
+        }
+        throw error;
+      }
+      if (isNew) {
+        pendingCreateNonces.current.delete(kind);
+        unansweredCreates.current.delete(kind);
+        foundCreates.current.delete(kind);
+      }
       return {
         kind: "record-save-receipt",
         document: response.document,
@@ -999,6 +1040,8 @@ export function ContentTab({
 
   const abandonRecordCreate = useCallback((kind: RecordKind) => {
     pendingCreateNonces.current.delete(kind);
+    unansweredCreates.current.delete(kind);
+    foundCreates.current.delete(kind);
   }, []);
   const pendingRecordCreateNonce = useCallback((kind: RecordKind) => pendingCreateNonces.current.get(kind), []);
 

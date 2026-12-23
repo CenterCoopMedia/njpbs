@@ -3070,6 +3070,107 @@ describe("ContentTab records (cmsPosts)", () => {
     expect(await screen.findByText("Saved.")).toBeTruthy();
   });
 
+  it("saves newer text to the record that an unanswered create made (#1921)", async () => {
+    const stored = { id: "spo-1", type: "sponsor", name: "WNET", href: "https://www.wnet.org", version: 1 };
+    const answer = (document: Record<string, unknown>) => ({
+      success: true, collection: "cmsPosts", id: "spo-1", created: document.version === 1, replayed: false, document,
+    });
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce(answer(stored))
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce(answer({ ...stored, name: "WNET Group", version: 2 }));
+
+    render(<ContentTab principal={siteWideEditor} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sponsor" }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "WNET" } });
+    fireEvent.change(screen.getByLabelText(/^Website/), { target: { value: "https://www.wnet.org" } });
+    chooseRecordSection();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(1));
+    await screen.findByText("Failed to fetch");
+
+    // The text changes before the retry, and the retry's own edit is not answered either.
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "WNET Group" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(3));
+    await screen.findByText("Failed to fetch");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(4));
+
+    const bodies = functionsMocks.cmsSaveContent.mock.calls.map((call) => call[1]);
+    expect(bodies[1]).toEqual(bodies[0]);
+    for (const edit of [bodies[2], bodies[3]]) {
+      expect(edit).toMatchObject({ id: "spo-1", baseVersion: 1, document: { name: "WNET Group" } });
+      expect(edit.idempotencyKey).toBeUndefined();
+      expect(edit.section).toBeUndefined();
+    }
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+  });
+
+  it("reviews and saves newer text when the edit after a repeated create was stored but not answered (#1921)", async () => {
+    const stored = { id: "spo-1", type: "sponsor", name: "WNET", href: "https://www.wnet.org", version: 1 };
+    const answer = (document: Record<string, unknown>) => ({
+      success: true, collection: "cmsPosts", id: "spo-1", created: document.version === 1, replayed: false, document,
+    });
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValueOnce(answer(stored))
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockRejectedValueOnce(new HttpError(409, "This document changed since you opened it.", { versionConflict: true }))
+      .mockResolvedValueOnce(answer({ ...stored, name: "WNET Group Inc", version: 3 }));
+    render(<ContentTab principal={siteWideEditor} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sponsor" }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "WNET" } });
+    fireEvent.change(screen.getByLabelText(/^Website/), { target: { value: "https://www.wnet.org" } });
+    chooseRecordSection();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Failed to fetch");
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "WNET Group" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(3));
+    await screen.findByText("Failed to fetch");
+
+    // The server stored that edit as version 2. More text is typed before the next save.
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "WNET Group Inc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText(/Someone else saved this record/);
+    mockFoundContent({ ...stored, name: "WNET Group", version: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Save anyway, overwriting their changes" }));
+    const review = await screen.findByRole("dialog");
+    expect(within(review).getByText("WNET Group")).toBeTruthy();
+    fireEvent.click(within(review).getByRole("button", { name: "Save my changes over this version" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(5));
+    expect(functionsMocks.cmsSaveContent.mock.calls[4]![1]).toMatchObject({
+      id: "spo-1", baseVersion: 2, document: { name: "WNET Group Inc" },
+    });
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+  });
+
+  it("makes the record from the newer text when the unanswered create is refused as invalid (#1921)", async () => {
+    functionsMocks.cmsSaveContent
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockRejectedValueOnce(new HttpError(400, "Enter a full website address."))
+      .mockResolvedValueOnce({
+        success: true, collection: "cmsPosts", id: "spo-1", created: true, replayed: false,
+        document: { id: "spo-1", type: "sponsor", name: "WNET Group", href: "https://www.wnet.org", version: 1 },
+      });
+    render(<ContentTab principal={siteWideEditor} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sponsor" }));
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "WNET" } });
+    fireEvent.change(screen.getByLabelText(/^Website/), { target: { value: "https://www.wnet.org" } });
+    chooseRecordSection();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Failed to fetch");
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "WNET Group" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(3));
+    const body = functionsMocks.cmsSaveContent.mock.calls[2]![1];
+    expect(body.id).toBeUndefined();
+    expect(typeof body.idempotencyKey).toBe("string");
+    expect(body.document).toMatchObject({ name: "WNET Group" });
+  });
+
   it("keeps a failed create nonce with its draft while another draft saves", async () => {
     functionsMocks.cmsSaveContent
       .mockRejectedValueOnce(new Error("Request failed with 500"))
