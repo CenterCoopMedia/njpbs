@@ -2,6 +2,7 @@ import { previewRendererBindings } from "./deployment-settings.mjs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { PrivateProviderNotSent } from "./public-release-private-provider.mjs";
+import { kindCause } from "./provider-call.mjs";
 import { requireWorkerReadback } from "./cloudflare-worker-readback.mjs";
 
 const ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
@@ -13,14 +14,14 @@ const DEV_SECRETS = ["CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET"]
 const CONTRACTS = ["previewRequest", "postChrome", "settings", "capabilities", "adminSession"];
 const privateBytes = new WeakMap();
 export class PreviewProviderError extends Error {
-  constructor(code, uncertain = false) {
-    super("Private preview provider refused");
+  constructor(code, uncertain = false, error = undefined) {
+    super("Private preview provider refused", error && kindCause(error));
     this.code = code;
     this.uncertain = uncertain;
   }
 }
-const reject = (code = "invalid-input", uncertain = false) => {
-  throw new PreviewProviderError(code, uncertain);
+const reject = (code = "invalid-input", uncertain = false, error = undefined) => {
+  throw new PreviewProviderError(code, uncertain, error);
 };
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 function exact(v, keys) {
@@ -174,16 +175,16 @@ export async function preparePrivatePreviewPair({ pair: raw, config, multipart, 
     form = await new Response(bytes, {
       headers: { "content-type": `multipart/form-data; boundary=${boundary.slice(2)}` },
     }).formData();
-  } catch {
-    reject();
+  } catch (error) {
+    reject(undefined, false, error);
   }
   const keys = [...form.keys()];
   if (new Set(keys).size !== keys.length || keys.length > 128) reject();
   let metadata;
   try {
     metadata = JSON.parse(form.get("metadata"));
-  } catch {
-    reject();
+  } catch (error) {
+    reject(undefined, false, error);
   }
   const required = [
     "main_module",
@@ -327,9 +328,9 @@ export function createPrivatePreviewPairProvider({
       const result = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       if (result.success !== true || !Object.hasOwn(result, "result") || result.errors?.length) reject();
       return result;
-    } catch {
-      if (!sent && method !== "GET") throw new PrivateProviderNotSent();
-      reject("provider-request-failed", sent && method !== "GET");
+    } catch (error) {
+      if (!sent && method !== "GET") throw new PrivateProviderNotSent(error);
+      reject("provider-request-failed", sent && method !== "GET", error);
     }
   }
   async function list(endpoint, mode = "single") {
@@ -642,8 +643,8 @@ export function createPrivatePreviewPairProvider({
         upload.bindings = upload.bindings.map((b) =>
           values.has(b.name) ? { name: b.name, type: "secret_text", text: values.get(b.name) } : b,
         );
-      } catch {
-        throw new PrivateProviderNotSent();
+      } catch (error) {
+        throw new PrivateProviderNotSent(error);
       }
       const form = new FormData();
       form.set("metadata", JSON.stringify(upload));

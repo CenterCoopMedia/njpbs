@@ -218,6 +218,9 @@ export function faultKind(error) {
   if (/^[A-Za-z][A-Za-z0-9_-]{1,40}(?:\/[a-z-]{1,40})?$/.test(error?.code ?? "")) return error.code;
   if (Number.isInteger(error?.code)) return `code ${error.code}`;
   if (isChildFault(error) && Number.isInteger(error.status)) return `exit ${error.status}`;
+  // A wrapped error names its first cause; a refusal of ours is its own code: dev_target_required.
+  if (error?.cause?.name === "FaultCause") return error.cause.message;
+  if (/^[a-z]+(?:[_-][a-z]+)+$/.test(error?.message ?? "")) return error.message;
   return [error?.name, error?.constructor?.name].find((value) => /^[A-Za-z]{1,40}$/.test(value ?? "")) ?? "none";
 }
 
@@ -245,6 +248,13 @@ export const failureText = (error) =>
     : isPlatformError(error)
       ? faultLine(error)
       : `${error?.message}`;
+
+/** As failureText, for a script whose errors can quote private input: an error without a FaultCause gives its category only.
+ * @param {any} error */
+export const failureKind = (error) =>
+  error?.cause?.name === "FaultCause"
+    ? `${error.code ? faultKind(error) : error.message}; cause: ${error.cause.message}`
+    : faultKind(error);
 
 function retryAfterMs(error) {
   const headers = error?.response?.headers;

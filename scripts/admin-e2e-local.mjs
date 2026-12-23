@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { failureText } from "./lib/provider-call.mjs";
 import { prepareEmulatorEnv } from "./prepare-emulator-env.mjs";
 import { isolatedEmulatorPorts } from "./firebase-emulator-config.mjs";
 import {
@@ -695,7 +696,7 @@ if (args.length > 1 || (args.length === 1 && !supportedFlags.has(args[0]))) {
     if (error instanceof AdminE2ETerminationError) {
       process.exitCode = error.signal === "SIGINT" ? 130 : 143;
     } else {
-      console.error(error instanceof Error ? error.message : String(error));
+      console.error(error instanceof Error ? failureText(error) : String(error));
       process.exitCode = 1;
     }
   }

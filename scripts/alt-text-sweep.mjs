@@ -9,6 +9,7 @@ import { Readable, Transform } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseBrowserCredential } from "./cms-debug-browser.mjs";
+import { faultKind, kindCause } from "./lib/provider-call.mjs";
 import postLeadMedia from "../functions/lib/post-lead-media.js";
 const { readPostLeadMedia } = postLeadMedia;
 
@@ -655,8 +656,8 @@ async function main() {
       try {
         await writeFile(tempPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
         await rename(tempPath, options.report);
-      } catch {
-        throw new ReportWriteError("report_write_failed");
+      } catch (error) {
+        throw new ReportWriteError("report_write_failed", kindCause(error));
       }
     };
     // Check the report destination before any CMS write, then replace it atomically
@@ -687,7 +688,7 @@ async function main() {
     }
   } catch (error) {
     process.stderr.write(
-      `Alt-text sweep failed: ${["invalid_arguments", "invalid_credential", "invalid_configuration", "EEXIST"].includes(error?.code || error?.message) ? error.code || error.message : "run_error"}.\n`,
+      `Alt-text sweep failed: ${["invalid_arguments", "invalid_credential", "invalid_configuration", "EEXIST"].includes(error?.code || error?.message) ? error.code || error.message : `run_error (${faultKind(error)})`}.\n`,
     );
     process.exitCode = 1;
   } finally {

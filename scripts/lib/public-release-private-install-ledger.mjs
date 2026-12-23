@@ -1,7 +1,8 @@
 import { PrivateProviderNotSent } from "./public-release-private-provider.mjs";
+import { faultKind, kindCause } from "./provider-call.mjs";
 import protocol from "../../functions/lib/public-release-pair.js";
-const refuse = () => {
-  throw new Error("Private provider attempt requires original-attempt reconciliation");
+const refuse = (error) => {
+  throw new Error("Private provider attempt requires original-attempt reconciliation", error && kindCause(error));
 };
 /** Firestore reservations cannot make a provider POST atomic. Immutable claims
  * prevent a second send after a lost reply, cancellation or process crash. */
@@ -58,9 +59,10 @@ export function privateInstallLedger(firestore) {
                 refuse();
               tx.set(stepRef, { ...seal, action, notSent: true });
             });
-            refuse();
+            refuse(error);
           }
           // Network/provider failures retain the immutable claim; observe only.
+          console.error(`Private provider ${action} was not confirmed (${faultKind(error)}); reading its result`);
         }
       }
       const result = await observe();

@@ -4,12 +4,13 @@ import { createRequire } from "node:module";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { parseDevOperatorCredential } from "./dev-proof-admission.mjs";
+import { kindCause } from "./provider-call.mjs";
 
 const require = createRequire(import.meta.url);
 const projectId = "njpbs-site-dev";
 const sources = new WeakMap();
-const refuse = () => {
-  throw new Error("Development rehearsal credential refused");
+const refuse = (error) => {
+  throw new Error("Development rehearsal credential refused", error && kindCause(error));
 };
 
 export function assertDevelopmentRehearsalEnvironment(env = process.env) {
@@ -33,15 +34,15 @@ function inheritedCredential() {
     // A libuv pipe handle can cancel a pending read. fs.ReadStream on a
     // blocking inherited pipe can keep its threadpool read alive after timeout.
     return new Socket({ fd: 3, readable: true, writable: false, pauseOnCreate: true });
-  } catch {
-    refuse();
+  } catch (error) {
+    refuse(error);
   }
 }
 
 async function readCredential(stream) {
   const chunks = [];
   let size = 0;
-  const timeout = setTimeout(() => stream.destroy(new Error("Development rehearsal credential refused")), 10_000);
+  const timeout = setTimeout(() => stream.destroy(new Error("credential_timeout")), 10_000);
   try {
     for await (const chunk of stream) {
       const bytes = Buffer.from(chunk);
@@ -52,13 +53,13 @@ async function readCredential(stream) {
     const bytes = Buffer.concat(chunks);
     try {
       parseDevOperatorCredential(bytes.toString("utf8"));
-    } catch {
+    } catch (error) {
       bytes.fill(0);
-      refuse();
+      refuse(error);
     }
     return bytes;
-  } catch {
-    refuse();
+  } catch (error) {
+    refuse(error);
   } finally {
     clearTimeout(timeout);
     chunks.forEach((chunk) => chunk.fill(0));
@@ -99,8 +100,8 @@ async function sourceCredential(handle) {
 export async function writeDevelopmentCredential(handle, destination) {
   try {
     await pipeline(Readable.from([await sourceCredential(handle)]), destination);
-  } catch {
-    refuse();
+  } catch (error) {
+    refuse(error);
   }
 }
 
@@ -110,8 +111,8 @@ export async function openDevelopmentSourceContext(handle) {
   const bytes = await sourceCredential(handle);
   try {
     return new DevelopmentRehearsalContext(parseDevOperatorCredential(bytes.toString("utf8")));
-  } catch {
-    refuse();
+  } catch (error) {
+    refuse(error);
   }
 }
 

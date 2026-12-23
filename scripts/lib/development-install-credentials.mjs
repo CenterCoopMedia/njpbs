@@ -1,7 +1,13 @@
 import { fstatSync } from "node:fs";
 import { Socket } from "node:net";
-const refuse = () => {
-  throw new Error("Development install credential refused");
+// This file runs from a partial checkout, so it builds the FaultCause of lib/provider-call.mjs itself.
+// The code or class only: a parse error quotes the credential.
+const refuse = (error) => {
+  const kind = error?.code ?? error?.constructor.name;
+  throw new Error(
+    "Development install credential refused",
+    error && { cause: Object.assign(new Error(kind), { name: "FaultCause" }) },
+  );
 };
 /** Reserve a paused inherited pipe before SDK initialization. Read only at use. */
 export function developmentInstallCredential(fd, parse, supplied) {
@@ -17,7 +23,10 @@ export function developmentInstallCredential(fd, parse, supplied) {
       const chunks = [];
       let size = 0,
         joined;
-      const timer = setTimeout(() => stream.destroy(new Error("Development install credential expired")), 10_000);
+      const timer = setTimeout(
+        () => stream.destroy(Object.assign(new Error("Development install credential expired"), { code: "ETIMEDOUT" })),
+        10_000,
+      );
       try {
         for await (const chunk of stream) {
           const bytes = Buffer.from(chunk);
@@ -27,8 +36,8 @@ export function developmentInstallCredential(fd, parse, supplied) {
         }
         joined = Buffer.concat(chunks);
         return parse(joined.toString("utf8"));
-      } catch {
-        return refuse();
+      } catch (error) {
+        return refuse(error);
       } finally {
         clearTimeout(timer);
         joined?.fill(0);

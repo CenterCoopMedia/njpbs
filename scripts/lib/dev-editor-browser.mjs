@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { createReadStream, fstatSync } from "node:fs";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
+import { kindCause } from "./provider-call.mjs";
 import { launchCmsBrowser, readBrowserCredential } from "../cms-debug-browser.mjs";
 
 export const ADMIN_ORIGIN = "https://dev-admin.example.org";
@@ -23,9 +24,9 @@ export function openCredentialPipe(fd) {
     const type = stat.isFIFO() ? "fifo" : stat.isSocket() ? "socket" : null;
     if (!type || expected.type !== type || expected.dev !== String(stat.dev) || expected.ino !== String(stat.ino))
       throw new Error();
-  } catch {
+  } catch (error) {
     // Do not read, wrap or close a descriptor whose provenance is unknown.
-    throw new Error("credential_pipe_required");
+    throw new Error("credential_pipe_required", kindCause(error));
   }
   return createReadStream("", { fd, autoClose: true });
 }
@@ -152,8 +153,8 @@ export async function openDevEditor({ chromium, credentialStream, dryRun, onStag
           throw new Error("dev_editor_login_failed");
         return value.localId;
       })
-      .catch(() => {
-        throw new Error("dev_editor_login_failed");
+      .catch((error) => {
+        throw new Error("dev_editor_login_failed", kindCause(error));
       });
     void identity.catch(() => {});
     await passwordField.fill(credential.password);
@@ -176,9 +177,9 @@ export async function openDevEditor({ chromium, credentialStream, dryRun, onStag
     await page.bringToFront();
     await onStage("signed-in");
     return { browser, context, page, publicPage, authUid: await identity };
-  } catch {
+  } catch (error) {
     credentialStream.destroy();
     await browser.close();
-    throw new Error("dev_editor_login_failed");
+    throw new Error("dev_editor_login_failed", kindCause(error));
   }
 }

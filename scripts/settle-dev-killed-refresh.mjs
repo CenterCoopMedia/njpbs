@@ -19,6 +19,7 @@ import {
 } from "./lib/public-release-operator-io.mjs";
 import { parseDevelopmentInstallSdkPacket, openDevelopmentInstallSdk } from "./lib/development-install-sdk.mjs";
 import { developmentInstallCredential, developmentInstallToken } from "./lib/development-install-credentials.mjs";
+import { failureKind } from "./lib/provider-call.mjs";
 import { devSettlementGithub } from "./lib/dev-settlement-github.mjs";
 import { repositoryIdentity } from "./lib/repository-identity.mjs";
 import protocol from "../functions/lib/public-release-pair.js";
@@ -129,8 +130,9 @@ export async function runKilledRefreshSettlement(args, { openSdk = openDevelopme
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runKilledRefreshSettlement(process.argv.slice(2))
     .then((result) => process.stdout.write(JSON.stringify(result) + "\n"))
-    .catch(() => {
-      process.stderr.write('{"status":"refused","code":"dev-killed-refresh-settlement-refused"}\n');
+    .catch((error) => {
+      const receipt = { status: "refused", code: "dev-killed-refresh-settlement-refused", cause: failureKind(error) };
+      process.stderr.write(`${JSON.stringify(receipt)}\n`);
       process.exitCode = 1;
     });
 }
