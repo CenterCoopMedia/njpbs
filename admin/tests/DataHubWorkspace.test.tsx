@@ -36,14 +36,14 @@ it("seeds every compiled section before retained legacy blocks without data loss
  expect(blocks.at(-1)).toEqual({...retained,order:25});
  expect(retained.order).toBe(0);
 });
-it("retains a full legacy Page with collision-free seed IDs and permits repair to the normal cap",()=>{
+it("retains a full legacy Page with collision-free seed IDs and permits repair to the Data Hub cap",()=>{
  const retained=Array.from({length:40},(_,order)=>({...createBlock("divider",order===0?"tmp-seed-data-hub-introduction":`old-${order}`),order}));
  let blocks=seedDataHubPageBlocks(retained);
  expect(blocks).toHaveLength(65);expect(new Set(blocks.map(block=>block.id)).size).toBe(65);
  expect(blocks.slice(25)).toEqual(retained.map((block,index)=>({...block,order:index+25})));
  expect(validateSection("genericPage",blocks)).not.toBeNull();
- for(const block of retained.slice(0,25))blocks=editContentRows("genericPage",blocks,{kind:"remove",id:block.id}).blocks;
- expect(blocks).toHaveLength(40);expect(validateSection("genericPage",blocks)).toBeNull();
+ for(const block of retained.slice(0,5))blocks=editContentRows("genericPage",blocks,{kind:"remove",id:block.id}).blocks;
+ expect(blocks).toHaveLength(60);expect(validateSection("genericPage",blocks)).toBeNull();
 });
 it("keeps unversioned retained content clean and saves reporting without activating blocks",async()=>{
  const {dirty,save,saveBlocks,terms,actions}=await fixture(true);

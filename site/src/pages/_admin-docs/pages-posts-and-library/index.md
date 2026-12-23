@@ -28,9 +28,10 @@ workflow. Uncheck, save, and publish to remove the label. A draft save does not
 change the live story's attribution.
 
 Posts can hold up to 200 blocks. Each Row and each block inside it counts once.
-Pages keep their 40-block limit. Large text blocks can still reach the document
-size limit; the save message explains what to shorten. After an update, save
-your draft and reload Boardwalk to use the higher Post limit.
+Pages keep their 40-block limit. The Data Hub Page can hold 60 blocks. Large text
+blocks can still reach the document size limit; the save message explains what to
+shorten. After an update, save your draft and reload Boardwalk to use the higher
+limit.
 
 ## Edit the Data Hub Page
 
@@ -41,8 +42,8 @@ sections. Opening the Page does not save or publish a change.
 
 Retained ordinary blocks from an older Page appear after those sections. Review
 them before Preview or Publish. All retained content stays in the editor. If the
-combined layout exceeds the normal 40-block limit, remove unneeded sections or
-blocks before saving. Reload without saving to return to the stored Page.
+combined layout exceeds the Data Hub's 60-block limit, remove unneeded sections
+or blocks before saving. Reload without saving to return to the stored Page.
 
 The canvas shows each section's current copy and each figure's value and date.
 Select a section to edit its **Heading** and **Introduction**. Placeholders show the

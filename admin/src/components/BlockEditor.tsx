@@ -67,6 +67,7 @@ import { generatedHeadingLevels } from "../../../packages/content-core/src/headi
 import {
   insertableBlocksForSection,
   SECTION_BLOCK_TOTAL_MAX,
+  blockTotalMax,
   editorFieldsForBlock,
   apResultsEditorFields,
   googleFormEditorFields,
@@ -849,7 +850,10 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     },
     [editor.editRows, mintBlockId, palette, readOnly],
   );
-  const coverageCardCapacity = Math.max(0, SECTION_BLOCK_TOTAL_MAX[section] - Math.max(0, editor.blocks.length - 1));
+  const coverageCardCapacity = Math.max(
+    0,
+    blockTotalMax(section, editor.blocks) - Math.max(0, editor.blocks.length - 1),
+  );
 
   const moveBlock = useCallback(
     (id: string, toIndex: number) => {
