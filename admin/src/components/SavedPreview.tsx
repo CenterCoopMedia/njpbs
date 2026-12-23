@@ -85,6 +85,24 @@ function isPreviewRendererUpdating(error: unknown): boolean {
   return (candidate.data as { code?: unknown }).code === "preview-renderer-updating";
 }
 
+/** Asks for a warm renderer when a saved draft is open and after each save. */
+function useEditorRendererWake({ collection, documentId, savedVersion, wakeRenderer }: SavedPreviewProps) {
+  const send = useRef(wakeRenderer);
+  send.current = wakeRenderer;
+  useEffect(() => {
+    if (savedVersion === undefined) return;
+    const wake = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", wake);
+      send.current?.();
+    };
+    // A story opened in a background tab waits until staff look at it.
+    document.addEventListener("visibilitychange", wake);
+    wake();
+    return () => document.removeEventListener("visibilitychange", wake);
+  }, [collection, documentId, savedVersion]);
+}
+
 /** The existing save owner prepares one exact target; no idle exports or refresh modes. */
 export function SavedPreview(props: SavedPreviewProps) {
   const reasonId = useId();
@@ -120,18 +138,7 @@ export function SavedPreview(props: SavedPreviewProps) {
     };
   }, [props.collection, props.documentId]);
 
-  useEffect(() => {
-    if (props.savedVersion === undefined) return;
-    const wake = () => {
-      if (document.visibilityState !== "visible") return;
-      document.removeEventListener("visibilitychange", wake);
-      current.current.wakeRenderer?.();
-    };
-    // A story opened in a background tab waits until staff look at it.
-    document.addEventListener("visibilitychange", wake);
-    wake();
-    return () => document.removeEventListener("visibilitychange", wake);
-  }, [props.collection, props.documentId, props.savedVersion]);
+  useEditorRendererWake(props);
 
   function openPreview() {
     if (active.current || !current.current.enabled) return;
