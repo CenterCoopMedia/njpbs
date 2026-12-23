@@ -22,13 +22,24 @@ import {
 } from "../lib/datasets";
 import { pluginApi, type PluginDatasetSample } from "../lib/plugins";
 import { DATASET_DIALOG_PARAMS, SAVED_DATASET_STATE } from "../lib/routes";
+import { putBackRelease } from "../lib/dataset-changes";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
+import { DatasetChangedValues } from "./DatasetChangedValues";
 import { DatasetDownloads } from "./DatasetDownloads";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
 import { SkeletonText } from "./ui/Skeleton";
 import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, TextInput } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { useRegisterContentQuickEditGuard } from "../context/ContentQuickActionsContext";
+
+/** A dataset opens even when the approved version of its correction cannot be read. */
+async function readCorrected(api: DatasetApi, dataset: DatasetRecord): Promise<DatasetRelease | null> {
+  if (dataset.state === "approved" || dataset.workingRelease.changeKind !== "correction") return null;
+  return api.release(dataset.id, dataset.workingReleaseId).then(
+    (result) => result.release,
+    () => null,
+  );
+}
 
 export function DatasetLibraryDialog({
   api,
@@ -58,6 +69,8 @@ export function DatasetLibraryDialog({
   const [editing, setEditing] = useState(Boolean(selectedId || loadSample));
   const [sampleReads, setSampleReads] = useState(0);
   const [release, setRelease] = useState<DatasetRelease>(emptyDatasetRelease);
+  /** The approved version that an open correction changes. */
+  const [corrected, setCorrected] = useState<DatasetRelease | null>(null);
   const [title, setTitle] = useState("");
   const [useCount, setUseCount] = useState(0);
   const [totalUseCount, setTotalUseCount] = useState(0);
@@ -266,8 +279,10 @@ export function DatasetLibraryDialog({
     setRefresh(null);
     const request = selectedId
       ? api.get(selectedId).then(async (result) => {
+          const approved = await readCorrected(api, result.dataset);
           if (!current) return;
           accept(result.dataset);
+          setCorrected(approved);
           setUseCount(result.affectedUseCount ?? result.useCount);
           setTotalUseCount(result.useCount);
           setUses(result.uses ?? []);
@@ -362,9 +377,11 @@ export function DatasetLibraryDialog({
   async function open(id: string) {
     await read(async (current) => {
       const result = await api.get(id);
+      const approved = await readCorrected(api, result.dataset);
       if (!current()) return null;
       // The dataset opens even when its update status cannot be read.
       accept(result.dataset);
+      setCorrected(approved);
       setUseCount(result.affectedUseCount ?? result.useCount);
       setTotalUseCount(result.useCount);
       setUses(result.uses ?? []);
@@ -468,6 +485,38 @@ export function DatasetLibraryDialog({
                 : "Dataset revision approved. Check the public update receipts below.",
       );
     }, action);
+  }
+  function startCorrection(releaseId: string, approved: DatasetRelease, next: DatasetRelease) {
+    setCorrected(approved);
+    setRecord((current) => (current ? { ...current, workingReleaseId: releaseId } : current));
+    setRelease(next);
+    setDirty(true);
+    setReleases([]);
+    setReleaseCursor(null);
+    setDraftStarted(true);
+  }
+  /** Fills a correction of the latest release with an earlier version. Nothing is saved or public yet. */
+  async function putBack(item: DatasetReleaseHead) {
+    const latestId = record?.approvedReleaseId;
+    if (!record || !latestId) return;
+    const undo = item.id === latestId;
+    await read(
+      () =>
+        Promise.all([
+          api.release(record.id, latestId),
+          api.release(record.id, item.id, undo ? item.approvedRevision - 1 : undefined),
+        ]),
+      ([latest, earlier]) => {
+        const note = undo
+          ? "The numbers from before the last correction are back."
+          : `The numbers for ${item.period.label}, released on ${item.releasedOn}, are back.`;
+        startCorrection(latestId, latest.release, putBackRelease(latest.release, earlier.release, note));
+        setNotice(
+          "The earlier version is filled in. Nothing is saved yet. Check the changed values, then save the draft.",
+        );
+      },
+      "putBack",
+    );
   }
   const discardedDraftsButton = record?.discardedDraftCount ? (
     <Button ref={discardedTrigger} disabled={busy} onClick={() => void listDiscardedDrafts()}>
@@ -913,31 +962,42 @@ export function DatasetLibraryDialog({
               </Button>
             ) : null}
             {releases.length ? (
-              <ul className="dataset-library-list">
+              <ul className="dataset-library-list dataset-release-list">
                 {latestReleaseFirst(releases, record?.approvedReleaseId).map((item) => (
                   <li key={item.id}>
-                    <span>
+                    <span id={`${errorId}-release-${item.id}`}>
                       {item.id === record?.approvedReleaseId ? <strong>Latest release · </strong> : null}
                       {item.label} · {item.period.label} · Released {item.releasedOn} · Revision {item.approvedRevision}
                     </span>
-                    <Button
-                      disabled={busy}
-                      onClick={() =>
-                        void read(
-                          () => api.release(record!.id, item.id),
-                          (result) => {
-                            setRecord((current) => (current ? { ...current, workingReleaseId: item.id } : current));
-                            setRelease({ ...result.release, changeKind: "correction", changeNote: "" });
-                            setDirty(true);
-                            setReleases([]);
-                            setReleaseCursor(null);
-                            setDraftStarted(true);
-                          },
-                        )
-                      }
-                    >
-                      Correct this release
-                    </Button>
+                    <div className="button-row">
+                      <Button
+                        disabled={busy}
+                        onClick={() =>
+                          void read(
+                            () => api.release(record!.id, item.id),
+                            (result) =>
+                              startCorrection(item.id, result.release, {
+                                ...result.release,
+                                changeKind: "correction",
+                                changeNote: "",
+                              }),
+                          )
+                        }
+                      >
+                        Correct this release
+                      </Button>
+                      {item.id !== record?.approvedReleaseId || item.approvedRevision > 1 ? (
+                        <Button
+                          aria-describedby={`${errorId}-release-${item.id}`}
+                          disabled={busy}
+                          onClick={() => void putBack(item)}
+                        >
+                          {item.id === record?.approvedReleaseId
+                            ? `Put revision ${item.approvedRevision - 1} back`
+                            : "Put this version back"}
+                        </Button>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -957,6 +1017,22 @@ export function DatasetLibraryDialog({
               >
                 Load more reporting releases
               </Button>
+            ) : null}
+            {record &&
+            !viewingDiscarded &&
+            release.changeKind === "correction" &&
+            (draftStarted || record.state !== "approved") ? (
+              <DatasetChangedValues
+                approved={corrected}
+                release={release}
+                busy={busy}
+                onRetry={() =>
+                  void read(
+                    () => api.release(record.id, record.workingReleaseId),
+                    (result) => setCorrected(result.release),
+                  )
+                }
+              />
             ) : null}
             <fieldset ref={editorFields} disabled={busy || !canChange} className="dataset-fields">
               <label className="dataset-field" data-dataset-path="title">

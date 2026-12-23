@@ -11,7 +11,7 @@ NJ PBS serves JSON and CSV for approved releases unless their export rights are 
 
 The JSON contains the public projection with its source, dates and license. The CSV begins with the headline value and its coverage dates, followed by one row per observation and reviewed comparison. Each row includes the release, source, dates and license. An apostrophe prefixes text cells that start like a formula.
 
-An earlier approved revision stays available after a correction so a published figure’s link still matches its data. The API returns 410 if the dataset is archived if the current or requested revision has `denied` export rights, or if it has `unknown` ones and no published page uses the dataset. It returns 404 if the dataset, release or revision is unknown. The API reserves the release ID `latest`.
+An earlier approved revision stays available after a correction so a published figure’s link still matches its data. The API returns 410 if the dataset is archived, if the current or requested revision has `denied` export rights, or if it has `unknown` ones and no published page uses the dataset. It returns 404 if the dataset, release or revision is unknown. The API reserves the release ID `latest`.
 
 The public Worker serves dataset downloads through the Cloudflare edge reader in `workers/src/public-dataset-download.ts`. The edge and browser cache revision URLs for up to one hour with `public, max-age=3600, immutable`. They cache current and latest URLs and 404 and 410 responses for up to 60 seconds. Approvals leave existing cache entries in place. These lifetimes bound how long a cached file can remain available after withdrawal.
 

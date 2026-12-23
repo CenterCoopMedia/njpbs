@@ -1,0 +1,93 @@
+import { formatDatasetValue } from "../../../packages/content-core/src/data-figure-render";
+import type { DatasetRelease, DatasetUnit } from "../../../packages/content-core/src/datasets";
+
+export interface DatasetChange {
+  field: string;
+  /** Empty when the version has no such value. */
+  before: string;
+  after: string;
+}
+
+/**
+ * The correction that makes the latest release show an earlier version. Everything that readers see comes from the
+ * earlier version. The next dates are plans, not data, so they stay. Permission belongs to the source, so what staff
+ * recorded last for the same source stays too: an earlier version must not open a file that was closed after it.
+ */
+export function putBackRelease(latest: DatasetRelease, earlier: DatasetRelease, changeNote: string): DatasetRelease {
+  const { nextReviewOn, nextReleaseOn } = latest;
+  return {
+    ...earlier,
+    nextReviewOn,
+    nextReleaseOn: nextReleaseOn && nextReleaseOn > earlier.releasedOn ? nextReleaseOn : undefined,
+    reuse: latest.source.url === earlier.source.url ? latest.reuse : earlier.reuse,
+    changeKind: "correction",
+    changeNote,
+  };
+}
+
+function measured(value: number | null, unit: DatasetUnit, margin?: number): string {
+  if (value === null) return "";
+  return formatDatasetValue(value, unit) + (margin === undefined ? "" : ` ± ${formatDatasetValue(margin, unit)}`);
+}
+
+/** Every public or permission field as a name and a text, in the order of the form. Names are unique. */
+function shownFields(release: DatasetRelease): Map<string, string> {
+  const { unit, period, geography, source, reuse } = release;
+  const rows = new Map<string, string>();
+  const add = (name: string, text: string | undefined) => {
+    let key = name;
+    for (let copy = 2; rows.has(key); copy += 1) key = `${name} (${copy})`;
+    rows.set(key, text?.trim() ?? "");
+  };
+  const addPeriod = (prefix: string, value: DatasetRelease["period"]) => {
+    add(`${prefix}period`, value.label);
+    add(`${prefix}period dates`, [value.start, value.end].filter(Boolean).join(" to "));
+  };
+  const addSource = (prefix: string, value: DatasetRelease["source"]) => {
+    add(`${prefix}source`, [value.publisher, value.title].filter(Boolean).join(", "));
+    add(`${prefix}source address`, value.url);
+    add(`${prefix}source series`, value.seriesId);
+  };
+  add("Measure label", release.label);
+  add("Value", measured(release.value, unit, release.marginOfError));
+  add("Adjustment", release.adjustment.replaceAll("_", " "));
+  addPeriod("Reporting ", period);
+  add("Place", geography.label);
+  add("Place code", `${geography.level} ${geography.code}`);
+  addSource("Data ", source);
+  add("Released on", release.releasedOn);
+  add("Verified on", release.verifiedOn);
+  add("Next release date", release.nextReleaseOn);
+  for (const point of release.points)
+    add(
+      `Observation ${point.period}`,
+      point.value === null ? `Missing: ${point.missingReason ?? ""}` : measured(point.value, unit, point.marginOfError),
+    );
+  for (const list of release.breakdowns ?? [])
+    for (const row of list.rows) add(`${list.title}: ${row.label}`, measured(row.value, unit, row.marginOfError));
+  for (const item of release.comparators) {
+    const prefix = `${item.label}: `;
+    add(`${prefix}value`, measured(item.value, item.unit, item.marginOfError));
+    addPeriod(prefix, item.period);
+    add(`${prefix}place`, `${item.geography.label} (${item.geography.level} ${item.geography.code})`);
+    add(`${prefix}adjustment`, item.adjustment.replaceAll("_", " "));
+    addSource(prefix, item.source);
+    add(`${prefix}note`, item.comparisonNote);
+  }
+  add("Chart text", release.chartText);
+  add("Method note", release.methodNote);
+  add("Display rights", reuse.display);
+  add("Export rights", reuse.exports);
+  add("Public credit or reuse note", reuse.note);
+  add("Public download license", reuse.license);
+  return rows;
+}
+
+/** What readers would see change between two versions of one release, in the order of the form. */
+export function datasetChanges(from: DatasetRelease, to: DatasetRelease): DatasetChange[] {
+  const before = shownFields(from);
+  const after = shownFields(to);
+  return [...new Set([...after.keys(), ...before.keys()])]
+    .map((field) => ({ field, before: before.get(field) ?? "", after: after.get(field) ?? "" }))
+    .filter((change) => change.before !== change.after);
+}
