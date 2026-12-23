@@ -91,10 +91,13 @@ export function LockedVersionBand({
   record: Record<string, unknown>;
   card: boolean;
 }) {
-  const version = wholeVersion(record.version);
-  const contentVersion = wholeVersion(record.contentVersion) ?? version;
-  const cardReceipt = usePublicationMetadata(card ? "cmsPosts" : undefined, documentId, version)?.data
-    ?.libraryCardPublication;
+  const loadedVersion = wholeVersion(record.version);
+  const metadata = usePublicationMetadata("cmsPosts", documentId, loadedVersion)?.data;
+  // The lock holder can save after this tab loaded the record. Both halves then use the newer save.
+  const newer = metadata && (metadata.workingVersion ?? 0) > (loadedVersion ?? 0) ? metadata : null;
+  const version = newer?.workingVersion ?? loadedVersion;
+  const contentVersion = wholeVersion(newer ? newer.contentVersion : record.contentVersion) ?? version;
+  const status = newer?.workingStatus ?? record.status;
   const published = record.published as { sourceVersion?: unknown } | null | undefined;
   return (
     <WorkspaceFeedback>
@@ -102,10 +105,10 @@ export function LockedVersionBand({
         <LifecycleVersionState
           version={version}
           contentVersion={contentVersion}
-          status={typeof record.status === "string" ? record.status : undefined}
+          status={typeof status === "string" ? status : undefined}
         >
           {card ? (
-            <CardPublicationStatus receipt={cardReceipt} />
+            <CardPublicationStatus receipt={metadata?.libraryCardPublication} />
           ) : (
             <PublishedVersionStatus
               compact

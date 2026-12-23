@@ -5398,10 +5398,10 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     expect(within(band).queryByRole("button")).toBeNull();
   });
 
-  it("shows a failed card update on a locked card, with no retry", async () => {
+  it("shows the newer save and a failed card update on a locked card, with no retry", async () => {
     const locks = fakeEditorLockClient(courtesyLock("c", "Casey Contributor"));
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, found: true,
-      publication: { workingVersion: 4, workingStatus: "draft", publishedSourceVersion: 3,
+      publication: { workingVersion: 5, contentVersion: 3, workingStatus: "approved", publishedSourceVersion: 3,
         publicSourceVersion: 3, publiclyVisible: true, publicUpdatePending: true,
         publicBuildQueueId: "accepted-card", queueStatus: "failed",
         libraryCardPublication: { queueId: "accepted-card", sourceVersion: 3, action: "approve",
@@ -5416,6 +5416,8 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       </PublicContentStatusProvider></MemoryRouter>);
       const band = await screen.findByLabelText("Publication status");
       expect(await within(band).findByText("The card update failed.")).toBeTruthy();
+      // The other session saved version 5 after this tab loaded version 4.
+      expect(band).toHaveTextContent("Version 3 · Approved");
       expect(within(band).queryByRole("button")).toBeNull();
     } finally {
       cleanup();
