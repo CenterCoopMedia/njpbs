@@ -2991,7 +2991,8 @@ function createCmsSaveHandler(deps = {}) {
 }
 
 const cmsSaveContent = cmsOnRequest(
-  { cors: true, secrets: [...publishSecretBindings] },
+  // A publish of the Data Hub page passes the default 256 MiB and Cloud Run stops it.
+  { cors: true, secrets: [...publishSecretBindings], memory: "512MiB" },
   withCmsSaveWarmup(
     createCmsSaveHandler({
       enablePublishSnapshot: true,
