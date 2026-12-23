@@ -451,6 +451,8 @@
   const srOnlyStyle = '.sr-only{position:absolute!important;width:1px;height:1px;overflow:hidden;padding:0;margin:-1px;clip:rect(0,0,0,0);white-space:nowrap;border:0}';
   let reuseId = null;
   const makeFileName = value => String(value).replace(/[^a-z0-9-]+/gi,'-').toLowerCase().replace(/^-|-$/g,'').slice(0,75);
+  // Staff text must not run as a spreadsheet formula. Numbers keep their sign, so quoteCSV does not cover "-".
+  const plain=value=>String(value??'').replace(/^(?=\s*[=+@-]|[\t\r])/,"'");
   const quoteCSV = value => {
     let result = String(value ?? '');
     if (/^[\s]*[=+@]/.test(result)) result = "'" + result;
@@ -895,8 +897,8 @@
     }
     const rows=historySeries(m), points=cleanPoints(m.points);
     const records=rows.length?rows.map(r=>({period:r.date,value:r.value,source:r.sourceUrl||m.historySourceUrl||m.sourceUrl,kind:m.historyKind})):points.length?points.map(p=>({period:p.label,value:p.value,source:m.sourceUrl,kind:'selected_comparison'})):[{period:m.period||'',value:m.value,source:m.sourceUrl,kind:'headline'}];
-    const release=m.datasetRelease,extra=release?[['credit',release.credit],...(release.license?[['license',release.license]]:[]),...(release.nextReleaseOn?[['next_release_on',release.nextReleaseOn]]:[])]:[];
-    const table=[['metric_id','metric_title','observation_period','value','unit','period_type','source_name','source_url','checked_as_of','status','source_note',...extra.map(x=>x[0])],...records.map(r=>[m.id,m.title,r.period,r.value===null?'':r.value,m.unit||'',r.kind||'',rows.length?(m.historySource||m.source):sourceLine(m),r.source||'',m.checked||seed.asOf,r.value===null?'missing from source':reuseStatus(m),m.historyChartNote||m.methodNote||'',...extra.map(x=>x[1])])];
+    const release=m.datasetRelease,extra=release?[['credit',plain(release.credit)],...(release.license?[['license',plain(release.license)]]:[]),...(release.nextReleaseOn?[['next_release_on',release.nextReleaseOn]]:[])]:[];
+    const table=[['metric_id','metric_title','observation_period','value','unit','period_type','source_name','source_url','checked_as_of','status','source_note',...extra.map(x=>x[0])],...records.map(r=>[m.id,m.title,r.period,r.value===null?'':r.value,m.unit||'',r.kind||'',plain(rows.length?(m.historySource||m.source):sourceLine(m)),r.source||'',m.checked||seed.asOf,r.value===null?'missing from source':reuseStatus(m),plain(m.historyChartNote||m.methodNote),...extra.map(x=>x[1])])];
     return table.map(row=>row.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
   }
 
@@ -1241,8 +1243,6 @@
 }
 
   function electricCSV(m){
- // Staff text must not run as a spreadsheet formula. Numbers keep their sign, so quoteCSV does not cover "-".
- const plain=value=>String(value??'').replace(/^(?=\s*[=+@-]|[\t\r])/,"'");
  const extra=m.datasetRelease?[['method_note',plain(m.methodNote)],['credit',plain(m.datasetRelease.credit)],...(m.datasetRelease.license?[['license',plain(m.datasetRelease.license)]]:[]),...(m.datasetRelease.nextReleaseOn?[['next_release_on',m.datasetRelease.nextReleaseOn]]:[])]:[];
  const rows=[['period','geography','price_cents_per_kwh','source_name','source_url','released','checked','status',...extra.map(x=>x[0])]];
  const all=electricRows(m);

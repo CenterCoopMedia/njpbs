@@ -10,6 +10,7 @@ import {
   defaultDataHubBlocks,
   isDefaultDataHubComposition,
 } from "../../packages/content-core/src/data-hub-composition";
+import { dataHubSectionHtml } from "../src/lib/data-hub-composition-render";
 import { dataHubEmbedPages } from "../src/lib/data-hub-embed-pages";
 import { hubReleaseBinding } from "../src/lib/data-hub-figure-binding";
 import { electricityProjection } from "./fixtures/hub-electricity";
@@ -120,6 +121,28 @@ describe("Data Hub minimum wage from an approved dataset release", () => {
     expect(finding).toContain("New Jersey’s minimum wage rises to $17.50 on Jan. 1, 2028</a>");
     expect(finding).toContain("The 2028 rate for most workers is up $1.25 from $16.25 in 2027.");
     expect(html).not.toMatch(/\$15\.92|\$16\.48/);
+    // A page with a custom layout has its own table without JavaScript.
+    const section = dataHubSectionHtml(html, { sectionId: "minimumwage", heading: "", introduction: "" }, 2);
+    expect(section).toContain("<td>$16.25</td><td>Effective Jan. 1–Dec. 31, 2027</td>");
+    expect(section).toContain("<td>$17.50</td><td>Effective Jan. 1–Dec. 31, 2028</td>");
+  });
+
+  it("keeps staff text in the CSV from running as a formula", async () => {
+    const figure = wageProjection({
+      chartText: "-1+1 note",
+      source: { ...wageProjection().release.source, publisher: "=2+2 publisher" },
+      reuse: { display: "allowed", exports: "allowed", note: "-3+3 credit", license: "+4 license" },
+    });
+    const page = mount(applyHubRelease(reader, figure), BEFORE);
+    try {
+      const csv = await page.download("csv");
+      for (const text of ["-1+1 note", "=2+2 publisher", "-3+3 credit", "+4 license"]) {
+        expect(csv).toContain(`"'${text}`);
+        expect(csv).not.toContain(`"${text}`);
+      }
+    } finally {
+      await page.close();
+    }
   });
 
   it.each([
