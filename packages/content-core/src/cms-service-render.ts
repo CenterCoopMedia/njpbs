@@ -1,7 +1,7 @@
 import { escapeHtml, safeHref } from "./content-model";
 import { ctaVariantClass, renderResolvedImage } from "./content-render";
 import type { LaunchFallbackPage, LaunchLink } from "./launch-fallback";
-import type { CmsServicePageProjection } from "./cms-service-page";
+import type { CmsServiceAction, CmsServiceBodyPart, CmsServicePageProjection } from "./cms-service-page";
 
 const externalNotice = '<span class="sr-only"> (opens in new tab)</span>';
 
@@ -42,6 +42,40 @@ export function renderServiceNote(service: CmsServicePageProjection): string {
   return `<div class="public-page__note public-page__cms-note${inline}"${blockId(service.blockIds.note)}>${service.noteHtml}</div>`;
 }
 
+function renderServiceSection(id: string, html: string): string {
+  return `<section class="public-page__section public-page__cms-section"${blockId(id)}>${html}</section>`;
+}
+
+function renderServiceLinks(id: string, actions: readonly CmsServiceAction[]): string {
+  return `<p class="public-page__section-links"${blockId(id)}>${actions.map((action) => link(action)).join("")}</p>`;
+}
+
+type FramedPart = Exclude<CmsServiceBodyPart, { kind: "blocks" }>;
+
+function renderFramedPart(part: FramedPart): string {
+  if (part.kind === "section") return renderServiceSection(part.id, part.html);
+  if (part.kind === "links") return renderServiceLinks(part.id, part.actions);
+  const className =
+    part.kind === "copy"
+      ? "public-page__cms-copy"
+      : "public-page__note public-page__cms-note public-page__cms-note--inline";
+  return `<div class="${className}"${blockId(part.id)}>${part.html}</div>`;
+}
+
+/** Join neighboring framed parts; other blocks stay in place for the shared renderer. */
+export function renderOrderedServiceBody(
+  parts: readonly CmsServiceBodyPart[],
+): Array<{ html: string } | Extract<CmsServiceBodyPart, { kind: "blocks" }>> {
+  const runs: Array<{ html: string } | Extract<CmsServiceBodyPart, { kind: "blocks" }>> = [];
+  for (const part of parts) {
+    const last = runs.at(-1);
+    if (part.kind === "blocks") runs.push(part);
+    else if (last && "html" in last) last.html += renderFramedPart(part);
+    else runs.push({ html: renderFramedPart(part) });
+  }
+  return runs;
+}
+
 export function renderServiceCopy(service: CmsServicePageProjection): string {
   const introduction = service.page.slug === "live" ? renderServiceIntroduction(service, true) : "";
   const body = service.bodyHtml
@@ -50,8 +84,8 @@ export function renderServiceCopy(service: CmsServicePageProjection): string {
   const sections = service.sections
     .map((section) =>
       section.html !== undefined
-        ? `<section class="public-page__section public-page__cms-section"${blockId(section.id)}>${section.html}</section>`
-        : `<p class="public-page__section-links"${blockId(section.id)}>${(section.actions ?? []).map((action) => link(action)).join("")}</p>`,
+        ? renderServiceSection(section.id, section.html)
+        : renderServiceLinks(section.id, section.actions ?? []),
     )
     .join("");
   return `${introduction}${body}${sections}${service.page.slug !== "watch" ? renderServiceNote(service) : ""}`;

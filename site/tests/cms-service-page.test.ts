@@ -7,9 +7,15 @@ import {
   pageSeedAsset,
   pageSeedAssetIds,
 } from "../../packages/content-core/src/page-composition-seeds";
+import type { PageBlock } from "../../packages/content-core/src/content-model";
 import type { PublicPageId } from "../../packages/content-core/src/public-pages";
 import { projectCmsServicePage } from "../src/lib/cms-service-page";
-import { renderServiceBody, renderServiceCards, servicePageClass } from "../src/lib/cms-service-render";
+import {
+  renderOrderedServiceBody,
+  renderServiceBody,
+  renderServiceCards,
+  servicePageClass,
+} from "../src/lib/cms-service-render";
 import { njDecidesServiceHeading } from "../../packages/content-core/src/nj-decides-page";
 import { launchFallbackPages } from "../src/data/launch-fallback";
 
@@ -57,7 +63,7 @@ describe("CMS service public-page projection", () => {
     ]);
   });
 
-  it.each(["watch", "live", "kids", "support", "give", "passport", "about"] as const)(
+  it.each(["watch", "live", "kids", "support", "give", "passport"] as const)(
     "maps the complete %s seed once, without a duplicate content tail",
     (pageId) => {
       const input = serviceInput(pageId);
@@ -67,32 +73,69 @@ describe("CMS service public-page projection", () => {
       expect(projected.remainingBlocks).toEqual([]);
       expect(projected.actions.length).toBeGreaterThan(0);
       expect(projected.bodyHtml).toBeTruthy();
-      if (pageId === "about") expect(projected.cards).toEqual([]);
-      else expect(projected.cards.length).toBeGreaterThan(0);
-      expect(projected.sections).toHaveLength(pageId === "about" ? 7 : ["live", "kids"].includes(pageId) ? 2 : 0);
+      expect(projected.cards.length).toBeGreaterThan(0);
+      expect(projected.sections).toHaveLength(["live", "kids"].includes(pageId) ? 2 : 0);
       expect(Boolean(projected.noticeHtml)).toBe(["support", "give", "passport"].includes(pageId));
     },
   );
 
-  it("keeps About section order and rich links while reflecting hidden and removed regions", () => {
-    const input = serviceInput("about");
-    const contact = input.blocks.find((block) => block.section === "contact-guidance")!;
-    const blocks = input.blocks
-      .filter((block) => !["body-copy", "service-note", "contact-actions"].includes(block.section ?? ""))
-      .map((block) =>
-        block.section === "montclair-role"
-          ? { ...block, visible: false }
-          : block.id === contact.id
-            ? { ...block, order: -1 }
-            : block,
+  describe("About follows the saved block order", () => {
+    const kinds = (blocks: PageBlock[]) =>
+      projectCmsServicePage({ ...serviceInput("about"), blocks }).orderedBody!.map((part) =>
+        part.kind === "blocks" ? part.blocks.map((block) => block.id) : [part.kind, part.id],
       );
-    const projected = projectCmsServicePage({ ...input, blocks });
-    expect(projected.sections[0]?.id).toBe(contact.id);
-    expect(projected.sections).toHaveLength(5);
-    expect(projected.sections.map((section) => section.html).join("")).toContain("https://inside.montclair.edu/");
-    expect(projected.bodyHtml).toBeUndefined();
-    expect(projected.noteHtml).toBeUndefined();
-    expect(projected.remainingBlocks).toEqual([]);
+    const reorder = (blocks: PageBlock[]) => blocks.map((block, order) => ({ ...block, order }));
+
+    it("keeps the present look of the seed and puts the first buttons in the hero", () => {
+      const input = serviceInput("about");
+      const projected = projectCmsServicePage(input);
+      expect(projected.blockIds.actions).toBe(input.blocks[0]!.id);
+      expect(projected.actions.length).toBeGreaterThan(0);
+      expect(kinds(input.blocks).map(([kind]) => kind)).toEqual([
+        "copy",
+        ...Array.from({ length: 6 }, () => "section"),
+        "links",
+        "note",
+      ]);
+      expect(projected.remainingBlocks).toEqual([]);
+      expect(renderOrderedServiceBody(projected.orderedBody!)).toHaveLength(1);
+    });
+
+    it("moves, hides and removes parts without the old section names", () => {
+      const [lead, intro, ...rest] = serviceInput("about").blocks;
+      const note = rest.pop()!;
+      const moved = reorder([lead!, note, ...rest.reverse(), intro!]);
+      const expected = moved.slice(1).map((block) => block.id);
+      expect(kinds(moved).map(([, id]) => id)).toEqual(expected);
+      expect(kinds(moved.map((block) => ({ ...block, section: undefined })))).toEqual(kinds(moved));
+      const hidden = moved.map((block) => (block.id === note.id ? { ...block, visible: false } : block));
+      expect(kinds(hidden).map(([, id]) => id)).toEqual(expected.slice(1));
+      const removed = moved.filter((block) => block.id !== note.id && block.id !== intro!.id);
+      expect(kinds(removed).map(([, id]) => id)).toEqual(expected.slice(1, -1));
+      expect(projectCmsServicePage({ ...serviceInput("about"), blocks: [] })).toMatchObject({
+        actions: [],
+        orderedBody: [],
+      });
+    });
+
+    it("keeps an added block at its place between the text sections", () => {
+      const blocks = serviceInput("about").blocks;
+      const divider = { id: "added", type: "divider", order: 0, visible: true, data: {} } as PageBlock;
+      const input = { ...serviceInput("about"), blocks: reorder([...blocks.slice(0, 4), divider, ...blocks.slice(4)]) };
+      const runs = renderOrderedServiceBody(projectCmsServicePage(input).orderedBody!);
+      expect(runs.map((run) => ("html" in run ? "text" : run.blocks.map((block) => block.id)))).toEqual([
+        "text",
+        ["added"],
+        "text",
+      ]);
+    });
+
+    it("shows buttons as text links when they are not first", () => {
+      const [lead, ...rest] = serviceInput("about").blocks;
+      const projected = projectCmsServicePage({ ...serviceInput("about"), blocks: reorder([...rest, lead!]) });
+      expect(projected.actions).toEqual([]);
+      expect(projected.orderedBody!.at(-1)).toMatchObject({ kind: "links", id: lead!.id });
+    });
   });
 
   it("uses the shared reading layout unless the page declares destination cards", () => {

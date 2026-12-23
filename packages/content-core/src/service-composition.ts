@@ -13,6 +13,11 @@ export function usesOrderedGivingBlocks(pageId: string | undefined): boolean {
   return pageId === "give" || pageId === "passport";
 }
 
+/** Pages that keep their own public layout and show every block in the saved order. */
+export function usesOrderedServiceFrame(pageId: string | undefined): boolean {
+  return pageId === "about";
+}
+
 export function givingDonationBlock<B extends LayoutBlock>(
   pageId: string | undefined,
   blocks: readonly B[],

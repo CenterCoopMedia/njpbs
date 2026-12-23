@@ -26,6 +26,7 @@ import { buildScheduleExport } from "../src/lib/schedule-export";
 import type { BakedScheduleData } from "../src/lib/schedule-feed";
 import { checkNewslettersSignup } from "./check-newsletters-signup";
 import { assertGivingPageOrder } from "../tests/fixtures/giving-page";
+import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
 import staffPage from "../../tests/fixtures/staff-page-editorial.json";
 
 const require = createRequire(new URL("../../tests/public-post-runtime/package.json", import.meta.url));
@@ -284,6 +285,49 @@ try {
     assert.equal(html.includes('data-page-theme="nj-decides"'), scenario.heading);
     assert.equal(html.includes('aria-label="Election announcement"'), scenario.enabled && !scenario.heading);
   }
+  const aboutRead = publishedPageRead("about", rendererSha);
+  const [aboutActions, ...aboutSections] = pageCompositionSeed("about")!.blocks;
+  const added = [
+    { id: "added-divider", type: "divider", visible: true, data: {} },
+    {
+      id: "added-heading",
+      type: "prose",
+      visible: true,
+      data: {
+        content: {
+          type: "doc",
+          content: [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "Added heading" }] }],
+        },
+      },
+    },
+    {
+      id: "added-cards",
+      type: "card_grid",
+      visible: true,
+      data: { cards: [{ title: "Added card", href: "/contact/" }] },
+    },
+  ] as PageBlock[];
+  // Staff order wins over the section names that older About records keep.
+  const aboutOrder = [aboutActions!, ...aboutSections.slice(4), ...added, ...aboutSections.slice(0, 4)];
+  aboutRead.page.blocks = aboutOrder.map((block, order) => ({ ...block, order }));
+  const aboutHtml = await compiled.renderPublishedPage(
+    await projectPublishedPageRead(aboutRead, "about", rendererSha, now),
+  );
+  const aboutPositions = aboutOrder
+    .filter((block) => !added.includes(block))
+    .map((block) => aboutHtml.indexOf(`data-block-id="${block.id}"`));
+  assert(
+    aboutPositions.every((position, i) => position >= 0 && (i === 0 || aboutPositions[i - 1]! < position)),
+    "About shows its blocks in the saved order",
+  );
+  assert.match(aboutHtml, /class="public-page__actions"/);
+  const divider = aboutHtml.slice(aboutPositions[5], aboutPositions[6]);
+  assert.match(divider, /<hr/, "An added block stays between its neighbors");
+  assert.match(
+    aboutHtml,
+    /<h4 class="card-grid__title"><a href="\/contact\/">Added card</,
+    "A generated heading follows the text section before it",
+  );
   const staffRead = publishedPageRead("staff", rendererSha);
   const staffProfile = staffRead.authors[0] as Record<string, unknown>;
   staffProfile.photo = {

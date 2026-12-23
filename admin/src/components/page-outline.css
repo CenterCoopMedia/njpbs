@@ -123,7 +123,7 @@
 .content-outline .block-outline-copy strong {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   overflow: hidden;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -364,7 +364,8 @@
   font-size: var(--cms-font-xs);
   color: var(--cms-ink-muted);
 }
-.content-outline-shell[data-navigation-only] .content-outline .block-outline-copy strong {
+/* Fixed entries have short names of our own, so they show in full. */
+.content-outline-shell .content-outline :is(.editor-outline-hero, .editor-outline-writing) .block-outline-copy strong {
   -webkit-line-clamp: 2;
 }
 .editor-arrange-surface .content-outline-shell[data-docked] .content-outline {

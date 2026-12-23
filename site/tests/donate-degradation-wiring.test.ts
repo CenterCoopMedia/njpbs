@@ -36,6 +36,7 @@ import { renderHomeEditorialHero } from "../../packages/content-core/src/home-ed
 import { renderHomeProgramRail, renderHomeNewsRail } from "../../packages/content-core/src/home-rail-render";
 import { projectCmsServicePage } from "../../packages/content-core/src/cms-service-page";
 import {
+  renderOrderedServiceBody,
   renderServiceActions,
   renderServiceCards,
   renderServiceCopy,
@@ -441,10 +442,10 @@ const expectedLiteralDonationReferences: Readonly<Record<string, number>> = {
 const expectedDonationCarrierReferences: Readonly<Record<string, number>> = {
   "components/CinematicHomePage.astro": 3,
   "components/HomeHero.astro": 3,
-  "components/PublicSubpage.astro": 55,
+  "components/PublicSubpage.astro": 56,
   "shared/launch-fallback.ts": 4,
   "layouts/PublicSiteLayout.astro": 4,
-  "shared/cms-service-page.ts": 5,
+  "shared/cms-service-page.ts": 8,
   // The public context frame resolves the same launch fallback through three additional bindings.
   "pages/[...slug].astro": 18,
 };
@@ -491,7 +492,7 @@ const expectedCmsSafeHrefReferences: Readonly<Record<string, number>> = {
 };
 
 const expectedCmsRichTextRendererReferences: Readonly<Record<string, number>> = {
-  "cms-service-page.ts": 5,
+  "cms-service-page.ts": 7,
   "content-model.ts": 1,
   "content-render.ts": 4,
   "home-newsletter-source.ts": 1,
@@ -867,7 +868,19 @@ const cmsDonationFixtures = [
               },
             }
           : block.type === "prose"
-            ? { ...block, data: { content: donationRichText } }
+            ? {
+                ...block,
+                data: {
+                  content: {
+                    ...donationRichText,
+                    // A leading heading selects the ruled section on About.
+                    content: [
+                      ...block.data.content.content.slice(0, 1).filter((node) => node.type === "heading"),
+                      ...donationRichText.content,
+                    ],
+                  },
+                },
+              }
             : block,
     );
     const frame = launchFallbackPages[pageId];
@@ -878,10 +891,16 @@ const cmsDonationFixtures = [
       blocks,
       assets: {},
     });
+    const renderBody = (input: typeof service) =>
+      input.orderedBody
+        ? renderOrderedServiceBody(input.orderedBody)
+            .map((run) => ("html" in run ? run.html : ""))
+            .join("")
+        : renderServiceCopy(input);
     return [
       { name: `${pageId} shared service actions`, render: () => renderServiceActions(service) },
       ...(pageId === "give" ? [{ name: "give shared service cards", render: () => renderServiceCards(service) }] : []),
-      { name: `${pageId} shared service rich text and sections`, render: () => renderServiceCopy(service) },
+      { name: `${pageId} shared service rich text and sections`, render: () => renderBody(service) },
       ...(pageId === "give" ? [{ name: "giving notice links", render: () => renderServiceNotice(service) }] : []),
     ];
   }),

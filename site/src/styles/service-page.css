@@ -141,6 +141,15 @@ h1 {
   grid-template-columns: 1fr;
   gap: clamp(2rem, 4vw, 3rem);
 }
+.public-page__body--ordered {
+  gap: 2rem;
+}
+.public-page__blocks > .cms-page__blocks[data-cms-page-blocks] {
+  padding-block: 0;
+}
+.public-page__blocks + .public-page__copy > .public-page__section:first-child {
+  margin-top: 0;
+}
 /* Reading pages use the shared desktop frame instead of recreating a narrow
    side-rail column. Paragraph rhythm and line height keep long copy scannable. */
 .public-page__copy {

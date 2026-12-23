@@ -38,7 +38,9 @@ describe("CMS block presentation", () => {
 
   it("derives generated heading rank from the assembled page outline", () => {
     expect(component).toContain("generatedHeadingLevelAt");
-    expect(component).toMatch(/generatedHeadingLevel:\s*generatedHeadingLevelAt\(blocks,\s*index\)/);
+    expect(component).toMatch(
+      /generatedHeadingLevel:\s*generatedHeadingLevelAt\(\s*headingContext,\s*precedingBlocks\.length \+ index,?\s*\)/,
+    );
   });
 
   it("sizes YouTube frames on Pages and every Post presentation", () => {
