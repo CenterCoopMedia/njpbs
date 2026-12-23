@@ -6,8 +6,8 @@ export function BrandLockup() {
       <img className="brand-image" src="/brand/njpbs-horizontal-white.svg" alt="NJ PBS" width={124} height={34} />
       <span className="brand-product">Boardwalk</span>
       {import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" && (
-        <span className="brand-environment" aria-label="Development environment">
-          Development
+        <span className="brand-environment">
+          Development<span className="sr-only"> environment</span>
         </span>
       )}
     </div>

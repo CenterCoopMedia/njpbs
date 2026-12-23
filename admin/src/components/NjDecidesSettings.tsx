@@ -811,7 +811,11 @@ export function NjDecidesSettings({
               <p>Sample text only. Edit the message and link in Homepage banner. Preview links are disabled here.</p>
             </div>
             {previewHtml ? (
-              <div aria-label="Proposed NJ Decides band preview" className="nj-decides-settings-preview-band">
+              <div
+                role="group"
+                aria-label="Proposed NJ Decides band preview"
+                className="nj-decides-settings-preview-band"
+              >
                 <SettingsBannerPreview html={previewHtml} />
               </div>
             ) : (

@@ -41,7 +41,7 @@ export function renderPostStoryMetadata(
         ? record.date
         : "Date not set";
   const storyMeta = inPostWorkspace ? (
-    <div className="post-story-meta" aria-label="Story metadata">
+    <div className="post-story-meta" role="group" aria-label="Story metadata">
       <a
         href="#record-post-credits"
         onClick={(event) => {

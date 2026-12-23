@@ -65,6 +65,7 @@ export function CoverageLabelSelect({
       ) : null}
       {selected ? (
         <div
+          role="group"
           aria-label="Coverage label preview"
           dangerouslySetInnerHTML={{ __html: renderPostBranding(false, "card", selected, false) }}
         />

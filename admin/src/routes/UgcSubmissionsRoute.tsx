@@ -243,7 +243,7 @@ export function UgcSubmissionsRoute() {
         ) : null}
         {!loading && page && page.records.length > 0 ? (
           <div className="ugc-queue-layout">
-            <div className="ugc-queue-list" aria-label="Submissions">
+            <div className="ugc-queue-list" role="group" aria-label="Submissions">
               {page.records.map((item) => (
                 <Button
                   key={item.id}

@@ -257,7 +257,7 @@ function SignedOutView({
       )}
 
       {selfServiceAuthEnabled && (
-        <div className="auth-mode-switch" aria-label="Account options">
+        <div className="auth-mode-switch" role="group" aria-label="Account options">
           <Button
             ref={signInModeButton}
             aria-pressed={mode === "sign-in"}

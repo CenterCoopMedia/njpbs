@@ -492,6 +492,8 @@ export function TableFrame({ children, className, ...props }: HTMLAttributes<HTM
   );
 }
 
+/** A named toolbar is a group. Pass role="toolbar" only with arrow-key movement between its controls. */
 export function Toolbar({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={classes("toolbar", className)} {...props} />;
+  const named = props["aria-label"] || props["aria-labelledby"];
+  return <div className={classes("toolbar", className)} role={named ? "group" : undefined} {...props} />;
 }

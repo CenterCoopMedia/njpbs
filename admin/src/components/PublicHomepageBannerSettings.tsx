@@ -955,6 +955,7 @@ export function PublicHomepageBannerSettings({
           <div
             className="public-banner-preview"
             data-enabled={String(values.enabled)}
+            role="group"
             aria-label={njDecides ? "Proposed NJ Decides sitewide banner preview" : "Proposed homepage banner preview"}
           >
             <span>{njDecides ? "NJ Decides sitewide preview" : "Homepage preview"}</span>

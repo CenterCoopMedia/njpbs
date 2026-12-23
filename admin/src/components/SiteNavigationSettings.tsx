@@ -412,6 +412,16 @@ function PublishedStatus({ published }: { published: CmsSettingsPublishedSnapsho
   );
 }
 
+/** A bare arrow says nothing to a screen reader, so the words are in the text. */
+function NewTabMark() {
+  return (
+    <>
+      <span aria-hidden="true"> ↗</span>
+      <span className="sr-only"> (opens in new tab)</span>
+    </>
+  );
+}
+
 export function SiteNavigationSettings({
   load,
   save,
@@ -1321,7 +1331,7 @@ export function SiteNavigationSettings({
                         key={link.id}
                       >
                         {link.label}
-                        {link.opensInNewTab ? <span aria-label=" (opens in new tab)"> ↗</span> : null}
+                        {link.opensInNewTab ? <NewTabMark /> : null}
                       </li>
                     ))}
                   </ul>
@@ -1334,7 +1344,7 @@ export function SiteNavigationSettings({
                         {column.links.map((link) => (
                           <li key={link.id}>
                             {link.label}
-                            {link.opensInNewTab ? <span aria-label=" (opens in new tab)"> ↗</span> : null}
+                            {link.opensInNewTab ? <NewTabMark /> : null}
                           </li>
                         ))}
                       </ul>

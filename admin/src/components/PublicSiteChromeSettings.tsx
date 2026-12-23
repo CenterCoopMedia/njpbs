@@ -409,6 +409,7 @@ export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChro
             <div
               className="public-banner-preview"
               data-enabled={String(preview.enabled)}
+              role="group"
               aria-label="Proposed public header preview"
             >
               <span>Header preview</span>
