@@ -41,7 +41,11 @@ export const hubReleaseRepeated = (id: HubReleaseFigure): string =>
 /** Staff message for a release the Hub cannot show, or null. */
 export function hubReleaseProblem(release: Release): string | null {
   const id = hubReleaseFigure(release);
-  return id && HUB_RELEASES[id].problem(release);
+  if (!id) return null;
+  const problem = HUB_RELEASES[id].problem(release);
+  if (problem || !release.breakdown) return problem;
+  // A figure that does not draw categories must not take them and hide them from readers.
+  return `breakdown: The Data Hub ${HUB_RELEASES[id].name} does not show categories. Remove them from this release.`;
 }
 /** Replace the compiled record of the figure this release describes. */
 export function applyHubRelease(html: string, projection: DatasetPublicProjection, downloadOrigin?: string): string {

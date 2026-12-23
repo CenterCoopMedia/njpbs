@@ -277,6 +277,7 @@ A release with categories has this field beside `points`:
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing.
 - Boardwalk does not check that the categories add up to `value`. Say in `methodNote` when they do not.
 - Readers see the categories in a table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
+- The Data Hub electricity price, minimum wage and unemployment rate do not show categories. Boardwalk refuses a release for one of them that has `breakdown`.
 - Leave `breakdown` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdown`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdown` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
