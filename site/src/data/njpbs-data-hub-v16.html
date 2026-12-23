@@ -2409,9 +2409,9 @@
        if(!phone||(data.length-1-i)%Math.ceil((data.length-1)/4)===0)draw+=tx(xx,bottom+(phone?30:40),name,17,530,"middle",C.secondary);
        // The first rate stands beside the axis. It moves right when an axis label is at its height.
        const beside=i===0&&ticks.some(n=>Math.abs(yy-24-y(n))<18);
-       // On a phone, a first rate one month before the last one ends at its point.
-       const close=phone&&i===data.length-2;
-       if(i===shown[0]||i===data.length-1)draw+=tx(xx,yy-18,r.rate.toFixed(1)+"%",19,770,beside?"start":close?"end":"middle",C.ink);
+       // On a phone the last rate ends at the chart's edge, and the first rate stays left of it.
+       const last=phone&&i===data.length-1,at=last?400:phone?Math.min(xx,312):xx,anchor=beside?"start":last?"end":"middle";
+       if(i===shown[0]||i===data.length-1)draw+=tx(at,yy-18,r.rate.toFixed(1)+"%",19,770,anchor,C.ink);
      });
    }
    const id=`metro-${instance}-${view}`;

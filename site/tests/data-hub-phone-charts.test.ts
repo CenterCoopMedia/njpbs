@@ -111,12 +111,22 @@ describe("Data Hub charts on a phone", () => {
     expect(last.y).toBeGreaterThanOrEqual(0.8 * 19);
   });
 
-  it("keeps the first and last inflation rates apart when only the last two months have one", () => {
-    const labels = historyLabels((months) =>
-      months.forEach((month, i) => (month.rate = i < months.length - 2 ? null : 5.2)),
-    );
-    expect(labels.map((label) => label.anchor)).toEqual(["end", "middle"]);
-    expect(labels[1].x - 0.6 * 19 * 2).toBeGreaterThan(labels[0].x);
+  it.each([5.2, 24.9])("keeps the first and last inflation labels whole and apart at %s%%", (rate) => {
+    // The first reported rate can stand anywhere from the start to one month before the end.
+    for (let first = 0; first < 11; first++) {
+      const labels = historyLabels((months) => {
+        // A dataset release shows 12 months.
+        months.unshift(...["2025-10", "2025-11", "2025-12"].map((month) => ({ ...months[0], month })));
+        months.forEach((month, i) => (month.rate = i < first ? null : rate));
+      });
+      const width = `${rate}%`.length * 19 * 0.6;
+      const [left, right] = labels.map(
+        ({ x, anchor }) => x - { start: 0, middle: width / 2, end: width }[anchor as "end"],
+      );
+      expect(left, `first rate in month ${first}`).toBeGreaterThanOrEqual(0);
+      expect(right, `first rate in month ${first}`).toBeGreaterThanOrEqual(left + width);
+      expect(right + width).toBeLessThanOrEqual(400.01);
+    }
   });
 
   it("shows one of the two drawings on the page and lets every table shrink", () => {
