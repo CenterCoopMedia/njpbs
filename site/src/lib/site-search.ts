@@ -54,28 +54,24 @@ async function loadResults(term: string, limit: number, filters: Record<string, 
     const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
     const results: SearchResult[] = [];
     let next = 0;
-    let omitted = 0;
-    let partial = false;
+    let withdrawn = 0;
+    let failure: unknown;
     // A withdrawn page and a result file that fails leave a gap, which the next matches fill.
     // Each batch is larger, so a long run of withdrawn pages needs few rounds.
     for (let size = limit; results.length < limit && next < matches.length; size *= 2) {
       const batch = matches.slice(next, next + size);
       next += batch.length;
       const loads = await Promise.allSettled(batch.map((result) => Promise.race([result.data(), expired])));
-      const failures = loads.filter((load) => load.status === "rejected");
-      const shown = loads.flatMap((load) =>
-        load.status === "fulfilled" && !load.value.meta.withdrawn ? [load.value] : [],
-      );
+      const loaded = loads.flatMap((load) => (load.status === "fulfilled" ? [load.value] : []));
+      const shown = loaded.filter((result) => !result.meta.withdrawn);
       results.push(...shown);
-      omitted += batch.length - shown.length;
-      partial ||= failures.length > 0;
+      withdrawn += loaded.length - shown.length;
+      failure ??= loads.find((load) => load.status === "rejected")?.reason;
       // Nothing in this batch loaded, so more requests would probably fail too.
-      if (failures.length === batch.length) {
-        if (!results.length) throw failures[0].reason;
-        break;
-      }
+      if (!loaded.length) break;
     }
-    return { results: results.slice(0, limit), total: matches.length - omitted, partial };
+    if (failure && !results.length) throw failure;
+    return { results: results.slice(0, limit), total: matches.length - withdrawn, partial: Boolean(failure) };
   } finally {
     clearTimeout(timer);
   }

@@ -97,9 +97,19 @@ describe("progressive public search", () => {
     await settle();
     expect(links(root)).toEqual(["Story 0", "Story 2"]);
     expect(root.querySelector(".search-status")!.textContent).toBe(
-      "2 results for “budget”. Showing 2. Some results could not load.",
+      "3 results for “budget”. Showing 2. Some results could not load.",
     );
     expect(root.querySelector<HTMLElement>("[data-search-recovery]")!.hidden).toBe(true);
+  });
+
+  it("does not report an empty search when the only public result file fails", async () => {
+    mocks.ready = false;
+    mocks.keyword.mockResolvedValue({ results: [match(0, "withdrawn"), match(1, "failed")] });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(root.querySelector(".search-status")!.textContent).toContain("Search could not load");
   });
 
   it("says that search could not load when every result file fails", async () => {
