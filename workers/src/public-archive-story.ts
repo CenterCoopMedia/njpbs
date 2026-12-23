@@ -2,6 +2,7 @@ import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public
 import { isPostRouteSlug, postSlugForPath } from "../../functions/lib/post-slug-contract";
 import { projectPublishedPostRead } from "../../site/src/lib/published-post-shadow";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
+import { UNAVAILABLE_REASON_HEADER } from "./public-unavailable-reason";
 
 /** The address of the Post that replaced this story, or null. */
 function movedSlug(story: unknown): string | null {
@@ -10,6 +11,14 @@ function movedSlug(story: unknown): string | null {
   if (typeof slug !== "string" || !isPostRouteSlug(slug)) throw new Error("Invalid moved story");
   return slug;
 }
+
+/**
+ * True when no Post answered for this address. The Post reader stops waiting after three seconds,
+ * and a cold start of the content service takes longer. The archive read has more time, and it
+ * gives no story for an address that a published Post holds.
+ */
+const noPostAnswer = (response: Response) =>
+  response.status === 404 || response.headers.get(UNAVAILABLE_REASON_HEADER) === "post-decision-pending";
 
 /**
  * A Spotlight address that no published Post holds can belong to an archive story, which is
@@ -27,7 +36,7 @@ export async function archiveStoryResponse(
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
   const slug = pathname.startsWith("/njspotlight/") ? postSlugForPath(pathname) : null;
-  if (!deps.readStory || response.status !== 404 || !["GET", "HEAD"].includes(request.method) || !slug) return response;
+  if (!deps.readStory || !noPostAnswer(response) || !["GET", "HEAD"].includes(request.method) || !slug) return response;
   let html: string;
   try {
     const story = await deps.readStory(pathname);

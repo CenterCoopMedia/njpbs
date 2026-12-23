@@ -24,6 +24,18 @@ it("reads the archive only for a missing Spotlight page", async () => {
   expect(readStory).toHaveBeenCalledWith("/njspotlight/example/");
 });
 
+it("asks the archive when the Post reader stops waiting, and keeps that answer without a story", async () => {
+  const pending = (reason: string) =>
+    new Response(null, { status: 503, headers: { "x-njpbs-unavailable-reason": reason } });
+  const moved = async () => ({ kind: "moved-story", slug: "short-example" });
+  const late = pending("post-decision-pending");
+  expect((await archiveStoryResponse(request(), late, { ...deps, readStory: moved })).status).toBe(301);
+  expect(await archiveStoryResponse(request(), late, { ...deps, readStory: async () => null })).toBe(late);
+  expect(await archiveStoryResponse(request(), late, deps)).toBe(late);
+  const withdrawn = pending("post-withdrawal-unknown");
+  expect(await archiveStoryResponse(request(), withdrawn, { ...deps, readStory: moved })).toBe(withdrawn);
+});
+
 it("does not answer not found when the archive cannot be read", async () => {
   const readStory = async () => { throw new Error("unavailable"); };
   const response = await archiveStoryResponse(request(), missing(), { ...deps, readStory });
