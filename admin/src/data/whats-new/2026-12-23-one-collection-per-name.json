@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "One media collection for each name at the top level",
+  "body": "Pressing Create again after a reload, or creating a collection that a coworker has just made, no longer adds a second collection with the same name. Boardwalk asks for another name, as it does inside a collection. All-staff collections share one list of names, and each person's private collections have their own. Collections that already have the same name stay as they are.",
+  "prs": []
+}

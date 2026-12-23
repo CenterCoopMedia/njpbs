@@ -899,11 +899,27 @@ function activeCollectionsInside(firestore, parentId) {
     .where("lifecycle", "==", "active");
 }
 
-async function assertNameAvailable(transaction, firestore, collectionId, parentId, name) {
-  const siblings = await transaction.get(activeCollectionsInside(firestore, parentId).select("name"));
-  if (
-    siblings.docs.some((document) => document.id !== collectionId && sameCollectionName(document.data().name, name))
-  ) {
+function activeCollectionsBeside(firestore, { scope, ownerUid, parentId }) {
+  if (parentId) return activeCollectionsInside(firestore, parentId);
+  // A query cannot match the missing parentId of an older record, so the top level is filtered after the read.
+  const query = firestore
+    .collection(COLLECTIONS_COLLECTION)
+    .where("scope", "==", scope)
+    .where("lifecycle", "==", "active");
+  return scope === "private" ? query.where("ownerUid", "==", ownerUid) : query;
+}
+
+async function assertNameAvailable(transaction, firestore, collectionId, collection) {
+  const beside = await transaction.get(activeCollectionsBeside(firestore, collection).select("name", "parentId"));
+  const taken = beside.docs.some((document) => {
+    const other = document.data();
+    return (
+      document.id !== collectionId &&
+      (other.parentId || null) === (collection.parentId || null) &&
+      sameCollectionName(other.name, collection.name)
+    );
+  });
+  if (taken) {
     throw placementRejection("name_taken", "A collection with this name is already here. Choose another name");
   }
 }
@@ -950,16 +966,18 @@ async function assertTreeAccepts({ transaction, firestore, actor, collectionId, 
       throw placementRejection("parent_archived", "Restore the parent collection first");
     }
   }
-  if (next.parentId && next.lifecycle === "active" && (updates.name || updates.parentId || updates.lifecycle)) {
+  if (next.lifecycle === "active" && (updates.name || "parentId" in updates || updates.lifecycle)) {
     // The name check reads every sibling, and a grant on this collection does not cover them.
     if (collection.scope === "private" && collection.ownerUid !== actor.uid) {
+      // A grant can still rename a collection at the owner's top level, without a look at the others there.
+      if (!next.parentId) return;
       throw new MediaCollectionRejection(
         403,
         "Only the owner can rename or restore this collection",
         "media_collection_owner_only",
       );
     }
-    await assertNameAvailable(transaction, firestore, collectionId, next.parentId, next.name);
+    await assertNameAvailable(transaction, firestore, collectionId, next);
   }
 }
 
@@ -1202,12 +1220,12 @@ async function mutateCollection({ firestore, actor, request, serverTimestampFn =
       if (collectionSnapshot.exists) {
         throw new MediaCollectionRejection(409, "Collection create state is uncertain");
       }
-      if (request.parentId) {
-        const { scope, parentId, name } = request;
-        const ownerUid = scope === "private" ? actor.uid : undefined;
+      const { scope, parentId, name } = request;
+      const ownerUid = scope === "private" ? actor.uid : undefined;
+      if (parentId) {
         await assertParentAccepts({ transaction, firestore, actor, collectionId, scope, ownerUid, parentId });
-        await assertNameAvailable(transaction, firestore, collectionId, parentId, name);
       }
+      await assertNameAvailable(transaction, firestore, collectionId, { scope, ownerUid, parentId, name });
       const timestamp = serverTimestampFn();
       return createCollectionMutation({
         transaction,
