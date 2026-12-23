@@ -217,6 +217,48 @@ describe("upload dialog", () => {
     ]);
   });
 
+  it("uses a photo's place that arrives after the start, but never over a place that staff cleared (#832)", async () => {
+    const slow = (name: string) => {
+      const file = iptcJpeg({ 90: "Newark", 95: "New Jersey" }, name);
+      const { slice } = file;
+      let answer = () => undefined as void;
+      const wait = new Promise<void>((resolve) => (answer = resolve));
+      Object.defineProperty(file, "slice", {
+        value: (...range: [number, number]) => ({ arrayBuffer: () => wait.then(() => slice(...range).arrayBuffer()) }),
+      });
+      return { file, answer: () => act(async () => answer()) };
+    };
+    let finishFirst: () => void = () => undefined;
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(async (_token, file) => {
+      if (file.name === "first.png") await new Promise<void>((resolve) => (finishFirst = resolve));
+      return { success: true, asset: { id: file.name, name: file.name, kind: "image" } as MediaAssetSummary };
+    });
+    const late = slow("late.jpg");
+    const cleared = slow("cleared.jpg");
+    renderDialog();
+    act(() => routeChosenFiles([new File(["f"], "first.png", { type: "image/png" }), late.file, cleared.file]));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    fireEvent.click(list.getByRole("button", { name: /^cleared\.jpg/ }));
+    const own = screen.getByRole("combobox", { name: "Where it was shot" });
+    fireEvent.change(own, { target: { value: "Trenton" } });
+    fireEvent.change(own, { target: { value: "" } });
+    await cleared.answer();
+    expect(own).toHaveValue("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Start upload (3 files)" }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledOnce());
+    await late.answer();
+    await act(async () => finishFirst());
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(3));
+    expect(
+      vi.mocked(uploadMediaReusingDuplicates).mock.calls.map(([, file, metadata]) => [file.name, metadata.shootLocation]),
+    ).toEqual([
+      ["first.png", undefined],
+      ["late.jpg", "Newark City, Essex County"],
+      ["cleared.jpg", undefined],
+    ]);
+  });
+
   it("lists a refused file in Uploads after the others start", async () => {
     renderDialog();
     act(() => routeChosenFiles([image(), new File([new Uint8Array(26 * 1024 * 1024)], "too-big.png", { type: "image/png" })]));

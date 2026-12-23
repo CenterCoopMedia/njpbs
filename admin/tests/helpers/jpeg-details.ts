@@ -12,7 +12,7 @@ export function jpegSegment(marker: number, content: string | Uint8Array): Uint8
 /** A photo file made of these bytes. jsdom cannot read a Blob, so the file answers a read itself. */
 export function photoOf(bytes: Uint8Array, name = "photo.jpg", type = "image/jpeg"): File {
   const slice = (start?: number, end?: number) => ({ arrayBuffer: async () => bytes.slice(start, end).buffer });
-  return Object.defineProperty(new File([bytes.slice()], name, { type }), "slice", { value: slice });
+  return Object.defineProperty(new File([bytes.slice()], name, { type }), "slice", { configurable: true, value: slice });
 }
 
 export function jpegFile(segments: Uint8Array[], name?: string): File {

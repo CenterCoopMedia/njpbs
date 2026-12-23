@@ -292,6 +292,7 @@ export function useMediaUploadQueue({
   const internalController = useRef<AbortController | null>(null);
   const activeController = uploadController ?? internalController;
   const stopBatchRequested = useRef(false);
+  const filePlaces = useRef(new WeakMap<File, string>());
   const [owner] = useState(() => hostOwner ?? newUploadOwner());
   const [restored] = useState(() => draftStore?.peek() as MediaUploadFormDraft | undefined);
   const itemCounter = useRef(restored?.nextItemId ?? 1);
@@ -575,17 +576,18 @@ export function useMediaUploadQueue({
     for (const file of accepted) if (!retried.get(file)) void fillPlaceFromFile(file);
   }
 
-  /** Starts a photo with the city saved in it. Text that staff typed stays. */
+  /** Starts a photo with the city saved in it. A place that staff typed or cleared stays. */
+  function withFilePlace(item: MediaUploadQueueItem): MediaUploadQueueItem {
+    const shootLocation = item.file && filePlaces.current.get(item.file);
+    const untouched = item.status === "pending" && !item.shootLocation && item.shootLocationFromFile === undefined;
+    return shootLocation && untouched ? { ...item, shootLocation, shootLocationFromFile: true } : item;
+  }
+
   async function fillPlaceFromFile(file: File) {
-    const shootLocation = await photoFilePlace(file);
-    if (!shootLocation) return;
-    setItems((existing) =>
-      existing.map((item) =>
-        item.file === file && item.status === "pending" && !item.shootLocation
-          ? { ...item, shootLocation, shootLocationFromFile: true }
-          : item,
-      ),
-    );
+    const place = await photoFilePlace(file);
+    if (!place) return;
+    filePlaces.current.set(file, place);
+    setItems((existing) => existing.map(withFilePlace));
   }
 
   /** A file's own place. Empty when the place typed for every file replaces the one from the file. */
@@ -930,7 +932,8 @@ export function useMediaUploadQueue({
         const nextIndex = queue.findIndex((item) => item.status === "pending");
         if (nextIndex < 0) break;
         setCurrentIndex(nextIndex);
-        const result = await uploadItem(queue, nextIndex);
+        // A slow drive can answer after the batch starts, and the batch works on its own list.
+        const result = await uploadItem(queue.map(withFilePlace), nextIndex);
         queue = result.queue;
         if (result.stopped) {
           stopped = true;
