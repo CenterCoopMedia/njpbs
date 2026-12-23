@@ -7,6 +7,7 @@ const listener = vi.hoisted(() => ({
   fail: null as (() => void) | null,
   stop: vi.fn(),
   started: 0,
+  throws: false,
 }));
 vi.mock("../src/lib/firebase", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => ({
@@ -16,6 +17,7 @@ vi.mock("firebase/firestore", () => ({
     listener.next = next;
     listener.fail = fail;
     listener.started += 1;
+    if (listener.throws) throw new Error("The listener cannot start");
     return listener.stop;
   },
 }));
@@ -65,6 +67,16 @@ describe("the line that publishing is down", () => {
     expect(line()).toBeNull();
     act(() => vi.advanceTimersByTime(5 * 60_000));
     expect(listener.started).toBe(2);
+  });
+
+  it("leaves the shell alone when the listener cannot start, then tries again", () => {
+    listener.throws = true;
+    expect(() => render(<PublishingDownLine live />)).not.toThrow();
+    expect(line()).toBeNull();
+    listener.throws = false;
+    act(() => vi.advanceTimersByTime(5 * 60_000));
+    send({ down: true, since, checkedAt: Date.now() });
+    expect(line()).not.toBeNull();
   });
 
   it("reads nothing without a session and stops with the screen", () => {

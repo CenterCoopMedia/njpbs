@@ -38,17 +38,23 @@ function watchPublishingStatus(onValue: (value: unknown) => void): () => void {
   let stop = () => {};
   let retry: number | undefined;
   let ended = false;
+  const failed = () => {
+    if (ended) return;
+    onValue(null);
+    window.clearTimeout(retry);
+    retry = window.setTimeout(attach, RETRY_MS);
+  };
   const attach = () => {
-    stop = onSnapshot(
-      doc(db, "system/publishingStatus"),
-      (snapshot) => onValue(snapshot.exists() ? snapshot.data() : null),
-      () => {
-        if (ended) return;
-        onValue(null);
-        window.clearTimeout(retry);
-        retry = window.setTimeout(attach, RETRY_MS);
-      },
-    );
+    // The shell holds this notice, so a listener that cannot start must not take the shell down.
+    try {
+      stop = onSnapshot(
+        doc(db, "system/publishingStatus"),
+        (snapshot) => onValue(snapshot.exists() ? snapshot.data() : null),
+        failed,
+      );
+    } catch {
+      failed();
+    }
   };
   attach();
   return () => {
