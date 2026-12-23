@@ -321,9 +321,11 @@ export function linkIndex({ stories, slugs, media }) {
     const old = oldSitePage(story.permalink);
     if (!old) continue;
     pages.set(old.key, path);
-    // Two stories with one name: a link with only the name stays as it was.
-    const name = `name:${old.key.split("/").at(-2)?.toLowerCase()}`;
-    pages.set(name, pages.has(name) ? null : path);
+    // A link with only a name stays as it was when two stories have that name. A story of the first
+    // site has its date before the name. It was never in those folders, but its name counts too.
+    const [, date, ownName] = /(\d\d-\d\d-\d\d-)?([^/]*)\/?$/.exec(old.key.toLowerCase());
+    const name = `name:${ownName}`;
+    pages.set(name, date || pages.has(name) ? null : path);
   }
   return {
     get(href) {

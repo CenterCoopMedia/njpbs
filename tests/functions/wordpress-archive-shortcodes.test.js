@@ -267,6 +267,7 @@ it("points a link to an old address of an imported story at its Post, and only t
     story("3", { permalink: `${old}/2013/03/13-03-14-a-school/` }),
     story("4", { permalink: `${old}/video/a-clip/` }),
     story("5", { permalink: `${old}/video/the-budget/` }),
+    story("7", { permalink: `${old}/video/a-school/` }),
     story("6", { permalink: `${old}/2020/05/the-budget/` }),
   ];
   const href = (url) => {
@@ -280,6 +281,7 @@ it("points a link to an old address of an imported story at its Post, and only t
   expect(href(`${old}/?p=3`)).toBe("/njspotlight/story-3/");
   for (const folder of ["video", "uncategorized", "2012/01/19"])
     expect(href(`${old}/news/${folder}/a-clip/`)).toBe("/njspotlight/story-4/");
-  for (const url of [`${old}/?p=9`, `${old}/news/video/the-budget/`, `${old}/news/a-clip/`, "https://example.org/video/a-clip/"])
+  for (const url of [`${old}/?p=9`, `${old}/news/video/the-budget/`, `${old}/news/a-clip/`, `${old}/news/video/a-school/`,
+    "https://example.org/video/a-clip/"])
     expect(href(url)).toBe(url);
 });
