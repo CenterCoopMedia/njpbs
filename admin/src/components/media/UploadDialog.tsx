@@ -408,9 +408,25 @@ export function UploadDialogBody({
       onUploaded([...assets.values()], { reused: kept.flatMap((result) => result.reuse) });
     });
   }
+  const refused = useRef<readonly FileRow[]>([]);
+  /** After an upload the dialog closes, and only it names a refused file, so the Uploads list takes it over. */
+  function listRefusedFiles() {
+    if (refused.current.length === 0) return;
+    publishUploadQueue(
+      newUploadOwner(),
+      refused.current.map(({ key, name, error }) => ({
+        id: key,
+        name,
+        status: "failed",
+        message: error,
+        asset: null,
+      })),
+    );
+  }
   useEffect(() => {
     if (!callerBatchDone) return;
     deliverToCaller();
+    listRefusedFiles();
     closeUploadDialog();
     // deliverToCaller reads the latest items through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -423,6 +439,7 @@ export function UploadDialogBody({
     caller?.scope === "video"
       ? (assets) => {
           caller.onUploaded(assets, { reused: [] });
+          listRefusedFiles();
           closeUploadDialog();
         }
       : undefined,
@@ -562,6 +579,7 @@ export function UploadDialogBody({
         selection: null,
       })),
   ];
+  refused.current = rejected;
   const rows: FileRow[] = [
     ...video.restored.map((row): FileRow => {
       const legacy = !row.session && row.startRequested === undefined;
@@ -785,13 +803,7 @@ export function UploadDialogBody({
       reset();
       return;
     }
-    // The dialog is the only place that names a refused file, so the Uploads list takes it over.
-    if (rejected.length > 0) {
-      publishUploadQueue(
-        newUploadOwner(),
-        rejected.map(({ key, name, error }) => ({ id: key, name, status: "failed", message: error, asset: null })),
-      );
-    }
+    listRefusedFiles();
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps

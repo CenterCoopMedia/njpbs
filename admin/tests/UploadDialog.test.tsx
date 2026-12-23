@@ -271,6 +271,23 @@ describe("upload dialog", () => {
     await waitFor(() => expect(uploadDialogRequest()).toBeNull());
     await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
     expect(onUploaded).toHaveBeenCalledWith([expect.objectContaining({ id: "asset-shore" })], { reused: [] });
+    // The dialog closed by itself, so the Uploads list names the file it refused.
+    expect(uploadBatchRows().filter((row) => row.status === "failed")).toEqual([
+      expect.objectContaining({ name: "clip.mp4", message: CALLER_VIDEO_MESSAGE }),
+    ]);
+  });
+
+  it("lists a file that a video picker refused after its video uploads", async () => {
+    vi.mocked(transferVideo).mockResolvedValue({ id: "asset", name: "clip.mp4" } as never);
+    const onUploaded = vi.fn();
+    renderDialog({ videoSourceId: "video-library", caller: { scope: "video", onUploaded } });
+    act(() => routeChosenFiles([video(), image()]));
+    fireEvent.click(await screen.findByRole("button", { name: "Start upload (1 file)" }));
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+    expect(uploadDialogRequest()).toBeNull();
+    expect(uploadBatchRows()).toEqual([
+      expect.objectContaining({ name: "shore.png", status: "failed", message: "Choose a video file." }),
+    ]);
   });
 
   it("says files are preparing and holds Start until their queue lists them", async () => {
