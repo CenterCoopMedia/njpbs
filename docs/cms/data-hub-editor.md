@@ -6,7 +6,8 @@ approved electricity dataset to the Hub and its latest embeds through the existi
 dataset refresh and Page owner. Boardwalk's dataset library handles draft, review
 and approval; the Page editor handles composition and related reporting. The
 minimum wage, unemployment, jobs, metro inflation, SNAP, housing permits, precipitation, temperature,
-FamilyCare, property tax, graduation, median rent, household income and uninsured figures use the same path. The other 3 figures still use the compiled source.
+FamilyCare, property tax, graduation, median rent, household income, uninsured and chronic absence
+figures use the same path. The other 2 figures still use the compiled source.
 
 This increment adds a stricter private review-input contract and a read-only
 migration inventory. The contract is not wired into existing save/approve actions:
@@ -140,7 +141,13 @@ United States as a comparison, and two age groups as categories. Each rate has i
 both views of the figure. The figure shows one survey year, because the Census Bureau changed its questions
 in 2025.
 
-For the other 3 figures, or when a reviewed source release is required, use a
+The chronic absence figure can use the same path. Its release holds the statewide rate of each school year
+from 2024–25, and the 13 grades of the newest year as categories. It updates the chart by grade and the change
+from the year before. The state changed which students count in 2024–25, so a release cannot hold an earlier year.
+Before you approve a release, check that its method note says that a student needs at least 90 days in the count.
+The number-only embed shows no other text about this rule.
+
+For the other 2 figures, or when a reviewed source release is required, use a
 narrow data-only source PR under the current release controls:
 
 1. An editor records the official source/table, exact series, period, geography,

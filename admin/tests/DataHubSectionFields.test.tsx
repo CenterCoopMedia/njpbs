@@ -102,6 +102,11 @@ it("tells editors how an approved household income reaches the Data Hub", () => 
   expect(screen.getByText(/ACS1-B19013_001E-NJ/)).toHaveTextContent("All amounts are in dollars of the survey year");
 });
 
+it("tells editors how an approved chronic absence rate reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "schools"), data: { sectionId: "schoolabsence", heading: "", introduction: "" } }} usedSections={["schoolabsence"]} onChange={() => {}} />);
+  expect(screen.getByText(/NJDOE-CHRONIC-ABSENCE-K12-STATE/)).toHaveTextContent("13 grades");
+});
+
 it("tells editors how an approved uninsured rate reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "health"), data: { sectionId: "uninsured", heading: "", introduction: "" } }} usedSections={["uninsured"]} onChange={() => {}} />);
   expect(screen.getByText(/ACS1-S2701_C05_001E-NJ/)).toHaveTextContent("2 age groups as categories");

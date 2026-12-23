@@ -310,8 +310,8 @@
     const chart = allowedEmbed
       ? `<iframe class="card-embed" loading="lazy" title="Editor-supplied chart for ${escape(m.title)}" src="${escape(allowedEmbed)}" referrerpolicy="no-referrer" sandbox="allow-scripts"></iframe>`
       : makeChart(m);
-    // A connected card shows its method under the chart. These two figures have no chart.
-    const methodElsewhere=m.datasetRelease&&!['industryjobs','propertytax'].includes(m.id);
+    // A connected card shows its method under the chart. These figures have no such note there.
+    const methodElsewhere=m.datasetRelease&&!['industryjobs','propertytax','schoolabsence'].includes(m.id);
     return `<article class="measure ${historySeries(m).length && !allowedEmbed ? 'measure--history' : ''}" id="metric-${escape(m.id)}">
       <div class="measure__summary">
         <h4 tabindex="-1">${escape(m.title)}</h4>
@@ -2655,7 +2655,8 @@
    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS Data Hub</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#16374b;background:#fff;margin:0;padding:clamp(1rem,4vw,2rem)}.metro-cpi-svg{width:100%;height:auto;display:block}table{border-collapse:collapse;width:100%}th,td{padding:.6rem;border-bottom:1px solid #cbd7df;text-align:left}td{text-align:right}h4{font-size:1.2rem}a{color:#075c96}${phoneStyle}</style></head><body><main><h1>${escape(m.title)}</h1><p><strong>${escape(m.display)}</strong> · ${escape(m.period)}</p>${inner}<footer><p>Source: <a href="${escape(source)}">BLS regional CPI-U</a> and <a href="${escape(national)}">BLS U.S. CPI-U</a>.</p><p>Checked ${escape(m.checked)} · Published on NJ PBS${creditText(m)}.${m.datasetRelease?' Latest published figure.':''}</p></footer></main></body></html>`;
   }
 
-  // Chronic absenteeism by grade: 2024–25 NJDOE state rates only, K first, beside the K–12 rate.
+  // Chronic absenteeism by grade: NJDOE state rates of one school year, K first, beside the K–12 rate.
+  function absYear(m){return m.gradeYear||'2024–25';}
   function absRows(m){
    const rows=m?.id==='schoolabsence'&&!m.editorialOverride&&m.status==='verified'&&Array.isArray(m.gradeRates)?m.gradeRates:[];
    if(rows.length!==13||!safeUrl(m.gradeSource?.url)||!Number.isFinite(m.value)||rows.some((r,i)=>r.grade!==(i?String(i):'K')||!Number.isFinite(r.rate)||r.rate<0||r.rate>100))return [];
@@ -2663,38 +2664,39 @@
   }
   function absChartSVG(m,instance='page'){
    const rows=absRows(m);if(!rows.length)return '';
-   const C=chartPalette(instance),W=460,left=128,right=394,top=58,step=31,bottom=top+rows.length*step,H=bottom+50,max=25;
+   const C=chartPalette(instance),W=460,left=128,right=394,top=58,step=31,bottom=top+rows.length*step,H=bottom+50,high=Math.max(...rows.map(r=>r.rate)),tick=high>30?10:5,max=Math.ceil(high/tick)*tick;
    const x=v=>left+(right-left)*v/max,bx=x(m.value);
    let s='';
-   for(const n of [0,5,10,15,20,25]){s+=v7Line(x(n),top-6,x(n),bottom,C.grid,1);s+=v7Text(x(n),bottom+24,n+'%',16,500,n?'middle':'start',C.secondary);}
+   for(let n=0;n<=max;n+=tick){s+=v7Line(x(n),top-6,x(n),bottom,C.grid,1);s+=v7Text(x(n),bottom+24,n+'%',16,500,n?'middle':'start',C.secondary);}
    rows.forEach((r,i)=>{
     const y=top+i*step;
     s+=v7Text(left-10,y+21,r.label,17,560,'end',C.ink);
-    s+=`<rect x="${left}" y="${y+5}" width="${v7F(x(r.rate)-left)}" height="20" fill="${C.data}"><title>${escape(r.label)}: ${r.rate.toFixed(1)}% chronically absent in 2024–25</title></rect>`;
+    s+=`<rect x="${left}" y="${y+5}" width="${v7F(x(r.rate)-left)}" height="20" fill="${C.data}"><title>${escape(r.label)}: ${r.rate.toFixed(1)}% chronically absent in ${absYear(m)}</title></rect>`;
     s+=v7Text(W-4,y+21,r.rate.toFixed(1)+'%',17,700,'end',C.ink);
    });
    s+=v7Line(bx,top-12,bx,bottom+4,C.highlight,2.5,'stroke-dasharray="6 4"');
-   s+=v7Text(bx,top-20,`K–12 statewide rate: ${m.value.toFixed(1)}%`,15,700,'middle',C.ink);
+   s+=v7Text(Math.min(bx,W-110),top-20,`K–12 statewide rate: ${m.value.toFixed(1)}%`,15,700,'middle',C.ink);
    const id=`absence-grade-${instance}`,desc=absGradeDesc(m,rows);
-   return `<svg class="absence-grade-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">Chronic absenteeism by grade, 2024–25, with the K–12 statewide rate</title><desc id="${id}-desc">${escape(desc)}</desc>${s}</svg>`;
+   return `<svg class="absence-grade-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">Chronic absenteeism by grade, ${absYear(m)}, with the K–12 statewide rate</title><desc id="${id}-desc">${escape(desc)}</desc>${s}</svg>`;
   }
   function absGradeHTML(m,instance='page'){
    const rows=absRows(m);if(!rows.length)return '';
-   const g=m.gradeSource,hi=rows.reduce((a,b)=>b.rate>a.rate?b:a),lo=rows.reduce((a,b)=>b.rate<a.rate?b:a);
-   return `<div class="absence-grade"><h4>Chronic absenteeism by grade, 2024–25</h4><p class="v10-table-note">Each bar is the statewide share of students in that grade who were chronically absent. The dashed line is the ${m.value.toFixed(1)}% rate for all students in grades K–12, not a grade. Rates were highest in ${hi.label.toLowerCase()} (${hi.rate.toFixed(1)}%) and lowest in ${lo.label.toLowerCase()} (${lo.rate.toFixed(1)}%). Pre-kindergarten is not included.</p><div class="absence-grade-plot">${absChartSVG(m,instance)}</div><details class="absence-grade-details"><summary>Show grade rates as a table</summary><div class="v10-table-wrap"><table class="v10-reference-table absence-grade-table"><caption>Students chronically absent by grade, New Jersey, 2024–25</caption><thead><tr><th scope="col">Grade</th><th scope="col">Chronically absent</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.label)}</th><td>${r.rate.toFixed(1)}%</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">All students, grades K–12</th><td>${m.value.toFixed(1)}%</td></tr></tfoot></table></div></details><p class="v10-table-note">Source: ${sourceAnchor(g.url,'NJDOE 2024–25 School Performance Reports, district and state detail file (XLSX)')}, sheets ${escape(g.gradeSheet)} and ${escape(g.statewideSheet)} · ${sourceAnchor(g.layoutUrl,'file layout')} · ${sourceAnchor(g.downloadUrl,'NJDOE download page')}. The state file reports rates only, without student counts.</p></div>`;
+   const g=m.gradeSource,rates=rows.map(r=>r.rate),hi=Math.max(...rates),lo=Math.min(...rates);
+   const at=rate=>rows.filter(r=>r.rate===rate).map(r=>r.label.toLowerCase()).join(', ').replace(/, ([^,]*)$/,' and $1');
+   return `<div class="absence-grade"><h4>Chronic absenteeism by grade, ${absYear(m)}</h4><p class="v10-table-note">Each bar is the statewide share of students in that grade who were chronically absent. The dashed line is the ${m.value.toFixed(1)}% rate for all students in grades K–12, not a grade. Rates were highest in ${at(hi)} (${hi.toFixed(1)}%) and lowest in ${at(lo)} (${lo.toFixed(1)}%). Pre-kindergarten is not included.</p><div class="absence-grade-plot">${absChartSVG(m,instance)}</div><details class="absence-grade-details"><summary>Show grade rates as a table</summary><div class="v10-table-wrap"><table class="v10-reference-table absence-grade-table"><caption>Students chronically absent by grade, New Jersey, ${absYear(m)}</caption><thead><tr><th scope="col">Grade</th><th scope="col">Chronically absent</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.label)}</th><td>${r.rate.toFixed(1)}%</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">All students, grades K–12</th><td>${m.value.toFixed(1)}%</td></tr></tfoot></table></div></details><p class="v10-table-note">Source: ${m.datasetRelease?`${sourceAnchor(g.url,g.name)}.`:`${sourceAnchor(g.url,'NJDOE 2024–25 School Performance Reports, district and state detail file (XLSX)')}, sheets ${escape(g.gradeSheet)} and ${escape(g.statewideSheet)} · ${sourceAnchor(g.layoutUrl,'file layout')} · ${sourceAnchor(g.downloadUrl,'NJDOE download page')}. The state file reports rates only, without student counts.`}</p></div>`;
   }
-  function absGradeDesc(m,rows){return `2024–25 share of New Jersey public-school students chronically absent, by grade: ${rows.map(r=>`${r.label} ${r.rate.toFixed(1)} percent`).join(', ')}. Dashed reference line: ${m.value.toFixed(1)} percent for all students in grades K–12. Zero-based scale.`;}
+  function absGradeDesc(m,rows){return `${absYear(m)} share of New Jersey public-school students chronically absent, by grade: ${rows.map(r=>`${r.label} ${r.rate.toFixed(1)} percent`).join(', ')}. Dashed reference line: ${m.value.toFixed(1)} percent for all students in grades K–12. Zero-based scale.`;}
   function absExportSVG(m){
    const plot=absChartSVG(m,'export');
    if(!plot)return v10NumSVG(m,'chart');
    const C=chartPalette('export'),W=1200,ph=Number(plot.match(/height="(\d+)"/)[1]),plotH=Math.round(ph*1.8),plotY=232;
    const nested=plot.replace(/\swidth="\d+"\sheight="\d+"/,` x="186" y="${plotY}" width="828" height="${plotH}"`);
-   const notes=[...v10ExportSummaryRows(m),...(m.exportNotes||[]),'Grade rates: 2024–25 statewide, kindergarten through grade 12; Pre-K not included. The state file reports rates only, without student counts.'].flatMap(t=>v7WrapText(t,100));
-   const foot=[...v7WrapText(`Source: ${m.gradeSource.name}, sheets ${m.gradeSource.gradeSheet} and ${m.gradeSource.statewideSheet}`,100),m.gradeSource.url,`Methodology: ${m.methodologySource||m.source}`,m.methodologyUrl||m.sourceUrl];
+   const notes=[...v10ExportSummaryRows(m),...(m.exportNotes||[]),`Grade rates: ${absYear(m)} statewide, kindergarten through grade 12; Pre-K not included.${m.datasetRelease?'':' The state file reports rates only, without student counts.'}`].flatMap(t=>v7WrapText(t,100));
+   const foot=[...v7WrapText(`Source: ${m.gradeSource.name}${m.datasetRelease?'':`, sheets ${m.gradeSource.gradeSheet} and ${m.gradeSource.statewideSheet}`}`,100),...v7WrapText(m.gradeSource.url,120),`Methodology: ${m.methodologySource||m.source}`,m.methodologyUrl||m.sourceUrl,...(m.datasetRelease?.credit?v7WrapText(m.datasetRelease.credit,65):[])];
    let y=plotY+plotH+40;const lines=notes.map(t=>{const out=v7Text(72,y,t,19,450,'start',C.ink);y+=28;return out;}).join('');
    const rule=v7Line(72,y-8,1128,y-8,C.grid,1);y+=20;const footer=foot.map(t=>{const out=v7Text(72,y,t,16,450,'start',C.secondary);y+=24;return out;}).join('');
    const H=y+40;
-   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="abs-exp-title abs-exp-desc"><title id="abs-exp-title">${escape(m.title)} by grade, 2024–25 · K–12 rate ${m.value.toFixed(1)}%</title><desc id="abs-exp-desc">${escape(absGradeDesc(m,absRows(m))+' '+m.methodNote)}</desc><rect width="${W}" height="${H}" fill="${C.bg}"/>${v7Text(72,82,'NJ students chronically absent, by grade',44,780,'start',C.ink)}${v7Text(72,155,m.value.toFixed(1)+'%',64,830,'start',C.ink)}${v7Text(72,196,'All students, grades K–12 · 2024–25 school year',24,500,'start',C.secondary)}${nested}${lines}${rule}${footer}${v7Text(72,H-18,`Published on NJ PBS · source checked ${dateLabel(m.gradeSource.checked||m.checked)}`,16,450,'start',C.secondary)}</svg>`;
+   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="abs-exp-title abs-exp-desc"><title id="abs-exp-title">${escape(m.title)} by grade, ${absYear(m)} · K–12 rate ${m.value.toFixed(1)}%</title><desc id="abs-exp-desc">${escape(absGradeDesc(m,absRows(m))+' '+m.methodNote)}</desc><rect width="${W}" height="${H}" fill="${C.bg}"/>${v7Text(72,82,'NJ students chronically absent, by grade',44,780,'start',C.ink)}${v7Text(72,155,m.value.toFixed(1)+'%',64,830,'start',C.ink)}${v7Text(72,196,'All students, grades K–12 · '+m.period,24,500,'start',C.secondary)}${nested}${lines}${rule}${footer}${v7Text(72,H-18,`Published on NJ PBS · source checked ${dateLabel(m.gradeSource.checked||m.checked)}`,16,450,'start',C.secondary)}</svg>`;
   }
 
   const V10_TEXT_IDS = new Set(['medianrent','voterregistration','propertytax','statebudget','industryjobs','familycare','uninsured','inflationmetro','schoolabsence','graduation','snap']);
@@ -2796,9 +2798,9 @@
       records.push(['departure',row.date,row.departure,'°F',row.date,m.source,m.sourceUrl,'departure_from_normal']);
     }
     if(absRows(m).length){
-      const g=m.gradeSource;
-      for(const row of absRows(m))records.push(['grade_rate',row.label,row.rate.toFixed(1),'%',m.period,g.name+' · '+g.gradeSheet,g.url,'state_rate_by_grade']);
-      records.push(['grade_benchmark','All students, grades K–12',m.value.toFixed(1),'%',m.period,g.name+' · '+g.statewideSheet,g.url,'state_k12_rate']);
+      const g=m.gradeSource,sheet=name=>name?`${g.name} · ${name}`:g.name;
+      for(const row of absRows(m))records.push(['grade_rate',row.label,row.rate.toFixed(1),'%',m.period,sheet(g.gradeSheet),g.url,'state_rate_by_grade']);
+      records.push(['grade_benchmark','All students, grades K–12',m.value.toFixed(1),'%',m.period,sheet(g.statewideSheet),g.url,'state_k12_rate']);
     }
     for(const row of m.id==='temperature'?m.annualHistory||[]:[]){
       records.push(['annual',row.year,row.meanTempF,'°F',row.year,m.source,m.sourceUrl,'completed_annual_statewide']);
