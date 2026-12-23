@@ -1747,18 +1747,17 @@
 
   let budgetView='types';
 
+  // The built scoresheet is for fiscal year 2027. A release names its own year.
+  const budgetYear=m=>`FY${m.budgetScorecard.fiscalYear||2027}`;
   function v11BudgetGroups(m,view="types"){
    const src=m?.budgetScorecard;
-   if(!src||src.totalThousands!==60743569||!Array.isArray(src.spendingTypes)||!Array.isArray(src.departmentAccounts))return null;
+   if(!src||(!m.datasetRelease&&src.totalThousands!==60743569)||!Array.isArray(src.spendingTypes)||!Array.isArray(src.departmentAccounts))return null;
    const all=[src.spendingTypes,src.departmentAccounts];
-   if(all[0].length!==5||all[1].length!==22||all.some(rows=>rows.some(r=>typeof r.name!=="string"||!Number.isSafeInteger(r.valueThousands)||r.valueThousands<0)||
+   if(all[0].length!==5||all[1].length<8||all[1].length>24||all.some(rows=>rows.some(r=>typeof r.name!=="string"||!Number.isSafeInteger(r.valueThousands)||r.valueThousands<0)||
    rows.reduce((s,r)=>s+r.valueThousands,0)!==src.totalThousands))return null;
    if(view==="types")return src.spendingTypes;
-   const prominent=["Education","Human Services","Interdepartmental Accounts","Treasury","Transportation","State"];
-   const sumOther=src.departmentAccounts.filter(r=>!prominent.includes(r.name)).reduce((s,r)=>s+r.valueThousands,0);
-   const lookup=name=>src.departmentAccounts.find(r=>r.name===name);
-   const order=["Education","Human Services","Other departments and accounts","Interdepartmental Accounts","Treasury","Transportation","State"];
-   return order.map(name=>name==="Other departments and accounts"?{name,valueThousands:sumOther,combinedCount:16}:lookup(name));
+   const ranked=[...src.departmentAccounts].sort((x,y)=>y.valueThousands-x.valueThousands),rest=ranked.slice(6);
+   return [...ranked.slice(0,2),{name:"Other departments and accounts",valueThousands:rest.reduce((s,r)=>s+r.valueThousands,0),combinedCount:rest.length},...ranked.slice(2,6)];
   }
 
   function v11BudgetTiles(m,view="types"){
@@ -1801,23 +1800,25 @@
    const longDescription=`${title}: `+rows.map(r=>r.name+', '+dollar(r.valueThousands)+' ('+pct(r.valueThousands)+')').join('; ');
    const plot=`<div class="budget-treemap" role="img" aria-label="${escape(longDescription)}">${tiles.map((t,i)=>{
      const r=t.row,small=t.w<15||t.h<20,readable=(r.name==='Interdepartmental Accounts'?'Inter\u00addepart\u00admental':r.name==='Other departments and accounts'?'Other accounts':r.name),showText=t.w>18&&t.h>24;
-     return `<div class="budget-tile ${small?'budget-tile--small':''}" style="left:${t.x.toFixed(5)}%;top:${t.y.toFixed(5)}%;width:${t.w.toFixed(5)}%;height:${t.h.toFixed(5)}%;background:${color[i]}" title="${escape(r.name)}: ${escape(dollar(r.valueThousands))} (${pct(r.valueThousands)})">${showText?`<span>${escape(readable)}</span><strong>${abbr(r.valueThousands)}</strong><small>${pct(r.valueThousands)}</small>`:''}</div>`;
+     // A long name needs a larger tile. The stylesheet measures it.
+     const long=m.datasetRelease&&showText&&(readable.length>14||readable.split(/[\s\u00ad]/).some(word=>word.length>9));
+     return `<div class="budget-tile ${small?'budget-tile--small':''}${long?' budget-tile--long':''}" style="left:${t.x.toFixed(5)}%;top:${t.y.toFixed(5)}%;width:${t.w.toFixed(5)}%;height:${t.h.toFixed(5)}%;background:${color[i]}" title="${escape(r.name)}: ${escape(dollar(r.valueThousands))} (${pct(r.valueThousands)})">${showText?`<span>${escape(readable)}</span><strong>${abbr(r.valueThousands)}</strong><small>${pct(r.valueThousands)}</small>`:''}</div>`;
    }).join('')}</div>`;
-   const fullTable=(items,label)=>`<div class="budget-table-scroll"><table class="budget-table"><caption>${escape(label)} · enacted FY2027 state-funded appropriations</caption><thead><tr><th scope="col">Category / account</th><th scope="col">Exact appropriation</th><th scope="col">Share</th></tr></thead><tbody>${items.map(r=>`<tr><th scope="row">${escape(r.name)}${r.combinedCount?' ('+r.combinedCount+' combined)':''}</th><td>${dollar(r.valueThousands)}</td><td>${pct(r.valueThousands)}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">State-funded total</th><td>${dollar(score.totalThousands)}</td><td>100%</td></tr></tfoot></table></div>`;
+   const fullTable=(items,label)=>`<div class="budget-table-scroll"><table class="budget-table"><caption>${escape(label)} · enacted ${budgetYear(m)} state-funded appropriations</caption><thead><tr><th scope="col">Category / account</th><th scope="col">Exact appropriation</th><th scope="col">Share</th></tr></thead><tbody>${items.map(r=>`<tr><th scope="row">${escape(r.name)}${r.combinedCount?' ('+r.combinedCount+' combined)':''}</th><td>${dollar(r.valueThousands)}</td><td>${pct(r.valueThousands)}</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">State-funded total</th><td>${dollar(score.totalThousands)}</td><td>100%</td></tr></tfoot></table></div>`;
    const rawTable=view==='departments'?`<details class="budget-full-table"><summary>View all ${score.departmentAccounts.length} individual departments and accounts</summary>${fullTable(score.departmentAccounts,'Complete department and account breakdown')}</details>`:'';
-   return `<div class="budget-chart-surface"><p class="budget-chart-caption">${escape(title)} · rectangle area represents share of the $60.74 billion total</p>${plot}<div class="budget-legend">${rows.map((r,i)=>`<div><span class="budget-key" style="background:${color[i]}"></span><span>${escape(r.name)}${r.combinedCount?' ('+r.combinedCount+' combined)':''}</span><strong>${abbr(r.valueThousands)} · ${pct(r.valueThousands)}</strong></div>`).join('')}</div>${fullTable(rows,title)}${rawTable}<p class="v7-reading">These figures are enacted state-funded appropriations, not actual spending. Each selection categorizes the same budget; do not add both views together. Amounts in the source are reported in thousands of dollars. Federal appropriations are excluded.</p></div>`;
+   return `<div class="budget-chart-surface"><p class="budget-chart-caption">${escape(title)} · rectangle area represents share of the ${escape(m.display)} total</p>${plot}<div class="budget-legend">${rows.map((r,i)=>`<div><span class="budget-key" style="background:${color[i]}"></span><span>${escape(r.name)}${r.combinedCount?' ('+r.combinedCount+' combined)':''}</span><strong>${abbr(r.valueThousands)} · ${pct(r.valueThousands)}</strong></div>`).join('')}</div>${fullTable(rows,title)}${rawTable}<p class="v7-reading">These figures are enacted state-funded appropriations, not actual spending. Each selection categorizes the same budget; do not add both views together. Amounts in the source are reported in thousands of dollars. Federal appropriations are excluded.</p></div>`;
   }
 
   function v11BudgetMarkup(m,staticExport=false,instance="page"){
    const src=safeUrl(m.sourceUrl);
    return `<section class="history-block v7-history budget-viz" data-budget-instance="${escape(instance)}">
-     ${staticExport?`<p class="budget-static-mode">FY2027 budget: ${budgetView==='types'?'spending types':'departments and accounts'}</p>`:
+     ${staticExport?`<p class="budget-static-mode">${budgetYear(m)} budget: ${budgetView==='types'?'spending types':'departments and accounts'}</p>`:
      `<div class="budget-view-toggle" role="group" aria-label="Select state budget breakdown">
        <button type="button" data-budget-view="types" aria-pressed="${budgetView==='types'}">Spending types</button>
        <button type="button" data-budget-view="departments" aria-pressed="${budgetView==='departments'}">Departments &amp; accounts</button>
      </div>`}
      <div class="budget-pane">${v11BudgetDisplay(m,budgetView,staticExport)}</div>
-     <details class="v7-source-notes"><summary>Budget source, definitions and limitations</summary><p>${escape(m.methodNote)}</p>${src?`<p><a href="${escape(src)}" target="_blank" rel="noopener noreferrer">FY2027 enacted Appropriations Act scoresheet, Sections D–E<span class="sr-only"> (opens in new tab)</span></a></p>`:''}</details>
+     <details class="v7-source-notes"><summary>Budget source, definitions and limitations</summary><p>${escape(m.methodNote)}</p>${src?`<p><a href="${escape(src)}" target="_blank" rel="noopener noreferrer">${m.datasetRelease?escape(m.source):'FY2027 enacted Appropriations Act scoresheet, Sections D–E'}<span class="sr-only"> (opens in new tab)</span></a></p>`:''}</details>
    </section>`;
   }
 
@@ -1839,9 +1840,9 @@
    const src=m.budgetScorecard;
    const data=[['view','category_or_account','appropriations_usd','percent_of_state_funded_budget','source','source_url','fiscal_year','reported_units']];
    const rows=budgetView==='types'?src.spendingTypes:src.departmentAccounts;
-   for(const r of rows)data.push([budgetView,r.name,String(r.valueThousands*1000),(100*r.valueThousands/src.totalThousands).toFixed(4),m.source,m.sourceUrl,'FY2027','dollars; source reports thousands']);
-   data.push([budgetView,'TOTAL',String(src.totalThousands*1000),'100.0000',m.source,m.sourceUrl,'FY2027','dollars; source reports thousands']);
-   return data.map(row=>row.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
+   for(const r of rows)data.push([budgetView,r.name,String(r.valueThousands*1000),(100*r.valueThousands/src.totalThousands).toFixed(4),plain(m.source),m.sourceUrl,budgetYear(m),'dollars; source reports thousands']);
+   data.push([budgetView,'TOTAL',String(src.totalThousands*1000),'100.0000',plain(m.source),m.sourceUrl,budgetYear(m),'dollars; source reports thousands']);
+   return releaseCSV(m,data);
   }
 
   function v11BudgetSVG(m){
@@ -1850,17 +1851,19 @@
    const colors=['#174d73','#26738a','#476aa0','#6a6687','#587c78','#745f75','#837047'];
    const currency=x=>'$'+(x*1000).toLocaleString('en-US'),billions=x=>'$'+(x/1e6).toFixed(2)+'B';
    const percentage=x=>(100*x/score.totalThousands).toFixed(1)+'%';
-   const H=1072;
-   const description=`FY2027 enacted state-funded appropriations; ${budgetView==='types'?'spending types':'departments and accounts'}. `+
-   rows.map(x=>x.name+' '+currency(x.valueThousands)).join('; ')+'. Source: Office of Legislative Services Appropriations Act scoresheet Sections D and E.';
+   const release=m.datasetRelease,fy=budgetYear(m);
+   const credits=release?[...v7WrapText(`Source: ${m.source}.`,110),...(release.credit?v7WrapText(release.credit,65):[]),`Source checked ${dateLabel(m.checked)}. Published on NJ PBS.`]:[];
+   const H=release?1016+credits.length*28:1072;
+   const description=`${fy} enacted state-funded appropriations; ${budgetView==='types'?'spending types':'departments and accounts'}. `+
+   rows.map(x=>x.name+' '+currency(x.valueThousands)).join('; ')+`. Source: ${release?m.source:'Office of Legislative Services Appropriations Act scoresheet Sections D and E'}.`;
    let shapes=tiles.map((t,i)=>{
     const x=65+t.x*10.7,y=195+t.y*4.5,w=t.w*10.7,h=t.h*4.5;
-    const visible=w>145&&h>80;
     const name=t.row.name==='Interdepartmental Accounts'?'Interdepartmental':t.row.name==='Other departments and accounts'?'Other accounts':t.row.name;
+    const visible=w>Math.max(145,name.length*11.5+26)&&h>80;
     return `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="${colors[i]}" stroke="#fff" stroke-width="4"/><g font-family="PBS Sans,Arial,sans-serif" fill="#fff">${visible?`<text x="${(x+13).toFixed(2)}" y="${(y+32).toFixed(2)}" font-size="20" font-weight="700">${escape(name)}</text><text x="${(x+13).toFixed(2)}" y="${(y+65).toFixed(2)}" font-size="25" font-weight="800">${billions(t.row.valueThousands)}</text>`:''}</g>`;
    }).join('');
    const lines=rows.map((r,i)=>{const y=680+i*39;return `<rect x="72" y="${y-17}" width="16" height="16" fill="${colors[i]}"/><text x="101" y="${y}" font-size="21" fill="#182d3c">${escape(r.name)}</text><text x="1120" y="${y}" text-anchor="end" font-size="21" font-weight="700" fill="#182d3c">${currency(r.valueThousands)} · ${percentage(r.valueThousands)}</text>`;}).join('');
-   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${H}" viewBox="0 0 1200 ${H}" role="img" aria-labelledby="budget-svg-title budget-svg-desc"><title id="budget-svg-title">New Jersey FY2027 state-funded budget: ${budgetView==='types'?'spending types':'departments and accounts'}</title><desc id="budget-svg-desc">${escape(description)}</desc><rect width="1200" height="${H}" fill="#fff"/><g font-family="PBS Sans,Arial,sans-serif"><text x="70" y="82" fill="#182d3c" font-size="42" font-weight="760">New Jersey FY2027 state budget</text><text x="70" y="155" fill="#182d3c" font-size="62" font-weight="800">$60.74 billion</text>${shapes}${lines}<text x="72" y="${H-81}" font-size="18" fill="#496071">Enacted state-funded appropriations, not actual spending; federal funds excluded.</text><text x="72" y="${H-52}" font-size="16" fill="#496071">Source: NJ Office of Legislative Services, FY2027 Appropriations Act Scoresheet, Sections D and E.</text><text x="72" y="${H-20}" font-size="16" fill="#496071">Published on NJ PBS. Downloads preserve this dated source snapshot.</text></g></svg>`;
+   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${H}" viewBox="0 0 1200 ${H}" role="img" aria-labelledby="budget-svg-title budget-svg-desc"><title id="budget-svg-title">New Jersey ${fy} state-funded budget: ${budgetView==='types'?'spending types':'departments and accounts'}</title><desc id="budget-svg-desc">${escape(description)}</desc><rect width="1200" height="${H}" fill="#fff"/><g font-family="PBS Sans,Arial,sans-serif"><text x="70" y="82" fill="#182d3c" font-size="42" font-weight="760">New Jersey ${fy} state budget</text><text x="70" y="155" fill="#182d3c" font-size="62" font-weight="800">${escape(m.display)}</text>${shapes}${lines}<text x="72" y="991" font-size="18" fill="#496071">Enacted state-funded appropriations, not actual spending; federal funds excluded.</text>${release?credits.map((t,i)=>`<text x="72" y="${1020+i*28}" font-size="16" fill="#496071">${escape(t)}</text>`).join(''):`<text x="72" y="${H-52}" font-size="16" fill="#496071">Source: NJ Office of Legislative Services, FY2027 Appropriations Act Scoresheet, Sections D and E.</text><text x="72" y="${H-20}" font-size="16" fill="#496071">Published on NJ PBS. Downloads preserve this dated source snapshot.</text>`}</g></svg>`;
   }
 
 
@@ -2881,7 +2884,7 @@
     if(m.id==='graduation'&&!m.editorialOverride&&m.status==='verified')return gradHTML(m,view);
     if(m.id==='statebudget'&&view==='chart'&&!m.editorialOverride&&m.status==='verified'){
       const source=safeUrl(m.sourceUrl);
-      return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS data figure</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#172d3c;margin:0;padding:20px;background:white}svg{display:block;width:100%;height:auto}table{border-collapse:collapse;width:100%;font-size:.91rem}th,td{border-bottom:1px solid #ccd5d9;padding:.55rem;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right}caption{text-align:left;font-weight:bold;padding:12px 0}details{margin:18px 0}summary{cursor:pointer;padding:10px 0}a{color:#095b91}.budget-chart-surface>.budget-treemap,.budget-chart-surface>.budget-legend,.budget-chart-surface>.budget-chart-caption{display:none}</style></head><body><main>${v11BudgetSVG(m)}<h2>Exact source values — ${budgetView==='types'?'spending types':'departments and accounts'}</h2>${v11BudgetDisplay(m,budgetView,true)}<p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">${escape(m.source)}<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}. PDF amounts are in thousands of dollars; tables show dollars.</p><p>Published on NJ PBS · source reviewed ${escape(dateLabel(m.checked))}.</p></main></body></html>`;
+      return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${escape(m.title)} — NJ PBS data figure</title><style>${srOnlyStyle}body{font:400 16px/1.5 "PBS Sans",Arial,sans-serif;color:#172d3c;margin:0;padding:20px;background:white}svg{display:block;width:100%;height:auto}table{border-collapse:collapse;width:100%;font-size:.91rem}th,td{border-bottom:1px solid #ccd5d9;padding:.55rem;text-align:left}th:nth-child(n+2),td:nth-child(n+2){text-align:right}caption{text-align:left;font-weight:bold;padding:12px 0}details{margin:18px 0}summary{cursor:pointer;padding:10px 0}a{color:#095b91}.budget-chart-surface>.budget-treemap,.budget-chart-surface>.budget-legend,.budget-chart-surface>.budget-chart-caption{display:none}</style></head><body><main>${v11BudgetSVG(m)}<h2>Exact source values — ${budgetView==='types'?'spending types':'departments and accounts'}</h2>${v11BudgetDisplay(m,budgetView,true)}<p>Source: ${source?`<a href="${escape(source)}" target="_blank" rel="noopener noreferrer">${escape(m.source)}<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.source)}. ${m.datasetRelease?'Source':'PDF'} amounts are in thousands of dollars; tables show dollars.</p>${m.datasetRelease?`<p>${escape(m.methodNote)}</p>`:''}<p>Published on NJ PBS · source reviewed ${escape(dateLabel(m.checked))}${creditText(m)}.${m.datasetRelease?' Latest published figure.':''}</p></main></body></html>`;
     }
     if(m.id==='familycare'&&!m.editorialOverride&&m.status==='verified')return familyCareDocument(m,view);
     if(m.id==='uninsured'&&!m.editorialOverride&&m.status==='verified')return uninsuredDocument(m,view);

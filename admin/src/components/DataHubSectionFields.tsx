@@ -21,6 +21,7 @@ import { HUB_RENT_SERIES } from "../../../packages/content-core/src/data-hub-ren
 import { HUB_SNAP_SERIES } from "../../../packages/content-core/src/data-hub-snap";
 import { HUB_TEMPERATURE_SERIES } from "../../../packages/content-core/src/data-hub-temperature";
 import { HUB_ABSENCE_SERIES } from "../../../packages/content-core/src/data-hub-absence";
+import { HUB_BUDGET_SERIES } from "../../../packages/content-core/src/data-hub-budget";
 import { HUB_UNINSURED_SERIES } from "../../../packages/content-core/src/data-hub-uninsured";
 import { HUB_WAGE_SERIES } from "../../../packages/content-core/src/data-hub-wage";
 import {
@@ -172,6 +173,13 @@ export function DataHubSectionFields({
           series {HUB_ABSENCE_SERIES}) and select Latest approved release. The dataset holds the statewide rate of each
           school year from 2024–25 and the 13 grades of the newest year as categories. The rate shown here is the
           built-in one.
+        </p>
+      ) : null}
+      {block.data.sectionId === "statebudget" ? (
+        <p className="block-preview-note">
+          To change the public budget, add a Data figure block to this Page, choose the state budget dataset (Source
+          series {HUB_BUDGET_SERIES}) and select Latest approved release. The dataset holds one enacted budget with 2
+          lists of categories, the spending types and the departments. The budget shown here is the built-in one.
         </p>
       ) : null}
       {editorFieldsForBlock("data_hub_section").map((field) => {

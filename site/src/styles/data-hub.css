@@ -2794,7 +2794,7 @@
   }
 }
 
-/* FY2027 budget: proportional treemap and readable exact-value data tables. */
+/* State budget: proportional treemap and readable exact-value data tables. */
 .data-hub .budget-view-toggle {
   display: flex;
   flex-wrap: wrap;
@@ -2847,7 +2847,7 @@
   justify-content: center;
   gap: 0.25rem;
   overflow: hidden;
-  container: budget-tile / inline-size;
+  container: budget-tile / size;
 }
 .data-hub .budget-tile span {
   max-inline-size: 100%;
@@ -2867,10 +2867,29 @@
   line-height: 1.2;
   font-weight: 600;
 }
-/* The legend provides the values when a tile is too narrow for its text. */
+/* The legend provides the values when a tile is too small for its text. */
 @container budget-tile (inline-size < 3.75rem) {
   .data-hub .budget-tile > * {
     display: none;
+  }
+}
+@media (min-width: 681px) {
+  @container budget-tile (block-size < 4.75rem) {
+    .data-hub .budget-tile > * {
+      display: none;
+    }
+  }
+  @container budget-tile (inline-size < 8.5rem) or ((block-size < 8.5rem) and (inline-size < 14rem)) {
+    .data-hub .budget-tile--long > * {
+      display: none;
+    }
+  }
+}
+@media (max-width: 680px) {
+  @container budget-tile (inline-size < 6.75rem) or (block-size < 6.5rem) {
+    .data-hub .budget-tile--long > * {
+      display: none;
+    }
   }
 }
 .data-hub .budget-legend {
