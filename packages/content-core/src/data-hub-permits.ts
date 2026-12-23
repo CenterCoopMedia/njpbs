@@ -12,7 +12,7 @@ import {
   hubSwap,
   type HubPublished,
 } from "./data-hub-electricity.ts";
-import { areMonthsInARow, isFullMonth, monthName, shiftMonth } from "./data-hub-months.ts";
+import { areMonthsInARow, isFullMonth, monthName, shiftMonth, yearToDate } from "./data-hub-months.ts";
 import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 
 /** The housing permits figure reads two years of monthly units from an approved release. */
@@ -110,27 +110,7 @@ const signedPercent = (value: number) => {
 /** For example "1,178 fewer", or the text for no change. */
 const changeText = (change: number, same: string) =>
   change === 0 ? same : `${units(Math.abs(change))} ${change < 0 ? "fewer" : "more"}`;
-const COUNTS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
-/** The words the figure uses for its months. */
-function span(rows: Pair[]) {
-  const last = rows.at(-1)!,
-    year = Number(last.date.slice(0, 4)),
-    now = monthName(last.date, "long", false),
-    short = last.month === "May" ? "May" : `${last.month}.`,
-    several = rows.length > 1,
-    word = COUNTS[rows.length - 1];
-  return {
-    last,
-    year,
-    prior: year - 1,
-    now,
-    several,
-    range: `${several ? "January–" : ""}${now}`,
-    short: `${several ? "Jan.–" : ""}${short}`,
-    same: several ? `${word} months` : "month",
-    all: several ? `all ${word} months` : "the month",
-  };
-}
+const span = (rows: Pair[]) => ({ last: rows.at(-1)!, ...yearToDate(rows.at(-1)!.date) });
 
 /** Replace the compiled housing permits record and its row in the table for browsers without JavaScript. */
 export function applyHubPermits(

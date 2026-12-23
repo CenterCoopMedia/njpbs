@@ -19,3 +19,24 @@ export const monthName = (date: string, month: "long" | "short" = "long", year =
   new Intl.DateTimeFormat("en-US", { month, ...(year ? { year: "numeric" } : {}), timeZone: "UTC" }).format(
     new Date(`${date}-01T00:00:00Z`),
   );
+
+const COUNTS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+/** The words for the months from January to this month (YYYY-MM). */
+export function yearToDate(last: string) {
+  const year = Number(last.slice(0, 4)),
+    count = Number(last.slice(5)),
+    now = monthName(last, "long", false),
+    name = monthName(last, "short", false),
+    several = count > 1,
+    word = COUNTS[count - 1];
+  return {
+    year,
+    prior: year - 1,
+    now,
+    several,
+    range: `${several ? "January–" : ""}${now}`,
+    short: `${several ? "Jan.–" : ""}${name === "May" ? name : `${name}.`}`,
+    same: several ? `${word} months` : "month",
+    all: several ? `all ${word} months` : "the month",
+  };
+}

@@ -3,6 +3,7 @@ import { applyHubElectricity, hubElectricityProblem, isHubElectricity } from "./
 import { applyHubInflation, hubInflationProblem, isHubInflation } from "./data-hub-inflation.ts";
 import { applyHubJobs, hubJobsProblem, isHubJobs } from "./data-hub-jobs.ts";
 import { applyHubPermits, hubPermitsProblem, isHubPermits } from "./data-hub-permits.ts";
+import { applyHubPrecipitation, hubPrecipitationProblem, isHubPrecipitation } from "./data-hub-precipitation.ts";
 import { applyHubSnap, hubSnapProblem, isHubSnap } from "./data-hub-snap.ts";
 import { applyHubUnemployment, hubUnemploymentProblem, isHubUnemployment } from "./data-hub-unemployment.ts";
 import { applyHubWage, hubWageProblem, isHubWage } from "./data-hub-wage.ts";
@@ -44,6 +45,13 @@ const HUB_RELEASES = {
     problem: hubPermitsProblem,
     apply: applyHubPermits,
   },
+  precipitation: {
+    name: "precipitation figure",
+    short: "precipitation",
+    is: isHubPrecipitation,
+    problem: hubPrecipitationProblem,
+    apply: applyHubPrecipitation,
+  },
   snap: {
     name: "SNAP figure",
     short: "SNAP",
@@ -75,8 +83,9 @@ export function hubReleaseProblem(release: Release): string | null {
   const id = hubReleaseFigure(release);
   if (!id) return null;
   const problem = HUB_RELEASES[id].problem(release);
-  if (problem || !release.breakdown || id === "industryjobs") return problem;
-  // Only the jobs figure draws categories. The others must not take them and hide them from readers.
+  if (problem || !release.breakdown || id === "industryjobs" || id === "precipitation") return problem;
+  // The jobs figure draws industries and the precipitation figure draws normals.
+  // The others must not take categories and hide them from readers.
   return `breakdown: The Data Hub ${HUB_RELEASES[id].name} does not show categories. Remove them from this release.`;
 }
 /** Replace the compiled record of the figure this release describes. */

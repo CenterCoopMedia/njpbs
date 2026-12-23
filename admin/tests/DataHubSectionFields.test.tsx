@@ -77,6 +77,11 @@ it("tells editors how approved housing permits reach the Data Hub", () => {
   expect(screen.getByText(/NJBPPRIV/)).toHaveTextContent("the total for this year");
 });
 
+it("tells editors how approved precipitation reaches the Data Hub", () => {
+  render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "rain"), data: { sectionId: "precipitation", heading: "", introduction: "" } }} usedSections={["precipitation"]} onChange={() => {}} />);
+  expect(screen.getByText(/RUTGERS-NCLIMDIV-PCPN-NJ00/)).toHaveTextContent("the 1991–2020 normal for each month as categories");
+});
+
 it("tells editors how an approved SNAP count reaches the Data Hub", () => {
   render(<DataHubSectionFields block={{ ...createBlock("data_hub_section", "benefits"), data: { sectionId: "snap", heading: "", introduction: "" } }} usedSections={["snap"]} onChange={() => {}} />);
   expect(screen.getByText(/NJDFD-SNAP-PERSONS/)).toHaveTextContent("from January of the year before");

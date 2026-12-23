@@ -11,6 +11,7 @@ import {
 } from "../../../packages/content-core/src/data-hub-inflation";
 import { HUB_JOBS_LEVEL_SERIES, HUB_JOBS_SERIES } from "../../../packages/content-core/src/data-hub-jobs";
 import { HUB_PERMITS_SERIES } from "../../../packages/content-core/src/data-hub-permits";
+import { HUB_NORMALS_TITLE, HUB_PRECIPITATION_SERIES } from "../../../packages/content-core/src/data-hub-precipitation";
 import { HUB_SNAP_SERIES } from "../../../packages/content-core/src/data-hub-snap";
 import { HUB_WAGE_SERIES } from "../../../packages/content-core/src/data-hub-wage";
 import {
@@ -22,8 +23,8 @@ import { dataHubSectionSource } from "../lib/data-hub-section-source";
 import { FieldRenderer } from "./FieldRenderer";
 
 /** Use the Page field controls; compiled source data has no editing field.
- * An approved electricity, jobs, housing permits, metro inflation, minimum wage, SNAP or unemployment dataset on this Page
- * replaces that record in public. */
+ * An approved electricity, jobs, housing permits, metro inflation, minimum wage, precipitation, SNAP or unemployment
+ * dataset on this Page replaces that record in public. */
 export function DataHubSectionFields({
   block,
   usedSections,
@@ -74,6 +75,14 @@ export function DataHubSectionFields({
           series {HUB_PERMITS_SERIES}) and select Latest approved release. The dataset holds the number of units for
           each month from January of the year before, and the total for this year. The number shown here is the built-in
           one.
+        </p>
+      ) : null}
+      {block.data.sectionId === "precipitation" ? (
+        <p className="block-preview-note">
+          To change the public number, add a Data figure block to this Page, choose the precipitation dataset (Source
+          series {HUB_PRECIPITATION_SERIES}) and select Latest approved release. The dataset holds the inches for each
+          month from January of the year before, the total for this year, and the {HUB_NORMALS_TITLE} for each month as
+          categories. The number shown here is the built-in one.
         </p>
       ) : null}
       {block.data.sectionId === "snap" ? (
