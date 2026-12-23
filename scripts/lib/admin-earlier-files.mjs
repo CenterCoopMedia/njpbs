@@ -16,7 +16,9 @@ export const ADMIN_FILES_LIST = "admin-files.json";
 // Seven days: a tab that stays open over a weekend or a short absence keeps working. An older tab still has the
 // recovery of page-file-load.ts, which reloads a screen and asks an editor to save first.
 export const KEEP_MS = 7 * 24 * 60 * 60_000;
-// Cloudflare Pages takes at most 20,000 files in one upload. A build has about 250.
+// Measured on the busiest week, 17 to 23 December 2026: 21 releases gave 1,980 files and 97 MB, against 199 files and
+// 21 MB for one build, because about half of the files keep their name from one build to the next.
+// Cloudflare Pages takes at most 20,000 files in one upload, so half of that leaves room for the rest of the Admin.
 export const MAX_KEPT_FILES = 10_000;
 const NAME = /^[\w.-]+-[\w-]{8}\.[A-Za-z0-9]+$/;
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");

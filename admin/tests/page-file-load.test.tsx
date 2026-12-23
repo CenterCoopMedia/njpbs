@@ -143,4 +143,66 @@ describe("page file recovery", () => {
     expect(reloadOncePerBuild(error, reload, full)).toBe(false);
     expect(reload).not.toHaveBeenCalled();
   });
+
+  describe("in the first seconds after a deploy", () => {
+    const file = `${window.location.origin}/assets/QueueRoute-b3.js`;
+    const missing = (name: string) => new TypeError(`Failed to fetch dynamically imported module: ${name}`);
+    const answers = (...statuses: (number | "offline")[]) => {
+      const fetcher = vi.fn(async (_url: URL, _init: RequestInit) => {
+        const status = statuses.length > 1 ? statuses.shift()! : statuses[0];
+        if (status === "offline") throw new TypeError("Failed to fetch");
+        return new Response(null, { status });
+      });
+      vi.stubGlobal("fetch", fetcher);
+      return fetcher;
+    };
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+    it("waits for the file and then opens the part without a reload", async () => {
+      const fetcher = answers(404, 404, 200);
+      const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(missing(file)).mockResolvedValue("queue");
+      const loaded = loadPageFile(load);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await loaded).toBe("queue");
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(fetcher.mock.calls.map(([url, init]) => [String(url), init.method, init.cache])).toEqual(
+        Array(3).fill([file, "HEAD", "no-store"]));
+    });
+
+    it("gives the reload error when the file never comes", async () => {
+      const fetcher = answers(404);
+      const load = vi.fn(() => Promise.reject(missing(file)));
+      const failed = loadPageFile(load).catch(error => error);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await failed).toMatchObject({ missingAfterRelease: true });
+      expect(load).toHaveBeenCalledOnce();
+      expect(fetcher.mock.calls.length).toBeLessThanOrEqual(10);
+    });
+
+    it("gives the reload error when the browser repeats its first answer", async () => {
+      answers(200);
+      const load = vi.fn(() => Promise.reject(missing(file)));
+      expect(await loadPageFile(load).catch(error => error)).toMatchObject({ missingAfterRelease: true });
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not wait without a connection", async () => {
+      const fetcher = answers("offline");
+      const load = vi.fn(() => Promise.reject(missing(file)));
+      expect(await loadPageFile(load).catch(error => error)).toMatchObject({ missingAfterRelease: true });
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(load).toHaveBeenCalledOnce();
+    });
+
+    it("asks no other origin, and opens no page without its styles", async () => {
+      const fetcher = answers(200);
+      const elsewhere = vi.fn(() => Promise.reject(missing("https://cms.example/assets/QueueRoute-b3.js")));
+      expect(await loadPageFile(elsewhere).catch(error => error)).toBeInstanceOf(PageFileLoadError);
+      expect(fetcher).not.toHaveBeenCalled();
+      const styles = vi.fn(() => Promise.reject(new Error("Unable to preload CSS for /assets/WhatsNew-x1.css")));
+      expect(await loadPageFile(styles).catch(error => error)).toBeInstanceOf(PageFileLoadError);
+      expect(styles).toHaveBeenCalledOnce();
+    });
+  });
 });

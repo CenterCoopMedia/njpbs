@@ -58,13 +58,13 @@
             });
           });
         }
-        // At most three reloads in five minutes, so a lasting fault ends with a message and not in a loop.
-        function mayReload() {
+        // Counts the reloads of the last five minutes, so a lasting fault ends with a message and not in a loop.
+        function mayReload(most) {
           try {
             var recent = JSON.parse(sessionStorage.getItem(KEY) || "[]").filter(function (time) {
               return Date.now() - time < 300000;
             });
-            if (recent.length >= 3) return false;
+            if (recent.length >= most) return false;
             sessionStorage.setItem(KEY, JSON.stringify(recent.concat(Date.now())));
             return true;
           } catch (error) {
@@ -81,9 +81,10 @@
           var urls = Array.prototype.map.call(files, function (file) {
             return file.src || file.href;
           });
-          wait(urls, 15).then(function () {
+          wait(urls, 15).then(function (found) {
             if (running()) return;
-            if (mayReload()) location.reload();
+            // A file that never comes can belong to an old copy of this page, so one reload is worth it.
+            if (mayReload(found ? 3 : 1)) location.reload();
             else show("Boardwalk could not start. Check your connection, then reload the page.", true);
           });
         }
