@@ -123,7 +123,7 @@ describe("primary navigation with per-account preferences", () => {
     renderShell(shell(superAdmin, undefined));
 
     expect(railLabels()).toEqual([
-      "Home", "Pages", "Posts", "All content", "Media library",
+      "Home", "Pages", "Posts", "All content", "Media library", "Story lists",
       "Publish activity", "StoryDesk", "Activity", "Resources", "Staff profiles", "Staff access",
       "Analytics", "Reports", "Plugins", "Admin settings",
     ]);
@@ -189,7 +189,7 @@ describe("primary navigation with per-account preferences", () => {
     );
 
     expect(railLabels()).toContain("Media library");
-    expect(railLabels()).toHaveLength(15);
+    expect(railLabels()).toHaveLength(16);
   });
 
   it("still opens a hidden destination at its own address", () => {

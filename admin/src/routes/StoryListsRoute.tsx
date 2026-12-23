@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Link, useBeforeUnload, useBlocker, useNavigate, useParams } from "react-router";
 import { formatEditorialDate } from "../../../packages/content-core/src/editorial-date-format";
 import { hasCapability } from "../../../packages/content-core/src/rbac";
@@ -271,6 +281,7 @@ function useStoryListDraft({
   const [pending, setPending] = useState<ListAction | null>(null);
   const [problem, setProblem] = useState<{ text: string; conflict: boolean } | null>(null);
   const [notice, setNotice] = useState("");
+  const [removed, setRemoved] = useState(false);
   const latest = useRef({ name, stories });
   latest.current = { name, stories };
   const pendingRef = useRef(false);
@@ -302,7 +313,7 @@ function useStoryListDraft({
   }, [api, id, attempt]);
 
   const ids = stories.map((story) => story.id);
-  const dirty = baseline !== null && (name.trim() !== baseline.name || !sameIds(ids, baseline.ids));
+  const dirty = !removed && baseline !== null && (name.trim() !== baseline.name || !sameIds(ids, baseline.ids));
   const dirtyRef = useRef(dirty);
   useLayoutEffect(() => {
     dirtyRef.current = dirty;
@@ -343,6 +354,7 @@ function useStoryListDraft({
       if (list && rows) accept(action, { list, stories: rows }, sent);
       else {
         dirtyRef.current = false;
+        setRemoved(true);
         onRemoved(id);
       }
       return true;
@@ -370,6 +382,7 @@ function useStoryListDraft({
     pendingRef,
     problem,
     notice,
+    removed,
     loadError,
     send,
     reload: () => setAttempt((value) => value + 1),
@@ -378,7 +391,18 @@ function useStoryListDraft({
 type StoryListDraft = ReturnType<typeof useStoryListDraft>;
 
 /** Ask before unsaved work is lost, on a route change, a sign-out or a closed tab. */
-function StoryListLeaveGuard({ draft, canEdit }: { draft: StoryListDraft; canEdit: boolean }) {
+function StoryListLeaveGuard({
+  id,
+  isNew,
+  draft,
+  canEdit,
+}: {
+  id: string;
+  isNew: boolean;
+  draft: StoryListDraft;
+  canEdit: boolean;
+}) {
+  const navigate = useNavigate();
   const { dirty, dirtyRef, pending, pendingRef, send } = draft;
   const saveBeforeExit = async (): Promise<ExitSaveOutcome> => {
     if (!(await send("save"))) return { status: "failed" };
@@ -400,7 +424,7 @@ function StoryListLeaveGuard({ draft, canEdit }: { draft: StoryListDraft; canEdi
   );
   const heldForSave = useRef(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
-    if (currentLocation.pathname === nextLocation.pathname) return false;
+    if ([currentLocation.pathname, storyListsPath(id)].includes(nextLocation.pathname)) return false;
     heldForSave.current = pendingRef.current;
     return dirtyRef.current || pendingRef.current;
   });
@@ -409,6 +433,12 @@ function StoryListLeaveGuard({ draft, canEdit }: { draft: StoryListDraft; canEdi
     heldForSave.current = false;
     if (!dirty) blocker.proceed();
   }, [blocker, dirty, pending]);
+  // The address follows a first save or a delete, but never replaces the page a person chose during it.
+  const created = isNew && draft.baseline !== null && draft.baseline.version > 0;
+  const address = draft.removed ? storyListsPath() : created ? storyListsPath(id) : null;
+  useEffect(() => {
+    if (address && !pending && blocker.state === "unblocked") navigate(address, { replace: true });
+  }, [address, blocker.state, navigate, pending]);
   if (blocker.state !== "blocked" || (pending && heldForSave.current)) return null;
   return (
     <LeaveGuardDialog
@@ -744,7 +774,7 @@ function StoryListEditor({
         <StoryListInspector draft={draft} baseline={baseline} canEdit={canEdit} canPublish={canPublish} />
         {canEdit ? <StoryListActions draft={draft} baseline={baseline} canPublish={canPublish} /> : null}
       </form>
-      <StoryListLeaveGuard draft={draft} canEdit={canEdit} />
+      <StoryListLeaveGuard id={id} isNew={isNew} draft={draft} canEdit={canEdit} />
     </Panel>
   );
 }
@@ -753,6 +783,111 @@ const GROUPS = [
   { label: "In use", published: true },
   { label: "Not published", published: false },
 ] as const;
+
+/** The lists beside the form: a search, a new list, and the lists in use before the others. */
+function StoryListOutline({
+  lists,
+  loading,
+  selected,
+  newLink,
+}: {
+  lists: readonly StoryListSummary[];
+  loading: boolean;
+  selected: string | undefined;
+  newLink: ReactNode;
+}) {
+  const [query, setQuery] = useState("");
+  const matching = lists.filter((list) =>
+    list.name.toLocaleLowerCase("en-US").includes(query.trim().toLocaleLowerCase("en-US")),
+  );
+  const note = (list: StoryListSummary) => {
+    const count = storyCount(list.postIds.length);
+    return !list.published ? `${count} · Draft` : list.unpublishedChanges ? `${count} · Changes not published` : count;
+  };
+  return (
+    <nav className="settings-outline" aria-label="Story lists">
+      <EditorFrameHeader scope="panel" title="Lists" />
+      <div className="story-lists-tools">
+        <label>
+          <span className="sr-only">Find a list</span>
+          <TextInput
+            type="search"
+            placeholder="Find a list…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        {newLink}
+      </div>
+      {loading ? (
+        <SkeletonRegion label="Loading story lists" className="settings-search-empty">
+          <SkeletonText lines={5} />
+        </SkeletonRegion>
+      ) : null}
+      {GROUPS.map((group) => {
+        const members = matching.filter((list) => list.published === group.published);
+        return members.length ? (
+          <div className="settings-outline-group" key={group.label}>
+            <h2>{group.label}</h2>
+            {members.map((list) => (
+              <Link
+                key={list.id}
+                aria-current={selected === list.id ? "page" : undefined}
+                className="settings-outline-item"
+                to={storyListsPath(list.id)}
+              >
+                <span>
+                  {list.name}
+                  <small>{note(list)}</small>
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : null;
+      })}
+      {query.trim() && lists.length > 0 && !matching.length ? (
+        <p className="settings-search-empty">No matching lists.</p>
+      ) : null}
+    </nav>
+  );
+}
+
+/** The same lists as one menu, for a narrow screen. */
+function StoryListSelector({
+  lists,
+  loaded,
+  value,
+  creating,
+}: {
+  lists: readonly StoryListSummary[];
+  loaded: boolean;
+  value: string;
+  creating: boolean;
+}) {
+  const navigate = useNavigate();
+  return (
+    <Select
+      id="story-list-selector"
+      disabled={!lists.length}
+      value={value}
+      onChange={(event) => navigate(storyListsPath(event.target.value))}
+    >
+      {lists.length ? null : <option value="">{loaded ? "No lists yet" : "Loading lists…"}</option>}
+      {creating ? <option value="new">New list</option> : null}
+      {GROUPS.map((group) => (
+        <optgroup key={group.label} label={group.label}>
+          {lists
+            .filter((list) => list.published === group.published)
+            .map((list) => (
+              <option key={list.id} value={list.id}>
+                {list.name}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </Select>
+  );
+}
 
 export function StoryListsPage({
   api,
@@ -768,7 +903,6 @@ export function StoryListsPage({
   const [lists, setLists] = useState<StoryListSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [query, setQuery] = useState("");
   const [newId, setNewId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     let current = true;
@@ -790,90 +924,26 @@ export function StoryListsPage({
   useEffect(() => {
     if (first) navigate(storyListsPath(first), { replace: true });
   }, [first, navigate]);
-  const matching = all.filter((list) =>
-    list.name.toLocaleLowerCase("en-US").includes(query.trim().toLocaleLowerCase("en-US")),
-  );
   const startNew = () => setNewId(crypto.randomUUID());
   const newLink = canEdit ? (
     <Link className="button button-secondary" to={storyListsPath("new")} onClick={creating ? undefined : startNew}>
       New list
     </Link>
   ) : null;
-  const note = (list: StoryListSummary) => {
-    const count = storyCount(list.postIds.length);
-    return !list.published ? `${count} · Draft` : list.unpublishedChanges ? `${count} · Changes not published` : count;
-  };
 
   return (
     <div className="admin-settings">
       <div className="settings-workspace story-lists">
-        <nav className="settings-outline" aria-label="Story lists">
-          <EditorFrameHeader scope="panel" title="Lists" />
-          <div className="story-lists-tools">
-            <label>
-              <span className="sr-only">Find a list</span>
-              <TextInput
-                type="search"
-                placeholder="Find a list…"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            {newLink}
-          </div>
-          {lists === null && !error ? (
-            <SkeletonRegion label="Loading story lists" className="settings-search-empty">
-              <SkeletonText lines={5} />
-            </SkeletonRegion>
-          ) : null}
-          {GROUPS.map((group) => {
-            const members = matching.filter((list) => list.published === group.published);
-            return members.length ? (
-              <div className="settings-outline-group" key={group.label}>
-                <h2>{group.label}</h2>
-                {members.map((list) => (
-                  <Link
-                    key={list.id}
-                    aria-current={selected === list.id ? "page" : undefined}
-                    className="settings-outline-item"
-                    to={storyListsPath(list.id)}
-                  >
-                    <span>
-                      {list.name}
-                      <small>{note(list)}</small>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            ) : null;
-          })}
-          {query.trim() && lists && !matching.length ? (
-            <p className="settings-search-empty">No matching lists.</p>
-          ) : null}
-        </nav>
+        <StoryListOutline lists={all} loading={lists === null && !error} selected={selected} newLink={newLink} />
         <div className="settings-section-workspace">
           <div className="settings-section-selector">
             <label htmlFor="story-list-selector">Story list</label>
-            <Select
-              id="story-list-selector"
-              disabled={!all.length}
+            <StoryListSelector
+              lists={all}
+              loaded={lists !== null}
               value={creating && !all.some((list) => list.id === newId) ? "new" : (selected ?? "")}
-              onChange={(event) => navigate(storyListsPath(event.target.value))}
-            >
-              {all.length ? null : <option value="">{lists ? "No lists yet" : "Loading lists…"}</option>}
-              {creating ? <option value="new">New list</option> : null}
-              {GROUPS.map((group) => (
-                <optgroup key={group.label} label={group.label}>
-                  {all
-                    .filter((list) => list.published === group.published)
-                    .map((list) => (
-                      <option key={list.id} value={list.id}>
-                        {list.name}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </Select>
+              creating={creating}
+            />
             {newLink}
           </div>
           <section className="settings-section-host" aria-label="Selected list" tabIndex={-1}>
@@ -884,7 +954,8 @@ export function StoryListsPage({
                   <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
                 </InlineMessage>
               </div>
-            ) : selected ? (
+            ) : null}
+            {selected ? (
               <StoryListEditor
                 key={selected}
                 id={selected}
@@ -893,18 +964,14 @@ export function StoryListsPage({
                 lists={all}
                 canEdit={canEdit}
                 canPublish={canPublish}
-                onSaved={(saved) => {
+                onSaved={(saved) =>
                   setLists((current) =>
                     [...(current ?? []).filter((list) => list.id !== saved.id), saved].sort((a, b) =>
                       a.name.localeCompare(b.name, "en-US"),
                     ),
-                  );
-                  if (creating) navigate(storyListsPath(saved.id), { replace: true });
-                }}
-                onRemoved={(removed) => {
-                  setLists((current) => (current ?? []).filter((list) => list.id !== removed));
-                  navigate(storyListsPath(), { replace: true });
-                }}
+                  )
+                }
+                onRemoved={(removed) => setLists((current) => (current ?? []).filter((list) => list.id !== removed))}
               />
             ) : lists && !first ? (
               <div className="story-lists-message">
@@ -914,7 +981,7 @@ export function StoryListsPage({
                   action={newLink}
                 />
               </div>
-            ) : (
+            ) : error ? null : (
               <EditorSkeleton rows={3} />
             )}
           </section>

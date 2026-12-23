@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StoryListNote } from "../src/components/StoryListNote";
@@ -114,6 +114,46 @@ describe("Story lists page", () => {
     expect(sent.id).toMatch(/^[a-z0-9-]{16,64}$/);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/story-lists/${sent.id}`));
     expect(transport.get).not.toHaveBeenCalled();
+    expect(await nameField()).toHaveValue("New series");
+  });
+
+  it("saves a new list and then opens the page the person chose", async () => {
+    const { transport, router } = open(api(), "/story-lists/new");
+    fireEvent.change(await nameField(), { target: { value: "New series" } });
+    void router.navigate("/elsewhere");
+    fireEvent.click(await screen.findByRole("button", { name: "Save and leave" }));
+    expect(await screen.findByRole("heading", { name: "Elsewhere" })).toBeInTheDocument();
+    expect(transport.change).toHaveBeenCalledOnce();
+  });
+
+  it.each([["a first save", "/story-lists/new"], ["a delete", `/story-lists/${list().id}`]])("keeps the page a person chose during %s", async (_, path) => {
+    let finish = () => {};
+    const base = api();
+    const { router, transport } = open(api({ change: vi.fn(async (body) => {
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return base.change(body);
+    }) }), path);
+    if (path.endsWith("/new")) {
+      fireEvent.change(await nameField(), { target: { value: "New series" } });
+      fireEvent.click(button("Save draft"));
+    } else {
+      await nameField();
+      fireEvent.click(button("Delete list"));
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Delete this list?" })).getByRole("button", { name: "Delete list" }));
+    }
+    await waitFor(() => expect(transport.change).toHaveBeenCalledOnce());
+    act(() => void router.navigate("/elsewhere"));
+    expect(router.state.location.pathname).toBe(path);
+    finish();
+    expect(await screen.findByRole("heading", { name: "Elsewhere" })).toBeInTheDocument();
+  });
+
+  it("keeps a new list open when the other lists cannot be loaded", async () => {
+    const lists = vi.fn(async () => ({ lists: [other] })).mockRejectedValueOnce(new HttpError(403, "Not now."));
+    open(api({ list: lists }), "/story-lists/new");
+    fireEvent.change(await nameField(), { target: { value: "New series" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("Story lists are not available")).toBeNull());
     expect(await nameField()).toHaveValue("New series");
   });
 
