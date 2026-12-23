@@ -175,9 +175,13 @@ export async function startPrivateRender(settings: Record<string, string>, works
 
 /** Render one preview in a renderer process of its own. */
 export async function buildPrivatePreview(environment: Record<string, string>, outputDirectory: string,
-  start: () => ReturnType<typeof startPrivateRender> = () => startPrivateRender(
-    previewRendererSettings(environment.CMS_PREVIEW_RENDERER_SHA, environment.CMS_DEPLOYMENT_ENVIRONMENT),
-    path.join(path.dirname(outputDirectory), "renderer"))): Promise<void> {
+  start: () => ReturnType<typeof startPrivateRender> = async () => {
+    const workspace = path.join(path.dirname(outputDirectory), "renderer");
+    // An interrupted render of the same preview can have left its workspace.
+    await rm(workspace, { recursive: true, force: true });
+    return startPrivateRender(
+      previewRendererSettings(environment.CMS_PREVIEW_RENDERER_SHA, environment.CMS_DEPLOYMENT_ENVIRONMENT), workspace);
+  }): Promise<void> {
   if (environment.CMS_OFFLINE_BUILD !== "1") throw new Error("Offline build signal is missing");
   await assertPrivateBuildOutput(outputDirectory);
   await (await start()).render(environment, outputDirectory);

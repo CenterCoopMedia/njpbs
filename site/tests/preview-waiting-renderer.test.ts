@@ -121,6 +121,13 @@ it("reports a failed render and leaves no output or draft copy behind", async ()
   expect(await readdir(path.join(directory, "fails", "render", "dist"))).toEqual([]);
 });
 
+it("renders again after an interrupted render left its workspace", async () => {
+  const workspace = path.join(directory, "resumed", "render", "renderer");
+  await mkdir(workspace, { recursive: true, mode: 0o700 });
+  await writeFile(path.join(workspace, "input.json"), "old bytes");
+  expect(await preview("resumed")).toBe("resumed");
+});
+
 it("keeps the sandbox settings of a development renderer", async () => {
   waitingRenderer(directory, rendererSha, "development").prepare();
   await vi.waitFor(() => expect(children).toHaveLength(1));
