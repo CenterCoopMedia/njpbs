@@ -82,7 +82,7 @@ describe("the Functions section contract mirrors the canonical admin editor", ()
   });
 
   it("allows 60 blocks on the Data Hub Page only", () => {
-    const page = (length: number, first: string) =>
+    const page = (length: number, first: BlockType) =>
       Array.from({ length }, (_, index) => block(`b-${index}`, index ? "divider" : first, index));
     expect(validateSectionCjs("genericPage", page(60, "data_hub_section"))).toBeNull();
     expect(validateSectionCjs("genericPage", page(61, "data_hub_section"))?.detail).toContain("over the 60 cap");

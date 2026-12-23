@@ -506,6 +506,13 @@ it("links a Schedule preview to the PDF of its own frozen lineup", async () => {
   expect(other.files.get("contact/index.html")!.body.toString()).toContain(`href="https://njpbs.org/${file}"`);
 });
 
+/** The text of each style element. The parser keeps markup inside scripts apart. */
+function styleElements(node: DefaultTreeAdapterTypes.Node): string[] {
+  if (!("childNodes" in node)) return [];
+  if (node.nodeName === "style") return [node.childNodes.map((text) => ("value" in text ? text.value : "")).join("")];
+  return node.childNodes.flatMap(styleElements);
+}
+
 // The public build accepts CSS that the packer's parser may not know, so a new rule can break
 // every private preview of a page. Each stylesheet and style element goes through the packer here.
 it("reads every site stylesheet and style element", async () => {
@@ -516,11 +523,9 @@ it("reads every site stylesheet and style element", async () => {
     const source = await readFile(path.join(root, file), "utf8");
     const sheets = file.endsWith(".css")
       ? [source]
-      : [
-          ...source
-            .replace(/<script[\s\S]*?<\/script>/g, "")
-            .matchAll(/<style(?![^>]*\bset:html)[^>]*>([\s\S]*?)<\/style>/g),
-        ].map((match) => match[1]);
+      : file.endsWith(".html")
+        ? styleElements(parse(source))
+        : [...source.matchAll(/<style(?![^>]*\bset:html)[^>]*>([\s\S]*?)<\/style>/g)].map((match) => match[1]);
     for (const sheet of sheets) {
       count++;
       try {
