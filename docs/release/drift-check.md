@@ -40,16 +40,19 @@ Each check names the failure it stops.
    refer to the same batch and its terminal receipt proves a provider rejection
    with the predecessor still active. A sent or unknown write stops the release
    (njpbs #676).
+4. Unlisted live parts (production only): a live NJ PBS Worker, Pages project,
+   container or Snippet with no row in `config/release-surfaces.json` `live`. No
+   release deploys such a part and no check reads it; the edge snippet ran seven
+   weeks old this way. Add the row, or remove the part. The Cloudflare account is
+   shared, so only a Snippet of the `njpbs.org` zone or a name that contains
+   `njpbs` stops the run. Run the check locally with
+   `RELEASE_DRIFT_SHOW_UNLISTED=1` to see the names; the workflow log is public
+   and gives only the count.
 5. Release credentials: the deploy account, the Cloudflare deploy token and the
    Admin Access token can each make the read their step needs. The release tool's
    publisher token (`NJPBS_PUBLISHER_CLOUDFLARE_TOKEN`) and publication bucket key
    (`NJPBS_PUBLICATION_R2_CREDENTIAL`) are checked only where they are set; they
    are not GitHub secrets.
-
-Check 4 (a live Worker, Pages project, container or Snippet with no row in
-`config/release-surfaces.json` `live`) prints its result and does not stop the
-run yet. It becomes a stopping check once a production run shows the list
-complete.
 
 ## Report lines
 
@@ -60,6 +63,9 @@ complete.
   `--after`, every `differs` or `not read` line fails: the release must leave
   every listed part equal to its source.
 - Rows without a `read` print which step deploys them and why they are not read.
+- `Live part list`: a list that check 4 could not read. It does not stop a
+  release. With `--after` it fails, as every `not read` line does.
+- `Parts of other projects`: how many unlisted parts have a name without `njpbs`.
 - How many commits production is behind main.
 - With `--compare`: Function names, pointer schemaVersion and fixture state that
   differ between production and development.

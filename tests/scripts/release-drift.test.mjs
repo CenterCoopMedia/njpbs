@@ -34,7 +34,7 @@ const source = (snippetSha256 = recorded.snippetSourceSha256, staleFunctions = c
 
 // One fake provider: answers the reads the check makes, from the recorded states.
 function provider({ functions = recorded.functions, fixture = recorded.fixtureArchived, workerVariables = recorded.workerVariables,
-  pointer = recorded.pointer, writeMarker, deploymentBatch } = {}) {
+  pointer = recorded.pointer, writeMarker, deploymentBatch, lists = {} } = {}) {
   const calls = [];
   const json = body => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   const cf = result => json({ success: true, result });
@@ -65,6 +65,8 @@ function provider({ functions = recorded.functions, fixture = recorded.fixtureAr
       if (path.endsWith("/content")) return new Response(multipart());
       if (path.endsWith("/access/apps")) return cf([{ id: "app", type: "self_hosted", domain: "admin.njpbs.org" }]);
       if (/\/pages\/projects\/[^/]+$/.test(path)) return cf({ canonical_deployment: { latest_stage: { name: "deploy", status: "success" }, deployment_trigger: { metadata: { commit_hash: main } } } });
+      const list = Object.keys(lists).find(end => path.endsWith(end));
+      if (list) return lists[list](u.searchParams);
       return cf([]);
     }
     return new Response("not recorded", { status: 404 });
@@ -140,6 +142,28 @@ test("the preview seed leaves absent, deleted, and retired records alone", async
     });
     assert.equal(result, state);
   }
+});
+
+test("an unlisted NJ PBS part stops the release; another project's part and an unread list do not", async () => {
+  // Cloudflare refuses a Pages page above 10 with HTTP 400, so the second page holds the unlisted project.
+  const projects = [...Array(10).fill({ name: "njpbs-admin" }), { name: "njpbs-forgotten" }, { name: "example-project" }];
+  const pages = query => {
+    const page = Number(query.get("page") ?? 1);
+    if (Number(query.get("per_page") ?? 10) > 10) return new Response("{}", { status: 400 });
+    return new Response(JSON.stringify({ success: true, result: projects.slice((page - 1) * 10, page * 10),
+      result_info: { page, total_pages: 2, total_count: projects.length } }));
+  };
+  const drift = await run(provider({ lists: { "/pages/projects": pages } }));
+  assert.match(line(drift.lines, "check 4"), /^FAIL check 4 every NJ PBS live part has a row: 1 Pages projects with no row \(/);
+  assert.match(line(drift.lines, "Parts of other projects"), /^info Parts of other projects: 1 Pages projects with no row \(/);
+  assert.doesNotMatch(drift.lines.join("\n"), /njpbs-forgotten|example-project/, "the workflow log is public");
+
+  const refused = { "/pages/projects": () => new Response("{}", { status: 503 }) };
+  const before = await run(provider({ lists: refused }));
+  assert.equal(line(before.lines, "check 4"), "ok   check 4 every NJ PBS live part has a row");
+  assert.equal(line(before.lines, "Live part list"), "diff Live part list: not read: Pages projects: HTTP 503");
+  const after = await run(provider({ lists: refused }), { after: true });
+  assert.equal(line(after.lines, "Live part list"), "FAIL Live part list: not read: Pages projects: HTTP 503");
 });
 
 test("post-release drift reads the fixture without calling its seed", async () => {

@@ -47,11 +47,31 @@ export function createReader(http) {
       unread(`${label}: answer is not JSON`);
     }
   };
-  const cloudflare = async (label, path, token) => {
+  const cloudflareAnswer = async (label, path, token) => {
     if (!token) unread(`${label}: no Cloudflare token`);
     const body = await json(label, `${CF}${path}`, { headers: { authorization: `Bearer ${token}` } });
     if (body?.success !== true) unread(`${label}: not a success answer`);
-    return body.result;
+    return body;
+  };
+  const cloudflare = async (...args) => (await cloudflareAnswer(...args)).result;
+  // A whole list at the provider's own page size. The largest page differs by list (10 for Pages projects),
+  // and a larger request is refused with HTTP 400.
+  const cloudflareList = async (label, path, token) => {
+    const items = [];
+    let total = 0;
+    for (let page = 1, pages = 1; page <= pages; page++) {
+      const { result, result_info: info } = await cloudflareAnswer(
+        label,
+        page === 1 ? path : `${path}?page=${page}`,
+        token,
+      );
+      if (!Array.isArray(result)) unread(`${label}: no list in the answer`);
+      items.push(...result);
+      pages = info?.total_pages ?? 1;
+      total = info?.total_count ?? 0;
+    }
+    if (items.length < total) unread(`${label}: ${items.length} of ${total} read`);
+    return items;
   };
   async function google(account, scope = "https://www.googleapis.com/auth/cloud-platform") {
     let key;
@@ -87,7 +107,7 @@ export function createReader(http) {
       post: (label, url, body) => json(label, url, { method: "POST", headers, body: JSON.stringify(body) }),
     };
   }
-  return { call, json, cloudflare, google };
+  return { call, json, cloudflare, cloudflareList, google };
 }
 
 // Firestore REST values to plain values, for the few fields this check reads.
@@ -391,8 +411,12 @@ export async function checkReleaseDrift({
   }
 
   // 4. A live part with no row in the registry: a part that no release deploys and no check reads (the edge snippet, 7 weeks old).
+  // The account is shared with other projects. Only a part that is NJ PBS's own stops a release: any Snippet of the
+  // njpbs.org zone, or a name that contains "njpbs". Another project's new part, or a list that did not answer, is
+  // not drift of this release and gets a report line.
   if (production) {
-    const problems = [];
+    const drift = [],
+      others = [];
     // Parts of other projects in the shared account come from the RELEASE_DRIFT_OTHER_PARTS variable, never from
     // source (AGENTS.md: no private cloud namespace names in source), and unlisted names are printed only on request,
     // because the workflow log is public.
@@ -415,46 +439,50 @@ export async function checkReleaseDrift({
       [
         "worker",
         "Workers",
-        () => r.cloudflare("Workers", `/accounts/${ACCOUNT}/workers/scripts`, cfToken),
+        () => r.cloudflareList("Workers", `/accounts/${ACCOUNT}/workers/scripts`, cfToken),
         (item) => item.id,
       ],
       [
         "pages",
         "Pages projects",
-        () => r.cloudflare("Pages projects", `/accounts/${ACCOUNT}/pages/projects?per_page=100`, cfToken),
+        () => r.cloudflareList("Pages projects", `/accounts/${ACCOUNT}/pages/projects`, cfToken),
         (item) => item.name,
       ],
       [
         "container",
         "containers",
-        () => r.cloudflare("containers", `/accounts/${ACCOUNT}/containers/applications`, cfToken),
+        () => r.cloudflareList("containers", `/accounts/${ACCOUNT}/containers/applications`, cfToken),
         (item) => item.name,
       ],
       [
         "snippet",
         "Snippets",
-        () => r.cloudflare("Snippets", `/zones/${ZONE}/snippets`, env.CLOUDFLARE_SNIPPETS_READ_TOKEN || cfToken),
+        () => r.cloudflareList("Snippets", `/zones/${ZONE}/snippets`, env.CLOUDFLARE_SNIPPETS_READ_TOKEN || cfToken),
         (item) => item.snippet_name,
       ],
     ];
     for (const [provider, label, read, nameOf] of listings) {
       try {
-        const items = await read();
-        const unlisted = (Array.isArray(items) ? items : [])
+        const unlisted = (await read())
           .map(nameOf)
           .filter((name) => !listed(provider)(name))
           .sort();
-        if (unlisted.length)
-          problems.push(
-            `${unlisted.length} ${label} with no row${show ? `: ${unlisted.join(", ")}` : " (set RELEASE_DRIFT_SHOW_UNLISTED=1 in a local run to name them)"}`,
-          );
+        const ours = (name) => provider === "snippet" || name.includes("njpbs");
+        for (const [found, names] of [
+          [drift, unlisted.filter(ours)],
+          [others, unlisted.filter((name) => !ours(name))],
+        ])
+          if (names.length)
+            found.push(
+              `${names.length} ${label} with no row${show ? `: ${names.join(", ")}` : " (set RELEASE_DRIFT_SHOW_UNLISTED=1 in a local run to name them)"}`,
+            );
       } catch (error) {
         if (!(error instanceof Unread)) throw error;
-        problems.push(`${label} not read: ${error.message}`);
+        report("Live part list", `not read: ${error.message}`, true);
       }
     }
-    // Report only until a real production run shows the list complete; then this becomes a stopping check.
-    lines.push(`info check 4 every live part has a row (report only): ${problems.length ? problems.join("; ") : "ok"}`);
+    stop(4, "every NJ PBS live part has a row", drift);
+    if (others.length) report("Parts of other projects", others.join("; "));
   } else lines.push("info check 4 runs on production only: both targets share the Cloudflare account");
 
   // 5. A credential the release needs cannot do its read. A release found that only after its first write.
