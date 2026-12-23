@@ -460,7 +460,12 @@ export function EmptyState({ action, className, description, title, ...props }: 
   );
 }
 
-export function TableFrame({ children, className, ...props }: HTMLAttributes<HTMLDivElement>) {
+interface TableFrameProps extends HTMLAttributes<HTMLDivElement> {
+  /** What a screen reader hears when the frame scrolls and so takes the focus. */
+  scrollLabel?: string;
+}
+
+export function TableFrame({ children, className, scrollLabel = "Scrollable table", ...props }: TableFrameProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [scrollable, setScrollable] = useState(false);
   const labelled = Boolean(props["aria-label"] || props["aria-labelledby"]);
@@ -483,7 +488,7 @@ export function TableFrame({ children, className, ...props }: HTMLAttributes<HTM
       className={classes("table-frame", className)}
       ref={frameRef}
       role={scrollable ? "region" : labelled ? "group" : undefined}
-      aria-label={scrollable ? "Scrollable table" : undefined}
+      aria-label={scrollable ? scrollLabel : undefined}
       tabIndex={scrollable ? 0 : undefined}
       {...props}
     >

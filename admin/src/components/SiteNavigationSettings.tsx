@@ -1077,7 +1077,7 @@ export function SiteNavigationSettings({
         : undefined;
 
   return (
-    <Panel className="admin-settings-panel settings-public-panel" aria-labelledby="site-navigation-heading">
+    <Panel className="admin-settings-panel settings-public-panel">
       <div className="panel-heading">
         <div>
           <h2 tabIndex={-1} id="site-navigation-heading">

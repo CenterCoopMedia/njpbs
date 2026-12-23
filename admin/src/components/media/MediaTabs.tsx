@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type FocusEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { focusCameFromKeyboard } from "../../lib/input-modality";
 import { shouldSuppressTabClick, tabEdgeFade, tabRevealOffset, type MediaTab } from "../../lib/media-tabs";
 import { Icon } from "../ui/Icon";
 import "./MediaTabs.css";
@@ -32,6 +33,15 @@ export function MediaTabs({ currentId, tabs }: MediaTabsProps) {
   const navigate = useNavigate();
   const stripRef = useRef<HTMLElement>(null);
   const currentRef = useRef<HTMLAnchorElement>(null);
+
+  // The browser is content with a tab that is half out of the strip. A tab reached by a press must
+  // not move, or the click would land beside it.
+  const revealFocused = (event: FocusEvent<HTMLElement>) => {
+    const strip = stripRef.current;
+    const tab = event.target.closest<HTMLElement>(".media-tab");
+    const offset = strip && focusCameFromKeyboard() ? tabRevealOffset(strip, tab) : null;
+    if (strip && offset !== null) strip.scrollLeft = offset;
+  };
 
   const updateFade = useCallback(() => {
     const strip = stripRef.current;
@@ -66,7 +76,14 @@ export function MediaTabs({ currentId, tabs }: MediaTabsProps) {
 
   return (
     <div className="media-tabs-frame">
-      <nav aria-label="Media sources" className="media-tabs" data-fade="none" onScroll={updateFade} ref={stripRef}>
+      <nav
+        aria-label="Media sources"
+        className="media-tabs"
+        data-fade="none"
+        onFocus={revealFocused}
+        onScroll={updateFade}
+        ref={stripRef}
+      >
         {tabs.map((tab) => {
           const current = tab.id === currentId;
           return (

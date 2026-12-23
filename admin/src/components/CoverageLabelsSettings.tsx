@@ -208,10 +208,7 @@ export function CoverageLabelsSettings({ load, save, publish }: CoverageLabelsSe
     );
   if (!ready) return <LoadingIndicator label="Loading coverage labels" />;
   return (
-    <Panel
-      className="admin-settings-panel settings-public-panel coverage-labels-settings"
-      aria-labelledby="coverage-labels-heading"
-    >
+    <Panel className="admin-settings-panel settings-public-panel coverage-labels-settings">
       <div className="panel-heading">
         <div>
           <h2 id="coverage-labels-heading">Coverage labels</h2>

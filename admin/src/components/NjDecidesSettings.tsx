@@ -682,10 +682,7 @@ export function NjDecidesSettings({
     : null;
 
   return (
-    <Panel
-      className="admin-settings-panel settings-public-panel nj-decides-settings"
-      aria-labelledby="nj-decides-settings-heading"
-    >
+    <Panel className="admin-settings-panel settings-public-panel nj-decides-settings">
       <div className="panel-heading">
         <div>
           <h2
