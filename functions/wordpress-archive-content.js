@@ -97,9 +97,12 @@ function isHidden(node) {
   );
 }
 
-function paragraphs(pieces) {
+/** WordPress starts a new paragraph at two line breaks in a classic story (`splitBreaks`). */
+function paragraphs(pieces, splitBreaks = false) {
   const result = [];
   let inline = [];
+  // True until the next text: more breaks add no blank line.
+  let afterSplit = false;
   function flush() {
     const first = inline.findIndex(visibleInline);
     if (first >= 0) {
@@ -118,6 +121,15 @@ function paragraphs(pieces) {
     inline = [];
   }
   for (const piece of pieces) {
+    if (splitBreaks && piece.type === "hardBreak") {
+      const last = inline.findLastIndex(visibleInline);
+      if (inline[last]?.type === "hardBreak") {
+        inline = inline.slice(0, last);
+        flush();
+        afterSplit = true;
+      }
+      if (afterSplit) continue;
+    } else if (!isInline(piece) || visibleInline(piece)) afterSplit = false;
     if (isInline(piece)) inline.push(piece);
     else {
       flush();
@@ -201,6 +213,7 @@ function convertWordPressStory({
     flag("body_limit");
     return finish([]);
   }
+  const classicStory = !/<!--\s*wp:[a-z]/i.test(html);
   const fragment = parseFragment(html, {
     sourceCodeLocationInfo: true,
     onParseError: (error) => flag("malformed_html", error),
@@ -211,7 +224,6 @@ function convertWordPressStory({
   }
   const closingShortcodes = new Set();
   for (const match of html.matchAll(/\[\/([a-z][\w:-]*)\]/gi)) closingShortcodes.add(match[1].toLowerCase());
-  const classicStory = !/<!--\s*wp:[a-z]/i.test(html);
   const textOrigins = new WeakMap();
 
   function resolveHref(raw) {
@@ -530,7 +542,7 @@ function convertWordPressStory({
       (tag === "li" && hasClass(node, "blocks-gallery-item"))
     )
       return paragraphs(tag === "ul" ? gallery(pieces) : pieces);
-    if (GROUPS.has(tag) || tag === "p" || tag === "figcaption") return paragraphs(pieces);
+    if (GROUPS.has(tag) || tag === "p" || tag === "figcaption") return paragraphs(pieces, classicStory);
     if (/^h[1-6]$/.test(tag)) {
       const level = tag === "h1" || tag === "h2" ? 2 : 3;
       if (tag !== "h2" && tag !== "h3") flag("heading_level", location);
@@ -644,7 +656,10 @@ function convertWordPressStory({
     flushLines(false);
     return result;
   }
-  const content = paragraphs(children(fragment).flatMap((node) => convert(node)));
+  const content = paragraphs(
+    children(fragment).flatMap((node) => convert(node)),
+    classicStory,
+  );
   for (const piece of classicStory ? content.flatMap(classicEmbeds) : content) {
     if (piece.blockType) {
       flush();

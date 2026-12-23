@@ -180,8 +180,11 @@ export function storyBodyHtml(story, lookup) {
           /<div\b[^>]*\bwp-block-cover__image-background\b[^>]*background-image:url\(([^)]+)\)[^>]*><\/div>/gi,
           (div, url) => `<figure><img src="${url}"></figure>`,
         )
-        .replace(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (heading, level, text) =>
-          shown.includes(plainHtml(wordpressTypography(text))) ? "" : heading,
+        .replace(/<(h[12]|p)\b[^>]*>([\s\S]*?)<\/\1>/gi, (line, tag, text) =>
+          !/<(?:img|iframe|audio|video|object|embed)\b/i.test(text) &&
+          shown.includes(plainHtml(wordpressTypography(text)))
+            ? ""
+            : line,
         );
     });
 

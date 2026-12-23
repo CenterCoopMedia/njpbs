@@ -200,13 +200,19 @@ it("shows a cover's photo once, without the headline it repeats", () => {
   const cover = photo("9", "2022/04/bags.jpg");
   const { blocks, leadMedia, report } = convert(story("1", {
     featuredAttachmentId: "9", excerpt: "The summary",
-    html: `<!-- wp:cover {"id":9} --><div class="wp-block-cover"><div role="img" class="wp-block-cover__image-background" style="background-image:url(${cover.attachmentUrl})"></div><div class="wp-block-cover__inner-container"><!-- wp:heading --><h1>Story 1</h1><!-- /wp:heading --><h2>The summary</h2></div></div><!-- /wp:cover --><p>Text.</p><h2>Story 1</h2>`,
+    html: `<!-- wp:cover {"id":9} --><div class="wp-block-cover"><div role="img" class="wp-block-cover__image-background" style="background-image:url(${cover.attachmentUrl})"></div><div class="wp-block-cover__inner-container"><!-- wp:heading --><h1>Story 1</h1><!-- /wp:heading --><p><strong>The summary</strong></p></div></div><!-- /wp:cover --><p>Text.</p><h2>Story 1</h2>`,
   }), [cover]);
   expect(leadMedia.data.assetId).toBe("asset-9");
   expect(blocks.map(block => block.type)).toEqual(["prose"]);
   expect(blocks[0].data.content.content.map(node => node.type)).toEqual(["paragraph", "heading"]);
   expect(JSON.stringify(blocks)).not.toMatch(/The summary/);
   expect(report.issues.map(issue => issue.code)).toEqual(["missing_alt"]);
+  const logo = photo("8", "2022/04/logo.jpg");
+  const kept = convert(story("1", {
+    excerpt: "The summary",
+    html: `<!-- wp:cover --><div class="wp-block-cover"><p>The summary<img src="${logo.attachmentUrl}"></p></div><!-- /wp:cover -->`,
+  }), [logo]);
+  expect(kept.blocks.map(block => block.type)).toContain("image");
 });
 
 it("keeps the text of a link to a closed service and shows no byline on a number of the day", () => {
