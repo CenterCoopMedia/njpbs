@@ -27,6 +27,7 @@ const media = require("../functions/media.js");
 /** The cost that was approved for development covers this much. */
 export const MAX_TOTAL_BYTES = 50 * 1024 ** 3;
 const WORKERS = 6;
+const TITLE_MAX = 180;
 const TYPES = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -49,7 +50,7 @@ async function describe(firestore, source, row, bytes, now) {
     sha256: createHash("sha256").update(bytes).digest("hex"),
     originalName: basename(path),
     mimeType,
-    title: termLabel(row.title) || basename(path),
+    title: (termLabel(row.title) || basename(path)).slice(0, TITLE_MAX),
     caption: termLabel(row.excerpt) || null,
     altText: termLabel(row.meta._wp_attachment_image_alt ?? "") || null,
     credit: termLabel(row.meta.image_credit ?? "") || null,
