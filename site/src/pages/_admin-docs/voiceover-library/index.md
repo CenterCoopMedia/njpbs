@@ -65,8 +65,8 @@ Choose an uncompressed PCM WAV file with these limits:
 - 16 or 24 bit
 - no more than 10 MiB per file
 
-Convert MP3, AAC, FLAC, compressed WAV, and other formats before upload. The
-batch can contain up to 20 files.
+Convert MP3, AAC, FLAC, compressed WAV, and other formats before upload. You
+can add any number of files at once. They upload one after another.
 
 Add a clear name, description, credit, license, tags, and categories when known.
 The primary category controls access and must be one your account can upload

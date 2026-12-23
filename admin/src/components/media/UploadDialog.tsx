@@ -40,6 +40,8 @@ import {
 import {
   holdUploadWorkUntil,
   keepFinishedUploads,
+  newUploadOwner,
+  publishUploadQueue,
   reloadLibraryForUpload,
   routedLibraryDraftStore,
   setUploadOwnerDirty,
@@ -783,6 +785,13 @@ export function UploadDialogBody({
       reset();
       return;
     }
+    // The dialog is the only place that names a refused file, so the Uploads list takes it over.
+    if (rejected.length > 0) {
+      publishUploadQueue(
+        newUploadOwner(),
+        rejected.map(({ key, name, error }) => ({ id: key, name, status: "failed", message: error, asset: null })),
+      );
+    }
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -965,7 +974,7 @@ export function UploadDialogBody({
                       videoTitleMissing.length
                         ? `${plural(videoTitleMissing.length, "video")} ${videoTitleMissing.length === 1 ? "needs" : "need"} a title`
                         : "",
-                      otherAttention ? `${otherAttention} needs attention` : "",
+                      otherAttention ? `${otherAttention} ${otherAttention === 1 ? "needs" : "need"} attention` : "",
                     ]
                       .filter(Boolean)
                       .join(" · ")}

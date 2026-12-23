@@ -6,7 +6,6 @@ import type { MediaCategoryDefinition, MediaAssetSummary, UploadMediaMetadata } 
 import {
   AUDIO_UPLOAD_MIME_TYPE,
   IMAGE_UPLOAD_MIME_TYPES,
-  MAX_MEDIA_UPLOAD_BATCH_FILES,
   binnedDuplicate,
   normalizeMediaTags,
   validateMediaUploadFile,
@@ -354,7 +353,6 @@ export function useMediaUploadQueue({
   const failed = realItems.filter((item) => item.status === "failed");
   const pending = realItems.filter((item) => item.status === "pending");
   const completedQueue = realItems.length > 0 && realItems.every((item) => item.status === "succeeded");
-  const acceptsFiles = !busy && (completedQueue || realItems.length < MAX_MEDIA_UPLOAD_BATCH_FILES);
   // An upload in flight, and a running batch with its details and remaining files, finish
   // after the form closes, so they are not unsaved work.
   const dirty =
@@ -503,8 +501,6 @@ export function useMediaUploadQueue({
       onVideoFiles?.(routed.video);
     }
     completionReported.current = false;
-    const queuedCount = completedQueue ? 0 : realItems.length;
-    const available = Math.max(0, MAX_MEDIA_UPLOAD_BATCH_FILES - queuedCount);
     const accepted: File[] = [];
     const rejected: IntakeError[] =
       resolvedUploadScope === "library"
@@ -523,13 +519,6 @@ export function useMediaUploadQueue({
       }
       // A file retried twice from the shell tray arrives twice; the form holds it once.
       if (accepted.includes(file) || realItems.some((item) => item.file === file)) return;
-      if (accepted.length >= available) {
-        rejected.push({
-          fileName: file.name,
-          message: `A batch can contain up to ${MAX_MEDIA_UPLOAD_BATCH_FILES} files.`,
-        });
-        return;
-      }
       accepted.push(file);
     });
     setIntakeErrors(rejected);
@@ -964,7 +953,6 @@ export function useMediaUploadQueue({
     setBatchLicense(initialBatchLicense.current);
   }
   return {
-    acceptsFiles,
     activeFileNumber,
     addFiles,
     batchDescription,

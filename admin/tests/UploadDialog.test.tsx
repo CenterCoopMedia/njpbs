@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { useSyncExternalStore } from "react";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import UploadDialog, { UploadDialogFrame } from "../src/components/media/UploadDialog";
-import { cmsStopUpload, cmsUpdateMediaMetadata, type MediaCategoryDefinition } from "../src/lib/functions";
+import { cmsStopUpload, cmsUpdateMediaMetadata, type MediaAssetSummary, type MediaCategoryDefinition } from "../src/lib/functions";
 import { pruneKeptUploads } from "../src/lib/upload-file-store";
 import { installTestIndexedDb } from "./helpers/indexed-db";
 import { uploadMediaReusingDuplicates } from "../src/lib/media-upload";
@@ -130,6 +130,54 @@ afterEach(() => {
 });
 
 describe("upload dialog", () => {
+  it("takes 50 photos at once and uploads every one", async () => {
+    vi.mocked(uploadMediaReusingDuplicates).mockImplementation(async (_token, file) => ({
+      success: true,
+      asset: { id: file.name, name: file.name, kind: "image" } as MediaAssetSummary,
+    }));
+    renderDialog();
+    act(() => routeChosenFiles(Array.from({ length: 50 }, (_, index) => new File(["x"], `meeting-${index + 1}.png`, { type: "image/png" }))));
+    const list = within(await screen.findByRole("list", { name: "Files to upload" }));
+    expect(await screen.findByText("50 files ready")).toBeVisible();
+    expect(list.getAllByRole("listitem")).toHaveLength(50);
+
+    fireEvent.click(screen.getByRole("button", { name: "Start upload (50 files)" }));
+    await waitFor(() => expect(uploadMediaReusingDuplicates).toHaveBeenCalledTimes(50));
+    expect(new Set(vi.mocked(uploadMediaReusingDuplicates).mock.calls.map(([, file]) => file.name)).size).toBe(50);
+  });
+
+  it("lists a refused file in Uploads after the others start", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([image(), new File([new Uint8Array(26 * 1024 * 1024)], "too-big.png", { type: "image/png" })]));
+    fireEvent.click(await screen.findByRole("button", { name: "Start upload (1 file)" }));
+    await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+    const refused = uploadBatchRows().find((row) => row.name === "too-big.png");
+    expect(refused).toMatchObject({ status: "failed", message: expect.stringContaining("25 MB") });
+    // The shell unmounts a closed dialog.
+    cleanup();
+    render(
+      <MemoryRouter>
+        <ShellUploadTray />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Remove too-big.png" }));
+    await waitFor(() => expect(uploadBatchRows().map((row) => row.name)).toEqual(["shore.png"]));
+  });
+
+  it("does not list a refused file when staff cancel", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([new File(["x"], "notes.txt", { type: "text/plain" })]));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(uploadDialogRequest()).toBeNull());
+    expect(uploadBatchRows()).toEqual([]);
+  });
+
+  it("says two refused files need attention", async () => {
+    renderDialog();
+    act(() => routeChosenFiles([image(), emptyVideo(), new File(["x"], "notes.txt", { type: "text/plain" })]));
+    expect(await screen.findByText("1 file ready · 2 need attention")).toBeVisible();
+  });
+
   it("lists an image and a video with where each goes, flags an empty file, and starts both once", async () => {
     renderDialog();
     act(() => routeChosenFiles([image(), video(), emptyVideo()]));
@@ -150,7 +198,10 @@ describe("upload dialog", () => {
     await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
     // The dialog closes once the uploads run; progress moves to the shell tray.
     await waitFor(() => expect(uploadDialogRequest()).toBeNull());
-    expect(uploadBatchRows()).toEqual([expect.objectContaining({ name: "shore.png", status: "uploading" })]);
+    expect(uploadBatchRows()).toEqual([
+      expect.objectContaining({ name: "shore.png", status: "uploading" }),
+      expect.objectContaining({ name: "empty-clip.mp4", status: "failed" }),
+    ]);
   });
 
   describe("with browser storage", () => {
