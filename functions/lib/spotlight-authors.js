@@ -55,7 +55,10 @@ function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
       return author && slug !== author.slug ? [{ slug, moved: `/authors/${author.slug}/` }] : [];
     },
   );
-  for (const { slug } of moved) if (held.has(slug)) throw new Error(`Another author has the address ${slug}`);
+  for (const { slug, moved: path } of moved) {
+    if (held.has(slug) && held.get(slug) !== path) throw new Error(`Another author has the address ${slug}`);
+    held.set(slug, path);
+  }
   const documents = [...authors.values()].map(({ rows, ...author }) => {
     const sorted = rows.sort((a, b) => b[2].localeCompare(a[2]) || a[0].localeCompare(b[0]));
     const document = { ...author, total: rows.length, rows: JSON.stringify(sorted) };
