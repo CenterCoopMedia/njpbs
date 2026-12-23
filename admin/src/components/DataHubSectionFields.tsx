@@ -4,6 +4,11 @@ import {
   HUB_ELECTRICITY_SERIES,
   HUB_ELECTRICITY_US_SERIES,
 } from "../../../packages/content-core/src/data-hub-electricity";
+import {
+  HUB_INFLATION_AREA,
+  HUB_INFLATION_SERIES,
+  HUB_INFLATION_US_SERIES,
+} from "../../../packages/content-core/src/data-hub-inflation";
 import { HUB_JOBS_LEVEL_SERIES, HUB_JOBS_SERIES } from "../../../packages/content-core/src/data-hub-jobs";
 import { HUB_WAGE_SERIES } from "../../../packages/content-core/src/data-hub-wage";
 import {
@@ -15,7 +20,7 @@ import { dataHubSectionSource } from "../lib/data-hub-section-source";
 import { FieldRenderer } from "./FieldRenderer";
 
 /** Use the Page field controls; compiled source data has no editing field.
- * An approved electricity, jobs, minimum wage or unemployment dataset on this Page replaces that record in public. */
+ * An approved electricity, jobs, metro inflation, minimum wage or unemployment dataset on this Page replaces that record in public. */
 export function DataHubSectionFields({
   block,
   usedSections,
@@ -50,6 +55,14 @@ export function DataHubSectionFields({
           {HUB_JOBS_SERIES}, with the number of jobs from series {HUB_JOBS_LEVEL_SERIES}) and select Latest approved
           release. The dataset holds the change for each of the last 12 months or more, and the industries as
           categories. The release also updates the featured finding. The numbers shown here are the built-in ones.
+        </p>
+      ) : null}
+      {block.data.sectionId === "inflationmetro" ? (
+        <p className="block-preview-note">
+          To change the public rate, add a Data figure block to this Page, choose the metro inflation dataset (Source
+          series {HUB_INFLATION_SERIES}, metro area {HUB_INFLATION_AREA}, with the U.S. rate from series{" "}
+          {HUB_INFLATION_US_SERIES}) and select Latest approved release. The dataset holds the 12-month rate for each of
+          the last 12 months or more. The rate shown here is the built-in one.
         </p>
       ) : null}
       {block.data.sectionId === "unemployment" ? (

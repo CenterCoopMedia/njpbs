@@ -277,7 +277,7 @@ A release with categories has this field beside `points`:
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing.
 - Boardwalk does not check that the categories add up to `value`, except for the Data Hub jobs figure. Say in `methodNote` when they do not.
 - Readers see the categories in a table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
-- The Data Hub jobs figure needs `breakdown`. The electricity price, minimum wage and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
+- The Data Hub jobs figure needs `breakdown`. The electricity price, metro inflation rate, minimum wage and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdown` out when the measure has no categories. A release without it looks and downloads as before.
 
 To send `breakdown`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdown` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
@@ -323,6 +323,18 @@ Extra rules for the Data Hub jobs figure. Boardwalk applies them when `source.se
 - `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
 
 The Data Hub sorts the industries from the largest gain to the largest loss. It writes the featured finding from the same release.
+
+Extra rules for the Data Hub metro inflation rate. Boardwalk applies them when `source.seriesId` is `CUURS12ASA0`, `unit` is `percent_change` and the geography is the metro area with code `35620` (New York–Newark–Jersey City):
+
+- `source.url` starts with `https://www.bls.gov/`, and `adjustment` is `not_seasonally_adjusted`.
+- `period` is one full calendar month: the last of the 12 months that the rate covers.
+- `points` has the 12-month rate, not the index, for 12 months or more in a row, each dated the first of its month. It ends with the month in `period`. A month that the source did not publish has a `null` value and a `missingReason`. The newest 12 months have two rates or more.
+- `value` equals the newest point.
+- `comparators` has one U.S. 12-month rate for the same month, with series `CUUR0000SA0`, the same adjustment and an address that starts with `https://www.bls.gov/`. Boardwalk needs a `comparisonNote`, because the U.S. rate covers a different area.
+- Each rate is 0 or more, below 25 and has one decimal place at most. The bars start at zero, so the figure cannot show a negative rate.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+The Data Hub shows the newest 12 months.
 
 ### Schema file
 

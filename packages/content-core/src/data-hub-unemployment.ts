@@ -12,6 +12,7 @@ import {
   hubSwap,
   type HubPublished,
 } from "./data-hub-electricity.ts";
+import { areMonthsInARow, isFullMonth, monthName, shiftMonth } from "./data-hub-months.ts";
 import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 
 /** The unemployment figure reads five years of monthly rates and one U.S. rate from an approved dataset release. */
@@ -56,12 +57,6 @@ export interface HubUnemploymentMetric {
   [field: string]: unknown;
 }
 
-const shift = (date: string, months: number) =>
-  new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1 + months, 1)).toISOString().slice(0, 7);
-const lastDay = (date: string) =>
-  new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).toISOString().slice(0, 10);
-const fullMonth = (period: DatasetRelease["period"], date: string) =>
-  period.start === `${date}-01` && period.end === lastDay(date);
 /** Both surveys publish one decimal. The limit catches a rate typed without its decimal point. */
 const isRate = (value: number) => value > 0 && value < 25 && Number(value.toFixed(1)) === value;
 
@@ -76,7 +71,7 @@ export function isHubUnemployment(release: UnemploymentRelease): boolean {
 function rates(release: UnemploymentRelease): Rates | string {
   const month = release.period.start.slice(0, 7);
   // A field path before the colon marks that field in Boardwalk.
-  if (!/^\d{4}-\d{2}$/.test(month) || !fullMonth(release.period, month))
+  if (!isFullMonth(release.period, month))
     return "period.start: The Data Hub unemployment rate needs a reporting period of one calendar month.";
   if (release.adjustment !== "seasonally_adjusted")
     return "adjustment: The Data Hub unemployment rate needs the seasonally adjusted series.";
@@ -87,12 +82,8 @@ function rates(release: UnemploymentRelease): Rates | string {
     points.length < MONTHS_SHOWN ||
     // The reader draws a history of two rates or more.
     points.slice(-MONTHS_SHOWN).filter((point) => point.value !== null).length < 2 ||
-    points.some(
-      (point, index) =>
-        !point.period.endsWith("-01") ||
-        (index > 0 && point.period.slice(0, 7) !== shift(points[index - 1].period, 1)) ||
-        (point.value !== null && !isRate(point.value)),
-    )
+    !areMonthsInARow(points) ||
+    points.some((point) => point.value !== null && !isRate(point.value))
   )
     return `points: The Data Hub unemployment rate needs ${MONTHS_SHOWN} months or more in a row, each dated the first of its month. Give a missing month no value and a reason. The newest ${MONTHS_SHOWN} months need two rates or more. Each rate is above 0, below 25 and has one decimal place at most.`;
   const latest = points.at(-1)!;
@@ -102,7 +93,7 @@ function rates(release: UnemploymentRelease): Rates | string {
     (item) =>
       item.geography.level === "nation" &&
       item.geography.code === "US" &&
-      fullMonth(item.period, month) &&
+      isFullMonth(item.period, month) &&
       item.adjustment === "seasonally_adjusted" &&
       item.source.seriesId === HUB_UNEMPLOYMENT_US_SERIES &&
       item.source.url.startsWith(HUB_UNEMPLOYMENT_US_SOURCE) &&
@@ -126,10 +117,6 @@ export function hubUnemploymentProblem(release: UnemploymentRelease): string | n
 const percent = (value: number) => `${value.toFixed(1)}%`;
 /** Tables and chart labels drop a zero decimal, as on the page. */
 const plainPercent = (value: number) => `${value}%`;
-const named = (date: string, month: "long" | "short", year = true) =>
-  new Intl.DateTimeFormat("en-US", { month, ...(year ? { year: "numeric" } : {}), timeZone: "UTC" }).format(
-    new Date(`${date}-01T00:00:00Z`),
-  );
 /** Rates have one decimal, so a difference is rounded to one too. */
 const gap = (to: number, from: number) => Number((to - from).toFixed(1));
 const size = (change: number) =>
@@ -137,8 +124,8 @@ const size = (change: number) =>
 const signedSize = (change: number) => `${change > 0 ? "+" : change < 0 ? "−" : ""}${size(change)}`;
 
 function insight(now: number, date: string, before: number | null, year: number | null, us: number): string {
-  const last = named(shift(date, -1), "long", false),
-    lastYear = named(shift(date, -12), "long");
+  const last = monthName(shiftMonth(date, -1), "long", false),
+    lastYear = monthName(shiftMonth(date, -12), "long");
   const parts: string[] = [];
   if (before !== null) {
     const change = gap(now, before);
@@ -155,7 +142,7 @@ function insight(now: number, date: string, before: number | null, year: number 
     );
   }
   const change = gap(now, us);
-  const national = `the U.S. ${named(date, "long", false)} unemployment rate of ${percent(us)}`;
+  const national = `the U.S. ${monthName(date, "long", false)} unemployment rate of ${percent(us)}`;
   const text = [
     ...(parts.length ? [parts.join(" and ")] : []),
     change === 0 ? `the same as ${national}` : `${size(change)} ${change > 0 ? "above" : "below"} ${national}`,
@@ -180,9 +167,9 @@ export function applyHubUnemployment(
   for (const field of ["historyNote", "historyRetrieved", "historyVerificationUrl"]) delete base[field];
   const now = release.value,
     date = shown.at(-1)!.date,
-    period = named(date, "long"),
-    prior = shift(date, -1),
-    yearAgo = shift(date, -12),
+    period = monthName(date, "long"),
+    prior = shiftMonth(date, -1),
+    yearAgo = shiftMonth(date, -12),
     at = (month: string) => shown.find((row) => row.date === month)!.value,
     before = at(prior),
     year = at(yearAgo);
@@ -190,10 +177,10 @@ export function applyHubUnemployment(
     sourceUrl = release.source.url;
   const national = gap(now, us.value);
   const past = (month: string, value: number, detail: string) => ({
-    label: `${named(month, "long")} New Jersey rate`,
+    label: `${monthName(month, "long")} New Jersey rate`,
     value: percent(value),
     detail,
-    period: named(month, "long"),
+    period: monthName(month, "long"),
     kind: "historical",
     sourceUrl,
   });
@@ -221,10 +208,10 @@ export function applyHubUnemployment(
     historySource: source,
     historySourceUrl: sourceUrl,
     historySeriesId: HUB_UNEMPLOYMENT_SERIES,
-    chartTitle: `New Jersey unemployment · monthly, ${named(shown[0].date, "long")}–${period}`,
+    chartTitle: `New Jersey unemployment · monthly, ${monthName(shown[0].date, "long")}–${period}`,
     points: [prior, date].flatMap((month) => {
       const value = at(month);
-      return value === null ? [] : [{ label: named(month, "short"), value }];
+      return value === null ? [] : [{ label: monthName(month, "short"), value }];
     }),
     history: shown,
     methodNote: release.methodNote,
@@ -262,7 +249,7 @@ export function applyHubUnemployment(
         {
           ...nextRow,
           date: release.nextReleaseOn,
-          label: `NJ ${named(shift(date, 1), "long", false)} employment estimates`,
+          label: `NJ ${monthName(shiftMonth(date, 1), "long", false)} employment estimates`,
         },
       ]
     : planned;
@@ -294,7 +281,7 @@ function builtPalette(shell: string): Palette {
 const f = (value: number) => value.toFixed(1);
 /** Say which months the line leaves out. The reader has the same text. */
 function reading(rows: Month[]): string {
-  const missing = rows.filter((row) => row.value === null).map((row) => named(row.date, "long"));
+  const missing = rows.filter((row) => row.value === null).map((row) => monthName(row.date, "long"));
   if (!missing.length) return "Each point on the line is the rate for one month.";
   return missing.length === 1
     ? `The line breaks at an unavailable ${missing[0]} observation; the gap is not a zero.`
@@ -368,7 +355,7 @@ function chart(metric: HubUnemploymentMetric, compact: boolean, color: Palette):
 }
 function comparisonItem(metric: HubUnemploymentMetric, item: { label: string; offsetMonths: number }): string {
   const current = metric.history.at(-1)!.date,
-    date = shift(current, -item.offsetMonths),
+    date = shiftMonth(current, -item.offsetMonths),
     value = metric.history.find((row) => row.date === date)?.value ?? null;
   const change = value === null ? 0 : gap(metric.value, value);
   const detail =
@@ -376,8 +363,8 @@ function comparisonItem(metric: HubUnemploymentMetric, item: { label: string; of
       ? "Comparison unavailable"
       : change === 0
         ? "No change between the named reporting periods"
-        : `${named(current, "short")} is ${Math.abs(change).toFixed(1)} percentage ${Math.abs(change) === 1 ? "point" : "points"} ${change > 0 ? "higher" : "lower"} than ${named(date, "short")}`;
-  return `<div class="history-compare__item"><span class="history-compare__when">${hubEscape(item.label)}</span><strong class="history-compare__value">${value === null ? "Unavailable" : plainPercent(value)}</strong><span class="history-compare__date">${named(date, "short")}</span><span class="history-compare__change">${detail}</span></div>`;
+        : `${monthName(current, "short")} is ${Math.abs(change).toFixed(1)} percentage ${Math.abs(change) === 1 ? "point" : "points"} ${change > 0 ? "higher" : "lower"} than ${monthName(date, "short")}`;
+  return `<div class="history-compare__item"><span class="history-compare__when">${hubEscape(item.label)}</span><strong class="history-compare__value">${value === null ? "Unavailable" : plainPercent(value)}</strong><span class="history-compare__date">${monthName(date, "short")}</span><span class="history-compare__change">${detail}</span></div>`;
 }
 /** Put one Hub record into the built embed document for the same view. */
 export function hubUnemploymentEmbed(shell: string, metric: HubUnemploymentMetric, view: "chart" | "number"): string {
@@ -388,7 +375,7 @@ export function hubUnemploymentEmbed(shell: string, metric: HubUnemploymentMetri
   const body =
     view === "number"
       ? ""
-      : `<p class="context">${hubEscape(metric.insight)}</p><div class="history-block v7-history"><div class="history-compare " aria-label="Historical comparisons for ${hubEscape(metric.title)}">${metric.comparisons.map((item) => comparisonItem(metric, item)).join("")}</div><div class="history-block__head"><p class="history-block__title">Five years of monthly unemployment</p><p class="history-block__unit">Seasonally adjusted · percent of the labor force</p></div><div class="history-plot">${chart(metric, false, color!)}${chart(metric, true, color!)}</div><p class="v7-reading">${reading(rows)}</p><details class="v7-source-notes"><summary>Chart method and limitations</summary><p>${hubEscape(metric.historyChartNote)}</p><p><a href="${link}" target="_blank" rel="noopener noreferrer">Official historical source${opens}</p></details><details><summary>View ${rows.length} source values in a table</summary><div class="history-table-scroller"><table><caption class="sr-only">${hubEscape(metric.chartTitle)}</caption><thead><tr><th scope="col">Report month</th><th scope="col">Rate (%)</th></tr></thead><tbody>${rows.map((row) => `<tr><th scope="row">${named(row.date, "short")}</th><td>${row.value === null ? "Not reported" : plainPercent(row.value)}</td></tr>`).join("")}</tbody></table></div></details></div>`;
+      : `<p class="context">${hubEscape(metric.insight)}</p><div class="history-block v7-history"><div class="history-compare " aria-label="Historical comparisons for ${hubEscape(metric.title)}">${metric.comparisons.map((item) => comparisonItem(metric, item)).join("")}</div><div class="history-block__head"><p class="history-block__title">Five years of monthly unemployment</p><p class="history-block__unit">Seasonally adjusted · percent of the labor force</p></div><div class="history-plot">${chart(metric, false, color!)}${chart(metric, true, color!)}</div><p class="v7-reading">${reading(rows)}</p><details class="v7-source-notes"><summary>Chart method and limitations</summary><p>${hubEscape(metric.historyChartNote)}</p><p><a href="${link}" target="_blank" rel="noopener noreferrer">Official historical source${opens}</p></details><details><summary>View ${rows.length} source values in a table</summary><div class="history-table-scroller"><table><caption class="sr-only">${hubEscape(metric.chartTitle)}</caption><thead><tr><th scope="col">Report month</th><th scope="col">Rate (%)</th></tr></thead><tbody>${rows.map((row) => `<tr><th scope="row">${monthName(row.date, "short")}</th><td>${row.value === null ? "Not reported" : plainPercent(row.value)}</td></tr>`).join("")}</tbody></table></div></details></div>`;
   const main = `<main><h1>${hubEscape(metric.title)}</h1><p class="value">${metric.display}</p><p class="period">${metric.period}</p>${body}
       <footer class="meta"><p><strong>Source:</strong> <a href="${link}" target="_blank" rel="noopener noreferrer">${hubEscape(metric.source)}${opens}</p><p><strong>Checked:</strong> ${hubDateLabel(metric.checked)}. Latest published figure.</p><p class="note">Published on NJ PBS${hubCredit(metric)}</p></footer>
     <footer class="njpbs-figure-credit"><p>Data snapshot: <time datetime="${metric.datasetRelease.approvedOn}">${hubDateLabel(metric.datasetRelease.approvedOn)}</time> · <a href="https://njpbs.org/data-hub/" target="_blank" rel="noopener noreferrer">NJ PBS Data Hub${opens}</p></footer></main>`;

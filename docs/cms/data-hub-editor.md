@@ -5,7 +5,7 @@ The Data Hub needs rapid, reviewed data updates. Merged
 approved electricity dataset to the Hub and its latest embeds through the existing
 dataset refresh and Page owner. Boardwalk's dataset library handles draft, review
 and approval; the Page editor handles composition and related reporting. The
-minimum wage, unemployment and jobs figures use the same path. The other 14 figures
+minimum wage, unemployment, jobs and metro inflation figures use the same path. The other 13 figures
 still use the compiled source.
 
 This increment adds a stricter private review-input contract and a read-only
@@ -86,7 +86,11 @@ more, the number of jobs in the newest month, and the change in each industry as
 release also updates the text of the featured finding. A heading or an introduction that staff wrote
 for that section stays, so check both after each release.
 
-For the other 14 figures, or when a reviewed source release is required, use a
+The metro inflation rate can use the same path. Its release holds the 12-month rate for each of
+the last 12 months or more, and the U.S. rate for the newest month. The release also updates its
+entry under **Latest findings**.
+
+For the other 13 figures, or when a reviewed source release is required, use a
 narrow data-only source PR under the current release controls:
 
 1. An editor records the official source/table, exact series, period, geography,

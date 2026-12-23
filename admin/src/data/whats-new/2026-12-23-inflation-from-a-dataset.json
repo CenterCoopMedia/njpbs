@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Update the Data Hub inflation rate from a dataset",
+  "body": "The Data Hub can show each new New York–Newark inflation rate from an approved dataset release, with the U.S. rate beside it. The chart leaves a gap for a month without a rate. Add the dataset to the Data Hub page as a data figure and select Latest approved release.",
+  "prs": []
+}

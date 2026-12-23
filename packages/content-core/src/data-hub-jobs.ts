@@ -12,6 +12,7 @@ import {
   hubSwap,
   type HubPublished,
 } from "./data-hub-electricity.ts";
+import { areMonthsInARow, isFullMonth, monthName, shiftMonth } from "./data-hub-months.ts";
 import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 
 /** The jobs figure reads a year of monthly changes, one payroll level and the change in each industry
@@ -62,12 +63,6 @@ export interface HubJobsMetric {
   [field: string]: unknown;
 }
 
-const shift = (date: string, months: number) =>
-  new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1 + months, 1)).toISOString().slice(0, 7);
-const lastDay = (date: string) =>
-  new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).toISOString().slice(0, 10);
-const fullMonth = (period: DatasetRelease["period"], date: string) =>
-  period.start === `${date}-01` && period.end === lastDay(date);
 /** The survey publishes whole hundreds. This also catches a source file that counts in thousands. */
 const isCount = (value: number) => Number.isInteger(value / 100);
 
@@ -82,7 +77,7 @@ export function isHubJobs(release: JobsRelease): boolean {
 function jobs(release: JobsRelease): Jobs | string {
   const date = release.period.start.slice(0, 7);
   // A field path before the colon marks that field in Boardwalk.
-  if (!/^\d{4}-\d{2}$/.test(date) || !fullMonth(release.period, date))
+  if (!isFullMonth(release.period, date))
     return "period.start: The Data Hub jobs figure needs a reporting period of one calendar month.";
   if (release.adjustment !== "seasonally_adjusted")
     return "adjustment: The Data Hub jobs figure needs the seasonally adjusted series.";
@@ -91,12 +86,8 @@ function jobs(release: JobsRelease): Jobs | string {
   const { points } = release;
   if (
     points.length < YEAR ||
-    points.some(
-      (point, index) =>
-        !point.period.endsWith("-01") ||
-        (index > 0 && point.period.slice(0, 7) !== shift(points[index - 1].period, 1)) ||
-        (point.value !== null && !isCount(point.value)),
-    )
+    !areMonthsInARow(points) ||
+    points.some((point) => point.value !== null && !isCount(point.value))
   )
     return `points: The Data Hub jobs figure needs the monthly change for ${YEAR} months or more in a row, each dated the first of its month. Give a missing month no value and a reason. Each change is a number of jobs in whole hundreds.`;
   const latest = points.at(-1)!;
@@ -106,7 +97,7 @@ function jobs(release: JobsRelease): Jobs | string {
     (item) =>
       item.geography.level === "state" &&
       item.geography.code === "NJ" &&
-      fullMonth(item.period, date) &&
+      isFullMonth(item.period, date) &&
       item.adjustment === "seasonally_adjusted" &&
       item.source.seriesId === HUB_JOBS_LEVEL_SERIES &&
       item.source.url.startsWith(HUB_JOBS_SOURCE) &&
@@ -144,10 +135,6 @@ export function hubJobsProblem(release: JobsRelease): string | null {
 const count = (value: number) => Math.abs(value).toLocaleString("en-US");
 const signed = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${count(value)}`;
 const signedJobs = (value: number) => `${signed(value)} jobs`;
-const named = (date: string, month: "long" | "short" = "long", year = true) =>
-  new Intl.DateTimeFormat("en-US", { month, ...(year ? { year: "numeric" } : {}), timeZone: "UTC" }).format(
-    new Date(`${date}-01T00:00:00Z`),
-  );
 
 /** One sentence for the largest gain and one for the largest loss. Industries that tie are all named or counted. */
 function leaders(industries: Industry[]): string {
@@ -179,10 +166,10 @@ export function applyHubJobs(
   const index = seed.metrics.findIndex((item: { id: string }) => item.id === "industryjobs");
   const { nextCheck, nextReleaseLabel, ...base } = seed.metrics[index];
   const now = release.value,
-    month = named(date, "long", false),
-    period = named(date),
-    prior = shift(date, -1),
-    yearAgo = shift(date, -YEAR),
+    month = monthName(date, "long", false),
+    period = monthName(date),
+    prior = shiftMonth(date, -1),
+    yearAgo = shiftMonth(date, -YEAR),
     before = changes.at(-2)!,
     year = changes.slice(-YEAR);
   const source = `${release.source.publisher}, ${release.source.title}`,
@@ -193,10 +180,10 @@ export function applyHubJobs(
       ? []
       : [
           {
-            label: `${named(prior, "long", false)} change`,
+            label: `${monthName(prior, "long", false)} change`,
             value: signedJobs(before),
-            detail: `${named(prior, "long", false)} level: ${count(level.value - now)} jobs`,
-            period: named(prior),
+            detail: `${monthName(prior, "long", false)} level: ${count(level.value - now)} jobs`,
+            period: monthName(prior),
             kind: "historical",
             sourceUrl,
           },
@@ -214,10 +201,10 @@ export function applyHubJobs(
   if (year.every((change) => change !== null)) {
     const change = year.reduce<number>((total, value) => total + value!, 0);
     comparisons.push({
-      label: `Compared with ${named(yearAgo)}`,
+      label: `Compared with ${monthName(yearAgo)}`,
       value: signedJobs(change),
-      detail: `Matching seasonally adjusted ${month} payroll levels (${count(level.value - change)} in ${named(yearAgo)})`,
-      period: `${named(yearAgo)} to ${period}`,
+      detail: `Matching seasonally adjusted ${month} payroll levels (${count(level.value - change)} in ${monthName(yearAgo)})`,
+      period: `${monthName(yearAgo)} to ${period}`,
       kind: "historical",
       sourceUrl,
     });
