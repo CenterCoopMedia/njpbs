@@ -65,3 +65,8 @@ test("reports taxonomies the mapping does not know", () => {
     ["constructor", "c-1", "Inherited name"])]);
   assert.deepEqual(map.summary.unknownTaxonomies, { district: 2, constructor: 1 });
 });
+
+test("drops the tag that kept a story off the WordPress home page", () => {
+  const item = story(["post_tag", "no-homepage", "No Homepage"], ["post_tag", "newark", "Newark"]);
+  assert.deepEqual(storyTermMapper(mapArchiveTaxonomy([item]))(item), { categories: [], tags: ["Newark"] });
+});

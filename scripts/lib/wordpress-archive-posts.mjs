@@ -4,7 +4,14 @@
 import { createRequire } from "node:module";
 import { DEV_TARGETS } from "../assert-dev-cms-targets.mjs";
 import { ArchiveInputError, sha256 } from "./wordpress-archive-interchange.mjs";
-import { inCategory, storyBodyHtml, storySummary, storyVideoUrl } from "./wordpress-archive-shortcodes.mjs";
+import {
+  inCategory,
+  isFileLabel,
+  letters,
+  storyBodyHtml,
+  storySummary,
+  storyVideoUrl,
+} from "./wordpress-archive-shortcodes.mjs";
 import { termLabel } from "./wordpress-archive-taxonomy.mjs";
 
 const require = createRequire(import.meta.url);
@@ -295,21 +302,7 @@ export function linkIndex({ stories, slugs, media }) {
 /** The headline as WordPress shows it. */
 const storyTitle = (story) => termLabel(wordpressTypography(story.title));
 
-const letters = (text) => (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const nodeText = (node) => node.text ?? (node.content ?? []).map(nodeText).join("");
-
-/** Many photo records hold a file label ("essayHighlands", "Lobbying 2016 table") as their caption. */
-function isFileLabel(caption, { title, attachmentUrl }) {
-  const file = attachmentUrl
-    .split("/")
-    .pop()
-    .replace(/\.\w+$/, "");
-  return (
-    [title, file].some((name) => letters(name) === letters(caption)) &&
-    /^\p{Ll}|_|(?:^|\s)\d/u.test(caption) &&
-    !/[,;]/.test(caption)
-  );
-}
 
 /** The blocks without their first line of text when it only repeats one of the given lines. */
 function withoutRepeatedLine(blocks, lines) {

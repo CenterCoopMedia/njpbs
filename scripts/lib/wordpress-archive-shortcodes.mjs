@@ -46,7 +46,28 @@ function replaceShortcode(html, name, paired, render) {
   return html.replace(pattern, (match, args = "", body) => render(attributes(args), body, args) ?? match);
 }
 
-function figure(attachment, caption = plainHtml(attachment.excerpt), size = "") {
+export const letters = (text) => (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Many photo records hold a file label ("essayHighlands", "Lobbying 2016 table") as their caption. */
+export function isFileLabel(caption, { title, attachmentUrl }) {
+  const file = attachmentUrl
+    .split("/")
+    .pop()
+    .replace(/\.\w+$/, "");
+  return (
+    [title, file].some((name) => letters(name) === letters(caption)) &&
+    /^\p{Ll}|_|(?:^|\s)\d/u.test(caption) &&
+    !/[,;]/.test(caption)
+  );
+}
+
+/** The caption of a photo record, unless it is only a file label. */
+function recordedCaption(attachment) {
+  const caption = plainHtml(attachment.excerpt);
+  return isFileLabel(caption, attachment) ? "" : caption;
+}
+
+function figure(attachment, caption = recordedCaption(attachment), size = "") {
   const alt = attachment.meta._wp_attachment_image_alt ?? "";
   return `<figure><img src="${escape(attachment.attachmentUrl)}" alt="${escape(alt)}"${size && ` class="${size}"`}>${
     caption ? `<figcaption>${escape(caption)}</figcaption>` : ""
