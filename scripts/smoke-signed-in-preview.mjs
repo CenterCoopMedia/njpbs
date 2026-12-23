@@ -42,6 +42,68 @@ export function previewSmokeSettings(environment, env) {
 
 class PreviewSmokeFailure extends Error {}
 
+// Directly after an Admin deploy, one of the page's files can still answer an error. Chrome reports a module
+// script with an HTTP error as net::ERR_ABORTED, and the smoke stopped the release three times on it (#1722).
+// This waits until the live page and every script it names answer. It sends the Access headers only to Admin.
+// It resolves to null when all are ready, or at the limit to the first file that is not, with its last answer.
+// The limit only ends a hang: on Dec. 23, 2026 a file failed 38 s after the deploy ended. The notes measure the wait.
+export async function waitForAdminFiles(
+  { admin, access },
+  {
+    limitMs = 120_000,
+    pauseMs = 1_000,
+    request = fetch,
+    now = Date.now,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    note = (text) => console.error(text),
+  } = {},
+) {
+  const headers = access.find(([origin]) => origin === admin)?.[1] ?? {};
+  const read = async (path, type) => {
+    try {
+      const response = await request(`${admin}${path}`, {
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(30_000),
+      });
+      const text = await response.text();
+      const ready = response.status === 200 && type.test(response.headers.get("content-type") ?? "");
+      return { ready, status: response.status, text };
+    } catch {
+      return { ready: false, status: "no answer", text: "" };
+    }
+  };
+  const started = now();
+  let reported;
+  for (;;) {
+    const page = await read("/", /^text\/html\b/);
+    const files = page.ready ? adminPageScripts(page.text) : [];
+    const answers = await Promise.all(files.map((path) => read(path, /\bjavascript\b/)));
+    const waiting = answers.findIndex(({ ready }) => !ready);
+    if (files.length && waiting < 0) {
+      if (reported) note(`Admin files are ready after ${now() - started} ms`);
+      return null;
+    }
+    const late = files.length
+      ? { asset: files[waiting].slice("/assets/".length), status: answers[waiting].status }
+      : { asset: "page", status: page.status };
+    const seen = `${late.asset} answered ${late.status}`;
+    if (seen !== reported) note(`Waiting for Admin files: ${seen}`);
+    reported = seen;
+    if (now() - started >= limitMs) return late;
+    await sleep(pauseMs);
+  }
+}
+
+// The entry script and its preloaded modules. Files that Admin loads later are not named in the page.
+function adminPageScripts(html) {
+  const tags = html.match(/<(?:script|link)\b[^>]*>/g) ?? [];
+  const paths = tags
+    .filter((tag) => /\b(?:type="module"|rel="modulepreload")/.test(tag))
+    .map((tag) => /\b(?:src|href)="(\/assets\/[\w.-]{1,120}\.js)"/.exec(tag)?.[1]);
+  return [...new Set(paths.filter(Boolean))];
+}
+
 export async function checkSignedInPreview(
   browser,
   { admin, preview, credential, editor, heading, access },
@@ -413,6 +475,11 @@ function watchSignInStop(page, admin, saw) {
       },
       () => {},
     );
+  // Chrome gives a module script with an HTTP error only as net::ERR_ABORTED, so keep the status for the receipt.
+  const refused = new Map();
+  page.on("response", (response) => {
+    if (armed && response.status() >= 400) refused.set(response.url(), response.status());
+  });
   page.on("requestfailed", (request) => {
     if (!armed) return;
     const url = new URL(request.url());
@@ -421,7 +488,13 @@ function watchSignInStop(page, admin, saw) {
     if (!["document", "script"].includes(type)) return;
     // Built script names are public build output; any other path stays out of the receipt.
     const asset = /^\/assets\/([\w.-]{1,120}\.js)$/.exec(url.pathname)?.[1];
-    saw.request = { type, ...(asset ? { asset } : {}), failed: failureName(request.failure()?.errorText) };
+    const status = refused.get(request.url());
+    saw.request = {
+      type,
+      ...(asset ? { asset } : {}),
+      ...(status ? { status } : {}),
+      failed: failureName(request.failure()?.errorText),
+    };
     stop("admin_load_failed");
   });
   page.on("pageerror", () => {
@@ -688,6 +761,11 @@ async function main() {
     if (mode === "--check-config") {
       result = { ok: true, code: "preview_smoke_configuration_ready" };
     } else {
+      const late = mode === "--wait" ? await waitForAdminFiles(settings) : null;
+      if (late) {
+        result = { ok: false, code: "admin_files_unavailable", request: late };
+        throw new Error();
+      }
       result = { ok: false, code: "browser_unavailable" };
       const { chromium } = createRequire(import.meta.url)("@playwright/test");
       browser = await launchCmsBrowser(chromium);

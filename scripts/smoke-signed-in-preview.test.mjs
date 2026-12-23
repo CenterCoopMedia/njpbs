@@ -12,6 +12,7 @@ import {
   retryPreviewRefresh,
   routePreviewSmokeAccess,
   STAGE_HANG_BACKSTOP_MS,
+  waitForAdminFiles,
 } from "./smoke-signed-in-preview.mjs";
 
 const credential = { email: "preview@example.org", password: "fixture-password" };
@@ -202,12 +203,20 @@ function fixtureBrowser(
     async goto(url) {
       location = url;
       // Admin's module scripts load and run before domcontentloaded, so goto returns after their failures.
+      if (adminLoadFailure === "status")
+        page.emit("response", {
+          url: () => `${settings.admin}/assets/index-abc.js`,
+          status: () => 404,
+          request: () => ({ method: () => "GET" }),
+        });
       if (adminLoadFailure)
         page.emit("requestfailed", {
           url: () => (adminLoadFailure === "document" ? `${settings.admin}/` : `${settings.admin}/assets/index-abc.js`),
           method: () => "GET",
           resourceType: () => (adminLoadFailure === "document" ? "document" : "script"),
-          failure: () => ({ errorText: "net::ERR_TIMED_OUT" }),
+          failure: () => ({
+            errorText: adminLoadFailure === "status" ? "net::ERR_ABORTED" : "net::ERR_TIMED_OUT",
+          }),
         });
       // Playwright rejects goto when the document itself fails.
       if (adminLoadFailure === "document") throw new Error("page.goto: net::ERR_TIMED_OUT");
@@ -553,6 +562,14 @@ test("ends the sign-in wait on what Admin shows instead of the workspace", async
       { adminLoadFailure: true },
       { reason: "admin_load_failed", request: { type: "script", asset: "index-abc.js", failed: "net::ERR_TIMED_OUT" } },
     ],
+    // Dec. 23, 2026: a script that Admin's host answers with an error reads as a cancelled request (#1722).
+    [
+      { adminLoadFailure: "status" },
+      {
+        reason: "admin_load_failed",
+        request: { type: "script", asset: "index-abc.js", status: 404, failed: "net::ERR_ABORTED" },
+      },
+    ],
     [{ scriptError: true }, { reason: "admin_script_error" }],
     [{ signInAlert: network }, { reason: "sign_in_alert", screen: "Sign in to Boardwalk", alert: network }],
     [{ authScreen: "We couldn't open the CMS" }, { reason: "account_error", screen: "We couldn't open the CMS" }],
@@ -568,6 +585,54 @@ test("ends the sign-in wait on what Admin shows instead of the workspace", async
       ...receipt,
     });
   }
+});
+
+test("waits until the live Admin page and each script it names answer", async () => {
+  const settings = previewSmokeSettings("development", env);
+  const page =
+    '<script type="module" crossorigin src="/assets/index-a.js"></script>' +
+    '<link rel="modulepreload" crossorigin href="/assets/Primitives-b.js">' +
+    '<link rel="stylesheet" crossorigin href="/assets/index-c.css">';
+  const run = async (answer) => {
+    let clock = 0;
+    const asked = [];
+    const result = await waitForAdminFiles(settings, {
+      limitMs: 5_000,
+      now: () => clock,
+      sleep: async (ms) => void (clock += ms),
+      note: () => {},
+      request: async (url, { headers }) => {
+        assert.deepEqual(headers, access);
+        const { origin, pathname } = new URL(url);
+        assert.equal(origin, settings.admin);
+        asked.push(pathname);
+        const [status, type] = answer(pathname, clock);
+        return new Response(pathname === "/" ? page : "", { status, headers: { "content-type": type } });
+      },
+    });
+    return { result, clock, asked: new Set(asked) };
+  };
+  const ready = (path) => (path === "/" ? [200, "text/html; charset=utf-8"] : [200, "application/javascript"]);
+  const late = (status, type, until) => (path, clock) =>
+    path === "/assets/Primitives-b.js" && clock < until ? [status, type] : ready(path);
+
+  assert.deepEqual(await run(ready), {
+    result: null,
+    clock: 0,
+    asked: new Set(["/", "/assets/index-a.js", "/assets/Primitives-b.js"]),
+  });
+  const recovered = await run(late(404, "text/html", 3_000));
+  assert.deepEqual([recovered.result, recovered.clock], [null, 3_000]);
+  // A missing file can also answer 200 with the page itself. The browser does not run it.
+  for (const [status, type] of [
+    [404, "text/html"],
+    [200, "text/html"],
+  ]) {
+    const { result, clock } = await run(late(status, type, Infinity));
+    assert.deepEqual([result, clock], [{ asset: "Primitives-b.js", status }, 5_000]);
+  }
+  // The page itself: an Access sign-in redirect is not Admin.
+  assert.deepEqual((await run(() => [302, "text/html"])).result, { asset: "page", status: 302 });
 });
 
 test("names the sign-in screen in the minute note", async () => {
