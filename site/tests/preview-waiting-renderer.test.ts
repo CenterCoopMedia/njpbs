@@ -12,6 +12,17 @@ vi.mock("node:child_process", async (original) => ({
   ...(await original<typeof import("node:child_process")>()),
   spawn: mocks.spawn,
 }));
+// CI installs the site packages only. The renderer image also has the packages of the repository
+// root, and the sandbox requires both folders, so this test names a folder that is always there.
+vi.mock("node:fs/promises", async (original) => {
+  const actual = await original<typeof import("node:fs/promises")>();
+  const { resolve } = await import("node:path");
+  const root = resolve("../node_modules");
+  return {
+    ...actual,
+    realpath: (file: string) => actual.realpath(file === root ? resolve("node_modules") : file),
+  };
+});
 import { waitingRenderer } from "../scripts/cms-preview-cloud-jobs";
 import { buildPrivatePreview } from "../scripts/process-cms-preview";
 
