@@ -12,6 +12,7 @@ const { escapeHtml, safeHref } = require("./lib/safe-href");
 const { wordpressTypography } = require("./wordpress-typography");
 
 const MAX_HTML = 1_000_000;
+const UNTITLED_TABLE = "Table";
 const GROUPS = new Set(["article", "div", "form", "section", "main", "aside", "header", "footer"]);
 const CLASSIC_CONTAINERS = new Set(["p", "blockquote", "li"]);
 const INLINE = new Set(["a", "span", "cite", "strong", "b", "em", "i", "code"]);
@@ -376,9 +377,10 @@ function convertWordPressStory({
       ? [{ type: "paragraph", content: [textNode(post ? "View post on X" : raw, [{ type: "link", attrs: { href } }])] }]
       : [];
   }
+  const tableRows = new WeakSet();
   /** The rows of a table that no table block can show: one line of text for each, then its photos. */
   function tableLines(cells) {
-    return cells.flatMap((row) => {
+    const lines = cells.flatMap((row) => {
       const line = [];
       const other = [];
       for (const cell of row) {
@@ -390,6 +392,8 @@ function convertWordPressStory({
       }
       return [...(line.length ? [{ type: "paragraph", content: line }] : []), ...other];
     });
+    if (cells.length > 1) for (const line of lines) tableRows.add(line);
+    return lines;
   }
   function table(node) {
     const visible = (parent) =>
@@ -421,7 +425,7 @@ function convertWordPressStory({
       flag("table_formatting", caption.sourceCodeLocation);
     }
     const data = {
-      title: caption && simple ? project(children(caption)) : "Table",
+      title: caption && simple ? project(children(caption)) : UNTITLED_TABLE,
       csv: simple
         ? cells
             .map((row) =>
@@ -725,12 +729,24 @@ function convertWordPressStory({
     flushLines(false);
     return result;
   }
+  /** A short line directly above a table is its title, such as the race above election results. */
+  function titleTable(data) {
+    const above = prose.at(-1);
+    const title = ["heading", "paragraph"].includes(above?.type) ? plainText([above]).trim() : "";
+    // A title cannot hold a link.
+    const linked = above?.content?.some(({ marks }) => marks?.some(({ type }) => type === "link"));
+    if (!title || linked || tableRows.has(above) || title.length > 100 || /[.:;,!?…]["”’)]*$|\n/.test(title)) return;
+    data.title = title.replace(/\s+/g, " ");
+    prose.pop();
+  }
   const content = paragraphs(
     children(fragment).flatMap((node) => convert(node)),
     classicStory,
   );
   for (const piece of classicStory ? content.flatMap(classicEmbeds) : content) {
     if (piece.blockType) {
+      if (piece.blockType === "data_table" && !piece.hasCaption && piece.data.title === UNTITLED_TABLE)
+        titleTable(piece.data);
       flush();
       add(piece.blockType, piece.data);
     } else prose.push(piece);

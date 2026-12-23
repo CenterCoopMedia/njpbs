@@ -405,7 +405,8 @@ export function archiveDraft(story, context) {
   if (!credits.ok) return { error: "invalid-credits" };
   const { blocks, report, leadMedia } = convertStory(story, context);
   // Past its limits the converter returns no text at all.
-  if (report.issues.some(({ code }) => code === "body_limit")) return { error: "body-limit" };
+  if (report.issues.some(({ code }) => ["body_limit", "post_block_limit"].includes(code)))
+    return { error: "body-limit" };
   const post = {
     id,
     type: "post",

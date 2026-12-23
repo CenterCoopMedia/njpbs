@@ -245,6 +245,24 @@ function themeBlocks(html, { lookup, insert, linkedCard, storyCard }) {
   );
 }
 
+const wordSet = (text) =>
+  new Set(
+    plainHtml(text)
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu),
+  );
+
+/** Whether a line of a cover says what the title or the summary above the story says, often in other words. */
+function repeatsHeader(story, text) {
+  const words = [...wordSet(text)];
+  return [story.title, storySummary(story)].some((line) => {
+    const shown = wordSet(line);
+    // Two or three words in common say nothing.
+    if (words.length < 5) return letters(text) === letters(plainHtml(line));
+    return words.filter((word) => shown.has(word)).length >= words.length * 0.6;
+  });
+}
+
 /**
  * @param story An interchange story row.
  * @param lookup Finds other rows: `story(postId)`, `attachment(postId)`, `byGuid(guid)`
@@ -310,21 +328,20 @@ export function storyBodyHtml(story, lookup) {
     )
     .replace(/<!--\s*\/?wp:shortcode\b[^>]*-->/gi, "")
     .replaceAll("[sidebar:1]", '[spotlight-sidebar id="1"]')
-    // A cover shows its photo behind its text. The page shows the headline and summary itself.
-    .replace(/<!--\s*wp:cover\b[^>]*-->([\s\S]*?)<!--\s*\/wp:cover\s*-->/gi, (match, cover) => {
-      const shown = [plainHtml(wordpressTypography(story.title)), storySummary(story)];
-      return cover
+    // A cover shows its photo behind its text, and can play a silent video there.
+    .replace(/<!--\s*wp:cover\b[^>]*-->([\s\S]*?)<!--\s*\/wp:cover\s*-->/gi, (match, cover) =>
+      cover
+        .replace(/<video\b[^>]*\bwp-block-cover__video-background\b[^>]*>(?:\s*<\/video>)?/gi, "")
         .replace(
           /<div\b[^>]*\bwp-block-cover__image-background\b[^>]*background-image:url\(([^)]+)\)[^>]*><\/div>/gi,
           (div, url) => `<figure><img src="${url}"></figure>`,
         )
-        .replace(/<(h[12]|p)\b[^>]*>([\s\S]*?)<\/\1>/gi, (line, tag, text) =>
-          !/<(?:img|iframe|audio|video|object|embed)\b/i.test(text) &&
-          shown.includes(plainHtml(wordpressTypography(text)))
+        .replace(/<(h[1-6]|p)\b[^>]*>([\s\S]*?)<\/\1>/gi, (line, tag, text) =>
+          !/<(?:a|img|iframe|audio|video|object|embed)\b/i.test(text) && repeatsHeader(story, plainHtml(text))
             ? ""
             : line,
-        );
-    });
+        ),
+    );
 
   const sidebarPlaced = /\[spotlight-sidebar\s[^\]]*id=["']1["']/i.test(html);
   html = replaceShortcode(html, "caption|wp_caption", true, (args, body) => {

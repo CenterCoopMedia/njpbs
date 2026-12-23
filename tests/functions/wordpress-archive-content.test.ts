@@ -231,3 +231,11 @@ it("keeps text between list items, and puts a photo from a list after it", () =>
   expect(blocks.map(({ type }) => type)).toEqual(["prose", "image"]);
   expect(renderBlock(checkEditableBlocks(blocks)[0])).toBe("<ul><li><p>One</p><p>Between</p></li><li><p>Two</p></li></ul>");
 });
+
+it("names a table after the short line above it", () => {
+  const table = "<table><tr><th>Name</th><th>Votes</th></tr><tr><td>Ann Reed</td><td>12</td></tr></table>";
+  const { blocks } = convert(`<p>Results came late.</p><table><tr><td>Governor  </td><td>99% reporting</td></tr></table>${table}${table}`);
+  expect(blocks.map(({ type }) => type)).toEqual(["prose", "data_table", "data_table"]);
+  expect(blocks.slice(1).map(({ data }) => data.title)).toEqual(["Governor · 99% reporting", "Table"]);
+  expect(renderBlock(checkEditableBlocks(blocks)[0])).toBe("<p>Results came late.</p>");
+});
