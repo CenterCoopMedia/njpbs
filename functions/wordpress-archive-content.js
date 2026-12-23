@@ -743,7 +743,8 @@ function convertWordPressStory({
   );
   for (const piece of classicStory ? content.flatMap(classicEmbeds) : content) {
     if (piece.blockType) {
-      if (piece.blockType === "data_table" && piece.data.title === UNTITLED_TABLE) titleTable(piece.data);
+      if (piece.blockType === "data_table" && !piece.hasCaption && piece.data.title === UNTITLED_TABLE)
+        titleTable(piece.data);
       flush();
       add(piece.blockType, piece.data);
     } else prose.push(piece);

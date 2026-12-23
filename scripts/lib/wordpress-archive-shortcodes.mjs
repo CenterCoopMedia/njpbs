@@ -337,7 +337,7 @@ export function storyBodyHtml(story, lookup) {
           (div, url) => `<figure><img src="${url}"></figure>`,
         )
         .replace(/<(h[1-6]|p)\b[^>]*>([\s\S]*?)<\/\1>/gi, (line, tag, text) =>
-          !/<(?:img|iframe|audio|video|object|embed)\b/i.test(text) && repeatsHeader(story, plainHtml(text))
+          !/<(?:a|img|iframe|audio|video|object|embed)\b/i.test(text) && repeatsHeader(story, plainHtml(text))
             ? ""
             : line,
         ),
