@@ -4,6 +4,7 @@ import type { ContentQuery } from "../lib/content-query";
 import { DEFAULT_CONTENT_QUERY } from "../lib/content-query";
 import type { LibrarySelection } from "../lib/content-library";
 import type { LoadedRecord } from "./EditorWorkspace";
+import type { StoryListSummary } from "../lib/functions";
 import type { PageDirectoryEntry } from "./PagesDirectory";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
 import { PUBLIC_PAGES } from "../../../packages/content-core/src/public-pages";
@@ -22,6 +23,7 @@ export const ContentShelfSources = createContext<{
   loadLibrarySelection?: (query: ContentQuery) => Promise<LibrarySelection>;
   loadRecord?: (kind: RecordKind, id: string) => Promise<LoadedRecord>;
   loadPages?: () => Promise<PageDirectoryEntry[]>;
+  loadStoryList?: (postId: string) => Promise<StoryListSummary | null>;
 }>({});
 
 function text(value: unknown): string {

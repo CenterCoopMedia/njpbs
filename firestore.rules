@@ -771,6 +771,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Story lists hold private drafts. The trusted API and the public Post reader use them.
+    match /cmsStoryLists/{document=**} {
+      allow read, write: if false;
+    }
+
     match /cmsPosts/{docId}/mediaUsage/{state} {
       allow read, write: if false;
     }

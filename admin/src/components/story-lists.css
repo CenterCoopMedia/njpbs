@@ -1,0 +1,111 @@
+/* The page frame, rail and row styles come from settings-workspace.css. */
+.story-lists-tools {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--cms-editor-content-padding);
+}
+.story-lists .settings-outline-item {
+  text-decoration: none;
+}
+.story-lists .settings-outline-item small {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+}
+.story-lists .settings-section-selector .button {
+  justify-self: start;
+}
+.story-lists-card {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+.story-lists-card > p {
+  margin: 0;
+}
+.story-lists-card .site-nav-item-summary > :first-child {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.story-lists-search {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.story-lists-search > p {
+  margin: 0;
+}
+.story-lists-search > .button {
+  justify-self: start;
+}
+.story-lists-results {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.story-lists-results > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--cms-section-border);
+}
+.story-lists-results .site-nav-item-summary {
+  min-width: 0;
+  margin: 0;
+}
+.story-lists-results .button {
+  flex: none;
+}
+.story-lists-preview {
+  display: grid;
+  gap: var(--space-3);
+}
+.story-lists-preview h3,
+.story-lists-preview p {
+  margin: 0;
+}
+.story-lists-preview-label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+.story-lists-preview-line {
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--cms-section-border);
+}
+.story-lists-preview-box {
+  padding: var(--space-4);
+  border: 1px solid var(--cms-section-border);
+  border-radius: var(--cms-radius-panel);
+}
+.story-lists-preview-box ol {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding-inline-start: 1.5rem;
+}
+.story-lists-preview-box small {
+  display: block;
+  color: var(--color-text-muted);
+}
+.story-lists-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.story-lists-message {
+  padding: var(--cms-editor-content-padding);
+}
+.story-lists .admin-settings-save-note p {
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .story-lists .site-nav-item .site-nav-item-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+}

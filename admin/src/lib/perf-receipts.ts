@@ -64,6 +64,7 @@ export const ROUTE_CATEGORIES = [
   "dashboard",
   "content",
   "post-templates",
+  "story-lists",
   "activity",
   "analytics",
   "media",
@@ -221,7 +222,12 @@ export function operationCategoryForEndpoint(endpoint: string): OperationCategor
     endpoint === "cmsPurgeBinnedImage"
   )
     return "media-write";
-  if (endpoint === "cmsSaveContent" || endpoint === "cmsBulkArchiveContent" || endpoint === "cmsPostTemplates")
+  if (
+    endpoint === "cmsSaveContent" ||
+    endpoint === "cmsBulkArchiveContent" ||
+    endpoint === "cmsPostTemplates" ||
+    endpoint === "cmsStoryLists"
+  )
     return "content-write";
   if (endpoint === "cmsAssignContent") return "content-write";
   if (endpoint === "cmsListContent" || endpoint === "cmsListAudit" || endpoint === "cmsSpotlightArchive")

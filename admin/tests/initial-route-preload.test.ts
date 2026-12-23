@@ -28,6 +28,7 @@ function preloaders(): {
     content: vi.fn(async () => undefined),
     open: vi.fn(async () => undefined),
     postTemplates: vi.fn(async () => undefined),
+    storyLists: vi.fn(async () => undefined),
     cuez: vi.fn(async () => undefined),
     dashboard: vi.fn(async () => undefined),
     media: vi.fn(async () => undefined),

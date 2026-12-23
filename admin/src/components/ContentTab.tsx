@@ -30,6 +30,7 @@ import {
   cmsGetRevision,
   cmsAssignContent,
   cmsListContent,
+  cmsStoryListOf,
   cmsListPages,
   cmsPublishedVocabulary,
   postFunction,
@@ -942,6 +943,10 @@ export function ContentTab({
     },
     [getIdToken],
   );
+  const loadStoryList = useCallback(
+    async (postId: string) => (await cmsStoryListOf(await getIdToken(), postId)).list,
+    [getIdToken],
+  );
   const archiveLibraryRecords = useCallback(
     async (items: BulkArchiveItem[]) => {
       const idToken = await getIdToken();
@@ -1262,6 +1267,7 @@ export function ContentTab({
         canArchiveLibrary={canArchiveLibrary}
         archiveLibraryRecords={archiveLibraryRecords}
         loadLibrarySelection={loadLibrarySelection}
+        loadStoryList={loadStoryList}
         loadSavedViews={loadSavedViews}
         mutateSavedViews={mutateSavedViews}
         loadRecord={loadRecord}

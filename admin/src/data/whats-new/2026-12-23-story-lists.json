@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Put stories of one series in a story list",
+  "body": "Story lists is a new item under Content. Make a list, give it a name, add its stories and put them in order. When you publish the list, each live story in it shows a line under the headline and the full list at the end, so readers can go from part to part. You can add a draft: readers see it in the list after you publish the story. A story can be in one list, and Remove takes it out of the list only.",
+  "prs": []
+}

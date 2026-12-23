@@ -50,6 +50,7 @@ describe("Admin performance instrumentation", () => {
       content: async () => undefined,
     open: async () => undefined,
       postTemplates: async () => undefined,
+      storyLists: async () => undefined,
     cuez: async () => undefined,
       dashboard: async () => undefined,
       media: async () => undefined,

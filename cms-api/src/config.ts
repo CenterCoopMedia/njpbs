@@ -88,6 +88,7 @@ export const ENDPOINTS = Object.freeze({
   // The host intake workflow's record job: a base64 plugin archive of at most 5 MB, with the same token check.
   cmsPluginIntake: { contentType: "json", maxBytes: 7 * MIB, rateClass: "worker", auth: "github-oidc" },
   cmsPostTemplates: { contentType: "json", maxBytes: 1.25 * MIB, rateClass: "mutation" },
+  cmsStoryLists: { contentType: "json", maxBytes: 32 * KIB, rateClass: "mutation" },
   cmsGetCoverageLabels: { contentType: "json", maxBytes: 16 * KIB, rateClass: "read" },
   cmsGetSettings: { contentType: "json", maxBytes: 16 * KIB, rateClass: "read" },
   cmsSaveSettings: { contentType: "json", maxBytes: 512 * KIB, rateClass: "mutation" },

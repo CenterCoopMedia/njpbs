@@ -34,6 +34,9 @@ const lazyDashboardRoute: RouteObject["lazy"] = async () => ({
 const lazyContentLayout: RouteObject["lazy"] = async () => ({
   Component: (await adminRouteModules.content()).ContentLayout,
 });
+const lazyStoryListsRoute: RouteObject["lazy"] = async () => ({
+  Component: (await adminRouteModules.storyLists()).StoryListsRoute,
+});
 const lazyPostTemplatesRoute: RouteObject["lazy"] = async () => ({
   Component: (await adminRouteModules.postTemplates()).PostTemplatesRoute,
 });
@@ -230,6 +233,15 @@ export function buildRoutes(): RouteObject[] {
               handle: {
                 title: "Edit post template",
                 description: "Edit a reusable starting point for Posts.",
+              } satisfies RouteHandle,
+            },
+            {
+              path: `${segment(ROUTE_PATHS.storyLists)}/:listId?`,
+              lazy: lazyStoryListsRoute,
+              hydrateFallbackElement: <RouteLoading />,
+              handle: {
+                title: "Story lists",
+                description: "Lists that readers see on each story in them.",
               } satisfies RouteHandle,
             },
             {

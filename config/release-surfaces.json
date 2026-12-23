@@ -561,6 +561,10 @@
           "module": "functions/source-media-uploads.js"
         },
         {
+          "name": "cmsStoryLists",
+          "module": "functions/story-lists.js"
+        },
+        {
           "name": "cmsSubmitBugReport",
           "module": "functions/dev-bug-report.js"
         },

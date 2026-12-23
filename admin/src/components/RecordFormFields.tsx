@@ -45,6 +45,7 @@ import { FieldRenderer } from "./FieldRenderer";
 import { PostLeadMediaEditor } from "./PostLeadMediaEditor";
 import { PostLeadMediaInspector, type LeadEditorRender } from "./PostLeadMediaInspector";
 import { PostSidebarEditor } from "./PostSidebarEditor";
+import { StoryListNote, useStoryListOf } from "./StoryListNote";
 import { RelatedPostsEditor } from "./RelatedPostsEditor";
 import { relatedPostIds } from "../../../packages/content-core/src/related-posts";
 import { BlockEditor, type BlockEditorHandle } from "./BlockEditor";
@@ -549,6 +550,7 @@ export function RecordFormFields({
     if (field) jumpToField(field);
   };
   const inPostWorkspace = editorView?.kind === "post";
+  const storyList = useStoryListOf(kind === "post" && typeof record.id === "string" ? record.id : undefined);
   const { editorialDate, storyMeta } = renderPostStoryMetadata(record, bylineAuthors, inPostWorkspace, storyMetaLink);
   const postMetadataPanels =
     kind === "post"
@@ -793,6 +795,17 @@ export function RecordFormFields({
                       <div className="post-editor-workflow">{postInspector}</div>
                     </LifecycleFeedbackRevealProvider>
                   ),
+                },
+              ]
+            : []),
+          // Last, so nothing in the panel moves when the answer arrives.
+          ...(storyList
+            ? [
+                {
+                  id: "story-list",
+                  title: "Story list",
+                  defaultZone: "side" as const,
+                  body: <StoryListNote list={storyList} />,
                 },
               ]
             : []),

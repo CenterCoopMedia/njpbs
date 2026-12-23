@@ -41,6 +41,7 @@ import {
   liveProductionPath,
   spotlightArchivePath,
   staffAccessPath,
+  storyListsPath,
   stripTrailingSlash,
   voiceoversPath,
 } from "./routes";
@@ -180,6 +181,18 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
     },
   },
   {
+    id: "story-lists",
+    group: "Content",
+    label: "Story lists",
+    icon: "list-ordered",
+    to: storyListsPath(),
+    visible: canUseContentStudio,
+    activeFor: (pathname) => {
+      const path = stripTrailingSlash(pathname);
+      return path === storyListsPath() || path.startsWith(`${storyListsPath()}/`);
+    },
+  },
+  {
     id: "editorial-queue",
     group: "Workflow",
     label: "Publish activity",
@@ -290,6 +303,7 @@ export function eligibleNavDestinations(principal: Principal): NavDestinationDef
     "posts",
     "library",
     "media",
+    "story-lists",
     "editorial-queue",
     "activity",
     "plugins",
