@@ -107,11 +107,7 @@ export function rssPathForJsonFeed(jsonPath: string): string | null {
   return name ? `/feeds/${name}.xml` : null;
 }
 
-export function renderJsonFeed(
-  feed: RssFeed,
-  origin: string,
-  entries: readonly Pick<RssEntry, "modifiedAt" | "xml">[],
-): PublicJsonFeed {
+export function renderJsonFeed(feed: RssFeed, origin: string, entries: readonly RssEntry[]): PublicJsonFeed {
   const href = (path: string) => new URL(path, origin).href;
   return {
     apiVersion: 1,
@@ -183,7 +179,11 @@ export function rssXmlText(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-export function renderRssChannel(channel: RssChannel, origin: string, entries: readonly RssEntry[]): string {
+export function renderRssChannel(
+  channel: RssChannel,
+  origin: string,
+  entries: readonly Pick<RssEntry, "modifiedAt" | "xml">[],
+): string {
   const text = rssXmlText;
   const title = text(channel.title);
   const page = text(new URL(channel.page, origin).href);
