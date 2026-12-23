@@ -221,6 +221,49 @@ it("keeps an opted-out story in settings coverage for its authored newsletter bl
   expect(coverage.missingPosts).toEqual([]);
 });
 
+it("covers a settings change with more than 500 published Posts, withdrawn Posts included (#2067)", async () => {
+  const document = post(); document.published.blocks.pop();
+  await fixture(document);
+  const cover = (identity = {}) => db.runTransaction(transaction => postSettingsConfirmation.postSettingsCoverage({ firestore: db, transaction,
+    identity: { rendererSha, contextRevision: 4, contextDigest: context.publicContextDigest(4), ...identity },
+    target: publicationTarget("development") }), { readOnly: true });
+  const before = await cover();
+  expect(before.missingPosts).toEqual(["shadow-fixture"]);
+  const many = Array.from({ length: 1002 }, (_, index) => {
+    const value = post(); value.published.metadata.slug = `many-${index}`;
+    return [`cmsPosts/many-${index}`, index % 2 ? value : { ...value, publiclyVisible: false, status: "archived" }] as const;
+  });
+  try {
+    for (let offset = 0; offset < many.length; offset += 400) {
+      const batch = db.batch();
+      for (const [target, value] of many.slice(offset, offset + 400)) batch.set(db.doc(target), value);
+      await batch.commit();
+    }
+    const full = await cover();
+    expect(full.missingPosts).toHaveLength(502);
+    expect(full.missingPosts).toContain("many-1");
+    expect(full.missingPosts).not.toContain("many-0");
+    // A withdrawal, a return and a new version during the proof each change the captured roster.
+    await db.doc("cmsPosts/many-1").update({ publiclyVisible: false, status: "archived" });
+    const withdrawn = await cover();
+    await db.doc("cmsPosts/many-0").update({ publiclyVisible: true });
+    const returned = await cover();
+    await db.doc("cmsPosts/many-3").update({ "published.sourceVersion": 99 });
+    const changed = await cover();
+    expect(new Set([full, withdrawn, returned, changed].map(value => value.rosterDigest)).size).toBe(4);
+    // The proof of one record still finds the Posts that hold it.
+    const holders = (await cover({ recordId: "newsletter-one" })).missingPosts;
+    expect(holders).toHaveLength(501);
+    expect(holders).not.toContain("shadow-fixture");
+  } finally {
+    for (let offset = 0; offset < many.length; offset += 400) {
+      const batch = db.batch();
+      for (const [target] of many.slice(offset, offset + 400)) batch.delete(db.doc(target));
+      await batch.commit();
+    }
+  }
+}, 60_000);
+
 it("logs fixed refusal classes without copying private transport details", async () => {
   await fixture();
   const warnings: unknown[] = [];
