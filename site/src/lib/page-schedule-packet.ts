@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readCloudSchedulePacket, type CloudSchedulePacket } from "../../scripts/cloud-schedule-packet";
+import type { CloudSchedulePacket } from "./cloud-schedule-packet-types";
+import { readCloudSchedulePacket } from "./schedule-packet-contents";
 import type { PreparedHomeExternalInputs } from "./no-build-home-sources";
 import { createScheduleSourceSnapshot } from "./schedule-source-snapshot";
 import type { BakedScheduleData } from "./schedule-feed";

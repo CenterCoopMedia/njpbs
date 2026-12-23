@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Schedule previews show the real listings and PDF",
+  "body": "A saved preview of the Schedule or Live page now uses the same TV listings as the public page. The Schedule preview also has the download button, and its PDF matches those listings. Before, the preview had no PDF, and its listings could differ from the public page.",
+  "prs": []
+}

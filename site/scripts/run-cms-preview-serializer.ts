@@ -3,6 +3,7 @@ export { parsePreviewOperatorArguments, assertPreviewSandboxAvailable } from "./
 import { parsePreviewStorageCredential } from "./cms-preview-storage-credential";
 export { parsePreviewStorageCredential, type PreviewStorageCredential } from "./cms-preview-storage-credential";
 import { closeSync, fstatSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertCmsPreviewSourceCheckout } from "./cms-publication-runtime-guard";
@@ -15,6 +16,11 @@ import {
 import { firebaseAdminRuntime } from "./firebase-admin-runtime";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service";
 import { verifyCompiledRenderer } from "./compiled-renderer-release.mjs";
+import { previewBackgroundReaders } from "./preview-background-readers";
+import { processCmsPreview } from "./process-cms-preview";
+
+const require = createRequire(import.meta.url);
+const { publicationTarget } = require("../../functions/lib/publication-target.js");
 
 const STATE_DIRECTORY = "/var/lib/njpbs-cms-preview";
 const PUBLISHER_STATE_DIRECTORY = "/var/lib/njpbs-cms-publisher";
@@ -81,13 +87,22 @@ export async function runCmsPreviewSerializerOperator(
     runtime?.stop();
   });
   try {
+    const firestore = operations.firestoreFor(app);
+    const readers = previewBackgroundReaders(firestore, publicationTarget("production").backgroundBucket, app);
     runtime = await operations.startService({
-      firestore: operations.firestoreFor(app),
+      firestore,
       rendererSha,
       serializerId,
       stateDirectory: STATE_DIRECTORY,
       publisherStateDirectory: PUBLISHER_STATE_DIRECTORY,
       ...storage,
+      dependencies: {
+        process: (options) =>
+          processCmsPreview({
+            ...options,
+            dependencies: readers,
+          }),
+      },
     });
     if (stopping) runtime.stop();
     await runtime.closed;

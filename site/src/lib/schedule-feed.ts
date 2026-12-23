@@ -6,7 +6,7 @@ import {
   offsetMinutes as timeZoneOffsetMinutes,
   zonedLocalInstants,
   zonedParts,
-} from "../../../packages/content-core/src/station-time";
+} from "../../../packages/content-core/src/station-time.ts";
 
 export const TVSS_TIME_ZONE = STATION_TIME_ZONE;
 

@@ -106,6 +106,20 @@ Runtime schedule input must be the sealed accepted packet or exact frozen path
 and digest; missing, expired, synthetic or foreign input refuses readiness.
 See [schedule packets](../runbooks/schedule-pdf.md#immutable-cloud-packet).
 
+A saved Schedule or Live preview freezes the accepted packet from
+`externalInputs.schedulePacket` with the exact saved Page version. The frozen
+input holds the packet receipt, the lineup JSON and the PDF bytes. The renderer
+opens them with the same code as the public Page, and the packed artifact serves
+its own copy of the PDF at `schedule/downloads/nj-pbs-schedule.pdf`. A missing,
+swapped or mismatched part fails the preview. When a provider refresh replaces
+the packet during the read, staff get the `preview_context_refreshing` retry.
+The renderer's Firebase account needs `storage.objects.get` on the target's
+`backgroundBucket`, because the packet files are stored there. A Data Hub preview
+reads its retained Spotlight reporting from the same bucket with the same named
+Firebase app; a refused read leaves the Spotlight stories out of that preview.
+
+The preview Worker must serve `.pdf` before a renderer that packs it goes live.
+
 ## Addressed saved previews
 
 All approved active staff can request/check/open saved previews across owners

@@ -1,5 +1,5 @@
 import { deriveNowNext, type ScheduleDay, type ScheduleEntry } from "./schedule-now-next.ts";
-import { STATION_TIME_ZONE } from "./station-time";
+import { STATION_TIME_ZONE } from "./station-time.ts";
 
 export const SCHEDULE_TIME_ZONE = STATION_TIME_ZONE;
 

@@ -15,6 +15,7 @@ import {
   normalizePublicArtifactBundle,
   type PublicArtifactBundle,
 } from "./public-artifact-bundle.ts";
+import { readFrozenPreviewSchedule, type PreviewSchedule } from "./preview-schedule.ts";
 import type { RecordCardPayload } from "./record-card-resolution.ts";
 
 type Env = Record<string, string | undefined>;
@@ -114,6 +115,8 @@ export interface CmsPreviewInput {
   dataHubSources?: DataHubSources;
   draftLibraryCards?: { recordIds: string[]; cards: RecordCardPayload[] };
   homeHeroPages?: CmsPageBuildData[];
+  /** The accepted lineup and PDF for a Schedule or Live preview. */
+  schedule?: PreviewSchedule;
   expiresAtMs: number;
 }
 
@@ -254,6 +257,7 @@ export function decodeCmsPreviewInput(bytes: Uint8Array, request: CmsPreviewInpu
   )
     throw new Error("Reporting belongs only to Data Hub");
   const dataHubSources = parseDataHubSources(input.dataHubSources, now.getTime());
+  const schedule = readFrozenPreviewSchedule(input.schedule, request.collection ?? "cmsPages", request.pageId);
   const overlay = parseDraftLibraryCards(input.draftLibraryCards);
   const homeHeroPages = previewHomeHeroPages(input.homeHeroPages, input.snapshot as CmsPageDoc, request);
   return {
@@ -265,6 +269,7 @@ export function decodeCmsPreviewInput(bytes: Uint8Array, request: CmsPreviewInpu
     ...(overlay === undefined ? {} : { draftLibraryCards: overlay }),
     ...(homeHeroPages === undefined ? {} : { homeHeroPages }),
     ...(dataHubSources ? { dataHubSources } : {}),
+    ...(schedule ? { schedule } : {}),
     expiresAtMs: Number(input.expiresAtMs),
   };
 }

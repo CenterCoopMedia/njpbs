@@ -266,3 +266,17 @@ describe("private CMS preview Worker", () => {
     expectSecurityHeaders(response);
   });
 });
+
+it("serves the PDF of a frozen Schedule preview with the private headers", async () => {
+  const file = "schedule/downloads/nj-pbs-schedule.pdf";
+  const get = vi.fn(async () => body("%PDF-1.7"));
+  const response = await servePreviewRequest(
+    request(`/p/${QUEUE_ID}/${file}`),
+    { bucket: bucket({ get }), now: () => NOW },
+  );
+  expect(get).toHaveBeenCalledWith(`v1/${QUEUE_ID}/${file}`);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("application/pdf");
+  expect(Buffer.from(await response.arrayBuffer()).toString()).toBe("%PDF-1.7");
+  expectSecurityHeaders(response);
+});

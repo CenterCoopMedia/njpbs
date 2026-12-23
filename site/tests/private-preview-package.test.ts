@@ -482,3 +482,26 @@ import Base from ${JSON.stringify(baseLayout)};
     expect(browsing).not.toContain("njpbs-reader-text-size");
   }
 }, 30_000);
+
+it("links a Schedule preview to the PDF of its own frozen lineup", async () => {
+  const link = '<a href="/schedule/downloads/nj-pbs-schedule.pdf" download="nj-pbs-schedule.pdf">PDF</a>';
+  const file = "schedule/downloads/nj-pbs-schedule.pdf";
+  const schedulePdf = Buffer.from("%PDF-1.7 frozen lineup");
+  // The renderer package can hold a PDF from another time. It is never used.
+  const directory = await fixture(link, { [file]: "%PDF-1.7 other lineup" }, {}, "schedule");
+  for (const [contentKey, base, prefix] of [
+    [undefined, `/p/${queueId}/`, "v1"],
+    ["f".repeat(64), `/s/${queueId}/`, "saved"],
+  ]) {
+    const result = await pack(directory, { pageId: "schedule", schedulePdf, contentKey });
+    expect(result.files.get("schedule/index.html")!.body.toString()).toContain(`href="${base}${file}"`);
+    expect(result.files.get(file)).toMatchObject({
+      key: `${prefix}/${queueId}/${file}`,
+      body: schedulePdf,
+      sha256: createHash("sha256").update(schedulePdf).digest("hex"),
+    });
+  }
+  const other = await pack(await fixture(link));
+  expect(other.files.has(file)).toBe(false);
+  expect(other.files.get("contact/index.html")!.body.toString()).toContain(`href="https://njpbs.org/${file}"`);
+});

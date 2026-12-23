@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   ready: vi.fn(),
   index: vi.fn(),
   listener: vi.fn(),
+  process: vi.fn(),
+  schedule: vi.fn(),
   serverClose: vi.fn(),
 }));
 vi.mock("../scripts/cms-preview-pair-state.ts", () => ({ preparePreviewPairStateDirectory: mocks.prepareState }));
@@ -51,7 +53,11 @@ vi.mock("../scripts/cms-preview-cloud-control.ts", () => ({
   confirmPreviewRuntimeReady: mocks.ready,
 }));
 vi.mock("../scripts/cms-preview-cloud-token-journal.ts", () => ({ openCmsPreviewCloudTokenJournal: vi.fn() }));
-vi.mock("../scripts/process-cms-preview.ts", () => ({ processCmsPreview: vi.fn(), removePrivatePreviewJob: vi.fn() }));
+vi.mock("../scripts/process-cms-preview.ts", () => ({
+  processCmsPreview: mocks.process,
+  removePrivatePreviewJob: vi.fn(),
+}));
+vi.mock("../scripts/preview-schedule-capture.ts", () => ({ capturePreviewSchedule: mocks.schedule }));
 import { serveCmsPreviewCloud } from "../scripts/cms-preview-cloud-runtime.ts";
 import { previewDiagnostics } from "../scripts/preview-diagnostics.ts";
 function start(deploymentEnvironment = "production", project = "njpbs-site", serializerId = "cloudflare-preview") {
@@ -201,4 +207,15 @@ it("creates paired state before starting the listener and refuses unsafe state b
   await expect(start("production", "njpbs-site", "preview-old")).rejects.toThrow("unsafe state");
   expect(mocks.initialize).not.toHaveBeenCalled();
   expect(mocks.listener).not.toHaveBeenCalled();
+});
+it("gives the preview processor the schedule packet reader", async () => {
+  mocks.listener.mockResolvedValue({ stop: vi.fn(), closed: Promise.resolve() });
+  await start();
+  mocks.process.mockImplementationOnce(async (options) => options.dependencies.readSchedule());
+  await mocks.listener.mock.calls[0][0].dependencies.process({});
+  expect(mocks.schedule).toHaveBeenCalledExactlyOnceWith({
+    firestore: expect.anything(),
+    storage: expect.objectContaining({ get: expect.any(Function) }),
+  });
+  expect(mocks.process.mock.lastCall?.[0].dependencies.readReportingInput).toBeTypeOf("function");
 });

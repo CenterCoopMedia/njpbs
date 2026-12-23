@@ -9,6 +9,7 @@ import { createPreviewPairEditorialContextReader } from "./cms-preview-pair-edit
 import { servePreviewPairStandby } from "./cms-preview-pair-standby.ts";
 import { createCmsPreviewCloudStorage } from "./cms-preview-cloud-storage.ts";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service.ts";
+import { previewBackgroundReaders } from "./preview-background-readers.ts";
 import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
 import { previewDiagnostics, type PreviewStartup } from "./preview-diagnostics.ts";
 import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
@@ -118,6 +119,7 @@ export async function serveCmsPreviewPairCloud({
                   startup,
                   dependencies: {
                     readPublicContext: (onRefreshing) => storage.readEditorialPublicContext(firestore, onRefreshing),
+                    ...previewBackgroundReaders(firestore, target.backgroundBucket, app),
                   },
                 }),
               cleanup: async (directory, queueId) => {
