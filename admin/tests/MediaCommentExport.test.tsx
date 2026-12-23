@@ -38,6 +38,12 @@ function install(exportResponse: () => Promise<Response>) {
   return { requests, blobs, click };
 }
 
+/** Export CSV sits in the menu beside Show. */
+async function chooseExport() {
+  fireEvent.click(await screen.findByRole("button", { name: "Comment list actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Export CSV All saved comments that match Show/ }));
+}
+
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("comment CSV download", () => {
@@ -46,17 +52,18 @@ describe("comment CSV download", () => {
     const exported = { ...comment, id: "b".repeat(64), parentId: comment.id, text: "Reply beyond first page" };
     const { requests, blobs, click } = install(() => new Promise(resolve => { reply = resolve; }));
     render(<Harness />);
-    const button = await screen.findByRole("button", { name: "Export CSV" });
+    await screen.findByRole("button", { name: "Comment list actions" });
     expect(requests.filter(request => request.export)).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("Show"), { target: { value: "resolved" } });
-    fireEvent.click(button);
+    await chooseExport();
     await waitFor(() => expect(requests.filter(request => request.export)).toHaveLength(1));
     expect(requests.at(-1)).toMatchObject({ export: "resolved", ref: { id: "video-1" } });
-    expect(screen.getByRole("button", { name: "Exporting…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Comment list actions" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Exporting…")).toHaveAttribute("role", "status");
     await act(async () => reply!(json({ error: "Access changed. Try again." }, 403)));
     expect(await screen.findByText("Access changed. Try again.")).toBeVisible();
     expect(blobs).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await chooseExport();
     await waitFor(() => expect(requests.filter(request => request.export)).toHaveLength(2));
     await act(async () => reply!(json({ success: true, exported: true, comments: [comment, exported] })));
     expect(await screen.findByText("Downloaded 2 comments (Resolved).")).toBeVisible();
@@ -73,7 +80,7 @@ describe("comment CSV download", () => {
     let reply: (response: Response) => void;
     const { requests, blobs } = install(() => new Promise(resolve => { reply = resolve; }));
     const view = render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "Export CSV" }));
+    await chooseExport();
     await waitFor(() => expect(requests.some(request => request.export)).toBe(true));
     if (mode === "unmount") view.unmount();
     else view.rerender(<Harness id="video-2" />);
@@ -85,7 +92,7 @@ describe("comment CSV download", () => {
   it("refuses an unaudited legacy page response instead of downloading a partial CSV", async () => {
     const { blobs } = install(async () => json({ success: true, comments: [comment], nextCursor: "more" }));
     render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "Export CSV" }));
+    await chooseExport();
     expect(await screen.findByText("Comment export is not available. Reload and try again.")).toBeVisible();
     expect(blobs).toHaveLength(0);
   });

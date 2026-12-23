@@ -99,7 +99,8 @@ describe("comment file and assignment", () => {
       return json({ success: true, comment: comment(1, { version: 2, assignee: WALTER, assignedBy: JODY }) });
     });
     render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "Assign" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^More actions for the comment by/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Assign" }));
     const select = screen.getByLabelText("Assign to");
     expect(select).toHaveFocus();
     await screen.findByRole("option", { name: "Walter Casey" });
@@ -114,7 +115,7 @@ describe("comment file and assignment", () => {
     expect(mutations[0]).toMatchObject({ action: "assign", assignee: WALTER.uid, baseVersion: 1 });
     expect(mutations[1].requestId).toBe(mutations[0].requestId);
     expect(screen.getByText("Thread assigned to Walter Casey.")).toBeVisible();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Change assignee" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^More actions for the comment by/ })).toHaveFocus());
   });
 
   it("moves focus to the thread when an assignee hands on a thread they did not write", async () => {
@@ -122,12 +123,13 @@ describe("comment file and assignment", () => {
       success: true, comment: comment(1, { version: 2, assignee: WALTER, assignedBy: JODY, canResolve: false }),
     }));
     render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "Change assignee" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^More actions for the comment by/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Change assignee" }));
     await screen.findByRole("option", { name: "Walter Casey" });
     fireEvent.change(screen.getByLabelText("Assign to"), { target: { value: WALTER.uid } });
     fireEvent.click(screen.getByRole("button", { name: "Save assignee" }));
     await waitFor(() => expect(row(1)).toHaveFocus());
-    expect(screen.queryByRole("button", { name: "Change assignee" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^More actions for the comment by/ })).not.toBeInTheDocument();
   });
 
   it("asks for the staff list once and offers a retry when it fails", async () => {
@@ -140,7 +142,8 @@ describe("comment file and assignment", () => {
       return staffReads === 1 ? json({ error: "The staff list is not available" }, 400) : answer(input, init);
     });
     render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "Assign" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^More actions for the comment by/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Assign" }));
     const retry = await screen.findByRole("button", { name: "Load the staff list again" });
     expect(screen.getByText("The staff list is not available")).toBeVisible();
     await new Promise((done) => setTimeout(done, 50));
@@ -156,7 +159,7 @@ describe("comment file and assignment", () => {
     await screen.findByText("Comment 1");
     fireEvent.change(screen.getByLabelText("Show"), { target: { value: "all" } });
     await screen.findByText("Comment 2");
-    expect(screen.queryByRole("button", { name: "Assign" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^More actions for the comment by/ })).toBeNull();
   });
 
   it("finds a linked comment on a later page and behind the filter, and focuses it", async () => {

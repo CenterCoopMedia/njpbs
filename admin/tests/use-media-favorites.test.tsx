@@ -60,6 +60,25 @@ beforeEach(() => {
 });
 
 describe("useMediaFavorites", () => {
+  it("knows a selection's favorites after the page that showed them is gone, for this account only", async () => {
+    const all: boolean[] = [];
+    function Selection({ userId, refs }: { userId: string; refs: MediaFavoriteRef[] }) {
+      all.push(useMediaFavorites(userId, refs, defaultToken).allFavorites([r2]));
+      return null;
+    }
+    mocks.list.mockImplementation(async (_token: string, refs: MediaFavoriteRef[]) => ({
+      success: true, states: refs.map(ref => ({ ref, favorite: ref.backend === "r2" })),
+    }));
+    const { rerender } = render(<Selection userId="user-a" refs={[r2]} />);
+    expect(all.at(-1)).toBe(false);
+    await waitFor(() => expect(all.at(-1)).toBe(true));
+    rerender(<Selection userId="user-a" refs={[s3]} />);
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+    expect(all.at(-1)).toBe(true);
+    rerender(<Selection userId="user-b" refs={[s3]} />);
+    expect(all.at(-1)).toBe(false);
+  });
+
   it("loads one source-aware projection for a visible page", async () => {
     const { rerender } = render(<Harness userId="user-a" refs={[r2, s3]} />);
 

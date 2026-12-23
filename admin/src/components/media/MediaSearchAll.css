@@ -1,5 +1,36 @@
-/* The other media under a tab's search box: one row of links, then the coverage list when open,
-   then one short list per kind when the tab itself found nothing. */
+/* The search line, the one row above a tab's first result: the other tabs' matches, the related
+   results toggle and the coverage button. What each of them opens takes its own row below. */
+.media-search-line {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--cms-space-3);
+  min-width: 0;
+  min-height: var(--cms-control-compact-target);
+  margin: var(--cms-space-2) 0;
+}
+
+.media-search-line[hidden] {
+  display: none;
+}
+
+.media-search-line-lead {
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+}
+
+@media (max-width: 45rem) {
+  .media-search-line {
+    gap: 0 var(--cms-space-2);
+  }
+
+  .media-search-line-lead {
+    display: none;
+  }
+}
+
+/* The other kinds' best matches, one short list per kind, when the tab itself found nothing. */
 .media-search-all {
   display: grid;
   gap: var(--cms-space-2);
@@ -8,33 +39,22 @@
   border: var(--cms-border-width) solid var(--cms-line);
   border-radius: var(--cms-radius-panel);
   background: var(--cms-surface);
-  container-type: inline-size;
 }
 
-/* One row as tall as the Try again control, so links that arrive move nothing. */
-.media-search-all-header {
-  display: flex;
-  align-items: center;
-  gap: var(--cms-space-3);
-  min-height: var(--cms-control-compact-target);
-}
-
-/* A long search shortens here first, so the links keep one row. */
-.media-search-all-header .media-search-all-title {
-  flex: 0 1000 auto;
-  min-width: 8rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* One row at every width: many sources scroll sideways instead of moving the grid down. */
 .media-search-all-links {
   display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
+  flex: 1 1 0;
   align-items: center;
   gap: 0 var(--cms-space-3);
   min-width: 0;
+  min-height: var(--cms-control-compact-target);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.media-search-all-links > * {
+  flex: none;
 }
 
 .media-search-all-links:focus-visible {
@@ -45,11 +65,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--cms-space-1);
-}
-
-/* Room for "not searched" stays after a new try, so the link keeps its row. */
-.media-search-all-source[data-source="archive-originals"] {
-  min-width: min(100%, 11rem);
 }
 
 .media-search-all-link {
@@ -183,6 +198,8 @@
 
 .media-search-all-coverage {
   display: grid;
+  order: 1;
+  flex: 1 0 100%;
   gap: var(--cms-space-1);
   margin: 0;
   padding-inline-start: var(--cms-space-4);
@@ -192,35 +209,4 @@
 
 .media-search-all-coverage[hidden] {
   display: none;
-}
-
-/* The panel follows its own width, because the sidebar changes it. Every other tab's link fits the
-   room kept here, archive sources included: one row beside the coverage control, then two rows. */
-@container (max-width: 64rem) {
-  .media-search-all-header {
-    flex-wrap: wrap;
-    gap: var(--cms-space-1) var(--cms-space-3);
-  }
-
-  .media-search-all-header .media-search-all-title {
-    flex: 1 0 100%;
-  }
-
-  .media-search-all-links {
-    flex-basis: 0;
-    min-height: var(--cms-control-compact-target);
-  }
-}
-
-@container (max-width: 48rem) {
-  .media-search-all-links {
-    flex-basis: 100%;
-    align-content: start;
-    min-height: calc(2 * var(--cms-control-compact-target));
-  }
-
-  /* The label lines up with the links above it. */
-  .media-search-all-header .media-search-all-coverage-toggle.button {
-    padding-inline-start: 0;
-  }
 }

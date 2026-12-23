@@ -454,13 +454,17 @@ export function MediaMeaningResults({
             </span>
           ) : null}
         </button>
-        <InfoTooltip
-          label="meaning search"
-          content="Searches saved names, descriptions, alt text and tags on this device. The model downloads automatically and is cached. Media search data stays in memory for this session."
-        />
-        <p id={statusId} role="status">
-          {status}
-        </p>
+        <div className="media-meaning-status">
+          <p id={statusId} role="status">
+            {status}
+          </p>
+          {open ? (
+            <InfoTooltip
+              label="meaning search"
+              content="Searches saved names, descriptions, alt text and tags on this device. The model downloads automatically and is cached. Media search data stays in memory for this session."
+            />
+          ) : null}
+        </div>
       </div>
       <div className="media-meaning-body" hidden={!open} id={bodyId}>
         {disabled && matches.length ? <p>Save or discard your changes before opening another media item.</p> : null}

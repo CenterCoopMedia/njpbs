@@ -1,3 +1,4 @@
+import { useGalleryMediaTransport } from "./gallery-media-transport";
 import { withSavedMetadata } from "../lib/media-focal-point";
 import { useState } from "react";
 import energyImage from "../../../site/public/brand/spotlight/energy-environment.jpg";
@@ -126,6 +127,9 @@ export function ImageViewerSpecimen() {
         ]
       : INITIAL_ASSETS,
   );
+  // ?comments serves the fixture review and comments, so the details column shows its parts.
+  const commentsToken = useGalleryMediaTransport();
+  const options = new URLSearchParams(window.location.search);
   const [activeId, setActiveId] = useState(INITIAL_ASSETS[1].id);
   const [favorite, setFavorite] = useState(true);
   const current = assets.find((candidate) => candidate.id === activeId) ?? assets[0];
@@ -143,7 +147,7 @@ export function ImageViewerSpecimen() {
   return (
     <ImageViewer
       asset={asset}
-      getIdToken={new URLSearchParams(window.location.search).has("download-test") ? galleryToken : undefined}
+      getIdToken={options.has("comments") ? commentsToken : options.has("download-test") ? galleryToken : undefined}
       canEdit
       categories={CATEGORIES}
       deleteMedia={deleteLocally}

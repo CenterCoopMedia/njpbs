@@ -28,9 +28,6 @@ export interface MediaDisplaySelectRowModel {
   value: string;
   options: readonly (DisplayOptionModel & { appSetting?: boolean })[];
   onChange?: (value: string) => void;
-  disabled?: boolean;
-  note?: string;
-  noteBelow?: boolean;
 }
 
 export interface MediaDisplayFieldOptionModel extends DisplayOptionModel {
@@ -135,36 +132,22 @@ export function MediaDisplayPopover({
       );
     }
     if (row.kind === "select") {
-      const select = (
-        <Select
-          aria-describedby={row.note ? `${rowId}-note` : undefined}
-          disabled={row.disabled}
-          id={rowId}
-          onChange={row.onChange ? (event) => row.onChange?.(event.target.value) : undefined}
-          value={row.value}
-        >
-          {row.options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.appSetting && appDensityLabel ? `${option.label} (${appDensityLabel})` : option.label}
-            </option>
-          ))}
-        </Select>
-      );
       return (
         <Fragment key={row.id}>
           <label className="media-display-label" htmlFor={rowId}>
             {row.label}
           </label>
-          {row.note ? (
-            <div className={row.noteBelow ? "media-display-note-below" : "media-display-per-page"}>
-              {select}
-              <span className="media-display-note" id={`${rowId}-note`}>
-                {row.note}
-              </span>
-            </div>
-          ) : (
-            select
-          )}
+          <Select
+            id={rowId}
+            onChange={row.onChange ? (event) => row.onChange?.(event.target.value) : undefined}
+            value={row.value}
+          >
+            {row.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.appSetting && appDensityLabel ? `${option.label} (${appDensityLabel})` : option.label}
+              </option>
+            ))}
+          </Select>
         </Fragment>
       );
     }
@@ -298,14 +281,6 @@ export function MediaDisplayPopover({
               ) : null}
             </div>
           ) : null}
-          <Button
-            className="media-display-reset-filters"
-            disabled={savedViews.busy}
-            onClick={savedViews.resetFilters}
-            variant="ghost"
-          >
-            Reset filters to default
-          </Button>
         </section>
       ) : null}
       {configuration.onReset ? (

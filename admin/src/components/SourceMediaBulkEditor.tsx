@@ -530,7 +530,7 @@ export function useSourceMediaBulkEditing({
   source: MediaSourceSummary;
   userId: string;
   records: SourceMediaAssetSummary[];
-  favorites: Pick<ReturnType<typeof useMediaFavorites>, "retryDisabled" | "reconcile">;
+  favorites: Pick<ReturnType<typeof useMediaFavorites>, "retryDisabled" | "reconcile" | "allFavorites">;
   pageTags?: readonly string[];
   recentTags?: readonly string[];
   getIdToken: () => Promise<string>;
@@ -834,6 +834,7 @@ export function useSourceMediaBulkEditing({
     surface: "video",
     count: assets.length,
     canEdit: source.canEditMetadata,
+    allFavorites: favorites.allFavorites(assets.map(({ id, sourceId }) => ({ backend: "s3", sourceId, id }))),
     download: Boolean(onDownload),
   }).map((action) =>
     favorites.retryDisabled && (action.id === "favorite-add" || action.id === "favorite-remove")

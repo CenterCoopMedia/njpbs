@@ -941,12 +941,6 @@ export function MediaFavoritesLibrary({
       }
     }, 0);
   }
-  function resetSavedViewFilters() {
-    paging.setPage(paging.firstPage);
-    setSelection(emptySelection());
-    setQuickLook(undefined);
-    writeLocation(null, null);
-  }
   const toolbar: MediaToolbarSurfaceConfiguration = {
     surface: "favorites",
     search: null,
@@ -1399,7 +1393,6 @@ export function MediaFavoritesLibrary({
           display,
           onApply: applySavedView,
           onMissing: removeMissingSavedView,
-          onResetFilters: resetSavedViewFilters,
         }}
       />
       <p className="sr-only media-selection-status" role="status">

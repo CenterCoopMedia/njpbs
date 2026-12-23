@@ -67,15 +67,14 @@ describe('media meaning result selection', () => {
     expect(image).toHaveAttribute('alt', '');
   });
 
-  it('keeps the closed summary to one row, so a longer status never pushes the grid down, and lets it wrap once opened', async () => {
+  it('keeps the status out of the row while closed, so a longer status never pushes the grid down, and shows it once opened', async () => {
     render(<MediaMeaningResults {...props} />); await flush();
     const section = screen.getByRole('region', { name: 'Media meaning search' });
     expect(section).not.toHaveAttribute('data-open');
     fireEvent.click(screen.getByRole('button', { name: /^Related results/ }));
     expect(section).toHaveAttribute('data-open', 'true');
     const css = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8');
-    expect(css).toMatch(/\.media-meaning-results:not\(\[data-open\]\) \.media-meaning-summary \{\s*flex-wrap: nowrap;/);
-    expect(css).toMatch(/\.media-meaning-results:not\(\[data-open\]\) \.media-meaning-summary > p \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/);
+    expect(css).toMatch(/\.media-meaning-results:not\(\[data-open\]\) \.media-meaning-status \{\s*position: absolute;[^}]*clip-path: inset\(50%\);/);
   });
 
   it('loads automatically and re-reads the exact ID under current filters before selection', async () => {

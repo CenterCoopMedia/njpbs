@@ -662,6 +662,8 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         createdAt: string;
         updatedAt: string;
         canEdit: boolean;
+        canResolve?: boolean;
+        assignee?: { uid: string; name: string } | null;
       }>
     >();
     let mediaAlerts = GALLERY_MEDIA_ALERTS;
@@ -682,6 +684,8 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           createdAt: "2026-10-04T14:30:00.000Z",
           updatedAt: "2026-10-04T14:30:00.000Z",
           canEdit: true,
+          // ?comments shows the first thread with each of its actions.
+          ...(new URLSearchParams(window.location.search).has("comments") ? { canResolve: true, assignee: null } : {}),
         },
         {
           id: "b".repeat(64),

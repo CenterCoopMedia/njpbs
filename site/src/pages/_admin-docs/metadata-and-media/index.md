@@ -103,7 +103,10 @@ The common review and comments interface covers images, documents, videos, impor
 packages in the Media library, including items opened from Favorites or
 Collections. In the UGC queue, use **Open the library asset** after import. Pending and rejected submissions keep their existing decision workflow.
 
-Open an item to see **Your review**. **More like this** and **Notes** belong to
+Open an item to see **Your review**. In the full-size viewer, **Details**,
+**Comments** and **Your review** are tabs beside the image, and the Comments tab
+shows how many threads are open. A change you started in one tab stays while you
+read another. **More like this** and **Notes** belong to
 your account. Only you can read them. Use the heart to add or remove your
 private favorite. Notes accept up to 2,000 characters. Select **Save** in Asset
 details, or **Save details** in the full-size viewer, for an image, document,
@@ -115,7 +118,7 @@ The leave warning protects an unsaved review or comment draft.
 
 **Staff comments** are separate from your private note. Staff with access to the
 item can read them inside Boardwalk. Each comment shows its author and time.
-You can edit or delete your own comments. A comment never appears on the public
+To edit or delete your own comment, open its **More actions** menu. A comment never appears on the public
 site. Save comments explicitly, and confirm a deletion. If a save fails, keep
 the draft and use the available reload or retry action.
 
@@ -123,12 +126,13 @@ the draft and use the available reload or retry action.
 
 Each comment starts a thread. Staff who can comment on the item can reply. Type @ and a name to mention a colleague.
 Select **Mark resolved** when the work is done, or **Reopen** to continue. **Show** above the threads
-filters them: **Open**, **Resolved**, **Mine**, **Mentions me** or **All**.
+filters them: **Open**, **Resolved**, **Mine**, **Mentions me** or **All**. The menu beside it has
+**Export CSV**, which saves every comment that matches **Show**.
 
 You can resolve, reopen or assign a thread when you wrote its first comment, uploaded the item, manage its
 media or have the thread assigned to you.
 
-To give a comment to one person, select **Assign**, choose a name under **Assign to** and select
+To give a comment to one person, open its **More actions** menu and select **Assign**. Then choose a name under **Assign to** and select
 **Save assignee**. The list has the active staff accounts that have a name. If a colleague is not in it,
 ask an administrator to check that the account is active and has a name. The comment then shows
 **Assigned to** with that name. Choose **No one** to take the assignment away. Boardwalk refuses a person who cannot open the item.
@@ -278,14 +282,14 @@ station-managed images and documents. For private station video, use
 1. Search by a clear title, subject, program, person, or filename fragment, or
    by the town or county where a photo or video was shot.
    Press / to jump to the search field and Escape to clear it. After you
-   search, **Related results** above the results can find items with a similar
-   meaning, not only matching words. It starts closed so the results do not
-   move; its line shows how far that search has read. Select it to see the
-   matches.
-   **All media** under the search box shows a few matching images, videos and
-   audio. Choose a kind to narrow it. Select a result to open it on its tab.
+   search, one line above the results shows how many matches the other tabs
+   have; select one to open that tab with the same search. In Images,
+   **Related results** on that line can find items with a similar meaning, not
+   only matching words. Select it to see the matches and how far that search
+   has read. The information button lists what the search covers. If your tab
+   finds nothing, the best matches from the other tabs appear in its place.
 2. Use **Filter** to add a Type or Category, remove a chip to undo it, and use
-   **Sort** or **Display** to change the order. **Clear all** removes every
+   **Sort** to change the order. **Clear all** removes every
    filter chip and the search text; the sort stays. When nothing matches,
    **Clear filters** does the same.
 3. Open the asset detail view. On a wide screen, **Asset details** opens beside
@@ -302,8 +306,7 @@ Name it, and choose **Include display settings** only if the layout should
 travel with the view. Open **Filter** to use or delete a saved view. A view
 opens with its filters in the address, so a copied link still applies them
 when the recipient does not have your personal view. Views are available for
-Images, Audio, each video source, Favorites, and the Collections list. **Reset
-filters to default** in Display clears the current surface's filters. You can
+Images, Audio, each video source, Favorites, and the Collections list. You can
 keep up to 20 personal views.
 
 Cards and the details preview show a smaller copy of a still image. Select
@@ -321,7 +324,8 @@ warning on desktop and phone.
 
 **Display** changes how results look in this browser only: a grid of cards or
 a list of rows, thumbnail size, spacing, and which facts each card or list
-column shows. It does not change what anyone else sees. **More actions**, after
+column shows. It does not change what anyone else sees. **Reset to default**
+puts these choices back and keeps your filters. **More actions**, after
 **Display**, offers **Select this page** and **Keyboard shortcuts**, a list of
 the keys this page uses, including Command+Y on a Mac or Ctrl+Y on Windows for
 Quick Look. Staff who can manage images also find **Recycle bin** in More

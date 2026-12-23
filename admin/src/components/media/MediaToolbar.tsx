@@ -241,19 +241,13 @@ function imageSortModel(state: MediaLocationState): MediaSortControlModel {
 }
 
 function imageDisplayConfiguration({
-  direction,
   display,
   onDisplayChange,
   onReset,
-  onSortChange,
-  sort,
 }: {
-  direction: MediaLocationState["query"]["direction"];
   display: MediaDisplayPreferences;
   onDisplayChange: (next: MediaDisplayPreferences) => void;
   onReset: () => void;
-  onSortChange: (next: MediaSortModelChange) => void;
-  sort: MediaLocationState["query"]["sort"];
 }): MediaDisplayConfiguration {
   return {
     rows: [
@@ -295,22 +289,6 @@ function imageDisplayConfiguration({
         onChange: (density) => onDisplayChange({ ...display, density: density as MediaDisplayPreferences["density"] }),
       },
       {
-        kind: "select",
-        id: "sort",
-        label: "Sort by",
-        value: sort,
-        options: SORT_OPTIONS,
-        onChange: (value) => onSortChange({ value, direction }),
-      },
-      {
-        kind: "select",
-        id: "direction",
-        label: "Direction",
-        value: direction,
-        options: sortDirections(sort).map((value) => ({ value, label: sortDirectionLabel(sort, value) })),
-        onChange: (nextDirection) => onSortChange({ value: sort, direction: nextDirection }),
-      },
-      {
         kind: "fields",
         id: "fields",
         label: "Show on cards and in list columns",
@@ -327,15 +305,6 @@ function imageDisplayConfiguration({
           const key = field as keyof MediaDisplayPreferences["fields"];
           onDisplayChange({ ...display, fields: { ...display.fields, [key]: !display.fields[key] } });
         },
-      },
-      {
-        kind: "select",
-        id: "per-page",
-        label: "Per page",
-        value: "30",
-        options: [{ value: "30", label: "30" }],
-        disabled: true,
-        note: "Set by the server",
       },
     ],
     onReset,
@@ -483,12 +452,9 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
     display: props.pickerKind
       ? null
       : imageDisplayConfiguration({
-          direction: state.query.direction,
           display,
           onDisplayChange,
           onReset: onDisplayReset,
-          onSortChange: changeSort,
-          sort: state.query.sort,
         }),
     upload: mayUpload
       ? {

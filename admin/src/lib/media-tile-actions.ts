@@ -270,18 +270,21 @@ export function mediaClusterActions(actions: readonly MediaTileAction[]): MediaT
 
 /**
  * The menu for a multi-selection, which is also the selection bar's action set. For
- * images and video: Edit selected, when the role can edit; Download, when the host saves the
- * set; then Clear selection. Bulk mode opens only from Edit selected.
+ * images and video: one favorite action, Remove only when each selected item is a favorite;
+ * Edit selected, when the role can edit; Download, when the host saves the set; then Clear selection. Bulk mode opens only from Edit selected.
  */
 export function mediaSelectionActions({
   surface,
   count,
   canEdit,
+  allFavorites = false,
   download = false,
 }: {
   surface: MediaTileSurface;
   count: number;
   canEdit: boolean;
+  /** Each selected item is a favorite, so the action removes them. */
+  allFavorites?: boolean;
   download?: boolean;
 }): MediaTileAction[] {
   const capError = collectionCapError(count, surface === "video" ? "videos" : "items");
@@ -292,14 +295,15 @@ export function mediaSelectionActions({
   const favoriteActions: MediaTileAction[] =
     count >= 1 && count <= 100
       ? [
-          { id: "favorite-add", label: "Add to favorites", icon: "heart", group: "organize", hidden: false },
-          {
-            id: "favorite-remove",
-            label: "Remove from favorites",
-            icon: "heart-off",
-            group: "organize",
-            hidden: false,
-          },
+          allFavorites
+            ? {
+                id: "favorite-remove",
+                label: "Remove from favorites",
+                icon: "heart-off",
+                group: "organize",
+                hidden: false,
+              }
+            : { id: "favorite-add", label: "Add to favorites", icon: "heart", group: "organize", hidden: false },
         ]
       : [];
   return [

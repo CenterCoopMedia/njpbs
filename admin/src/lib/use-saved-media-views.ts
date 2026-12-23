@@ -18,7 +18,6 @@ export interface SavedMediaViewsConfiguration {
   display?: MediaDisplayPreferences | VideoMediaDisplayPreferences;
   onApply: (view: SavedMediaView) => void;
   onMissing: (reason?: "deleted") => void;
-  onResetFilters: () => void;
 }
 
 export interface SavedMediaViewsController {
@@ -31,7 +30,6 @@ export interface SavedMediaViewsController {
   apply: (view: SavedMediaView) => void;
   save: (name: string, includeDisplay: boolean) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
-  resetFilters: () => void;
 }
 
 interface AccountSession {
@@ -176,7 +174,6 @@ export function useSavedMediaViews(configuration?: SavedMediaViewsConfiguration)
     const current = configurationRef.current;
     if (current && view.surface === current.surface) current.onApply(view);
   }, []);
-  const resetFilters = useCallback(() => configurationRef.current?.onResetFilters(), []);
 
   const effective = state.userId === userId ? state : stateFor(session);
   const surface = configuration?.surface;
@@ -208,6 +205,5 @@ export function useSavedMediaViews(configuration?: SavedMediaViewsConfiguration)
     apply,
     save,
     remove,
-    resetFilters,
   };
 }

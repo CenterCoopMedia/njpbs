@@ -9494,45 +9494,46 @@
   color: var(--color-text-muted);
 }
 
-/* Related results: a closed disclosure whose summary row is
-   the toggle and the status sentence, so matches never push the grid down until opened. */
+/* Related results: a toggle in the search line (MediaSearchAll.css). Its status and matches take
+   their own rows below the line, and only once it is open, so matches never push the grid down. */
+.media-search-line .media-meaning-results,
 .media-meaning-summary {
+  display: contents;
+}
+.media-meaning-status {
   display: flex;
-  flex-wrap: wrap;
+  order: 1;
+  flex: 1 0 100%;
   align-items: center;
-  gap: 0 var(--cms-space-2);
+  gap: var(--cms-space-2);
   min-width: 0;
 }
-.media-meaning-summary > :not(p) {
-  flex: none;
-}
-.media-meaning-summary > p {
-  flex: 1 1 16rem;
-  min-width: 0;
+.media-meaning-status > p {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--cms-font-sm);
 }
-/* Closed, the summary stays one row at every width: a longer status sentence ends in an
-   ellipsis instead of adding lines above the grid. The toggle's description and the status
-   region still carry the whole sentence, and it wraps in full once opened. */
-.media-meaning-results:not([data-open]) .media-meaning-summary {
-  flex-wrap: nowrap;
-}
-.media-meaning-results:not([data-open]) .media-meaning-summary > p {
-  flex: 0 1 auto;
+/* Closed, the sentence is still the toggle's description and still announced. */
+.media-meaning-results:not([data-open]) .media-meaning-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
-  text-overflow: ellipsis;
+}
+.media-meaning-body {
+  order: 1;
+  flex: 1 0 100%;
+  min-width: 0;
 }
 .media-meaning-toggle {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--cms-space-2);
-  min-height: var(--cms-control-height);
+  min-height: var(--cms-control-compact-target);
   padding: 0 var(--cms-space-2);
-  margin-inline-start: calc(-1 * var(--cms-space-2));
   border: 0;
   border-radius: var(--cms-radius-control);
   background: none;

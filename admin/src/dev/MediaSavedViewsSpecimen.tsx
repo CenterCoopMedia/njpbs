@@ -52,7 +52,6 @@ export function MediaSavedViewsSpecimen() {
       setNotice("View deleted");
       return true;
     },
-    resetFilters: () => setNotice("Filters reset"),
   };
 
   const changeMode = (next: Mode) => {

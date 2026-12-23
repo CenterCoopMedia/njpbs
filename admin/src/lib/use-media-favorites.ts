@@ -109,6 +109,10 @@ export function useMediaFavorites(
   }, [attempt, context, getIdToken, mutationRevision, refsKey, seed, userId]);
 
   const visible = state.context === context ? state : undefined;
+  // A selection carries across pages, so the last state seen for each item stays readable.
+  const seen = useRef<{ userId: string; values: Record<string, boolean> }>({ userId, values: {} });
+  if (seen.current.userId !== userId) seen.current = { userId, values: {} };
+  if (visible) Object.assign(seen.current.values, visible.values);
   const operationKey = (ref: MediaFavoriteRef) => JSON.stringify([userId, mediaFavoriteKey(ref)]);
   const hasPendingForCurrentUser = () =>
     [...pendingMutations.current.values()].some((mutation) => mutation.userId === userId);
@@ -193,6 +197,9 @@ export function useMediaFavorites(
 
   return {
     value: (ref: MediaFavoriteRef) => visible?.values[mediaFavoriteKey(ref)],
+    /** True when each item is a favorite, as last seen. An item never seen counts as not one. */
+    allFavorites: (items: readonly MediaFavoriteRef[]) =>
+      items.length > 0 && items.every((ref) => seen.current.values[mediaFavoriteKey(ref)] === true),
     pending: (ref: MediaFavoriteRef) => pendingMutations.current.has(operationKey(ref)),
     loadError: visible?.loadError ?? "",
     saveError: visible?.saveError ?? "",

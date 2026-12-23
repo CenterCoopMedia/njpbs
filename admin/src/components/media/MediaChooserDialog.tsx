@@ -291,7 +291,6 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
               currentViewId: view,
               onApply: (saved) => apply(parseVideoMediaLocation(saved.query).query, saved.id),
               onMissing: () => setView(undefined),
-              onResetFilters: () => apply(DEFAULT_VIDEO_MEDIA_QUERY),
             }
           : undefined
       }
@@ -537,7 +536,6 @@ function ChooserSession({
                   view: view.id,
                 }),
               onMissing: () => library.setLocation((current) => ({ ...current, view: undefined })),
-              onResetFilters: () => library.setLocation({ query: libraryQuery(kind), selectedId: null }),
             }
           : undefined
       }

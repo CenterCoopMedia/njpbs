@@ -1676,13 +1676,6 @@ export function SourceMediaLibrary({
       }
     }, 0);
   }
-  function resetSavedViewDefaults() {
-    const params = encodeVideoMediaLocation(DEFAULT_VIDEO_MEDIA_QUERY, null);
-    internalNavigation.current = "";
-    setRouteParams(params);
-    searchDraft.current = "";
-    resetPaging();
-  }
   const viewerReturnSearch = useRef<string>();
   const linkedFileVersion = routeParams.get("file");
   const linkKey = `${userId}:${source.id}:${routeParams.get("asset") ?? ""}:${routeParams.get("t") ?? ""}:${linkedFileVersion ?? ""}`;
@@ -2551,25 +2544,6 @@ export function SourceMediaLibrary({
           onChange: (value) => setDisplay({ ...display, density: value as typeof display.density }),
         },
         {
-          kind: "select",
-          id: "sort",
-          label: "Sort by",
-          value: currentSort,
-          disabled: Boolean(search),
-          note: search ? "Clear search to change sort" : undefined,
-          noteBelow: Boolean(search),
-          options: [
-            { value: "updated_desc", label: "Recently updated" },
-            { value: "updated_asc", label: "Oldest update" },
-            { value: "name_asc", label: "Name A–Z" },
-            { value: "size_desc", label: "File size, largest first" },
-            { value: "size_asc", label: "File size, smallest first" },
-          ],
-          onChange: (value) => {
-            if (!search) applyDraftQuery({ sort: value as VideoMediaSort });
-          },
-        },
-        {
           kind: "fields",
           id: "fields",
           label: "Show on cards and in list columns",
@@ -2727,7 +2701,6 @@ export function SourceMediaLibrary({
             display,
             onApply: applySavedView,
             onMissing: removeMissingSavedView,
-            onResetFilters: resetSavedViewDefaults,
           },
         }}
         searchAll={
