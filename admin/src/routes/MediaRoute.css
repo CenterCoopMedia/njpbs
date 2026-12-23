@@ -235,7 +235,6 @@
 /* Display thumbnail size sets the shared grid's column minimum (9, 13 and 18rem) and density sets its gap. MediaGrid.css lays the columns out from these. */
 :is(.media-library, .favorite-media-library, .media-collection-items-shell) .media-grid {
   --media-grid-thumb: var(--cms-thumb-md);
-  gap: var(--media-grid-gap);
 }
 
 :is(.media-library, .favorite-media-library, .media-collection-items-shell)[data-thumbnail="s"] .media-grid {
@@ -566,7 +565,6 @@
   /* Phones: thumbnail size sets the column count. Small 3, Medium 2, Large 1. */
   :is(.media-library, .favorite-media-library, .media-collection-items-shell) .media-grid {
     --media-grid-phone-columns: 2;
-    gap: var(--cms-space-2);
   }
 
   :is(.media-library, .favorite-media-library, .media-collection-items-shell)[data-thumbnail="s"] .media-grid {

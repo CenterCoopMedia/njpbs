@@ -11,6 +11,7 @@ import type { MediaSourceSummary, SourceMediaAssetSummary } from "../lib/source-
 import { useMetadataBatch, useSelectionMarks, type BatchEntry, type MetadataBatch } from "../lib/use-metadata-batch";
 import { invalidateVideoSearchCorpus } from "../lib/video-search-session-cache";
 import {
+  BULK_TEXT_FIELDS,
   MAX_BULK_VIDEOS,
   buildBulkMetadataPlan,
   buildImageBulkPlan,
@@ -41,6 +42,8 @@ import {
   type SelectionRules,
 } from "../lib/media-selection";
 import { mediaBarActions, mediaSelectionActions, type MediaTileActionId } from "../lib/media-tile-actions";
+import { mediaLabels } from "../lib/media-labels";
+import { ShootLocationField } from "./media/ShootLocationField";
 import { MediaBulkInspector } from "./media/MediaBulkInspector";
 import { setMediaFavorites } from "../lib/media-favorites";
 import type { useMediaFavorites } from "../lib/use-media-favorites";
@@ -53,6 +56,7 @@ interface NavigationGuard {
 }
 const fieldLabels = {
   description: "Description",
+  shootLocation: mediaLabels.shootLocation,
   credit: "Credit",
   license: "License",
   tags: "Tags",
@@ -355,7 +359,7 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
               </fieldset>
               <details className="source-bulk-metadata">
                 <summary>Other metadata</summary>
-                {(["description", "credit", "license"] as const).map((field) => (
+                {BULK_TEXT_FIELDS.map((field) => (
                   <fieldset key={field}>
                     <legend>{fieldLabels[field]}</legend>
                     <label>
@@ -373,12 +377,18 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
                     </label>
                     {draft[field].mode === "set" ? (
                       <label>
-                        New {field}
+                        New {fieldLabels[field].toLowerCase()}
                         {field === "description" ? (
                           <Textarea
                             maxLength={2000}
                             value={draft[field].value}
                             onChange={(event) => setText(field, { value: event.target.value })}
+                          />
+                        ) : field === "shootLocation" ? (
+                          <ShootLocationField
+                            id={`${id}-shot`}
+                            value={draft[field].value}
+                            onChange={(value) => setText(field, { value })}
                           />
                         ) : (
                           <TextInput
@@ -439,8 +449,8 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
                 </InlineMessage>
               ) : null}
               <p>
-                {changedCount} {countLabel(changedCount)} will change; {plan.entries.length - changedCount} already
-                match. Expand a {singular} to compare its current and proposed values. Nothing is saved until you select
+                {changedCount} {countLabel(changedCount)} will change; {plan.entries.length - changedCount} will stay
+                the same. Expand an item to compare its current and proposed values. Nothing is saved until you select
                 Apply.
               </p>
               {excluded.length ? (
@@ -485,7 +495,7 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
                         </dl>
                       </details>
                     ) : (
-                      <p>Already matches; no save needed.</p>
+                      <p>Nothing changes; no save needed.</p>
                     )}
                   </li>
                 ))}

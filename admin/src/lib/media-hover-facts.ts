@@ -1,4 +1,5 @@
 import type { MediaAssetSummary } from "./functions";
+import { mediaLabels } from "./media-labels";
 import { mediaOriginLabel } from "./media-origin";
 import {
   formatMediaBytes,
@@ -41,6 +42,7 @@ export function imageHoverFacts(asset: MediaAssetSummary, categoryLabel: (id: st
       asset.width && asset.height ? { label: "Dimensions", value: `${asset.width} × ${asset.height}` } : null,
       { label: "Size", value: formatMediaBytes(asset.sizeBytes) },
       { label: "Category", value: categoryLabel(asset.category) },
+      asset.shootLocation ? { label: mediaLabels.shootLocation, value: asset.shootLocation } : null,
       { label: "Origin", value: mediaOriginLabel(asset.source) },
       updated ? { label: "Updated", value: updated } : null,
     ]),
@@ -62,6 +64,7 @@ export function videoHoverFacts(asset: SourceMediaAssetSummary): MediaHoverFacts
       ready && copy?.width && copy.height ? { label: "Dimensions", value: `${copy.width} × ${copy.height}` } : null,
       { label: "Size", value: formatVideoBytes(asset.sizeBytes) },
       { label: "Rights", value: asset.rightsStatus === "complete" ? "Recorded" : "Needs review" },
+      asset.shootLocation ? { label: mediaLabels.shootLocation, value: asset.shootLocation } : null,
       { label: "Preview", value: viewingCopyStatus(asset).label },
       { label: "Uploaded by", value: asset.uploadedBy?.name ?? "Not recorded" },
       updated ? { label: "Updated", value: updated } : null,

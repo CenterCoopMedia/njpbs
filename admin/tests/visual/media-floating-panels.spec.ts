@@ -61,3 +61,27 @@ test("1024px keyboard focus on a card under the details panel stays visible", as
   });
   expect(onTop).toBe(true);
 });
+
+test("the video list with every column fits its panel, and the selection bar leaves Review free (#832)", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("njpbs-admin:media-display:video", JSON.stringify({
+    layout: "list", rightsOffByDefault: true,
+    fields: { type: true, size: true, duration: true, rights: true, updated: true, tags: true, shootLocation: true, uploader: true },
+  })));
+  await openVideoLibrary(page);
+  const header = page.locator(".media-row-header .media-row-track");
+  // Under and over 90rem: the most columns never push the row's actions out of the list.
+  for (const width of [1130, 1430, 1450, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await header.evaluate((track) => track.scrollWidth - track.clientWidth)).toBe(0);
+    await expect(page.getByRole("columnheader", { name: "Where it was shot" })).toBeVisible({ visible: width >= 1450 });
+  }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("checkbox", { name: "Select County interview", exact: true }).check();
+  await page.getByRole("button", { name: "Edit selected", exact: true }).click();
+  await page.getByRole("button", { name: "Where it was shot: Leave unchanged" }).click();
+  await page.getByRole("menuitem", { name: "Set the same value" }).click();
+  await page.getByRole("combobox", { name: "Where it was shot for all selected videos" }).fill("Studio 2");
+  await page.getByRole("button", { name: "Review 1 changes" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit selected videos" })).toBeVisible();
+});

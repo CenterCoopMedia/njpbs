@@ -1,4 +1,5 @@
 import type { MediaAssetSummary, UpdateMediaMetadata } from "./functions";
+import { shootLocationProblem } from "./shoot-location";
 import type { SourceMediaAssetSummary, updateSourceMediaMetadata } from "./source-media";
 
 export const MAX_BULK_VIDEOS = 100;
@@ -7,7 +8,9 @@ export const MAX_BULK_IMAGES = 100;
 // Match the existing metadata bucket's sustained rate (one request per 2s).
 export const BULK_SAVE_INTERVAL_MS = 2100;
 export type MetadataPatch = Parameters<typeof updateSourceMediaMetadata>[4];
-export type TextField = "description" | "credit" | "license";
+/** The text fields a bulk change can set, in the review order. */
+export const BULK_TEXT_FIELDS = ["description", "shootLocation", "credit", "license"] as const;
+export type TextField = (typeof BULK_TEXT_FIELDS)[number];
 export type TextChange = { mode: "keep" | "set" | "clear"; value: string };
 export interface BulkMetadataDraft {
   /**
@@ -21,12 +24,13 @@ export interface BulkMetadataDraft {
     remove?: readonly string[];
   };
   description: TextChange;
+  shootLocation: TextChange;
   credit: TextChange;
   license: TextChange;
   rightsStatus: "keep" | SourceMediaAssetSummary["rightsStatus"];
 }
 /** The image fields a bulk change may write. */
-export type ImageBulkPatch = Pick<UpdateMediaMetadata, "tags" | "description" | "credit" | "license">;
+export type ImageBulkPatch = Pick<UpdateMediaMetadata, "tags" | TextField>;
 /** A video carries its sourceId; an image has none, so the runner compares it as absent. */
 export interface BulkAsset {
   id: string;
@@ -57,6 +61,7 @@ export function emptyBulkMetadataDraft(): BulkMetadataDraft {
   return {
     tags: { mode: "keep", value: "" },
     description: { mode: "keep", value: "" },
+    shootLocation: { mode: "keep", value: "" },
     credit: { mode: "keep", value: "" },
     license: { mode: "keep", value: "" },
     rightsStatus: "keep",
@@ -76,8 +81,29 @@ export function hasBulkMetadataIntent(draft: BulkMetadataDraft) {
   return (
     hasTagIntent(draft.tags) ||
     draft.rightsStatus !== "keep" ||
-    (["description", "credit", "license"] as const).some((field) => draft[field].mode !== "keep")
+    BULK_TEXT_FIELDS.some((field) => draft[field].mode !== "keep")
   );
+}
+
+type TextLimits = Record<Exclude<TextField, "shootLocation">, number>;
+const VIDEO_TEXT_LIMITS: TextLimits = { description: 2000, credit: 500, license: 500 };
+const IMAGE_TEXT_LIMITS: TextLimits = { description: 2000, credit: 300, license: 120 };
+
+function textErrors(field: TextField, text: string, limits: TextLimits): string[] {
+  const value = text.trim();
+  if (field === "shootLocation") {
+    const problem = value ? shootLocationProblem(value) : "Enter where it was shot, or choose Clear this field.";
+    return problem ? [problem] : [];
+  }
+  if (!value) return [`Enter a ${field}, or choose Clear this field.`];
+  return value.length > limits[field]
+    ? [`${field[0].toUpperCase() + field.slice(1)} must be ${limits[field]} characters or fewer.`]
+    : [];
+}
+
+/** Photos and videos record where they were shot. PDFs and audio files do not. */
+export function takesShootLocation(asset: { kind: string }): boolean {
+  return asset.kind === "image" || asset.kind === "video";
 }
 
 export function buildBulkMetadataPlan(
@@ -118,12 +144,8 @@ export function buildBulkMetadataPlan(
   if (!["keep", "clear", "edit"].includes(draft.tags.mode) && !tags.length)
     errors.push("Enter at least one tag, or choose Leave unchanged.");
   if (tags.some((tag) => tag.length > 80)) errors.push("Each tag must be 80 characters or fewer.");
-  for (const field of ["description", "credit", "license"] as const) {
-    if (draft[field].mode !== "set") continue;
-    const limit = field === "description" ? 2000 : 500;
-    if (!draft[field].value.trim()) errors.push(`Enter a ${field}, or choose Clear this field.`);
-    if (draft[field].value.trim().length > limit)
-      errors.push(`${field[0].toUpperCase() + field.slice(1)} must be ${limit} characters or fewer.`);
+  for (const field of BULK_TEXT_FIELDS) {
+    if (draft[field].mode === "set") errors.push(...textErrors(field, draft[field].value, VIDEO_TEXT_LIMITS));
   }
   const entries = assets.map((asset) => {
     const changes: MetadataPatch = {};
@@ -142,7 +164,7 @@ export function buildBulkMetadataPlan(
       // Tag order has no meaning. Do not create a revision just to reorder it.
       if (next.length !== asset.tags.length || next.some((tag) => !asset.tags.includes(tag))) changes.tags = next;
     }
-    for (const field of ["description", "credit", "license"] as const) {
+    for (const field of BULK_TEXT_FIELDS) {
       if (draft[field].mode === "keep") continue;
       const next = draft[field].mode === "clear" ? "" : draft[field].value.trim();
       if (next !== (asset[field] ?? "")) changes[field] = next;
@@ -163,7 +185,6 @@ export function pendingBulkResults<T extends BulkAsset, P extends object>(
   }));
 }
 
-const IMAGE_TEXT_LIMITS = { description: 2000, credit: 300, license: 120 } as const;
 const MAX_IMAGE_TAGS = 20;
 const MAX_IMAGE_TAG_LENGTH = 40;
 const imageTagKey = (tag: string) => tag.toLocaleLowerCase("en-US");
@@ -228,12 +249,8 @@ export function buildImageBulkPlan(
   // The server's per-tag limit, with normalizeMediaTags's message.
   if ([...add, ...listed].some((tag) => tag.length > MAX_IMAGE_TAG_LENGTH))
     errors.push("Keep each tag under 41 characters.");
-  for (const field of ["description", "credit", "license"] as const) {
-    if (draft[field].mode !== "set") continue;
-    const limit = IMAGE_TEXT_LIMITS[field];
-    if (!draft[field].value.trim()) errors.push(`Enter a ${field}, or choose Clear this field.`);
-    if (draft[field].value.trim().length > limit)
-      errors.push(`${field[0].toUpperCase() + field.slice(1)} must be ${limit} characters or fewer.`);
+  for (const field of BULK_TEXT_FIELDS) {
+    if (draft[field].mode === "set") errors.push(...textErrors(field, draft[field].value, IMAGE_TEXT_LIMITS));
   }
 
   const entries = editable.map((asset) => {
@@ -246,8 +263,8 @@ export function buildImageBulkPlan(
       if (tags.length > MAX_IMAGE_TAGS) errors.push(`${asset.name}: this change would exceed ${MAX_IMAGE_TAGS} tags.`);
       if (tags.length !== asset.tags.length || tags.some((tag) => !asset.tags.includes(tag))) changes.tags = tags;
     }
-    for (const field of ["description", "credit", "license"] as const) {
-      if (draft[field].mode === "keep") continue;
+    for (const field of BULK_TEXT_FIELDS) {
+      if (draft[field].mode === "keep" || (field === "shootLocation" && !takesShootLocation(asset))) continue;
       const next = draft[field].mode === "clear" ? "" : draft[field].value.trim();
       if (next !== (asset[field] ?? "")) changes[field] = next || null;
     }

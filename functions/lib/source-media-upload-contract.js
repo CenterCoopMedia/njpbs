@@ -301,7 +301,7 @@ function parseMetadataUpdateRequest(value) {
   };
 }
 
-const BATCH_METADATA_FIELDS = new Set(["description", "credit", "license", "tags", "rightsStatus"]);
+const BATCH_METADATA_FIELDS = new Set(["description", "credit", "license", "shootLocation", "tags", "rightsStatus"]);
 
 function parseBatchMetadataItem(value) {
   rejectUnknown(value, new Set(["assetId", "expectedVersion", "changes"]), "Item");

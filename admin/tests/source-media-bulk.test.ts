@@ -144,6 +144,21 @@ describe("bulk tag editing from the inspector", () => {
     const plan = buildImageBulkPlan([image("a", { license: "CC BY" }), image("b", { credit: "NJ PBS" })], draft, canEditAll);
     assert.deepEqual(plan.entries.map(entry => entry.changes), [{ credit: "NJ PBS", license: null }, {}]);
   });
+  it("sets or clears where it was shot on photos and videos, never on a PDF or audio file, and refuses coordinates (#832)", () => {
+    const shot = (mode: "set" | "clear", value = "") => ({ ...emptyBulkMetadataDraft(), shootLocation: { mode, value } });
+    const place = "Newark City, Essex County";
+    const files = [image("a"), image("b", { shootLocation: place }), image("c", { kind: "document" }), image("d", { kind: "audio" })];
+    assert.equal(hasBulkMetadataIntent(shot("clear")), true);
+    assert.deepEqual(buildImageBulkPlan(files, shot("set", ` ${place} `), canEditAll).entries.map(entry => entry.changes), [{ shootLocation: place }, {}, {}, {}]);
+    assert.deepEqual(buildImageBulkPlan(files, shot("clear"), canEditAll).entries.map(entry => entry.changes), [{}, { shootLocation: null }, {}, {}]);
+    const videos = [video("a"), video("b", { shootLocation: place })];
+    assert.deepEqual(buildBulkMetadataPlan("video-library", videos, shot("set", place)).entries.map(entry => entry.changes), [{ shootLocation: place }, {}]);
+    assert.deepEqual(buildBulkMetadataPlan("video-library", videos, shot("clear")).entries.map(entry => entry.changes), [{}, { shootLocation: "" }]);
+    for (const refused of ["40.73, -74.17", " ", "x".repeat(201)]) {
+      assert.equal(buildImageBulkPlan(files, shot("set", refused), canEditAll).errors.length, 1);
+      assert.equal(buildBulkMetadataPlan("video-library", videos, shot("set", refused)).errors.length, 1);
+    }
+  });
   it("the image plan leaves out images the role cannot edit and names them", () => {
     const plan = buildImageBulkPlan([image("a"), image("b", { category: "sports" })], editTags(["New"], []), asset => asset.category !== "sports");
     assert.deepEqual(plan.errors, []);

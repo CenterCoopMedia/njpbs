@@ -145,6 +145,29 @@ describe("MediaBulkInspector", () => {
     expect(onReview).toHaveBeenLastCalledWith(expect.objectContaining({ tags: expect.objectContaining({ mode: "clear" }) }));
   });
 
+  it("sets one place on the photos of a selection and names the files that stay the same (#832)", () => {
+    const onReview = vi.fn<(draft: BulkMetadataDraft) => void>();
+    const props = { onCancel: vi.fn(), onDirtyChange: vi.fn(), onReview, open: true, surface: "images" as const };
+    const photo = image({ id: "one", name: "One", tags: [], shootLocation: "Trenton City, Mercer County" });
+    const pdf = image({ id: "two", name: "Two", tags: [], kind: "document" });
+    const { rerender } = render(<MediaBulkInspector {...props} assets={[photo, pdf]} />);
+
+    // The PDF has no place, so it does not make the photos' value mixed.
+    expect(screen.getByRole("textbox", { name: "Where it was shot, current value" })).toHaveTextContent("Trenton City, Mercer County");
+    expect(screen.getByText("Only photos record where they were shot. This place is not saved on the other file.")).toBeInTheDocument();
+    choose("Where it was shot: Leave unchanged", "Set the same value");
+    const field = screen.getByRole("combobox", { name: "Where it was shot for all selected photos" });
+    fireEvent.change(field, { target: { value: "40.73, -74.17" } });
+    expect(screen.getByRole("button", { name: "Review 2 changes" })).toBeDisabled();
+    fireEvent.change(field, { target: { value: "newark city" } });
+    fireEvent.click(screen.getByRole("option", { name: "Newark City, Essex County" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 2 changes" }));
+    expect(onReview.mock.calls[0][0].shootLocation).toEqual({ mode: "set", value: "Newark City, Essex County" });
+
+    rerender(<MediaBulkInspector {...props} assets={[pdf]} />);
+    expect(screen.queryByText("Where it was shot")).toBeNull();
+  });
+
   it("matches video tags exactly, uses cached posters only, and guards a dirty cancel", async () => {
     cachedPoster.mockImplementation((sourceId: string, id: string) =>
       sourceId === "video-library" && id === "one" ? "https://poster.example/one.jpg" : undefined);

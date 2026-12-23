@@ -11,7 +11,7 @@ import { ImageViewerBody, ImageViewerHeaderActions, imageViewerFacts } from "../
 import { MediaPaging } from "../components/media/MediaPaging";
 import { CollectionDestinationDialog } from "../components/media/CollectionDestinationDialog";
 import { QuickLook, type QuickLookItem } from "../components/media/QuickLook";
-import { MediaRow, MediaRowHeader, mediaRowColumnStyle } from "../components/media/MediaRow";
+import { MediaRow, MediaRowHeader, mediaRowLayout } from "../components/media/MediaRow";
 import { SelectionBar } from "../components/media/SelectionBar";
 import { MediaTile } from "../components/media/MediaTile";
 import {
@@ -34,7 +34,7 @@ import {
   type MediaCollectionSubclip,
   type MediaCollectionSummary,
 } from "../lib/media-collections";
-import { MEDIA_CARD_FIELD_ORDER, listColumns } from "../lib/media-display";
+import { MEDIA_CARD_FIELD_LABELS, MEDIA_CARD_FIELD_ORDER, MEDIA_WIDE_COLUMNS, listColumns } from "../lib/media-display";
 import { selectionAnnouncement } from "../lib/media-filters";
 import { quickLookImage, quickLookPoster } from "../lib/media-quick-look";
 import { encodeCollectionsMediaLocation, parseCollectionsMediaLocation } from "../lib/media-query";
@@ -555,7 +555,7 @@ export function MediaCollectionItems({
             .map((column) => (
               <span
                 key={column}
-                className={`media-row-cell ${["type", "category", "dimensions", "tags"].includes(column) ? "media-row-cell-wide" : ""}`}
+                className={`media-row-cell ${MEDIA_WIDE_COLUMNS.has(column) ? "media-row-cell-wide" : ""}`}
                 data-column={column}
                 role="gridcell"
               >
@@ -580,7 +580,7 @@ export function MediaCollectionItems({
           aria-selected={context.selected}
           data-selected={context.selected || undefined}
           data-unavailable="true"
-          style={mediaRowColumnStyle(display.fields)}
+          {...mediaRowLayout(display.fields)}
         >
           {contextMenu(item, context, track)}
         </div>
@@ -677,6 +677,7 @@ export function MediaCollectionItems({
         rights: false,
         updated: display.fields.updated,
         tags: display.fields.tags,
+        shootLocation: display.fields.shootLocation,
         uploader: false,
       };
       if (display.layout === "list") {
@@ -777,7 +778,7 @@ export function MediaCollectionItems({
           label: "Show on cards and in list columns",
           options: MEDIA_CARD_FIELD_ORDER.map((value) => ({
             value,
-            label: value.charAt(0).toUpperCase() + value.slice(1),
+            label: MEDIA_CARD_FIELD_LABELS[value],
             selected: display.fields[value],
           })),
           onChange: (value) => {

@@ -1,11 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import type { MediaAssetSummary } from "../../lib/functions";
 import { cachedPoster } from "../../lib/media-session-cache";
+import { mediaLabels } from "../../lib/media-labels";
+import { shootLocationProblem } from "../../lib/shoot-location";
 import { mixedTagTokens, tagMatchFor, tagTokenEdit } from "../../lib/media-tags";
 import {
   emptyBulkMetadataDraft,
   hasBulkMetadataIntent,
+  takesShootLocation,
   type BulkMetadataDraft,
   type TextField,
 } from "../../lib/source-media-bulk";
@@ -15,12 +18,13 @@ import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
 import { Button, InlineMessage, Select, Textarea, TextInput } from "../ui/Primitives";
 import type { Token } from "../ui/TokenInput";
+import { ShootLocationField } from "./ShootLocationField";
 import { MediaTagInput } from "./MediaTagInput";
 import "./MediaBulkInspector.css";
 
-const TEXT_FIELDS = ["description", "credit", "license"] as const;
 const FIELD_LABELS: Record<TextField, string> = {
   description: "Description",
+  shootLocation: mediaLabels.shootLocation,
   credit: "Credit",
   license: "License",
 };
@@ -29,6 +33,8 @@ const MODE_LABELS: Record<BulkMetadataDraft[TextField]["mode"], string> = {
   set: "Set the same value",
   clear: "Clear this field",
 };
+
+type TextAsset = Partial<Record<TextField, string | null>>;
 
 interface CommonProps {
   /** The component can stay mounted with open=false while its review dialog is visible. */
@@ -51,10 +57,7 @@ export type MediaBulkInspectorProps = CommonProps &
     | { surface: "video"; assets: readonly SourceMediaAssetSummary[] }
   );
 
-function commonText(
-  assets: readonly { description: string | null; credit: string | null; license: string | null }[],
-  field: TextField,
-) {
+function commonText(assets: readonly TextAsset[], field: TextField) {
   const first = assets[0]?.[field] ?? "";
   return assets.every((asset) => (asset[field] ?? "") === first)
     ? { mixed: false, value: first }
@@ -70,6 +73,7 @@ function frozenDraft(draft: BulkMetadataDraft): BulkMetadataDraft {
   return Object.freeze({
     tags,
     description: Object.freeze({ ...draft.description }),
+    shootLocation: Object.freeze({ ...draft.shootLocation }),
     credit: Object.freeze({ ...draft.credit }),
     license: Object.freeze({ ...draft.license }),
     rightsStatus: draft.rightsStatus,
@@ -148,7 +152,7 @@ function BulkTextField({
   surface,
   selectionLabel,
 }: {
-  assets: readonly { description: string | null; credit: string | null; license: string | null }[];
+  assets: readonly TextAsset[];
   change: BulkMetadataDraft[TextField];
   field: TextField;
   firstControlRef?: RefObject<HTMLDivElement>;
@@ -158,6 +162,8 @@ function BulkTextField({
 }) {
   const label = FIELD_LABELS[field];
   const current = commonText(assets, field);
+  const inputLabel = `${label} for all selected ${selectionLabel}`;
+  const id = useId();
   const maxLength = field === "description" ? 2_000 : surface === "images" ? (field === "credit" ? 300 : 120) : 500;
   const setMode = (mode: BulkMetadataDraft[TextField]["mode"]) => {
     const value = mode === "set" ? change.value || (!current.mixed ? current.value : "") : "";
@@ -188,15 +194,22 @@ function BulkTextField({
       {change.mode === "set" ? (
         field === "description" ? (
           <Textarea
-            aria-label={`${label} for all selected ${selectionLabel}`}
+            aria-label={inputLabel}
             maxLength={maxLength}
             onChange={(event) => onChange({ ...change, value: event.target.value })}
             rows={3}
             value={change.value}
           />
+        ) : field === "shootLocation" ? (
+          <ShootLocationField
+            id={id}
+            label={inputLabel}
+            onChange={(value) => onChange({ ...change, value })}
+            value={change.value}
+          />
         ) : (
           <TextInput
-            aria-label={`${label} for all selected ${selectionLabel}`}
+            aria-label={inputLabel}
             maxLength={maxLength}
             onChange={(event) => onChange({ ...change, value: event.target.value })}
             value={change.value}
@@ -247,15 +260,20 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
   const cancelOpener = useRef<HTMLElement | null>(null);
   const keepEditing = useRef<HTMLButtonElement>(null);
   const firstControl = useRef<HTMLDivElement>(null);
-  const textAssets = assets as readonly { description: string | null; credit: string | null; license: string | null }[];
+  const textAssets = assets as readonly TextAsset[];
   const localTags = useMemo(
     () => [...assets.flatMap((asset) => asset.tags), ...pageTags, ...recentTags],
     [assets, pageTags, recentTags],
   );
   const dirty = hasBulkMetadataIntent(draft) || Boolean(tagDraft.trim());
   const visible = open && !reviewing;
+  const placeAssets = assets.filter(takesShootLocation);
+  const withoutPlace = assets.length - placeAssets.length;
   const reviewDisabled =
-    !hasBulkMetadataIntent(draft) || Boolean(tagDraft.trim()) || (draft.tags.mode === "replace" && tokens.length === 0);
+    !hasBulkMetadataIntent(draft) ||
+    Boolean(tagDraft.trim()) ||
+    (draft.shootLocation.mode === "set" && shootLocationProblem(draft.shootLocation.value) !== null) ||
+    (draft.tags.mode === "replace" && tokens.length === 0);
 
   // Before paint, so the page above knows about work by the time a person can see it and click.
   useLayoutEffect(() => {
@@ -355,9 +373,11 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
       : "";
   const preview = assets.slice(0, 4);
   const more = Math.max(0, assets.length - preview.length);
-  const detailsMixed = commonText(textAssets, "description").mixed;
+  const detailsMixed =
+    commonText(textAssets, "description").mixed ||
+    commonText(placeAssets as readonly TextAsset[], "shootLocation").mixed;
   const rightsMixed =
-    TEXT_FIELDS.slice(1).some((field) => commonText(textAssets, field).mixed) ||
+    (["credit", "license"] as const).some((field) => commonText(textAssets, field).mixed) ||
     (surface === "video" &&
       new Set((assets as readonly SourceMediaAssetSummary[]).map((asset) => asset.rightsStatus)).size > 1);
 
@@ -412,6 +432,22 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
           surface={surface}
           selectionLabel={selectionLabel}
         />
+        {placeAssets.length ? (
+          <BulkTextField
+            assets={placeAssets as readonly TextAsset[]}
+            change={draft.shootLocation}
+            field="shootLocation"
+            onChange={(change) => setText("shootLocation", change)}
+            surface={surface}
+            selectionLabel={surface === "video" ? "videos" : "photos"}
+          />
+        ) : null}
+        {placeAssets.length && withoutPlace ? (
+          <p className="media-bulk-help">
+            Only photos record where they were shot. This place is not saved on the other{" "}
+            {withoutPlace === 1 ? "file" : `${withoutPlace} files`}.
+          </p>
+        ) : null}
       </InspectorSection>
 
       <InspectorSection count={rightsMixed ? "Mixed" : undefined} id="rights" title="Rights">

@@ -2576,13 +2576,7 @@ export function SourceMediaLibrary({
           options: VIDEO_MEDIA_CARD_FIELD_ORDER.map((value) => ({
             value,
             label:
-              value === "rights"
-                ? "Rights"
-                : value === "updated"
-                  ? "Updated"
-                  : value === "uploader"
-                    ? "Uploader"
-                    : value.charAt(0).toUpperCase() + value.slice(1),
+              value === "shootLocation" ? mediaLabels.shootLocation : value.charAt(0).toUpperCase() + value.slice(1),
             selected: visibleVideoFields[value],
           })),
           onChange: (value) => {

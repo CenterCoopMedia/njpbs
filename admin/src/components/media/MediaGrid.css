@@ -3,7 +3,7 @@
 .media-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--media-grid-thumb, var(--cms-thumb-md))), 1fr));
-  gap: var(--cms-space-4);
+  gap: var(--media-grid-gap, var(--cms-space-4));
   min-width: 0;
 }
 
@@ -27,8 +27,10 @@
   scroll-margin-bottom: calc(var(--media-selection-bar-height, 4rem) + var(--cms-space-4));
 }
 
-/* The list layout: one bordered panel of rows, header first. */
+/* The list layout: one bordered panel of rows, header first. Density is room inside each row, so a
+   selected row's color fills it. */
 .media-grid[data-layout="list"] {
+  --media-row-density: calc(var(--media-grid-gap, 0px) / 2);
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   overflow: hidden;

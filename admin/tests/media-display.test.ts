@@ -47,7 +47,7 @@ describe("media display preferences", () => {
       layout: "grid",
       thumbnail: "m",
       density: "app",
-      fields: { type: true, size: true, dimensions: true, tags: true, category: false, updated: false },
+      fields: { type: true, size: true, dimensions: true, tags: true, category: false, updated: false, shootLocation: false },
     });
   });
 
@@ -87,10 +87,10 @@ describe("media display preferences", () => {
 
   it("listColumns adds Updated as the last column", () => {
     expect(listColumns(DEFAULT_MEDIA_DISPLAY.fields)).toEqual(["name", "type", "size", "dimensions", "tags", "updated"]);
-    expect(listColumns({ type: false, category: true, size: false, dimensions: false, updated: false, tags: false }))
+    expect(listColumns({ type: false, category: true, size: false, dimensions: false, updated: false, tags: false, shootLocation: false }))
       .toEqual(["name", "category", "updated"]);
-    expect(listColumns({ type: true, category: true, size: true, dimensions: true, updated: true, tags: true }))
-      .toEqual(["name", "type", "category", "size", "dimensions", "tags", "updated"]);
+    expect(listColumns({ type: true, category: true, size: true, dimensions: true, updated: true, tags: true, shootLocation: true }))
+      .toEqual(["name", "type", "category", "size", "dimensions", "tags", "shootLocation", "updated"]);
   });
 
   it("falls back to defaults when storage is missing or throws on read", () => {
@@ -166,11 +166,12 @@ describe("media display preferences", () => {
     expect(thumbnailToken("l")).toBe("var(--cms-thumb-lg)");
   });
 
-  it("lists card facts for visible fields in the fixed order Type, Category, Size, Dimensions, Updated, Tags", () => {
-    const all = { type: true, size: true, dimensions: true, tags: true, category: true, updated: true };
-    expect(mediaCardFacts(asset(), all, () => "News")).toEqual([
-      "Image", "News", "2.1 MB", "2400 × 1600", "Sep 23, 2026, 12:05 PM", "4 tags",
+  it("lists card facts for visible fields in the fixed order Type, Category, Size, Dimensions, Updated, Tags, Where it was shot", () => {
+    const all = { type: true, size: true, dimensions: true, tags: true, category: true, updated: true, shootLocation: true };
+    expect(mediaCardFacts(asset({ shootLocation: "Newark City, Essex County" }), all, () => "News")).toEqual([
+      "Image", "News", "2.1 MB", "2400 × 1600", "Sep 23, 2026, 12:05 PM", "4 tags", "Newark City, Essex County",
     ]);
+    expect(mediaCardFacts(asset(), all, () => "News")).toHaveLength(6);
     expect(mediaCardFacts(asset(), DEFAULT_MEDIA_DISPLAY.fields, () => "News")).toEqual([
       "Image", "2.1 MB", "2400 × 1600", "4 tags",
     ]);

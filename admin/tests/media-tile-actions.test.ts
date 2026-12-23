@@ -294,12 +294,12 @@ describe("media tile actions", () => {
     expect(mediaSelectionActions({ surface: "images", count: 2, canEdit: true }).filter((action) => !action.hidden).map((action) => action.id)).not.toContain("download");
   });
 
-  it("the images selection offers Edit tags only when the role can edit", () => {
+  it("the images selection offers Edit selected only when the role can edit", () => {
     const shown = (canEdit: boolean) => mediaSelectionActions({ surface: "images", count: 4, canEdit })
       .filter((action) => !action.hidden).map((action) => action.label);
-    expect(shown(true)).toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Edit tags", "Clear selection"]);
+    expect(shown(true)).toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Edit selected", "Clear selection"]);
     expect(shown(false)).toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Clear selection"]);
-    // Video keeps Edit selected and never offers Edit tags.
+    // Video offers its own Edit selected.
     expect(mediaSelectionActions({ surface: "video", count: 4, canEdit: true }).filter((action) => !action.hidden).map((action) => action.label))
       .toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Edit selected", "Clear selection"]);
   });
