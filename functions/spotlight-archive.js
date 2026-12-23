@@ -12,8 +12,10 @@ const { db } = require("./lib/firebase");
 const { can } = require("./lib/rbac");
 const {
   ArchiveError,
+  IMPORT_RECORDS,
   maySearchArchive,
   moveToPosts,
+  planReplacement,
   searchArchive,
   spotlightArchiveEnabled,
 } = require("./lib/spotlight-archive");
@@ -30,20 +32,41 @@ function searchRequest({ query = "", from = "", to = "", page = 1 }) {
   return { query, from, to, page };
 }
 
+/** Save the NJ Spotlight copy into the NJ PBS Post as an ordinary draft. Staff then publish that Post. */
+async function replacePost(firestore, req, save) {
+  const { id, post, baseVersion } = req.body;
+  if (!Number.isSafeInteger(baseVersion)) throw new ArchiveError(400, "Send the version of the Post to replace.");
+  const { document, record } = await planReplacement(firestore, id, post);
+  const reply = { code: 200 };
+  const res = {
+    set: () => res,
+    status: (code) => Object.assign(reply, { code }) && res,
+    json: (value) => Object.assign(reply, { value }) && res,
+  };
+  const body = { collection: "cmsPosts", id: post, baseVersion, document };
+  await save(Object.create(req, { body: { value: body } }), res);
+  if (reply.code !== 200) throw new ArchiveError(reply.code, reply.value.error);
+  await firestore.doc(`${IMPORT_RECORDS}/${id}`).set(record);
+  return { id: post, version: reply.value.document.version };
+}
+
 function createSpotlightArchiveHandler(deps = {}) {
   const { firestore = db, requirePrincipalFn = requirePrincipal, enabled = spotlightArchiveEnabled } = deps;
+  const save = (...args) => require("./save").createCmsSaveHandler({ firestore, requirePrincipalFn })(...args);
   return async (req, res) => {
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     try {
       const user = await requirePrincipalFn(req);
       if (!enabled()) throw new ArchiveError(503, "The NJ Spotlight archive is not available here.");
       const body = req.body ?? {};
-      const editing = body.action === "edit";
-      if (!editing && body.action !== "search") throw new ArchiveError(400, "Choose search or edit.");
+      if (!["search", "edit", "replace"].includes(body.action))
+        throw new ArchiveError(400, "Choose search, edit or replace.");
+      const editing = body.action !== "search";
       // The new draft has no section, so an editor of one section could not open it.
       const allowed = editing ? can(user.principal, "content.edit.any") : maySearchArchive(user.principal);
       if (!allowed) throw new ArchiveError(403, "You do not have permission to do this in the archive.");
       if (!editing) return res.status(200).json(await searchArchive(firestore, searchRequest(body)));
+      if (body.action === "replace") return res.status(200).json(await replacePost(firestore, req, save));
       const entry = () => ({ actorUid: user.uid, actorEmail: user.email ?? null, source: "spotlight-archive" });
       return res.status(200).json(
         await moveToPosts(firestore, body.id, user, {

@@ -197,3 +197,29 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   expect(asset.data()).toMatchObject({ id: assets[0].id, lifecycle: "active", thumbnailStatus: "retryable" });
   await rm(uploads, { recursive: true });
 });
+
+it("puts a story into the NJ PBS Post of the same story, which keeps its address and history", async () => {
+  const post = "njpbs-copy";
+  await firestore.doc(`cmsPosts/${post}`).set({ id: post, type: "post", status: "draft", version: 3, contentVersion: 1,
+    title: "Rail line returns", slug: "rail-line-returns", previousSlugs: ["old-rail-line"], locale: "en", section: "news",
+    summary: "Old text", date: "2020-05-02", credits: [{ kind: "custom", name: "NJ PBS" }], categories: [], tags: [], blocks: [],
+    createdBy: "editor-1" });
+  const replace = (body = {}) => call({ action: "replace", id, post, baseVersion: 3, ...body });
+  expect((await replace({ baseVersion: 2 })).code).toBe(409);
+  expect((await replace({ post: "missing" })).code).toBe(400);
+  expect((await replace()).value).toEqual({ id: post, version: 4 });
+
+  const saved = (await firestore.doc(`cmsPosts/${post}`).get()).data();
+  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  const { title, summary, date, credits } = published.metadata;
+  expect(saved).toMatchObject({ title, summary, date, credits, slug: "rail-line-returns", previousSlugs: ["old-rail-line"],
+    spotlightNews: true, blocks: published.blocks.map(({ type, data }) => ({ type, data })) });
+  const history = await firestore.collection("cmsVersionHistory").where("documentId", "==", post).get();
+  expect(history.docs[0].data()).toMatchObject({ before: { title: "Rail line returns" }, after: { title } });
+
+  // Readers and staff find the story in that Post only, also after another load.
+  expect(await readArchiveStory(firestore, slug)).toBeNull();
+  expect((await call({ action: "edit", id })).value).toEqual({ id: post, created: false });
+  expect((await replace({ baseVersion: 4 })).code).toBe(409);
+  expect(await importSpotlightArchive({ firestore, file: fixture, apply: true })).toMatchObject({ alreadyPosts: 1 });
+});

@@ -16,6 +16,7 @@ const INDEX = "spotlightArchiveIndex";
 const IMPORT_RECORDS = "wordpressArchivePosts";
 const INDEX_BYTES = 900_000;
 const PAGE_SIZE = 50;
+const LIBRARY_FULL = "The media library is full. Delete files that nobody uses, then try again.";
 const STORY_ID = /^wp-[a-z0-9][a-z0-9._-]{0,63}-\d{1,20}$/;
 
 const spotlightArchiveEnabled = () => process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
@@ -130,6 +131,45 @@ async function slugOwner(tx, firestore, slug, id) {
   return [...current.docs, ...previous.docs].find((doc) => doc.id !== id);
 }
 
+/** The Post that holds this story when it replaced an NJ PBS copy of the same story. */
+const replacedPost = (id, record) => {
+  const postId = record.data()?.postId;
+  return postId && postId !== id ? postId : null;
+};
+
+const STORY_FIELDS = ["title", "summary", "date", "credits", "categories", "tags", "blocks"];
+
+/**
+ * The save that puts an NJ Spotlight story into the NJ PBS Post of the same story. The Post keeps
+ * its address and its version history. An address cannot move between two Posts, because the
+ * publishing records keep it with its Post.
+ */
+async function planReplacement(firestore, id, postId, { now = new Date().toISOString() } = {}) {
+  if (!STORY_ID.test(id ?? "") || typeof postId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(postId))
+    throw new ArchiveError(400, "Choose an NJ Spotlight story and the Post that it replaces.");
+  const [story, own, target, record] = await firestore.getAll(
+    ...[`${STORIES}/${id}`, `cmsPosts/${id}`, `cmsPosts/${postId}`, `${IMPORT_RECORDS}/${id}`].map((path) =>
+      firestore.doc(path),
+    ),
+  );
+  if (!story.exists && !own.exists) throw new ArchiveError(404, "This story is not in the archive.");
+  if (target.data()?.type !== "post" || STORY_ID.test(postId))
+    throw new ArchiveError(400, "Choose the NJ PBS Post of this story.");
+  if (replacedPost(id, record)) throw new ArchiveError(409, "This story already replaced a Post.");
+  if (own.data()?.publiclyVisible) throw new ArchiveError(409, "Unpublish the NJ Spotlight copy first.");
+  const source = own.exists
+    ? own.data()
+    : { ...story.data().published.metadata, blocks: story.data().published.blocks };
+  const document = {
+    ...Object.fromEntries(STORY_FIELDS.map((field) => [field, source[field]])),
+    leadMedia: source.leadMedia ?? null,
+    spotlightNews: true,
+  };
+  const { assetIds } = collectWorkingMediaUsage({ collection: "cmsPosts", documentId: postId, document });
+  if (!(await addToLibrary(firestore, assetIds, now))) throw new ArchiveError(409, LIBRARY_FULL);
+  return { document, record: { ...(record.data() ?? story.data()?.record), postId } };
+}
+
 /** Copy one story into Posts. A second call returns the Post that the first one made. */
 async function moveToPosts(firestore, id, user, { now = new Date().toISOString(), history, log }) {
   if (!STORY_ID.test(id ?? "")) throw new ArchiveError(400, "Choose an archive story.");
@@ -137,9 +177,11 @@ async function moveToPosts(firestore, id, user, { now = new Date().toISOString()
   const draftOf = (story) => draftFromArchive(id, story.data(), { now, actor: user.uid });
   const usageOf = (draft) => collectWorkingMediaUsage({ collection: "cmsPosts", documentId: id, document: draft });
   // The draft below can use a file only when the library already holds it.
-  const [planned, existing] = await firestore.getAll(firestore.doc(`${STORIES}/${id}`), postRef);
+  const recordRef = firestore.doc(`${IMPORT_RECORDS}/${id}`);
+  const [planned, existing, imported] = await firestore.getAll(firestore.doc(`${STORIES}/${id}`), postRef, recordRef);
+  if (replacedPost(id, imported)) return { id: replacedPost(id, imported), created: false };
   if (planned.exists && !existing.exists && !(await addToLibrary(firestore, usageOf(draftOf(planned)).assetIds, now)))
-    throw new ArchiveError(409, "The media library is full. Delete files that nobody uses, then try again.");
+    throw new ArchiveError(409, LIBRARY_FULL);
   return firestore.runTransaction(async (tx) => {
     const [story, post] = await tx.getAll(firestore.doc(`${STORIES}/${id}`), postRef);
     if (post.exists) return { id, created: false };
@@ -158,7 +200,7 @@ async function moveToPosts(firestore, id, user, { now = new Date().toISOString()
     });
     tx.create(postRef, draft);
     tx.set(usage.ref, usage.document);
-    tx.set(firestore.doc(`${IMPORT_RECORDS}/${id}`), story.data().record);
+    tx.set(recordRef, story.data().record);
     tx.create(firestore.collection("cmsVersionHistory").doc(), history(draft));
     tx.create(firestore.collection("admin_logs").doc(), log(draft));
     return { id, created: true };
@@ -174,7 +216,11 @@ async function readArchiveStory(firestore, slug, now = new Date()) {
   if (found.size > 1) throw new Error("Two archive stories have the same address");
   if (found.empty) return null;
   const [doc] = found.docs;
-  if ((await firestore.doc(`cmsPosts/${doc.id}`).get()).data()?.firstPublishedAt) return null;
+  const [post, record] = await firestore.getAll(
+    firestore.doc(`cmsPosts/${doc.id}`),
+    firestore.doc(`${IMPORT_RECORDS}/${doc.id}`),
+  );
+  if (post.data()?.firstPublishedAt || replacedPost(doc.id, record)) return null;
   try {
     const read = await readPublishedPost({
       firestore,
@@ -200,6 +246,7 @@ async function readArchiveStory(firestore, slug, now = new Date()) {
 
 module.exports = {
   ArchiveError,
+  IMPORT_RECORDS,
   INDEX,
   STORIES,
   archiveHoldsSlug,
@@ -208,6 +255,7 @@ module.exports = {
   indexRow,
   maySearchArchive,
   moveToPosts,
+  planReplacement,
   readArchiveStory,
   searchArchive,
   spotlightArchiveEnabled,
