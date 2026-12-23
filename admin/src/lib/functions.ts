@@ -2494,9 +2494,12 @@ export function cmsUpdateAuthorProfile(idToken: string, body: AuthorProfileDraft
  * Owner Publish and Unpublish. Validation runs server-side, so a rejection here
  * is the real gate rather than a duplicate of a client-side check.
  */
+/** Whether an old NJ Spotlight author with the same name is this person. */
+export type ArchiveAuthorAnswer = "same" | "other";
+
 export function cmsSetAuthorProfileVisibility(
   idToken: string,
-  body: { visibility: AuthorProfileVisibility; expectedVersion: number },
+  body: { visibility: AuthorProfileVisibility; expectedVersion: number; archiveAuthor?: ArchiveAuthorAnswer },
 ): Promise<AuthorProfileResponse> {
   return postFunction<AuthorProfileResponse>("cmsSetAuthorProfileVisibility", idToken, body);
 }
@@ -2587,7 +2590,7 @@ export type AdminAuthorProfileRequest =
   | { action: "create"; displayName: string }
   | ({ authorId: string; action: "edit"; expectedVersion: number } & Omit<AuthorProfileDraft, "expectedVersion">)
   | { authorId: string; action: "withdraw"; expectedVersion: number }
-  | { authorId: string; action: "publish"; expectedVersion: number }
+  | { authorId: string; action: "publish"; expectedVersion: number; archiveAuthor?: ArchiveAuthorAnswer }
   | { authorId: string; action: "link"; uid: string; expectedVersion: number }
   | { authorId: string; action: "archive"; expectedVersion: number }
   | { authorId: string; action: "restore"; expectedVersion: number }

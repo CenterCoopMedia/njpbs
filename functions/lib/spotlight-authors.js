@@ -37,7 +37,8 @@ const customNames = ({ credits = [] }) => [...new Set(credits.flatMap(({ name })
  * because bylines and author boxes make their link from the name.
  */
 function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
-  const authors = new Map();
+  // A staff member keeps a document without stories, because it says that the two are one person.
+  const authors = new Map(Object.entries(staff).map(([name, slug]) => [name, { name, slug, staff: true, rows: [] }]));
   for (const { id, title, date, slug: storySlug, names } of stories) {
     for (const name of new Set(names.map((written) => same[written] ?? written))) {
       const slug = staff[name] ?? archiveAuthorSlug(name);

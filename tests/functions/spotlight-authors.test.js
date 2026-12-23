@@ -96,7 +96,7 @@ it("follows a publish, a corrected byline and an unpublish without another index
       after: { data: () => ({ transport: "post-no-build-v1", status: "success", noBuildPost: { postId } }) } } });
   const publish = (publiclyVisible, ...names) => firestore.doc(`cmsPosts/${id}`).set({ ...story(1, ...names), firstPublishedAt: "2026-01-01", publiclyVisible });
   const totals = async () => Object.fromEntries((await firestore.collection("spotlightArchiveAuthors").get()).docs
-    .filter(doc => doc.data().rows).map(doc => [doc.id, doc.data().total]));
+    .filter(doc => doc.data().total).map(doc => [doc.id, doc.data().total]));
 
   // The old spelling leads to one person, a new name gets a page, and a staff address stays untouched.
   await publish(true, "Ann B. Reed", "Cole Dean", "New Hire");

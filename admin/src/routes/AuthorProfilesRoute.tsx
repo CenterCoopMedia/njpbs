@@ -1,3 +1,4 @@
+import { ArchiveAuthorQuestion, archiveAuthorQuestion } from "../components/ArchiveAuthorQuestion";
 import { InfoTooltip } from "../components/ui/InfoTooltip";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -39,6 +40,7 @@ import {
   isConflictError,
   type AdminAuthorProfile,
   type LinkableAuthorUser,
+  type ArchiveAuthorAnswer,
 } from "../lib/functions";
 import { RequireCapability } from "./RequireCapability";
 import { useShell } from "./ShellContext";
@@ -116,6 +118,7 @@ function AuthorProfilesSurface() {
   const [linkedUid, setLinkedUid] = useState("");
   const [confirmingArchive, setConfirmingArchive] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [archiveQuestion, setArchiveQuestion] = useState<{ authorId: string; question: string } | null>(null);
   const authorPagePosts = useAuthorPagePosts(selected?.authorId ?? null, selected !== null);
   // The listing is paged server-side. Holding the cursor is what makes the rest of
   // the roster reachable: without it the screen silently stops at the first page and
@@ -308,8 +311,12 @@ function AuthorProfilesSurface() {
     return { where: "editor" as const, subject: `Profile for ${profile.displayName}`, fallback, isConflict };
   }
 
-  async function runLifecycleAction(action: "publish" | "link" | "archive" | "restore"): Promise<void> {
+  async function runLifecycleAction(
+    action: "publish" | "link" | "archive" | "restore",
+    archiveAuthor?: ArchiveAuthorAnswer,
+  ): Promise<void> {
     if (!selected) return;
+    setArchiveQuestion(null);
     await runRequest(
       action,
       editorFailure(selected, "That profile action could not be completed.", isVersionConflict),
@@ -328,12 +335,19 @@ function AuthorProfilesSurface() {
                   action: "publish",
                   authorId: selected.authorId,
                   expectedVersion: selected.version,
+                  ...(archiveAuthor ? { archiveAuthor } : {}),
+                }).catch((error: unknown) => {
+                  const question = archiveAuthorQuestion(error);
+                  if (!question) throw error;
+                  setArchiveQuestion({ authorId: selected.authorId, question });
+                  return null;
                 })
               : await cmsAdminUpdateAuthorProfile(token, {
                   action,
                   authorId: selected.authorId,
                   expectedVersion: selected.version,
                 });
+        if (!response) return;
         applyUpdated(response.profile);
         if (action === "link") {
           setLinkableUsers((current) => current.filter((entry) => entry.uid !== linkedUid));
@@ -819,6 +833,14 @@ function AuthorProfilesSurface() {
                   <div className="author-profile-publish">
                     <h3>Publishing</h3>
                     <p>{AUTHOR_PROFILE_RELEASE_COPY.adminPublishingDescription}</p>
+                    {archiveQuestion?.authorId === selected.authorId ? (
+                      <ArchiveAuthorQuestion
+                        question={archiveQuestion.question}
+                        busy={busy || dirty}
+                        onAnswer={(answer) => void runLifecycleAction("publish", answer)}
+                        onCancel={() => setArchiveQuestion(null)}
+                      />
+                    ) : null}
                     <AsyncActionButton
                       disabled={busy || dirty}
                       label="Publish profile in CMS"

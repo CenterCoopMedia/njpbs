@@ -7,6 +7,7 @@ import { useHeldPhotoGuard } from "../components/HeldPhotoLeaveGuard";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { AuthorPageControls } from "../components/AuthorPageControls";
 import { useAuthorPagePosts } from "../lib/author-page-posts";
+import { ArchiveAuthorQuestion, archiveAuthorQuestion } from "../components/ArchiveAuthorQuestion";
 import { AsyncActionButton, Button, InlineMessage, Panel } from "../components/ui/Primitives";
 import {
   authorProfileFormChanged,
@@ -28,6 +29,7 @@ import {
   cmsUpdateAuthorProfile,
   isConflictError,
   isInactiveAccountError,
+  type ArchiveAuthorAnswer,
   type AuthorPhoto,
   type SelfAuthorProfile,
 } from "../lib/functions";
@@ -139,6 +141,7 @@ function EditableAuthorProfileRoute() {
   const [visibilityPending, setVisibilityPending] = useState(false);
   const [visibilityError, setVisibilityError] = useState<string | null>(null);
   const [visibilityNotice, setVisibilityNotice] = useState<string | null>(null);
+  const [archiveQuestion, setArchiveQuestion] = useState<string | null>(null);
   const authorPagePosts = useAuthorPagePosts(profile?.authorId ?? null, loadState === "ready");
 
   // Every load, save, publish and withdrawal on this screen ends here, so it is
@@ -358,17 +361,23 @@ function EditableAuthorProfileRoute() {
   // `retry` is the way out of a publish/unpublish conflict: read the stored version,
   // then make the same visibility change against it. It is only ever offered with a
   // clean form, so nothing typed can be lost to the reload it does.
-  async function setVisibility(visibility: Visibility, retry = false): Promise<void> {
+  async function setVisibility(
+    visibility: Visibility,
+    retry = false,
+    archiveAuthor?: ArchiveAuthorAnswer,
+  ): Promise<void> {
     if (!profile) return;
     setVisibilityPending(true);
     setVisibilityError(null);
     setVisibilityNotice(null);
+    setArchiveQuestion(null);
     try {
       const token = await getIdToken();
       const expectedVersion = retry ? (await cmsGetAuthorProfile(token)).profile.version : profile.version;
       const response = await cmsSetAuthorProfileVisibility(token, {
         visibility,
         expectedVersion,
+        ...(archiveAuthor ? { archiveAuthor } : {}),
       });
       if (!mountedRef.current) return;
       applyProfile(response.profile);
@@ -379,6 +388,8 @@ function EditableAuthorProfileRoute() {
       if (!mountedRef.current) return;
       if (isInactiveAccountError(error)) {
         setLoadState("inactive");
+      } else if (archiveAuthorQuestion(error)) {
+        setArchiveQuestion(archiveAuthorQuestion(error));
       } else if (isConflictError(error)) {
         setConflict({ kind: "visibility", visibility });
       } else {
@@ -628,6 +639,14 @@ function EditableAuthorProfileRoute() {
             </InlineMessage>
           ) : null}
 
+          {archiveQuestion ? (
+            <ArchiveAuthorQuestion
+              question={archiveQuestion}
+              busy={visibilityPending || dirty}
+              onAnswer={(answer) => void setVisibility("published", false, answer)}
+              onCancel={() => setArchiveQuestion(null)}
+            />
+          ) : null}
           {visibilityError ? <InlineMessage tone="error">{visibilityError}</InlineMessage> : null}
           {visibilityNotice ? <InlineMessage tone="success">{visibilityNotice}</InlineMessage> : null}
 

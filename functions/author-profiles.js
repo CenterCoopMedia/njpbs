@@ -294,7 +294,11 @@ function createSetAuthorProfileVisibilityHandler(deps = {}) {
       };
       const result =
         visibility === "published"
-          ? await store.publishProfile({ ...common, requireSelfPublishAccess: true })
+          ? await store.publishProfile({
+              ...common,
+              archiveAuthor: req.body?.archiveAuthor,
+              requireSelfPublishAccess: true,
+            })
           : await store.withdrawProfile({ ...common, reason: "owner" });
 
       respond(res, 200, {
@@ -518,7 +522,7 @@ function createAdminUpdateAuthorProfileHandler(deps = {}) {
           result = await store.withdrawProfile({ ...common, reason: "admin" });
           break;
         case "publish":
-          result = await store.publishProfile(common);
+          result = await store.publishProfile({ ...common, archiveAuthor: body.archiveAuthor });
           break;
         case "link":
           result = await store.linkProfileToUser({ ...common, uid: body.uid });

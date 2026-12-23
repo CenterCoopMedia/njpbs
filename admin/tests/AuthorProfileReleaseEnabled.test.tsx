@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthorProfileRoute } from "../src/routes/AuthorProfileRoute";
 import { AuthorProfilesRoute } from "../src/routes/AuthorProfilesRoute";
-import { type SelfAuthorProfile } from "../src/lib/functions";
+import { HttpError, type SelfAuthorProfile } from "../src/lib/functions";
 import type { RoleGrant } from "../../packages/content-core/src/rbac";
 
 const mocks = vi.hoisted(() => {
@@ -64,6 +64,16 @@ describe("enabled author release", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.visibility).not.toHaveBeenCalled();
+  });
+
+  it("asks about an old NJ Spotlight author before an own profile takes the address", async () => {
+    await open();
+    mocks.visibility.mockRejectedValueOnce(new HttpError(409, "One old story.", { code: "archive_author" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish profile" }));
+    mocks.visibility.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: published });
+    fireEvent.click(await screen.findByRole("button", { name: "No, another person" }));
+    expect(await screen.findByText("Your profile is published.")).toBeInTheDocument();
+    expect(mocks.visibility).toHaveBeenLastCalledWith("id-token", { visibility: "published", expectedVersion: 4, archiveAuthor: "other" });
   });
 
   it("allows a contributor to unpublish an existing profile", async () => {

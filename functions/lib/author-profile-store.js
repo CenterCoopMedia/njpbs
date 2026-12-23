@@ -326,6 +326,21 @@ async function readTakenSlugs(transaction, firestore) {
   return new Set(snapshot.docs.map((doc) => doc.id));
 }
 
+/** The list of old NJ Spotlight stories at this address, or null. */
+async function archiveList(transaction, firestore, slug) {
+  // On development only until management approves the move (#1395).
+  if (process.env.CMS_DEPLOYMENT_ENVIRONMENT !== "development") return null;
+  const { AUTHORS } = require("./spotlight-authors");
+  const found = await transaction.get(firestore.doc(`${AUTHORS}/${slug}`));
+  return found.exists ? found : null;
+}
+
+/** The old author at this address who has no staff page, or null. */
+async function archiveHolder(transaction, firestore, slug) {
+  const list = await archiveList(transaction, firestore, slug);
+  return list && !list.data().staff ? { ...list.data(), ref: list.ref } : null;
+}
+
 // -- identity ----------------------------------------------------------------
 
 async function assertAuthorProfileCapability(firestore, uid, userDoc, transaction) {
@@ -895,6 +910,7 @@ async function publishProfile({
   actorUid,
   requireAdminAccess = false,
   requireSelfPublishAccess = false,
+  archiveAuthor = undefined,
   actorEmail = null,
   source = null,
 }) {
@@ -950,9 +966,24 @@ async function publishProfile({
 
     let slug = before.slug;
     let claimSlug = false;
+    let confirmedArchive = null;
     if (!isValidAuthorSlug(slug)) {
       const taken = await readTakenSlugs(transaction, firestore);
-      slug = resolveAuthorSlug(slugifyAuthorName(before.displayName), taken, before.displayName);
+      const mint = () => resolveAuthorSlug(slugifyAuthorName(before.displayName), taken, before.displayName);
+      slug = mint();
+      const held = await archiveHolder(transaction, firestore, slug);
+      // Another spelling of an old author only leads to that author's page, so nobody has to choose.
+      if (held && !held.moved && !["same", "other"].includes(archiveAuthor))
+        throw new AuthorProfileError(
+          409,
+          `${held.total === 1 ? "One old NJ Spotlight story" : `${held.total} old NJ Spotlight stories`} by ${held.name} ${held.total === 1 ? "is" : "are"} at the address of this profile.`,
+          "archive_author",
+        );
+      if (held && !held.moved && archiveAuthor === "same") confirmedArchive = held.ref;
+      else if (held) {
+        taken.add(slug);
+        slug = mint();
+      }
       claimSlug = true;
     }
 
@@ -965,6 +996,7 @@ async function publishProfile({
     const publicChange = await assertPublicProfileMutationAllowed(transaction, firestore, before, stored);
     transaction.set(profileRef, stored);
     syncBylineProjection(transaction, firestore, authorId, stored, staff);
+    if (confirmedArchive) transaction.update(confirmedArchive, { staff: true });
     if (claimSlug) {
       transaction.create(collections.slugs.doc(slug), {
         slug,
@@ -1172,14 +1204,19 @@ async function renameProfileSlug({
     }
 
     const taken = await readTakenSlugs(transaction, firestore);
-    if (taken.has(slug)) {
+    if (taken.has(slug) || (await archiveHolder(transaction, firestore, slug))) {
       throw new AuthorProfileError(409, "That author slug is already claimed");
     }
 
+    const oldStories = await archiveList(transaction, firestore, before.slug);
     const after = renameAuthorSlug(before, { slug, nowIso, actor: actorUid });
     const stored = await profileWithLibraryThumbnails(transaction, firestore, after);
     const publicChange = await assertPublicProfileMutationAllowed(transaction, firestore, before, stored);
     transaction.set(profileRef, stored);
+    if (oldStories?.data().staff) {
+      transaction.set(oldStories.ref.parent.doc(slug), { ...oldStories.data(), slug });
+      transaction.set(oldStories.ref, { slug: before.slug, moved: `/authors/${slug}/` });
+    }
     transaction.update(collections.slugs.doc(before.slug), {
       state: SLUG_STATE.retired,
       updatedAt: nowIso,
