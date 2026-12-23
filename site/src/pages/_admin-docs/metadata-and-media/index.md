@@ -129,8 +129,8 @@ You can resolve, reopen or assign a thread when you wrote its first comment, upl
 media or have the thread assigned to you.
 
 To give a comment to one person, select **Assign**, choose a name under **Assign to** and select
-**Save assignee**. The list has the active staff accounts that have a name. A colleague who is not
-in it has no name on their account yet; an administrator can check that. The comment then shows
+**Save assignee**. The list has the active staff accounts that have a name. If a colleague is not in it,
+ask an administrator to check that the account is active and has a name. The comment then shows
 **Assigned to** with that name. Choose **No one** to take the assignment away. Boardwalk refuses a person who cannot open the item.
 
 A comment on a video can carry a time. Use **Use current time** or **Use current frame** before you
