@@ -27,6 +27,7 @@ const {
   objectKeyWithinSource,
 } = require("./media-sources");
 const { postRouteContracts } = require("./no-build-post-ownership");
+const { postProofMetadata } = require("./no-build-post-proof-state");
 const { postPathFor } = require("./post-slug-contract");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { sourceMediaQuery } = require("./source-media-query");
@@ -72,6 +73,8 @@ const STORY_FIELDS = [
   "publicSourceVersion",
   "publishBuildSettlement.status",
   "publishBuildSettlement.sourceVersion",
+  "publishBuildSettlement.operation",
+  "publicPostProof",
   "published.sourceVersion",
   "published.contentVersion",
   "published.publishedAt",
@@ -332,14 +335,16 @@ async function publishedRow({ summary, stored }, { queues, contractFor }) {
   const version = summary.publishedSourceVersion;
   // An older version is on the site while the new one is on its way.
   const update = summary.liveSourceVersion !== undefined && summary.liveSourceVersion < version;
-  if (summary.publicUpdatePending) {
+  const settlement = stored.publishBuildSettlement;
+  const settledBadly = settlement?.sourceVersion === version && FAILED_PUBLICATIONS.has(settlement.status);
+  // The check of the public page can fail after the publish request itself succeeded.
+  const proof = postProofMetadata(stored);
+  const pageFailed = proof.postServingConfirmed === false;
+  if (summary.publicUpdatePending || settledBadly || pageFailed) {
     const queue = queues.get(summary.publicBuildQueueId);
-    const settlement = stored.publishBuildSettlement;
-    const failed = queue
-      ? FAILED_PUBLICATIONS.has(queue.status)
-      : !summary.publicBuildQueueId &&
-        settlement?.sourceVersion === version &&
-        FAILED_PUBLICATIONS.has(settlement.status);
+    const failed =
+      (pageFailed && !proof.postProofPending) ||
+      (queue ? FAILED_PUBLICATIONS.has(queue.status) : !summary.publicBuildQueueId && settledBadly);
     return {
       ...row,
       state: "not_live",

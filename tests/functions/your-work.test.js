@@ -264,6 +264,33 @@ describe("stories in Your work", () => {
     expect(row("older").path).toBeUndefined();
   });
 
+  it("does not claim live when the check of the public page failed", async () => {
+    const proven = (status, retryPending) => published({
+      publishBuildPending: false,
+      publishBuildSettlement: { status: "success", sourceVersion: 3, operation: "publish" },
+      publicPostProof: { operationId: "a".repeat(20), sourceVersion: 3, status, retryPending, error: null },
+    });
+    await put("cmsPosts", {
+      verified: proven("verified", false),
+      retrying: proven("failed", true),
+      gaveUp: proven("failed", false),
+      unconfirmed: published({
+        publicSourceVersion: 2,
+        publishBuildPending: false,
+        publishBuildQueueId: null,
+        publishBuildSettlement: { status: "public_unconfirmed", sourceVersion: 3, operation: "publish" },
+      }),
+    });
+    const { published: rows } = await read();
+    const row = (id) => rows.find((item) => item.id === id);
+    expect(row("verified").state).toBe("live");
+    expect(row("retrying")).toMatchObject({ state: "not_live" });
+    expect(row("retrying").fault).toBeUndefined();
+    expect(row("retrying").path).toBeUndefined();
+    expect(row("gaveUp")).toMatchObject({ state: "not_live", fault: true });
+    expect(row("unconfirmed")).toMatchObject({ state: "not_live", update: true, fault: true });
+  });
+
   it("does not call a story failed when its publish request cannot be found", async () => {
     await put("cmsPosts", { lost: published({ publishBuildPending: true, publishBuildQueueId: "gone" }) });
     const [row] = (await read()).published;
