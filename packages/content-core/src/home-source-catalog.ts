@@ -28,6 +28,9 @@ export interface HomeEditorialSourceReceipt {
 }
 const sections = Object.keys(HOME_SOURCE_LOCKS) as HomeSourceSection[];
 const MAX_HOME_CATALOG_BYTES = 400_000;
+/** Leaves room for the newsletters and the newscast, which join the catalog last. */
+const MAX_HOME_SOURCE_BYTES = 320_000;
+const catalogBytes = (value: unknown) => new TextEncoder().encode(homeCatalogJson(value)).byteLength;
 
 /** Public projection only. Raw requests, credentials, videos and working records never enter it. */
 export function readHomeEditorialCatalog(value: unknown): HomeEditorialCatalog {
@@ -81,9 +84,34 @@ export function readHomeEditorialCatalog(value: unknown): HomeEditorialCatalog {
       ? { services: readHomeServiceSources(value.services, String(value.cutoffAt)) }
       : {}),
   };
-  if (new TextEncoder().encode(homeCatalogJson(catalog)).byteLength > MAX_HOME_CATALOG_BYTES)
-    throw new Error("Home source catalog is too large.");
+  if (catalogBytes(catalog) > MAX_HOME_CATALOG_BYTES) throw new Error("Home source catalog is too large.");
   return catalog;
+}
+
+/** Leaves out the oldest optional Post cards when the sources together are too large, so a long
+ * summary or one more Post never refuses the whole Home page (#1500, #2067). `cards` is in date
+ * order. Saved picks stay first, then the cards of the automatic station shelf. */
+export function fitHomePostCards<T extends { id: string; href: string; sourceLabel?: string }>(
+  cards: readonly T[],
+  otherSources: unknown,
+  selectedIds: readonly string[] = [],
+): T[] {
+  let used = catalogBytes(otherSources);
+  const shelf = new Set(
+    cards
+      .filter(isHomeStationCard)
+      .slice(0, HOME_SOURCE_LOCKS["home-posts"].cap)
+      .map((card) => card.id),
+  );
+  const rank = (card: T) => (selectedIds.includes(card.id) ? 0 : shelf.has(card.id) ? 1 : 2);
+  const kept = new Set<T>();
+  for (const card of [...cards].sort((a, b) => rank(a) - rank(b))) {
+    const size = catalogBytes(card) + 1;
+    if (used + size > MAX_HOME_SOURCE_BYTES) continue;
+    kept.add(card);
+    used += size;
+  }
+  return cards.filter((card) => kept.has(card));
 }
 
 /** Bound optional picker records to the existing whole-catalog byte budget.
@@ -95,14 +123,13 @@ export function boundHomeNewsletterCatalog(value: unknown, selectedIds: readonly
   const base = readHomeEditorialCatalog(rest);
   if (!Object.hasOwn(value, "services")) return base;
   const admitted = readHomeServiceSources(services, base.cutoffAt);
-  const bytes = (catalog: unknown) => new TextEncoder().encode(homeCatalogJson(catalog)).byteLength;
   const unavailable = { ...base, services: { ...admitted, newsletters: { status: "error" as const } } };
-  const fallback = () => (bytes(unavailable) <= MAX_HOME_CATALOG_BYTES ? unavailable : base);
+  const fallback = () => (catalogBytes(unavailable) <= MAX_HOME_CATALOG_BYTES ? unavailable : base);
   const snapshot = admitted.newsletters;
   if (snapshot.status === "error") return fallback();
   const records: unknown[] = [];
   const candidate = { ...base, services: { ...admitted, newsletters: { ...snapshot, records } } };
-  let used = bytes(candidate);
+  let used = catalogBytes(candidate);
   if (used > MAX_HOME_CATALOG_BYTES) return fallback();
   const sorted = [...snapshot.records].sort((a, b) => {
     const left = (a as { id: string }).id,
@@ -110,7 +137,7 @@ export function boundHomeNewsletterCatalog(value: unknown, selectedIds: readonly
     return Number(selectedIds.includes(right)) - Number(selectedIds.includes(left)) || left.localeCompare(right);
   });
   for (const record of sorted) {
-    const size = bytes(record) + (records.length ? 1 : 0);
+    const size = catalogBytes(record) + (records.length ? 1 : 0);
     if (used + size > MAX_HOME_CATALOG_BYTES) continue;
     records.push(record);
     used += size;

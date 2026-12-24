@@ -21,7 +21,11 @@ import { readHomeSourceSnapshot } from "../../../packages/content-core/src/home-
 import { parseHomeHero } from "../../../packages/content-core/src/home-hero";
 import { boundHomeNewsletterCatalog, homeCatalogJson } from "../../../packages/content-core/src/home-source-catalog";
 import { adaptHomeStationPosts } from "../../../packages/content-core/src/home-station-posts-source";
-import { homePostPool, homeSelectedPostIds } from "../../../packages/content-core/src/home-source-catalog";
+import {
+  fitHomePostCards,
+  homePostPool,
+  homeSelectedPostIds,
+} from "../../../packages/content-core/src/home-source-catalog";
 import type { HomeSourceSnapshot } from "./home-sources";
 import type { PublicSettingBuildData } from "./public-artifact-bundle";
 import { assertAuthorRouteUniqueness, projectAuthorSnapshot } from "./cms-authors-projection";
@@ -112,7 +116,7 @@ export async function refreshPublishedPageHomeSources(
   const sorted = posts
     .filter((post) => !post.spotlightArchive)
     .sort((a, b) => (b.sortInstant ?? 0) - (a.sortInstant ?? 0) || a.postId.localeCompare(b.postId));
-  const cards = homePostPool(
+  const pool = homePostPool(
     sorted.flatMap(
       (post) =>
         adaptHomeStationPosts(
@@ -126,6 +130,7 @@ export async function refreshPublishedPageHomeSources(
     ),
     selected,
   );
+  const cards = fitHomePostCards(pool, { ...editorial.catalog.sources, "home-posts": null }, [...selected]);
   const newsletterIds =
     page?.blocks
       .filter((block) => block.type === "newsletter_signup" && block.section === "home-newsletter")

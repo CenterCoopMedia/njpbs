@@ -1,8 +1,6 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
-const { readForPublicRevision } = require("./public-revision-cache");
-
-const { Filter } = require("firebase-admin/firestore");
+const { readHomePostCandidates, selectHomePosts } = require("./home-post-selection");
 
 const { readNoBuildPageProjectionInTransaction } = require("./no-build-page-source");
 const { validateNoBuildPageSnapshot, noBuildPageOwnerPath } = require("./no-build-page-contract");
@@ -310,32 +308,10 @@ async function readPageRenderDependenciesInTransaction({
           throw error;
       }
     }
-    // Firestore cannot query a missing field. Include published legacy rows,
-    // then apply the repository visibility predicate before counting current
-    // dependencies. Hitting the candidate cap refuses the entire context,
-    // so a bounded read can never hide live rows behind retained history.
     // The candidate rows are the same for every Home request in one public context revision;
     // the visibility clock below still runs with this request's time.
-    const candidates = await readForPublicRevision(transaction, "home-post-candidates", () =>
-      transaction.get(
-        firestore
-          .collection("cmsPosts")
-          .where("published.metadata.type", "==", "post")
-          .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published")))
-          .limit(1001)
-          .select(
-            "deleted",
-            "publiclyVisible",
-            "status",
-            "publishAt",
-            "published.publishedAt",
-            "published.metadata.slug",
-          ),
-      ),
-    );
-    if (candidates.size >= 1001) refuse("Home Post candidate reads exceed the current bound");
-    const visible = candidates.docs.filter((row) => {
-      const document = row.data();
+    const candidates = await readHomePostCandidates({ firestore, transaction, page });
+    const visible = candidates.filter(({ document }) => {
       noteRecordClock(transaction, document);
       // Match the full build's immutable-snapshot admission clock, including
       // legacy published rows and later working edits to a live snapshot.
@@ -344,13 +320,12 @@ async function readPageRenderDependenciesInTransaction({
       );
       return publiclyVisible(document) && instant !== null && instant <= now.getTime();
     });
-    if (visible.length > 200) refuse("Home Post dependencies exceed the current bound");
-    const ordered = visible.sort((a, b) => a.id.localeCompare(b.id));
+    const ordered = selectHomePosts({ page, rows: visible }).sort((a, b) => a.id.localeCompare(b.id));
     const cards = await readPublishedHomePostCards({
       firestore,
       transaction,
       now,
-      slugs: ordered.map((row) => row.data().published.metadata.slug),
+      slugs: ordered.map((row) => row.document.published.metadata.slug),
     });
     for (const [index, card] of cards.entries()) {
       if (card.kind !== "published-post-card" || card.document.id !== ordered[index].id)
