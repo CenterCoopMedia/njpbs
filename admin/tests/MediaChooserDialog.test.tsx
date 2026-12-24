@@ -166,11 +166,18 @@ describe("choosing a video", () => {
         viewingCopy: { state: "processing" },
       });
       const copy = { state: "ready" as const, durationSeconds: 65 };
+      const poster = (name: string) => ({
+        assetId: "clip-busy",
+        url: `https://media.example.org/${name}.jpg`,
+        expiresAt: "2099-01-01",
+      });
+      const shown = () => document.querySelector(".media-tile img")?.getAttribute("src");
       const replaced = { ...old, version: old.version + 1, fileVersion: "new", viewingCopy: copy };
       const fetchMock = stubVideoPages([
         page([old]),
         { body: { success: true, records: [{ id: "clip-busy", fileVersion: "new", viewingCopy: copy }] } },
-        page([replaced]),
+        { body: { ...page([replaced]).body, posters: [poster("second")] } },
+        { body: { ...page([{ ...replaced, fileVersion: "third" }]).body, posters: [poster("third")] } },
       ]);
       const onChoose = vi.fn();
       render(chooser({ onChoose }));
@@ -180,8 +187,13 @@ describe("choosing a video", () => {
       fireEvent.click(open);
       fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
       expect(onChoose).toHaveBeenCalledWith({ type: "video", asset: replaced });
+      expect(shown()).toBe(poster("second").url);
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       expect(listBodies(fetchMock)).toHaveLength(3);
+      // A list read after one more replacement shows the poster of that file.
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "clip" } });
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await waitFor(() => expect(shown()).toBe(poster("third").url));
     } finally {
       vi.useRealTimers();
     }

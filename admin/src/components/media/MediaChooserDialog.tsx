@@ -204,6 +204,8 @@ function useLibraryList(loadMedia: MediaChooserLoader | undefined, kind: Library
 }
 
 interface ReadyVideo {
+  /** The file that the poster shows. A replaced file has another version. */
+  fileVersion?: string | null;
   poster?: string;
   /** The card's height before it changed. The card keeps it, so no other card moves. */
   height?: number;
@@ -235,7 +237,8 @@ function useReadyVideos({
       setReady((previous) => {
         const before = previous.get(video.id);
         return new Map(previous).set(video.id, {
-          poster: poster ?? before?.poster,
+          fileVersion: video.fileVersion,
+          poster: poster ?? (before?.fileVersion === video.fileVersion ? before?.poster : undefined),
           height: before ? before.height : height,
         });
       });
@@ -280,7 +283,9 @@ function useReadyVideos({
   useEffect(() => {
     if (!ready.size) return;
     const release = () =>
-      setReady((previous) => new Map([...previous].map(([id, { poster }]) => [id, { poster }] as const)));
+      setReady(
+        (previous) => new Map([...previous].map(([id, video]) => [id, { ...video, height: undefined }] as const)),
+      );
     window.addEventListener("resize", release);
     return () => window.removeEventListener("resize", release);
   }, [ready.size]);
@@ -416,7 +421,10 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
     ) : null;
   const posters = new Map([
     ...(page?.posters ?? []).map((poster) => [poster.assetId, poster.url] as const),
-    ...[...becameReady].flatMap(([id, { poster }]) => (poster ? [[id, poster] as const] : [])),
+    ...records.flatMap(({ id, fileVersion }) => {
+      const ready = becameReady.get(id);
+      return ready?.poster && ready.fileVersion === fileVersion ? [[id, ready.poster] as const] : [];
+    }),
   ]);
   const notReady = records.filter((video) => videoUnavailableReason(video)).length;
   const hasMore = !!page?.hasMore;
