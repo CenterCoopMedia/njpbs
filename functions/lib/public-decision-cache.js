@@ -63,8 +63,10 @@ const publicDecisionDigest = (validator) =>
 
 /** The identity of a published Page while nothing public was withdrawn, no setting was published and
  * the Page itself was not published again. It outlives an edit elsewhere: a finished copy under it can serve one more time
- * while the Worker makes the next one (#1651). */
-const publicRemovalDigest = (validator, { pageId, operationId } = {}) =>
+ * while the Worker makes the next one (#1651).
+ * @param {{cacheable?: boolean, controls?: string} | null} validator
+ * @param {{pageId: string, operationId?: string}} page */
+const publicRemovalDigest = (validator, { pageId, operationId }) =>
   validator?.cacheable && pageId && operationId
     ? createHash("sha256")
         .update(JSON.stringify([validator.controls, pageId, operationId]))
