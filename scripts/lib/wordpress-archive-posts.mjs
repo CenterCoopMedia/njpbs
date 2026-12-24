@@ -403,6 +403,20 @@ const storyTitle = (story) => termLabel(wordpressTypography(story.title));
 
 const nodeText = (node) => node.text ?? (node.content ?? []).map(nodeText).join("");
 
+/** The line in place of a Vimeo player that Vimeo shows only on its own site. */
+function vimeoLine(block, linkedVideos) {
+  const url = playerUrl(block);
+  const [, id] = /^https:\/\/player\.vimeo\.com\/video\/(\d+)/.exec(url || "") ?? [];
+  if (!linkedVideos.has(id)) return null;
+  const link = { type: "link", attrs: { href: `https://vimeo.com/${id}` } };
+  const content = [
+    { type: "text", text: `${linkedVideos.get(id)}: ` },
+    { type: "text", text: "Watch on Vimeo", marks: [link] },
+  ];
+  const data = { content: { type: "doc", content: [{ type: "paragraph", content }] } };
+  return { ...block, type: "prose", data };
+}
+
 /** The blocks without their first line of text when it only repeats one of the given lines. */
 function withoutRepeatedLine(blocks, lines) {
   const [first, ...rest] = blocks;
@@ -450,7 +464,7 @@ function withLostLine(story, blocks, player) {
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
 function convertWithPhotos(
   story,
-  { source, lookup, media, links, names, hidesPhoto, gonePlayers = new Set(), tables },
+  { source, lookup, media, links, names, hidesPhoto, gonePlayers = new Set(), linkedVideos = new Map(), tables },
 ) {
   const options = {
     hidesPhoto,
@@ -482,9 +496,11 @@ function convertWithPhotos(
   });
   const ordered = (list) => list.map((block, order) => ({ ...block, order }));
   // A player with nothing to play is an empty box.
-  const shown = converted.filter((block) => !playsGone(block, gonePlayers));
+  const lost = converted.find((block) => playsGone(block, gonePlayers));
+  const shown = converted
+    .filter((block) => !playsGone(block, gonePlayers))
+    .map((block) => vimeoLine(block, linkedVideos) ?? block);
   const text = withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters));
-  const lost = converted.find((block) => !shown.includes(block));
   const blocks = ordered(lost || story.lostVideo ? withLostLine(story, text, lost) : text);
   const video = storyVideoUrl(story);
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);

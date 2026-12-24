@@ -246,6 +246,22 @@ it("puts small tables in their stories and names what a person must look at", as
   await rm(folder, { recursive: true });
 });
 
+it("links to a video that plays only on vimeo.com", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-archive-"));
+  const file = join(folder, "linked-video.ndjson");
+  const player = (video) => `<iframe src="https://player.vimeo.com/video/${video}"></iframe>`;
+  await writeChanged(file, { 62: { meta: {}, html: player(7600001) + player(7600002) } });
+  await importSpotlightArchive({ firestore, file, apply: true, linkedVideos: new Map([["7600001", "Water forum"]]) });
+  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  const [line, other] = published.blocks;
+  expect(line.data.content.content[0].content).toEqual([
+    { type: "text", text: "Water forum: " },
+    { type: "text", text: "Watch on Vimeo", marks: [{ type: "link", attrs: { href: "https://vimeo.com/7600001" } }] },
+  ]);
+  expect(other.data.url).toContain("7600002");
+  await rm(folder, { recursive: true });
+});
+
 it("splits the search rows below the document size limit", () => {
   const rows = Array.from({ length: 4_100 }, (_, n) =>
     [`wp-example-news-${n}`, "Título ".repeat(30), "2020-01-01", "Ann Writer, ".repeat(20), `a-slug-${n}`]);
