@@ -2329,7 +2329,8 @@ function EditorWorkspaceContent({
     if (rereadLeaseKey.current !== key) rereadLeaseKey.current = null;
     if (!key || !editorLock.ready || saving) return;
     if (editorLock.blockingLock) {
-      rereadLeaseKey.current = key;
+      // Right after a move between documents this can still be the lease of the previous one.
+      if (editorLock.blockingLock.surfaceKey === key) rereadLeaseKey.current = key;
       return;
     }
     const lostLease = heldLeaseKey.current === key && !editorLock.ownsLock && !editorLock.yielded;
