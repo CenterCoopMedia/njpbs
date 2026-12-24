@@ -7,6 +7,8 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         bindings: { CMS_EDGE_ORIGIN_SECRET: "synthetic-edge" },
+        // Only the development config binds this one.
+        durableObjects: { SPOTLIGHT_STORIES: { className: "SpotlightStories", useSQLite: true } },
         workers: [
           {
             name: "njpbs-cms-preview-renderer",

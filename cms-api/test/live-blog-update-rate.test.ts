@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCmsApiHandler, type CmsApiEnv } from "../src/index";
+import { leaveRateTokens } from "./rate-budget-fixture";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -39,6 +40,7 @@ function gateway() {
       bindings,
     );
   return {
+    uid,
     advance: (milliseconds: number) => {
       now += milliseconds;
     },
@@ -63,34 +65,36 @@ function gateway() {
 }
 
 describe("direct live blog update budget", () => {
-  it("refuses the seventh rapid live update and accepts one after the 10-second refill", async () => {
+  it("spends the publish budget: 60 rapid live updates, then one more each second", async () => {
     const api = gateway();
-    for (let index = 0; index < 6; index++) expect((await api.liveUpdate()).status).toBe(200);
+    for (let index = 0; index < 60; index++) expect((await api.liveUpdate()).status).toBe(200);
     const blocked = await api.liveUpdate();
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("x-rate-limit-scope")).toBe("actor");
-    expect(blocked.headers.get("retry-after")).toBe("10");
-    expect(((await blocked.json()) as { error: string }).error).toContain("Too many live updates");
-    expect(api.forwarded).toBe(6);
-    api.advance(10_000);
+    expect(blocked.headers.get("retry-after")).toBe("1");
+    expect(await blocked.json()).toEqual({ error: "Too many requests. Try again later." });
+    expect(api.forwarded).toBe(60);
+    api.advance(1_000);
     expect((await api.liveUpdate()).status).toBe(200);
     expect((await api.liveUpdate()).status).toBe(429);
   });
 
   it("leaves ordinary saves on the mutation budget alone", async () => {
     const api = gateway();
-    // Twenty ordinary saves do not spend the live update budget.
+    // Twenty ordinary saves do not spend the publish budget.
     for (let index = 0; index < 20; index++) expect((await api.save()).status).toBe(200);
-    for (let index = 0; index < 6; index++) expect((await api.liveUpdate()).status).toBe(200);
+    expect((await api.liveUpdate()).status).toBe(200);
+    await leaveRateTokens("actor", "publish", api.uid, 59, 1_000, 0);
     expect((await api.liveUpdate()).status).toBe(429);
-    // An exhausted live update budget does not block an ordinary save.
+    // An exhausted publish budget does not block an ordinary save.
     expect((await api.save()).status).toBe(200);
-    expect(api.forwarded).toBe(27);
+    expect(api.forwarded).toBe(22);
   });
 
-  it("keeps the 30-request mutation budget for live updates too", async () => {
+  it("keeps the 300-request mutation budget for live updates too", async () => {
     const api = gateway();
-    for (let index = 0; index < 28; index++) expect((await api.save()).status).toBe(200);
+    expect((await api.save()).status).toBe(200);
+    await leaveRateTokens("actor", "mutation", api.uid, 299, 1_000, 2);
     expect((await api.liveUpdate()).status).toBe(200);
     expect((await api.liveUpdate()).status).toBe(200);
     const blocked = await api.liveUpdate();

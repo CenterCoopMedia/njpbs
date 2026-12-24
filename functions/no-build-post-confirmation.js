@@ -13,6 +13,7 @@ const { confirmationErrorCauses } = require("./lib/confirmation-error-causes");
 const {
   recoverNoBuildPageDetail,
   recoverNoBuildHomeCatalog,
+  recoverNoBuildHomeRefresh,
   TRANSPORT: PAGE_TRANSPORT,
 } = require("./lib/no-build-page-recovery");
 
@@ -38,6 +39,10 @@ const readbackOptions = () => ({
     : {},
 });
 
+// The right answer can come later than ten seconds, and a missed check costs staff one to
+// two minutes. The purge and this wait stay under the sixty-second limit and claim.
+const PROOF_WAIT_MS = 40_000;
+
 function createNoBuildPostConfirmationHandler(deps = {}) {
   const {
     firestore = db,
@@ -45,6 +50,9 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
     readback = readbackOptions,
     // The author pages of the NJ Spotlight archive are on development only (#1395).
     archiveAuthors = DEVELOPMENT,
+    saveStories = DEVELOPMENT
+      ? (changes) => require("./lib/spotlight-stories").saveStories(changes, { secret: CMS_EDGE_ORIGIN_SECRET.value() })
+      : null,
     ...network
   } = deps;
   return async (event) => {
@@ -78,6 +86,8 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
         firestore,
         operationId: event.params.queueId,
       });
+      // A dataset refresh also waits for this context. Its next approval is blocked until it is verified.
+      await require("./lib/dataset-refresh").recoverDatasetRefreshJobs({ firestore });
     }
     if (queue?.datasetRefreshJobId && ["success", "failed"].includes(queue.status)) {
       await require("./lib/dataset-refresh").processDatasetRefreshJob({
@@ -138,28 +148,34 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
     if (queue?.transport === PAGE_TRANSPORT) {
       if (queue.status !== "pending" || queue.claim || queue.nextAttemptAt === null || queue.nextAttemptAt > Date.now())
         return;
-      await recoverNoBuildPageDetail({ firestore, ...readback(), ...network, operationId: event.params.queueId });
+      await recoverNoBuildPageDetail({
+        firestore,
+        ...readback(),
+        ...network,
+        operationId: event.params.queueId,
+        proofWaitMs: PROOF_WAIT_MS,
+      });
       return;
     }
-    if (queue?.transport === TRANSPORT && queue.status === "success" && before?.status !== "success" && archiveAuthors)
-      // Loaded here: production does not use it. A failure repeats this event.
-      await require("./lib/spotlight-authors").followStory(firestore, queue.noBuildPost.postId);
+    if (queue?.transport === TRANSPORT && queue.status === "success" && before?.status !== "success") {
+      // Loaded here: production does not use them. A failure repeats this event.
+      const { postId } = queue.noBuildPost;
+      if (archiveAuthors) await require("./lib/spotlight-authors").followStory(firestore, postId);
+      if (saveStories) await require("./lib/spotlight-stories").followStoryRow(firestore, postId, saveStories);
+    }
     if (
       queue?.transport !== TRANSPORT ||
       (!postProofDue(queue, Date.now()) &&
         (queue.status !== "pending" || queue.claim || queue.nextAttemptAt === null || queue.nextAttemptAt > Date.now()))
     )
       return;
-    await recoverNoBuildPostDetail({
-      firestore,
-      ...readback(),
-      ...network,
-      purgeConfig: config(),
-      operationId: event.params.queueId,
-      // The marker of a removal can come later than ten seconds, and a missed check costs staff
-      // one to two minutes. The purge and this wait stay under the sixty-second limit and claim.
-      removalWaitMs: 40_000,
-    });
+    const work = { firestore, ...readback(), ...network, purgeConfig: config(), proofWaitMs: PROOF_WAIT_MS };
+    // The Home check of this publication has its own claim and no event of its own.
+    const [post] = await Promise.allSettled([
+      recoverNoBuildPostDetail({ ...work, operationId: event.params.queueId }),
+      recoverNoBuildHomeRefresh(work),
+    ]);
+    if (post.status === "rejected") throw post.reason;
   };
 }
 

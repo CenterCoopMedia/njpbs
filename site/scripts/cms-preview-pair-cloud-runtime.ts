@@ -111,6 +111,8 @@ export async function serveCmsPreviewPairCloud({
             projectId: target.projectId,
             ...credentials,
             dependencies: cloudPreviewJobs({
+              stateDirectory,
+              deploymentEnvironment,
               firestore,
               storage,
               rendererSha,

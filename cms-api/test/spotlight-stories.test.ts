@@ -1,0 +1,159 @@
+import { env as workerEnv } from "cloudflare:workers";
+import { createExecutionContext, runInDurableObject } from "cloudflare:test";
+import { expect, it } from "vitest";
+import { createCmsApiHandler, PublicContentEntrypoint, type CmsApiEnv } from "../src/index";
+import type { SpotlightSearch, SpotlightStories } from "../src/spotlight-stories";
+
+const SPOTLIGHT_STORIES = (workerEnv as unknown as { SPOTLIGHT_STORIES: DurableObjectNamespace<SpotlightStories> })
+  .SPOTLIGHT_STORIES;
+const row = (id: string, title: string, body = "") => ({
+  id,
+  guid: `urn:${id}`,
+  slug: id,
+  title,
+  date: "2020-01-02",
+  byline: "Ann Reed",
+  summary: "",
+  publishedAt: "2020-01-02T05:00:00Z",
+  modifiedAt: "2020-01-02T05:00:00Z",
+  video: false,
+  image: null,
+  categories: ["Education", "Education"],
+  tags: ["Education", "Water"],
+  body,
+});
+const post = (changes: unknown, headers: HeadersInit = { "x-njpbs-cms-edge": "fixture-edge" }, binding = true) =>
+  createCmsApiHandler().fetch(
+    new Request("https://api.example.org/_internal/spotlight-stories", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(changes),
+    }),
+    {
+      ...workerEnv,
+      CMS_EDGE_ORIGIN_SECRET: "fixture-edge",
+      SPOTLIGHT_STORIES: binding ? SPOTLIGHT_STORIES : undefined,
+    } as unknown as CmsApiEnv,
+  );
+const find = (words: string) =>
+  runInDurableObject(SPOTLIGHT_STORIES.getByName("published"), (_: SpotlightStories, { storage }) =>
+    [
+      ...storage.sql.exec(
+        "SELECT id FROM story_text JOIN story ON n = story_text.rowid WHERE story_text MATCH ? ORDER BY id",
+        words,
+      ),
+    ].map(({ id }) => id),
+  );
+
+it("saves, replaces and removes stories, so the search finds only the present text", async () => {
+  const first = await post([
+    { id: "a", row: row("a", "Peña’s water plan", "The old text") },
+    { id: "b", row: row("b", "Schools") },
+  ]);
+  expect([first.status, await first.json()]).toEqual([200, { total: 2 }]);
+  expect(await find("pena water")).toEqual(["a"]);
+  expect(await (await post([{ id: "a", row: row("a", "Rivers", "The new text") }])).json()).toEqual({ total: 2 });
+  expect(await find("text")).toEqual(["a"]);
+  expect(await find("old OR pena")).toEqual([]);
+  expect(
+    await (
+      await post([
+        { id: "a", row: null },
+        { id: "never-there", row: null },
+      ])
+    ).json(),
+  ).toEqual({ total: 1 });
+  expect(await find("reed")).toEqual(["b"]);
+  // One wrong story stops the whole group.
+  await expect(
+    post([
+      { id: "b", row: null },
+      { id: "c", row: { ...row("c", "C"), date: null } },
+    ]),
+  ).rejects.toThrow();
+  expect(await find("reed")).toEqual(["b"]);
+});
+
+it("refuses a request without the server credential, and has no such address without the binding", async () => {
+  expect((await post([], {})).status).toBe(403);
+  expect((await post([], { "x-njpbs-cms-edge": "fixture-edge", origin: "https://admin.njpbs.org" })).status).toBe(403);
+  expect((await post([], undefined, false)).status).toBe(404);
+});
+
+const reader = (changes = {}) =>
+  new PublicContentEntrypoint(createExecutionContext(), {
+    ...workerEnv,
+    SPOTLIGHT_STORIES,
+    CMS_DEPLOYMENT_ENVIRONMENT: "development",
+    FIREBASE_PROJECT_ID: "njpbs-site-dev",
+    FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site-dev.cloudfunctions.net",
+    ADMIN_ORIGIN: "https://dev-admin.example.org",
+    ...changes,
+  } as unknown as CmsApiEnv);
+const all: SpotlightSearch = { query: "", topic: "", year: "", sort: "newest", page: 1 };
+
+it("finds stories by words, topic and year, best match or newest first", async () => {
+  const story = (id: string, title: string, year: number, body: string, categories: string[]) => ({
+    id,
+    row: { ...row(id, title, body), date: `${year}-03-04`, publishedAt: `${year}-03-04T05:00:00Z`, categories },
+  });
+  await post([
+    { id: "a", row: null },
+    { id: "b", row: null },
+    story("old", "School funding", 2012, "", ["Education"]),
+    story("new", "The budget", 2024, "The funding of each school. A charter school’s lease.", ["Budget"]),
+    ...Array.from({ length: 20 }, (_, n) => story(`more-${n}`, `Weather ${n}`, 2015, "", ["Weather"])),
+  ]);
+  const search = async (wanted: Partial<SpotlightSearch>) => {
+    const found = await reader().searchSpotlight({ ...all, ...wanted }, "192.0.2.1");
+    if (!found || !("stories" in found)) throw new Error("No answer");
+    return found;
+  };
+  const slugs = async (wanted: Parameters<typeof search>[0]) => (await search(wanted)).stories.map(({ slug }) => slug);
+  expect(await slugs({ query: "school funding", sort: "best" })).toEqual(["old", "new"]);
+  expect(await slugs({ query: "school funding" })).toEqual(["new", "old"]);
+  expect(await slugs({ query: "“school funding”" })).toEqual(["old"]);
+  expect(await slugs({ query: "school’s lease" })).toEqual(["new"]);
+  expect(await slugs({ query: 'title: "NEAR( OR *' })).toEqual([]);
+  expect(await slugs({ query: "?!" })).toEqual([]);
+  expect(await slugs({ topic: "Education", year: "2012" })).toEqual(["old"]);
+  expect(await slugs({ query: "school", year: "2024" })).toEqual(["new"]);
+  const second = await search({ page: 2 });
+  expect([second.total, second.pages, second.stories.length]).toEqual([22, 2, 2]);
+  expect([second.topics, second.years]).toEqual([
+    ["Budget", "Education", "Weather"],
+    ["2024", "2015", "2012"],
+  ]);
+});
+
+it("gives the ten newest stories without videos to the feed, sections before tags", async () => {
+  const story = (n: number, changes = {}) => {
+    const id = `feed-${n}`;
+    return { id, row: { ...row(id, id), publishedAt: `2030-01-${n}T05:00:00Z`, ...changes } };
+  };
+  const image = { url: "https://media.example.org/a.jpg", mimeType: "image/jpeg", width: 900, height: 600 };
+  await post([
+    ...Array.from({ length: 11 }, (_, n) => story(n + 10)),
+    story(21, { video: true }),
+    story(22, { image, categories: ["Water", "Budget"], tags: ["Bridges", "Water"] }),
+  ]);
+  const feed = await reader().getSpotlightFeed("192.0.2.5");
+  if (!Array.isArray(feed)) throw new Error("No answer");
+  expect(feed.map(({ slug }) => slug)).toEqual([22, 20, 19, 18, 17, 16, 15, 14, 13, 12].map((n) => `feed-${n}`));
+  expect(feed[0]).toMatchObject({ guid: "urn:feed-22", image, topics: ["Budget", "Water", "Bridges"] });
+  expect(feed[1].image).toBeNull();
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightFeed("192.0.2.5")).toBeNull();
+});
+
+it("limits the searches of one connection, and has no answer outside development", async () => {
+  const replies = await Promise.all(Array.from({ length: 70 }, () => reader().searchSpotlight(all, "192.0.2.2")));
+  expect(replies.filter((reply) => reply && "retryAfterSeconds" in reply).length).toBeGreaterThan(5);
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).searchSpotlight(all, "192.0.2.3")).toBeNull();
+  const production = {
+    CMS_DEPLOYMENT_ENVIRONMENT: "production",
+    FIREBASE_PROJECT_ID: "njpbs-site",
+    FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site.cloudfunctions.net",
+    ADMIN_ORIGIN: "https://admin.njpbs.org",
+  };
+  expect(await reader(production).searchSpotlight(all, "192.0.2.4")).toBeNull();
+});

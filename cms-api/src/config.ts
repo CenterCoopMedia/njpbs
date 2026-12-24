@@ -17,11 +17,13 @@ export type RateClass =
   | "report"
   | "preview"
   | "publish"
-  | "liveBlogUpdate"
+  | "pluginFile"
+  | "unverified"
   | "worker"
   | "accountRequest"
   | "accountRecovery"
-  | "desktopPairingPoll";
+  | "desktopPairingPoll"
+  | "spotlightSearch";
 
 export interface EndpointPolicy {
   contentType: "json" | "multipart" | "multipart-or-json";
@@ -262,106 +264,65 @@ export interface RatePolicy {
   ip: BucketPolicy;
 }
 
-// Actor limits stop one signed-in account from exhausting a costly boundary.
-// IP limits are four times wider so several staff members can share one office
-// network without consuming each other's normal budget.
+// A limit here stops a script or a client bug in a loop. It must never stop a person,
+// so each staff limit is about ten times faster than the fastest normal work (#2044).
+// The paid services have their own daily limits in the Functions.
+//
+// Signed-in routes check the token first. A valid token spends the person's row and
+// then the office row, which fits 50 people at full speed behind one address. A missing
+// or refused token spends the strict `unverified` row instead, so a stranger cannot
+// use up the newsroom's row and the newsroom cannot use up the strict one.
+const OFFICE_PEOPLE = 50;
+function staff(capacity: number, refillPerSecond: number): RatePolicy {
+  return {
+    actor: { capacity, refillPerSecond },
+    ip: { capacity: capacity * OFFICE_PEOPLE, refillPerSecond: refillPerSecond * OFFICE_PEOPLE },
+  };
+}
+
 export const RATE_POLICIES = Object.freeze({
-  liveProductionConnect: {
-    actor: { capacity: 6, refillPerSecond: 1 / 10 },
-    ip: { capacity: 24, refillPerSecond: 0.4 },
+  liveProductionConnect: staff(30, 1 / 2),
+  liveProduction: staff(600, 20),
+  // Page loads need a larger burst than individual CMS reads because each
+  // private asset is admitted separately. These buckets do not spend CMS quota.
+  staffSite: staff(2_400, 80),
+  read: staff(600, 20),
+  // Charge one token per requested poster, up to the Function's 100-item page.
+  sourcePosters: staff(3_000, 20),
+  // A full manifest can read 5,001 descriptors and 5,000 catalog records.
+  videoSearchManifest: staff(30, 1 / 5),
+  mutation: staff(300, 10),
+  metadata: staff(200, 5),
+  // Best-effort analytics must never consume an editorial action's request budget.
+  usage: staff(120, 5),
+  // History needs up to 87 native count queries.
+  usageReport: staff(30, 1 / 5),
+  transcription: staff(20, 1 / 10),
+  lifecycle: staff(120, 2),
+  upload: staff(200, 2),
+  // Each image spends at least one token, then one per additional 2 MiB received.
+  // 100 photos of 10 MB fit in one batch.
+  imageUpload: staff(1_000, 10),
+  // A call signs at most six parts.
+  multipartControl: staff(400, 40),
+  report: staff(30, 1 / 30),
+  preview: staff(60, 1),
+  // A direct live blog update spends this budget too, in addition to `mutation`.
+  publish: staff(60, 1),
+
+  // The rows below belong to callers without a staff token. They stay strict.
+  unverified: {
+    actor: { capacity: 120, refillPerSecond: 2 },
+    ip: { capacity: 120, refillPerSecond: 2 },
   },
-  liveProduction: {
-    actor: { capacity: 120, refillPerSecond: 4 },
-    ip: { capacity: 480, refillPerSecond: 16 },
+  // A plugin frame loads its files without a token.
+  pluginFile: {
+    actor: { capacity: 240, refillPerSecond: 8 },
+    ip: { capacity: 960, refillPerSecond: 32 },
   },
   desktopPairingPoll: {
     actor: { capacity: 60, refillPerSecond: 1 },
     ip: { capacity: 60, refillPerSecond: 1 },
-  },
-  // Page loads need a larger burst than individual CMS reads because each
-  // private asset is admitted separately. These buckets do not spend CMS quota.
-  staffSite: {
-    actor: { capacity: 240, refillPerSecond: 8 },
-    ip: { capacity: 960, refillPerSecond: 32 },
-  },
-  read: {
-    actor: { capacity: 60, refillPerSecond: 2 },
-    ip: { capacity: 240, refillPerSecond: 8 },
-  },
-  // Charge one token per requested poster, up to the Function's 100-item page.
-  // Three full pages cover opening, searching and paging without tile fan-out.
-  sourcePosters: {
-    actor: { capacity: 300, refillPerSecond: 2 },
-    ip: { capacity: 1200, refillPerSecond: 8 },
-  },
-  // A full manifest can read 5,001 descriptors and 5,000 catalog records.
-  // Allow entry plus two conflict retries, then one fresh scan per minute.
-  videoSearchManifest: {
-    actor: { capacity: 3, refillPerSecond: 1 / 60 },
-    ip: { capacity: 12, refillPerSecond: 1 / 15 },
-  },
-  mutation: {
-    actor: { capacity: 30, refillPerSecond: 1 },
-    ip: { capacity: 120, refillPerSecond: 4 },
-  },
-  metadata: {
-    actor: { capacity: 20, refillPerSecond: 0.5 },
-    ip: { capacity: 80, refillPerSecond: 2 },
-  },
-  // Best-effort analytics must never consume an editorial action's request budget.
-  usage: {
-    actor: { capacity: 24, refillPerSecond: 1 },
-    ip: { capacity: 240, refillPerSecond: 10 },
-  },
-  // History needs up to 87 native count queries. Admit all three windows,
-  // then one report per minute per account, separately from editorial reads.
-  usageReport: {
-    actor: { capacity: 3, refillPerSecond: 1 / 60 },
-    ip: { capacity: 12, refillPerSecond: 1 / 15 },
-  },
-  transcription: {
-    actor: { capacity: 2, refillPerSecond: 1 / 300 },
-    ip: { capacity: 8, refillPerSecond: 4 / 300 },
-  },
-  lifecycle: {
-    actor: { capacity: 10, refillPerSecond: 0.2 },
-    ip: { capacity: 40, refillPerSecond: 0.8 },
-  },
-  upload: {
-    actor: { capacity: 8, refillPerSecond: 1 / 30 },
-    ip: { capacity: 32, refillPerSecond: 4 / 30 },
-  },
-  // Each image spends at least one token, then one per additional 2 MiB received.
-  // Small photo batches keep their 40-request burst. Large uploads share a
-  // 80 MiB burst and 40 MiB/minute refill instead of multiplying that by 25 MiB.
-  imageUpload: {
-    actor: { capacity: 40, refillPerSecond: 1 / 3 },
-    ip: { capacity: 160, refillPerSecond: 4 / 3 },
-  },
-  // A call signs at most six parts. Four calls per second permits up to 24
-  // bounded part grants while starts remain on the slower upload budget.
-  multipartControl: {
-    actor: { capacity: 40, refillPerSecond: 4 },
-    ip: { capacity: 160, refillPerSecond: 16 },
-  },
-  report: {
-    actor: { capacity: 5, refillPerSecond: 1 / 180 },
-    ip: { capacity: 20, refillPerSecond: 4 / 180 },
-  },
-  preview: {
-    actor: { capacity: 5, refillPerSecond: 1 / 60 },
-    ip: { capacity: 20, refillPerSecond: 4 / 60 },
-  },
-  publish: {
-    actor: { capacity: 3, refillPerSecond: 1 / 120 },
-    ip: { capacity: 12, refillPerSecond: 4 / 120 },
-  },
-  // A direct live blog update queues a publication from cmsSaveContent, which
-  // already spends the mutation budget. This extra budget covers an entry every
-  // minute or two plus corrections on election night.
-  liveBlogUpdate: {
-    actor: { capacity: 6, refillPerSecond: 1 / 10 },
-    ip: { capacity: 24, refillPerSecond: 4 / 10 },
   },
   // The IP bucket runs before worker authentication or origin forwarding.
   // Its small burst permits normal claim, heartbeat and completion retries.
@@ -376,6 +337,12 @@ export const RATE_POLICIES = Object.freeze({
   accountRecovery: {
     actor: { capacity: 2, refillPerSecond: 1 / 900 },
     ip: { capacity: 5, refillPerSecond: 1 / 180 },
+  },
+  // Readers have no account. One search at a time uses the database of NJ Spotlight stories,
+  // and the site search asks after each pause in typing.
+  spotlightSearch: {
+    actor: { capacity: 60, refillPerSecond: 1 },
+    ip: { capacity: 60, refillPerSecond: 1 },
   },
 } satisfies Record<RateClass, RatePolicy>);
 

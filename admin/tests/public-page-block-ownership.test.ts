@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminBlock } from "../src/lib/block-factory";
 import { homeCompositionDefaults } from "../../packages/content-core/src/home-composition";
+import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
 import { editContentRows } from "../src/lib/content-row-editing";
 import {
   blocksForPublicPageSave,
@@ -98,6 +99,21 @@ describe("public page block ownership", () => {
     expect(saved[3]).toEqual({ ...legacyHeading, order: 3, visible: false });
     expect(saved[0]).toEqual({ ...donation, order: 0 });
     expect(input[0]).toBe(notice);
+  });
+
+  it.each(["watch", "live", "kids", "about"] as const)("moves a %s section in the page outline's row model and saves it without a fixed place", (pageId) => {
+    const seed = pageCompositionSeed(pageId)!.blocks as AdminBlock[];
+    const editable = editableBlocksForPublicPage(pageId, seed);
+    const ids = seed.map((block) => block.id);
+    expect(editable.map((block) => block.id)).toEqual(ids);
+    expect(editable.some((block) => block.section !== undefined)).toBe(false);
+    const { blocks } = editContentRows("programLanding", editable, {
+      kind: "move",
+      id: ids[3]!,
+      destination: { beforeId: ids[1]! },
+    });
+    const saved = blocksForPublicPageSave(pageId, seed, blocks);
+    expect(saved.map((block) => block.id)).toEqual([ids[0], ids[3], ids[1], ids[2], ...ids.slice(4)]);
   });
 
   it("round-trips the complete marked Home composition", () => {

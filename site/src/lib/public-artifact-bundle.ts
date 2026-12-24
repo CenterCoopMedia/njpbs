@@ -49,6 +49,10 @@ import {
   validateCmsSettingsValues,
 } from "../../../packages/content-core/src/cms-settings.ts";
 import type { PublicHomepageBannerBuildData } from "./public-homepage-banner";
+import {
+  isHomepageBannerArtwork,
+  type HomepageBannerArtwork,
+} from "../../../packages/content-core/src/homepage-banner-artwork.ts";
 import { isNjDecidesBuildData, type NjDecidesBuildData } from "./nj-decides-settings.ts";
 import { isUnderwritingBuildData, type UnderwritingBuildData } from "./underwriting-settings.ts";
 
@@ -410,6 +414,7 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
       "endsAt",
       "excludedPaths",
       "standardPresentation",
+      "artwork",
       "sourceVersion",
       "publishedAt",
     ]);
@@ -466,17 +471,27 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
     ) {
       throw new Error("The standard homepage banner presentation is invalid");
     }
+    if (setting.artwork !== undefined && (setting.njDecides !== false || !isHomepageBannerArtwork(setting.artwork))) {
+      throw new Error("The standard homepage banner artwork is invalid");
+    }
   }
   const receipt = assertPublicArtifactInventoryReceipt(value.receipt);
-  for (const setting of value.settings)
-    if (isNjDecidesBuildData(setting) || isUnderwritingBuildData(setting)) {
+  for (const setting of value.settings) {
+    const banner = setting.settingId === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID;
+    if (banner || isNjDecidesBuildData(setting) || isUnderwritingBuildData(setting)) {
+      const rendered = banner
+        ? setting.artwork
+          ? [(setting.artwork as HomepageBannerArtwork).assetId]
+          : []
+        : Object.keys(setting.assets as object).sort();
       const owner = receipt.owners.find(
         (row) => row.collection === "cmsSettings" && row.documentId === setting.settingId,
       );
-      if (!owner || !isDeepStrictEqual(owner.assetIds, Object.keys(setting.assets).sort())) {
+      if (!owner || !isDeepStrictEqual(owner.assetIds, rendered)) {
         throw new Error("A settings image inventory differs from its rendered assets");
       }
     }
+  }
   const homeSources =
     value.homeSources === undefined
       ? undefined

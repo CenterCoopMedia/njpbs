@@ -29,6 +29,13 @@ it.each(families)("preserves %s attempt budgets, lease and failure feedback", (f
   expect(original).toEqual({ ...identity, status: "pending", attempts: 0, nextAttemptAt: 1_000, claim: null });
 });
 
+it("keeps the reason of the last failed attempt on the record", () => {
+  const row = { transport: "post-no-build-v1", status: "pending", attempts: 1, claim: "claim" };
+  const lastFailure = { attempt: 1, at: 5, reason: "Public Post check timed out" };
+  for (const leased of [false, true])
+    expect(policy.publicationFailure(row, "post", 5, leased, lastFailure.reason)).toMatchObject({ lastFailure });
+});
+
 it("retains Home's initial child shape and the separate proof's exhausted status", () => {
   expect(policy.publicationAttempt({ owner: "page-no-build-v1", status: "pending" }, "home", 0)).toBe("claim");
   expect(policy.publicationAttempt({ transport: "page-no-build-v1", status: "pending" }, "page", 0)).toBeNull();

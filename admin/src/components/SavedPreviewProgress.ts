@@ -137,23 +137,23 @@ export function createPreviewProgressDocument(popup: Window) {
   footer.append(
     element("p", "preview-help", "You can keep editing in the CMS. This tab will open your preview automatically."),
   );
-  const pause = element("button", "preview-motion", "Pause motion");
-  pause.type = "button";
-  pause.setAttribute("aria-pressed", "false");
-  pause.addEventListener("click", () => {
+  const motion = element("button", "preview-motion", "Pause motion");
+  motion.type = "button";
+  motion.setAttribute("aria-pressed", "false");
+  motion.addEventListener("click", () => {
     const paused = main.dataset.paused !== "true";
     main.dataset.paused = String(paused);
-    pause.setAttribute("aria-pressed", String(paused));
-    pause.textContent = paused ? "Resume motion" : "Pause motion";
+    motion.setAttribute("aria-pressed", String(paused));
+    motion.textContent = paused ? "Resume motion" : "Pause motion";
   });
-  footer.append(pause);
+  footer.append(motion);
   content.append(status, steps, note, footer);
   main.append(header, scene, content);
   document.body.replaceChildren(main);
 
   let current: ProgressState | undefined;
-  function update(state: ProgressState) {
-    if (state === current) return;
+  function update(state: ProgressState, detailText?: string) {
+    if (state === current && !detailText) return;
     current = state;
     const message = messages[state];
     const failed = message.step < 0;
@@ -162,7 +162,7 @@ export function createPreviewProgressDocument(popup: Window) {
     main.dataset.progress = state;
     document.title = `${message.heading} | Boardwalk`;
     heading.textContent = message.heading;
-    detail.textContent = message.detail;
+    detail.textContent = detailText ?? message.detail;
     for (const [index, stage] of stages.entries()) {
       stage.dataset.complete = String(index < message.step);
       if (index === message.step) stage.setAttribute("aria-current", "step");
@@ -172,5 +172,11 @@ export function createPreviewProgressDocument(popup: Window) {
     footer.hidden = failed;
   }
   update("preparing");
-  return { update };
+  // The next `update` replaces these words, also when the stage is the same.
+  function pause(words: string) {
+    current = undefined;
+    heading.textContent = "Waiting to try again";
+    detail.textContent = words;
+  }
+  return { update, pause };
 }

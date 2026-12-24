@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Arrange the Watch, Live and Kids pages",
+  "body": "You can now drag any section of the Watch, Live and Kids pages to a new place, or add new content between two sections, as on the About page. The public page shows the sections in the same order as the editor. On Live, the player and the program lines stay at the top. Buttons at the top of the page stay large, and buttons in other places show as text links.",
+  "prs": []
+}

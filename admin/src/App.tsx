@@ -1,3 +1,4 @@
+import { rateLimitMessage } from "./lib/rate-limit";
 import { InfoTooltip } from "./components/ui/InfoTooltip";
 import { lazyPage, PageFileMessage } from "./components/PageFileRecovery";
 import { PageFileLoadError } from "./lib/page-file-load";
@@ -134,7 +135,7 @@ function accountActionError(actionError: unknown, creatingAccount: boolean) {
       message = "This account is turned off. Ask a CMS administrator to turn it back on.";
       break;
     case "auth/too-many-requests":
-      message = "Too many attempts. Wait a few minutes, then try again.";
+      message = rateLimitMessage(actionError) ?? "Too many attempts. Wait a few minutes, then try again.";
       break;
     case "auth/weak-password":
       message = "Choose a stronger password with at least eight characters.";

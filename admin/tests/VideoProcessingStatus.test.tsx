@@ -113,7 +113,7 @@ describe("video processing evidence", () => {
   });
   it("explains why a paid transcript waits without calling it failed", () => {
     render(<VideoProcessingStatus kind="Transcript" state="queued" processing={{ ...details, statusCode: "paid_budget_unavailable" }} />);
-    expect(screen.getByText(/waiting for the paid allowance or another paid request to finish/)).toBeVisible();
+    expect(screen.getByText(/waiting for paid minutes/)).toBeVisible();
     expect(within(screen.getByRole("status")).getByText("Queued")).toBeVisible();
   });
   it("explains why an original export is queued and how to release it", () => {

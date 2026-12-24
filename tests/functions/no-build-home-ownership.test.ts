@@ -192,6 +192,41 @@ describe("Home Page authority at the Firestore boundary", () => {
     expect((await authority()).homeRefresh).toMatchObject({ revision: 2, sourceOperationId: secondId });
   });
 
+  it("keeps the first waiting time, a failed try and the last proof when newer changes replace the refresh", async () => {
+    await handoff();
+    await acceptPost();
+    const first = await db.doc("cmsPublishQueue/POSTrefreshoperat001/homePageRefresh/home").get();
+    expect(first.data()).not.toHaveProperty("waitingSince");
+    const waitingSince = first.createTime?.toMillis();
+    await first.ref.update({ status: "failed", attempts: 4, claim: null, nextAttemptAt: null });
+    for (const [id, version] of [["POSTrefreshoperat002", 4], ["POSTrefreshoperat003", 5]] as const) {
+      await acceptPost(id, post(version));
+      expect((await db.doc(`cmsPublishQueue/${id}/homePageRefresh/home`).get()).data()).toMatchObject({ status: "pending", waitingSince, triedBefore: true });
+    }
+    // A change after a proven refresh waits on its own, and the next one keeps the time of the proof.
+    const third = db.doc("cmsPublishQueue/POSTrefreshoperat003/homePageRefresh/home");
+    await third.update({ status: "verified", completedAt: new Date(5_000) });
+    await db.doc(HOME_PAGE_OWNER_PATH).update({ "homeRefresh.status": "verified" });
+    await acceptPost("POSTrefreshoperat004", post(6));
+    const fourth = (await db.doc("cmsPublishQueue/POSTrefreshoperat004/homePageRefresh/home").get()).data();
+    expect(fourth).toMatchObject({ provenAt: 5_000 });
+    expect(fourth).not.toHaveProperty("waitingSince");
+    expect(fourth).not.toHaveProperty("triedBefore");
+    await acceptPost("POSTrefreshoperat005", post(7));
+    expect((await db.doc("cmsPublishQueue/POSTrefreshoperat005/homePageRefresh/home").get()).data()).toMatchObject({ provenAt: 5_000 });
+    // A new version of the homepage keeps the wait until it is proven itself.
+    await handoff({ id: "HOMEpageoperation002" });
+    await db.doc("cmsPublishQueue/HOMEpageoperation002").set({ status: "failed", attempts: 4, claim: null, nextAttemptAt: null });
+    const fifth = await db.doc("cmsPublishQueue/POSTrefreshoperat005/homePageRefresh/home").get();
+    await acceptPost("POSTrefreshoperat007", post(9));
+    expect((await db.doc("cmsPublishQueue/POSTrefreshoperat007/homePageRefresh/home").get()).data())
+      .toMatchObject({ waitingSince: fifth.data()?.waitingSince, triedBefore: true, provenAt: 5_000 });
+    await handoff({ id: "HOMEpageoperation003" });
+    await db.doc("cmsPublishQueue/HOMEpageoperation003").set({ status: "success", completedAt: new Date(9_000) });
+    await acceptPost("POSTrefreshoperat006", post(10));
+    expect((await db.doc("cmsPublishQueue/POSTrefreshoperat006/homePageRefresh/home").get()).data()).toMatchObject({ provenAt: 9_000 });
+  });
+
   it("supersedes pending Post refresh on a new Home publication without resetting its revision", async () => {
     await handoff();
     await acceptPost();

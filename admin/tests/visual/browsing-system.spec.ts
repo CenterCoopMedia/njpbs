@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "./fixtures";
+import { expect, test, type Locator, expectSamePlace } from "./fixtures";
 import { freezeClock, openSpecimen, waitForFonts } from "./capture";
 
 async function settledRowBackground(row: Locator) {
@@ -227,7 +227,7 @@ test("queue refresh keeps its text footprint and a failed read recovers", async 
   const pending = page.getByRole("button", { name: /^Refresh publish activity: Refreshing publish activity$/ });
   await expect(pending).toHaveAttribute("aria-busy", "true");
   await waitForFonts(page);
-  expect((await pending.boundingBox())!.width).toBe(idleWidth);
+  expectSamePlace((await pending.boundingBox())!.width, idleWidth);
   await expect(pending).toBeDisabled();
   await page.goto(`${url}error`);
   const publishFailure = page.getByText("Publish activity could not be loaded", { exact: true });

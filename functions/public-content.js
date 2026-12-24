@@ -599,8 +599,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
 }
 
 const cmsGetPublicPage = cmsOnRequest(
-  // Under load this reader passes the default 256 MiB and Cloud Run stops it (#1068).
-  { invoker: "public", minInstances: 0, memory: "512MiB" },
+  // One instance reached 89% of 512 MiB. The Post catalog and list files in its memory grow with the Posts.
+  { invoker: "public", minInstances: 0, memory: "1GiB" },
   createCmsGetPublicPageHandler({ decisionCache: createPublicDecisionCache() }),
 );
 

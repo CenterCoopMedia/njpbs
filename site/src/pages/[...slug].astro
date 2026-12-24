@@ -155,7 +155,6 @@ const heroBackgroundImage = cmsEntry?.data.heroBackgroundImage
   : undefined;
 let cmsServicePage: LaunchFallbackPage | undefined;
 let cmsService: ReturnType<typeof projectCmsServicePage> | undefined;
-let cmsTailEntry: CollectionEntry<"cmsPages"> | undefined;
 if (cmsEntry?.data.family === "service" && !usesServiceComposition(cmsEntry.data)) {
   const frame = launchFallbackPages[cmsEntry.data.pageId as keyof typeof launchFallbackPages];
   if (!frame) {
@@ -179,15 +178,6 @@ if (cmsEntry?.data.family === "service" && !usesServiceComposition(cmsEntry.data
     assets: cardAssets,
   });
   cmsServicePage = cmsService.page;
-  if (cmsService.remainingBlocks.length > 0) {
-    cmsTailEntry = {
-      ...cmsEntry,
-      data: {
-        ...cmsEntry.data,
-        blocks: cmsService.remainingBlocks,
-      },
-    };
-  }
 }
 ---
 
@@ -245,20 +235,14 @@ if (cmsEntry?.data.family === "service" && !usesServiceComposition(cmsEntry.data
         <CmsPage entry={cmsEntry} />
       )}
       {cmsServicePage && cmsEntry && (
-        <>
-          <PublicSubpage
-            page={cmsServicePage}
-            cmsService={cmsService}
-            pageTheme={cmsEntry.data.pageTheme}
-            heroBackgroundImage={heroBackgroundImage}
-            heroBackgroundPosition={cmsEntry.data.heroBackgroundPosition}
-          />
-          {cmsTailEntry && (
-            <div class="wrap">
-              <CmsBlocks entry={cmsTailEntry} contained={false} />
-            </div>
-          )}
-        </>
+        <PublicSubpage
+          page={cmsServicePage}
+          cmsService={cmsService}
+          cmsEntry={cmsEntry}
+          pageTheme={cmsEntry.data.pageTheme}
+          heroBackgroundImage={heroBackgroundImage}
+          heroBackgroundPosition={cmsEntry.data.heroBackgroundPosition}
+        />
       )}
       {!cmsEntry && page && <PublicSubpage page={page} />}
       {entry && Content && (

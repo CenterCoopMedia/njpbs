@@ -26,6 +26,11 @@ import { buildScheduleExport } from "../src/lib/schedule-export";
 import type { BakedScheduleData } from "../src/lib/schedule-feed";
 import { checkNewslettersSignup } from "./check-newsletters-signup";
 import { assertGivingPageOrder } from "../tests/fixtures/giving-page";
+import {
+  pageCompositionSeed,
+  pageSeedAsset,
+  pageSeedAssetIds,
+} from "../../packages/content-core/src/page-composition-seeds";
 import staffPage from "../../tests/fixtures/staff-page-editorial.json";
 
 const require = createRequire(new URL("../../tests/public-post-runtime/package.json", import.meta.url));
@@ -284,6 +289,79 @@ try {
     assert.equal(html.includes('data-page-theme="nj-decides"'), scenario.heading);
     assert.equal(html.includes('aria-label="Election announcement"'), scenario.enabled && !scenario.heading);
   }
+  const aboutRead = publishedPageRead("about", rendererSha);
+  const [aboutActions, ...aboutSections] = pageCompositionSeed("about")!.blocks;
+  const added = [
+    { id: "added-divider", type: "divider", visible: true, data: {} },
+    {
+      id: "added-heading",
+      type: "prose",
+      visible: true,
+      data: {
+        content: {
+          type: "doc",
+          content: [{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "Added heading" }] }],
+        },
+      },
+    },
+    {
+      id: "added-cards",
+      type: "card_grid",
+      visible: true,
+      data: { cards: [{ title: "Added card", href: "/contact/" }] },
+    },
+  ] as PageBlock[];
+  // Staff order wins over the section names that older About records keep.
+  const aboutOrder = [aboutActions!, ...aboutSections.slice(4), ...added, ...aboutSections.slice(0, 4)];
+  aboutRead.page.blocks = aboutOrder.map((block, order) => ({ ...block, order }));
+  const aboutHtml = await compiled.renderPublishedPage(
+    await projectPublishedPageRead(aboutRead, "about", rendererSha, now),
+  );
+  const aboutPositions = aboutOrder
+    .filter((block) => !added.includes(block))
+    .map((block) => aboutHtml.indexOf(`data-block-id="${block.id}"`));
+  assert(
+    aboutPositions.every((position, i) => position >= 0 && (i === 0 || aboutPositions[i - 1]! < position)),
+    "About shows its blocks in the saved order",
+  );
+  assert.match(aboutHtml, /class="public-page__actions"/);
+  const divider = aboutHtml.slice(aboutPositions[5], aboutPositions[6]);
+  assert.match(divider, /<hr/, "An added block stays between its neighbors");
+  assert.match(
+    aboutHtml,
+    /<h4 class="card-grid__title"><a href="\/contact\/">Added card</,
+    "A generated heading follows the text section before it",
+  );
+  // The same page with every section name removed and its blocks in a new order.
+  const reorderedServicePage = async (pageId: "watch" | "live" | "kids") => {
+    const read = publishedPageRead(pageId, rendererSha);
+    const { schedule: liveSchedule, sourceSeal } = scheduleReply.published;
+    if (pageId === "live") Object.assign(read, { schedule: liveSchedule, sourceSeal });
+    const [first, ...rest] = pageCompositionSeed(pageId)!.blocks;
+    const blocks = [first!, ...rest.reverse()].map((block, order) => ({ ...block, section: undefined, order }));
+    read.page.blocks = blocks;
+    read.page.assets = Object.fromEntries(
+      pageSeedAssetIds().map((id) => {
+        const { mimeType, width, height } = pageSeedAsset(id)!;
+        return [id, { url: `https://media.njpbs.org/cms-media/${id}/card.jpg`, mimeType, width, height }];
+      }),
+    );
+    const html = await compiled.renderPublishedPage(await projectPublishedPageRead(read, pageId, rendererSha, now));
+    const positions = blocks.map((block) => html.indexOf(`data-block-id="${block.id}"`));
+    assert(
+      positions.every((position, i) => position >= 0 && (i === 0 || positions[i - 1]! < position)),
+      `${pageId} shows its blocks in the saved order`,
+    );
+    return { html, firstBlock: positions[0]! };
+  };
+  const [watch, live, kids] = await Promise.all((["watch", "live", "kids"] as const).map(reorderedServicePage));
+  // The player is in the page itself, so a visitor without JavaScript sees it above the blocks.
+  const player = live!.html.indexOf('title="PBS livestream"');
+  assert(player >= 0 && player < live!.firstBlock, "Live keeps its player above the blocks");
+  // Kids stays child-directed by its page id and path, not by a section name.
+  const childDirected = 'name="njpbs-child-directed"';
+  assert(kids!.html.includes(childDirected) && !watch!.html.includes(childDirected), "Only Kids is child-directed");
+  assert(!/analytics-consent|googletagmanager/.test(kids!.html), "Kids has no analytics");
   const staffRead = publishedPageRead("staff", rendererSha);
   const staffProfile = staffRead.authors[0] as Record<string, unknown>;
   staffProfile.photo = {

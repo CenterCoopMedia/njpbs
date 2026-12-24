@@ -99,6 +99,8 @@ export interface VideoTranscript {
   durationSeconds?: number;
   totalSegments?: number;
   errorCode?: string;
+  /** A free retry that stopped with the same error as the attempt before it. */
+  repeatedFailure?: true;
   editRevision?: number;
   speakerNames?: Record<string, string>;
   speakerIds?: string[];

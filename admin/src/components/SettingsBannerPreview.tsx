@@ -111,7 +111,9 @@ export function SettingsPreviewSummary({ html, textOnly = false }: { html: strin
     const document = typeof DOMParser === "undefined" ? null : new DOMParser().parseFromString(html, "text/html");
     document?.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
     const text = document
-      ? Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, p, li, a"), (node) => node.textContent).join(" ")
+      ? Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6, p, li, a, img[alt]"), (node) =>
+          node instanceof HTMLImageElement ? node.alt : node.textContent,
+        ).join(" ")
       : "";
     return <p className="sr-only">{text}</p>;
   }

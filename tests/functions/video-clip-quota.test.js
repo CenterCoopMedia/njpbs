@@ -115,7 +115,7 @@ it("registers one durable library asset for concurrent saves and keeps the rende
 
 describe("video export quota API with real Firestore transactions", () => {
   it.each([
-    ["person", "exports", 30, 30, 0], ["station", "exports", 120, 120, 0],
+    ["person", "exports", 300, 300, 0], ["station", "exports", 1200, 1200, 0],
     ["person", "seconds", 86400, 86397, 3], ["station", "seconds", 345600, 345597, 3],
   ])("reports %s %s without spending allowance", async (scope, unit, limit, used, remaining) => {
     const ref = scope === "person" ? userLimit() : dayLimit();
@@ -131,8 +131,10 @@ describe("video export quota API with real Firestore transactions", () => {
     } finally { clock.mockRestore(); }
     expect(res.statusCode).toBe(429);
     expect(res.body).toMatchObject({ code: "clip_export_quota", quota: { scope, unit, limit, remaining, resetAt: "2026-10-01T00:00:00.000Z" } });
-    expect(res.body.error).toContain("00:00 UTC on 2026-10-01");
-    expect(res.body.error).toContain(scope === "person" ? (unit === "seconds" ? "your" : "Your") : "station's");
+    const owner = scope === "person" ? "your" : "the station's";
+    expect(res.body.error).toBe(unit === "seconds"
+      ? `This export needs 1 minute of ${owner} daily export time. Time left today: less than 1 minute. ProRes and Avid exports use more time than their length because they cost more to convert. The limit resets at 8:00 PM ET on September 30.`
+      : `${scope === "person" ? "You have" : "The station has"} reached the daily limit for web video clips. The limit resets at 8:00 PM ET on September 30.`);
     expect((await ref.get()).data()).toEqual(before);
     expect((await db.collection("mediaSourceClipJobs").get()).empty).toBe(true);
     expect((await db.collection("admin_logs").get()).empty).toBe(true);
@@ -142,8 +144,8 @@ describe("video export quota API with real Firestore transactions", () => {
     const first = await submit();
     const jobRef = db.collection("mediaSourceClipJobs").doc(first.id);
     await jobRef.update({ phase: "failed", active: false, retryable: true, errorCode: "conversion_failed" });
-    await userLimit().update({ count: 30 });
-    await dayLimit().update({ count: 120 });
+    await userLimit().update({ count: 300 });
+    await dayLimit().update({ count: 1200 });
     const before = (await userLimit().get()).data();
     expect((await submit()).id).toBe(first.id);
     expect((await userLimit().get()).data()).toEqual(before);

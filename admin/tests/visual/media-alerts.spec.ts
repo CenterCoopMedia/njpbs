@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect, expectSamePlace } from "./fixtures";
 
 // Shifts that follow a click within half a second do not count, the same as in the browser metric.
 const watchShifts = () => {
@@ -35,10 +35,10 @@ for (const width of [1920, 1280, 390]) {
     expect(await page.evaluate(shifts)).toBeLessThan(0.01);
     const [alertsBox, assignedBox] = [(await alerts.boundingBox())!, (await assigned.boundingBox())!];
     if (width >= 1280) {
-      expect(assignedBox.y).toBe(alertsBox.y);
+      expectSamePlace(assignedBox.y, alertsBox.y);
       const tops = await page.getByRole("heading", { level: 2 }).evaluateAll((headings) =>
         headings.map((heading) => heading.getBoundingClientRect().top));
-      expect(tops[0]).toBe(tops[1]);
+      expectSamePlace(tops[0], tops[1]);
     }
     else expect(assignedBox.y).toBeGreaterThan(alertsBox.y + alertsBox.height);
 

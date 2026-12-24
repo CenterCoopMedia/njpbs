@@ -340,7 +340,8 @@ const withdrawalOptions = {
   secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, MEDIA_CACHE_PURGE_TOKEN],
 };
 const onPublicVideoPostWithdrawal = onDocumentWritten(
-  { ...withdrawalOptions, document: "cmsPosts/{id}" },
+  // The check for other uses of a video reads every Post and Page (76% of 256 MiB).
+  { ...withdrawalOptions, document: "cmsPosts/{id}", memory: "512MiB" },
   createPublicVideoWithdrawalHandler(),
 );
 const onPublicVideoPageWithdrawal = onDocumentWritten(

@@ -30,6 +30,13 @@ import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
 import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
 import {
+  handleSpotlightStories,
+  SpotlightStories,
+  type SpotlightFeedStory,
+  type SpotlightSearch,
+  type SpotlightSearchReply,
+} from "./spotlight-stories";
+import {
   PUBLIC_CONTENT_FUNCTION,
   PublicContentRpcError,
   boundedJson,
@@ -46,7 +53,7 @@ import {
 } from "../../packages/content-core/src/datasets";
 import { isDatasetPublicProjection } from "../../packages/content-core/src/data-figure-render";
 
-export { CmsRateLimiter, LiveProductionRelay };
+export { CmsRateLimiter, LiveProductionRelay, SpotlightStories };
 
 export type CmsApiEnv = PreviewPairWakeEnvironment &
   Omit<
@@ -73,6 +80,8 @@ export type CmsApiEnv = PreviewPairWakeEnvironment &
     FIREBASE_WEB_API_KEY?: string;
     RATE_LIMITERS: DurableObjectNamespace<CmsRateLimiter>;
     LIVE_PRODUCTION_RELAYS?: DurableObjectNamespace<LiveProductionRelay>;
+    /** Development only (#1395). */
+    SPOTLIGHT_STORIES?: DurableObjectNamespace<SpotlightStories>;
     LIVE_PRODUCTION_STREAM_ENABLED?: string;
     PREVIEW_RENDERER?: PreviewPairBinding & RecordCodeBinding;
   };
@@ -115,16 +124,14 @@ export async function validateStaffSiteAccess(
   if (!/^[A-Za-z0-9._-]{1,3500}$/.test(token)) return 401;
   if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) return 503;
   const now = (deps.now ?? Date.now)();
-  const ipLimit = await consume(env, "ip", "staffSite", ip || "missing", now);
-  if (!ipLimit.allowed) return 429;
   let actor: { uid: string };
   try {
     actor = await (deps.verifyToken ?? verifyFirebaseIdToken)(token, env.FIREBASE_PROJECT_ID);
   } catch (error) {
+    if (!(await consume(env, "ip", "unverified", ip || "missing", now)).allowed) return 429;
     return error instanceof FirebaseTokenError ? 401 : 503;
   }
-  const actorLimit = await consume(env, "actor", "staffSite", actor.uid, now);
-  if (!actorLimit.allowed) return 429;
+  if (!(await consumeStaff(env, "staffSite", actor.uid, ip, now)).allowed) return 429;
   const response = await (deps.fetchOrigin ?? fetch)(`${env.FUNCTIONS_ORIGIN}/cmsValidateSiteAccess`, {
     method: "POST",
     headers: {
@@ -505,6 +512,29 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   async getArchiveAuthor(path: string): Promise<unknown> {
     const reply = await this.#readArchive("archive-author-v1", path, /^\/authors\/[a-z0-9-]{1,200}\/[a-z0-9/]{0,20}$/);
     return (reply as { author?: unknown } | null)?.author ?? null;
+  }
+
+  /** A search in the NJ Spotlight stories, or null without their database. Development only (#1395). */
+  async searchSpotlight(
+    search: SpotlightSearch,
+    address: string,
+  ): Promise<SpotlightSearchReply | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.search(search));
+  }
+
+  /** The stories of the NJ Spotlight feed, or null without their database. Development only (#1395). */
+  async getSpotlightFeed(address: string): Promise<SpotlightFeedStory[] | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.feed());
+  }
+
+  async #readSpotlight<T>(
+    address: string,
+    read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,
+  ): Promise<T | { retryAfterSeconds: number } | null> {
+    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    const limit = await consume(this.env, "ip", "spotlightSearch", address, Date.now());
+    if (!limit.allowed) return { retryAfterSeconds: limit.retryAfterSeconds };
+    return read(this.env.SPOTLIGHT_STORIES.getByName("published"));
   }
 
   async #readArchive(mode: string, path: string, allowed: RegExp): Promise<unknown> {
@@ -933,6 +963,19 @@ async function consume(
   });
 }
 
+// The person's row comes first, so a refused person never spends the office row.
+async function consumeStaff(
+  env: CmsApiEnv,
+  rateClass: RateClass,
+  uid: string,
+  ip: string | null,
+  nowMs: number,
+): Promise<ConsumeResult & { scope: "actor" | "ip" }> {
+  const actor = await consume(env, "actor", rateClass, uid, nowMs);
+  if (!actor.allowed) return { ...actor, scope: "actor" };
+  return { ...(await consume(env, "ip", rateClass, ip || "missing", nowMs)), scope: "ip" };
+}
+
 function sourcePosterCost(endpoint: string, body: ArrayBuffer): number {
   if (endpoint !== "cmsListSourceMedia") return 0;
   try {
@@ -1165,10 +1208,13 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       if (pathname === "/_internal/record-code") {
         return handlePrivateRecordCode(request, env);
       }
+      // The Functions and the fill script save the published NJ Spotlight stories here.
+      if (pathname === "/_internal/spotlight-stories" && env.SPOTLIGHT_STORIES)
+        return handleSpotlightStories(request, env.CMS_EDGE_ORIGIN_SECRET, env.SPOTLIGHT_STORIES);
       if (pluginFile) {
         if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) return respond(new Response(null, { status: 503 }), "cmsPluginFile");
         try {
-          const limit = await consume(env, "ip", "staffSite", clientIp(request) ?? "missing", startedAt);
+          const limit = await consume(env, "ip", "pluginFile", clientIp(request) ?? "missing", startedAt);
           if (!limit.allowed)
             return respond(
               new Response(null, { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }),
@@ -1207,24 +1253,25 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           return streamResponse(new Response(null, { status: 400 }));
         }
         try {
-          const limit = await consume(env, "ip", "liveProductionConnect", clientIp(request) ?? "missing", startedAt);
-          if (!limit.allowed)
-            return streamResponse(
+          const ip = clientIp(request);
+          const limited = (limit: ConsumeResult) =>
+            streamResponse(
               new Response(null, { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }),
             );
+          const refuse = async (status: 401 | 503) => {
+            const limit = await consume(env, "ip", "unverified", ip ?? "missing", startedAt);
+            return limit.allowed ? streamResponse(new Response(null, { status })) : limited(limit);
+          };
           const token = bearerToken(request);
-          if (!token) return streamResponse(new Response(null, { status: 401 }));
+          if (!token) return refuse(401);
           let uid: string;
           try {
             ({ uid } = await verifyToken(token, env.FIREBASE_PROJECT_ID));
           } catch (error) {
-            return streamResponse(new Response(null, { status: error instanceof FirebaseTokenError ? 401 : 503 }));
+            return refuse(error instanceof FirebaseTokenError ? 401 : 503);
           }
-          const actorLimit = await consume(env, "actor", "liveProductionConnect", uid, startedAt);
-          if (!actorLimit.allowed)
-            return streamResponse(
-              new Response(null, { status: 429, headers: { "retry-after": String(actorLimit.retryAfterSeconds) } }),
-            );
+          const staffLimit = await consumeStaff(env, "liveProductionConnect", uid, ip, startedAt);
+          if (!staffLimit.allowed) return limited(staffLimit);
           return streamResponse(await env.LIVE_PRODUCTION_RELAYS.getByName(binding.deviceId).fetch(request));
         } catch {
           return streamResponse(new Response(null, { status: 503 }));
@@ -1300,20 +1347,38 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         }
       };
       const ip = clientIp(request);
-      const ipLimit = await checkLimit("ip", ip ?? "missing");
-      if (ipLimit instanceof Response) return ipLimit;
-      if (!ipLimit.allowed) {
+      // Returns the refusal, or null when the row admits the request.
+      const spend = async (
+        scope: "ip" | "actor",
+        value: string,
+        rateClass: RateClass = route.policy.rateClass,
+        message = "Too many requests. Try again later.",
+      ): Promise<Response | null> => {
+        const limit = await checkLimit(scope, value, rateClass);
+        if (limit instanceof Response) return limit;
+        if (limit.allowed) return null;
         return respond(
           jsonResponse(
             429,
-            { error: "Too many requests. Try again later." },
+            { error: message },
             {
-              "retry-after": String(ipLimit.retryAfterSeconds),
-              "x-rate-limit-scope": "ip",
+              "retry-after": String(limit.retryAfterSeconds),
+              "x-rate-limit-scope": scope,
             },
           ),
           route.endpoint,
         );
+      };
+      // The person's row comes first, so a refused person never spends the office row.
+      const spendStaff = async (uid: string, rateClass?: RateClass, message?: string): Promise<Response | null> =>
+        (await spend("actor", uid, rateClass, message)) ?? (await spend("ip", ip ?? "missing", rateClass, message));
+      const signInRefusal = async (status: number, body: Record<string, unknown>): Promise<Response> =>
+        (await spend("ip", ip ?? "missing", "unverified")) ?? respond(jsonResponse(status, body), route.endpoint);
+
+      if (route.policy.auth) {
+        // These callers hold no staff token, so their own strict row admits them first.
+        const refused = await spend("ip", ip ?? "missing");
+        if (refused) return refused;
       }
 
       const anonymous = route.policy.auth === "anonymous";
@@ -1335,43 +1400,24 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         }
       } else if (!anonymous && !desktopPairing) {
         if (!token) {
-          return respond(
-            jsonResponse(401, { error: "Missing or invalid authorization header", code: "session_expired" }),
-            route.endpoint,
-          );
+          return signInRefusal(401, { error: "Missing or invalid authorization header", code: "session_expired" });
         }
         try {
           ({ uid, authTime, deviceIdentity } = await verifyToken(token, env.FIREBASE_PROJECT_ID));
         } catch (error) {
           if (error instanceof FirebaseTokenError) {
-            return respond(
-              jsonResponse(401, {
-                error: error.message,
-                code: "session_expired",
-                ...(error.reason === "token_expired" ? { reason: error.reason } : {}),
-              }),
-              route.endpoint,
-            );
+            return signInRefusal(401, {
+              error: error.message,
+              code: "session_expired",
+              ...(error.reason === "token_expired" ? { reason: error.reason } : {}),
+            });
           }
           console.error("Firebase token verification failed", { requestId, error });
-          return respond(jsonResponse(503, { error: "Authentication service is unavailable" }), route.endpoint);
+          return signInRefusal(503, { error: "Authentication service is unavailable" });
         }
 
-        const actorLimit = await checkLimit("actor", uid);
-        if (actorLimit instanceof Response) return actorLimit;
-        if (!actorLimit.allowed) {
-          return respond(
-            jsonResponse(
-              429,
-              { error: "Too many requests. Try again later." },
-              {
-                "retry-after": String(actorLimit.retryAfterSeconds),
-                "x-rate-limit-scope": "actor",
-              },
-            ),
-            route.endpoint,
-          );
-        }
+        const refused = await spendStaff(uid);
+        if (refused) return refused;
       } else if (anonymous && !request.headers.get("x-firebase-appcheck")?.trim()) {
         return respond(jsonResponse(401, { error: "Missing App Check token" }), route.endpoint);
       }
@@ -1441,72 +1487,18 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       }
 
       if (isVideoSearchManifest(route.endpoint, body)) {
-        // Refused actors do not spend the shared newsroom scan budget.
-        for (const scope of ["actor", "ip"] as const) {
-          const value = scope === "ip" ? (ip ?? "missing") : (uid ?? "missing");
-          const limit = await checkLimit(scope, value, "videoSearchManifest");
-          if (limit instanceof Response) return limit;
-          if (!limit.allowed) {
-            return respond(
-              jsonResponse(
-                429,
-                { error: "Too many search refreshes. Try again later." },
-                {
-                  "retry-after": String(limit.retryAfterSeconds),
-                  "x-rate-limit-scope": scope,
-                },
-              ),
-              route.endpoint,
-            );
-          }
-        }
+        const refused = await spendStaff(uid!, "videoSearchManifest", "Too many search refreshes. Try again later.");
+        if (refused) return refused;
       }
 
-      if (isLiveBlogUpdate(route.endpoint, body)) {
-        // Charged in addition to the mutation budget. Refused actors do not
-        // spend the shared IP budget.
-        for (const scope of ["actor", "ip"] as const) {
-          const value = scope === "ip" ? (ip ?? "missing") : (uid ?? "missing");
-          const limit = await checkLimit(scope, value, "liveBlogUpdate");
-          if (limit instanceof Response) return limit;
-          if (!limit.allowed) {
-            return respond(
-              jsonResponse(
-                429,
-                {
-                  error:
-                    "Too many live updates were published in a short time. Wait a few seconds, then publish again.",
-                },
-                {
-                  "retry-after": String(limit.retryAfterSeconds),
-                  "x-rate-limit-scope": scope,
-                },
-              ),
-              route.endpoint,
-            );
-          }
-        }
-      }
-
-      if (route.endpoint === CONTENT_OPS_ENDPOINT && isContentOpsPublish(body)) {
-        // A publish through the content API spends the same budget as a publish from Boardwalk.
-        for (const scope of ["actor", "ip"] as const) {
-          const limit = await checkLimit(scope, scope === "ip" ? (ip ?? "missing") : (uid ?? "missing"), "publish");
-          if (limit instanceof Response) return limit;
-          if (!limit.allowed) {
-            return respond(
-              jsonResponse(
-                429,
-                { error: "Too many requests. Try again later." },
-                {
-                  "retry-after": String(limit.retryAfterSeconds),
-                  "x-rate-limit-scope": scope,
-                },
-              ),
-              route.endpoint,
-            );
-          }
-        }
+      // A live blog update and a publish through the content API spend the same budget as a
+      // publish from Boardwalk, in addition to the mutation budget.
+      if (
+        isLiveBlogUpdate(route.endpoint, body) ||
+        (route.endpoint === CONTENT_OPS_ENDPOINT && isContentOpsPublish(body))
+      ) {
+        const refused = await spendStaff(uid!, "publish");
+        if (refused) return refused;
       }
 
       const posterCost = sourcePosterCost(route.endpoint, body);

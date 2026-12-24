@@ -202,10 +202,13 @@ describe("isolated development report intake", () => {
     expect((await db.collection("bugReportDeliveryOutbox").get()).size).toBe(0);
   });
 
-  it("retains the five-new-reports quota while allowing a stored retry", async () => {
+  it("retains the quota of 60 new reports in 15 minutes while allowing a stored retry", async () => {
     for (let i = 1; i <= 5; i++) {
       expect((await submitDev("viewer", { clientRequestId: `${String(i).repeat(8)}-1111-4111-8111-111111111111` })).statusCode).toBe(201);
     }
+    const quota = (await db.collection("bugReportRateLimits").get()).docs[0];
+    expect(quota.data().count).toBe(5);
+    await quota.ref.update({ count: 60 });
     expect((await submitDev("viewer", { clientRequestId: "66666666-1111-4111-8111-111111111111" })).statusCode).toBe(429);
     expect((await submitDev()).statusCode).toBe(200);
     expect((await db.collection("bug_reports").get()).size).toBe(5);

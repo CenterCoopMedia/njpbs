@@ -1,13 +1,19 @@
 // @vitest-environment node
+import { tmpdir } from "node:os";
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ upload: vi.fn(), claim: vi.fn() }));
 vi.mock("../scripts/upload-private-preview.mjs", () => ({ uploadPrivatePreview: mocks.upload }));
+vi.mock("../scripts/process-cms-preview.ts", async (original) => ({
+  ...(await original<typeof import("../scripts/process-cms-preview")>()),
+  startPrivateRender: vi.fn(() => Promise.reject(new Error("no sandbox in this test"))),
+}));
 import { cloudPreviewJobs } from "../scripts/cms-preview-cloud-jobs";
 
 const rendererSha = "a".repeat(40);
 const client = { send: vi.fn() };
 const jobs = () =>
   cloudPreviewJobs({
+    stateDirectory: tmpdir(),
     firestore: { runTransaction: mocks.claim } as never,
     storage: { client, readEditorialPublicContext: vi.fn() } as never,
     rendererSha,

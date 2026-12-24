@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, test, type Page, expectSamePlace } from "./fixtures";
 
 async function openCollectionList(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -81,9 +81,9 @@ for (const touch of [false, true]) {
         expect.soft(geometry.box.width).toBe(16);
         expect.soft(geometry.box.height).toBe(16);
         expect.soft(Math.abs(geometry.offset)).toBeLessThanOrEqual(1);
-        expect.soft(geometry.target).toEqual(geometry.peer);
+        expectSamePlace(geometry.target, geometry.peer);
         expect(geometry.peerMore).toHaveLength(3);
-        for (const peer of geometry.peerMore) expect(geometry.more).toEqual(peer);
+        for (const peer of geometry.peerMore) expectSamePlace(geometry.more, peer);
         expect.soft(geometry.target.x).toBeGreaterThanOrEqual(geometry.cell.x);
         expect.soft(geometry.target.x + geometry.target.width)
           .toBeLessThanOrEqual(geometry.cell.x + geometry.cell.width + 1);

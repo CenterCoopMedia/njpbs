@@ -1,3 +1,4 @@
+import { rateLimitMessage } from "../lib/rate-limit";
 import {
   isBroadcastFrameRate,
   sourceFrameRateLabel,
@@ -48,7 +49,7 @@ function download(url: string, filename: string) {
 }
 
 function exportMessage(error: unknown) {
-  const detail = originalAccessMessage(error) ?? clipExportMessage(error);
+  const detail = rateLimitMessage(error) ?? originalAccessMessage(error) ?? clipExportMessage(error);
   if (detail) return detail;
   const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
   if (status === 401) return "Sign in again, then check the saved export.";
@@ -627,7 +628,7 @@ export function EditorVideoExports({
               ) : null}
             </div>
             {selected.canCancel ? (
-              <p>Cancellation is available before processing starts. It does not restore the daily allowance.</p>
+              <p>Cancellation is available before processing starts. It does not give back daily export time.</p>
             ) : null}
             {selected.state === "ready" ? (
               <>

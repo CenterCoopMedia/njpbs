@@ -474,6 +474,13 @@ control itself looks small.
 Global settings can include newsroom-wide presentation or communication
 options, such as a banner.
 
+To put event art or the logo of a partner on the standard homepage banner, open
+**Public homepage banner** and choose a still image under **Homepage banner
+artwork**. The site header already shows the NJ PBS logo. Write alternative
+text, or turn on **Artwork is decorative** when the image adds nothing to the
+message. Check the draft preview at both widths,
+then save and publish.
+
 Before changing a global setting:
 
 - Identify every surface it affects.

@@ -485,6 +485,40 @@ describe("CMS settings contract", () => {
     ]);
   });
 
+  it("requires words for banner artwork unless it is decorative, and counts the image as used", () => {
+    const schema = CMS_SETTINGS_SCHEMAS["public-homepage-banner"].versions[6];
+    const values = (standard, election = {}) => ({
+      njDecides: false,
+      standard: { enabled: true, message: "Join us", ...standard },
+      election: { enabled: false, message: "", ...election },
+    });
+    expect(validateCmsSettingsValues(schema, values({ artworkAssetId: "gala-logo" }))).toMatch(/artworkAlt is required/);
+    expect(validateCmsSettingsValues(schema, values({ artworkAssetId: "gala-logo", artworkAlt: " " }))).toMatch(/artworkAlt is required/);
+    expect(validateCmsSettingsValues(schema, values({ artworkAssetId: "gala-logo", artworkAltDecorative: true }))).toBeNull();
+    const named = values({ artworkAssetId: "gala-logo", artworkAlt: "NJ PBS Gala" });
+    expect(validateCmsSettingsValues(schema, named)).toBeNull();
+    expect(collectCmsSettingsAssetOccurrences(schema, named)).toEqual(["gala-logo"]);
+    expect(collectCmsSettingsAssetOccurrences(schema, values({}))).toEqual([]);
+    expect(validateCmsSettingsValues(schema, values({}, { artworkAssetId: "gala-logo" }))).toMatch(/Unknown settings field/);
+  });
+
+  it("refuses banner artwork that is not an available still image", async () => {
+    const record = {
+      lifecycle: "active", url: "https://media.njpbs.org/cms-media/gala.png", mimeType: "image/png",
+      sizeBytes: 20_000, width: 800, height: 280,
+    };
+    const check = (asset) => validateSettingsMediaAssets({
+      documentId: "public-homepage-banner",
+      values: { njDecides: false, standard: { artworkAssetId: "gala" }, election: {} },
+      firestore: { collection: () => ({ doc: (id) => ({ id }) }) },
+      transaction: { get: async () => ({ exists: true, data: () => asset }) },
+    });
+    await expect(check(record)).resolves.toBeUndefined();
+    await expect(check({ ...record, lifecycle: "archived" })).rejects.toMatchObject({ status: 400 });
+    await expect(check({ ...record, mimeType: "application/pdf" })).rejects.toMatchObject({ status: 400 });
+    await expect(check({ ...record, animated: true })).rejects.toMatchObject({ status: 400 });
+  });
+
   it("validates selected NJ Decides media at the save boundary", async () => {
     const records = new Map([
       ["custom-logo", {
@@ -1079,6 +1113,18 @@ describe("the reader of published settings for public pages", () => {
     expect(warn.mock.calls.map(([line]) => line.split(" without ")[1])).toEqual([
       "standard.ribbon", "header[0].badge, footer[0].links[0].target.newKey",
     ]);
+    warn.mockRestore();
+  });
+
+  it.each([
+    ["story-ctas", undefined], ["coverage-labels", null],
+  ])("does not warn about %s when nobody has saved it", (documentId, missing) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(() => readPublishedCmsSettings({ documentId, document: missing })).toThrow(CmsSettingsContractError);
+    expect(warn).not.toHaveBeenCalled();
+    // A saved document that cannot be read still warns.
+    expect(() => readPublishedCmsSettings({ documentId, document: {} })).toThrow(CmsSettingsContractError);
+    expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 

@@ -1,4 +1,4 @@
-import { installProofFonts, expect, test } from "./fixtures";
+import { installProofFonts, expect, test, expectSamePlace } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 test("disabled destructive confirmations retain their inverse label", async ({ page }) => {
@@ -39,8 +39,8 @@ for (const width of [1280, 390]) {
     await preview.click();
     const pending = page.getByRole("button", { name: "Preview: Preparing a saved preview of this revision…", exact: true }).last();
     const after = await pending.boundingBox();
-    expect(after?.width).toBe(before?.width);
-    expect(after?.height).toBe(before?.height);
+    expectSamePlace(after?.width, before?.width);
+    expectSamePlace(after?.height, before?.height);
     await expect(pending).toHaveAttribute("aria-busy", "true");
     await expect(pending).toHaveAttribute("aria-disabled", "true");
     await pending.dispatchEvent("click");
@@ -92,7 +92,7 @@ test("phone text presentation keeps async words visible and pending names includ
   const pending = page.getByRole("button", { name: "Preview: Preparing a saved preview of this revision…", exact: true }).last();
   await expect(pending).toHaveAccessibleName("Preview: Preparing a saved preview of this revision…");
   expect((await pending.locator(".async-action-copy").boundingBox())!.width).toBeGreaterThan(30);
-  expect((await pending.boundingBox())!.width).toBe(before!.width);
+  expectSamePlace((await pending.boundingBox())!.width, before!.width);
 });
 
 test("shared type follows the browser's default text size", async ({ page }) => {

@@ -11,6 +11,7 @@ import { recordReportRequest, type BrowserDiagnostics } from "./report-diagnosti
 import { firebaseConfig, getRequiredAppCheckToken } from "./firebase";
 import { resolveEmulatorPort } from "./firebase-config";
 import { isSessionRejection, reportRefusedToken, SESSION_ENDED_MESSAGE } from "./session-ended";
+import { countDownAfterRateLimit, rateLimitData, rateLimitMode, retryAfterRateLimit, tooManyTries } from "./rate-limit";
 import { adminPerf, type OperationCategory, operationCategoryForEndpoint, statusClassFor } from "./perf-receipts";
 import type { LibrarySelection } from "./content-library";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
@@ -289,8 +290,14 @@ export function postFunction<T>(
   requestHeaders: Record<string, string> = {},
   options: PostFunctionOptions = {},
 ): Promise<T> {
+  const send = () => sendFunction<T>(endpoint, idToken, body, requestHeaders, options);
+  const mode = rateLimitMode(endpoint, body, options.operation ?? operationCategoryForEndpoint(endpoint));
   return measureEndpointUsage(endpoint, options.signal, () =>
-    sendFunction<T>(endpoint, idToken, body, requestHeaders, options),
+    mode === "automatic"
+      ? retryAfterRateLimit(send, options.signal)
+      : mode === "click"
+        ? countDownAfterRateLimit(send)
+        : send(),
   );
 }
 
@@ -377,10 +384,9 @@ async function sendFunction<T>(
     } catch {
       // The body is not JSON, so the message above stands.
     }
-    const retryAfter = Number(response.headers?.get?.("retry-after"));
-    if (response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {
-      data = { ...data, retryAfterSeconds: retryAfter };
-    }
+    const limit = rateLimitData(response);
+    data = { ...data, ...limit };
+    if (limit.rateLimited) message = tooManyTries(limit.retryAfterSeconds!);
     if (
       response.status === 503 &&
       [
@@ -2031,10 +2037,9 @@ async function postMediaFile<T>(
     } catch {
       // The body is not JSON, so the message above stands.
     }
-    const retryAfter = Number(response.headers?.get?.("retry-after"));
-    if (response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {
-      data = { ...data, retryAfterSeconds: retryAfter };
-    }
+    const limit = rateLimitData(response);
+    data = { ...data, ...limit };
+    if (limit.rateLimited) message = tooManyTries(limit.retryAfterSeconds!);
     throw responseError(response.status, message, data, idToken);
   }
   const uploaded = (await response.json()) as T;

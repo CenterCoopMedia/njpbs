@@ -843,6 +843,24 @@ describe("durable dataset correction refresh", () => {
     expect(uses.docs.every(row => row.data().revision === 2)).toBe(true);
   }, 30_000);
 
+  // Development, Dec. 23, 2026: a page was public in 2 to 5 s, and its refresh stayed pending for 2 to 2.6 minutes.
+  it("continues waiting refresh jobs when the public context they wait for is done", async () => {
+    const confirmation = require("../../functions/no-build-post-confirmation.js");
+    const handler = confirmation.createNoBuildPostConfirmationHandler({ firestore,
+      fetchPublic: async () => { throw new Error("No public read in this test"); } });
+    const ref = firestore.doc("cmsDatasetRefreshJobs/waiting-job");
+    await ref.set({ status: "pending", captures: [], cursor: 0, captureDigest: datasetDependencies.digest([]),
+      lastProcessedAt: 0, expectedOwnerCount: 0, expectedUseCount: 0, action: "publish", datasetId: "waiting",
+      releaseId: "release", revision: 1, approvedDigest: "d".repeat(64) });
+    const context = status => ({ data: () => ({ transport: "public-context-no-build-v1", status,
+      publicContext: { contextRevision: 1 }, ...(status === "success" ? { aggregateReceipt: { outputs: {} } } : {}) }) });
+    const send = (before, after) => handler({ params: { queueId: "W".repeat(20) },
+      data: { before: context(before), after: context(after) } });
+    await send("pending", "publishing");
+    expect((await ref.get()).data().status).toBe("pending");
+    await send("pending", "success");
+    expect((await ref.get()).data().status).toBe("success");
+  });
   it("refreshes exact frozen owners, retries one failed receipt, and preserves a newer publication", async () => {
     const initialRelease = { ...datasetRelease(), nextReviewOn: "2026-11-15",
       reuse: { ...datasetRelease().reuse, exports: "unknown" } };

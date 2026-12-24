@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, expectSamePlace } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 for (const kind of ["page", "post"] as const) {
@@ -31,12 +31,12 @@ for (const kind of ["page", "post"] as const) {
     expect(geometry.canvasScrollTop).toBeGreaterThan(0);
     expect(geometry.canvasScrollHeight).toBeGreaterThan(geometry.canvasHeight);
     expect(geometry.canvasTop).toBeCloseTo(chromeBefore.bottom, 0);
-    expect(await chrome.evaluate(element => element.getBoundingClientRect().toJSON())).toEqual(chromeBefore);
+    expectSamePlace(await chrome.evaluate(element => element.getBoundingClientRect().toJSON()), chromeBefore);
     expect(geometry.canvasBottom).toBeCloseTo(900, 0);
     expect(geometry.rail.top).toBe(0);
     expect(geometry.rail.bottom).toBe(900);
     expect(geometry.details.bottom).toBeCloseTo(900, 0);
-    expect(await bars.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()))).toEqual(before);
+    expectSamePlace(await bars.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON())), before);
   });
 }
 

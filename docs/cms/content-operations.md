@@ -196,7 +196,7 @@ before deciding whether to repeat any action.
 | 409 | `versionConflict: true` means the record changed. Read the current version and review a fresh dry run. `digestMismatch: true` means the request differs from the reviewed plan. Review a fresh dry run and use its digest. Other 409 responses describe the applicable content or publication conflict. |
 | 413 or 415 | Reduce a request that exceeds the size limit. Send uncompressed JSON with the required content type. |
 | 423 | An editor lock prevented or interrupted the request. The response can include `lockHeld: true`, `holder` with `ownerName` and `ageSeconds`, or `lockRequired: true` when the CMS refuses the lock. Read the record and check with the editor before retrying. |
-| 429 | A request or publication rate limit was reached. Honor `Retry-After` when supplied. |
+| 429 | A request or publication rate limit was reached. Honor `Retry-After` when supplied. `X-Rate-Limit-Scope` names the limit: `actor` for your account, `ip` for your office address. |
 | 502 or 503 | A gateway, upstream or publication check failed. `publicationCommitted: true` means the CMS saved the record as published, but the public update was unconfirmed. It can include the saved `version`. Read back the record and its publication status before making another request. Do the same if the connection ended before a response arrived. |
 
 The [gateway fixtures](../../cms-api/test/content-ops.test.ts) exercise schema

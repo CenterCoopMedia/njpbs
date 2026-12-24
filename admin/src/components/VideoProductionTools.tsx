@@ -1,3 +1,4 @@
+import { rateLimitMessage } from "../lib/rate-limit";
 import { originalAccessMessage } from "../lib/video-original";
 import { clipExportMessage } from "../lib/clip-export-message";
 import {
@@ -138,14 +139,6 @@ export function videoProductionMessage(
   if (
     operation === "request_transcript" &&
     status === 429 &&
-    detail ===
-      "The paid transcript allowance cannot be verified. Ask an administrator to check paid limits or enable local processing"
-  ) {
-    return "The paid transcript allowance cannot be verified. Ask a CMS administrator to check paid limits or enable local processing.";
-  }
-  if (
-    operation === "request_transcript" &&
-    status === 429 &&
     detail.startsWith("The station has 500 queued or running local transcripts.")
   ) {
     return "The station has 500 local transcripts queued or running. Wait for a transcript to finish, then try again.";
@@ -170,6 +163,8 @@ export function videoProductionMessage(
   if (status === 403) return "This action is not available for your account. Ask a CMS administrator for help.";
   if (status === 404)
     return "The video or saved result is no longer available. Reopen the video library to check its current state.";
+  const limited = rateLimitMessage(error);
+  if (limited) return limited;
   if (status === 429) return "The request limit has been reached. Wait before checking the saved status again.";
   if (status === 503)
     return "Processing is currently unavailable. Check the saved status later or ask a CMS administrator for help.";

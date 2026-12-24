@@ -1,4 +1,5 @@
 "use strict";
+const { Filter } = require("firebase-admin/firestore");
 const { operatorRefusal } = require("./operator-refusal");
 
 const { postRoutePath, postRoutePaths } = require("./post-slug-contract");
@@ -23,7 +24,17 @@ const {
 
 const { readSettingsInputs } = require("./settings-proof-transaction");
 
-const MAX_POSTS = 500;
+// Only a Post that readers can open counts here. Withdrawn Posts and Post bodies stay out of the
+// read, so test Posts do not use up this bound (#2067).
+const MAX_POSTS = 5000;
+const ROSTER_FIELDS = [
+  "deleted",
+  "publiclyVisible",
+  "status",
+  "published.sourceVersion",
+  "published.publishedAt",
+  "published.metadata",
+];
 const PROOF_BATCH_SIZE = 8;
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function refuse(postId, reason) {
@@ -33,11 +44,14 @@ function refuse(postId, reason) {
 /** The published roster, not the admitted catalog or sitemap, defines coverage.
  * Private later drafts do not change this roster or its public source seal. */
 async function postSettingsCoverage({ firestore, transaction, identity, target, codeCapture }) {
+  const recordId = identity.recordId ?? identity.documentId;
   const [rows, pointer, revision] = await Promise.all([
     transaction.get(
       firestore
         .collection("cmsPosts")
         .where("published.metadata.type", "==", "post")
+        .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published")))
+        .select(...ROSTER_FIELDS, ...(recordId ? ["published.blocks"] : []))
         .limit(MAX_POSTS + 1),
     ),
     transaction.get(firestore.doc("system/publicDeployment")),
@@ -55,7 +69,6 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
   }
   const inRange = (contextDigest) =>
     publicContextDigestInRange(contextDigest, revision, { floorRevision: identity.contextRevision });
-  const recordId = identity.recordId ?? identity.documentId;
   const ctaSettings = recordId ? await transaction.get(firestore.doc("cmsSettings/story-ctas")) : null;
   const ctaIds = require("./story-cta-dependencies").storyCtaNewsletterIds(ctaSettings?.data());
   const required = rows.docs
@@ -140,8 +153,9 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
     if (result.missingPost) missingPosts.push(result.missingPost);
     else entries.push(result.entry);
   }
-  // Include invisible published rows: a withdrawal or republication during IO
-  // must invalidate the captured roster, even when it removes a required detail.
+  // A withdrawal or republication during IO must invalidate the captured roster, even when it
+  // removes a required detail: the Post then leaves or joins these rows. Each entry seals the
+  // body of its own Post.
   const rosterDigest = digest(
     rows.docs
       .map((row) => ({ id: row.id, published: row.data().published, visible: publiclyVisible(row.data()) }))

@@ -22,18 +22,23 @@ function reply(status: number, body: string) {
   });
 }
 
+/** True for our own servers. A browser request never is. */
+export function hasServerCredential(request: Request, secret: string | undefined): boolean {
+  const expected = Buffer.from(secret?.trim() ?? "");
+  const supplied = Buffer.from(request.headers.get("x-njpbs-cms-edge") ?? "");
+  return (
+    !request.headers.has("origin") &&
+    expected.length > 0 &&
+    expected.length === supplied.length &&
+    timingSafeEqual(expected, supplied)
+  );
+}
+
 /** This route is for the existing server credential. Browser requests cannot
  * use the endpoint, and its request cannot name storage keys or publications. */
 export async function handlePrivateRecordCode(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") return reply(405, '{"error":"Method not allowed"}');
-  const expected = Buffer.from(env.CMS_EDGE_ORIGIN_SECRET?.trim() ?? "");
-  const supplied = Buffer.from(request.headers.get("x-njpbs-cms-edge") ?? "");
-  if (
-    request.headers.has("origin") ||
-    !expected.length ||
-    expected.length !== supplied.length ||
-    !timingSafeEqual(expected, supplied)
-  ) {
+  if (!hasServerCredential(request, env.CMS_EDGE_ORIGIN_SECRET)) {
     return reply(403, '{"error":"Private channel is required"}');
   }
   const dev = env.CMS_DEPLOYMENT_ENVIRONMENT === "development";

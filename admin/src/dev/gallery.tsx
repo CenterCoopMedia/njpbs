@@ -321,7 +321,6 @@ import { ActivitySurface } from "../routes/ActivityRoute";
 import { MediaChooserDialog, type MediaChooserLoader } from "../components/media/MediaChooserDialog";
 import { FieldRenderer } from "../components/FieldRenderer";
 import { BlockEditor } from "../components/BlockEditor";
-import { hasServiceCanvas } from "../components/ServiceCanvas";
 import { homeCompositionDefaults } from "../../../packages/content-core/src/home-composition";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import homePrograms from "../../../site/src/data/launch-media-manager.json";
@@ -1587,8 +1586,6 @@ function HomeHeroSourceGallery() {
 }
 
 function ServiceCanvasGallery({ pageId }: { pageId: PublicPageId }) {
-  const requestedPage = new URLSearchParams(window.location.search).get("servicePage") ?? undefined;
-  if (hasServiceCanvas(requestedPage)) pageId = requestedPage;
   const seed = pageCompositionSeed(pageId)!;
   return (
     <BlockEditor
@@ -3429,8 +3426,8 @@ const FAILED_FREE_TRANSCRIPT: VideoTranscript = {
   },
 };
 
-function PaidTranscriptSpecimen() {
-  const [transcript, setTranscript] = useState(FAILED_FREE_TRANSCRIPT);
+function PaidTranscriptSpecimen({ initial = FAILED_FREE_TRANSCRIPT }: { initial?: VideoTranscript }) {
+  const [transcript, setTranscript] = useState(initial);
   return (
     <Panel>
       <VideoTranscriptVariants
@@ -4817,14 +4814,14 @@ export const SHOTS: Shot[] = [
   {
     id: "service-canvas",
     title: "Watch page editor",
-    note: "Saved Watch regions as compact cards. Select a section to open the shared component dialog; save and undo are local gallery actions.",
+    note: "The Watch sections as compact cards in the saved order. Select a section to open the shared component dialog; save and undo are local gallery actions.",
     isolateDocument: true,
     render: () => <ServiceCanvasGallery pageId="watch" />,
   },
   {
     id: "service-canvas-about",
     title: "About page editor",
-    note: "About named regions as compact cards with local draft editing.",
+    note: "The About sections as compact cards in the saved order, with local draft editing.",
     isolateDocument: true,
     render: () => <ServiceCanvasGallery pageId="about" />,
   },
@@ -5078,6 +5075,12 @@ export const SHOTS: Shot[] = [
     title: "Video transcript: the paid service after a free failure",
     note: "A free transcript failed. One button sends it to the paid service. The visual spec answers the transcript requests.",
     render: () => <PaidTranscriptSpecimen />,
+  },
+  {
+    id: "transcript-repeated-failure",
+    title: "Video transcript: a free retry stopped with the same error",
+    note: "The warning stands above the choices. One button sends the transcript to the paid service. The visual spec answers the transcript requests.",
+    render: () => <PaidTranscriptSpecimen initial={{ ...FAILED_FREE_TRANSCRIPT, repeatedFailure: true }} />,
   },
   {
     id: "media-collection-picker",

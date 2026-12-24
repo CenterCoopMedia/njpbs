@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Arrange the About page",
+  "body": "You can now drag any section of the About page to a new place, or add new content between two sections. The public page shows the sections in the same order as the editor. Buttons at the top of the page stay large, and buttons in other places show as text links. Long names in the outline now stay on one line.",
+  "prs": []
+}

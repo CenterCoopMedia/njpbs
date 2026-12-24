@@ -35,12 +35,7 @@ import { createHomeDonorBlock, renderHomeDonor } from "../../packages/content-co
 import { renderHomeEditorialHero } from "../../packages/content-core/src/home-editorial-render";
 import { renderHomeProgramRail, renderHomeNewsRail } from "../../packages/content-core/src/home-rail-render";
 import { projectCmsServicePage } from "../../packages/content-core/src/cms-service-page";
-import {
-  renderServiceActions,
-  renderServiceCards,
-  renderServiceCopy,
-  renderServiceNotice,
-} from "../../packages/content-core/src/cms-service-render";
+import { renderServiceBody, renderServiceActions } from "../../packages/content-core/src/cms-service-render";
 import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
 import { DEFAULT_SITE_NAVIGATION } from "../../packages/content-core/src/cms-settings";
 import { resolveSiteNavigation } from "../../packages/content-core/src/site-navigation";
@@ -441,7 +436,7 @@ const expectedLiteralDonationReferences: Readonly<Record<string, number>> = {
 const expectedDonationCarrierReferences: Readonly<Record<string, number>> = {
   "components/CinematicHomePage.astro": 3,
   "components/HomeHero.astro": 3,
-  "components/PublicSubpage.astro": 55,
+  "components/PublicSubpage.astro": 56,
   "shared/launch-fallback.ts": 4,
   "layouts/PublicSiteLayout.astro": 4,
   "shared/cms-service-page.ts": 5,
@@ -491,7 +486,7 @@ const expectedCmsSafeHrefReferences: Readonly<Record<string, number>> = {
 };
 
 const expectedCmsRichTextRendererReferences: Readonly<Record<string, number>> = {
-  "cms-service-page.ts": 5,
+  "cms-service-page.ts": 3,
   "content-model.ts": 1,
   "content-render.ts": 4,
   "home-newsletter-source.ts": 1,
@@ -853,8 +848,8 @@ const cmsDonationFixtures = [
         },
       ),
   },
-  ...["give", "about"].flatMap((pageId) => {
-    const seed = pageCompositionSeed(pageId as "give" | "about")!;
+  ...(["watch", "about"] as const).flatMap((pageId) => {
+    const seed = pageCompositionSeed(pageId)!;
     const blocks = seed.blocks.map((block) =>
       block.type === "cta_row"
         ? { ...block, data: { ...block.data, ctas: block.data.ctas.map((cta) => ({ ...cta, href: donateUrl })) } }
@@ -867,7 +862,19 @@ const cmsDonationFixtures = [
               },
             }
           : block.type === "prose"
-            ? { ...block, data: { content: donationRichText } }
+            ? {
+                ...block,
+                data: {
+                  content: {
+                    ...donationRichText,
+                    // A leading heading selects the ruled section.
+                    content: [
+                      ...block.data.content.content.slice(0, 1).filter((node) => node.type === "heading"),
+                      ...donationRichText.content,
+                    ],
+                  },
+                },
+              }
             : block,
     );
     const frame = launchFallbackPages[pageId];
@@ -880,9 +887,13 @@ const cmsDonationFixtures = [
     });
     return [
       { name: `${pageId} shared service actions`, render: () => renderServiceActions(service) },
-      ...(pageId === "give" ? [{ name: "give shared service cards", render: () => renderServiceCards(service) }] : []),
-      { name: `${pageId} shared service rich text and sections`, render: () => renderServiceCopy(service) },
-      ...(pageId === "give" ? [{ name: "giving notice links", render: () => renderServiceNotice(service) }] : []),
+      {
+        name: `${pageId} shared service text, links and cards`,
+        render: () =>
+          renderServiceBody(service)
+            .map((run) => ("html" in run ? run.html : ""))
+            .join(""),
+      },
     ];
   }),
   {
