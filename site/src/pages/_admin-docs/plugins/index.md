@@ -103,9 +103,10 @@ review.
    yourself. If not, public pages or public downloads use this dataset. Select
    **Request review**, then tell a publisher.
 
-If you started a draft by mistake, open the dataset and select **Discard draft**, then
-**Confirm discard**. The dataset goes back to its approved release. To read the
-draft later, select **Discarded drafts**, then **View this draft**. You cannot get it back.
+If you started a draft by mistake, open the dataset and select **Discard draft**. Enter
+the reason, then select **Confirm discard**. The dataset goes back to its approved
+release. To read the draft and the reason later, select **Discarded drafts**, then
+**View this draft**. You cannot get the draft back.
 
 If you created a dataset that was never approved, you can select **Discard dataset**.
 Boardwalk archives it with its values. Only a publisher or an admin can bring it back,
