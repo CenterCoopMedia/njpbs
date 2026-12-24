@@ -71,6 +71,8 @@ Each check names the failure it stops.
 - `Live part list`: a list that check 4 could not read. It does not stop a
   release. With `--after` it fails, as every `not read` line does.
 - `Parts of other projects`: how many unlisted parts have a name without `njpbs`.
+  The known names are in the production environment's secret
+  `RELEASE_DRIFT_OTHER_PARTS`, separated by commas.
 - How many commits production is behind main.
 - With `--compare`: Function names, pointer schemaVersion and fixture state that
   differ between production and development.
