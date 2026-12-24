@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { THEME_SCRIPT } from "../src/lib/page-start-scripts";
 import { installReaderTheme, READER_THEME_KEY } from "../src/lib/reader-theme";
 
 /** A stand-in for matchMedia("(prefers-color-scheme: light)"). */
@@ -32,7 +33,7 @@ beforeEach(() => {
 
 describe("reader theme", () => {
   const base = readFileSync("src/layouts/Base.astro", "utf8");
-  const bootstrap = base.match(/<script is:inline>\s*(\(function \(\) \{\s*var theme = null;[\s\S]*?)<\/script>/)![1];
+  const bootstrap = THEME_SCRIPT;
 
   it.each([
     [null, false, "dark"],
@@ -45,7 +46,7 @@ describe("reader theme", () => {
     if (saved !== null) window.localStorage.setItem(READER_THEME_KEY, saved);
     window.eval(bootstrap);
     expect(document.documentElement.dataset.theme).toBe(expected);
-    expect(base.indexOf(bootstrap)).toBeLessThan(base.indexOf("<title>"));
+    expect(base.indexOf("{READER_START_SCRIPT}")).toBeLessThan(base.indexOf("<title>"));
   });
 
   it("follows the system setting when storage is denied", () => {

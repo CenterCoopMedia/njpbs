@@ -1,4 +1,4 @@
-const CONSOLE_CREDIT_SCRIPT = String.raw`
+export const CONSOLE_CREDIT_SCRIPT = String.raw`
 (function () {
   try {
     var host = window.location && window.location.host ? window.location.host : "this site";
@@ -13,5 +13,3 @@ const CONSOLE_CREDIT_SCRIPT = String.raw`
   }
 })();
 `.trim();
-
-export const CONSOLE_CREDIT_TAG = `<script data-njpbs-console-credit>${CONSOLE_CREDIT_SCRIPT}</script>`;

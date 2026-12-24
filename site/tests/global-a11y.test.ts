@@ -12,6 +12,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { MOTION_SCRIPT } from "../src/lib/page-start-scripts";
 
 const BASE = readFileSync(fileURLToPath(new URL("../src/layouts/Base.astro", import.meta.url)), "utf8");
 
@@ -91,8 +92,8 @@ describe("Base.astro ships the site-wide accessibility floor", () => {
 
   it("gives the footer motion toggle a matching site-wide reset", () => {
     expect(GLOBAL_CSS).toMatch(/html\[data-motion="off"\][\s\S]*?animation-iteration-count:\s*1\s*!important/);
-    expect(BASE).toContain('localStorage.getItem("njpbs-motion")');
-    expect(BASE).toContain('setAttribute("data-motion", "off")');
+    expect(MOTION_SCRIPT).toContain('localStorage.getItem("njpbs-motion")');
+    expect(MOTION_SCRIPT).toContain('setAttribute("data-motion", "off")');
   });
 
   it("mirrors every reduced-motion transform reset for the saved preference", () => {
