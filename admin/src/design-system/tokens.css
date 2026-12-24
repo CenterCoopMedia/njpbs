@@ -141,7 +141,7 @@
   --cms-shadow-auth: 0 24px 54px #00081973, 0 0 0 1px #93b6ed26;
   --cms-shadow-auth-orb: inset 0 0 44px #5c86ce12;
   --cms-workspace-gap: var(--cms-space-2);
-  --cms-workspace-section-gap: var(--cms-space-6);
+  --cms-workspace-section-gap: var(--cms-space-4);
   --cms-workspace-panel-padding: var(--cms-space-6);
   --cms-workspace-row-padding-inline: var(--cms-space-4);
   --cms-workspace-empty-height: 8rem;

@@ -399,7 +399,7 @@
 :root[data-cms-theme="editorial"][data-density="compact"],
 .app-shell[data-density="compact"] {
   --studio-gap: var(--space-1);
-  --studio-section-gap: var(--space-3);
+  --studio-section-gap: var(--space-2);
   --studio-gutter: var(--space-4);
   --studio-panel-padding: var(--space-2);
   --studio-row-padding-block: var(--space-1);
@@ -412,7 +412,7 @@
   --studio-control-height: 3rem;
   --studio-icon-control: 3rem;
   --studio-gap: var(--space-3);
-  --studio-section-gap: var(--space-6);
+  --studio-section-gap: var(--space-5);
   --studio-gutter: clamp(1rem, 2vw, 2rem);
   --studio-panel-padding: var(--space-6);
   --studio-row-padding-block: var(--space-3);
@@ -6028,7 +6028,6 @@
   --media-chrome-height: 0px;
   display: grid;
   min-width: 0;
-  gap: var(--cms-space-6);
 }
 
 .media-category-assignments {
@@ -9028,10 +9027,6 @@
   line-height: 1.2;
 }
 
-.route-page-intro {
-  padding-block: var(--space-2);
-}
-
 .route-page-intro h2 {
   margin: 0;
   font-size: var(--cms-font-title);
@@ -9046,7 +9041,7 @@
 
 /* Reports: one framed list and one grouped incident record. */
 .reports-route {
-  gap: var(--space-6);
+  gap: var(--group-gap);
   min-width: 0;
 }
 

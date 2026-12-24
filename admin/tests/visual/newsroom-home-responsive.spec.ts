@@ -104,8 +104,8 @@ async function newsroomGeometry(page: Page): Promise<BannerGeometry> {
 
 function expectCompactIntrinsicBanner(geometry: BannerGeometry): void {
   expect(geometry.moduleOrder).toEqual(MODULE_ORDER);
-  expect(geometry.rowGap).toBe(24);
-  expect(geometry.moduleGaps).toEqual([24, 24]);
+  expect(geometry.rowGap).toBe(16);
+  expect(geometry.moduleGaps).toEqual([16, 16]);
   expect(geometry.afterBannerGap).toBeLessThan(0);
   expect(geometry.rootScrollWidth).toBe(geometry.rootClientWidth);
   expect(geometry.moduleOverflow).toHaveLength(MODULE_ORDER.length);

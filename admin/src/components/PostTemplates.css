@@ -67,8 +67,11 @@
 }
 .post-templates-page {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--group-gap);
   min-width: 0;
+}
+.post-templates-page > .post-template-fields {
+  margin: 0;
 }
 .post-templates-heading {
   display: flex;

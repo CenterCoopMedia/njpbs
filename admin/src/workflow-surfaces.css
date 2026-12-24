@@ -5,7 +5,7 @@
 .queue-surface,
 .queue-section {
   display: grid;
-  gap: var(--cms-space-6);
+  gap: var(--group-gap);
   min-width: 0;
 }
 

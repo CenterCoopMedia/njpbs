@@ -53,3 +53,35 @@ for (const [width, margin] of [[390, 16], [1920, 24]]) {
     });
   }
 }
+
+// A title or its tools stand 16 px above the list they belong to. The gap comes from the shared
+// standard, so a page that sets its own number fails here.
+const LISTS = [
+  ["browsing-family-shell&family=directory", ".content-studio-layout"],
+  ["browsing-family-shell&family=record-list", ".content-studio-layout"],
+  ["browsing-family-shell&family=library", ".content-studio-layout"],
+  ["queue", ".queue-surface"],
+  ["activity-populated", ".activity-surface"],
+  ["shell-plugins", ".plugins-library"],
+  ["reports-page", ".reports-route"],
+] as const;
+
+for (const width of [390, 1440]) {
+  for (const [id, root] of LISTS) {
+    test(`${id} keeps one gap between the title and the list at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/gallery.html?embed=${id}&frame=shell`);
+      const parts = page.locator(root).first();
+      await expect(parts).toBeVisible();
+      const gaps = () =>
+        parts.evaluate((element) => {
+          const boxes = [...element.children]
+            .filter((child) => child.checkVisibility() && getComputedStyle(child).position !== "absolute")
+            .map((child) => child.getBoundingClientRect());
+          return boxes.slice(1).map((box, index) => Math.round(box.top - boxes[index].bottom));
+        });
+      await expect.poll(async () => (await gaps()).length).toBeGreaterThan(0);
+      expect(new Set(await gaps())).toEqual(new Set([16]));
+    });
+  }
+}
