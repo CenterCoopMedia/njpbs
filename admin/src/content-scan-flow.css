@@ -1468,7 +1468,7 @@ tr:focus-within .browse-row-inline {
     grid-column: 1 / -1;
     width: auto;
   }
-  /* One line under the title: the area on the left, the public state on the right (#1731). The two
+  /* One line under the title: the area, then the public state (#1731). The two
      words "Area" and "Status" say nothing that the values do not say, so only a screen reader has them. */
   .pages-directory-table.content-browse-table td[data-label="Area"]::before,
   .pages-directory-table.content-browse-table td[data-label="Status"]::before {
@@ -1508,8 +1508,9 @@ tr:focus-within .browse-row-inline {
     .pages-directory-table.content-browse-table
     .content-index-row
     > td[data-label="Status"] {
-    flex: 0 1 auto;
-    max-width: 65%;
+    /* A fixed left edge and height: the state arrives after the row, and it must not move. */
+    flex: 0 0 50%;
+    min-height: 1.75rem;
   }
   .pages-directory-table.content-browse-table .content-index-detail-row:not([hidden]),
   .pages-directory-table.content-browse-table .content-index-detail-row > td {
