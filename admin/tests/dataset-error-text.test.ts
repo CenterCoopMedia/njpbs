@@ -30,3 +30,11 @@ it("names the field of a real check", () => {
   }
   expect(message).toBe("Chart text: Fill in this field.");
 });
+
+it("uses the names of the table form for a table", () => {
+  expect(datasetErrorText("label: Fill in this field.", true)).toBe("Table title: Fill in this field.");
+  expect(datasetErrorText("columns.1.label: Fill in this field.", true)).toBe("Column 2 title: Fill in this field.");
+  expect(datasetErrorText("rows.4.name: The name is empty.", true)).toBe("Rows from a file: The name is empty.");
+  expect(datasetErrorText("upload.id: Fill in this field.", true)).toBe("Column with the code: Fill in this field.");
+  expect(datasetErrorText("methodNote: Fill in this field.", true)).toBe("Method: Fill in this field.");
+});

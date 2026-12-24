@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import type { DatasetRelease } from "../../../packages/content-core/src/datasets";
+import type { AnyDatasetRelease } from "../../../packages/content-core/src/datasets";
 import { datasetChanges } from "../lib/dataset-changes";
 import { Button } from "./ui/Primitives";
 
@@ -14,8 +14,8 @@ export function DatasetChangedValues({
   onRetry,
 }: {
   /** The dialog reads this before it shows the dataset, so the table does not move the fields below it. */
-  approved: DatasetRelease | null;
-  release: DatasetRelease;
+  approved: AnyDatasetRelease | null;
+  release: AnyDatasetRelease;
   busy: boolean;
   onRetry: () => void;
 }) {

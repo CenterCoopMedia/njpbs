@@ -15,10 +15,12 @@ const { captureDatasetRefresh, affectedUse, siteWideUpdateRunning } = require(".
 const { fingerprint, writeApprovedRelease } = require("./lib/dataset-release-approval");
 const {
   DATASET_COLLECTION,
-  MAX_DATASET_BYTES,
+  MAX_TABLE_BYTES,
   DatasetError,
   validDatasetId,
-  validateDatasetRelease,
+  validateAnyDatasetRelease,
+  isTableRelease,
+  tableStructureChanges,
   datasetDownloadBeforeUse,
 } = require("./lib/datasets");
 
@@ -27,6 +29,8 @@ const DISCARDED_DRAFTS_PAGE = 20;
 const MAX_DISCARD_REASON = 500;
 /** The approver that plugin publication records (functions/lib/plugin-connections.js). */
 const PLUGIN_ACTOR = "system:plugin:";
+/** The request with the largest release. The release has its own limit, which is lower for a measure than for a table. */
+const MAX_REQUEST_BYTES = MAX_TABLE_BYTES + 4096;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (message, status = 400) => {
   throw new DatasetError(message, status);
@@ -56,6 +60,23 @@ async function approvalReachesPublic(firestore, transaction, id, record) {
   }
   return false;
 }
+/** A table whose rows or columns differ from the last approved release needs a reason in its change note. */
+async function requireTableChangeNote(transaction, ref, record) {
+  const release = record.workingRelease;
+  if (!isTableRelease(release) || !record.approvedReleaseId || release.changeNote.trim()) return;
+  const releaseRef = ref.collection("releases").doc(record.approvedReleaseId);
+  const revision = (await transaction.get(releaseRef)).data()?.approvedRevision;
+  const approved = revision
+    ? (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data()?.release
+    : null;
+  if (!approved) fail("The approved release is unavailable.", 409);
+  const changes = tableStructureChanges(approved, release);
+  if (changes.length)
+    fail(
+      `changeNote: The rows or columns differ from the last approved release. ${changes[0]}.${changes.length > 1 ? ` ${changes.length - 1} more.` : ""} Give the reason in the change note.`,
+      409,
+    );
+}
 async function canApproveRecord(firestore, transaction, id, record, principal) {
   if (record.archived || !canEditContent(principal, resource(record))) return false;
   return mayApprove(principal) || !(await approvalReachesPublic(firestore, transaction, id, record));
@@ -65,6 +86,7 @@ function summary(id, record, principal) {
   return {
     id,
     title: record.title,
+    ...(isTableRelease(record.workingRelease) ? { kind: "table" } : {}),
     ownerUid: record.ownerUid,
     ownerName: record.ownerName ?? "Staff owner",
     version: record.version,
@@ -160,7 +182,7 @@ function parseRequest(body) {
   if (body.action === "save") {
     if (typeof body.title !== "string" || !body.title.trim() || body.title.length > 300)
       fail("Use a dataset title of 1 to 300 characters.");
-    validateDatasetRelease(body.release);
+    validateAnyDatasetRelease(body.release);
     if (body.releaseId !== undefined && !validDatasetId(body.releaseId)) fail("Choose a valid reporting release.");
     if (body.release.changeKind === "new_release" && body.releaseId !== undefined)
       fail("New reporting release ids are assigned by the server.");
@@ -292,6 +314,9 @@ async function mutateDataset(firestore, actor, request) {
       after.ownerName = typeof profile.displayName === "string" ? profile.displayName.slice(0, 120) : "Staff owner";
     }
     if (request.action === "save") {
+      // Figures, plugins and downloads read a dataset by its kind.
+      if (before && isTableRelease(before.workingRelease) !== isTableRelease(request.release))
+        fail("A table and a measure cannot replace each other. Create a new dataset.", 409);
       let releaseId = before?.state !== "approved" ? before?.workingReleaseId : undefined;
       if (request.release.changeKind === "correction") {
         releaseId =
@@ -354,13 +379,15 @@ async function mutateDataset(firestore, actor, request) {
     }
     if (request.action === "review") {
       if (before.state !== "draft") fail("Save a draft before requesting review.", 409);
-      validateDatasetRelease(before.workingRelease, { complete: true });
+      validateAnyDatasetRelease(before.workingRelease, { complete: true });
+      await requireTableChangeNote(transaction, ref, before);
       after.state = "review";
     }
     if (["approve", "archive"].includes(request.action)) {
       let refresh;
       if (request.action === "approve") {
         if (!["draft", "review"].includes(before.state)) fail("This dataset has no draft to approve.", 409);
+        await requireTableChangeNote(transaction, ref, before);
         ({ refresh } = await writeApprovedRelease({
           firestore,
           transaction,
@@ -419,8 +446,8 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     try {
       const actor = await requirePrincipalFn(req, { includeAccountStatus: true });
-      validateBoundedJsonRequest(req, MAX_DATASET_BYTES + 4096);
-      if (Buffer.byteLength(JSON.stringify(req.body) ?? "") > MAX_DATASET_BYTES + 4096)
+      validateBoundedJsonRequest(req, MAX_REQUEST_BYTES);
+      if (Buffer.byteLength(JSON.stringify(req.body) ?? "") > MAX_REQUEST_BYTES)
         fail("The dataset request is too large.", 413);
       const request = parseRequest(req.body);
       let result;

@@ -1,8 +1,10 @@
 import { createExecutionContext, env as workerEnv } from "cloudflare:test";
 import { afterEach, expect, it, vi } from "vitest";
 import { PublicContentEntrypoint, type CmsApiEnv } from "../src/index";
-import { datasetListEntry } from "../../packages/content-core/src/datasets";
+import { datasetListEntry, publicTableRelease } from "../../packages/content-core/src/datasets";
 import { downloadableProjection } from "../../tests/fixtures/dataset-download";
+// @ts-expect-error The shared fixture is plain JavaScript.
+import { datasetTable } from "../../tests/fixtures/dataset-table.js";
 
 const origin = "https://us-central1-njpbs-site-dev.cloudfunctions.net";
 const environment = (): CmsApiEnv => ({
@@ -80,4 +82,22 @@ it("relays the public dataset list and refuses a malformed one", async () => {
     await expect(entry().getDatasetList("development")).rejects.toThrow("Invalid dataset list reply");
   }
   await expect(entry().getDatasetList("production")).rejects.toThrow("request was refused");
+});
+
+it("relays a table with open export rights and refuses one with private fields", async () => {
+  const table = publicTableRelease({
+    datasetId: request.datasetId,
+    releaseId: request.releaseId,
+    revision: request.revision,
+    digest: "a".repeat(64),
+    approvedAt: "2026-10-20T14:00:00.000Z",
+    release: datasetTable(),
+  });
+  let projection: unknown = table;
+  vi.stubGlobal("fetch", async () => Response.json({ kind: "download", projection }));
+  expect(await read()).toEqual({ kind: "download", projection: table });
+  projection = { ...table, upload: datasetTable().upload };
+  await expect(read()).rejects.toThrow("Invalid dataset download reply");
+  projection = { ...table, reuse: { ...table.reuse, exports: "denied" } };
+  await expect(read()).rejects.toThrow("Invalid dataset download reply");
 });

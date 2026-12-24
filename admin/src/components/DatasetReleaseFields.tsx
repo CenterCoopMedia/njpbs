@@ -7,6 +7,7 @@ import {
   MAX_BREAKDOWN_LABEL,
   MAX_BREAKDOWN_ROWS,
   MAX_BREAKDOWNS,
+  type AnyDatasetRelease,
   type DatasetBreakdown,
   type DatasetComparator,
   type DatasetGeography,
@@ -31,7 +32,7 @@ const label = (value: string) => {
   const words = value.replaceAll("_", " ");
   return UNIT_LABELS[value] ?? words.charAt(0).toUpperCase() + words.slice(1);
 };
-function Field({ name, children, path }: { name: string; children: ReactNode; path?: string }) {
+export function Field({ name, children, path }: { name: string; children: ReactNode; path?: string }) {
   const id = useId();
   return (
     <div className="dataset-field" data-dataset-path={path ?? DATASET_FIELD_PATHS[name]}>
@@ -40,7 +41,7 @@ function Field({ name, children, path }: { name: string; children: ReactNode; pa
     </div>
   );
 }
-function TextField({
+export function TextField({
   name,
   value,
   onChange,
@@ -61,7 +62,7 @@ function TextField({
     </Field>
   );
 }
-function Options({
+export function Options({
   name,
   value,
   options,
@@ -86,7 +87,7 @@ function Options({
     </Field>
   );
 }
-function PeriodFields({
+export function PeriodFields({
   value,
   onChange,
   path = "period",
@@ -121,7 +122,7 @@ function PeriodFields({
     </div>
   );
 }
-function GeographyFields({
+export function GeographyFields({
   value,
   onChange,
   path = "geography",
@@ -360,6 +361,109 @@ function CategoryFields({
     </details>
   );
 }
+/** The fields that a measure and a table share. */
+type SharedFields = Pick<
+  AnyDatasetRelease,
+  "source" | "releasedOn" | "verifiedOn" | "nextReviewOn" | "nextReleaseOn" | "reuse" | "changeNote"
+>;
+interface SharedFieldsProps {
+  value: SharedFields;
+  onChange: (value: Partial<SharedFields>) => void;
+}
+export function SourceAndDateFields({ value, onChange }: SharedFieldsProps) {
+  return (
+    <fieldset>
+      <legend>Source and dates</legend>
+      <SourceFields value={value.source} onChange={(next) => onChange({ source: next })} />
+      <div className="dataset-field-grid">
+        <TextField
+          name="Released on"
+          type="date"
+          value={value.releasedOn}
+          onChange={(next) => onChange({ releasedOn: next })}
+        />
+        <TextField
+          name="Verified on"
+          type="date"
+          value={value.verifiedOn}
+          onChange={(next) => onChange({ verifiedOn: next })}
+        />
+        <TextField
+          name="Next review (optional)"
+          type="date"
+          value={value.nextReviewOn ?? ""}
+          onChange={(next) => onChange({ nextReviewOn: next })}
+        />
+        <TextField
+          name="Next release date (optional)"
+          type="date"
+          value={value.nextReleaseOn ?? ""}
+          onChange={(next) => onChange({ nextReleaseOn: next })}
+        />
+      </div>
+      <p>
+        Next review is a staff reminder and is not public. Next release date is the day the source publishes again.
+        Readers see it on the figure and in the CSV and JSON files.
+      </p>
+    </fieldset>
+  );
+}
+export function PermissionFields({ value, onChange }: SharedFieldsProps) {
+  return (
+    <>
+      <fieldset>
+        <legend>Reuse permission</legend>
+        <div className="dataset-field-grid">
+          <Options
+            name="Display rights"
+            value={value.reuse.display}
+            options={DATASET_RIGHTS}
+            onChange={(display) =>
+              onChange({ reuse: { ...value.reuse, display: display as DatasetRelease["reuse"]["display"] } })
+            }
+          />
+          <Options
+            name="Export rights"
+            value={value.reuse.exports}
+            options={DATASET_RIGHTS}
+            onChange={(exports) =>
+              onChange({ reuse: { ...value.reuse, exports: exports as DatasetRelease["reuse"]["exports"] } })
+            }
+          />
+        </div>
+        <Field name="Private permission evidence">
+          <Textarea
+            rows={2}
+            maxLength={2000}
+            value={value.reuse.evidence}
+            onChange={(event) => onChange({ reuse: { ...value.reuse, evidence: event.target.value } })}
+          />
+        </Field>
+        <Field name="Public credit or reuse note">
+          <Textarea
+            rows={2}
+            maxLength={2000}
+            value={value.reuse.note}
+            onChange={(event) => onChange({ reuse: { ...value.reuse, note: event.target.value } })}
+          />
+        </Field>
+        <TextField
+          name="Public download license"
+          value={value.reuse.license ?? ""}
+          onChange={(license) => onChange({ reuse: { ...value.reuse, license } })}
+        />
+      </fieldset>
+      <Field name="Change note">
+        <Textarea
+          rows={2}
+          maxLength={2000}
+          value={value.changeNote}
+          onChange={(event) => onChange({ changeNote: event.target.value })}
+        />
+      </Field>
+    </>
+  );
+}
 export function DatasetReleaseFields({
   value,
   onChange,
@@ -433,40 +537,7 @@ export function DatasetReleaseFields({
         <PeriodFields value={value.period} onChange={(next) => change("period", next)} />
         <GeographyFields value={value.geography} onChange={(next) => change("geography", next)} />
       </fieldset>
-      <fieldset>
-        <legend>Source and dates</legend>
-        <SourceFields value={value.source} onChange={(next) => change("source", next)} />
-        <div className="dataset-field-grid">
-          <TextField
-            name="Released on"
-            type="date"
-            value={value.releasedOn}
-            onChange={(next) => change("releasedOn", next)}
-          />
-          <TextField
-            name="Verified on"
-            type="date"
-            value={value.verifiedOn}
-            onChange={(next) => change("verifiedOn", next)}
-          />
-          <TextField
-            name="Next review (optional)"
-            type="date"
-            value={value.nextReviewOn ?? ""}
-            onChange={(next) => change("nextReviewOn", next)}
-          />
-          <TextField
-            name="Next release date (optional)"
-            type="date"
-            value={value.nextReleaseOn ?? ""}
-            onChange={(next) => change("nextReleaseOn", next)}
-          />
-        </div>
-        <p>
-          Next review is a staff reminder and is not public. Next release date is the day the source publishes again.
-          Readers see it on the figure and in the CSV and JSON files.
-        </p>
-      </fieldset>
+      <SourceAndDateFields value={value} onChange={(next) => onChange({ ...value, ...next })} />
       <fieldset>
         <legend>Source values</legend>
         <p>Up to 240 observations, in date order. A missing observation needs a reason.</p>
@@ -732,56 +803,7 @@ export function DatasetReleaseFields({
           }
         />
       </details>
-      <fieldset>
-        <legend>Reuse permission</legend>
-        <div className="dataset-field-grid">
-          <Options
-            name="Display rights"
-            value={value.reuse.display}
-            options={DATASET_RIGHTS}
-            onChange={(display) =>
-              change("reuse", { ...value.reuse, display: display as DatasetRelease["reuse"]["display"] })
-            }
-          />
-          <Options
-            name="Export rights"
-            value={value.reuse.exports}
-            options={DATASET_RIGHTS}
-            onChange={(exports) =>
-              change("reuse", { ...value.reuse, exports: exports as DatasetRelease["reuse"]["exports"] })
-            }
-          />
-        </div>
-        <Field name="Private permission evidence">
-          <Textarea
-            rows={2}
-            maxLength={2000}
-            value={value.reuse.evidence}
-            onChange={(event) => change("reuse", { ...value.reuse, evidence: event.target.value })}
-          />
-        </Field>
-        <Field name="Public credit or reuse note">
-          <Textarea
-            rows={2}
-            maxLength={2000}
-            value={value.reuse.note}
-            onChange={(event) => change("reuse", { ...value.reuse, note: event.target.value })}
-          />
-        </Field>
-        <TextField
-          name="Public download license"
-          value={value.reuse.license ?? ""}
-          onChange={(license) => change("reuse", { ...value.reuse, license })}
-        />
-      </fieldset>
-      <Field name="Change note">
-        <Textarea
-          rows={2}
-          maxLength={2000}
-          value={value.changeNote}
-          onChange={(event) => change("changeNote", event.target.value)}
-        />
-      </Field>
+      <PermissionFields value={value} onChange={(next) => onChange({ ...value, ...next })} />
     </div>
   );
 }

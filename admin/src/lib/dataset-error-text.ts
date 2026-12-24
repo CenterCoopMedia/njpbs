@@ -41,6 +41,20 @@ const POINT_LABELS: Record<string, string> = {
   missingReason: "missing-data reason",
   marginOfError: "margin of error",
 };
+/** The fields that only the form of a table has. */
+const TABLE_LABELS: Record<string, string> = {
+  label: "Table title",
+  rowLabel: "What one row is",
+  groupLabel: "What one group is",
+  columns: "Number columns",
+  rows: "Rows from a file",
+  groups: "Figures for each group",
+  total: "Total",
+  "upload.id": "Column with the code",
+  "upload.name": "Column with the name",
+  "upload.group": "Column with the group",
+  "upload.total": "Name of the total row in the file",
+};
 const number = (index: string) => Number(index) + 1;
 
 function fieldName(path: string): string | undefined {
@@ -66,9 +80,15 @@ function fieldName(path: string): string | undefined {
   return LABELS[path] ?? LIST_LABELS[path];
 }
 
+function tableFieldName(path: string): string | undefined {
+  const column = /^columns\.(\d+)\.(label|unit)$/.exec(path);
+  if (column) return `Column ${number(column[1])} ${column[2] === "label" ? "title" : "unit"}`;
+  return TABLE_LABELS[path] ?? TABLE_LABELS[/^(rows|groups|total)\./.exec(path)?.[1] ?? ""] ?? fieldName(path);
+}
+
 /** A dataset error with the name the form shows, in place of the stored field path. */
-export function datasetErrorText(error: string): string {
+export function datasetErrorText(error: string, table = false): string {
   const [, path, message] = /^([A-Za-z0-9.]+): (.+)$/s.exec(error) ?? [];
-  const name = path && fieldName(path);
+  const name = path && (table ? tableFieldName(path) : fieldName(path));
   return name ? `${name}: ${message}` : error;
 }

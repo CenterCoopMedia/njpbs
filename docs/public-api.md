@@ -194,6 +194,19 @@ says why. If `license` is empty, NJ PBS has no license on record for the numbers
 terms at `source_url`. A text cell that starts with a sign such as `=` has an apostrophe in front, so a
 spreadsheet does not run it as a formula.
 
+### Read a table
+
+Some datasets are tables, such as one row for each town. Their CSV has other columns. The first,
+`row_type`, says what each row is:
+
+- `row` is one town, district or other place. `code` is its code in the source.
+- `group` has the source's own figures for a group of rows, such as a county.
+- `total` has the source's own total.
+
+The number columns come next, each with its unit in the title. Every row ends with the period,
+source, release date and license. In the JSON, `kind` is `table`, and `columns`, `rows`, `groups` and
+`total` hold the same data.
+
 ### How often the data changes
 
 There is no fixed schedule. A dataset changes when NJ PBS approves a new release or
