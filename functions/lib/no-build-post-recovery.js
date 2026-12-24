@@ -1296,7 +1296,6 @@ module.exports = {
   untilProved,
   proofWaitEnded,
   verifyPublicHtml,
-  verifyOwnedPostRoutes,
   CANDIDATE_ROLLOUT,
   PUBLIC_READ_TIMEOUT,
 };
