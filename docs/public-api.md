@@ -1,6 +1,8 @@
-# Use NJ PBS data and stories
+# Get NJ PBS data and stories
 
-You can use the numbers behind NJ PBS figures, and the list of our stories and programs, in your own work. It is free, and you do not need an account or a key. This page starts with common tasks. The [reference](#addresses) below has every address, field and error.
+Here you can download the numbers behind many NJ PBS figures, and read the list of our stories and programs. It is free, and you do not need an account or a key. For the numbers, follow the license in the file. If it has none, follow the terms of the source. Before you republish a story, read [Copyright and permissions](https://njpbs.org/copyright/).
+
+This page starts with common tasks. The [reference](#reference) below has every address, field and error.
 
 ## Open the numbers in a spreadsheet
 
