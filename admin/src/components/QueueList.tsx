@@ -318,7 +318,13 @@ export function QueueList({
                     ) : null}
                   </td>
                   <td data-label="Person" className="queue-requester">
-                    {person.loading ? <SkeletonText width="70%" /> : person.name}
+                    {person.loading ? (
+                      <SkeletonText width="70%" />
+                    ) : (
+                      <span className="publication-person" title={person.name}>
+                        {person.name}
+                      </span>
+                    )}
                   </td>
                   <td data-label="Time">
                     <time

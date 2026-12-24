@@ -494,6 +494,14 @@
   grid-row: 1 / 3;
 }
 
+/* A name or an address stays on one line, so the row keeps its height when the name arrives. */
+.publication-person {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .publication-item-kind {
   color: var(--cms-ink-muted);
   font-size: var(--cms-font-sm);

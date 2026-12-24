@@ -52,6 +52,17 @@ for (const width of [390, 1440]) {
   });
 }
 
+test("a long address stays on one line on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(URL);
+  const person = page.getByTestId("queue-item").first().locator(".publication-person");
+  const height = (await person.boundingBox())!.height;
+  await person.evaluate((element) => {
+    element.textContent = "a-very-long-address-of-a-person-without-a-name@department.example.org";
+  });
+  expect((await person.boundingBox())!.height).toBe(height);
+});
+
 test("a long title takes two lines on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto(URL);
