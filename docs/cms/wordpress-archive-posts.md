@@ -64,6 +64,9 @@ published Post has. It leaves out stories that are already Posts.
   `spotlightArchiveMedia`. The media library holds at most 5,000 active files, so these files
   stay outside it. Run the copy before the stories. A rerun continues where it stopped, and the
   copy stops at 50 GB. **Edit** adds the files of that story to the library.
+  The library refuses some files that a story links to: a write-protected PDF, a PDF over 25 MB and an MP3.
+  The archive stores these unchanged, up to 50 MB each. The link works before and after **Edit**, and the
+  file stays outside the library.
 - Some stories are on the site twice: from NJ Spotlight and as an NJ PBS Post. The `replace` action of
   `cmsSpotlightArchive` (`id` of the story, `post` and its `baseVersion`) saves the NJ Spotlight copy
   into the NJ PBS Post as a draft. After staff publish it, the Post keeps its address and version
