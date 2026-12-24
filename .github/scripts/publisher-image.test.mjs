@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { productionConfig, publisherTarget, publishImage, receiptFiles, registryReader, targetSource, verifySource } from "./publisher-image.mjs";
+import { productionConfig, publicVariables, publisherTarget, publishImage, receiptFiles, registryReader, targetSource, verifySource } from "./publisher-image.mjs";
 
 const sha = "a".repeat(40), account = "0123456789abcdef0123456789abcdef";
 const digest = `sha256:${"b".repeat(64)}`;
@@ -209,4 +209,30 @@ test("a development image uses the same source with only the development names",
   assert.deepEqual(JSON.parse(files["receipt.json"]), { schema: 1, target: "development", source_sha: sha, image: devImage, workflow_run_id: "1", deployment_input_sha256: inputFingerprint });
   assert.throws(() => publisherTarget("staging"), /production or development/);
   assert.throws(() => publisherTarget(undefined), /production or development/);
+});
+
+test("an empty or damaged public variables value names the variable and the target", () => {
+  for (const [environment, name] of [["production", "PUBLISHER_PUBLIC_VARS_JSON"], ["development", "PUBLISHER_DEVELOPMENT_PUBLIC_VARS_JSON"]]) {
+    const target = publisherTarget(environment);
+    const read = PUBLISHER_PUBLIC_VARS_JSON => publicVariables({ PUBLISHER_PUBLIC_VARS_JSON }, target);
+    assert.deepEqual(read('{"A":"1"}'), { A: "1" });
+    for (const [value, problem] of [[undefined, "is empty"], ["", "is empty"], [" \n", "is empty"], ["{private", "is not valid JSON"], ["null", "is not a JSON object"], ["[]", "is not a JSON object"]]) {
+      assert.throws(() => read(value), { message: `The variable ${name} ${problem} for the ${environment} publisher image` });
+    }
+  }
+});
+
+test("the development variables step writes one output line, or stops with the name of the empty variable", t => {
+  const directory = mkdtempSync(path.join(tmpdir(), "publisher-variables-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const output = path.join(directory, "output");
+  writeFileSync(output, "");
+  const run = value => execFileSync(process.execPath, [new URL("./publisher-image.mjs", import.meta.url).pathname, "variables"], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: { PATH: process.env.PATH, RUNNER_TEMP: directory, GITHUB_OUTPUT: output, PUBLISHER_TARGET: "development", PUBLISHER_PUBLIC_VARS_JSON: value },
+  });
+  assert.throws(() => run(""), error => error.stderr.includes("PUBLISHER_DEVELOPMENT_PUBLIC_VARS_JSON is empty"));
+  assert.equal(readFileSync(output, "utf8"), "");
+  run('{\n "A": "1"\n}');
+  assert.equal(readFileSync(output, "utf8"), 'variables={"A":"1"}\n');
 });
