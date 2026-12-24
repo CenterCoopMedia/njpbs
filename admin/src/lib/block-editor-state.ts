@@ -18,7 +18,7 @@ import { parseDataTableForEditing } from "../../../packages/content-core/src/dat
 import { clampHeadingLevel } from "../../../packages/content-core/src/heading-outline";
 import { isNoticeAddedAt } from "../../../packages/content-core/src/document-list";
 import type { AdminBlock } from "./block-factory";
-import { withHideAfter } from "./hide-after";
+import { withHideAfter } from "../../../packages/content-core/src/section-hide";
 import { recordsEqual } from "./record-equality";
 import {
   editContentRows,

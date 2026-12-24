@@ -1,9 +1,10 @@
 import { escapeHtml } from "./safe-href.ts";
+import { SCHEDULE_SCRIPT } from "./schedule-script.ts";
 import type { BlockLayout, LayoutBlock } from "./content-layout";
 
 // "Hide after" on a page section (#2305). `hideAfter` is an optional UTC instant
 // on the block envelope. The site build, the Worker and Preview drop a section
-// whose time has passed; HIDE_SECTION_SCRIPT does the same in an open tab and
+// whose time has passed; SCHEDULE_SCRIPT does the same in an open tab and
 // on a page that was built or kept before the time.
 
 export interface TimedBlock extends LayoutBlock {
@@ -87,37 +88,19 @@ export function currentSections<B extends TimedBlock>(blocks: readonly B[], now:
   return current.some((block) => block.type === "row") ? current.map((block, order) => ({ ...block, order })) : current;
 }
 
+/** A section without a time has no field at all, as before the feature. */
+export function withHideAfter<B extends { hideAfter?: string }>(block: B, hideAfter: string | undefined): B {
+  const next = { ...block };
+  if (hideAfter === undefined) delete next.hideAfter;
+  else next.hideAfter = hideAfter;
+  return next;
+}
+
+export const TIMED_SECTION_IN_ROW = "Remove the hide time before you move this section into a row.";
+
 export function timedSectionIds(blocks: readonly { id: string; hideAfter?: string }[]): Set<string> {
   return new Set(blocks.filter((block) => block.hideAfter !== undefined).map((block) => block.id));
 }
-
-// Runs as the last child of a timed section. The section stays out of the page
-// (data-schedule-pending, public-site.css) until the reader's clock is checked,
-// so a passed notice never paints. A passed section is removed, not hidden, so
-// neighbor styles see the page without it.
-export const HIDE_SECTION_SCRIPT = `(function () {
-  var script = document.currentScript;
-  var section = script.closest('[data-hide-after]');
-  script.remove();
-  if (!section) return;
-  var end = Date.parse(section.dataset.hideAfter);
-  var timer;
-  var update = function () {
-    clearTimeout(timer);
-    var left = end - Date.now();
-    if (left <= 0) {
-      section.remove();
-      removeEventListener('pageshow', update);
-      document.removeEventListener('visibilitychange', update);
-    } else if (left) timer = setTimeout(update, Math.min(2147483647, left));
-  };
-  addEventListener('pageshow', update);
-  document.addEventListener('visibilitychange', update);
-  update();
-  section.removeAttribute('data-schedule-pending');
-})();`;
-
-export const HIDE_SECTION_SCRIPT_HASH = "sha256-AcWwg+FVA6qcl2IcOAtd/tsOlFUF9NL4lL7L0RaXZGc=";
 
 /** Attributes for the section's own element, or nothing for a section without a time. */
 export function hideAfterAttributes(block: { hideAfter?: string }): Record<string, string> {
@@ -132,7 +115,11 @@ export function hideAfterAttributesHtml(block: { hideAfter?: string }): string {
     .join("");
 }
 
-/** Goes last inside the section's element. */
+/**
+ * Goes last inside the section's element. The section stays out of the page
+ * (data-schedule-pending, public-site.css) until the script has checked the
+ * reader's clock, so a passed notice never paints.
+ */
 export function hideAfterScriptHtml(block: { hideAfter?: string }): string {
-  return block.hideAfter === undefined ? "" : `<script>${HIDE_SECTION_SCRIPT}</script>`;
+  return block.hideAfter === undefined ? "" : `<script data-hide-section>${SCHEDULE_SCRIPT}</script>`;
 }

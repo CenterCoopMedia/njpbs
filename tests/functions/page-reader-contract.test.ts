@@ -267,7 +267,7 @@ it.each(["missing", "releasing", "changed"])("preserves compatible candidates du
 it("binds API support to its actual completed source descriptor and rejects future descriptors", async () => {
   await api(0);
   expect((await db.doc(`${compatibility.ROOT}/components/cmsApi`).get()).exists).toBe(false);
-  await expect(api(4)).rejects.toThrow("Unsupported CMS API Page reader contract");
+  await expect(api(5)).rejects.toThrow("Unsupported CMS API Page reader contract");
   expect((await db.doc("cmsDeploymentReceipts/cmsApi").get()).data()?.state).toBe("in_progress");
   await api(1);
   expect((await db.doc(`${compatibility.ROOT}/components/cmsApi`).get()).data()).toMatchObject({ sourceSha: sha, pageReaderVersion: 1 });

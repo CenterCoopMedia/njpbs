@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { withoutEndedSections } from "../workers/src/ended-sections";
-import { HIDE_SECTION_SCRIPT } from "../packages/content-core/src/section-hide";
+import { hideAfterScriptHtml } from "../packages/content-core/src/section-hide";
 
 const END = "2027-01-01T04:59:00.000Z";
 const end = Date.parse(END);
 const page = (hideAfter = END) =>
-  `<html><head><title>Schedule</title></head><body><h1>Schedule</h1><hr><div data-block-id="n" data-hide-after="${hideAfter}" data-schedule-pending><p>Tonight</p><script>${HIDE_SECTION_SCRIPT}</script></div><p>After</p></body></html>`;
+  `<html><head><title>Schedule</title></head><body><h1>Schedule</h1><hr><div data-block-id="n" data-hide-after="${hideAfter}" data-schedule-pending><p>Tonight</p>${hideAfterScriptHtml({ hideAfter })}</div><p>After</p></body></html>`;
 const reply = (body: BodyInit | null, headers: Record<string, string> = {}, status = 200) =>
   new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", ...headers } });
 

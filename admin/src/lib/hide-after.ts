@@ -27,14 +27,6 @@ export function canSetHideAfter(block: AdminBlock): boolean {
   return hideAfterPlacementError(block) === null;
 }
 
-export const TIMED_SECTION_IN_ROW = "Remove the hide time before you move this section into a row.";
-
-/** A section without a time has no field at all, as before the feature. */
-export function withHideAfter(block: AdminBlock, hideAfter: string | undefined): AdminBlock {
-  const { hideAfter: _prior, ...rest } = block;
-  return hideAfter === undefined ? rest : { ...rest, hideAfter };
-}
-
 /** The control starts at the stored time, or at the end of today in New Jersey. */
 export function hideAfterFieldValue(hideAfter: string | undefined, now: number): string {
   if (hideAfter !== undefined) return instantToStationLocal(hideAfter);

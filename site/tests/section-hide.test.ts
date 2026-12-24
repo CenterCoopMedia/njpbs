@@ -1,19 +1,12 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SCHEDULE_SCRIPT } from "../../packages/content-core/src/schedule-script";
 import { parseBlocks, type PageBlock } from "../../packages/content-core/src/content-model";
 import { validateSection } from "../../packages/content-core/src/editor-admin";
 import { contentBlockHtml, renderContentGroups } from "../../packages/content-core/src/content-row-render";
 import { groupLinkCardDirectories } from "../../packages/content-core/src/link-card-directory-groups";
-import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
-import {
-  HIDE_SECTION_SCRIPT,
-  HIDE_SECTION_SCRIPT_HASH,
-  currentSections,
-  sectionHasEnded,
-} from "../../packages/content-core/src/section-hide";
+import { currentSections, sectionHasEnded } from "../../packages/content-core/src/section-hide";
 import { projectCmsServicePage } from "../src/lib/cms-service-page";
 import { renderServiceBody } from "../src/lib/cms-service-render";
 import { launchFallbackPages } from "../src/data/launch-fallback";
@@ -236,7 +229,7 @@ describe("markup", () => {
 
   it("marks a timed section, keeps it out of search and puts the script last inside it", () => {
     expect(render(placed(text("a", { hideAfter: END })))).toBe(
-      `<div class="cms-block cms-block--prose" data-block-id="a" data-block-type="prose" data-hide-after="${END}" data-schedule-pending data-pagefind-ignore="all"><p>a</p><script>${HIDE_SECTION_SCRIPT}</script></div>`,
+      `<div class="cms-block cms-block--prose" data-block-id="a" data-block-type="prose" data-hide-after="${END}" data-schedule-pending data-pagefind-ignore="all"><p>a</p><script data-hide-section>${SCHEDULE_SCRIPT}</script></div>`,
     );
   });
 
@@ -293,17 +286,16 @@ describe("the script in the page", () => {
   });
   function open(now: number, hideAfter = END) {
     vi.setSystemTime(now);
-    document.body.innerHTML = `<main><p id="before"></p><div id="notice" data-hide-after="${hideAfter}" data-schedule-pending><p>Tonight</p><script type="text/plain"></script></div></main>`;
+    document.body.innerHTML = `<main><p id="before"></p><div id="notice" data-hide-after="${hideAfter}" data-schedule-pending><p>Tonight</p><script type="text/plain" data-hide-section></script></div></main>`;
     const listeners: Record<string, () => void> = {};
     const shim = {
       currentScript: document.querySelector("script"),
       addEventListener: (name: string, listener: () => void) => (listeners[name] = listener),
-      removeEventListener: vi.fn(),
     };
-    new Function("document", "addEventListener", "removeEventListener", HIDE_SECTION_SCRIPT)(
+    new Function("document", "window", "addEventListener", SCHEDULE_SCRIPT)(
       shim,
+      {},
       (name: string, listener: () => void) => (listeners[name] = listener),
-      vi.fn(),
     );
     return { notice: () => document.getElementById("notice"), listeners };
   }
@@ -337,14 +329,5 @@ describe("the script in the page", () => {
     vi.setSystemTime(end + 5);
     listeners.visibilitychange();
     expect(notice()).toBeNull();
-  });
-
-  it("is allowed by hash in both policies", () => {
-    expect(`sha256-${createHash("sha256").update(HIDE_SECTION_SCRIPT).digest("base64")}`).toBe(
-      HIDE_SECTION_SCRIPT_HASH,
-    );
-    const headers = readFileSync(join(process.cwd(), "public", "_headers"), "utf8");
-    for (const policy of [headers, SECURITY_HEADER_BASELINE["content-security-policy-report-only"]])
-      expect(policy).toContain(`'${HIDE_SECTION_SCRIPT_HASH}'`);
   });
 });

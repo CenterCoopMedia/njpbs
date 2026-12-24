@@ -45,8 +45,8 @@ it("treats a later or removed hide time as showing the HTML again", () => {
   expect(changesCustomHtml([at()], [at(early)])).toBe(false);
   expect(changesCustomHtml([at(early)], [{ ...html, visible: false }])).toBe(false);
 
-  const row = { id: "row-timed", type: "row", order: 0, visible: true, hideAfter: early, data: { columns: [12] } };
-  const { hideAfter: _time, ...untimed } = row;
+  const untimed = { id: "row-timed", type: "row", order: 0, visible: true, data: { columns: [12] } };
+  const row = { ...untimed, hideAfter: early };
   const child = { ...html, order: 1, layout: { rowId: row.id, column: 0 } };
   expect(changesCustomHtml([row, child], [untimed, child])).toBe(true);
   expect(changesCustomHtml([row, child], [{ ...row, hideAfter: late }, child])).toBe(true);

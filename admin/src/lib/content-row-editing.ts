@@ -1,5 +1,4 @@
-import { TIMED_SECTION_IN_ROW } from "./hide-after";
-import { sectionHasEnded } from "../../../packages/content-core/src/section-hide";
+import { TIMED_SECTION_IN_ROW, sectionHasEnded } from "../../../packages/content-core/src/section-hide";
 import { LIVE_BLOG_SIDEBAR } from "../../../packages/content-core/src/live-blog-layout";
 import { contentLayoutError, isRowData, type BlockLayout } from "../../../packages/content-core/src/content-layout";
 import { applyEditorOp, validateSection, type SectionId } from "../../../packages/content-core/src/editor-admin";

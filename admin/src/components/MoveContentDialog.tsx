@@ -5,7 +5,7 @@ import { contentPlacementReason, type ContentDestination } from "../lib/content-
 import { Button, Select } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import { CustomHtmlEditing } from "./InlineBlockSurface";
-import { TIMED_SECTION_IN_ROW } from "../lib/hide-after";
+import { TIMED_SECTION_IN_ROW } from "../../../packages/content-core/src/section-hide";
 import "./content-picker.css";
 
 const MoveTrigger = memo(ActionControl);
