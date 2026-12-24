@@ -158,7 +158,7 @@ describe("48-owner Post catalog during reconciliation", () => {
     await owner.update({ sourceVersion: 2 });
     expect(await refused()).toEqual(["post-05"]);
     await owner.update({ sourceVersion: 1 });
-    await record.delete();
+    await record.update({ publiclyVisible: false });
     expect(await refused()).toEqual(["post-05"]);
     await record.set(intact);
     expect(await refused()).toEqual([]);
