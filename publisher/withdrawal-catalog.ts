@@ -284,8 +284,7 @@ export async function observeWithdrawalCatalog(
     )
       refuse();
     // The release runner settles public Worker activation before it deploys
-    // the publisher. install-dev-publisher also requires an idle pointer at
-    // this commit before it uploads the publisher.
+    // the publisher.
     if (!pages && !records && pointer.activeCommitSha !== options.commitSha) refuse();
     // A visible owner can retain a withdrawal made before its current operation.
     // Read that marker along with older invisible and static owners (#1140).

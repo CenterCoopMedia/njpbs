@@ -1514,7 +1514,7 @@ function applicationAtRolloutTarget(application, rollout) {
 }
 
 // A completed rollout whose target version runs on every instance and is bound to the application.
-export function rolloutApplied(application, rollout) {
+function rolloutApplied(application, rollout) {
   const targetImage = rollout?.target_configuration?.image;
   const stepsComplete =
     rollout?.steps == null ||

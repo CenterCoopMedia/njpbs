@@ -187,7 +187,7 @@ export function receiptFiles({ sha, image, config, runId, checkout, inputFingerp
 
 // Prepares the exact source for one target and returns its deployment input
 // fingerprint. The image workflow and the development installer share it.
-export function prepareTarget({ sha, target, variables, checkout, source, env }) {
+function prepareTarget({ sha, target, variables, checkout, source, env }) {
   const prepared = JSON.parse(command(process.execPath, ["scripts/prepare-cloud-publisher.mjs", sha,
     // Older source commits accept only the SHA; production keeps that call.
     ...(target.environment === "production" ? [] : [target.environment])], {
