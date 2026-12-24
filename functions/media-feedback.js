@@ -8,13 +8,7 @@ const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
 const { isApprovedActiveAccount } = require("./lib/active-account");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
-const {
-  clearMediaAlerts,
-  commentAlertRecipients,
-  readMediaAlerts,
-  saveAlertEmailChoice,
-  writeCommentAlerts,
-} = require("./lib/media-alerts");
+const { clearMediaAlerts, commentAlertRecipients, readMediaAlerts, writeCommentAlerts } = require("./lib/media-alerts");
 const { canonicalMediaAssetRef, mediaAssetRefDocumentId, storedMediaAssetRef } = require("./lib/media-asset-ref");
 const { isMediaSourceDenial, mediaItemFacts, resolveMediaAssets } = require("./lib/media-asset-resolver");
 const { isAudioReadAdmitted, mayUseMedia } = require("./lib/media-access");
@@ -1080,12 +1074,6 @@ function createCmsMutateMediaCommentHandler(deps = {}) {
       if (request.clearAlerts) {
         const actor = await requestActor(runtime, req);
         await clearMediaAlerts({ ...runtime, actor, alertIds: request.clearAlerts });
-        res.status(200).json({ success: true });
-        return;
-      }
-      if (request.alertEmail !== undefined) {
-        const actor = await requestActor(runtime, req);
-        await saveAlertEmailChoice({ ...runtime, actor, email: request.alertEmail });
         res.status(200).json({ success: true });
         return;
       }

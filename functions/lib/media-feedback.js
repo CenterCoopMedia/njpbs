@@ -375,15 +375,6 @@ function parseMutateMediaCommentRequest(value) {
     }
     return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, clearAlerts: [...new Set(ids)] };
   }
-  // The reader's own choice to get alerts by email.
-  if (plainObject(value) && value.alertEmail !== undefined) {
-    rejectUnknownFields(value, new Set(["schemaVersion", "alertEmail"]));
-    requireSchemaVersion(value.schemaVersion);
-    if (typeof value.alertEmail !== "boolean") {
-      throw new MediaFeedbackValidationError("Alert email must be on or off");
-    }
-    return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alertEmail: value.alertEmail };
-  }
   rejectUnknownFields(
     value,
     new Set([

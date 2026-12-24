@@ -7,7 +7,7 @@ for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(ADDRESS);
     const group = page.getByRole("group", { name: "Email me about" });
-    await expect(group.getByRole("radio")).toHaveCount(3);
+    await expect(group.getByRole("radio")).toHaveCount(4);
     // The distance to the next panel does not depend on the scroll that a click can cause.
     const below = page.locator(".account-settings-panel:has(#staff-email-heading) + *");
     const distance = async () => (await below.boundingBox())!.y - (await group.boundingBox())!.y;
