@@ -984,7 +984,7 @@ const legalLinks: LayoutLink[] = [
     .site-foot {
       background: var(--bg-0);
       color: var(--text-dim);
-      padding: 2.4rem 1.5rem 4rem;
+      padding: 2.4rem var(--gutter) 4rem;
       padding-bottom: max(4rem, calc(env(safe-area-inset-bottom) + 2.5rem));
       border-top: 1px solid var(--line);
     }
@@ -1083,6 +1083,12 @@ const legalLinks: LayoutLink[] = [
       min-height: 30px;
       min-width: var(--target-comfortable);
       padding: 0.05rem 0.45rem;
+    }
+
+    /* Each link's text, not its larger tap area, sits on the page edge. */
+    .foot-fcc li,
+    .foot-legal li {
+      margin-inline-start: -0.45rem;
     }
 
     .foot-legal {

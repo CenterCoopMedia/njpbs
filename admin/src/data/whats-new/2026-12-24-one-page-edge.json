@@ -1,7 +1,7 @@
 {
   "date": "2026-12-24",
   "kind": "fixed",
-  "title": "Watch, coverage and staff pages use the page width",
-  "body": "On the public site, the Watch program pages and the broadcast coverage map now line up with the menu and footer on wide screens. Staff cards without social links have space below the last line of the biography.",
+  "title": "Public pages keep one page edge on wide screens",
+  "body": "On wide screens, the titles of pages with a hero picture, such as Support, Newsletters and FAQ, now line up with the menu, the page text and the footer. So do the Watch program pages, the top of Home, the broadcast coverage map and the footer links on phones. Staff cards without social links have space below the last line of the biography.",
   "prs": []
 }
