@@ -1538,6 +1538,21 @@ it("refuses a Page receipt if its shared proof lease changes during public reads
   expect((await ref.get()).data().consumerReceipts).toBeUndefined();
 });
 
+it("continues without the saved Pages when they are too large for one record", async () => {
+  const { settingsOperationId } = await seedFullPageCoverage();
+  const queue = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data();
+  const claim = () => pageProof.claimPageConsumerProof({ firestore, operationId: settingsOperationId,
+    identity: pageProof.publicationIdentity(queue), now: Date.now, deadline: Date.now() + 45_000, log: console });
+  for (const [size, saved] of [[1_000, true], [2_000_000, false]]) {
+    const proof = await claim();
+    proof.recordPageCheckpoint({ coverageDigest: "a", receipts: { "page one": { text: "x".repeat(size) } } });
+    await proof.finish(false, { wakeEnded: true });
+    const row = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
+    expect(row.status).toBe("waiting");
+    expect(Boolean(row.pageCheckpoint)).toBe(saved);
+  }
+});
+
 it("proves all 62 canonical Post details with Page/Home in one settings receipt, preserving private drafts", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   await seedSettingsPosts(62);

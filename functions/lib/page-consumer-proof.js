@@ -24,6 +24,8 @@ const proofKey = (queue) =>
     publicationIdentity(queue),
     ...["settingsRetryAt", "cardRetryAt", "recordRetryAt"].map((field) => queue[field]?.toMillis?.() ?? null),
   ]);
+// Firestore refuses a record above 1 MiB. Saved Pages that come near it are left out, and the next run reads them again.
+const MAX_SAVED_PAGES_LENGTH = 400_000;
 const savedPages = (checkpoint) => Object.keys(checkpoint?.receipts ?? {}).length;
 const staleProof = (key, attempts) => ({
   key,
@@ -119,7 +121,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
       recorded.postCheckpoint = checkpoint;
     },
     recordPageCheckpoint(checkpoint) {
-      recorded.pageCheckpoint = checkpoint;
+      recorded.pageCheckpoint = JSON.stringify(checkpoint).length > MAX_SAVED_PAGES_LENGTH ? null : checkpoint;
     },
     /** Another publication or a release wrote the shared state during this run. Its pages and captures can then
      * disagree with each other although each of them is right. When this read fails, the run's own result stands. */
