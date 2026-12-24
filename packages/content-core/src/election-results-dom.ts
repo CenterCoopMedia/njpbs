@@ -97,7 +97,7 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
 
   function schedule() {
     view.clearTimeout(timer);
-    if (canRead() && !request) {
+    if (blocks.length && canRead() && !request) {
       timer = view.setTimeout(refresh, Math.max(1_000, nextCheck - Date.now()));
     }
   }
@@ -139,12 +139,17 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
         const content = current?.querySelector<HTMLElement>(CONTENT);
         if (!content?.querySelector("[data-election-race]")) throw new Error("Results block unavailable");
         const nextHtml = content.innerHTML;
-        if (nextHtml === block.html) {
+        const ended = current!.hasAttribute("data-election-final");
+        if (nextHtml === block.html && !ended) {
           block.state = "active";
           continue;
         }
         if (!replaceResults(view, block.content, content)) {
           block.state = "stale";
+          continue;
+        }
+        if (ended) {
+          showFinal(block.element, current!);
           continue;
         }
         block.html = nextHtml;
@@ -160,6 +165,7 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
           if (status) status.textContent = block.updated;
         }
       }
+      blocks = blocks.filter(({ element }) => !element.hasAttribute("data-election-final"));
       delay = INTERVAL;
     } catch {
       if (canRead() && (!controller.signal.aborted || controller.signal.reason === "timeout")) {
@@ -224,6 +230,21 @@ function installDownload(element: HTMLElement, view: Window): () => void {
     button.removeEventListener("click", download);
     control.hidden = true;
   };
+}
+
+/** Results became final while the page was open: swap the parts outside the refreshed content. */
+function showFinal(element: HTMLElement, published: HTMLElement): void {
+  element.setAttribute("data-election-final", "");
+  const status = element.querySelector<HTMLSelectElement>("[data-election-status-input]");
+  if (status) {
+    status.value = "all";
+    status.dispatchEvent(new Event("change"));
+    status.closest("label")?.remove();
+  }
+  const date = published.querySelector(".election-results__final");
+  if (date) element.querySelector("[data-election-live], [data-election-results-update]")?.replaceWith(date);
+  const explainer = published.querySelector(".election-results__explainer");
+  if (explainer) element.querySelector(".election-results__explainer")?.replaceWith(explainer);
 }
 
 /** Keep open tables, the focused control and the visible race in place. If a

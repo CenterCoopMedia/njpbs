@@ -483,4 +483,18 @@ describe("Final results", () => {
     search.dispatchEvent(new Event("input"));
     expect(document.querySelector("[data-election-filter-count]")!.textContent).toContain("1 of 13 races");
   });
+  it("shows the final state on a page that was open when the results became final", async () => {
+    stop = installElectionResults(window);
+    const status = document.querySelector<HTMLSelectElement>("[data-election-status-input]")!;
+    status.value = "awaiting";
+    status.dispatchEvent(new Event("change"));
+    fetchPage.mockImplementation(async () => reply(renderElectionResults(hub.id, finalResults(), 2, undefined, true)));
+    await tick();
+    expect(document.querySelector(".election-results__final")!.textContent).toContain("November 16, 2026");
+    expect(document.querySelector("[data-election-live], [data-election-status-input]")).toBeNull();
+    expect(document.querySelector("[data-election-filter-count]")!.textContent).toBe("13 of 13 races");
+    expect(document.body.textContent).not.toMatch(/can change|Checking for updates/);
+    await tick(10 * 60_000);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+  });
 });
