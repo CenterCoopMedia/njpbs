@@ -10,41 +10,41 @@ describe.each([
   ["shared model", blockContentError],
   ["Functions", server.blockContentError as typeof blockContentError],
 ] as const)("%s nested media write contract", (_name, validate) => {
-  it.each(["image_gallery", "card_grid"] as const)(
-    "accepts twelve %s items and refuses thirteen, including hidden drafts",
-    (type) => {
-      for (const complete of [false, true]) {
-        for (const visible of [false, true]) {
-          for (const count of [12, 13]) {
-            const items = Array.from({ length: count }, (_, index) =>
-              type === "image_gallery"
-                ? { itemId: `item-${index}`, assetId: `asset-${index}`, alt: `Image ${index}` }
-                : { itemId: `item-${index}`, title: `Card ${index}` },
-            );
-            // Exercise the serialized content contract without the editor's Add control.
-            const input = JSON.parse(
-              JSON.stringify([
-                {
-                  id: "collection",
-                  type,
-                  order: 0,
-                  visible,
-                  data: type === "image_gallery" ? { images: items } : { cards: items },
-                },
-              ]),
-            );
-            const parsed = parseBlocks(input, { complete });
-            // Stored collections remain readable, even when they need repair before saving.
-            expect(parsed.ok).toBe(true);
-            const error = validate(input as PageBlock[], { complete });
-            expect(error).toBe(
-              count === 12
-                ? null
-                : `${type === "image_gallery" ? "Images" : "Cards"} can hold at most 12. Remove 1 to save.`,
-            );
-          }
+  it.each([
+    ["image_gallery", 50],
+    ["card_grid", 12],
+  ] as const)("limits %s to %i items, including hidden drafts", (type, max) => {
+    for (const complete of [false, true]) {
+      for (const visible of [false, true]) {
+        for (const count of [max, max + 1]) {
+          const items = Array.from({ length: count }, (_, index) =>
+            type === "image_gallery"
+              ? { itemId: `item-${index}`, assetId: `asset-${index}`, alt: `Image ${index}` }
+              : { itemId: `item-${index}`, title: `Card ${index}` },
+          );
+          // Exercise the serialized content contract without the editor's Add control.
+          const input = JSON.parse(
+            JSON.stringify([
+              {
+                id: "collection",
+                type,
+                order: 0,
+                visible,
+                data: type === "image_gallery" ? { images: items } : { cards: items },
+              },
+            ]),
+          );
+          const parsed = parseBlocks(input, { complete });
+          // Stored collections remain readable, even when they need repair before saving.
+          expect(parsed.ok).toBe(true);
+          const error = validate(input as PageBlock[], { complete });
+          expect(error).toBe(
+            count === max
+              ? null
+              : `${type === "image_gallery" ? "Images" : "Cards"} can hold at most ${max}. Remove 1 to save.`,
+          );
         }
       }
-    },
-  );
+    }
+  });
 });

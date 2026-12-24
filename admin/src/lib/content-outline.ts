@@ -78,7 +78,7 @@ function firstOutlineText(value: unknown): string | null {
   }
   for (const [key, nested] of Object.entries(record)) {
     // Model metadata and opaque pointers do not help someone recognize a block in an outline.
-    if (priority.includes(key) || ["type", "level", "assetId", "imageAssetId", "href", "url"].includes(key)) {
+    if (priority.includes(key) || ["type", "level", "itemId", "assetId", "imageAssetId", "href", "url"].includes(key)) {
       continue;
     }
     const text = firstOutlineText(nested);
@@ -139,6 +139,8 @@ export function outlineSummary(block: AdminBlock, pageId?: PublicPageId): string
     return id ? `${kind} card: ${id}` : "Choose a record";
   }
   const text = firstOutlineText(block.data);
+  if (!text && block.type === "image_gallery" && Array.isArray(block.data.images) && block.data.images.length > 0)
+    return `${block.data.images.length} ${block.data.images.length === 1 ? "image" : "images"}`;
   if (!text) return `Empty ${BLOCK_LABELS[block.type]}`;
   return text;
 }

@@ -22,6 +22,13 @@ import {
 } from "../../lib/media-query";
 import { clearVideoFilterChips } from "../../lib/media-filters";
 import { mediaTileActions } from "../../lib/media-tile-actions";
+import {
+  changeSelection,
+  emptySelection,
+  toggleSelection,
+  type MediaSelection,
+  type SelectionRules,
+} from "../../lib/media-selection";
 import { DEFAULT_MEDIA_DISPLAY } from "../../lib/media-display";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
 import { canUploadMedia } from "../../lib/access";
@@ -68,6 +75,8 @@ const TYPE_LABEL: Record<MediaChoiceType, { plural: string; one: string; pages: 
   document: { plural: "PDFs", one: "PDF", pages: "PDF pages" },
   video: { plural: "Videos", one: "video", pages: "Video pages" },
 };
+
+const countImages = (count: number) => `${count} ${count === 1 ? "image" : "images"}`;
 
 const READY_NOTE = "The web copy is ready. You can choose this video now.";
 
@@ -479,12 +488,16 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
   };
 }
 
-/** The card grid with one choice: a click, Enter or Space chooses; an unusable card cannot be chosen. */
+/**
+ * The card grid. A click, Enter or Space chooses one card, or with `many` adds the card to the
+ * choice or takes it out. An unusable card cannot be chosen.
+ */
 function ChoiceGrid<T extends { id: string }>({
   label,
   load,
   chosen,
   onChoose,
+  many,
   unavailable,
   renderTile,
   pager,
@@ -496,8 +509,17 @@ function ChoiceGrid<T extends { id: string }>({
   load: Load<T>;
   chosen: T | null;
   onChoose: (item: T | null) => void;
+  many?: ManyChoice<T>;
   unavailable: (item: T) => string | null;
-  renderTile: (item: T, tile: { tabbable: boolean; selected: boolean; choose: () => void }) => ReactNode;
+  renderTile: (
+    item: T,
+    tile: {
+      tabbable: boolean;
+      selected: boolean;
+      choose: () => void;
+      select: (checked: boolean, modifiers: { shiftKey: boolean }) => void;
+    },
+  ) => ReactNode;
   pager: ReactNode;
   /** A search page can come back empty while later pages still hold matches. */
   hasMore: boolean;
@@ -515,7 +537,9 @@ function ChoiceGrid<T extends { id: string }>({
       </InlineMessage>
     );
   const choose = (item: T) => {
-    if (!unavailable(item)) onChoose(item);
+    if (unavailable(item)) return;
+    if (many) many.onChange(toggleSelection(many.selection, item, many.rules));
+    else onChoose(item);
   };
   return (
     <>
@@ -539,21 +563,33 @@ function ChoiceGrid<T extends { id: string }>({
           className="media-chooser-grid"
           label={label}
           items={load.records}
-          selection={{ items: chosen ? [chosen] : [], anchor: chosen?.id ?? null, error: "" }}
-          rules={{ accepts: (item) => !unavailable(item) }}
+          selection={many?.selection ?? { items: chosen ? [chosen] : [], anchor: chosen?.id ?? null, error: "" }}
+          rules={{ ...many?.rules, accepts: (item) => !unavailable(item) }}
           onSelectionChange={(next) => {
+            if (many) return many.onChange(next);
             const added = next.items.find((item) => item.id !== chosen?.id);
             onChoose(added ?? (next.items.some((item) => item.id === chosen?.id) ? chosen : null));
           }}
           onOpen={choose}
           renderItem={(item, context) =>
-            renderTile(item, { tabbable: context.tabbable, selected: context.selected, choose: () => choose(item) })
+            renderTile(item, {
+              tabbable: context.tabbable,
+              selected: context.selected,
+              choose: () => choose(item),
+              select: many ? context.onSelectChange : () => choose(item),
+            })
           }
         />
       )}
       {pager}
     </>
   );
+}
+
+interface ManyChoice<T extends { id: string }> {
+  selection: MediaSelection<T>;
+  rules: SelectionRules<T>;
+  onChange: (selection: MediaSelection<T>) => void;
 }
 
 function ResultLine({ type, total, notReady }: { type: MediaChoiceType; total: number | null; notReady: number }) {
@@ -577,6 +613,7 @@ function ChooserSession({
   categories = [],
   onClose,
   onChoose,
+  many,
 }: {
   open: boolean;
   title: string;
@@ -591,7 +628,9 @@ function ChooserSession({
   loadMedia?: MediaChooserLoader;
   categories?: readonly MediaCategoryDefinition[];
   onClose: () => void;
-  onChoose: (choice: MediaChoice) => void;
+  onChoose?: (choice: MediaChoice) => void;
+  /** Staff choose several images, up to `max`, and get them in the order in which they chose them. */
+  many?: { max: number; onChoose: (images: readonly MediaAssetSummary[]) => void };
 }) {
   const shell = useOptionalShell();
   const overlayOwner = useOverlayOwner();
@@ -608,6 +647,10 @@ function ChooserSession({
   const selectedId = useId();
   const [type, setType] = useState<MediaChoiceType>(initialType);
   const [chosen, setChosen] = useState<MediaChoice | null>(null);
+  const [picked, setPicked] = useState<MediaSelection<MediaAssetSummary>>(emptySelection);
+  const pickRules: SelectionRules<MediaAssetSummary> = many
+    ? { cap: { max: many.max, message: `You can add ${countImages(many.max)} here. The last choice was not added.` } }
+    : {};
   const canUpload = Boolean(shell?.principal && canUploadMedia(shell.principal));
   const kind: LibraryKind = type === "document" ? "document" : "image";
   const library = useLibraryList(loadMedia, kind, open && type !== "video");
@@ -640,7 +683,13 @@ function ChooserSession({
   const favorites = useMediaFavorites(userId, favoriteRefs, shell?.getIdToken ?? noToken);
   const categoryLabel = (id: string) => categories.find((category) => category.id === id)?.label ?? id;
   // The picker card menu has Add to favorites and Select; library actions stay in the library.
-  const tileProps = (ref: MediaFavoriteRef, name: string, selected: boolean, choose: () => void) => ({
+  const tileProps = (
+    ref: MediaFavoriteRef,
+    name: string,
+    selected: boolean,
+    choose: () => void,
+    select: (checked: boolean, modifiers: { shiftKey: boolean }) => void,
+  ) => ({
     favorite: favorites.value(ref),
     favoritePending: favorites.pending(ref),
     selected,
@@ -659,7 +708,7 @@ function ChooserSession({
       else if (id === "select") choose();
     },
     onOpen: choose,
-    onSelectChange: choose,
+    onSelectChange: select,
   });
 
   // An upload made here comes back chosen: the first uploaded item is selected in the refreshed list.
@@ -668,7 +717,16 @@ function ChooserSession({
       caller: {
         scope: kind,
         onUploaded: (assets) => {
-          if (assets[0]) setChosen({ type: kind, asset: assets[0] });
+          if (many)
+            setPicked((current) => {
+              const added = assets.filter((asset) => !current.items.some((item) => item.id === asset.id));
+              const room = many.max - current.items.length;
+              const next = changeSelection(current, added.slice(0, room), true);
+              return added.length > room
+                ? { ...next, error: `You can add ${countImages(many.max)} here. The other uploads are in the library.` }
+                : next;
+            });
+          else if (assets[0]) setChosen({ type: kind, asset: assets[0] });
           library.list.retry();
         },
       },
@@ -738,20 +796,25 @@ function ChooserSession({
         footerActions={
           <>
             <p className="media-chooser-selected" id={selectedId} aria-live="polite">
-              {chosen ? `Selected: ${chosen.asset.name}` : "Nothing selected"}
+              {picked.items.length > 1
+                ? `${countImages(picked.items.length)} selected`
+                : (picked.items[0] ?? chosen?.asset)
+                  ? `Selected: ${(picked.items[0] ?? chosen!.asset).name}`
+                  : "Nothing selected"}
               {chosen ? <span>{fileLabel(chosen)}</span> : null}
+              {picked.error ? <span className="warning-text"> · {picked.error}</span> : null}
             </p>
             <Button
               variant="primary"
-              disabled={!chosen}
+              disabled={many ? picked.items.length === 0 : !chosen}
               aria-describedby={selectedId}
               onClick={() => {
-                if (!chosen) return;
-                onChoose(chosen);
+                if (many) many.onChoose(picked.items);
+                else if (chosen) onChoose?.(chosen);
                 onClose();
               }}
             >
-              {confirmLabel}
+              {many && picked.items.length > 0 ? `Add ${countImages(picked.items.length)}` : confirmLabel}
             </Button>
           </>
         }
@@ -791,6 +854,7 @@ function ChooserSession({
                   load={library.list.load}
                   chosen={chosen?.type === kind ? chosen.asset : null}
                   onChoose={(asset) => setChosen(asset ? { type: kind, asset } : null)}
+                  many={many ? { selection: picked, rules: pickRules, onChange: setPicked } : undefined}
                   unavailable={() => null}
                   pager={library.pager}
                   hasMore={library.hasMore}
@@ -803,7 +867,13 @@ function ChooserSession({
                       fields={DEFAULT_MEDIA_DISPLAY.fields}
                       categoryLabel={categoryLabel}
                       tabbable={tile.tabbable}
-                      {...tileProps({ backend: "r2", id: asset.id }, asset.name, tile.selected, tile.choose)}
+                      {...tileProps(
+                        { backend: "r2", id: asset.id },
+                        asset.name,
+                        tile.selected,
+                        tile.choose,
+                        tile.select,
+                      )}
                     />
                   )}
                 />
@@ -844,6 +914,7 @@ function ChooserSession({
                           asset.name,
                           tile.selected,
                           tile.choose,
+                          tile.select,
                         )}
                       />
                     );

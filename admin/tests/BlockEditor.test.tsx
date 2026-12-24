@@ -1723,13 +1723,12 @@ describe("BlockEditor component fields", () => {
       <BlockEditor section="home" newId={counterIds()} loadMedia={loadMedia} />,
     );
     addBlock("image gallery");
-    fireEvent.click(screen.getByRole("button", { name: "Add image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add images" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^News desk, image/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 image" }));
 
     expect(screen.queryByPlaceholderText("Asset id")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
-    await chooseNewsDesk();
-
-    expect(screen.getByDisplayValue("News desk")).toBeVisible();
+    expect(await screen.findByDisplayValue("News desk")).toBeVisible();
   });
 
   it("keeps an unsaved Post image draft while a chooser upload comes back selected", async () => {
@@ -1822,10 +1821,9 @@ describe("BlockEditor component fields", () => {
       </ShellProvider>,
     );
     addBlock("image gallery");
-    fireEvent.click(screen.getByRole("button", { name: "Add image" }));
-    fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add images" }));
     await uploadThroughChooser(pickerImage);
-    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 image" }));
 
     expect(await screen.findByDisplayValue("News desk")).toBeVisible();
   });

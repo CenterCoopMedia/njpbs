@@ -80,6 +80,7 @@ import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/function
 import {
   COVERAGE_LIST_LIMITS,
   GALLERY_PRESENTATION_SPECS,
+  IMAGE_GALLERY_MAX,
   NESTED_MEDIA_COLLECTION_MAX,
   galleryPresentation,
   isRichTextDoc,
@@ -1419,20 +1420,23 @@ function InlineImageGallery({
   const storedImages: readonly unknown[] = Array.isArray(block.data.images) ? block.data.images : [];
   const images = storedImages.map(imageFromValue);
   const noticeRemoval = useRemovalNotice();
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const room = Math.max(0, IMAGE_GALLERY_MAX - images.length);
 
   function commit(next: readonly unknown[]) {
     onChange({ ...block.data, images: next });
   }
 
-  function addImage() {
+  function addImages(assetIds: readonly string[]) {
     // Seeded from the gallery's own item descriptors, so a sub-field added to the item
     // shape reaches a new image without a second hand-written literal to remember.
     commit([
       ...storedImages,
-      {
+      ...assetIds.map((assetId) => ({
         ...imageFromValue(emptyItem(GALLERY_ITEM_FIELDS)),
+        assetId,
         itemId: mintCollectionItemId(),
-      },
+      })),
     ]);
   }
 
@@ -1533,11 +1537,24 @@ function InlineImageGallery({
       </div>
       <Button
         className="inline-collection-add"
-        disabled={images.length >= NESTED_MEDIA_COLLECTION_MAX}
-        onClick={addImage}
+        disabled={room === 0}
+        onClick={() => (loadMedia ? setChooserOpen(true) : addImages([""]))}
       >
-        Add image
+        {loadMedia ? "Add images" : "Add image"}
       </Button>
+      {chooserOpen && loadMedia ? (
+        <MediaChooserDialog
+          open
+          title="Choose images"
+          confirmLabel="Add images"
+          types={["image"]}
+          description="For the image gallery. They are added in the order in which you choose them."
+          loadMedia={loadMedia}
+          categories={mediaCategories}
+          onClose={() => setChooserOpen(false)}
+          many={{ max: room, onChoose: (assets) => addImages(assets.map((asset) => asset.id)) }}
+        />
+      ) : null}
     </div>
   );
 }
