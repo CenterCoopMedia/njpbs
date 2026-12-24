@@ -91,7 +91,6 @@
 
 .plugins-library-head > div {
   display: grid;
-  gap: var(--cms-space-2);
 }
 
 .plugins-table {
@@ -185,6 +184,7 @@
   .plugins-library-head {
     align-items: flex-start;
     flex-direction: column;
+    gap: var(--cms-space-2);
   }
   .plugins-summary {
     min-block-size: 2lh;
@@ -202,6 +202,7 @@
   }
   .plugins-card {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
     border: 1px solid var(--cms-line);
     border-radius: var(--cms-radius-panel);
     background: var(--cms-surface);
@@ -767,11 +768,8 @@
   min-width: 0;
 }
 
-/* The request list can load again when staff return to Plugins. Keep the guide below it in place. */
 .plugins-requests {
   width: 100%;
-  block-size: 16rem;
-  overflow-y: auto;
 }
 
 .plugins-requests ul {
@@ -780,6 +778,10 @@
   margin: var(--cms-space-3) 0 0;
   padding: 0;
   list-style: none;
+}
+
+.plugins-requests ul:empty {
+  display: none;
 }
 
 .plugins-requests li {

@@ -1102,6 +1102,20 @@ tr:focus-within .browse-row-inline {
     min-width: 0;
   }
 
+  /* A text-only link starts on the page margin, as the buttons above it do. */
+  .workspace-browse-toolbar .content-library-primary-actions > .button-ghost {
+    justify-self: start;
+    width: auto;
+    margin-inline-start: -11px;
+  }
+
+  /* Each record is a card on the page, so the table has no surface of its own. */
+  .record-list .table-frame:has(> .browse-table),
+  .record-list .data-table.browse-table {
+    border: 0;
+    background: transparent;
+  }
+
   .content-browse-frame.table-frame {
     overflow-x: auto;
     border: 1px solid var(--cms-line);
