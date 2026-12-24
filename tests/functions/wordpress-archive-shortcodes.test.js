@@ -328,6 +328,9 @@ it("points a link to an old address of an imported story at its Post, and only t
     expect(links.get(`http://www.njspotlight.com${path}#top`)).toBe(path);
   for (const url of [`${old}/`, `${old}/welcome/`, "https://example.org/politics/", "not an address"])
     expect(links.get(url)).toBeUndefined();
+  // An old link to a file can end with a quotation mark.
+  const media = mediaIndex([{ assetId: "9", sourceUrl: `${old}/wp-content/uploads/plan.pdf`, publicUrl: "https://media.example.org/plan.pdf" }]);
+  expect(linkIndex({ stories: [], slugs: new Map(), media }).get(`${old}/wp-content/uploads/plan.pdf"`)).toBe("https://media.example.org/plan.pdf");
 });
 
 it("drops a first line that only repeats the byline", () => {
