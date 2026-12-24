@@ -839,6 +839,31 @@ describe("RecordForm", () => {
     );
   });
 
+  it("shows the search title as the social title of an NJ Spotlight story, as the shared link does", () => {
+    render(
+      <RecordForm
+        kind="post"
+        initial={{ title: "5", spotlightNews: true, seo: { title: "Primary spending is low" } }}
+        initialIsClean
+        onSave={() => {}}
+        canSave
+      />,
+    );
+    for (const panel of ["Search", "Social sharing"]) fireEvent.click(screen.getByRole("button", { name: panel }));
+    const social = screen.getByLabelText("Social title");
+    const field = within(social.closest(".editor-field") as HTMLElement);
+    expect(social).toHaveValue("Primary spending is low");
+    expect(field.getByText("Using search title")).toBeVisible();
+
+    fireEvent.change(social, { target: { value: "Own title" } });
+    fireEvent.click(field.getByRole("button", { name: "Use search title for Social title" }));
+    expect(social).toHaveValue("Primary spending is low");
+
+    fireEvent.change(screen.getByLabelText("Search title"), { target: { value: "" } });
+    expect(social).toHaveValue("5");
+    expect(field.getByText("Using post title")).toBeVisible();
+  });
+
   it("keeps Post Search and Social titles inherited until each is customized", async () => {
     const onSave = vi.fn();
     const first = render(

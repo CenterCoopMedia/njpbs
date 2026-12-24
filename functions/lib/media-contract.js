@@ -14,6 +14,7 @@ const MAX_WEB_COPY_PIXELS = 25_000_000;
 // about 300 MiB, and an instance's heap grows over sequential uploads, so
 // 1 GiB leaves no room for a near-limit file.
 const IMAGE_FUNCTION_MEMORY = "2GiB";
+const MAX_NAME_LENGTH = 180;
 const MAX_TAGS = 20;
 const MAX_MEDIA_CATEGORY_ASSIGNMENTS = 8;
 const CATEGORY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -174,7 +175,11 @@ function normalizeMediaCategoryAssignments(value, primaryCategory) {
 function normalizeUploadMetadata(fields, originalName) {
   const source = fields && typeof fields === "object" && !Array.isArray(fields) ? fields : {};
   const safeOriginalName = normalizeOriginalName(originalName);
-  const nameFallback = safeOriginalName.replace(/\.[^.]+$/, "");
+  // The file name can be longer than a title. Nobody typed this title, so shorten it instead of refusing the file.
+  const nameFallback = safeOriginalName
+    .replace(/\.[^.]+$/, "")
+    .slice(0, MAX_NAME_LENGTH)
+    .replace(/[\uD800-\uDBFF]$/, "");
   const category = requireString(source.category ?? "general", "Category", { max: 60 }).toLocaleLowerCase("en-US");
   if (!CATEGORY_PATTERN.test(category)) {
     throw new MediaValidationError("Category must use lowercase letters, numbers, and single hyphens");
@@ -194,7 +199,7 @@ function normalizeUploadMetadata(fields, originalName) {
           metadataUpdateRequested: source.metadataUpdateRequested === true || source.metadataUpdateRequested === "true",
         }
       : {}),
-    name: requireString(source.name ?? nameFallback, "Name", { max: 180 }),
+    name: requireString(source.name ?? nameFallback, "Name", { max: MAX_NAME_LENGTH }),
     category,
     categories: normalizeMediaCategoryAssignments(source.categories, category),
     description: optionalString(source.description, "Description", 2_000),
