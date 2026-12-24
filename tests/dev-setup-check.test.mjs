@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { BUCKET_PERMISSIONS, READER_PERMISSIONS, checkDevSetup, formatDevSetup } from "../scripts/check-dev-setup.mjs";
+import { parseDevOperatorCredential } from "../scripts/lib/dev-proof-admission.mjs";
 
 const ready = {
   testIamPermissions: { status: 200, body: { permissions: Object.keys(READER_PERMISSIONS) } },
@@ -47,4 +48,16 @@ it("reports a failed request as a failed row and still runs the other checks", a
   expect(rows).toMatchObject([{ ok: false, detail: "timed out" }, { ok: false, detail: "HTTP 403" }]);
   expect(rows.every(row => row.fix.startsWith("the request did not complete"))).toBe(true);
   expect(calls).toHaveLength(2);
+});
+
+it("refuses credentials outside the fixed dev project", () => {
+  const account = { type: "service_account", project_id: "njpbs-site-dev",
+    client_email: "proof-reader@njpbs-site-dev.iam.gserviceaccount.com",
+    private_key: "-----BEGIN PRIVATE KEY-----\nexample-fixture\n-----END PRIVATE KEY-----\n" };
+  expect(parseDevOperatorCredential(JSON.stringify(account)).project_id).toBe("njpbs-site-dev");
+  for (const value of ["invalid JSON", JSON.stringify({ ...account, project_id: "njpbs-site" }),
+    JSON.stringify({ ...account, client_email: "reader@njpbs-site.iam.gserviceaccount.com" }),
+    JSON.stringify({ ...account, type: "authorized_user" })]) {
+    expect(() => parseDevOperatorCredential(value)).toThrow("dev_operator_credential_required");
+  }
 });
