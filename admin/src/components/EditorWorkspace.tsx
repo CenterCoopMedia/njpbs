@@ -453,6 +453,7 @@ interface EditorWorkspaceProps {
   loadLibrarySelection?: (query: ContentQuery) => Promise<LibrarySelection>;
   /** The story list that holds a Post, or null. */
   loadStoryList?: (postId: string) => Promise<StoryListSummary | null>;
+  loadArchiveTitles?: (ids: string[]) => Promise<Record<string, string | null>>;
   loadSavedViews?: () => Promise<SavedContentView[]>;
   mutateSavedViews?: (mutation: SavedContentViewMutation) => Promise<SavedContentView[]>;
   loadRecord?: (kind: RecordKind, id: string) => Promise<LoadedRecord>;
@@ -592,6 +593,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         loadRecord: props.loadRecord,
         loadPages: props.pageDirectoryApi?.load,
         loadStoryList: props.loadStoryList,
+        loadArchiveTitles: props.loadArchiveTitles,
       }}
     >
       <CoverageLabelsProvider load={props.loadCoverageLabels}>

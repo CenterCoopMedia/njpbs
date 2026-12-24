@@ -3,6 +3,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentShelfSources } from "../src/components/ContentShelfPicker";
 import type { LoadedRecord } from "../src/components/EditorWorkspace";
+import { RecordForm } from "../src/components/RecordForm";
 import { RelatedPostsEditor } from "../src/components/RelatedPostsEditor";
 import type { LibrarySelection } from "../src/lib/content-library";
 
@@ -17,7 +18,7 @@ const WITHDRAWN: Record<string, Record<string, unknown>> = {
 };
 
 function record(id: string): LoadedRecord {
-  if (id === "gone" || id === "wp-njspotlight-news-62") return { status: "missing" };
+  if (id === "gone") return { status: "missing" };
   return {
     status: "ready",
     record: {
@@ -95,10 +96,49 @@ describe("related links editor", () => {
     expect(screen.queryByRole("combobox", { name: "Content type" })).not.toBeInTheDocument();
   });
 
-  it("names an NJ Spotlight story by its number, because readers can open it in the archive", async () => {
-    render(<Harness initial={["wp-njspotlight-news-62"]} onChange={vi.fn()} />);
-    expect(await screen.findByText(/NJ Spotlight story 62/)).toBeInTheDocument();
-    expect(screen.queryByText(/Post that is not published/)).not.toBeInTheDocument();
+  it("shows the titles of NJ Spotlight stories with one read, and a number only without an answer", async () => {
+    const [seen, removed] = ["wp-njspotlight-news-62", "wp-njspotlight-news-63"];
+    const loadArchiveTitles = vi.fn(async () => ({ [seen]: "Riders get a new line", [removed]: null }));
+    const open = (load: (ids: string[]) => Promise<Record<string, string | null>>) =>
+      render(
+        <ContentShelfSources.Provider value={{ loadArchiveTitles: load }}>
+          <RelatedPostsEditor ids={[seen, removed]} ownId="wp-njspotlight-news-1" onChange={vi.fn()} disabled={false} />
+        </ContentShelfSources.Provider>,
+      );
+    open(loadArchiveTitles);
+    expect(await screen.findByText("Riders get a new line")).toBeInTheDocument();
+    expect(screen.getByText("Post that is not published")).toBeInTheDocument();
+    expect(loadArchiveTitles.mock.calls).toEqual([[[seen, removed]]]);
+    expect(screen.getByRole("group", { name: "Related stories" })).toBeInTheDocument();
+    cleanup();
+    open(async () => Promise.reject(new Error("unavailable")));
+    expect(await screen.findByText("NJ Spotlight story 62")).toBeInTheDocument();
+  });
+
+  it("lets staff change the list of an NJ Spotlight story in the standard layout", async () => {
+    const save = vi.fn(async (value: Record<string, unknown>) => ({
+      kind: "record-save-receipt" as const,
+      document: { ...value, version: 2 },
+      mintedIds: {},
+    }));
+    const open = (id: string) =>
+      render(
+        <RecordForm
+          kind="post"
+          canSave
+          allowIncomplete
+          initial={{ id, title: "County vote", blocks: [], relatedPostIds: ["wp-njspotlight-news-62"] }}
+          onSave={save}
+        />,
+      );
+    open("post-a");
+    expect(screen.queryByRole("button", { name: /^Related (links|stories)$/ })).not.toBeInTheDocument();
+    cleanup();
+    open("wp-njspotlight-news-1");
+    fireEvent.click(screen.getByRole("button", { name: /^Remove .* from related stories$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].relatedPostIds).toEqual([]);
   });
 
   it("adds published Posts once, refuses the Post itself, and removes by id", async () => {

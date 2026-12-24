@@ -273,6 +273,23 @@ async function withArchiveStories(firestore, tx, ids, posts) {
   });
 }
 
+/** The title that readers see for each story, or null for a story that they cannot open. */
+function readStoryTitles(firestore, ids) {
+  return firestore.runTransaction(
+    async (tx) => {
+      const posts = await tx.getAll(...ids.map((id) => firestore.doc(`cmsPosts/${id}`)));
+      const seen = await withArchiveStories(
+        firestore,
+        tx,
+        ids,
+        posts.map((post) => post.data()),
+      );
+      return Object.fromEntries(ids.map((id, index) => [id, seen[index]?.published?.metadata?.title ?? null]));
+    },
+    { readOnly: true },
+  );
+}
+
 /**
  * The archive story at a slug as a published Post read, or null. Once staff publish the Post
  * made from a story, that Post alone decides what readers see, also after it is unpublished.
@@ -328,6 +345,7 @@ module.exports = {
   moveToPosts,
   planReplacement,
   readArchiveStory,
+  readStoryTitles,
   searchArchive,
   spotlightArchiveEnabled,
   takenOver,

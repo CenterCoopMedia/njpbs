@@ -1,3 +1,8 @@
+/* A long title must not make the fields wider than the panel. */
+.related-posts-editor {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .related-posts-editor ol {
   margin-block: 0;
   padding-inline-start: 0;
