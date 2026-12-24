@@ -557,7 +557,10 @@ async function provePageConsumers({
     });
   } catch (error) {
     if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
-    return { confirmed: false, missingPages: ["schedule", "live"] };
+    return unavailablePageConsumers(
+      ["schedule", "live"].map((pageId) => ({ pageId, error })),
+      log,
+    );
   }
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   let homeCodeCapture;
@@ -572,7 +575,7 @@ async function provePageConsumers({
     });
   } catch (error) {
     if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
-    return { confirmed: false, missingPages: ["home"] };
+    return unavailablePageConsumers([{ pageId: "home", error }], log);
   }
   const homeCapture = createHomeProviderCapture({ firestore, target, now, deadline });
   const readCoverage = () =>

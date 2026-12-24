@@ -1169,6 +1169,18 @@ it("still fails the page-consumers attempt when a Page fails beside a read the w
     missingPages: expect.arrayContaining(["live", "schedule"]) }));
 });
 
+it("reports why the schedule source could not be read (#2116)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const log = { warn: vi.fn(), error: vi.fn() };
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+    currentCodeRequest: async () => { throw new TypeError("fetch failed"); }, fetchPublic: settingsPublicFetch(home) }))
+    .toMatchObject({ confirmed: false, missingPages: ["live", "schedule"] });
+  const proof = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
+  expect(proof).toMatchObject({ status: "failed", attempts: 1, failureReason: { code: "page_readback_failed" } });
+  expect(log.warn).toHaveBeenCalledWith("Page consumer confirmation is unavailable", expect.objectContaining({
+    failures: ["schedule", "live"].map((pageId) => ({ pageId, causes: expect.arrayContaining([expect.anything()]) })) }));
+});
+
 it("shares a durable Page proof lease, backs off four failures and stops until staff retry", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
