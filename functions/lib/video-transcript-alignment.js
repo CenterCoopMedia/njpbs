@@ -147,33 +147,34 @@ function validateAlignmentCompletion(currentSnapshot, result) {
   if (!Array.isArray(result.passages) || result.passages.length !== current.passages.length) fail(invalid);
   // The HTTP adapter must bound raw bytes before parsing; this is a second guard.
   boundedJson(result, MAX_RESULT_BYTES, invalid);
-  const candidates = result.passages.map((passage, index) => {
+  const candidates = result.passages.flatMap((passage, index) => {
     const expected = current.passages[index];
     if (!fields(passage, ["index", "words"]) || passage.index !== expected.index || !Array.isArray(passage.words))
       fail(invalid);
     if (expected.overlappingSpeech) fail("alignment_unavailable");
     const tokens = expected.text.trim() ? expected.text.trim().split(/\s+/u) : [];
     if (passage.words.length !== tokens.length) fail(invalid);
+    // A passage that the aligner is unsure of is left out. The others keep their times.
+    if (passage.words.some((word) => word && typeof word === "object" && word.aligned !== true)) return [];
     let previousEnd = expected.startSeconds;
     const words = passage.words.map((word, wordIndex) => {
-      // Check uncertainty first, including an omitted aligned flag.
-      if (!word || typeof word !== "object" || Array.isArray(word)) fail(invalid);
-      if (word.aligned !== true) fail("alignment_unavailable");
+      // A short word can have a place without a length, as in the transcripts that the exports accept.
       if (
         !fields(word, ["text", "startSeconds", "endSeconds", "aligned"]) ||
         word.text !== tokens[wordIndex] ||
         !Number.isFinite(word.startSeconds) ||
         !Number.isFinite(word.endSeconds) ||
         word.startSeconds < previousEnd ||
-        word.endSeconds <= word.startSeconds ||
+        word.endSeconds < word.startSeconds ||
         word.endSeconds > expected.endSeconds
       )
         fail(invalid);
       previousEnd = word.endSeconds;
       return { text: word.text, startSeconds: word.startSeconds, endSeconds: word.endSeconds };
     });
-    return { index: expected.index, words };
+    return [{ index: expected.index, words }];
   });
+  if (!candidates.length) fail("alignment_unavailable");
   return { requestId: current.id, status: "candidate", timingBasis: "viewing-copy-elapsed", passages: candidates };
 }
 
