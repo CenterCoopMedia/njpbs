@@ -12,7 +12,8 @@ HTTPS. The content security policy starts in report-only mode.
 
 ## Permitted frames
 
-The `frame-src` directive includes the published player origins, the two
+The `frame-src` directive includes the address of plugin embeds
+(`njpbs.org/plugin-embeds/`), the published player origins, the two
 election-map origins, Google Forms, and chart, audio and document players:
 
 - `datawrapper.dwcdn.net`: Datawrapper maps in Custom HTML.

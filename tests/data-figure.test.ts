@@ -54,6 +54,31 @@ function projection(): DatasetPublicProjection {
 }
 
 describe("data figure block contract", () => {
+  it("takes a plugin embed only with the latest approved release and a known size", () => {
+    const latest: DataFigureData = { ...data, version: { mode: "latestApproved" } };
+    const embed = { plugin: "data-hub", id: "electricity-price" };
+    expect(isDataFigureData({ ...latest, embed }, true)).toBe(true);
+    expect(isDataFigureData({ ...latest, embed: { ...embed, size: "large" } }, true)).toBe(true);
+    expect(isDataFigureData({ ...data, embed }, true)).toBe(false);
+    for (const change of [{ size: "medium" }, { size: 400 }, { plugin: "../x" }, { id: "" }, { id: 'a"b' }, { src: "https://example.test" }])
+      expect(isDataFigureData({ ...latest, embed: { ...embed, ...change } }, true)).toBe(false);
+  });
+  it("frames the embed without permissions in place of the chart, and keeps the data around it", () => {
+    const embedded: DataFigureData = { ...data, display: "compact", version: { mode: "latestApproved" }, embed: { plugin: "data-hub", id: "electricity-price", size: "small" } };
+    const html = renderDataFigure("figure-1", embedded, projection());
+    expect(html).toContain('src="/plugin-embeds/data-hub/electricity-price/synthetic-rate/"');
+    expect(html).toContain('sandbox=""');
+    expect(html).toContain("cms-data-figure__embed--small");
+    expect(html).toContain('title="Synthetic employment rate chart"');
+    expect(html).not.toContain("<svg");
+    for (const kept of ["Synthetic employment rate</h2>", "4.2%", "The synthetic rate is 4.2%.", "View source values", "Synthetic monthly release", "Released October 15, 2026"])
+      expect(html).toContain(kept);
+    // Closed details would keep the frame out of sight and unloaded.
+    expect(html.indexOf("<iframe")).toBeLessThan(html.indexOf("<details"));
+    expect(renderDataFigure("figure-1", embedded, projection(), 2, "https://njpbs.org")).toContain('src="https://njpbs.org/plugin-embeds/');
+    expect(renderDataFigure("figure-1", { ...embedded, options: { only: "table" } }, projection())).not.toContain("<iframe");
+    expect(renderDataFigure("figure-1", { ...embedded, options: { only: "chart" } }, projection())).toContain("<iframe");
+  });
   it("strictly rejects unknown fields, invalid ids, and incomplete publish data", () => {
     expect(isDataFigureData(data, true)).toBe(true);
     expect(isDataFigureData({ ...data, extra: true }, true)).toBe(false);

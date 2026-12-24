@@ -1,3 +1,4 @@
+import { validPluginSlug } from "./plugin-embed.ts";
 import { validDatasetId, type DatasetRelease } from "./datasets.ts";
 
 export type DataFigureVersion = { mode: "pinned"; releaseId: string } | { mode: "latestApproved" };
@@ -19,11 +20,24 @@ export interface DataFigureOptions {
   downloads?: false;
 }
 
+/** The height of a plugin embed's box. Medium is the default and leaves no field. */
+export const FIGURE_EMBED_SIZES = ["small", "medium", "large"] as const;
+export type FigureEmbedSize = (typeof FIGURE_EMBED_SIZES)[number];
+
+/** A plugin embed that takes the place of the chart (docs/cms/plugins.md, "Framed embeds"). */
+export interface DataFigureEmbed {
+  plugin: string;
+  id: string;
+  size?: Exclude<FigureEmbedSize, "medium">;
+}
+
 export interface DataFigureData {
   datasetId: string;
   version: DataFigureVersion;
   display: "compact" | "expanded";
   options?: DataFigureOptions;
+  /** Only with the latest approved release: the embed always shows that one. */
+  embed?: DataFigureEmbed;
 }
 
 export interface DatasetPublicProjection {
@@ -68,6 +82,16 @@ function isFigureOptions(value: unknown): value is DataFigureOptions {
   );
 }
 
+function isFigureEmbed(value: unknown): value is DataFigureEmbed {
+  return (
+    isObject(value) &&
+    hasOnlyFields(value, ["plugin", "id", "size"]) &&
+    validPluginSlug(value.plugin) &&
+    validPluginSlug(value.id) &&
+    (value.size === undefined || value.size === "small" || value.size === "large")
+  );
+}
+
 /** The figure data with one option set, or removed when the value is empty. No options leave no field. */
 export function withFigureOption<Key extends keyof DataFigureOptions>(
   data: DataFigureData,
@@ -85,8 +109,9 @@ export function withFigureOption<Key extends keyof DataFigureOptions>(
 export function isDataFigureData(value: unknown, complete = false): value is DataFigureData {
   if (
     !isObject(value) ||
-    !hasOnlyFields(value, ["datasetId", "version", "display", "options"]) ||
+    !hasOnlyFields(value, ["datasetId", "version", "display", "options", "embed"]) ||
     (value.options !== undefined && !isFigureOptions(value.options)) ||
+    (value.embed !== undefined && !isFigureEmbed(value.embed)) ||
     !isDraftId(value.datasetId, complete) ||
     (value.display !== "compact" && value.display !== "expanded") ||
     !isObject(value.version)
@@ -97,7 +122,11 @@ export function isDataFigureData(value: unknown, complete = false): value is Dat
     return hasOnlyFields(value.version, ["mode"]);
   }
   if (value.version.mode === "pinned") {
-    return hasOnlyFields(value.version, ["mode", "releaseId"]) && isDraftId(value.version.releaseId, complete);
+    return (
+      value.embed === undefined &&
+      hasOnlyFields(value.version, ["mode", "releaseId"]) &&
+      isDraftId(value.version.releaseId, complete)
+    );
   }
   return false;
 }

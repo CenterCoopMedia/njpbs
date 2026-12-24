@@ -550,12 +550,17 @@ Later valid feeds publish while the connection remains on.
   to the embed's page are served with it.
 - **Scripted embeds** are not served. They need a separate registered domain
   first (D1).
-- **Content security policy changes, one release.** Add the embed address to
-  `frame-src` in both definitions:
-  `packages/content-core/src/public-security-headers.ts:7` and
-  `site/public/_headers:51`. The public policy is report-only today
-  ([security headers policy](../security-headers-policy.md)), so this must land
-  before enforcement.
+- **On a page.** The `embed` field of a `data_figure` block names the plugin,
+  the embed and a size (`packages/content-core/src/data-figure.ts`). The frame
+  takes the place of the chart. Boardwalk still draws the heading, value, chart
+  text, table, source and dates, so they stay when the frame does not load. The
+  block must follow the latest approved release, because the embed does. Each
+  size has a set height for phones and for wider screens
+  (`packages/content-core/src/data-figure.css`), so the page does not move.
+- **Content security policy.** `frame-src` lists the embed address in both
+  definitions, `packages/content-core/src/public-security-headers.ts` and
+  `site/public/_headers`. The public policy is report-only today ([security
+  headers policy](../security-headers-policy.md)).
 - [Download API for approved dataset releases](dataset-downloads.md).
 - No plugin script on njpbs.org, ever.
 
