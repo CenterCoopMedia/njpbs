@@ -1334,13 +1334,27 @@ describe("an upload that stopped in its last step (#2340)", () => {
     expect(upload.place()).toMatchObject({ active: false });
   });
 
-  it("stays open with its parts when S3 refuses the last step for a moment", async () => {
+  it("is saved by the next sweep when S3 refuses the last step for a moment, and holds no place until then", async () => {
     const upload = stoppedLastStep();
     upload.uploader.complete.mockRejectedValueOnce(new Error("slow down"));
     await expect(upload.sweep()).resolves.toEqual({ found: 1, canceled: 0, saved: 0 });
     expect(upload.uploader.cancel).not.toHaveBeenCalled();
-    expect(upload.session()).toMatchObject({ status: "active" });
     expect(upload.place()).toMatchObject({ active: false, phase: "released" });
+    await expect(upload.sweep()).resolves.toEqual({ found: 1, canceled: 0, saved: 1 });
+    expect(upload.asset()).toMatchObject({ lifecycle: "active" });
+    expect(upload.place()).toMatchObject({ active: false, phase: "consumed" });
+  });
+
+  it("is saved, not dropped, when its time ends after a person's last step failed", async () => {
+    const expired = { status: "active", expiresAt: "2026-09-13T15:00:00.000Z" };
+    const upload = stoppedLastStep({ session: expired });
+    upload.uploader.complete.mockRejectedValueOnce(new Error("slow down"));
+    await expect(upload.sweep()).resolves.toEqual({ found: 1, canceled: 0, saved: 0 });
+    await expect(upload.sweep()).resolves.toEqual({ found: 1, canceled: 0, saved: 1 });
+    expect(upload.uploader.cancel).not.toHaveBeenCalled();
+    expect(upload.asset()).toMatchObject({ lifecycle: "active" });
+    const unfinished = stoppedLastStep({ session: { ...expired, totalParts: 2 } });
+    await expect(unfinished.sweep()).resolves.toEqual({ found: 1, canceled: 1, saved: 0 });
   });
 
   it("gives the place of an unfinished cancellation back before the time limit", async () => {

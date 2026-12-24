@@ -1,7 +1,7 @@
 "use strict";
 
 // The states of a video upload, and who ends each one (#2340):
-// - active: parts can be sent. The sweep cancels it after its time limit.
+// - active: parts can be sent. After its time limit the sweep cancels it, or does the last step if a person asked for it.
 // - completing: the last step runs, or it stopped. It keeps a viewing-copy place, so it must never
 //   stay. The sweep does the last step again. That is safe beside a request that still runs it:
 //   both end with the same file and the same library row. So no clock decides if that request died.
@@ -124,7 +124,7 @@ async function reservePreviewAdmission(transaction, firestore, session) {
   });
 }
 
-async function releasePreviewReservation(firestore, session) {
+async function releasePreviewReservation(firestore, session, { reopen = true } = {}) {
   if (session.sourceId !== "video-library") return;
   const sessionRef = firestore.collection(COLLECTION).doc(session.id);
   const holdRef = firestore.collection(PREVIEW_JOBS).doc(previewHoldId(session.id));
@@ -134,7 +134,7 @@ async function releasePreviewReservation(firestore, session) {
     if (holdSnapshot.exists && holdSnapshot.data()?.active === true) {
       transaction.update(holdRef, { active: false, phase: "released" });
     }
-    if (current?.status === "completing") {
+    if (reopen && current?.status === "completing") {
       transaction.update(sessionRef, {
         status: "active",
         version: current.version + 1,
@@ -843,8 +843,9 @@ async function completeUpload({
   };
 }
 
-// The last step of an upload, for a person's request and for the sweep.
-async function finishUpload({ actor, adminLogEntryFn, authorize, firestore, now, session, source, uploader }) {
+// The last step of an upload, for a person's request and for the sweep. After a failure a person can send parts
+// again (`reopen`); the sweep leaves the upload in the last step, so its next run tries again.
+async function finishUpload({ actor, adminLogEntryFn, authorize, firestore, now, reopen, session, source, uploader }) {
   let head = session.status === "completing" ? await tryCompletedHead(uploader, source, session) : null;
   if (!head) {
     let parts;
@@ -885,7 +886,7 @@ async function finishUpload({ actor, adminLogEntryFn, authorize, firestore, now,
       } catch (error) {
         head = await tryCompletedHead(uploader, source, session);
         if (!head) {
-          await releasePreviewReservation(firestore, session);
+          await releasePreviewReservation(firestore, session, { reopen });
           throw error;
         }
       }
@@ -1065,9 +1066,12 @@ async function sweepAbandonedUploads({
     else saved += 1;
   };
   const settle = async (input) => {
-    if (input.session.status === "completing") {
+    if (
+      input.session.status === "completing" ||
+      (input.session.status === "active" && input.session.finishRequestedAt)
+    ) {
       try {
-        await finishUpload({ ...input, actor: { uid: input.session.actorUid }, uploader });
+        await finishUpload({ ...input, actor: { uid: input.session.actorUid }, reopen: false, uploader });
         saved += 1;
         return;
       } catch (error) {
@@ -1080,7 +1084,7 @@ async function sweepAbandonedUploads({
         });
       }
     }
-    await end(input, () => undefined);
+    await end(input, input.session.status === "active" ? admit : () => undefined);
   };
   const each = async (rows, run) => {
     for (const row of rows) {
@@ -1110,7 +1114,7 @@ async function sweepAbandonedUploads({
     .limit(pageSize);
   let page = await expired.get();
   for (;;) {
-    await each(page.docs, (input) => end(input, admit));
+    await each(page.docs, settle);
     if (page.docs.length < pageSize) break;
     page = await expired.startAfter(page.docs.at(-1)).get();
   }
