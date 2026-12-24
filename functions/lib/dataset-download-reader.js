@@ -80,7 +80,8 @@ async function readDatasetDownload({ firestore, request }) {
 /**
  * The datasets that a published page uses and whose latest release has a public file, by title. A dataset that is
  * approved but on no page is not named here, so the list does not announce work before its publication. One dataset that
- * cannot be read is left out and logged. Reads three documents for each dataset and one more for each query.
+ * cannot be read is left out and logged. Reads three documents for each dataset, one more
+ * for a dataset that opens only through a figure, and one for each query.
  */
 async function readDatasetList({ firestore, log = console }) {
   const rows = await firestore

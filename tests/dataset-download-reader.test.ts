@@ -118,9 +118,11 @@ describe("dataset download reader", () => {
     add("archived", "Archived", "allowed", { archived: true });
     add("unused", "Unused", "allowed", { publishedUseCount: 0 });
     add("damaged", "Damaged", "allowed");
+    // Its page shows another release, so its latest file is closed.
+    add("pinned", "Pinned", "allowed");
     docs["cmsDatasets/damaged/releases/sep"].approvedDigest = "x";
-    const { firestore } = store(docs);
-    const collection = (name: string) => ({ where: (field: string, operator: string, value: number) => ({ limit: (limit: number) => ({ get: async () => {
+    const { firestore } = store(docs, ["a", "b"].map((datasetId) => ({ datasetId, releaseId: "sep", revision: 1 })));
+    const collection = (name: string) => name === "cmsDatasetUses" ? firestore.collection() : ({ where: (field: string, operator: string, value: number) => ({ limit: (limit: number) => ({ get: async () => {
       expect([name, operator, limit]).toEqual(["cmsDatasets", ">", 201]);
       const found = Object.entries(docs).filter(([path, doc]) => path.split("/").length === 2 && Number(doc[field] ?? 0) > value).map(([path]) => ({ id: path.split("/")[1] }));
       return { size: found.length, docs: found };
