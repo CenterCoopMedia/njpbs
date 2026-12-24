@@ -71,3 +71,9 @@ it("leads an old section, tag or author to its page here", async () => {
   expect(await leads("/author/never-there/")).toBeUndefined();
   expect(await get("/politics/", async () => null, new Response("A page here"))).toBeNull();
 });
+
+it("leads an address that the old site sent on to the story it named", async () => {
+  const storyAt = async (path: string) => (path === "/2020/08/gas-tax-50-cents-gallon-increase/" ? "gas-tax" : null);
+  const response = await get("/2020/08/nj-gas-tax-jumps-to-over-50-cents-a-gallon", storyAt);
+  expect(response!.headers.get("location")).toBe("/njspotlight/gas-tax/");
+});
