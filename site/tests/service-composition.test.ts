@@ -23,8 +23,10 @@ const document = {
 };
 
 describe("service composition ownership", () => {
-  it("keeps the template for unmarked pages, including an empty block list", () => {
-    expect(usesServiceComposition({ pageId: "support", family: "service" })).toBe(false);
+  it("composes Support with or without the marker, and keeps the page frame of other unmarked pages", () => {
+    expect(usesServiceComposition({ pageId: "support", family: "service" })).toBe(true);
+    for (const pageId of ["watch", "live", "kids", "about"])
+      expect(usesServiceComposition({ pageId, family: "service" })).toBe(false);
     expect(serviceCompositionError("support", undefined)).toBeNull();
   });
   it("retains CMS ownership when staff removes every block", () => {

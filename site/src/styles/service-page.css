@@ -7,14 +7,15 @@
 .public-page__card-description p {
   margin: 0;
 }
-.public-page__copy .public-page__cms-copy p + p {
+.public-page__copy .public-page__cms-copy p + p,
+.public-page__copy .public-page__cms-note p + p {
   margin-top: 1rem;
 }
 .public-page__cms-section p {
   margin: 0 0 1rem;
 }
 .public-page:not([data-cms-service-page="watch"]) .public-page__cms-copy,
-.public-page__cms-note--inline {
+.public-page__cms-note {
   margin-bottom: 1rem;
 }
 .public-page__card-description {
@@ -92,15 +93,13 @@ h1 {
   font-size: 1rem;
   line-height: 1.6;
 }
-.public-page__notice-inner h2,
-.public-page__cms-notice h2 {
+.public-page__notice-inner h2 {
   margin: 0 0 0.7rem;
   color: var(--text);
   font-size: clamp(1.2rem, 2.2vw, 1.45rem);
   line-height: 1.2;
 }
-.public-page__notice-inner p,
-.public-page__cms-notice p {
+.public-page__notice-inner p {
   margin: 0 0 0.75rem;
 }
 .public-page__notice-link {
@@ -149,6 +148,11 @@ h1 {
 }
 .public-page__blocks + .public-page__copy > .public-page__section:first-child {
   margin-top: 0;
+}
+.public-page__side + .public-page__copy > .public-page__note:first-child {
+  margin-bottom: 0;
+  font-size: 1rem;
+  line-height: 1.6;
 }
 /* Reading pages use the shared desktop frame instead of recreating a narrow
    side-rail column. Paragraph rhythm and line height keep long copy scannable. */

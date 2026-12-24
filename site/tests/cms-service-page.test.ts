@@ -10,12 +10,7 @@ import {
 import type { PageBlock } from "../../packages/content-core/src/content-model";
 import type { PublicPageId } from "../../packages/content-core/src/public-pages";
 import { projectCmsServicePage } from "../src/lib/cms-service-page";
-import {
-  renderOrderedServiceBody,
-  renderServiceBody,
-  renderServiceCards,
-  servicePageClass,
-} from "../src/lib/cms-service-render";
+import { renderServiceBody, servicePageClass } from "../src/lib/cms-service-render";
 import { njDecidesServiceHeading } from "../../packages/content-core/src/nj-decides-page";
 import { launchFallbackPages } from "../src/data/launch-fallback";
 
@@ -63,117 +58,91 @@ describe("CMS service public-page projection", () => {
     ]);
   });
 
-  it.each(["watch", "live", "kids", "support", "give", "passport"] as const)(
-    "maps the complete %s seed once, without a duplicate content tail",
-    (pageId) => {
-      const input = serviceInput(pageId);
-      const projected = projectCmsServicePage(input);
-      expect(projected.page.slug).toBe(pageId);
-      expect(projected.page.body).toEqual([]);
-      expect(projected.remainingBlocks).toEqual([]);
-      expect(projected.actions.length).toBeGreaterThan(0);
-      expect(projected.bodyHtml).toBeTruthy();
-      expect(projected.cards.length).toBeGreaterThan(0);
-      expect(projected.sections).toHaveLength(["live", "kids"].includes(pageId) ? 2 : 0);
-      expect(Boolean(projected.noticeHtml)).toBe(["support", "give", "passport"].includes(pageId));
-    },
-  );
+  const kinds = (input: ReturnType<typeof serviceInput>) =>
+    projectCmsServicePage(input).body.map((part) =>
+      part.kind === "blocks" ? part.blocks.map((block) => block.id) : [part.kind, part.id],
+    );
+  const reorder = (blocks: PageBlock[]) => blocks.map((block, order) => ({ ...block, order }));
+  const markup = (input: ReturnType<typeof serviceInput>) =>
+    renderServiceBody(projectCmsServicePage(input))
+      .map((run) => ("html" in run ? `<div class="${run.className}">${run.html}</div>` : ""))
+      .join("");
+  const cardsOf = (pageId: PublicPageId = "watch") => {
+    const cards = projectCmsServicePage(serviceInput(pageId)).body.find((part) => part.kind === "cards");
+    if (cards?.kind !== "cards") throw new Error(`The ${pageId} seed has no cards`);
+    return cards.cards;
+  };
 
-  describe("About follows the saved block order", () => {
-    const kinds = (blocks: PageBlock[]) =>
-      projectCmsServicePage({ ...serviceInput("about"), blocks }).orderedBody!.map((part) =>
-        part.kind === "blocks" ? part.blocks.map((block) => block.id) : [part.kind, part.id],
-      );
-    const reorder = (blocks: PageBlock[]) => blocks.map((block, order) => ({ ...block, order }));
+  it.each([
+    ["watch", ["copy", "cards", "note"]],
+    ["live", ["copy", "section", "links", "note", "cards"]],
+    ["kids", ["copy", "section", "links", "cards"]],
+    ["about", ["copy", ...Array.from({ length: 6 }, () => "section"), "links", "note"]],
+  ] as const)("keeps the present parts of the %s seed in their order", (pageId, expected) => {
+    const input = serviceInput(pageId);
+    const projected = projectCmsServicePage(input);
+    expect(projected.page).toMatchObject({ slug: pageId, body: [] });
+    expect(projected.actionsBlockId).toBe(input.blocks[0]!.id);
+    expect(projected.actions.length).toBeGreaterThan(0);
+    expect(kinds(input).map(([kind]) => kind)).toEqual(expected);
+  });
 
-    it("keeps the present look of the seed and puts the first buttons in the hero", () => {
-      const input = serviceInput("about");
-      const projected = projectCmsServicePage(input);
-      expect(projected.blockIds.actions).toBe(input.blocks[0]!.id);
-      expect(projected.actions.length).toBeGreaterThan(0);
-      expect(kinds(input.blocks).map(([kind]) => kind)).toEqual([
-        "copy",
-        ...Array.from({ length: 6 }, () => "section"),
-        "links",
-        "note",
-      ]);
-      expect(projected.remainingBlocks).toEqual([]);
-      expect(renderOrderedServiceBody(projected.orderedBody!)).toHaveLength(1);
-    });
-
+  describe.each(["watch", "live", "kids", "about"] as const)("%s follows the saved block order", (pageId) => {
     it("moves, hides and removes parts without the old section names", () => {
-      const [lead, intro, ...rest] = serviceInput("about").blocks;
-      const note = rest.pop()!;
-      const moved = reorder([lead!, note, ...rest.reverse(), intro!]);
+      const input = serviceInput(pageId);
+      const [lead, first, ...rest] = input.blocks;
+      const moved = reorder([lead!, ...rest.reverse(), first!]);
       const expected = moved.slice(1).map((block) => block.id);
-      expect(kinds(moved).map(([, id]) => id)).toEqual(expected);
-      expect(kinds(moved.map((block) => ({ ...block, section: undefined })))).toEqual(kinds(moved));
-      const hidden = moved.map((block) => (block.id === note.id ? { ...block, visible: false } : block));
-      expect(kinds(hidden).map(([, id]) => id)).toEqual(expected.slice(1));
-      const removed = moved.filter((block) => block.id !== note.id && block.id !== intro!.id);
-      expect(kinds(removed).map(([, id]) => id)).toEqual(expected.slice(1, -1));
-      expect(projectCmsServicePage({ ...serviceInput("about"), blocks: [] })).toMatchObject({
-        actions: [],
-        orderedBody: [],
-      });
+      const ids = (blocks: PageBlock[]) => kinds({ ...input, blocks }).map(([, id]) => id);
+      expect(ids(moved)).toEqual(expected);
+      expect(kinds({ ...input, blocks: moved.map((block) => ({ ...block, section: undefined })) })).toEqual(
+        kinds({ ...input, blocks: moved }),
+      );
+      expect(ids(moved.map((block, index) => (index === 1 ? { ...block, visible: false } : block)))).toEqual(
+        expected.slice(1),
+      );
+      expect(ids(moved.filter((block) => block.id !== first!.id))).toEqual(expected.slice(0, -1));
+      const empty = projectCmsServicePage({ ...input, blocks: [] });
+      expect(empty).toMatchObject({ actions: [], body: [] });
+      expect(empty).not.toHaveProperty("actionsBlockId");
     });
 
-    it("keeps an added block at its place between the text sections", () => {
-      const blocks = serviceInput("about").blocks;
+    it("keeps an added block at its place", () => {
+      const input = serviceInput(pageId);
       const divider = { id: "added", type: "divider", order: 0, visible: true, data: {} } as PageBlock;
-      const input = { ...serviceInput("about"), blocks: reorder([...blocks.slice(0, 4), divider, ...blocks.slice(4)]) };
-      const runs = renderOrderedServiceBody(projectCmsServicePage(input).orderedBody!);
-      expect(runs.map((run) => ("html" in run ? "text" : run.blocks.map((block) => block.id)))).toEqual([
-        "text",
-        ["added"],
-        "text",
-      ]);
+      const blocks = reorder([...input.blocks.slice(0, 2), divider, ...input.blocks.slice(2)]);
+      const runs = renderServiceBody(projectCmsServicePage({ ...input, blocks }));
+      expect(runs[0]).toMatchObject({ className: "public-page__copy" });
+      expect(runs[1]).toMatchObject({ kind: "blocks", blocks: [{ id: "added" }], preceding: [{ id: blocks[1]!.id }] });
+      expect(runs[2]).toHaveProperty("html");
     });
 
     it("shows buttons as text links when they are not first", () => {
-      const [lead, ...rest] = serviceInput("about").blocks;
-      const projected = projectCmsServicePage({ ...serviceInput("about"), blocks: reorder([...rest, lead!]) });
+      const input = serviceInput(pageId);
+      const [lead, ...rest] = input.blocks;
+      const projected = projectCmsServicePage({ ...input, blocks: reorder([...rest, lead!]) });
       expect(projected.actions).toEqual([]);
-      expect(projected.orderedBody!.at(-1)).toMatchObject({ kind: "links", id: lead!.id });
+      expect(projected.body.at(-1)).toMatchObject({ kind: "links", id: lead!.id });
     });
   });
 
-  it("uses the shared reading layout unless the page declares destination cards", () => {
-    const about = projectCmsServicePage(serviceInput("about"));
-    const legacyAbout = {
-      ...about,
-      blockIds: { ...about.blockIds, cards: "legacy-about-destinations" },
-      cards: [
-        {
-          title: "Legacy destination",
-          href: "/watch/",
-          external: false,
-        },
-      ],
-    };
-    const watch = projectCmsServicePage(serviceInput("watch"));
-
-    expect(servicePageClass(legacyAbout.page)).toBe("public-page");
-    expect(renderServiceBody(legacyAbout)).not.toContain("public-page__side");
-    expect(renderServiceBody(legacyAbout)).not.toContain("Legacy destination");
-    expect(servicePageClass(watch.page)).toContain("public-page--wide-cards");
-    expect(renderServiceBody(watch)).toContain("public-page__side");
-    expect(renderServiceBody(watch)).toContain("Programs on demand");
+  it("uses the page card look only on a page that declares destination cards", () => {
+    const watch = serviceInput("watch");
+    const cards = watch.blocks.find((block) => block.type === "card_grid")!;
+    expect(kinds({ ...watch, blocks: [cards] })).toEqual([["cards", cards.id]]);
+    expect(kinds({ ...serviceInput("about"), blocks: [cards] })).toEqual([[cards.id]]);
+    expect(servicePageClass(serviceInput("about").frame)).toBe("public-page");
+    expect(servicePageClass(watch.frame)).toContain("public-page--wide-cards");
+    expect(markup(watch)).toContain(
+      '<div class="public-page__side"><div class="public-page__cards public-page__cards--four"',
+    );
   });
 
-  it("does not restore deleted notice, cards or actions from the committed giving frame", () => {
-    const projected = projectCmsServicePage({ ...serviceInput("give"), blocks: [] });
-    expect(projected.noticeHtml).toBeUndefined();
-    expect(projected.noticeActions).toEqual([]);
-    expect(projected.actions).toEqual([]);
-    expect(projected.cards).toEqual([]);
-    expect(projected.page.body).toEqual([]);
-  });
   it("keeps editor-authored rich-text links outside the card destination link", () => {
-    const cmsCards = renderServiceCards(projectCmsServicePage(serviceInput()));
-    expect(cmsCards).not.toMatch(/<a\s+class="public-page__card"/);
-    expect(cmsCards).toContain("public-page__card-title-link");
-    expect(cmsCards).toContain('</a></strong><div class="public-page__card-description">');
+    const html = markup(serviceInput());
+    expect(html).not.toMatch(/<a\s+class="public-page__card"/);
+    expect(html).toContain("public-page__card-title-link");
+    expect(html).toContain('</a></strong><div class="public-page__card-description">');
   });
 
   it("styles the rendered Live card links as standalone 24-pixel targets", async () => {
@@ -181,7 +150,7 @@ describe("CMS service public-page projection", () => {
     try {
       const css = readFileSync(join(process.cwd(), "src/styles/service-page.css"), "utf8");
       window.document.head.innerHTML = `<style>${css}</style>`;
-      window.document.body.innerHTML = renderServiceCards(projectCmsServicePage(serviceInput("live")));
+      window.document.body.innerHTML = markup(serviceInput("live"));
       const links = [...window.document.querySelectorAll(".public-page__card strong a")];
       expect(links).toHaveLength(3);
       for (const link of links) {
@@ -194,27 +163,34 @@ describe("CMS service public-page projection", () => {
     }
   });
 
-  it("fills the real Watch frame from the four editable regions without a duplicate block tail", () => {
-    const projected = projectCmsServicePage(serviceInput());
+  it("keeps the space between the paragraphs of an introduction that staff move down", async () => {
+    const window = new Window();
+    try {
+      const css = readFileSync(join(process.cwd(), "src/styles/service-page.css"), "utf8");
+      const [lead, intro, ...rest] = serviceInput("watch").blocks;
+      window.document.head.innerHTML = `<style>${css}</style>`;
+      window.document.body.innerHTML = markup({ ...serviceInput("watch"), blocks: reorder([lead!, ...rest, intro!]) });
+      const paragraphs = [...window.document.querySelectorAll(`[data-block-id="${intro!.id}"] p`)];
+      expect(paragraphs.length).toBeGreaterThan(1);
+      for (const paragraph of paragraphs.slice(1)) expect(window.getComputedStyle(paragraph).marginTop).toBe("16px");
+    } finally {
+      await window.happyDOM.close();
+    }
+  });
 
+  it("carries the saved Watch words, buttons and cards", () => {
+    const projected = projectCmsServicePage(serviceInput());
     expect(projected.page).toMatchObject({
-      slug: "watch",
       title: "Watch NJ PBS",
       description: "Find NJ PBS programs, PBS series, full episodes, specials, and Passport video on demand.",
-      body: [],
     });
     expect(projected.actions).toEqual([
-      {
-        label: "Open PBS video portal",
-        href: "https://watch.njpbs.org/",
-        external: true,
-        variant: "primary",
-      },
+      { label: "Open PBS video portal", href: "https://watch.njpbs.org/", external: true, variant: "primary" },
       { label: "Watch live", href: "/live/", external: false, variant: "secondary" },
     ]);
-    expect(projected.bodyHtml).toContain("Use Watch for NJ PBS video you can play on demand");
-    expect(projected.cards).toHaveLength(4);
-    expect(projected.cards[0]).toMatchObject({
+    const cards = cardsOf();
+    expect(cards).toHaveLength(4);
+    expect(cards[0]).toMatchObject({
       label: "Watch",
       title: "Programs on demand",
       href: "https://watch.njpbs.org/",
@@ -226,61 +202,24 @@ describe("CMS service public-page projection", () => {
       },
       imageAssetId: "launch-watch",
     });
-    expect(projected.cards[0]?.bodyHtml).toContain("Open the PBS-hosted video portal");
-    expect(projected.noteHtml).toContain("PBS handles the player, app, account sign-in, and video availability.");
-    expect(projected.remainingBlocks).toEqual([]);
+    expect(cards[0]?.bodyHtml).toContain("Open the PBS-hosted video portal");
+    const html = markup(serviceInput());
+    expect(html).toContain("Use Watch for NJ PBS video you can play on demand");
+    expect(html).toContain("PBS handles the player, app, account sign-in, and video availability.");
   });
 
   it("routes Watch card art through the shared responsive descriptor renderer", () => {
     const route = readFileSync(join(process.cwd(), "src/pages/[...slug].astro"), "utf8");
-    const projected = projectCmsServicePage(serviceInput());
-    projected.cards[0]!.image!.srcset = "https://njpbs.org/small.jpg 320w, https://njpbs.org/large.jpg 640w";
-    const cards = renderServiceCards(projected);
-
+    const input = serviceInput();
+    input.assets["launch-watch"] = {
+      ...input.assets["launch-watch"]!,
+      srcset: "https://njpbs.org/small.jpg 320w, https://njpbs.org/large.jpg 640w",
+    } as (typeof input.assets)[string];
+    const html = markup(input);
     expect(route).toContain("resolveCmsResponsiveAssets");
     expect(route).toContain('responsiveImageKey(card.imageAssetId, "grid")');
-    expect(cards).toContain('srcset="https://njpbs.org/small.jpg 320w, https://njpbs.org/large.jpg 640w"');
-    expect(cards).toContain('loading="lazy"');
-  });
-
-  it("reflects edits and removals while leaving unrelated added blocks for the canonical tail renderer", () => {
-    const input = serviceInput();
-    const [actions, body, cards, note] = input.blocks;
-    if (!actions || !body || !cards || !note) {
-      throw new Error("Watch composition is incomplete");
-    }
-    const added = {
-      id: "added-heading",
-      type: "headline" as const,
-      order: 4,
-      visible: true,
-      data: { text: "More to watch", level: 2 },
-    };
-    const editedActions = {
-      id: actions.id,
-      type: "cta_row" as const,
-      section: actions.section,
-      order: actions.order,
-      visible: true,
-      data: {
-        ctas: [
-          {
-            label: "Browse episodes",
-            href: "https://watch.njpbs.org/",
-            variant: "primary" as const,
-          },
-        ],
-      },
-    };
-
-    const projected = projectCmsServicePage({
-      ...input,
-      blocks: [editedActions, cards, note, added],
-    });
-
-    expect(projected.actions.map((action) => action.label)).toEqual(["Browse episodes"]);
-    expect(projected.bodyHtml).toBeUndefined();
-    expect(projected.remainingBlocks).toEqual([added]);
+    expect(html).toContain('srcset="https://njpbs.org/small.jpg 320w, https://njpbs.org/large.jpg 640w"');
+    expect(html).toContain('loading="lazy"');
   });
 });
 
@@ -308,11 +247,14 @@ describe("NJ Decides legacy service heading", () => {
     expect(heading.description).toBe(projected.summary);
     expect(heading.actionsHtml.match(/<a /g)).toHaveLength(3);
     expect(heading.actionsHtml.indexOf("Saved action 1")).toBeLessThan(heading.actionsHtml.indexOf("Saved action 3"));
-    expect(renderServiceBody(projected)).not.toContain("Saved action 1");
+    expect(renderServiceBody(projected)).toEqual([]);
   });
   it("keeps Live introduction and actions together below the player exactly once", () => {
     const service = projectCmsServicePage(serviceInput("live"));
     expect(njDecidesServiceHeading(service)).toEqual({ description: "", actionsHtml: "" });
-    expect(renderServiceBody(service)).toContain(service.summary);
+    const [first] = renderServiceBody(service);
+    if (!first || !("html" in first)) throw new Error("Live has no introduction");
+    expect(first.html.split(service.summary)).toHaveLength(2);
+    expect(first.html.indexOf(service.summary)).toBeLessThan(first.html.indexOf(service.actions[0]!.label));
   });
 });

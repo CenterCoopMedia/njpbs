@@ -1,7 +1,12 @@
 import { escapeHtml, safeHref } from "./content-model";
 import { ctaVariantClass, renderResolvedImage } from "./content-render";
 import type { LaunchFallbackPage, LaunchLink } from "./launch-fallback";
-import type { CmsServiceAction, CmsServiceBodyPart, CmsServicePageProjection } from "./cms-service-page";
+import type {
+  CmsServiceAction,
+  CmsServiceBodyPart,
+  CmsServiceCard,
+  CmsServicePageProjection,
+} from "./cms-service-page";
 
 const externalNotice = '<span class="sr-only"> (opens in new tab)</span>';
 
@@ -18,28 +23,11 @@ function blockId(id: string | undefined): string {
 
 export function renderServiceActions(service: CmsServicePageProjection, below = false): string {
   if (service.actions.length === 0) return "";
-  return `<div class="public-page__actions${below ? " public-page__actions--below" : ""}"${blockId(service.blockIds.actions)}>${service.actions.map((action) => link(action, `btn ${ctaVariantClass(action.variant)}`)).join("")}</div>`;
+  return `<div class="public-page__actions${below ? " public-page__actions--below" : ""}"${blockId(service.actionsBlockId)}>${service.actions.map((action) => link(action, `btn ${ctaVariantClass(action.variant)}`)).join("")}</div>`;
 }
 
 export function renderServiceIntroduction(service: CmsServicePageProjection, below = false): string {
   return `<p${below ? ' class="public-page__summary"' : ""}>${escapeHtml(service.summary)}</p>${renderServiceActions(service, below)}`;
-}
-
-export function renderServiceNotice(service: CmsServicePageProjection): string {
-  if (!service.noticeHtml && service.noticeActions.length === 0) return "";
-  const copy = service.noticeHtml
-    ? `<div class="public-page__cms-notice"${blockId(service.blockIds.notice)}>${service.noticeHtml}</div>`
-    : "";
-  const actions = service.noticeActions.length
-    ? `<p class="public-page__notice-link"${blockId(service.blockIds.noticeActions)}>${service.noticeActions.map((action) => link(action)).join('<span aria-hidden="true"> · </span>')}</p>`
-    : "";
-  return `<aside class="public-page__notice" aria-label="Membership information"><div class="public-page__notice-inner">${copy}${actions}</div></aside>`;
-}
-
-export function renderServiceNote(service: CmsServicePageProjection): string {
-  if (!service.noteHtml) return "";
-  const inline = service.page.slug !== "watch" ? " public-page__cms-note--inline" : "";
-  return `<div class="public-page__note public-page__cms-note${inline}"${blockId(service.blockIds.note)}>${service.noteHtml}</div>`;
 }
 
 function renderServiceSection(id: string, html: string): string {
@@ -50,49 +38,8 @@ function renderServiceLinks(id: string, actions: readonly CmsServiceAction[]): s
   return `<p class="public-page__section-links"${blockId(id)}>${actions.map((action) => link(action)).join("")}</p>`;
 }
 
-type FramedPart = Exclude<CmsServiceBodyPart, { kind: "blocks" }>;
-
-function renderFramedPart(part: FramedPart): string {
-  if (part.kind === "section") return renderServiceSection(part.id, part.html);
-  if (part.kind === "links") return renderServiceLinks(part.id, part.actions);
-  const className =
-    part.kind === "copy"
-      ? "public-page__cms-copy"
-      : "public-page__note public-page__cms-note public-page__cms-note--inline";
-  return `<div class="${className}"${blockId(part.id)}>${part.html}</div>`;
-}
-
-/** Join neighboring framed parts; other blocks stay in place for the shared renderer. */
-export function renderOrderedServiceBody(
-  parts: readonly CmsServiceBodyPart[],
-): Array<{ html: string } | Extract<CmsServiceBodyPart, { kind: "blocks" }>> {
-  const runs: Array<{ html: string } | Extract<CmsServiceBodyPart, { kind: "blocks" }>> = [];
-  for (const part of parts) {
-    const last = runs.at(-1);
-    if (part.kind === "blocks") runs.push(part);
-    else if (last && "html" in last) last.html += renderFramedPart(part);
-    else runs.push({ html: renderFramedPart(part) });
-  }
-  return runs;
-}
-
-export function renderServiceCopy(service: CmsServicePageProjection): string {
-  const introduction = service.page.slug === "live" ? renderServiceIntroduction(service, true) : "";
-  const body = service.bodyHtml
-    ? `<div class="public-page__cms-copy"${blockId(service.blockIds.body)}>${service.bodyHtml}</div>`
-    : "";
-  const sections = service.sections
-    .map((section) =>
-      section.html !== undefined
-        ? renderServiceSection(section.id, section.html)
-        : renderServiceLinks(section.id, section.actions ?? []),
-    )
-    .join("");
-  return `${introduction}${body}${sections}${service.page.slug !== "watch" ? renderServiceNote(service) : ""}`;
-}
-
-export function renderServiceCards(service: CmsServicePageProjection): string {
-  return service.cards
+function renderServiceCards(cards: readonly CmsServiceCard[]): string {
+  return cards
     .map((card) => {
       const image = card.image
         ? `<span class="public-page__card-media" aria-hidden="true">${renderResolvedImage(card.imageAssetId ?? "", "", card.image, { className: "public-page__card-image" })}</span>`
@@ -107,6 +54,43 @@ export function renderServiceCards(service: CmsServicePageProjection): string {
     .join("");
 }
 
+type BlockRun = Extract<CmsServiceBodyPart, { kind: "blocks" }>;
+type FramedPart = Exclude<CmsServiceBodyPart, BlockRun>;
+interface FramedRun {
+  className: "public-page__copy" | "public-page__side";
+  html: string;
+}
+
+function renderFramedPart(part: FramedPart): string {
+  if (part.kind === "section") return renderServiceSection(part.id, part.html);
+  if (part.kind === "links") return renderServiceLinks(part.id, part.actions);
+  if (part.kind === "cards") {
+    const className = `public-page__cards${part.cards.length === 4 ? " public-page__cards--four" : ""}`;
+    return `<div class="${className}"${blockId(part.id)}>${renderServiceCards(part.cards)}</div>`;
+  }
+  const className = part.kind === "copy" ? "public-page__cms-copy" : "public-page__note public-page__cms-note";
+  return `<div class="${className}"${blockId(part.id)}>${part.html}</div>`;
+}
+
+/** Join neighboring text and neighboring cards; other blocks stay in place for the shared renderer. */
+export function renderServiceBody(service: CmsServicePageProjection): Array<FramedRun | BlockRun> {
+  const runs: Array<FramedRun | BlockRun> = [];
+  // The player is the first thing on Live, so its introduction and buttons come below it.
+  if (service.page.slug === "live")
+    runs.push({ className: "public-page__copy", html: renderServiceIntroduction(service, true) });
+  for (const part of service.body) {
+    if (part.kind === "blocks") {
+      runs.push(part);
+      continue;
+    }
+    const className = part.kind === "cards" ? "public-page__side" : "public-page__copy";
+    const last = runs.at(-1);
+    if (last && "html" in last && last.className === className) last.html += renderFramedPart(part);
+    else runs.push({ className, html: renderFramedPart(part) });
+  }
+  return runs;
+}
+
 export function servicePageClass(page: LaunchFallbackPage): string {
   return [
     "public-page",
@@ -115,16 +99,4 @@ export function servicePageClass(page: LaunchFallbackPage): string {
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-export function renderServiceHero(service: CmsServicePageProjection): string {
-  return `<section class="public-page__hero"><div><h1>${escapeHtml(service.page.title)}</h1>${service.page.slug === "live" ? "" : renderServiceIntroduction(service)}</div></section>`;
-}
-
-export function renderServiceBody(service: CmsServicePageProjection): string {
-  const cardsClass = `public-page__cards${service.cards.length === 4 ? " public-page__cards--four" : ""}`;
-  const destinations = service.page.destinationCards
-    ? `<div class="public-page__side"><div class="${cardsClass}"${blockId(service.blockIds.cards)}>${renderServiceCards(service)}</div></div>`
-    : "";
-  return `<section class="public-page__body" aria-label="${escapeHtml(service.page.title)} details"><div class="public-page__copy">${renderServiceCopy(service)}</div>${destinations}${service.page.slug === "watch" ? renderServiceNote(service) : ""}</section>`;
 }

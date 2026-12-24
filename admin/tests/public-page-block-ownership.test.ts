@@ -101,20 +101,19 @@ describe("public page block ownership", () => {
     expect(input[0]).toBe(notice);
   });
 
-  it("moves an About section in the page outline's row model and saves it without a fixed place", () => {
-    const seed = pageCompositionSeed("about")!.blocks as AdminBlock[];
-    const editable = editableBlocksForPublicPage("about", seed);
-    expect(editable.map((block) => block.id)).toEqual(seed.map((block) => block.id));
+  it.each(["watch", "live", "kids", "about"] as const)("moves a %s section in the page outline's row model and saves it without a fixed place", (pageId) => {
+    const seed = pageCompositionSeed(pageId)!.blocks as AdminBlock[];
+    const editable = editableBlocksForPublicPage(pageId, seed);
+    const ids = seed.map((block) => block.id);
+    expect(editable.map((block) => block.id)).toEqual(ids);
     expect(editable.some((block) => block.section !== undefined)).toBe(false);
     const { blocks } = editContentRows("programLanding", editable, {
       kind: "move",
-      id: seed[4]!.id,
-      destination: { beforeId: seed[1]!.id },
+      id: ids[3]!,
+      destination: { beforeId: ids[1]! },
     });
-    const saved = blocksForPublicPageSave("about", seed, blocks);
-    expect(saved.map((block) => block.id)).toEqual(
-      [0, 4, 1, 2, 3, 5, 6, 7, 8, 9].map((index) => seed[index]!.id),
-    );
+    const saved = blocksForPublicPageSave(pageId, seed, blocks);
+    expect(saved.map((block) => block.id)).toEqual([ids[0], ids[3], ids[1], ids[2], ...ids.slice(4)]);
   });
 
   it("round-trips the complete marked Home composition", () => {

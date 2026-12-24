@@ -15,7 +15,7 @@ export function usesOrderedGivingBlocks(pageId: string | undefined): boolean {
 
 /** Pages that keep their own public layout and show every block in the saved order. */
 export function usesOrderedServiceFrame(pageId: string | undefined): boolean {
-  return pageId === "about";
+  return pageId !== undefined && ["watch", "live", "kids", "about"].includes(pageId);
 }
 
 export function givingDonationBlock<B extends LayoutBlock>(
@@ -39,5 +39,8 @@ export function usesServiceComposition(page: {
   family: string;
   serviceCompositionVersion?: unknown;
 }): boolean {
-  return page.family === "service" && (page.serviceCompositionVersion === 1 || usesOrderedGivingBlocks(page.pageId));
+  return (
+    page.family === "service" &&
+    (page.serviceCompositionVersion === 1 || page.pageId === "support" || usesOrderedGivingBlocks(page.pageId))
+  );
 }

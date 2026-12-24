@@ -275,13 +275,17 @@ Moving a block changes public reading order after publication. It can also
 change keyboard and screen-reader order. Visual placement is not the only
 consideration.
 
-### Arrange giving pages
+### Arrange giving and service pages
 
 On **Give to NJ PBS** and **NJ PBS Passport**, the donation actions stay first.
 The remaining blocks publish in the order shown in **Page content**. On the
 **Support NJ PBS** layout, all content blocks follow that order.
 
-1. Open **Pages**, select the giving page to edit, then open **Page content**.
+**About**, **Watch**, **Live** and **Kids** also publish their blocks in that
+order. Buttons in the first block stay large. Buttons in other places show as
+text links. On **Live**, the player and the program lines stay above all blocks.
+
+1. Open **Pages**, select the page to edit, then open **Page content**.
 2. Open **Outline** and select the block you want to move. If its component
    dialog opens, choose **Done** to return to the outline.
 3. Drag the selected plank's header grip, or focus it and press Up or Down.
@@ -310,8 +314,7 @@ publication.
 
 The page title and summary stay in **Title and summary**. Rearranging workspace
 panels changes your editor view; use block controls inside **Page content** to
-change the public sequence. Other service pages can retain fixed public
-placements until their section arrangement is enabled.
+change the public sequence.
 
 ## Hide or show a block
 
