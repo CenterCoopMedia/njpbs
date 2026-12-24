@@ -217,7 +217,7 @@ describe("the activation command", () => {
 
   describe("the reads at the end of the release run", () => {
     const candidate = { commitSha: next, workerVersionId: "fixture" };
-    const verify = vi.fn(async (_input: Record<string, unknown>) => [{ postId: "fine", slug: "fine", reason: "status expected 200, found 503" }]);
+    const verify = vi.fn().mockResolvedValue([{ postId: "fine", slug: "fine", reason: "status expected 200, found 503" }]);
     const after = () => checkLiveReleasePosts({ firestore: db, prepared, preparedArtifactPath: path.join(release, "prepared-worker.json"), target, verify });
     const live = async () => {
       await db.doc("system/publicDeployment").update({ activeCommitSha: next });
