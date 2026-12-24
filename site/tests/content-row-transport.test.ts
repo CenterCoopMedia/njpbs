@@ -269,6 +269,40 @@ describe("content row transport", () => {
     expect(html.indexOf('data-block-id="left"')).toBeLessThan(html.indexOf('data-block-id="right"'));
   });
 
+  it("keeps each photo with the text beside it when the two change sides", () => {
+    const item = (id: string, type: "image" | "prose", column: number, order: number) =>
+      ({ ...blocks()[1], id, type, order, layout: { rowId: "row", column } }) as PageBlock;
+    const order = (children: PageBlock[]) => {
+      const rendered: string[] = [];
+      const [group] = renderContentGroups([blocks()[0], ...children], (block) => {
+        rendered.push(block.id);
+        return { html: block.id };
+      });
+      const page = [...group.html.matchAll(/class="cms-row"|data-block-id="([^"]+)"/g)].map(([, id]) => id ?? "row");
+      // Section links follow the order in which the blocks render.
+      expect(rendered).toEqual(page.filter((id) => id !== "row"));
+      return page;
+    };
+    const left = [item("text-1", "prose", 0, 1), item("photo-2", "image", 0, 2)];
+    expect(order([...left, item("photo-1", "image", 1, 3), item("text-2", "prose", 1, 4)])).toEqual([
+      "row",
+      "text-1",
+      "photo-1",
+      "row",
+      "photo-2",
+      "text-2",
+    ]);
+    // Without a photo and a text at each level, the columns stay whole.
+    expect(order([...left, item("text-3", "prose", 1, 3), item("text-4", "prose", 1, 4)])).toEqual([
+      "row",
+      "text-1",
+      "photo-2",
+      "text-3",
+      "text-4",
+    ]);
+    // A new row has no blocks yet, and it must still render on the page and in the editor.
+    expect(order([])).toEqual(["row"]);
+  });
   it("renders an adapter's added-content subset without changing stored order", () => {
     const value = blocks().map((block) => ({ ...block, order: block.order + 4 }));
     expect(renderContentGroups(value, (block) => ({ html: renderBlock(block) }))).toHaveLength(1);
