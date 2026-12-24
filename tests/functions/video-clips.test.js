@@ -140,6 +140,43 @@ describe("private clip exports", () => {
     expect(getJob(db, first.id).phase).toBe("needs_reconciliation");
     expect(getJob(db, first.id)).not.toHaveProperty("purgeAt");
   });
+  describe("an export that could not be confirmed (#2350)", () => {
+    const config = { source, workflowArn: "arn:aws:states:us-east-2:123456789012:stateMachine:preview" };
+    const tick = (db, send, at = now) => clips.processClipTick({ firestore: db, config, client: { send }, now: () => at });
+    const named = name => vi.fn(async () => { throw Object.assign(new Error(name), { name }); });
+    async function unconfirmed() {
+      const db = firestore(); const { id } = await submit(db);
+      const job = { ...getJob(db, id), phase: "needs_reconciliation", active: false, leaseUntil: 0, retryable: false, errorCode: "processing_unconfirmed" };
+      db.records.set(`${contract.CLIP_JOBS}/${id}`, job);
+      return { db, id, job };
+    }
+    it("becomes ready when the conversion did finish", async () => {
+      const { db, id, job } = await unconfirmed();
+      await tick(db, async () => ({ status: "SUCCEEDED", output: JSON.stringify({ id, attemptId: job.attemptId, web: ready(job).output }) }));
+      expect(getJob(db, id)).toMatchObject({ phase: "ready", active: false, errorCode: null, purgeAt: new Date(now + 30 * 86400 * 1000) });
+    });
+    it.each([
+      ["failed", async () => ({ status: "FAILED" })],
+      ["never started", named("ExecutionDoesNotExist")],
+      ["finished without a usable file", async () => ({ status: "SUCCEEDED", output: "{}" })],
+    ])("frees its place and can be tried again when the conversion %s", async (_state, send) => {
+      const { db, id } = await unconfirmed();
+      await tick(db, send);
+      expect(getJob(db, id)).toMatchObject({ phase: "failed", active: false, retryable: true, errorCode: "conversion_failed" });
+      expect(contract.clipSummary(getJob(db, id), now).canRetry).toBe(true);
+    });
+    it.each([
+      ["runs", vi.fn(async () => ({ status: "RUNNING" }))],
+      ["cannot be read", named("ThrottlingException")],
+    ])("keeps its place while the conversion %s, and is asked about again later", async (_state, send) => {
+      const { db, id } = await unconfirmed();
+      await tick(db, send); await tick(db, send, now + 60_000);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(getJob(db, id)).toMatchObject({ phase: "needs_reconciliation", errorCode: "processing_unconfirmed" });
+      await tick(db, send, now + 16 * 60_000);
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+  });
   it("preserves the legacy default identity and separates every output setting", async () => {
     const db=firestore();const first=await submit(db);const job=getJob(db,first.id);
     const fields=[job.sourceId,job.assetId,job.sourceObjectKey,job.sourceObjectVersionId,job.sourceSizeBytes,

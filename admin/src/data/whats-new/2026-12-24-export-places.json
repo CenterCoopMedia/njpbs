@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A stopped video export no longer blocks the next ones",
+  "body": "When Boardwalk could not confirm how a video export ended, that export kept counting as unfinished and could stop new exports. Now Boardwalk checks it again until the result is known. The export then becomes ready, or you can try it again.",
+  "prs": []
+}
