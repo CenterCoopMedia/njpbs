@@ -87,9 +87,7 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 beforeEach(async () => {
-  await Promise.all(
-    ["cmsPublishQueue", "cmsBackgroundOutputs", "cmsPosts"].map((name) => db.recursiveDelete(db.collection(name))),
-  );
+  await Promise.all(["cmsPublishQueue", "cmsBackgroundOutputs"].map((name) => db.recursiveDelete(db.collection(name))));
   await db.recursiveDelete(db.doc("system/publicDeployment"));
   await db.doc("system/publicDeployment").set({
     ...deployment.initialPublicDeploymentPointer(),

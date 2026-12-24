@@ -11,7 +11,8 @@ const LARGE_FILE_BYTES = 1024 * 1024;
 // A multiple of three bytes, so the base64 parts join without padding between them.
 const PART_BYTES = 48 * 1024;
 
-/** Cuts the JSON of an answer with empty `bytes` where the base64 text goes. */
+/** Cuts the JSON of an answer with empty `bytes` where the base64 text goes.
+ * @returns {[string, string]} */
 function cut(answer) {
   // Only the fixed `kind` may come before the bytes: any other text could hold the same characters.
   const before = '{"kind":"background","bytes":"';
@@ -32,6 +33,7 @@ function* jsonParts([before, after], bytes) {
  * function may stream only 10 MB, and a file may have 16 MiB. */
 async function sendLargeFile(req, res, answer, bytes) {
   const text = cut(answer);
+  /** @type {Iterable<string | Buffer>} */
   let parts = jsonParts(text, bytes);
   let length = Buffer.byteLength(text[0]) + Buffer.byteLength(text[1]) + Math.ceil(bytes.length / 3) * 4;
   const gzip = acceptsGzip(req);

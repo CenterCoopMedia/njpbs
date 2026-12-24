@@ -110,7 +110,9 @@ function createPostBackgroundStorage(bucketName = process.env.NO_BUILD_POST_BACK
       }
       signal?.throwIfAborted();
     },
-    /** With `size`, the bytes go straight into one buffer of that size: no list of parts and no join. */
+    /** With `size`, the bytes go straight into one buffer of that size: no list of parts and no join.
+     * @param {string} key
+     * @param {{signal?: AbortSignal, maxBytes?: number, size?: number}} [options] */
     async get(key, { signal, maxBytes = 16 * 1024 * 1024, size: expected } = {}) {
       if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 25 * 1024 * 1024)
         throw new Error("Invalid background read bound");
