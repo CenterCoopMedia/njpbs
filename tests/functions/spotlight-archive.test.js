@@ -35,11 +35,11 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-/** The fixture with changes to its stories, by their WordPress ids. */
+/** The fixture with changes to its stories and files, by their WordPress ids. */
 async function writeChanged(path, changes) {
   const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n").map(line => {
     const { revision, ...row } = JSON.parse(line);
-    if (row.kind !== "story" || !changes[row.postId]) return line;
+    if (!["story", "attachment"].includes(row.kind) || !changes[row.postId]) return line;
     const story = { ...row, ...changes[row.postId] };
     const canonical = JSON.stringify(Object.fromEntries(Object.entries(story).sort(([a], [b]) => (a < b ? -1 : 1))));
     return JSON.stringify({ ...story, revision: { ...revision, sha256: createHash("sha256").update(canonical).digest("hex") } });
@@ -330,6 +330,32 @@ it("does not link to a late story that waits for its photo", async () => {
   const story = JSON.stringify((await firestore.doc("spotlightArchiveStories/wp-example-news-64").get()).data().published.blocks);
   expect(story).toContain(permalink);
   expect((await firestore.doc("spotlightArchiveIndex/state").get()).data().pending).toEqual([id]);
+});
+
+it("finds a story whose photo has a new caption, and does not wait for a photo that it does not show", async () => {
+  const uploads = await mkdtemp(join(tmpdir(), "spotlight-caption-"));
+  await writeFile(join(uploads, "train.jpg"),
+    await sharp({ create: { width: 800, height: 400, channels: 3, background: "#246" } }).jpeg().toBuffer());
+  const storage = { putFinal: async () => ({ created: true }), head: async () => ({}) };
+  const copy = (file) => copySpotlightArchiveMedia({ firestore, file, originals: uploads, apply: true,
+    getStorage: () => storage, publicOrigin: "https://media.njpbs.org" });
+  const file = join(uploads, "changed.ndjson");
+  const hidden = { 67: { sourceStatus: "private" } };
+  await writeChanged(file, hidden);
+  await copy(file);
+  await importSpotlightArchive({ firestore, file, apply: true });
+  const late = { firestore, since: Date.now(), apply: true };
+  expect(await importSpotlightArchive({ ...late, file })).toMatchObject({ late: { changed: 0 }, archived: 0 });
+  await writeChanged(file, { ...hidden, 63: { excerpt: "A new caption" } });
+  expect(await importSpotlightArchive({ ...late, file })).toMatchObject({ late: { changed: 1 }, review: { "file-not-copied": 1 } });
+  await copy(file);
+  expect(await importSpotlightArchive({ ...late, file })).toMatchObject({ late: { changed: 1 }, archived: 1 });
+  expect(await importSpotlightArchive({ ...late, file })).toMatchObject({ late: { changed: 0 }, archived: 0 });
+
+  // An article from before 2020 shows no photo.
+  await firestore.recursiveDelete(firestore.collection("spotlightArchiveMedia"));
+  await writeChanged(file, { ...hidden, 62: { title: "An early story", postDate: "2015-05-01T08:00:00", postDateUtc: "2015-05-01T12:00:00Z" } });
+  expect(await importSpotlightArchive({ ...late, file, since: 0 })).toMatchObject({ late: { changed: 1 }, archived: 1, review: {} });
 });
 
 it("splits the search rows below the document size limit", () => {

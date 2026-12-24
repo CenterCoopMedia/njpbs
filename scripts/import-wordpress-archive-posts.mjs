@@ -108,6 +108,14 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup, { ar
   return { ...mediaIndex(assets), size: assets.length };
 }
 
+/** The version of each file in the interchange, by its asset id. */
+export const fileRevisions = (source, rows) =>
+  new Map(
+    rows
+      .filter(({ kind }) => kind === "attachment")
+      .map(({ postId, revision }) => [archiveMediaAssetId(source, postId), revision.sha256]),
+  );
+
 /** Stories whose text went into an NJ PBS Post of the same story, with the id of that Post. */
 export async function replacedStories(firestore) {
   const records = await firestore.collection(RECORDS).select("postId").get();
@@ -201,6 +209,7 @@ export async function archiveContext({
     links: linkIndex({ stories: eligible, archive: stories, slugs, media }),
     terms: storyTermMapper(mapArchiveTaxonomy(stories)),
     names: bylineNames(rows, extraBylines),
+    fileRevisions: fileRevisions(source, rows),
   };
   // A link to a story whose draft needs review stays on its WordPress address.
   const now = new Date(0).toISOString();

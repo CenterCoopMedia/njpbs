@@ -65,6 +65,8 @@ published Post has. It leaves out stories that are already Posts.
 - `--since 2026-12-24T18:00:00Z` loads the stories that the old site published or changed after that time. The
   file must be a new export of all stories. The preview names each story and what happens to it, and
   `late.new`, `late.changed` and `late.unfinished` are 0 when nothing is missing.
+  - A story also counts as changed when one of its files has a new caption, credit or description. That needs a
+    load with the present version of the script, because the record of each story names the version of its files.
   - A story that staff have in Boardwalk is never written. The report names it when it changed on the old site.
   - The report also names a story that the old site no longer shows. The import does not remove it here.
   - `late.unfinished` counts stories from a load that stopped. The next load writes them again. When a load of the

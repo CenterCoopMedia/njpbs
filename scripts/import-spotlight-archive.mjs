@@ -12,12 +12,19 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { deleteApp, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
-import { archiveContext, loadBylineMap, readArchiveRows, replacedStories } from "./import-wordpress-archive-posts.mjs";
+import {
+  archiveContext,
+  fileRevisions,
+  loadBylineMap,
+  readArchiveRows,
+  replacedStories,
+} from "./import-wordpress-archive-posts.mjs";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError } from "./lib/wordpress-archive-interchange.mjs";
 import {
   IMPORT_ACTOR,
   archiveDraft,
+  archiveMediaAssetId,
   archivePostId,
   assertDevArchiveProject,
   importExclusion,
@@ -50,8 +57,10 @@ export function archiveStory(story, context) {
   } catch {
     return { error: "invalid-snapshot" };
   }
+  // A new caption changes the file and not the story, so the record names the version of each file.
+  const files = Object.fromEntries(usage.assetIds.map((id) => [id, context.fileRevisions.get(id) ?? null]));
   return {
-    story: { slug: post.slug, published, record, importedAt: now },
+    story: { slug: post.slug, published, record: { ...record, files }, importedAt: now },
     // Media tools read these rows, so a photo that the archive shows cannot be removed.
     usage: mediaUsageDocument({ state: "published", sourceVersion: 1, usage }),
   };
@@ -67,12 +76,20 @@ async function lateStories({ firestore, file, since, posts, report }) {
     rows.filter(({ kind }) => kind === "story").map((story) => [archivePostId(source, story.postId), story]),
   );
   const [archive, records, state] = await Promise.all([
-    firestore.collection(STORIES).select("record.sourceRevision").get(),
+    firestore.collection(STORIES).select("record.sourceRevision", "record.files").get(),
     firestore.collection("wordpressArchivePosts").select("sourceRevision").get(),
     firestore.doc(`${INDEX}/state`).get(),
   ]);
   // The stories of a load that stopped can miss their photo row or the last check.
   const unfinished = new Set(state.data()?.pending);
+  const revisions = fileRevisions(source, rows);
+  const newFile = new Set(
+    archive.docs
+      .filter((doc) =>
+        Object.entries(doc.data().record.files ?? {}).some(([id, sha]) => sha !== (revisions.get(id) ?? null)),
+      )
+      .map(({ id }) => id),
+  );
   const held = new Map([
     ...archive.docs.map((doc) => [doc.id, doc.data().record.sourceRevision.sha256]),
     // The version that staff took into Boardwalk counts, also when the archive has another one.
@@ -94,7 +111,7 @@ async function lateStories({ firestore, file, since, posts, report }) {
     const exclusion = importExclusion(story);
     const hidden = exclusion?.startsWith("status:") || exclusion === "redirect";
     const same = held.get(id) === story.revision.sha256;
-    if (hidden ? !held.has(id) : same && (!unfinished.has(id) || posts.has(id))) continue;
+    if (hidden ? !held.has(id) : same && (posts.has(id) || !(unfinished.has(id) || newFile.has(id)))) continue;
     if (hidden) {
       counts.notOnOldSite++;
       await name(id, story, "not-on-old-site");
@@ -102,7 +119,7 @@ async function lateStories({ firestore, file, since, posts, report }) {
     }
     // WordPress does not change the time of the last edit when it publishes a planned story.
     const times = [story.postDateUtc, story.revision.modifiedAt].filter(Boolean).map(Date.parse);
-    if (!unfinished.has(id) && times.length && Math.max(...times) < since) {
+    if (!unfinished.has(id) && !newFile.has(id) && times.length && Math.max(...times) < since) {
       counts.older++;
       continue;
     }
@@ -112,26 +129,44 @@ async function lateStories({ firestore, file, since, posts, report }) {
       await name(id, story, "changed-but-in-boardwalk");
       continue;
     }
-    const action = same ? "unfinished" : held.has(id) ? "changed" : "new";
+    const action = same && !newFile.has(id) ? "unfinished" : held.has(id) ? "changed" : "new";
     counts[action]++;
     late.set(story.postId, action);
     await name(id, story, action);
   }
   const files = rows
     .filter(({ kind }) => kind === "attachment")
-    .map((row) => ({ assetId: row.postId, sourceUrl: row.attachmentUrl }));
+    .map((row) => ({
+      assetId: archiveMediaAssetId(source, row.postId),
+      kind: /\.(?:jpe?g|png|webp|gif)$/i.test(row.attachmentUrl) ? "image" : "document",
+      sourceUrl: row.attachmentUrl,
+      // This address never leaves the check below.
+      publicUrl: `https://missing.invalid/${archiveMediaAssetId(source, row.postId)}`,
+      altText: "",
+      description: "",
+      credit: "",
+    }));
   return { late, counts, files: mediaIndex(files) };
 }
 
-/** The same context, which also adds each file of the export that a story needs and the archive misses to `lost`. */
-const withLostFiles = ({ media, links, ...context }, files, lost) => {
-  const noted = (read) => (url) => {
-    const found = read(url);
-    if (!found && files.find(url)) lost.add(url);
-    return found;
+/** True when the page of this story would show or link a file of the export that the archive does not have. */
+function missesFile(story, { media, links, ...context }, files) {
+  const lost = new Set();
+  const orLost = (find, value) => (url) => {
+    const found = find(url);
+    const file = found ? null : files.find(url);
+    if (!file) return found;
+    lost.add(file.assetId);
+    return value(file);
   };
-  return { ...context, media: { ...media, find: noted(media.find) }, links: { ...links, get: noted(links.get) } };
-};
+  const { story: built } = archiveStory(story, {
+    ...context,
+    media: { ...media, find: orLost(media.find, (file) => file) },
+    links: { ...links, get: orLost(links.get, (file) => file.publicUrl) },
+  });
+  const shown = built && lost.size ? JSON.stringify(built.published) : "";
+  return [...lost].some((id) => shown.includes(id));
+}
 
 export async function importSpotlightArchive({
   firestore,
@@ -168,11 +203,9 @@ export async function importSpotlightArchive({
   const selected = [...(only ?? [])].map((postId) => archivePostId(context.source, postId));
   if (found) {
     // A later run would not see that a story lost a file here, so the story waits until the file is copied.
-    const waiting = context.stories.filter((story) => {
-      if (importExclusion(story, only)) return false;
-      const lost = new Set();
-      return !archiveStory(story, withLostFiles(context, found.files, lost)).error && lost.size;
-    });
+    const waiting = context.stories.filter(
+      (story) => !importExclusion(story, only) && missesFile(story, context, found.files),
+    );
     for (const { postId } of waiting) {
       only.delete(postId);
       counts.review["file-not-copied"] = waiting.length;
