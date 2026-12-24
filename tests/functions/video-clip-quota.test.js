@@ -68,7 +68,7 @@ it("registers one durable library asset for concurrent saves and keeps the rende
     const warn = vi.spyOn(require("firebase-functions/logger"), "warn").mockImplementation(() => {});
     copyClip.mockResolvedValueOnce({ VersionId: "damaged", ContentLength: 1, Metadata: {} });
     expect((await call(register("editor"), payload)).body).toEqual({
-      error: "The clip could not be saved. Export it again, then save it." });
+      error: "The clip could not be saved. Save a new export of the range after this export expires, or change its export settings." });
     expect(warn).toHaveBeenCalledWith("Clip request refused",
       { action: "register", status: 409, reason: "Completed object does not match its upload session" });
     warn.mockRestore();

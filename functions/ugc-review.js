@@ -64,6 +64,9 @@ function assertImportCategory(actor, category) {
   }
 }
 
+// The stored file does not match, and a retry finds the same file, so staff cannot repair it.
+const VIDEO_NOT_ADDED = "This video could not be added to the library. Ask a CMS administrator.";
+
 function createUgcReviewHandlers(deps = {}) {
   const firestore = deps.firestore ?? db;
   const authenticate = deps.requirePrincipalFn ?? requirePrincipal;
@@ -549,11 +552,11 @@ function createUgcReviewHandlers(deps = {}) {
         head.Metadata?.["boardwalk-session"] !== session.id ||
         head.Metadata?.["boardwalk-asset"] !== session.assetId)
     ) {
-      throw new ReviewError(409, "Video object key is occupied");
+      throw Object.assign(new ReviewError(409, VIDEO_NOT_ADDED), { reason: "Video object key is occupied" });
     }
     head ??= await upload.importStream(source, session, await storage().read(record.quarantineKey));
     const asset = {
-      ...completedAsset(session, head, now().toISOString(), "This video could not be added to the library. Try again."),
+      ...completedAsset(session, head, now().toISOString(), VIDEO_NOT_ADDED),
       ugcCategory: category,
       source: "upload",
       altText: "",

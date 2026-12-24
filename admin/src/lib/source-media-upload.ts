@@ -1,5 +1,5 @@
 import { measureUsage, VIDEO_START_ACTIONS, VIDEO_TRANSFER_ACTIONS } from "./boardwalk-usage";
-import { postFunction } from "./functions";
+import { HttpError, postFunction } from "./functions";
 import { recordReportRequest } from "./report-diagnostics";
 import type { SourceMediaAssetSummary, SourceMediaMarker } from "./source-media";
 import { delay, whenItsTurn } from "./wait-for-turn";
@@ -275,22 +275,30 @@ function requestVideoUploadStart(...[token, sourceId, file, metadata, options = 
   }, options.signal);
 }
 
-export function cancelVideoUpload(
+/**
+ * A lost answer to a signing request leaves an old session version here, and the server refuses it.
+ * Then the current version is read once, and the cancel is sent again.
+ */
+export async function cancelVideoUpload(
   token: string | null | (() => Promise<string>),
   sourceId: string,
   session: VideoUploadSession,
 ) {
-  return controlRequest(async (signal) => {
-    const idToken = typeof token === "function" ? await token() : token;
-    signal.throwIfAborted();
-    return postFunction<{ success: true; canceled: true }>(
-      "cmsCancelSourceMediaUpload",
-      idToken,
-      { sourceId, sessionId: session.sessionId, version: session.version },
-      {},
-      { appCheck: true, signal },
-    );
-  });
+  const post = <T>(endpoint: string, version?: number) =>
+    controlRequest(async (signal) => {
+      const idToken = typeof token === "function" ? await token() : token;
+      signal.throwIfAborted();
+      const body = { sourceId, sessionId: session.sessionId, ...(version === undefined ? {} : { version }) };
+      return postFunction<T>(endpoint, idToken, body, {}, { appCheck: true, signal });
+    });
+  const cancel = (version: number) => post<{ success: true; canceled: true }>("cmsCancelSourceMediaUpload", version);
+  try {
+    return await cancel(session.version);
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 409 || error.data.code === "upload_completed") throw error;
+    const current = await post<ResumeResponse>("cmsResumeSourceMediaUpload");
+    return cancel("upload" in current ? current.upload.version : session.version);
+  }
 }
 
 type TransferVideoRequest = Parameters<typeof transferVideoOnce>[0];

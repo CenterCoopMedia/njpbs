@@ -643,7 +643,7 @@ async function registerClip(firestore, source, request, actor, uploader, now = D
     session,
     head,
     new Date(now).toISOString(),
-    "The clip could not be saved. Export it again, then save it.",
+    "The clip could not be saved. Save a new export of the range after this export expires, or change its export settings.",
   );
   return firestore.runTransaction(async (tx) => {
     const replay = registered(await tx.get(ref));
