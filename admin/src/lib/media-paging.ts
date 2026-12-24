@@ -47,7 +47,13 @@ export interface CursorItems {
 /** Cursor pages know their history and whether the current response has a next cursor. */
 export function cursorPagingRules(page: number, isLastPage: boolean, items?: CursorItems): CursorPagingRules {
   const boundedPage = positiveInteger(page);
-  const pageCount = items?.total ? Math.ceil(items.total / items.pageSize) : 0;
+  // A page that lost items keeps its place in the list, so the pages after it do not move up. Until the list loads
+  // again, the total does not give the number of pages.
+  const fullPages =
+    items !== undefined &&
+    items.start === (boundedPage - 1) * items.pageSize + 1 &&
+    (isLastPage || items.shown === items.pageSize);
+  const pageCount = fullPages && items.total ? Math.ceil(items.total / items.pageSize) : 0;
   // A count that does not agree with the page on screen is older than it.
   const agrees = isLastPage ? pageCount === boundedPage : pageCount > boundedPage;
   const atFirst = boundedPage === 1;
