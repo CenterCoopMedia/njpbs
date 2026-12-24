@@ -1,8 +1,9 @@
 // The clip and export tools under the player in the video viewer's Watch & details column (#1490).
-// Side by side, their panel is the one place that offers a clip, and the transcript column has its
-// own Transcribe. At narrow widths the Clip or transcribe group is the dock at the bottom of the
-// screen: Clip opens the same tools as a sheet, and Details opens the details sheet.
-import { useRef, type ReactNode } from "react";
+// Side by side, one button opens the tools in place, beside View, which holds the player size and
+// the wide column. At narrow widths the group is the dock at the bottom of the screen: Clip opens
+// the same tools as a sheet, and Details and Comments open the details sheet at that part.
+// The tools stay mounted while they are closed, so a range or a running export is never lost.
+import { useId, useRef, type ReactNode } from "react";
 import { mediaLabels } from "../../lib/media-labels";
 import { useNoticeClearance } from "../../lib/notice-clearance";
 import { ActionGroup } from "../ui/ActionGroup";
@@ -18,19 +19,37 @@ interface SectionAction {
 export function VideoViewerCreateGroups({
   production,
   clipSheet,
+  tools,
+  view,
   details,
 }: {
   production: { actions: ReactNode; content: ReactNode; clipAction: SectionAction; transcriptAction: SectionAction };
   /** Clip opens this sheet through production.clipAction, which shows the clip tools. */
   clipSheet: Omit<SheetProps, "title" | "children">;
-  /** The Details dock button, at narrow widths only. */
-  details?: { open: boolean; onOpen: () => void };
+  /** Whether the tools show in place while the columns sit side by side. */
+  tools: { open: boolean; onToggle: () => void };
+  /** The View button, side by side only. */
+  view?: ReactNode;
+  /** The Details and Comments dock buttons, at narrow widths only. */
+  details?: {
+    open: "details" | "comments" | null;
+    commentsLabel: string;
+    onOpen: (part: "details" | "comments") => void;
+  };
 }) {
+  const toolsId = useId();
   const create = useRef<HTMLElement>(null);
   useNoticeClearance(create, !clipSheet.inline);
   return (
     <>
-      {clipSheet.inline ? null : (
+      {clipSheet.inline ? (
+        <div className="video-viewer-tools-row">
+          <Button aria-controls={toolsId} aria-expanded={tools.open} onClick={tools.onToggle} variant="secondary">
+            {mediaLabels.productionGroup}
+          </Button>
+          {view}
+        </div>
+      ) : (
         <ActionGroup heading={mediaLabels.clipGroup} className="video-viewer-create" sectionRef={create}>
           <Button
             aria-controls={production.clipAction.controls}
@@ -43,19 +62,27 @@ export function VideoViewerCreateGroups({
             Transcribe
           </Button>
           {details ? (
-            <Button aria-expanded={details.open} onClick={details.onOpen}>
-              Details
-            </Button>
+            <>
+              <Button aria-expanded={details.open === "details"} onClick={() => details.onOpen("details")}>
+                Details
+              </Button>
+              {/* Last, so its count can load without moving another button. */}
+              <Button aria-expanded={details.open === "comments"} onClick={() => details.onOpen("comments")}>
+                {details.commentsLabel}
+              </Button>
+            </>
           ) : null}
         </ActionGroup>
       )}
       <Sheet {...clipSheet} title={mediaLabels.productionGroup}>
-        <ActionGroup heading={mediaLabels.productionGroup} layout="stack" className="video-viewer-production">
-          <div data-viewer-keys="off">
-            {production.actions}
-            {production.content}
-          </div>
-        </ActionGroup>
+        <div hidden={clipSheet.inline && !tools.open} id={toolsId}>
+          <ActionGroup heading={mediaLabels.productionGroup} layout="stack" className="video-viewer-production">
+            <div data-viewer-keys="off">
+              {production.actions}
+              {production.content}
+            </div>
+          </ActionGroup>
+        </div>
       </Sheet>
     </>
   );

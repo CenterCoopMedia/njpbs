@@ -1,6 +1,7 @@
 import { rateLimitMessage } from "../lib/rate-limit";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { accountSettingsPath } from "../lib/routes";
 import { Button, InlineMessage, Select } from "./ui/Primitives";
 import {
   getTranscriptionOptions,
@@ -43,7 +44,6 @@ export function VideoTranscriptVariants({
   requestPolicy,
   duration,
   sizeBytes,
-  refresh,
   onSelect,
   onRequested,
   onBusyChange,
@@ -60,7 +60,6 @@ export function VideoTranscriptVariants({
   requestPolicy?: TranscriptRequestPolicy;
   duration: number;
   sizeBytes?: number;
-  refresh: number;
   onSelect: (transcript?: VideoTranscript) => void;
   onRequested: (response: TranscriptResponse) => void;
   onBusyChange: (busy: boolean) => void;
@@ -73,6 +72,17 @@ export function VideoTranscriptVariants({
   const [optionsError, setOptionsError] = useState("");
   const [optionsBusy, setOptionsBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  // Keys are saved in Account settings, in another tab, so this video stays open. Coming back reads them again.
+  const keysOpened = useRef(false);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || !keysOpened.current) return;
+      keysOpened.current = false;
+      setReload((value) => value + 1);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
   const [scope, setScope] = useState<TranscriptionCredentialScope | "">("");
   const [languageCode, setLanguageCode] = useState<TranscriptSettings["languageCode"]>(settings.languageCode);
   const [maxSpeakers, setMaxSpeakers] = useState(settings.maxSpeakers);
@@ -170,7 +180,7 @@ export function VideoTranscriptVariants({
       active = false;
       if (generation.current === current) generation.current++;
     };
-  }, [identity.sourceId, identity.assetId, getIdToken, open, canRequest, reload, refresh]);
+  }, [identity.sourceId, identity.assetId, getIdToken, open, canRequest, reload]);
 
   async function loadMore() {
     if (!cursor || listBusy || disabled || requestBusy) return;
@@ -521,10 +531,23 @@ export function VideoTranscriptVariants({
                 </Select>
               </label>
               {!credential ? (
-                <p>Choose a configured key. Use Transcription key settings to save or replace your key.</p>
+                <p>Choose a configured key.</p>
               ) : (
                 <p>Selected key: configured, unverified. Revision {credential.revision}.</p>
               )}
+              <p>
+                <a
+                  href={accountSettingsPath()}
+                  onClick={() => {
+                    keysOpened.current = true;
+                  }}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  Save or replace a key in Account settings
+                </a>{" "}
+                (opens in a new tab)
+              </p>
             </>
           ) : retryProvider === "local" ? (
             <p>

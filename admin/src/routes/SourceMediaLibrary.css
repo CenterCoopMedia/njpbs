@@ -369,14 +369,20 @@
 }
 /* Player size (#1490): Large is the rule above. Each size is CSS on the same elements, so the
    video never remounts and playback continues. */
-.video-viewer-layout-controls {
+/* One row under the player: the clip and export tools, and View at the end. */
+.video-viewer-tools-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--cms-space-2) var(--cms-space-4);
-  padding: var(--cms-space-2) var(--cms-space-4);
-  border-bottom: var(--cms-border-width) solid var(--cms-line);
-  background: var(--cms-surface-chrome);
+  justify-content: space-between;
+  gap: var(--cms-space-2);
+  padding: var(--cms-space-3) var(--cms-space-4);
+}
+.video-viewer-layout-controls {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: var(--cms-space-3) var(--cms-space-4);
   font-size: var(--cms-font-sm);
 }
 .video-viewer-layout-label {
@@ -455,9 +461,6 @@
 }
 .video-viewer-production .video-production-sections details {
   padding-block-start: 0;
-}
-.video-viewer-context .video-original-status {
-  margin: var(--cms-space-4);
 }
 .video-viewer-production .video-production-actions {
   margin-block: 0 var(--cms-space-2);
@@ -572,7 +575,7 @@
 .video-transcript-setup > p {
   margin: 0;
 }
-.video-transcript-setup > :is(.video-transcript-settings, .video-transcript-credentials) {
+.video-transcript-setup > .video-transcript-settings {
   width: 100%;
 }
 .video-transcript-setup > .button {

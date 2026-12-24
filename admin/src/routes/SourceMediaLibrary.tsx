@@ -104,7 +104,7 @@ import { VideoBookmarks, VideoBookmarksPending } from "../components/media/Video
 import { videoMomentsKey } from "../lib/video-moments";
 import type { CommentTiming } from "../components/media/MediaFeedbackSections";
 import { useMediaFeedback } from "../lib/use-media-feedback";
-import { commentThreads, filteredTimelineComments } from "../lib/media-comment-threads";
+import { commentsTabLabel, commentThreads, filteredTimelineComments } from "../lib/media-comment-threads";
 import type { MediaComment } from "../lib/media-feedback";
 import {
   commentFrameRate,
@@ -373,9 +373,15 @@ export function VideoViewerBody({
     setSheetFocus((current) => (current[name] === focus ? current : { ...current, [name]: focus }));
     setOpenSheets((open) => [...open.filter((item) => item !== name), name]);
   };
+  // Side by side, the clip tools show under the player only when asked for.
+  const [clipToolsOpen, setClipToolsOpen] = useState(Boolean(initialClipRange));
   const closeSheet = (name: VideoSheetName) => setOpenSheets((open) => open.filter((item) => item !== name));
   useLayoutEffect(() => {
-    if (!sheetsActive) return setOpenSheets([]);
+    if (!sheetsActive) {
+      // Tools open in their sheet stay open in place when the window widens.
+      if (openSheets.includes("clip")) setClipToolsOpen(true);
+      return setOpenSheets([]);
+    }
     // When the width narrows with focus in the clip tools or the details, their sheet opens in the
     // same frame, so the focused control stays shown and keeps focus.
     const active = document.activeElement;
@@ -421,7 +427,10 @@ export function VideoViewerBody({
   // Production tools ask to show a part of the viewer: at narrow widths the clip tools open their
   // sheet, and the player or the transcript scrolls into view in the shared scroll.
   function showWorkspacePane(pane: "watch" | "transcript" | "clip") {
-    if (!sheetsActive) return;
+    if (!sheetsActive) {
+      if (pane === "clip") setClipToolsOpen(true);
+      return;
+    }
     if (pane === "clip") return openSheet("clip");
     // The player and the transcript are under the sheets, so the sheets close to show them.
     setOpenSheets([]);
@@ -449,8 +458,6 @@ export function VideoViewerBody({
   });
   const [detailsDirty, setDetailsDirty] = useState(false);
   const [detailsSaving, setDetailsSaving] = useState(false);
-  const [credentialsDirty, setCredentialsDirty] = useState(false);
-  const [credentialsBusy, setCredentialsBusy] = useState(false);
   const [transcriptDirty, setTranscriptDirty] = useState(false);
   const [transcriptSaving, setTranscriptSaving] = useState(false);
   const [productionBusy, setProductionBusy] = useState(false);
@@ -465,9 +472,9 @@ export function VideoViewerBody({
     ["archived", "restoring"].includes(originalControls.original?.state ?? "") ||
     Boolean(originalControls.error);
   const [downloading, setDownloading] = useState<"download" | "download_web">();
-  const otherMediaBusy = detailsSaving || credentialsBusy || replacementBusy;
+  const otherMediaBusy = detailsSaving || replacementBusy;
   const busy = otherMediaBusy || transcriptSaving;
-  const dirty = detailsDirty || transcriptDirty || credentialsDirty;
+  const dirty = detailsDirty || transcriptDirty;
   useSourceMediaAssetRefresh({
     asset,
     getIdToken,
@@ -566,8 +573,6 @@ export function VideoViewerBody({
     ),
     onWorkspacePaneChange: showWorkspacePane,
     principal,
-    onCredentialsDirtyChange: setCredentialsDirty,
-    onCredentialsBusyChange: setCredentialsBusy,
     asset,
     getIdToken,
     player,
@@ -1160,9 +1165,7 @@ export function VideoViewerBody({
         asset={asset}
         userId={principal.id}
         canReplace={canEditMetadata}
-        disabled={
-          dirty || detailsSaving || transcriptSaving || credentialsBusy || productionBusy || Boolean(downloading)
-        }
+        disabled={dirty || detailsSaving || transcriptSaving || productionBusy || Boolean(downloading)}
         originalUnavailable={["archived", "restoring"].includes(originalControls.original?.state ?? "")}
         getIdToken={getIdToken}
         onUpdated={onUpdated}
@@ -1176,6 +1179,9 @@ export function VideoViewerBody({
   const details = (
     <VideoDetailsInspector
       fileActions={hasTranscriptPane ? replaceAction : undefined}
+      originalStatus={
+        hasTranscriptPane && !showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : undefined
+      }
       collapseFeedback={collapseFeedback}
       contextual={hasTranscriptPane}
       contextId={contextId}
@@ -1186,10 +1192,10 @@ export function VideoViewerBody({
       canDelete={canDelete}
       canEditMetadata={canEditMetadata}
       commentTiming={commentTiming}
-      disabled={transcriptSaving || credentialsBusy}
+      disabled={transcriptSaving}
       feedback={feedback}
       getIdToken={getIdToken}
-      hasOtherDirty={transcriptDirty || credentialsDirty}
+      hasOtherDirty={transcriptDirty}
       onDeleted={onDeleted}
       onDirtyChange={setDetailsDirty}
       onSavingChange={setDetailsSaving}
@@ -1258,14 +1264,6 @@ export function VideoViewerBody({
           }
         >
           <section className="video-viewer-context" id={`${workspaceId}-watch`} aria-label="Watch & details">
-            {sideBySide ? (
-              <VideoViewerLayoutControls
-                player={playerLayout.size}
-                wideColumn={wideColumn}
-                onPlayerChange={(size) => changePlayerLayout({ size })}
-                onWideColumnChange={changeWideColumn}
-              />
-            ) : null}
             <div
               className="video-viewer-preview"
               ref={pinPreview}
@@ -1287,14 +1285,38 @@ export function VideoViewerBody({
               <VideoViewerCreateGroups
                 production={production}
                 clipSheet={sheet("clip")}
+                tools={{ open: clipToolsOpen, onToggle: () => setClipToolsOpen(!clipToolsOpen) }}
+                view={
+                  sideBySide ? (
+                    <VideoViewerLayoutControls
+                      player={playerLayout.size}
+                      wideColumn={wideColumn}
+                      onPlayerChange={(size) => changePlayerLayout({ size })}
+                      onWideColumnChange={changeWideColumn}
+                    />
+                  ) : undefined
+                }
                 details={
                   sheetsActive
-                    ? { open: openSheets.includes("details"), onOpen: () => openSheet("details") }
+                    ? {
+                        open: !openSheets.includes("details")
+                          ? null
+                          : contextView === "comments"
+                            ? "comments"
+                            : "details",
+                        commentsLabel: commentsTabLabel(
+                          feedback.comments.comments,
+                          Boolean(feedback.comments.nextCursor),
+                        ),
+                        onOpen: (part) => {
+                          selectContextView(part);
+                          openSheet("details");
+                        },
+                      }
                     : undefined
                 }
               />
               <Sheet {...sheet("details")} title={mediaLabels.detailsSheet}>
-                {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
                 {details}
               </Sheet>
             </div>

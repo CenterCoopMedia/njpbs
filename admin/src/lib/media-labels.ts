@@ -21,7 +21,9 @@ export const mediaLabels = {
   /** Heading of the group under the player that starts a clip or a transcript. */
   clipGroup: "Clip or transcribe",
   /** Heading of the context column's production tools. */
-  productionGroup: "Clip, broadcast copy and exports",
+  productionGroup: "Clip, copies and exports",
+  /** Heading of the video transcription keys in Account settings. */
+  transcriptionKeys: "Transcription keys",
   /** Title of the narrow-width sheet that holds the video details, comments and review. */
   detailsSheet: "Details and comments",
   /** Heading of the photo viewer's details, and the title of its narrow-width sheet. */
