@@ -27,7 +27,12 @@ import { hasCapability } from "../../../../packages/content-core/src/rbac";
 import { canUploadMedia } from "../../lib/access";
 import { openUploadDialog } from "../../lib/upload-dialog-store";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../../packages/content-core/src/video-block";
-import { listSourceMedia, type SourceMediaAssetSummary, type SourceMediaStatusPage } from "../../lib/source-media";
+import {
+  listSourceMedia,
+  type SourceMediaAssetSummary,
+  type SourceMediaPage,
+  type SourceMediaStatusPage,
+} from "../../lib/source-media";
 import { useMediaProcessingPoll } from "../../lib/use-media-processing-poll";
 import { refreshedSourceMediaAsset, sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
 import { useMediaFavorites } from "../../lib/use-media-favorites";
@@ -203,12 +208,16 @@ function useLibraryList(loadMedia: MediaChooserLoader | undefined, kind: Library
   return { location, setLocation, list, pager, hasMore, restart: cursors.first, total: result?.total ?? null };
 }
 
-interface ReadyVideo {
-  /** The file that the poster shows. A replaced file has another version. */
-  fileVersion?: string | null;
-  poster?: string;
-  /** The card's height before it changed. The card keeps it, so no other card moves. */
-  height?: number;
+type Poster = NonNullable<SourceMediaPage["posters"]>[number];
+/** A poster and the file that it shows. A replaced file has another version. */
+type FilePoster = Poster & { fileVersion?: string | null };
+
+/** The videos that became ready in this window. */
+interface ReadyVideos {
+  /** Each card's height before it changed. The card keeps it, so no other card moves. */
+  heights: ReadonlyMap<string, number | undefined>;
+  /** For screen readers: the last video that became ready. */
+  news?: { id: string; name: string };
 }
 
 /** Follows the processing videos of the page on screen, as the Videos page does, until each web copy settles. */
@@ -225,25 +234,28 @@ function useReadyVideos({
   load: Load<SourceMediaAssetSummary>;
   updateRecords: (change: (video: SourceMediaAssetSummary) => SourceMediaAssetSummary) => void;
 }) {
-  /** The videos that became ready in this window. */
-  const [ready, setReady] = useState<ReadonlyMap<string, ReadyVideo>>(new Map());
+  const [ready, setReady] = useState<ReadyVideos>({ heights: new Map() });
+  /** The posters read for one video. A list answer can bring a newer one. */
+  const [posters, setPosters] = useState<ReadonlyMap<string, FilePoster>>(new Map());
   const cards = useRef(new Map<string, HTMLElement>());
   const getIdToken = shell?.getIdToken ?? noToken;
   const pending =
     load.status === "ready" ? load.records.filter((video) => video.viewingCopy?.state === "processing") : [];
-  const change = (video: SourceMediaAssetSummary, poster?: string) => {
+  const change = (video: SourceMediaAssetSummary) => {
     if (video.viewingCopy?.state === "ready") {
       const height = cards.current.get(video.id)?.getBoundingClientRect().height;
-      setReady((previous) => {
-        const before = previous.get(video.id);
-        return new Map(previous).set(video.id, {
-          fileVersion: video.fileVersion,
-          poster: poster ?? (before?.fileVersion === video.fileVersion ? before?.poster : undefined),
-          height: before ? before.height : height,
-        });
-      });
+      setReady((previous) =>
+        previous.heights.has(video.id)
+          ? previous
+          : { heights: new Map(previous.heights).set(video.id, height), news: { id: video.id, name: video.name } },
+      );
     }
-    updateRecords((current) => (current.id === video.id ? refreshedSourceMediaAsset(current, video) : current));
+    updateRecords((current) =>
+      // The read of one video does not know the search that found it.
+      current.id === video.id
+        ? refreshedSourceMediaAsset(current, { ...video, match: video.match ?? current.match })
+        : current,
+    );
   };
   /** Reads the whole record with its poster. It also carries a file that was replaced meanwhile. */
   const readVideo = async (assetId: string) => {
@@ -254,7 +266,11 @@ function useReadyVideos({
         posters: true,
       });
       const video = page.records.find((record) => record.id === assetId);
-      if (video) change(video, page.posters?.find((poster) => poster.assetId === assetId)?.url);
+      if (!video) return;
+      const poster = page.posters?.find((item) => item.assetId === assetId);
+      if (poster)
+        setPosters((previous) => new Map(previous).set(assetId, { ...poster, fileVersion: video.fileVersion }));
+      change(video);
     } catch {
       /* A ready video can be chosen without its poster, and the next status read tries a replaced file again. */
     }
@@ -279,21 +295,33 @@ function useReadyVideos({
     undefined,
     !enabled || (load.status === "ready" && load.updating),
   );
-  // A kept height is right for one window width only.
+  // A ready video whose file is replaced is processed again. It is news again when that ends.
+  const pendingKey = pending.map((video) => video.id).join();
   useEffect(() => {
-    if (!ready.size) return;
+    const again = new Set(pendingKey.split(","));
+    setReady((previous) => {
+      const heights = new Map([...previous.heights].filter(([id]) => !again.has(id)));
+      if (heights.size === previous.heights.size) return previous;
+      return { heights, news: previous.news && again.has(previous.news.id) ? undefined : previous.news };
+    });
+  }, [pendingKey]);
+  // A kept height is right for one window width only.
+  const anyReady = ready.heights.size > 0;
+  useEffect(() => {
+    if (!anyReady) return;
     const release = () =>
-      setReady(
-        (previous) => new Map([...previous].map(([id, video]) => [id, { ...video, height: undefined }] as const)),
-      );
+      setReady((previous) => ({
+        ...previous,
+        heights: new Map([...previous.heights.keys()].map((id) => [id, undefined] as const)),
+      }));
     window.addEventListener("resize", release);
     return () => window.removeEventListener("resize", release);
-  }, [ready.size]);
+  }, [anyReady]);
   const cardRef = (id: string) => (card: HTMLElement | null) => {
     if (card) cards.current.set(id, card);
     else cards.current.delete(id);
   };
-  return { ready, cardRef };
+  return { ready, readPosters: posters, cardRef };
 }
 
 function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
@@ -325,7 +353,7 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
   );
   const page = list.page;
   const records = list.load.status === "ready" ? list.load.records : [];
-  const { ready: becameReady, cardRef } = useReadyVideos({
+  const { ready, readPosters, cardRef } = useReadyVideos({
     shell,
     scope: `media-chooser:${key}:${cursors.cursor ?? ""}`,
     enabled,
@@ -418,13 +446,20 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
         onNext={() => (page.hasMore && page.nextCursor ? cursors.next(page.nextCursor) : undefined)}
       />
     ) : null;
-  const posters = new Map([
-    ...(page?.posters ?? []).map((poster) => [poster.assetId, poster.url] as const),
-    ...records.flatMap(({ id, fileVersion }) => {
-      const ready = becameReady.get(id);
-      return ready?.poster && ready.fileVersion === fileVersion ? [[id, ready.poster] as const] : [];
+  /** The poster of the file on each card. Its address ends after some time, so the one that ends last wins. */
+  const listed = new Map(page?.records.map((video) => [video.id, video.fileVersion]));
+  const posters = new Map(
+    records.flatMap(({ id, fileVersion }) => {
+      const listPoster = page?.posters?.find((poster) => poster.assetId === id);
+      const [poster] = [
+        ...(listPoster ? [{ ...listPoster, fileVersion: listed.get(id) }] : []),
+        ...(readPosters.has(id) ? [readPosters.get(id)!] : []),
+      ]
+        .filter((item) => item.fileVersion === fileVersion)
+        .sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt));
+      return poster ? [[id, poster.url] as const] : [];
     }),
-  ]);
+  );
   const notReady = records.filter((video) => videoUnavailableReason(video)).length;
   const hasMore = !!page?.hasMore;
   return {
@@ -432,10 +467,8 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
     toolbar,
     pager,
     posters,
-    becameReady,
+    ready,
     cardRef,
-    /** For screen readers: the last video that became ready. */
-    readyNews: records.find((video) => video.id === [...becameReady.keys()].at(-1))?.name,
     notReady,
     hasMore,
     restart: cursors.first,
@@ -736,7 +769,7 @@ function ChooserSession({
               notReady={type === "video" ? videos.notReady : 0}
             />
             <p className="sr-only" role="status">
-              {type === "video" && videos.readyNews ? `${videos.readyNews}: ${READY_NOTE}` : ""}
+              {type === "video" && videos.ready.news ? `${videos.ready.news.name}: ${READY_NOTE}` : ""}
             </p>
             <div className="media-chooser-content">
               {favorites.loadError || favorites.saveError ? (
@@ -798,9 +831,9 @@ function ChooserSession({
                           )
                         }
                         unavailableReason={videoUnavailableReason(asset) ?? undefined}
-                        readyNote={videos.becameReady.has(asset.id) ? READY_NOTE : undefined}
+                        readyNote={videos.ready.heights.has(asset.id) ? READY_NOTE : undefined}
                         cardRef={videos.cardRef(asset.id)}
-                        style={{ minBlockSize: videos.becameReady.get(asset.id)?.height }}
+                        style={{ minBlockSize: videos.ready.heights.get(asset.id) }}
                         showUploaderFilter={false}
                         tabbable={tile.tabbable}
                         {...tileProps(
