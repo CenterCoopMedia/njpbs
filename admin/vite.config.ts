@@ -267,7 +267,7 @@ export default defineConfig(({ mode }) => {
               // chunks that import it back (#1121). This group outranks media-preview's matches.
               capturedGroup({
                 name: "media-lib",
-                test: /admin[\\/]src[\\/](?:lib[\\/](?:source-media(?:-bulk|-upload)?|upload-collections|media-(?:collections|feedback|permalink|query|filters|origin|tags|browse-metadata))\.ts|components[\\/](?:ui[\\/](?:TokenInput|SegmentedControl|Checkbox|Popover)\.tsx|media[\\/](?:UploadTray|MediaPaging)\.tsx|media[\\/]VideoDetailsInspector\.css))$/,
+                test: /admin[\\/]src[\\/](?:lib[\\/](?:source-media(?:-bulk|-upload)?|upload-collections|wait-for-turn|media-(?:collections|feedback|permalink|query|filters|origin|tags|browse-metadata))\.ts|components[\\/](?:ui[\\/](?:TokenInput|SegmentedControl|Checkbox|Popover)\.tsx|media[\\/](?:UploadTray|MediaPaging)\.tsx|media[\\/]VideoDetailsInspector\.css))$/,
                 priority: 25,
               }),
               // Keep recent-media-tags and tokenInputModel outside this UI chunk: the session

@@ -697,7 +697,7 @@ describe("ContentLibrary", () => {
   });
 
   it.each([
-    ["CMS publication is paused for a serializer handoff", "CMS publication is paused for a serializer handoff"],
+    ["Publishing is paused for a short update. Try again in a few minutes.", "Publishing is paused for a short update. Try again in a few minutes."],
     [undefined, "Could not be moved to Recycle bin. Reload before trying again."],
   ])("shows each failed archive cause and retains successful outcomes (%s)", async (message, expected) => {
     const archiveRecords = vi.fn(async (): Promise<BulkArchiveResponse> => ({
