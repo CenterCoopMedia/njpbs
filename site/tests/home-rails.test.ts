@@ -19,7 +19,7 @@ const renderedRails = [
   ]),
 ].join("");
 
-const source = readFileSync(join(process.cwd(), "src", "components", "CinematicHomePage.astro"), "utf8");
+const source = readFileSync(join(process.cwd(), "src", "lib", "home-rails-client.ts"), "utf8");
 const promotionSource = renderCustomShelf(
   {
     id: "promotion",

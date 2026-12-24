@@ -10,6 +10,8 @@ const policy = SECURITY_HEADER_BASELINE["content-security-policy-report-only"];
 // The Data Hub page and the coverage map still have large inline scripts. Do not add a page here:
 // put the script in a file, or add its hash to the policy.
 const KNOWN = /^(?:data-hub|coverage)\//;
+// Only a preview build has these staff pages (name-atlas-exclusion-dist.test.ts).
+const INTERNAL = /^atlas\//;
 
 function inlineScripts(html: string): string[] {
   const found: string[] = [];
@@ -28,7 +30,7 @@ function inlineScripts(html: string): string[] {
 
 it("allows every inline script of the built public pages by hash", () => {
   const refused = readdirSync(dist, { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(".html") && !KNOWN.test(file))
+    .filter((file) => file.endsWith(".html") && !KNOWN.test(file) && !INTERNAL.test(file))
     .flatMap((file) =>
       inlineScripts(readFileSync(dist + file, "utf8"))
         .map((script) => [script, `sha256-${createHash("sha256").update(script).digest("base64")}`])
