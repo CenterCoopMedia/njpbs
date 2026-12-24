@@ -20,7 +20,10 @@ export const IMAGE_UPLOAD_MIME_TYPES = new Set(["image/jpeg", "image/png", "imag
 /** Uncompressed PCM WAV, the voiceover library's format. The server checks the header. */
 export const AUDIO_UPLOAD_MIME_TYPE = "audio/wav";
 
-/** An iPhone saves photos as HEIC unless its camera is set to "Most Compatible". */
+/**
+ * An iPhone saves photos as HEIC unless its camera is set to "Most Compatible". A HEIC file gets here
+ * only when the browser could not make a JPEG copy of it (heic-photo.ts).
+ */
 export function heicPhotoMessage(fileName: string): string | null {
   return /\.hei[cf]$/i.test(fileName.trim())
     ? "This is a HEIC photo from an iPhone, and Boardwalk cannot use that format. Save a copy as JPEG and add the copy."
