@@ -34,8 +34,8 @@ describe("shared homepage announcement renderer", () => {
 });
 
 describe("homepage announcement copy", () => {
-  it("states the acquisition in accurate future tense", () => {
-    expect(A.heading).toBe("Montclair State University will acquire NJ Spotlight.");
+  it("states that NJ Spotlight joined NJ PBS, with the date", () => {
+    expect(A.heading).toBe("NJ Spotlight joined NJ PBS at Montclair State University on October 1, 2026.");
     expect(A.link.label).toBe("Read the announcement");
   });
 
@@ -47,7 +47,7 @@ describe("homepage announcement copy", () => {
 
   it("reuses the sourced announcement on the About page", () => {
     expect((A as typeof A & { aboutDescription?: string }).aboutDescription).toBe(
-      "Montclair State University will acquire NJ Spotlight and has committed to continuing its watchdog journalism through NJ PBS.",
+      "NJ Spotlight joined NJ PBS at Montclair State University on October 1, 2026. Montclair has committed to continuing its watchdog journalism through NJ PBS.",
     );
     expect(PUBLIC_SUBPAGE).toContain('import { HOMEPAGE_ANNOUNCEMENT } from "../lib/homepage-announcement";');
     expect(PUBLIC_SUBPAGE).toContain('heading: "NJ Spotlight News"');
