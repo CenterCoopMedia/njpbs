@@ -208,6 +208,39 @@ describe("your own upload defaults", () => {
     expect(cmsUpdateMediaMetadata).toHaveBeenCalledWith("token", asset, { license: "NJ PBS owned" });
   });
 
+  it("replaces the credit of a photo in the library when staff typed it, also when they then save it as their default", async () => {
+    const asset = { id: "old", name: "Old", kind: "image", credit: "First photographer", license: "Free", altText: null };
+    vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({ success: true, asset, reusedDuplicate: true } as never);
+    vi.mocked(cmsUpdateMediaMetadata).mockResolvedValue({ success: true, changed: true, asset } as never);
+    const onUploaded = vi.fn();
+    render(<Shell />);
+    act(() => routeChosenFiles([photo()], { caller: { scope: "image", onUploaded } }));
+    await start(1);
+    await change();
+    type("Credit for every file", "Beach desk");
+    fireEvent.click(screen.getByRole("button", { name: "Save as my defaults" }));
+    expect(await screen.findByText(/These are your defaults/)).toBeVisible();
+    fireEvent.click(await start(1));
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+    expect(cmsUpdateMediaMetadata).toHaveBeenCalledWith("token", asset, { credit: "Beach desk" });
+  });
+
+  it.each([
+    ["photo", photo],
+    ["video", video],
+  ])("keeps the credit and license staff gave one %s when the value for every file passes through the same text", async (_kind, file) => {
+    render(<Shell />);
+    act(() => routeChosenFiles([file()]));
+    await start(1);
+    type("Credit", "Beach desk");
+    type("License", "Wire license");
+    await change();
+    for (const credit of ["Beach desk", "Wire service"]) type("Credit for every file", credit);
+    for (const license of ["Wire license", "Free"]) type("License for every file", license);
+    expect(screen.getByRole("textbox", { name: "Credit" })).toHaveValue("Beach desk");
+    expect(screen.getByRole("textbox", { name: "License" })).toHaveValue("Wire license");
+  });
+
   it("reads only values the form can use", () => {
     expect(readUploadDefaults(null)).toEqual(NO_UPLOAD_DEFAULTS);
     expect(readUploadDefaults({ upload: { credit: 4, license: "x".repeat(121), collectionId: "../x" } })).toEqual(

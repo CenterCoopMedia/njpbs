@@ -50,6 +50,9 @@ export interface TransferDraft {
   metadataRequestOverridden?: boolean;
   nameOverridden?: boolean;
   descriptionOverridden?: boolean;
+  /** Staff gave this video its own credit or license, so a change for every file leaves it alone. */
+  creditOverridden?: boolean;
+  licenseOverridden?: boolean;
   shootLocationOverridden?: boolean;
   tagsOverridden?: boolean;
   rightsStatus: "pending" | "complete";
@@ -102,6 +105,8 @@ export function defaultDraft(fileName: string): TransferDraft {
     metadataUpdateRequested: false,
     nameOverridden: false,
     descriptionOverridden: false,
+    creditOverridden: false,
+    licenseOverridden: false,
     tagsOverridden: false,
     rightsStatus: "pending",
   };
@@ -144,6 +149,11 @@ function restoredDraft(value: unknown, fileName: string): TransferDraft {
     metadataRequestOverridden: candidate.metadataRequestOverridden === true,
     nameOverridden: candidate.nameOverridden !== false,
     descriptionOverridden: candidate.descriptionOverridden !== false,
+    // Drafts saved before these flags existed keep the credit and license they have.
+    creditOverridden:
+      typeof candidate.creditOverridden === "boolean" ? candidate.creditOverridden : Boolean(candidate.credit),
+    licenseOverridden:
+      typeof candidate.licenseOverridden === "boolean" ? candidate.licenseOverridden : Boolean(candidate.license),
     // Drafts saved before batch tags existed have no flag: their own nonempty tags stay theirs,
     // and empty tags can take the batch tags visibly.
     tagsOverridden:

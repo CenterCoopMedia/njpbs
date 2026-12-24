@@ -433,7 +433,7 @@ export function UploadDialogBody({
     }
     const saves = Promise.all(
       [...reusedByAsset.values()].map((group) =>
-        keepTypedDetails(withReusedPlace(group, sharedPlace), savedDefaults, owner, getIdToken),
+        keepTypedDetails(withReusedPlace(group, sharedPlace), owner, getIdToken),
       ),
     );
     // The dialog closes before the saves settle, so the page warns on unload until they do.
@@ -572,10 +572,10 @@ export function UploadDialogBody({
   }
   /** Changes the credit or license of every waiting file. A file that staff gave its own keeps it. */
   function chooseForAll(field: "credit" | "license", value: string) {
-    const before = field === "credit" ? library.batchCredit : library.batchLicense;
     if (field === "credit") library.updateBatchCredit(value);
     else library.updateBatchLicense(value);
-    for (const row of videoRows) if (draftFor(row)[field] === before) queue?.updateDraft(row.id, { [field]: value });
+    const overridden = field === "credit" ? "creditOverridden" : "licenseOverridden";
+    for (const row of videoRows) if (!draftFor(row)[overridden]) queue?.updateDraft(row.id, { [field]: value });
   }
   async function saveDefaults(value: UploadDefaults) {
     await onSaveDefaults(value);
@@ -1122,7 +1122,6 @@ function withReusedPlace(items: readonly MediaUploadQueue["items"][number][], sh
  */
 async function keepTypedDetails(
   items: readonly MediaUploadQueue["items"][number][],
-  defaults: UploadDefaults,
   owner: string,
   getIdToken: () => Promise<string>,
 ): Promise<{ asset: MediaAssetSummary; reuse: UploadDialogReuse[] }> {
@@ -1134,8 +1133,9 @@ async function keepTypedDetails(
     for (const [field, label] of TYPED_FIELDS) {
       const value = item[field].trim();
       if (!value) continue;
-      // Nobody typed an account default for this file, so it never replaces what the asset already says.
-      if ((field === "credit" || field === "license") && value === defaults[field] && asset[field]) continue;
+      // Nobody typed an account default in this upload, so it never replaces what the asset already says.
+      const source = field === "credit" ? item.creditSource : field === "license" ? item.licenseSource : "file";
+      if (source === "start" && asset[field]) continue;
       const earlier = merged[field];
       if (earlier?.value === value) {
         earlier.from.push(item.id);
@@ -1546,7 +1546,13 @@ function VideoDetails({
         <VideoRightsFields
           values={draft}
           disabled={disabled}
-          onChange={(values) => queue.updateDraft(row.id, values)}
+          onChange={(values) =>
+            queue.updateDraft(row.id, (current) => ({
+              ...values,
+              creditOverridden: current.creditOverridden || values.credit !== current.credit,
+              licenseOverridden: current.licenseOverridden || values.license !== current.license,
+            }))
+          }
         />
         <div className="video-inspector-field is-wide">
           <label htmlFor={`${id}-shot`}>{mediaLabels.shootLocation}</label>
@@ -1672,7 +1678,7 @@ function LibraryDetails({
           <TextInput
             value={current.credit}
             maxLength={300}
-            onChange={(event) => update({ credit: event.target.value, error: null })}
+            onChange={(event) => update({ credit: event.target.value, creditSource: "file", error: null })}
           />
         </label>
         <label>
@@ -1681,7 +1687,7 @@ function LibraryDetails({
             value={current.license}
             maxLength={120}
             placeholder="Not entered"
-            onChange={(event) => update({ license: event.target.value, licenseOverridden: true, error: null })}
+            onChange={(event) => update({ license: event.target.value, licenseSource: "file", error: null })}
           />
         </label>
         <label>
