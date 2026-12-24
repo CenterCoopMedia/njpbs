@@ -58,8 +58,8 @@ describe("ImageDownload choices and transport", () => {
 
   it("shows one choice without a retained original", () => {
     render(<ImageDownload asset={{ ...asset, originalAvailable: undefined }} />);
-    fireEvent.click(screen.getByRole("button", { name: "Download" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    // One choice needs no menu: the button is the download.
+    expect(screen.getByRole("button", { name: "Download" })).not.toHaveAttribute("aria-haspopup");
   });
 
   it("keeps site images on one direct download even if a stale availability flag arrives", () => {
@@ -68,8 +68,7 @@ describe("ImageDownload choices and transport", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     render(<ImageDownload asset={{ ...asset, source: "site_seed" }} />);
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
-    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("menuitem", { name: /Original/ }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(click).toHaveBeenCalledOnce();
     expect(fetch).not.toHaveBeenCalled();
   });
