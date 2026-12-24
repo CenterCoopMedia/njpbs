@@ -269,6 +269,15 @@ it("finds and loads only the stories that a new export changes", async () => {
   expect((await stories.doc(id).get()).data()).toMatchObject({ slug, published: { metadata: { title: "New title" } } });
   expect(await run()).toEqual(nothing);
 
+  // Only the old address changes, and the other story has no exact time.
+  planned.postDateUtc = null;
+  await writeChanged(file, { 62: { title: "New title", permalink: "https://www.example.org/news/2020/05/new-address/" }, 64: planned });
+  expect(await run()).toEqual({ late: { changed: 2 }, archived: 2, names: ["changed: New title", "changed: Planned story"] });
+  expect((await stories.doc(id).get()).data().record.permalink).toContain("/new-address/");
+  expect(await run()).toEqual(nothing);
+  await writeChanged(file, { 62: { title: "New title" }, 64: planned });
+  await run();
+
   // The photo of the first story arrives, and then it gets a new description.
   await writeFile(join(folder, "train.jpg"),
     await sharp({ create: { width: 800, height: 400, channels: 3, background: "#246" } }).jpeg().toBuffer());

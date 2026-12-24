@@ -56,9 +56,20 @@ export function archiveStory(story, context) {
   };
 }
 
-/** The mark of what readers see of a story. Staff can give it another address, so that does not count. */
-const contentMark = (published) =>
-  sha256(canonicalJson({ ...published, metadata: { ...published.metadata, slug: null } }));
+/**
+ * The mark of what readers see of a story: its content, and the old address, kind and time in its record.
+ * Staff can give it another address here, and a story without a date gets the time of the load, so
+ * those two do not count.
+ */
+const contentMark = ({ published, record: { permalink, legacyPath, postType, postDateUtc } }) =>
+  sha256(
+    canonicalJson({
+      ...published,
+      publishedAt: null,
+      metadata: { ...published.metadata, slug: null },
+      record: [permalink, legacyPath, postType, postDateUtc].map((value) => value ?? null),
+    }),
+  );
 
 export async function importSpotlightArchive({
   firestore,
@@ -132,12 +143,12 @@ export async function importSpotlightArchive({
       await report({ postId: story.postId, action: "review", reason: built.error });
       continue;
     }
-    const sha = contentMark(built.story.published);
+    const sha = contentMark(built.story);
     if (held) {
       if (held.get(id) === sha) continue;
       // Staff have this story in Boardwalk. A person decides about the change on the old site.
       if (posts.has(id)) {
-        const copy = held.get(id) ? null : (await firestore.doc(`${STORIES}/${id}`).get()).data().published;
+        const copy = held.get(id) ? null : (await firestore.doc(`${STORIES}/${id}`).get()).data();
         if (!copy || contentMark(copy) !== sha) await name("inBoardwalk", id, story);
         continue;
       }
