@@ -1,7 +1,6 @@
-import { doc, updateDoc } from "firebase/firestore";
 import { useEffect, useMemo } from "react";
 import { useOptionalShell } from "../routes/ShellContext";
-import { db } from "./firebase";
+import { saveMediaDisplay } from "./media-preferences-store";
 
 /**
  * Display choices, kept on the staff account so they follow the person to another computer: how
@@ -88,12 +87,9 @@ function saveNow(userId: string) {
   if (!entry) return;
   waiting.delete(userId);
   clearTimeout(entry.timer);
-  const update = Object.fromEntries(
-    Object.entries(entry.fields).map(([field, value]) => [`preferences.mediaDisplay.${field}`, value]),
-  );
   // Called inside a promise so that an error thrown at once is handled like a refused save.
   void Promise.resolve()
-    .then(() => updateDoc(doc(db, "users", userId), update))
+    .then(() => saveMediaDisplay(userId, entry.fields))
     .then(() => confirmSaved(userId, entry.fields))
     .catch(() => undefined);
 }
