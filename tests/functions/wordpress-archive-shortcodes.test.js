@@ -319,6 +319,8 @@ it("points a link to an old address of an imported story at its Post, and only t
   for (const url of [`${old}/?p=9`, `${old}/news/video/the-budget/`, `${old}/news/a-clip/`, `${old}/news/video/a-school/`,
     "https://example.org/video/a-clip/"])
     expect(href(url)).toBe(url);
+  // A character of the sentence around the link.
+  for (const end of [")", "%20", "/%3E"]) expect(href(`${old}/2020/05/the-budget${end}`)).toBe("/njspotlight/story-6/");
   // A second story with the name counts when it is not in this load.
   const links = linkIndex({ stories: [others[3]], archive: others, slugs: new Map([["5", "the-budget"]]), media: mediaIndex([]) });
   expect(links.get(`${old}/news/video/the-budget/`)).toBeUndefined();
@@ -328,6 +330,24 @@ it("points a link to an old address of an imported story at its Post, and only t
     expect(links.get(`http://www.njspotlight.com${path}#top`)).toBe(path);
   for (const url of [`${old}/`, `${old}/welcome/`, "https://example.org/politics/", "not an address"])
     expect(links.get(url)).toBeUndefined();
+});
+
+it("drops the link from a photo to its own old page, and leads no text to a photo", () => {
+  const page = `${site}/2020/05/another-story/ann/`;
+  const file = `${site}/wp-content/uploads/sites/12/2015/01/ann.jpg`;
+  const { blocks } = convert(story("1", {
+    html: `<a href="${page}"><img src="${file}" alt="Ann Reed" /></a><p><a href="${page}">Ann Reed</a></p>`,
+  }), [photo("9", "2015/01/ann.jpg", { permalink: page }), story("2", { permalink: `${site}/2020/05/another-story/` })]);
+  expect(blocks.map(({ type }) => type)).toEqual(["image", "prose"]);
+  expect(blocks[0].data.href).toBeUndefined();
+  expect(blocks[1].data.content.content[0].content[0].marks[0].attrs.href).toBe(page);
+});
+
+it("says in one line that a chart of the old site is gone when the story has nothing else", () => {
+  const chart = '<iframe src="//www.njspotlightnews.org/static/e17_chart.html" width="900" height="600"></iframe>';
+  const text = (html) => JSON.stringify(convert(story("1", { html, permalink: "https://www.njspotlightnews.org/2017/11/results/" })).blocks).match(/"text":"[^"]*"/g);
+  expect(text(chart)).toEqual(['"text":"This chart is no longer available."']);
+  expect(text(`<p>Results by county.</p>${chart}`)).toEqual(['"text":"Results by county."']);
 });
 
 it("drops a first line that only repeats the byline", () => {

@@ -46,6 +46,7 @@ published Post has. It leaves out stories that are already Posts.
 - `--gone-players gone.json` is a JSON list of video, recording and chart ids that their services no
   longer have. The story shows its other player or its text, and no empty box. A story that has
   nothing else says in one line that the video, recording or chart is no longer available.
+  The election charts at `/static/` on the old site are gone too. They need no id in the list.
 - `--linked-videos linked.json` is a JSON object with the ids and titles of Vimeo videos that play only
   on vimeo.com. The story shows the title and a link "Watch on Vimeo" in place of the player.
 - `--tables tables.json` puts small data tables into their stories. The search tables of the old site
