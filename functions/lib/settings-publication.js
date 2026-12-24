@@ -63,13 +63,12 @@ function refuse(message, diagnosticCode) {
   );
 }
 
-const validConsumers = (names) =>
-  Array.isArray(names) &&
-  ROUTE_CONSUMERS.every((name) => names.includes(name)) &&
-  isDeepStrictEqual(
-    names,
-    REQUIRED_CONSUMERS.filter((name) => names.includes(name)),
-  );
+/** The consumers that this publication waits for. One without `waitsFor` waits for all of them. */
+function waitedConsumers({ waitsFor = REQUIRED_CONSUMERS }) {
+  if (!Array.isArray(waitsFor) || !ROUTE_CONSUMERS.every((name) => waitsFor.includes(name)))
+    refuse("This settings publication receipt is invalid.");
+  return REQUIRED_CONSUMERS.filter((name) => waitsFor.includes(name));
+}
 
 function settingsPublicationReceipt(queue, now = Date.now()) {
   if (queue?.status === "public_unconfirmed") queue = { ...queue, status: "failed" };
@@ -85,7 +84,7 @@ function settingsPublicationReceipt(queue, now = Date.now()) {
     identity.contextDigest !== publicContextDigest(identity.contextRevision) ||
     !/^[a-f0-9]{40}$/.test(identity.rendererSha ?? "") ||
     !/^[a-f0-9]{64}$/.test(identity.snapshotDigest ?? "") ||
-    !validConsumers(identity.requiredConsumers) ||
+    !isDeepStrictEqual(identity.requiredConsumers, REQUIRED_CONSUMERS) ||
     queue.runtime?.owner !== "cloudflare" ||
     queue.runtime.release !== identity.rendererSha ||
     queue.publicContext?.contextRevision !== identity.contextRevision ||
@@ -99,7 +98,7 @@ function settingsPublicationReceipt(queue, now = Date.now()) {
   ) {
     refuse("This settings publication receipt is invalid.");
   }
-  const missingConsumers = missingPublicContextConsumers(queue, identity, identity.requiredConsumers, ROUTE_CONSUMERS);
+  const missingConsumers = missingPublicContextConsumers(queue, identity, waitedConsumers(identity), ROUTE_CONSUMERS);
   // The lists still render for a publication that does not need them. Their end does not change its result.
   const open = missingConsumers.length > 0;
   const superseded = open && contextSuperseded(queue);
@@ -192,12 +191,12 @@ async function readPublicationPrerequisites(firestore, transaction, rootSnapshot
 }
 
 /** What a publication waits for: the outputs that it can change, and those that the one before it still waits for. */
-function requiredConsumers({ id, published, previous, previousQueue, everyPage }) {
+function consumersToWaitFor({ id, published, previous, previousQueue, everyPage }) {
   const before = previousQueue?.settingsPublication;
   if (everyPage || !before) return REQUIRED_CONSUMERS;
   const outputs = [
     ...changedOutputs({ id, published, previous, all: AGGREGATE_CONSUMERS }),
-    ...missingPublicContextConsumers(previousQueue, before, before.requiredConsumers, ROUTE_CONSUMERS),
+    ...missingPublicContextConsumers(previousQueue, before, waitedConsumers(before), ROUTE_CONSUMERS),
   ];
   return REQUIRED_CONSUMERS.filter((name) => ROUTE_CONSUMERS.includes(name) || outputs.includes(name));
 }
@@ -234,8 +233,13 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
     rendererSha: runtime.release,
     contextRevision: prepared.contextRevision,
     contextDigest: prepared.contextDigest,
-    requiredConsumers: requiredConsumers({ id, published, previous, previousQueue, everyPage }),
-    ...(isBanner ? { bannerOnEveryPage: everyPage } : {}),
+    requiredConsumers: REQUIRED_CONSUMERS,
+    ...(isBanner
+      ? {
+          bannerOnEveryPage: everyPage,
+          waitsFor: consumersToWaitFor({ id, published, previous, previousQueue, everyPage }),
+        }
+      : {}),
   };
   return {
     publication: settingsPublicationReceipt({
