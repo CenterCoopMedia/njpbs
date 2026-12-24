@@ -4167,22 +4167,6 @@ describe("cmsSaveContent function", () => {
     expect(edited.statusCode).toBe(200);
   });
 
-  it("saves a hide time on a Page and refuses it on a Post", async () => {
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const blocks = [divider({ id: "tmp-divider", hideAfter: "2027-01-01T04:59:00.000Z" })];
-    const save = async (collection, id, document) => {
-      const res = makeRes();
-      await handler(makeReq({ body: { collection, id, document: { ...document, blocks } } }), res);
-      return res;
-    };
-    expect((await save("cmsPages", "contact", { title: "Contact" })).statusCode).toBe(200);
-    expect((await db.doc("cmsPages/contact").get()).data().blocks[0].hideAfter).toBe(blocks[0].hideAfter);
-    const post = await save("cmsPosts", "timed-post", { title: "Timed", type: "post" });
-    expect(post.statusCode).toBe(400);
-    expect(post.body.error).toBe("A hide time is available only on Pages.");
-    expect((await db.doc("cmsPosts/timed-post").get()).exists).toBe(false);
-  });
-
   // --- block id assignment (#515): the server owns canonical block ids ---
 
   it("saves content row membership with canonical IDs and retains it on the next save", async () => {

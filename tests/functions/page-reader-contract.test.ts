@@ -39,8 +39,8 @@ async function api(version = 1) {
   { readPageReaderSource: async () => version === 0 ? null : JSON.stringify({ schemaVersion: 1, pageReaderVersion: version }) });
 }
 async function ready() { await marker("public"); await marker("preview"); await api(); }
-async function invoke(blocks: unknown[], document: Record<string, unknown> = {}, request: Record<string, unknown> = {}) {
-  const handler = save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor,
+async function invoke(blocks: unknown[], document: Record<string, unknown> = {}, request: Record<string, unknown> = {}, user: unknown = actor) {
+  const handler = save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => user,
     now: () => instant, log: { info() {}, warn() {}, error() {} } });
   const res = { code: 200, headersSent: false, body: undefined as any, set() { return this; },
     status(code: number) { this.code = code; return this; }, json(body: unknown) { this.body = body; this.headersSent = true; return this; } };
@@ -75,6 +75,26 @@ it.each([ap, town, county])("refuses hidden $type at the real save owner until a
   expect(minted).toMatch(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
   expect(result.body.document.blocks).toEqual([{ ...block, id: minted }]);
   expect((await db.doc("cmsPages/contact").get()).data()?.blocks).toEqual([{ ...block, id: minted }]);
+});
+it("saves a hide time on a Page only when all three readers have version 4, and never on a Post", async () => {
+  const blocks = [{ id: "notice", type: "divider", order: 0, visible: true, hideAfter: "2027-01-01T04:59:00.000Z", data: {} }];
+  await marker("public", sha, 4);
+  await marker("preview", sha, 4);
+  await api(3);
+  const refused = await invoke(blocks);
+  expect(refused.code).toBe(409);
+  expect(refused.body.code).toBe("page_reader_contract_unavailable");
+  await api(4);
+  const saved = await invoke(blocks);
+  expect(saved.code, JSON.stringify(saved.body)).toBe(200);
+  expect((await db.doc("cmsPages/contact").get()).data()?.blocks[0].hideAfter).toBe(blocks[0].hideAfter);
+  await db.doc("cmsPosts/timed-post").set({ id: "timed-post", type: "post", version: 1, title: "Timed",
+    status: "draft", blocks: [], createdBy: actor.uid });
+  const post = await invoke(blocks, {}, { collection: "cmsPosts", id: "timed-post" },
+    { ...actor, principal: { id: actor.uid, grants: [{ role: "admin" }] } });
+  expect(post.code, JSON.stringify(post.body)).toBe(400);
+  expect(post.body.error).toBe("A hide time is available only on Pages.");
+  expect((await db.doc("cmsPosts/timed-post").get()).data()?.blocks).toEqual([]);
 });
 it.each(["public", "preview", "api", "api-releasing", "api-changed", "preview-sha", "public-sha", "unknown"])("refuses %s reader drift without changing saved content", async kind => {
   await ready();
