@@ -113,4 +113,17 @@ describe("UnderwritingSettings", () => {
     await waitFor(() => expect(screen.getByText("NJEA Foundation: the end must come after the start.")).toBeTruthy());
     expect(save.disabled).toBe(true);
   });
+
+  it("shows the saved date and tags again after Discard changes", async () => {
+    render(<UnderwritingSettings load={async () => loaded({ label: "Underwriting", items: [{ ...booking, excludedTags: ["Saved tag"] }] })} save={vi.fn()} publish={vi.fn()} />);
+    const saved = (await screen.findByLabelText(/^End date and time/) as HTMLInputElement).value;
+    fireEvent.change(screen.getByLabelText(/^End date and time/), { target: { value: "0202-08-01T13:00" } });
+    fireEvent.change(screen.getByLabelText("Keep off stories tagged"), { target: { value: "Local tag" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+
+    expect((screen.getByLabelText(/^End date and time/) as HTMLInputElement).value).toBe(saved);
+    expect((screen.getByLabelText("Keep off stories tagged") as HTMLInputElement).value).toBe("Saved tag");
+    expect(screen.queryByText(/not a complete date and time/)).toBeNull();
+  });
 });

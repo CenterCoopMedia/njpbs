@@ -8,20 +8,27 @@ const { AUDIT_COLLECTIONS } = require("./audit");
 const { validateCmsSettingsValues } = require("./cms-settings-contract");
 
 const MAX_VERSIONS = 10;
-// Draft saves write history rows too. This many rows are read to find the publications.
-const HISTORY_ROWS = 100;
+// Draft saves write history rows too, so the read goes on until it has enough publications.
+const PAGE_ROWS = 100;
 
 async function readPublishedSettingsVersions({ firestore, collection, id, schema }) {
-  const rows = await firestore
+  const query = firestore
     .collection(AUDIT_COLLECTIONS.versionHistory)
     .where("collection", "==", collection)
     .where("documentId", "==", id)
     .orderBy("at", "desc")
-    .limit(HISTORY_ROWS)
-    .select("action", "userEmail", "after.published")
-    .get();
+    .limit(PAGE_ROWS)
+    .select("action", "userEmail", "after.published", "at");
   const versions = new Map();
-  for (const row of rows.docs) {
+  let page = await query.get();
+  while (addVersions(versions, page.docs, schema) < MAX_VERSIONS && page.size === PAGE_ROWS) {
+    page = await query.startAfter(page.docs.at(-1)).get();
+  }
+  return [...versions.values()];
+}
+
+function addVersions(versions, rows, schema) {
+  for (const row of rows) {
     const { action, userEmail, after } = row.data();
     const published = after?.published;
     if (action !== "publish" || !published || versions.has(published.sourceVersion)) continue;
@@ -37,7 +44,7 @@ async function readPublishedSettingsVersions({ firestore, collection, id, schema
     });
     if (versions.size === MAX_VERSIONS) break;
   }
-  return [...versions.values()];
+  return versions.size;
 }
 
 module.exports = { MAX_VERSIONS, readPublishedSettingsVersions };

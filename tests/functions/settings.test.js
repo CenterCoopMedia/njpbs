@@ -513,6 +513,20 @@ describe("cmsGetSettings published versions", () => {
     expect(res.body.versions.map(({ version }) => version)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
   });
 
+  it("finds a publication behind many draft saves", async () => {
+    const batch = db.batch();
+    batch.set(db.collection("cmsVersionHistory").doc(), row(1, "First"));
+    for (let index = 0; index < 205; index += 1) {
+      const at = new Date(Date.UTC(2026, 7, 15, 0, 0, index)).toISOString();
+      batch.set(db.collection("cmsVersionHistory").doc(), row(2, "Draft save", { action: "update", at }));
+    }
+    await batch.commit();
+
+    const res = await call(createCmsGetSettingsHandler(handlerDeps()), { id: "site-brand", publishedVersions: true });
+
+    expect(res.body.versions.map(({ version }) => version)).toEqual([1]);
+  });
+
   it("refuses a person who does not manage settings", async () => {
     await db.collection("cmsVersionHistory").add(row(1, "First"));
 
