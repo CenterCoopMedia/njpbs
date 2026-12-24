@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { renderPostBranding } from "../../packages/content-core/src/post-branding";
 import { buildSearchIndex } from "../scripts/build-with-production-sync.mjs";
 
 const source = (name: string) => readFile(new URL(`../src/${name}`, import.meta.url), "utf8");
@@ -42,13 +43,21 @@ it("still finds a page by the parts that the excerpt leaves out", async () => {
     response.end(await readFile(file));
   });
   try {
-    const page = (parts: string) =>
-      `<html lang="en"><body><main data-pagefind-body><h1>Congress Hall</h1>${parts}<p>A tour of a landmark.</p></main></body></html>`;
+    const page = (parts: string, label = "") =>
+      `<html lang="en"><body><main data-pagefind-body>${label}<h1>Congress Hall</h1>${parts}<p>A tour of a landmark.</p></main></body></html>`;
     await writeFile(
       path.join(directory, "video.html"),
       page(
         `<p data-pagefind-ignore><span data-pagefind-meta="program" data-pagefind-filter="show">Jersey Tales</span></p>
         <p data-pagefind-ignore data-pagefind-meta="byline">By Example Author</p>`,
+        renderPostBranding(true, "headline", {
+          id: "elections",
+          name: "Ballot Watch",
+          href: "/elections/",
+          backgroundColor: "#123456",
+          textColor: "#ffffff",
+          retired: false,
+        }),
       ),
     );
     // Pagefind falls back to a shorter word when it finds none, so a hit counts only next to a page that lacks the word.
@@ -67,7 +76,7 @@ it("still finds a page by the parts that the excerpt leaves out", async () => {
     };
 
     expect(await search("landmark")).toHaveLength(2);
-    for (const query of ["tales", "example author", '"example author"']) {
+    for (const query of ["tales", "example author", '"example author"', "spotlight", "ballot"]) {
       const found = await search(query);
       expect(
         found.map(({ url, content }) => [new URL(url).pathname, content]),

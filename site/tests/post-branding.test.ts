@@ -29,9 +29,11 @@ describe("Post publication attribution", () => {
   it("emits a visible label only for an explicit opt-in, without an interactive or heading element", () => {
     for (const flag of [undefined, false, null, "true", 1]) expect(renderPostBranding(flag)).toBe("");
     expect(renderPostBranding(true)).toBe(
-      '<span class="post-publication post-publication--headline" data-publication="nj-spotlight-news">NJ Spotlight News</span>',
+      '<span class="post-publication post-publication--headline" data-publication="nj-spotlight-news" data-pagefind-ignore data-pagefind-meta="publication">NJ Spotlight News</span>',
     );
     expect(renderPostBranding(true, "card")).toContain("post-publication--card");
+    // On a list of stories, the label is part of the text.
+    expect(renderPostBranding(true, "card")).not.toContain("pagefind");
   });
 
   it("keeps the publication on both pinned and recent author listings", () => {
