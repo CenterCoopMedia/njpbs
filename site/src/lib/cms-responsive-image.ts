@@ -1,4 +1,9 @@
 import type { PageBlock } from "../../../packages/content-core/src/content-model";
+import {
+  cardImage,
+  cmsImageSources,
+  type CmsImageThumbnail,
+} from "../../../packages/content-core/src/cms-image-variants.ts";
 import type { ResolvedRenderAsset } from "../../../packages/content-core/src/content-render";
 
 export type CmsImagePlacement = "content" | "grid";
@@ -9,6 +14,7 @@ export interface CmsResponsiveImageAsset {
   mimeType: string;
   width?: number;
   height?: number;
+  thumbnails?: CmsImageThumbnail[];
 }
 
 /** Page assets can include PDFs; hero slots accept dimensioned images only. */
@@ -77,6 +83,13 @@ const PLACEMENT_CONTRACTS: Record<CmsImagePlacement, { widths: readonly number[]
     sizes: "(max-width: 560px) calc(100vw - 48px), (max-width: 1120px) calc(50vw - 32px), 320px",
   },
 };
+
+/** The frames of PLACEMENT_CONTRACTS.grid, with the height that a cropping card can have. */
+const GRID_FRAMES = [
+  { media: "(max-width: 560px)", width: "calc(100vw - 48px)", height: 240 },
+  { media: "(max-width: 1120px)", width: "calc(50vw - 32px)", height: 280 },
+  { width: "26rem", height: 280 },
+];
 
 const FALLBACK_FORMATS: Readonly<Record<string, CmsImageOutputFormat>> = {
   "image/avif": "avif",
@@ -178,6 +191,7 @@ export async function resolveCmsResponsiveImage(
   asset: CmsResponsiveImageAsset,
   placement: CmsImagePlacement,
   optimizer: CmsImageOptimizer,
+  contentSizes: string = PLACEMENT_CONTRACTS.content.sizes,
 ): Promise<CmsResponsiveRenderAsset> {
   const width = requiredDimension(asset.width, "width");
   const height = requiredDimension(asset.height, "height");
@@ -221,15 +235,19 @@ export async function resolveCmsResponsiveImage(
   if (!fallback) {
     throw new Error(`CMS image fallback was not generated: ${fallbackFormat}`);
   }
-  // A remote URL outside the optimizer allowlist is returned unchanged. It
-  // has no generated width or format variants to advertise in a picture.
+  // A build without an optimizer returns the original unchanged. The media library
+  // already recorded small files of it.
   if (fallback.src === asset.url) {
+    const original = { ...asset, width, height };
+    const card = placement === "grid" ? cardImage(original, GRID_FRAMES) : null;
+    const { srcset, sizes } = card ?? cmsImageSources(original, contentSizes);
     return {
       ...(asset.credit ? { credit: asset.credit } : {}),
-      url: asset.url,
+      url: card?.src ?? asset.url,
       mimeType: asset.mimeType,
       width,
       height,
+      ...(srcset ? { srcset, sizes } : {}),
     };
   }
 
@@ -257,6 +275,7 @@ export async function resolveCmsResponsiveAssets(
   blocks: readonly PageBlock[],
   assets: Readonly<Record<string, CmsResponsiveImageAsset | undefined>>,
   optimizer: CmsImageOptimizer,
+  contentSizes?: string,
 ): Promise<Map<string, ResolvedRenderAsset>> {
   const entries = await Promise.all(
     cmsResponsiveImageRequests(blocks).map(async ({ assetId, placement }) => {
@@ -266,7 +285,7 @@ export async function resolveCmsResponsiveAssets(
       }
       return [
         responsiveImageKey(assetId, placement),
-        await resolveCmsResponsiveImage(asset, placement, optimizer),
+        await resolveCmsResponsiveImage(asset, placement, optimizer, contentSizes),
       ] as const;
     }),
   );
@@ -274,12 +293,17 @@ export async function resolveCmsResponsiveAssets(
   return new Map<string, ResolvedRenderAsset>(entries);
 }
 
-/** Posts use their immutable public originals in both static and compiled builds.
+/** Posts use their public originals and the recorded small files in both static and compiled builds.
  * Build-time derivatives cannot exist for an image first published after the
  * renderer release. Keep Pages on their existing responsive optimizer. */
 export function resolveCmsPostAssets(
   blocks: readonly PageBlock[],
   assets: Readonly<Record<string, CmsResponsiveImageAsset | undefined>>,
 ): Promise<Map<string, ResolvedRenderAsset>> {
-  return resolveCmsResponsiveAssets(blocks, assets, async ({ src }) => ({ src, srcSet: { attribute: "" } }));
+  return resolveCmsResponsiveAssets(
+    blocks,
+    assets,
+    async ({ src }) => ({ src, srcSet: { attribute: "" } }),
+    "(max-width: 900px) calc(100vw - 2rem), 45rem",
+  );
 }

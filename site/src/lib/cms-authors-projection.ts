@@ -1,5 +1,6 @@
 // Pure public author projection shared by the full build and Post Worker.
 
+import { cmsImageThumbnails, type CmsImageThumbnail } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { isCmsMediaUrl } from "../../../packages/content-core/src/media-origin.ts";
 import {
   AUTHOR_BIO_MAX,
@@ -21,6 +22,8 @@ export interface AuthorPhotoBuildData {
   url: string;
   /** Square portrait address. A covering thumbnail, or the original. */
   displayUrl: string;
+  /** The recorded small files of this photo. */
+  thumbnails?: CmsImageThumbnail[];
   mimeType: string;
   width: number;
   height: number;
@@ -126,9 +129,11 @@ export function projectAuthorPhoto(value: unknown): AuthorPhotoBuildData | null 
     const parsed = typeof raw === "number" && Number.isFinite(raw) ? raw : 0.5;
     return Math.round(Math.min(1, Math.max(0, parsed)) * 1000) / 10;
   };
+  const thumbnails = cmsImageThumbnails(value);
   return {
     url: original,
     displayUrl: portraitUrl(value, original),
+    ...(thumbnails.length ? { thumbnails } : {}),
     mimeType: value.mimeType,
     width: Number(value.width),
     height: Number(value.height),

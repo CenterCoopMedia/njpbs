@@ -1,4 +1,5 @@
 ---
+import { cmsImageSources } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { createPageImageLoading } from "../../../packages/content-core/src/image-loading";
 import type { CollectionEntry } from "astro:content";
 import PostPublication from "./PostPublication.astro";
@@ -40,6 +41,7 @@ const videoLead = post.leadMedia && post.leadMedia.kind !== "image";
 const hero = videoLead ? null : post.heroImage;
 const imageLoading = createPageImageLoading();
 const heroLoading = imageLoading(hero, "lcp");
+const leadSizes = "100vw";
 const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
 ---
 
@@ -79,7 +81,14 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
 
     {hero && (
       <figure class="multimedia-feature__lead-media">
-        <img src={hero.url} width={hero.width} height={hero.height} alt={heroAlt} {...heroLoading} />
+        <img
+          src={hero.url}
+          {...cmsImageSources(hero, leadSizes)}
+          width={hero.width}
+          height={hero.height}
+          alt={heroAlt}
+          {...heroLoading}
+        />
         <PostImageCaption caption={post.heroImageCaption} credit={hero.credit} />
       </figure>
     )}

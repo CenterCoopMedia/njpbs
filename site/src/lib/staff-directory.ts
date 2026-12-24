@@ -1,3 +1,4 @@
+import type { CmsImageThumbnail } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles";
 
 export type StaffSocialPlatform = "x" | "bluesky" | "linkedin";
@@ -12,6 +13,7 @@ export interface StaffDirectorySource {
   photo: {
     url: string;
     displayUrl: string;
+    thumbnails?: readonly CmsImageThumbnail[];
     width: number;
     height: number;
     focalX: number;
