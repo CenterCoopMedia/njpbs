@@ -304,6 +304,13 @@
 }
 
 .dataset-release-approval {
-  display: block;
+  flex-basis: 100%;
   color: var(--cms-ink-secondary);
+}
+
+/* A set height, so the fields below stay still when the releases arrive. */
+.dataset-release-scroll {
+  block-size: 18rem;
+  margin-top: var(--space-4);
+  overflow-y: auto;
 }

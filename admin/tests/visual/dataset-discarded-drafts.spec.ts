@@ -8,12 +8,13 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await page.addInitScript(RECORD_SHIFTS);
     await answerPlugins(page);
     const calls: string[] = [];
+    let state = "approved";
     await page.route("**/cmsDatasets", async (route) => {
       const { action } = route.request().postDataJSON() as { action: string };
       calls.push(action);
       await wait(900);
       const dataset = { id: "nj-electricity", title: "New Jersey electricity", ownerUid: "x", ownerName: "Sample owner", version: 6,
-        archived: false, state: "approved", workingRelease: release("Public domain"), workingReleaseId: "r1", approvedReleaseId: "r1",
+        archived: false, state, workingRelease: release("Public domain"), workingReleaseId: "r1", approvedReleaseId: "r1",
         discardedDraftCount: 2, updatedAt: "2026-12-01T00:00:00Z", updatedBy: "x", canEdit: true, canApprove: true };
       const answers: Record<string, object> = {
         get: { dataset, useCount: 0, uses: [] },
@@ -56,12 +57,26 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-draft-${width}.png` });
     await page.getByRole("button", { name: "Back to the current version" }).click();
     await page.getByRole("button", { name: "Correct a reporting release" }).click();
+    await expect(page.getByText("Loading reporting releases…")).toBeVisible();
+    await measureShift(page);
     const approval = page.getByText("Approved Oct 16, 2026 by Sample Publisher", { exact: false });
     await expect(approval).toBeVisible();
     await expect(approval).toContainText("The agency revised September.");
+    shifts.releases = await measureShift(page);
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-releases-${width}.png` });
-    console.log(`LAYOUT_SHIFT discarded drafts ${width} ${JSON.stringify(shifts)}`);
     await expect(page.getByRole("button", { name: "Save draft" })).toHaveCount(0);
+    state = "draft";
+    await page.reload();
+    await page.getByRole("button", { name: "Edit dataset" }).click();
+    await page.getByRole("button", { name: "Discard draft" }).click();
+    const reason = page.getByRole("textbox", { name: "Reason" });
+    await expect(reason).toBeVisible();
+    await measureShift(page);
+    await reason.fill("The source table listed October.");
+    await expect(page.getByRole("button", { name: "Confirm discard" })).toBeEnabled();
+    shifts.discardReason = await measureShift(page);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-discard-${width}.png` });
+    console.log(`LAYOUT_SHIFT discarded drafts ${width} ${JSON.stringify(shifts)}`);
     expect(calls).not.toContain("save");
     for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
   });

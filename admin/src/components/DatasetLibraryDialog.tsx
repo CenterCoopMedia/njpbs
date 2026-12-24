@@ -96,6 +96,7 @@ export function DatasetLibraryDialog({
   const [ownerCursor, setOwnerCursor] = useState<string | null>(null);
   const [ownerChoice, setOwnerChoice] = useState("");
   const [releases, setReleases] = useState<DatasetReleaseHead[]>([]);
+  const [releasesWaiting, setReleasesWaiting] = useState(false);
   const [releaseCursor, setReleaseCursor] = useState<string | null>(null);
   // "waiting" holds the rows until the list arrives. "viewing" replaces them with the draft's notice.
   const [discardedDrafts, setDiscardedDrafts] = useState<DiscardedDatasetDraft[] | "waiting" | "viewing" | null>(null);
@@ -413,6 +414,20 @@ export function DatasetLibraryDialog({
       setNotice("Draft saved. Approved values stay in use until approval.");
     }, "save");
   }
+  async function listReleases() {
+    if (!record) return;
+    setDiscardedDrafts(null);
+    setReleasesWaiting(true);
+    await read(
+      () => api.releases(record.id),
+      (result) => {
+        setReleases(result.releases);
+        setReleaseCursor(result.nextCursor ?? null);
+      },
+      "releases",
+    );
+    setReleasesWaiting(false);
+  }
   async function listDiscardedDrafts() {
     if (!record) return;
     setReleases([]);
@@ -581,7 +596,7 @@ export function DatasetLibraryDialog({
         ) : null}
         {notice ? <InlineMessage tone="success">{notice}</InlineMessage> : null}
         {busy && editing ? (
-          <p role="status" className={operation === "discardedDrafts" ? "sr-only" : undefined}>
+          <p role="status" className={["discardedDrafts", "releases"].includes(operation) ? "sr-only" : undefined}>
             {operation === "approve"
               ? "Approving this release…"
               : operation === "archive"
@@ -888,19 +903,7 @@ export function DatasetLibraryDialog({
                 >
                   Start next reporting release
                 </Button>
-                <Button
-                  disabled={busy || !canEdit}
-                  onClick={() =>
-                    void read(
-                      () => api.releases(record.id),
-                      (result) => {
-                        setDiscardedDrafts(null);
-                        setReleases(result.releases);
-                        setReleaseCursor(result.nextCursor ?? null);
-                      },
-                    )
-                  }
-                >
+                <Button disabled={busy || !canEdit} onClick={() => void listReleases()}>
                   Correct a reporting release
                 </Button>
                 {discardedDraftsButton}
@@ -974,68 +977,76 @@ export function DatasetLibraryDialog({
                 Load more discarded drafts
               </Button>
             ) : null}
-            {releases.length ? (
-              <ul className="dataset-library-list dataset-release-list">
-                {latestReleaseFirst(releases, record?.approvedReleaseId).map((item) => (
-                  <li key={item.id}>
-                    <span id={`${errorId}-release-${item.id}`}>
-                      {item.id === record?.approvedReleaseId ? <strong>Latest release · </strong> : null}
-                      {item.label} · {item.period.label} · Released {item.releasedOn} · Revision {item.approvedRevision}
-                      <small className="dataset-release-approval">
-                        {item.approvedAt
-                          ? `Approved ${new Date(item.approvedAt).toLocaleDateString("en-US", { dateStyle: "medium" })} by ${item.approvedByName}`
-                          : "Approval date not recorded"}
-                        {item.changeNote ? ` · ${item.changeNote}` : null}
-                      </small>
-                    </span>
-                    <div className="button-row">
-                      <Button
-                        disabled={busy}
-                        onClick={() =>
-                          void read(
-                            () => api.release(record!.id, item.id),
-                            (result) =>
-                              startCorrection(item.id, result.release, {
-                                ...result.release,
-                                changeKind: "correction",
-                                changeNote: "",
-                              }),
-                          )
-                        }
-                      >
-                        Correct this release
-                      </Button>
-                      {item.id !== record?.approvedReleaseId || item.approvedRevision > 1 ? (
-                        <Button
-                          aria-describedby={`${errorId}-release-${item.id}`}
-                          disabled={busy}
-                          onClick={() => void putBack(item)}
-                        >
-                          {item.id === record?.approvedReleaseId
-                            ? `Put revision ${item.approvedRevision - 1} back`
-                            : "Put this version back"}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {releaseCursor && record ? (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void read(
-                    () => api.releases(record.id, releaseCursor),
-                    (result) => {
-                      setReleases((current) => [...current, ...result.releases]);
-                      setReleaseCursor(result.nextCursor ?? null);
-                    },
-                  )
-                }
-              >
-                Load more reporting releases
-              </Button>
+            {releasesWaiting || releases.length ? (
+              <div className="dataset-release-scroll" role="region" aria-label="Reporting releases" tabIndex={0}>
+                {releases.length ? (
+                  <ul className="dataset-library-list dataset-release-list">
+                    {latestReleaseFirst(releases, record?.approvedReleaseId).map((item) => (
+                      <li key={item.id}>
+                        <span id={`${errorId}-release-${item.id}`}>
+                          {item.id === record?.approvedReleaseId ? <strong>Latest release · </strong> : null}
+                          {item.label} · {item.period.label} · Released {item.releasedOn} · Revision{" "}
+                          {item.approvedRevision}
+                          <small className="dataset-release-approval">
+                            {item.approvedAt
+                              ? `Approved ${new Date(item.approvedAt).toLocaleDateString("en-US", { dateStyle: "medium" })} by ${item.approvedByName}`
+                              : "Approval date not recorded"}
+                            {item.changeNote ? ` · ${item.changeNote}` : null}
+                          </small>
+                        </span>
+                        <div className="button-row">
+                          <Button
+                            disabled={busy}
+                            onClick={() =>
+                              void read(
+                                () => api.release(record!.id, item.id),
+                                (result) =>
+                                  startCorrection(item.id, result.release, {
+                                    ...result.release,
+                                    changeKind: "correction",
+                                    changeNote: "",
+                                  }),
+                              )
+                            }
+                          >
+                            Correct this release
+                          </Button>
+                          {item.id !== record?.approvedReleaseId || item.approvedRevision > 1 ? (
+                            <Button
+                              aria-describedby={`${errorId}-release-${item.id}`}
+                              disabled={busy}
+                              onClick={() => void putBack(item)}
+                            >
+                              {item.id === record?.approvedReleaseId
+                                ? `Put revision ${item.approvedRevision - 1} back`
+                                : "Put this version back"}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>Loading reporting releases…</p>
+                )}
+                {releaseCursor && record ? (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void read(
+                        () => api.releases(record.id, releaseCursor),
+                        (result) => {
+                          setReleases((current) => [...current, ...result.releases]);
+                          setReleaseCursor(result.nextCursor ?? null);
+                        },
+                        "releases",
+                      )
+                    }
+                  >
+                    Load more reporting releases
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
             {record &&
             !viewingDiscarded &&
