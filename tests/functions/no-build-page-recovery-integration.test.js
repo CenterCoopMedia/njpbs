@@ -1369,12 +1369,15 @@ it("retains the delay after a crashed Page proof and fences its late receipt", a
     expect(crashed).not.toBeNull();
     if (attempt === 3) await crashed.finish(false);
   }
+  await proofRef.update({ openPosts: { ids: ["story"], count: 1 } });
   time = (await proofRef.get()).data().leaseUntil;
   expect(await claim()).toBeNull();
   expect(await claim()).toBeNull();
   expect(log.error).toHaveBeenCalledTimes(1);
   expect((await proofRef.get()).data()).toMatchObject({ attempts: 4, status: "failed", nextAttemptAt: null,
     failureReason: { code: "lease_expired" } });
+  // Nothing checks the stories again, so staff get the retry back.
+  expect((await proofRef.get()).data()).not.toHaveProperty("openPosts");
 
   // A later shared context still serves this publication; a new renderer does not.
   await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: identity.contextRevision + 1 });
@@ -1761,6 +1764,16 @@ it("reads every Post beside a faulty one, then only the faulty ones, and names t
   expect(await run()).toEqual({ confirmed: true });
   expect(visited.size).toBe(2);
   expect(await openPosts()).toBeNull();
+
+  // Ten long titles still fit in one message.
+  await Promise.all(open.posts.map(({ id }) => firestore.doc(`cmsPosts/${id}`).update({ "published.metadata.title": "T".repeat(500) })));
+  const queue = (await queueRef.get()).data();
+  await proofRef.set({ key: pageProof.proofKey(queue), budgetEnds: 4, openPosts: { ids: open.posts.map(({ id }) => id), count: 12 } });
+  await queueRef.collection("alerts").doc("consumer-proof").delete();
+  await queueRef.update({ consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
+  await alert();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1][0].length).toBeLessThan(4_096);
 }, 90_000);
 
 it.each(["new Post", "withdrawal", "snapshot", "owner"])("refuses %s movement after public reads without acknowledging a subset", async change => {

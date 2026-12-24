@@ -73,6 +73,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
         leaseUntil: null,
         nextAttemptAt: null,
         failureReason: { code: "lease_expired" },
+        openPosts: FieldValue.delete(),
       });
       return { exhausted: true };
     }
