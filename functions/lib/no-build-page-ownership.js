@@ -260,7 +260,7 @@ function pageRouteRef(firestore, path) {
 async function assertNoBuildPageRouteAvailable({ firestore, transaction, pageId, path }) {
   const claim = (await readSnapshot(pageRouteRef(firestore, path), transaction)).data();
   if (claim && (claim.schemaVersion !== 1 || claim.path !== path || claim.pageId !== pageId)) {
-    refuse("Another Page owns this public route.");
+    refuse(`Another page owns the address ${path}. A page in the bin keeps its address. Choose another address.`);
   }
 }
 /** Deterministic route documents serialize even the first two simultaneous

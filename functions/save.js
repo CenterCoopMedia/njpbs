@@ -1097,7 +1097,10 @@ function createCmsSaveHandler(deps = {}) {
       let expectedPageTemplate = null;
       if (collection === "cmsPages" && providedId === undefined) {
         if (seedFromLegacyPage !== undefined || !isAvailablePageSlug("page-new", requestedSlug)) {
-          res.status(400).json({ error: "A new page requires an available URL slug." });
+          res.status(400).json({
+            error:
+              "Choose an address of at most 80 lowercase letters, numbers and single hyphens. The site must not reserve it.",
+          });
           return;
         }
         const createId =

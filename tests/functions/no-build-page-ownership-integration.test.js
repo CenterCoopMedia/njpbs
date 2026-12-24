@@ -72,7 +72,7 @@ describe("durable Page route and release fences", () => {
   });
   it("retains old aliases and removal claims independently of selection", async () => {
     await accept(first, "renamed", { visible: false, ownedPaths: ["/renamed/", "/former/"] });
-    await expect(accept(second, "former")).rejects.toThrow("owns this public route");
+    await expect(accept(second, "former")).rejects.toThrow("Another page owns the address /former/.");
     await expect(accept(first, "renamed", { ownedPaths: ["/renamed/", "/former/"] })).resolves.toBeUndefined();
     expect((await db.collection(ownership.PAGE_ROUTE_COLLECTION).get()).size).toBe(2);
   });

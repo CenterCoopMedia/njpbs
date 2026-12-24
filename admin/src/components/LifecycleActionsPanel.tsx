@@ -490,7 +490,7 @@ export function LifecycleActionsPanel({
           response.transport === "public-context-no-build-v1"
         ) {
           successMessage =
-            "Publication requested. The public site has not confirmed this version yet; no public build is needed.";
+            "Publication requested. The public site has not confirmed this version yet. Check again shortly.";
         } else {
           successMessage = "Publication requested. The saved version is queued for a public build.";
         }

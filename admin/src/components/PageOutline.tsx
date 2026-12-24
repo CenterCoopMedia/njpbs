@@ -8,7 +8,7 @@ import type { AdminBlock } from "../lib/block-factory";
 import { contentSiblings, type ContentDestination } from "../lib/content-row-editing";
 import {
   deriveContentOutline,
-  editorSectionCount,
+  sectionCountLabel,
   outlineSummary,
   outlineTypeLabel,
   outlineTypeName,
@@ -314,7 +314,7 @@ export function PageOutline({
         </div>
         {navigationOnly ? (
           <p className="editor-outline-caption">
-            {sharedHome ? `${editorSectionCount(blocks, pageId)} sections · reading order` : "Reading order"}
+            {sharedHome ? `${sectionCountLabel(blocks, pageId)} · reading order` : "Reading order"}
           </p>
         ) : null}
         {allKeys.length ? (

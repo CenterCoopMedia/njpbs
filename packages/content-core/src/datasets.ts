@@ -234,18 +234,17 @@ function fields(value: unknown, keys: string[], path: string): asserts value is 
   if (unknown !== undefined) fail(`${path}.${unknown.slice(0, 60)}`, "Unknown field.");
 }
 function text(value: unknown, limit: number, path: string, required = true): asserts value is string {
-  if (typeof value !== "string" || value.length > limit || (required && !value.trim()))
-    fail(path, `Use ${required ? "1" : "0"} to ${limit} characters.`);
+  if (required && (typeof value !== "string" || !value.trim())) fail(path, "Fill in this field.");
+  if (typeof value !== "string" || value.length > limit) fail(path, `Use up to ${limit} characters.`);
 }
 function choice(value: unknown, choices: readonly string[], path: string) {
   if (typeof value !== "string" || !choices.includes(value)) fail(path, "Choose a listed value.");
 }
 function date(value: unknown, path: string, required: boolean) {
   if (value === "" && !required) return;
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(path, "Use a real ISO date.");
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(path, "Enter a date.");
   const parsed = new Date(`${value}T00:00:00Z`);
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value)
-    fail(path, "Use a real ISO date.");
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) fail(path, "Enter a date.");
 }
 /** A draft can hold an empty number: NaN in the form, null in the stored draft. Approval needs every number. */
 function number(value: unknown, unit: unknown, path: string, complete = true) {
@@ -385,7 +384,7 @@ export function validateDatasetRelease(
   choice(value.changeKind, ["new_release", "correction"], "changeKind");
   text(value.changeNote, 2000, "changeNote", complete && value.changeKind === "correction");
   if (!Array.isArray(value.points) || value.points.length > 240 || (complete && !value.points.length))
-    fail("points", "Use 1 to 240 ordered observations.");
+    fail("points", "Add 1 to 240 observations.");
   let previous = "";
   for (const [index, point] of value.points.entries()) {
     const path = `points.${index}`;

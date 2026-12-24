@@ -35,6 +35,11 @@ export function editorSectionCount(blocks: readonly AdminBlock[], pageId?: Publi
   );
 }
 
+export function sectionCountLabel(blocks: readonly AdminBlock[], pageId?: PublicPageId): string {
+  const count = editorSectionCount(blocks, pageId);
+  return `${count} ${count === 1 ? "section" : "sections"}`;
+}
+
 /** Columns are view nodes. Keep canonical order and the original block objects. */
 export function deriveContentOutline(blocks: AdminBlock[]) {
   let rowCount = 0;
