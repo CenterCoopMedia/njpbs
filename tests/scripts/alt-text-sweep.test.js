@@ -418,6 +418,26 @@ describe("alt-text sweep", () => {
     expect(() => parseModelReply(JSON.stringify([{ type: "system" }]))).toThrow("invalid_model_reply");
   });
 
+  it("reports a timeout, a refusal and a CLI error each by its own name", async () => {
+    const refusal = JSON.stringify([{ type: "result", is_error: true, stop_reason: "refusal", result: "" }]);
+    const apiError = JSON.stringify([{ type: "result", is_error: true, stop_reason: "stop_sequence", result: "" }]);
+    for (const [error, output, expected] of [
+      [{ killed: true, code: null, signal: "SIGTERM" }, "", { reason: "model_timed_out" }],
+      [{ killed: true, code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }, "", { reason: "operation_failed" }],
+      [{ killed: false, code: 1 }, refusal, { reason: "invalid_model_reply", detail: "refused" }],
+      [{ killed: false, code: 1 }, apiError, { reason: "invalid_model_reply", detail: "cli_error" }],
+      [{ killed: false, code: 1 }, "", { reason: "operation_failed" }],
+    ]) {
+      const runCli = (_command, _args, _options, done) => {
+        done(Object.assign(new Error("claude failed"), error), output);
+        return { stdin: { end() {} } };
+      };
+      const sweep = harness({ media: [asset("a")], doc: null, model: (input) => claudeModel(input, runCli) });
+      const report = await runSweep({ call: sweep.call, fetchImpl: sweep.fetchImpl, model: sweep.model });
+      expect(report.errors).toEqual([{ target: "asset a", ...expected }]);
+    }
+  });
+
   it("retries a too-long alt once with the rule restated and records the failed rule", async () => {
     const long = { ...reply, alt: "x".repeat(126) };
     const retried = harness({ media: [asset("a")], doc: null,
