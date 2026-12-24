@@ -1,8 +1,8 @@
-import { installProofFonts, expect, test } from "./fixtures";
+import { installProof, expect, test } from "./fixtures";
 
 test("row menus support keyboard and touch; selection and corrections preserve the fixture", async ({ browser, baseURL }) => {
   const desktop = await browser.newPage({ viewport: { width: 1664, height: 926 } });
-  await installProofFonts(desktop.context());
+  await installProof(desktop.context());
   await desktop.goto(`${baseURL}/transcript-specimen.html`);
   const list = desktop.getByRole("list", { name: "Transcript passages" });
   await expect(list.getByRole("listitem")).toHaveCount(50);
@@ -49,7 +49,7 @@ test("row menus support keyboard and touch; selection and corrections preserve t
   await desktop.close();
 
   const phone = await browser.newPage({ viewport: { width: 320, height: 740 }, isMobile: true, hasTouch: true });
-  await installProofFonts(phone.context());
+  await installProof(phone.context());
   await phone.goto(`${baseURL}/transcript-specimen.html`);
   const trigger = phone.getByRole("button", { name: "Passage 1 actions" });
   await trigger.scrollIntoViewIfNeeded();

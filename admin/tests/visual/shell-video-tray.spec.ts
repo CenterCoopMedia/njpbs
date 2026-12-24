@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { expectSamePlace } from "./fixtures";
+import { expect, expectSamePlace, test, type Page } from "./fixtures";
 
 // A video transfer whose Videos panel closed shows in the shell upload tray (#282). jsdom has no
 // layout, so only a browser can prove the tray does not move the workspace when it appears or grows.

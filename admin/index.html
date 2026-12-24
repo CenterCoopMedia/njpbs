@@ -5,6 +5,113 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Boardwalk, the staff CMS for NJ PBS." />
     <meta name="robots" content="noindex, nofollow, noarchive" />
+    <!--
+      In the first seconds after a deploy, a file that Boardwalk needs to start can still answer 404 (#2064).
+      This waits until the server has it, then loads the page again. It acts only while Boardwalk has not
+      started, so nothing is typed yet. It must stay inline and before every built file.
+    -->
+    <script data-cfasync="false">
+      (function () {
+        var KEY = "njpbs:start-reloads";
+        var message = null;
+        var waiting = false;
+        function show(text, button) {
+          var root = document.getElementById("root");
+          if (!root || running()) return;
+          message = message || root.appendChild(document.createElement("div"));
+          message.setAttribute("role", "status");
+          message.style.cssText = "font: 16px/1.5 system-ui, sans-serif; margin: 24px 16px";
+          message.textContent = text;
+          if (!button) return;
+          var control = document.createElement("button");
+          control.type = "button";
+          control.textContent = "Reload the page";
+          control.style.cssText = "display: block; font: inherit; margin-top: 16px; min-height: 44px; padding: 0 16px";
+          control.onclick = function () {
+            location.reload();
+          };
+          message.appendChild(control);
+        }
+        function running() {
+          var root = document.getElementById("root");
+          return Boolean(root && root.firstElementChild && root.firstElementChild !== message);
+        }
+        function ready(url) {
+          // A request that hangs counts as a missing file.
+          return fetch(url, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(4000) }).then(
+            function (response) {
+              return response.ok;
+            },
+            function () {
+              return false;
+            },
+          );
+        }
+        // Answers true when every file is there, and false after 15 seconds.
+        function wait(urls, end) {
+          end = end || Date.now() + 15000;
+          return Promise.all(urls.map(ready)).then(function (answers) {
+            if (answers.every(Boolean)) return true;
+            if (Date.now() >= end) return false;
+            return new Promise(function (done) {
+              setTimeout(done, 1000);
+            }).then(function () {
+              return wait(urls, end);
+            });
+          });
+        }
+        // Counts the reloads of the last five minutes, so a lasting fault ends with a message and not in a loop.
+        function mayReload(most) {
+          try {
+            var recent = JSON.parse(sessionStorage.getItem(KEY) || "[]").filter(function (time) {
+              return Date.now() - time < 300000;
+            });
+            if (recent.length >= most) return false;
+            sessionStorage.setItem(KEY, JSON.stringify(recent.concat(Date.now())));
+            return true;
+          } catch (error) {
+            return false;
+          }
+        }
+        function recover() {
+          if (waiting) return;
+          waiting = true;
+          var notice = setTimeout(function () {
+            show("Boardwalk is starting. This can take a moment after an update.");
+          }, 1500);
+          var files = document.querySelectorAll('script[type="module"][src], link[rel="modulepreload"]');
+          var urls = Array.prototype.map.call(files, function (file) {
+            return file.src || file.href;
+          });
+          wait(urls).then(function (found) {
+            clearTimeout(notice);
+            if (running()) return;
+            // A file that never comes can belong to an old copy of this page, so one reload is worth it.
+            if (mayReload(found ? 3 : 1)) location.reload();
+            else show("Boardwalk could not start. Check your connection, then reload the page.", true);
+          });
+        }
+        window.addEventListener(
+          "error",
+          function (event) {
+            var file = event.target;
+            var url = file && (file.src || file.href);
+            if (!url || url.indexOf("/assets/") < 0) return;
+            if (file.rel === "stylesheet") {
+              // A style can join a page that already runs, so this needs no reload.
+              if (file.hasAttribute("data-again")) return;
+              wait([url]).then(function (found) {
+                if (!found) return;
+                var again = file.cloneNode();
+                again.setAttribute("data-again", "");
+                file.replaceWith(again);
+              });
+            } else if (file.rel === "modulepreload" || file.type === "module") recover();
+          },
+          true,
+        );
+      })();
+    </script>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <!--
       The first requests after the entry script evaluates go to Firebase Authentication

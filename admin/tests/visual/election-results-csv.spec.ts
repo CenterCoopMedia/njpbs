@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 import { renderElectionResults } from "../../../packages/content-core/src/election-results-render";
 import type { ElectionResultsData } from "../../../packages/content-core/src/election-results";
 const hub = JSON.parse(readFileSync(new URL("../../../site/tests/fixtures/election-results-hub.json", import.meta.url), "utf8")) as { id: string; data: ElectionResultsData };

@@ -1,4 +1,4 @@
-import { installProofFonts, expect, test } from "./fixtures";
+import { installProof, expect, test } from "./fixtures";
 import { openSpecimen, waitForFonts } from "./capture";
 
 for (const [id, width] of [
@@ -155,7 +155,7 @@ test("phone touch targets fit their ledger cells without internal horizontal scr
     hasTouch: true,
     isMobile: true,
   });
-  await installProofFonts(context);
+  await installProof(context);
   try {
     const page = await context.newPage();
     await page.goto("/costs-fixture.html");
@@ -309,7 +309,7 @@ test("phone month state fits in its complete select with coarse text sizing", as
     viewport: { width: 320, height: 844 },
     hasTouch: true,
   });
-  await installProofFonts(context);
+  await installProof(context);
   try {
     const page = await context.newPage();
     await page.goto("/costs-fixture.html?state=closed");

@@ -212,7 +212,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.setViewportSize({ width, height });
     const items = Array.from({ length: 20 }, (_, index) => ({ id: `post:${index + 1}`, type: index === 2 ? "program" : "post",
       url: `https://njpbs.org/posts/${index + 1}/`, title: `Story ${index + 1}`, summary: "Summary", contentHtml: "<p>Body</p>",
-      publishedAt: `2026-11-${30 - index}T12:00:00Z`, modifiedAt: `2026-11-${30 - index}T12:00:00Z`,
+      publishedAt: `2026-07-${30 - index}T12:00:00Z`, modifiedAt: `2026-07-${30 - index}T12:00:00Z`,
       categories: [index % 2 ? "Health" : "Politics"], tags: [] }));
     const asked: Array<[string, string | undefined]> = [];
     await page.route("https://njpbs.org/api/v1/**", (route) => {

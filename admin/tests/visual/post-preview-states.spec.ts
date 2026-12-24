@@ -1,5 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
-import { expectSamePlace } from "./fixtures";
+import { expect, expectSamePlace, installProof, test, type Locator } from "./fixtures";
 import { waitForFonts } from "./capture";
 
 async function geometry(controls: Locator[]) {
@@ -20,6 +19,7 @@ for (const viewport of [
 ]) for (const outcome of ["ready", "failed"] as const) {
   test(`Post Preview keeps its controls stable through ${outcome} at ${viewport.width}px ${viewport.coarse ? "coarse" : "fine"}`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({ baseURL, viewport, hasTouch: viewport.coarse, reducedMotion: "reduce" });
+    await installProof(context);
     try {
       await context.route("https://preview.njpbs.org/p/**", route => route.fulfill({ contentType: "text/html", body: "<h1>Exact private preview</h1>" }));
       const page = await context.newPage();
