@@ -41,8 +41,10 @@ export type PluginEmbedReply =
   | { kind: "page"; html: string }
   | { kind: "file"; base64: string };
 
-const validSlug = (value: unknown) =>
-  typeof value === "string" && value.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+/** The form of a plugin id and an embed id (plugins.ts). */
+export function validPluginSlug(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
 
 /** The content type of a file an embed may load, or undefined. */
 export function pluginEmbedFileType(file: string): string | undefined {
@@ -58,7 +60,9 @@ const validFile = (value: unknown) =>
 export function isPluginEmbedRequest(value: unknown): value is PluginEmbedRequest {
   if (!value || typeof value !== "object" || Object.keys(value).length !== 4) return false;
   const { plugin, embed, datasetId, file } = value as Record<string, unknown>;
-  return validSlug(plugin) && validSlug(embed) && validDatasetId(datasetId) && (file === null || validFile(file));
+  return (
+    validPluginSlug(plugin) && validPluginSlug(embed) && validDatasetId(datasetId) && (file === null || validFile(file))
+  );
 }
 
 /** The embed or file one address names, or null. An address has one spelling, so it has one cache key. */
@@ -68,6 +72,11 @@ export function parsePluginEmbedUrl(url: URL): PluginEmbedRequest | null {
   if (!rest.length) return null;
   const request = { plugin, embed, datasetId, file: rest.join("/") || null };
   return isPluginEmbedRequest(request) ? request : null;
+}
+
+/** The address of an embed's page. */
+export function pluginEmbedHref(plugin: string, embed: string, datasetId: string): string {
+  return `${PLUGIN_EMBED_PREFIX}${plugin}/${embed}/${datasetId}/`;
 }
 
 /** The place in the build of a file next to the embed's page. */

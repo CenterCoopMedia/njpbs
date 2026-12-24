@@ -31,6 +31,8 @@ const { PublishedMediaSafetyError } = require("./published-media-safety");
 const { publiclyVisible } = require("./public-video-references");
 const { parsePublishInstant } = require("./publish-instant");
 const { noteRecordClock, refusePageReuse } = require("./public-page-reuse");
+const { allInOrder } = require("./transaction-documents");
+const { timeStage } = require("./public-read-timing");
 
 function refuse(message) {
   throw operatorRefusal(Object.assign(new Error(`Build-free Page context: ${message}`), { status: 409 }));
@@ -104,6 +106,7 @@ async function assertNoBuildPageContextInTransaction({
   readProviderInput,
   strictPublicReleaseInputs = false,
   legacyStaffServing = false,
+  shownPostsOnly = false,
   release = null,
 }) {
   target = pagePublicationTarget({ firestore, target });
@@ -149,6 +152,7 @@ async function assertNoBuildPageContextInTransaction({
     readProviderInput,
     strictPublicReleaseInputs,
     legacyStaffServing: legacyStaffServing && !strictPublicReleaseInputs,
+    shownPostsOnly,
   });
   const context = {
     kind: "published-page",
@@ -169,23 +173,8 @@ async function assertNoBuildPageContextInTransaction({
   return context;
 }
 
-/** Shared shell, profiles and card dependencies also belong to committed frames.
- * A frame has no editorial snapshot or editorial source version. */
-async function readPageRenderDependenciesInTransaction({
-  firestore,
-  transaction,
-  pageId,
-  recordIds = [],
-  page = null,
-  pointer,
-  rendererSha,
-  now,
-  target,
-  scheduleCapture,
-  readProviderInput,
-  strictPublicReleaseInputs = false,
-  legacyStaffServing = false,
-}) {
+/** The library records that a Page places in its blocks, with their media. */
+async function readJoinedRecordsInTransaction({ firestore, transaction, recordIds, pointer, rendererSha }) {
   const rows = recordIds.length
     ? await transaction.getAll(...recordIds.map((id) => firestore.doc(`cmsPosts/${id}`)))
     : [];
@@ -237,7 +226,115 @@ async function readPageRenderDependenciesInTransaction({
     ]),
   );
   const safeAssets = selectedAssets({ assetIds: ids }, assets);
-  const chrome = await readPublishedChrome(firestore, transaction, now);
+  return { ids, joinedRecords, safeAssets };
+}
+
+/** The Pages that Home pins. Resolve only the saved Page pins through the existing published Page
+ * projector. A missing or withdrawn Page contributes no card. */
+async function readHomeHeroPagesInTransaction({ firestore, transaction, page, now }) {
+  const pins = require("./home-hero").parseHomeHero(page?.homeHero)?.pins ?? [];
+  const pages = await allInOrder(
+    pins
+      .filter((pin) => pin.source === "cms_pages" && !(pin.endsAt && Date.parse(pin.endsAt) <= now.getTime()))
+      .map(async (pin) => {
+        const row = await transaction.get(firestore.doc(`cmsPages/${pin.sourceId}`));
+        if (!row.exists || row.data()?.deleted === true || !publiclyVisible(row.data())) return [];
+        try {
+          const result = await readNoBuildPageProjectionInTransaction({
+            firestore,
+            transaction,
+            pageId: pin.sourceId,
+            now,
+            document: row.data(),
+          });
+          return result.state === "live" ? [result.page] : [];
+        } catch (error) {
+          // A pin is optional. Unavailable Page snapshots or media must not
+          // block Home; transaction and release-authority failures still do.
+          if (!(
+            error instanceof PublicContentProjectionError ||
+            error instanceof PublishedMediaSafetyError ||
+            error instanceof PublicDeploymentFenceError
+          ))
+            throw error;
+          return [];
+        }
+      }),
+  );
+  return pages.flat();
+}
+
+async function readHomePostsInTransaction({ firestore, transaction, page, now, shownOnly }) {
+  // The candidate rows are the same for every Home request in one public context revision;
+  // the visibility clock below still runs with this request's time.
+  const candidates = await timeStage("homePosts", () => readHomePostCandidates({ firestore, transaction, page }));
+  const visible = candidates.filter(({ document }) => {
+    noteRecordClock(transaction, document);
+    // Match the full build's immutable-snapshot admission clock, including
+    // legacy published rows and later working edits to a live snapshot.
+    const instant = parsePublishInstant(
+      document.status === "published" ? document.publishAt : document.published?.publishedAt,
+    );
+    return publiclyVisible(document) && instant !== null && instant <= now.getTime();
+  });
+  const ordered = selectHomePosts({ page, rows: visible, shownOnly }).sort((a, b) => a.id.localeCompare(b.id));
+  const cards = await timeStage("homeCards", () =>
+    readPublishedHomePostCards({
+      firestore,
+      transaction,
+      now,
+      slugs: ordered.map((row) => row.document.published.metadata.slug),
+    }),
+  );
+  for (const [index, card] of cards.entries()) {
+    if (card.kind !== "published-post-card" || card.document.id !== ordered[index].id)
+      refuse("Home Post ownership is ambiguous");
+  }
+  return cards;
+}
+
+/** Shared shell, profiles and card dependencies also belong to committed frames.
+ * A frame has no editorial snapshot or editorial source version. */
+async function readPageRenderDependenciesInTransaction({
+  firestore,
+  transaction,
+  pageId,
+  recordIds = [],
+  page = null,
+  pointer,
+  rendererSha,
+  now,
+  target,
+  scheduleCapture,
+  readProviderInput,
+  strictPublicReleaseInputs = false,
+  legacyStaffServing = false,
+  shownPostsOnly = false,
+}) {
+  // All reads of one transaction see the same moment of the database, so the parts of a Page that do
+  // not need each other are read at the same time and still belong to one publication.
+  const home = pageId === "home";
+  const [{ ids, joinedRecords, safeAssets }, chrome, homeNewsletters, homeHeroPages, posts] = await allInOrder([
+    timeStage("joined", () =>
+      readJoinedRecordsInTransaction({ firestore, transaction, recordIds, pointer, rendererSha }),
+    ),
+    timeStage("chrome", () => readPublishedChrome(firestore, transaction, now)),
+    home
+      ? timeStage("newsletters", () =>
+          require("./home-newsletter-context").readHomeNewslettersInTransaction({
+            firestore,
+            transaction,
+            pointer,
+            now,
+            recordIds: (page?.blocks ?? []).flatMap((block) =>
+              block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : [],
+            ),
+          }),
+        )
+      : undefined,
+    home ? readHomeHeroPagesInTransaction({ firestore, transaction, page, now }) : [],
+    home ? readHomePostsInTransaction({ firestore, transaction, page, now, shownOnly: shownPostsOnly }) : [],
+  ]);
   const navigationPages = [
     ...chrome.navigationPages.filter((page) => page.pageId !== pageId),
     ...(page ? [{ pageId, path: page.path }] : []),
@@ -245,21 +342,7 @@ async function readPageRenderDependenciesInTransaction({
   if (new Set(navigationPages.map((page) => page.path)).size !== navigationPages.length)
     refuse("two Pages own the same URL");
   const settings = [...chrome.settings];
-  const posts = [];
-  const homeHeroPages = [];
   const authors = [];
-  const homeNewsletters =
-    pageId === "home"
-      ? await require("./home-newsletter-context").readHomeNewslettersInTransaction({
-          firestore,
-          transaction,
-          pointer,
-          now,
-          recordIds: (page?.blocks ?? []).flatMap((block) =>
-            block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : [],
-          ),
-        })
-      : undefined;
   if (homeNewsletters?.status === "error" || ["staff", "data-hub"].includes(pageId)) refusePageReuse(transaction);
   if (pageId === "staff") {
     const rows = await transaction.get(firestore.collection("cmsAuthorProfilesPublic").limit(1001));
@@ -279,59 +362,6 @@ async function readPageRenderDependenciesInTransaction({
       });
       if (serving) for (const author of authors) author.profilePageReady = serving.has(`/authors/${author.slug}/`);
     }
-  }
-  if (pageId === "home") {
-    // Resolve only the saved Page pins through the existing published Page
-    // projector. A missing or withdrawn Page contributes no card.
-    const pins = require("./home-hero").parseHomeHero(page?.homeHero)?.pins ?? [];
-    for (const pin of pins.filter((pin) => pin.source === "cms_pages")) {
-      if (pin.endsAt && Date.parse(pin.endsAt) <= now.getTime()) continue;
-      const row = await transaction.get(firestore.doc(`cmsPages/${pin.sourceId}`));
-      if (!row.exists || row.data()?.deleted === true || !publiclyVisible(row.data())) continue;
-      try {
-        const result = await readNoBuildPageProjectionInTransaction({
-          firestore,
-          transaction,
-          pageId: pin.sourceId,
-          now,
-          document: row.data(),
-        });
-        if (result.state === "live") homeHeroPages.push(result.page);
-      } catch (error) {
-        // A pin is optional. Unavailable Page snapshots or media must not
-        // block Home; transaction and release-authority failures still do.
-        if (!(
-          error instanceof PublicContentProjectionError ||
-          error instanceof PublishedMediaSafetyError ||
-          error instanceof PublicDeploymentFenceError
-        ))
-          throw error;
-      }
-    }
-    // The candidate rows are the same for every Home request in one public context revision;
-    // the visibility clock below still runs with this request's time.
-    const candidates = await readHomePostCandidates({ firestore, transaction, page });
-    const visible = candidates.filter(({ document }) => {
-      noteRecordClock(transaction, document);
-      // Match the full build's immutable-snapshot admission clock, including
-      // legacy published rows and later working edits to a live snapshot.
-      const instant = parsePublishInstant(
-        document.status === "published" ? document.publishAt : document.published?.publishedAt,
-      );
-      return publiclyVisible(document) && instant !== null && instant <= now.getTime();
-    });
-    const ordered = selectHomePosts({ page, rows: visible }).sort((a, b) => a.id.localeCompare(b.id));
-    const cards = await readPublishedHomePostCards({
-      firestore,
-      transaction,
-      now,
-      slugs: ordered.map((row) => row.document.published.metadata.slug),
-    });
-    for (const [index, card] of cards.entries()) {
-      if (card.kind !== "published-post-card" || card.document.id !== ordered[index].id)
-        refuse("Home Post ownership is ambiguous");
-    }
-    posts.push(...cards);
   }
   const dataHubSources =
     pageId === "data-hub"

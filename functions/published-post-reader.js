@@ -24,6 +24,7 @@ const { assertPublishedAssetProjection } = require("./lib/published-media-safety
 const { assertPublishedMediaReadiness } = require("./lib/public-deployment");
 const chrome = require("./lib/published-chrome-projection");
 const { readForPublicRevision } = require("./lib/public-revision-cache");
+const { allInOrder } = require("./lib/transaction-documents");
 const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./lib/public-context-revision");
 const { noteRecordClock } = require("./lib/public-page-reuse");
 const { readFieldsInTransaction } = require("./lib/transaction-field-read");
@@ -304,26 +305,8 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
   let brandMediaRead = false;
   const shared = await readForPublicRevision(tx, "chrome", async () => {
     const own = new Map();
-    const settingsRows = await tx.getAll(
-      ...chrome.PUBLIC_CHROME_SETTINGS_IDS.map((id) => firestore.doc(`cmsSettings/${id}`)),
-    );
-    settingsRows.forEach((row) => {
-      if (row.exists) own.set(`cmsSettings/${row.id}`, row.data());
-    });
-    for (const [path, value] of own) records.set(path, value);
-    await readPublishedChromeMedia(firestore, tx, records);
-    brandMediaRead = true;
-    const pageIds = chrome.publishedChromePageIds(chrome.publishedChromeSettings(own));
-    const [pages, news] = await Promise.all([
-      tx.getAll(...pageIds.map((id) => firestore.doc(`cmsPages/${id}`))),
-      tx.get(firestore.collection("cmsPages").where("published.metadata.slug", "==", "in-the-news").limit(2)),
-    ]);
-    pages.forEach((row, index) => {
-      if (row.exists) own.set(`cmsPages/${pageIds[index]}`, row.data());
-    });
-    for (const row of news.docs) own.set(`cmsPages/${row.id}`, row.data());
-    for (const collection of ["cmsPages", "cmsPosts"]) {
-      const rows = await tx.get(
+    const linkRows = ["cmsPages", "cmsPosts"].map((collection) =>
+      tx.get(
         require("./lib/content-link-directory")
           .publicContentLinksQuery(firestore, collection)
           .select(
@@ -343,10 +326,38 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
             "published.metadata.contentLinkUrl",
             "published.metadata.contentLinkNewTab",
           ),
+      ),
+    );
+    const readSettings = async () => {
+      const settingsRows = await tx.getAll(
+        ...chrome.PUBLIC_CHROME_SETTINGS_IDS.map((id) => firestore.doc(`cmsSettings/${id}`)),
       );
+      settingsRows.forEach((row) => {
+        if (row.exists) own.set(`cmsSettings/${row.id}`, row.data());
+      });
+      for (const [path, value] of own) records.set(path, value);
+      const pageIds = chrome.publishedChromePageIds(chrome.publishedChromeSettings(own));
+      const [, pages] = await allInOrder([
+        readPublishedChromeMedia(firestore, tx, records),
+        tx.getAll(...pageIds.map((id) => firestore.doc(`cmsPages/${id}`))),
+      ]);
+      brandMediaRead = true;
+      pages.forEach((row, index) => {
+        if (row.exists) own.set(`cmsPages/${pageIds[index]}`, row.data());
+      });
+    };
+    const [, news, pageLinks, postLinks] = await allInOrder([
+      readSettings(),
+      tx.get(firestore.collection("cmsPages").where("published.metadata.slug", "==", "in-the-news").limit(2)),
+      ...linkRows,
+    ]);
+    for (const row of news.docs) own.set(`cmsPages/${row.id}`, row.data());
+    for (const [collection, rows] of [
+      ["cmsPages", pageLinks],
+      ["cmsPosts", postLinks],
+    ])
       for (const row of rows.docs)
         if (!own.has(`${collection}/${row.id}`)) own.set(`${collection}/${row.id}`, row.data());
-    }
     return own;
   });
   for (const [path, value] of shared) if (!records.has(path)) records.set(path, value);

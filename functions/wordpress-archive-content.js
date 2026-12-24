@@ -175,8 +175,20 @@ const WORDPRESS_COLUMN = 780;
 
 const publishRefuses = (data) => publishedBlockResourceError([{ type: "html", visible: true, data }]);
 
-/** The player of an address. Old stories hold some with "http:", and WordPress shows a player there too. */
-const oldPlayer = (url) => embedPlayer(url.replace(/^http:/, "https:"), false);
+/**
+ * The player of an address. Old stories hold some with "http:", and WordPress shows a player there too.
+ * PBS plays a video by its numeric id only at the widget address, and shows an error at the old ones.
+ */
+const oldPlayer = (url) =>
+  embedPlayer(
+    url
+      .replace(/^http:/, "https:")
+      .replace(
+        /^(https:\/\/player\.pbs\.org)\/(?:partner|portal|viral)player\/(?=\d+\/?(?:[?#]|$))/,
+        "$1/widget/partnerplayer/",
+      ),
+    false,
+  );
 
 /** A link in place of a frame or audio file that publishing refuses. */
 function playerLink(href, title) {

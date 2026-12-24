@@ -25,6 +25,7 @@ import {
   type DatasetPublicProjection,
 } from "./data-figure.ts";
 import { datasetDownloadHref } from "./dataset-downloads.ts";
+import { pluginEmbedHref } from "./plugin-embed.ts";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
 import { escapeHtml } from "./safe-href.ts";
 
@@ -591,15 +592,24 @@ function renderNotes(release: PublicDatasetRelease, options: DataFigureOptions):
   };
 }
 
+/**
+ * A plugin embed in place of the chart. The box has its height before the frame loads, so the page does not move.
+ * The chart text, source and table around it are Boardwalk's, so they stay when the frame does not load.
+ */
+function renderEmbed(ids: FigureIds, release: PublicDatasetRelease, data: DataFigureData, origin: string): string {
+  const { plugin, id, size = "medium" } = data.embed!;
+  return (
+    `<div class="cms-data-figure__chart"><iframe class="cms-data-figure__embed cms-data-figure__embed--${size}" src="${escapeHtml(origin + pluginEmbedHref(plugin, id, data.datasetId))}" title="${escapeHtml(release.label)} chart" aria-describedby="${ids.chartText}" sandbox="" referrerpolicy="no-referrer" loading="lazy"></iframe>` +
+    `<p class="cms-data-figure__chart-text" id="${ids.chartText}">${escapeHtml(release.chartText)}</p></div>`
+  );
+}
+
 /** The chart, the source values and the notes: all of them, or the one part that the options name with its notes. */
-function renderDetails(
-  ids: FigureIds,
-  release: PublicDatasetRelease,
-  display: DataFigureData["display"],
-  options: DataFigureOptions,
-): string {
+function renderDetails(ids: FigureIds, release: PublicDatasetRelease, data: DataFigureData, origin: string): string {
+  const { display, options = {} } = data;
   const { only } = options;
-  const chart = only && only !== "chart" ? "" : renderChart(ids, release);
+  const chart =
+    only && only !== "chart" ? "" : data.embed ? renderEmbed(ids, release, data, origin) : renderChart(ids, release);
   const categories = options.breakdowns === false ? [] : (release.breakdowns ?? []);
   const table =
     only && only !== "table"
@@ -611,7 +621,8 @@ function renderDetails(
     `<details class="cms-data-figure__details"><summary>${notes.summary}</summary>${notes.html}</details>`;
   // One chosen part is always open, so the compact form has nothing left to fold.
   if (only) return chart + table + noteDetails;
-  if (display === "compact") {
+  // A frame inside closed details would load only when a reader opens them, so an embed always shows.
+  if (display === "compact" && !data.embed) {
     const parts = !notes.html
       ? "chart and source values"
       : options.method === false
@@ -692,7 +703,7 @@ export function renderDataFigure(
     `${showNumber ? `<p class="cms-data-figure__value">${escapeHtml(formatDatasetValue(release.value, release.unit))}</p>` : ""}${margin}` +
     // An own heading does not replace the name of the measure.
     `<p class="cms-data-figure__context">${ownHeading ? `<span>${escapeHtml(release.label)}</span>` : ""}<span>${escapeHtml(release.period.label)}</span><span>${escapeHtml(release.geography.label)}</span><span>${escapeHtml(adjustmentLabel(release.adjustment))}</span></p>` +
-    `${renderDetails(ids, release, data.display, options)}` +
+    `${renderDetails(ids, release, data, downloadOrigin)}` +
     `<figcaption><p class="cms-data-figure__source"><strong>Source:</strong> ${renderSource(release.source)}</p>` +
     `<p><strong>Headline coverage:</strong> ${escapeHtml(formatDatasetCoverage(release.period))}</p>` +
     `<p class="cms-data-figure__dates"><span>Released ${escapeHtml(formatDatasetDate(release.releasedOn))}</span>` +

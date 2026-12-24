@@ -7,7 +7,7 @@
 // Pure: no React and no router import, so the same functions build links, parse a location in
 // the content layout, and back the tests. The route-tree wiring that consumes these lives in
 // src/routes/.
-import { validDatasetId } from "../../../packages/content-core/src/datasets";
+import { validDatasetId } from "../../../packages/content-core/src/dataset-id";
 import { isRecordKind } from "./content-vocab";
 import type { RouteCategory } from "./perf-receipts";
 import { encodeContentQuery, type ContentQuery } from "./content-query";

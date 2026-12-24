@@ -8,13 +8,13 @@ import {
   RETIRED_RECORD_KINDS,
   type RecordKind,
   type RetiredRecordKind,
-} from "../../../packages/content-core/src/editor-admin";
+} from "../../../packages/content-core/src/record-kinds";
 import {
   ASSIGNABLE_CONTENT_STATUSES,
   CONTENT_STATUSES,
   isAssignableContentStatus,
   type ContentStatus,
-} from "../../../packages/content-core/src/content-model";
+} from "../../../packages/content-core/src/content-status";
 
 export { ASSIGNABLE_CONTENT_STATUSES, CONTENT_STATUSES, isAssignableContentStatus, type ContentStatus };
 

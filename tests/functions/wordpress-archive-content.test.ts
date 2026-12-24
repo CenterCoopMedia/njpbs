@@ -174,6 +174,14 @@ it("shows a player for an old address with http", () => {
   expect(inText.map(({ type }: { type: string }) => type)).toEqual(["prose", "embed", "prose"]);
 });
 
+it("gives a PBS video with a numeric id the address that plays it", () => {
+  const src = (address: string) => convert(`<iframe src="${address}"></iframe>`).blocks[0].data.url;
+  const plays = "https://player.pbs.org/widget/partnerplayer/3000000001/";
+  expect(src("https://player.pbs.org/partnerplayer/3000000001/")).toBe(plays);
+  expect(src("http://player.pbs.org/viralplayer/3000000001")).toBe(plays);
+  expect(src("https://player.pbs.org/partnerplayer/3Kx_token==/?start=5")).toBe("https://player.pbs.org/partnerplayer/3Kx_token==/?start=5");
+});
+
 it("embeds or reports a provider URL alone on a line inside a multi-line classic paragraph", () => {
   const video = convert("<p>Watch the hearing:\nhttps://www.youtube.com/watch?v=AbC123xYz_0<br>Then read on.\nSource: https://example.org/report</p>");
   expect(video.report).toEqual({ sourceRef, status: "complete", issues: [] });

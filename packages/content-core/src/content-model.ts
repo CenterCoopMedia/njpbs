@@ -1,3 +1,4 @@
+import type { ContentStatus } from "./content-status.ts";
 import type { ContentLinkMetadata } from "./content-link.ts";
 import { isTownLookupData, type TownLookupData } from "./town-lookup.ts";
 import { isDataHubSectionData, dataHubCompositionError, type DataHubSectionData } from "./data-hub-composition.ts";
@@ -352,27 +353,14 @@ export function richTextRendersEmpty(doc: RichTextDoc): boolean {
 // Editorial records
 // ---------------------------------------------------------------------------
 
-// Publication lifecycle of an editorial record. Publishers publish or schedule a
-// draft directly. `approved` is the content-frozen resting state that only election
-// results, Spanish editions and library cards use before publication; editing approved
-// content returns it to draft, so a later content save cannot silently keep stale
-// approval. The server transitions live in functions/lifecycle-transition.js. This
-// const is the single source of truth (matching EDITORIAL_TYPES and BLOCK_TYPES).
-export const CONTENT_STATUSES = ["draft", "approved", "scheduled", "published", "archived"] as const;
-export type ContentStatus = (typeof CONTENT_STATUSES)[number];
-export type AssignableContentStatus = Exclude<ContentStatus, "published" | "archived">;
-
-const NON_ASSIGNABLE_CONTENT_STATUSES: ReadonlySet<ContentStatus> = new Set(["published", "archived"]);
-
-// Assignment represents active editorial work. Derive its accepted vocabulary from the
-// canonical lifecycle list so the editor and workflow reducer cannot grow independent copies.
-export const ASSIGNABLE_CONTENT_STATUSES: readonly AssignableContentStatus[] = Object.freeze(
-  CONTENT_STATUSES.filter((status): status is AssignableContentStatus => !NON_ASSIGNABLE_CONTENT_STATUSES.has(status)),
-);
-
-export function isAssignableContentStatus(value: unknown): value is AssignableContentStatus {
-  return typeof value === "string" && (ASSIGNABLE_CONTENT_STATUSES as readonly string[]).includes(value);
-}
+// Named, not "export *": scripts that load this file as CommonJS cannot see names behind a star.
+export {
+  CONTENT_STATUSES,
+  ASSIGNABLE_CONTENT_STATUSES,
+  isAssignableContentStatus,
+  type ContentStatus,
+  type AssignableContentStatus,
+} from "./content-status.ts";
 
 /**
  * Fields every editorial record carries. `id` is the immutable key; `slug` is a

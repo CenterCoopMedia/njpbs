@@ -26,7 +26,6 @@ import { usageActionCollector } from "../lib/boardwalk-usage";
 import {
   cmsBulkArchiveContent,
   cmsGetContent,
-  cmsGetCoverageLabels,
   cmsGetRevision,
   cmsAssignContent,
   cmsListContent,
@@ -66,6 +65,7 @@ import { db } from "../lib/firebase";
 import { useContentSectionRegistry } from "../lib/use-content-sections";
 import { useMediaCategories } from "../lib/use-media-categories";
 import { normalizeEditorRecordDates } from "../lib/content-records";
+import { cmsGetCoverageLabels } from "../lib/coverage-labels-request";
 import { DEFAULT_CONTENT_QUERY, encodeContentQuery, type ContentQuery } from "../lib/content-query";
 import type { AdminBlock } from "../lib/block-factory";
 import type { RecordKind, SectionId } from "../../../packages/content-core/src/editor-admin";
