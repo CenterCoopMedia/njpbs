@@ -237,7 +237,7 @@ const steps = {
   },
   async "functions-build"() {
     await run("npm", ["run", "functions:build"]);
-    await node(["scripts/prepare-cloud-publication-wake.mjs", environment, String(!dev)]);
+    await node(["scripts/prepare-cloud-publication-wake.mjs", environment, "true"]);
     const { renderedFunctionsFingerprint } = await import("./lib/functions-deploy-selection.mjs");
     await node(["scripts/component-runner.mjs", "functions", "configure"], {
       env: {
