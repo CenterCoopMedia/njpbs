@@ -130,7 +130,7 @@ it("sends the changes with the server credential, and repeats after a refusal", 
   expect(await saveStories([{ id: ID, row: null }], { secret: "fixture-edge", fetchImpl })).toBe(7);
   const [url, { headers, body }] = fetchImpl.mock.calls[0];
   expect([url, headers["x-njpbs-cms-edge"], body]).toEqual([
-    "https://dev-api.example.org/_internal/spotlight-stories", "fixture-edge", `[{"id":"${ID}","row":null}]`]);
+    "https://api.example.org/_internal/spotlight-stories", "fixture-edge", `[{"id":"${ID}","row":null}]`]);
   fetchImpl.mockResolvedValue(new Response(null, { status: 503 }));
   await expect(saveStories([], { secret: "fixture-edge", fetchImpl })).rejects.toThrow("answered 503");
   fetchImpl.mockResolvedValue(Response.json({ error: "The story wp-1 has no real date" }, { status: 422 }));

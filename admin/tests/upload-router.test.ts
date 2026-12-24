@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearRejectedUploads,
   finishLibraryUpload,
@@ -73,6 +73,7 @@ describe("upload router", () => {
     routeChosenFiles([file("other.txt", "text/plain")]);
     resetUploadRouter();
     expect(uploadRouterSnapshot()).toEqual({
+      converting: 0,
       library: [],
       video: [],
       rejected: [],
@@ -112,5 +113,56 @@ describe("routed upload admission", () => {
       { id: "video-library", canUpload: false },
     ])).toBeNull();
     expect(uploadableSharedVideoSource([])).toBeNull();
+  });
+});
+
+describe("HEIC photos", () => {
+  const batch = () => [file("A shore.HEIC", ""), file("pier.jpg", "image/jpeg")];
+  const decode = (result: () => Promise<void>) => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:photo", revokeObjectURL: () => {} }));
+    HTMLImageElement.prototype.decode = result;
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(30);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(40);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) =>
+      done(new Blob(["jpeg"], { type: "image/jpeg" })),
+    );
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    resetUploadRouter();
+    closeUploadDialog();
+  });
+
+  it("become JPEG copies in their place in the batch when the browser can read them", async () => {
+    decode(() => Promise.resolve());
+    routeChosenFiles(batch());
+    expect(uploadDialogRequest()).not.toBeNull();
+    expect(uploadRouterSnapshot().converting).toBe(2);
+    await vi.waitFor(() => expect(uploadRouterSnapshot().library).toHaveLength(2));
+    expect(uploadRouterSnapshot().library.map(({ name, type }) => [name, type])).toEqual([
+      ["A shore.jpg", "image/jpeg"],
+      ["pier.jpg", "image/jpeg"],
+    ]);
+    expect(uploadRouterSnapshot().converting).toBe(0);
+  });
+
+  it("are refused by name when the browser cannot read them, and the other files stay", async () => {
+    decode(() => Promise.reject(new Error("cannot decode")));
+    routeChosenFiles(batch());
+    await vi.waitFor(() => expect(uploadRouterSnapshot().rejected).toEqual(["A shore.HEIC"]));
+    expect(uploadRouterSnapshot().library.map(({ name }) => name)).toEqual(["pier.jpg"]);
+  });
+
+  it("do not come back after staff close the dialog", async () => {
+    let finish = () => {};
+    decode(() => new Promise((resolve) => (finish = resolve)));
+    routeChosenFiles(batch());
+    closeUploadDialog();
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(uploadRouterSnapshot()).toMatchObject({ library: [], converting: 0 });
+    expect(uploadDialogRequest()).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ const { parseSourceMediaAsset, sourceMediaAssetSummary, ID_PATTERN } = require("
 const { runtimeRegistry, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 const { transcriptConfig } = require("./video-transcripts");
 const { TRANSCRIPT_JOBS, getTranscriptJob, assertTranscriptRevision } = require("./lib/video-transcript-job");
+const { passageId } = require("./lib/video-search-words");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 
 const MAX_VARIANTS = 32;
@@ -105,7 +106,7 @@ function searchChunks(asset, job, segments) {
       offset = end === segment.text.length ? end : end - 200;
       const next = segment.text.charCodeAt(offset);
       if (next >= 0xdc00 && next <= 0xdfff) offset--;
-      const id = `${asset.id}/${job.id}/${job.editRevision ?? 0}/${index}${partIndex ? `/${partIndex}` : ""}`;
+      const id = passageId(asset.id, job.id, job.editRevision ?? 0, index, partIndex);
       const chunk = {
         id,
         assetId: asset.id,
