@@ -2,8 +2,9 @@
 import { Content } from "../../../../docs/public-api.md";
 import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro";
 
-const title = "NJ PBS public read API";
-const description = "Read NJ PBS stories, programs and feeds as JSON or RSS, and download datasets as CSV or JSON.";
+const title = "Get NJ PBS data and stories";
+const description =
+  "Open the numbers behind NJ PBS figures in a spreadsheet, and read our stories, programs and feeds as JSON or RSS.";
 ---
 
 <PublicSiteLayout
@@ -27,6 +28,16 @@ const description = "Read NJ PBS stories, programs and feeds as JSON or RSS, and
   .api-reference :global(h1) {
     margin: 0;
     font-size: clamp(2rem, 5vw, 3.5rem);
+  }
+
+  /* A dataset address is longer than a phone screen is wide. */
+  .api-reference :global(:not(pre) > code) {
+    overflow-wrap: anywhere;
+  }
+
+  .api-reference :global(pre) {
+    padding: 1rem;
+    overflow-x: auto;
   }
 
   /* Fixed layout keeps each column's width while the rows stream in on a slow

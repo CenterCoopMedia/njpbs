@@ -16,7 +16,7 @@ export const phases = ["load", "scroll", "click"];
 // A scenario's name labels its result; it defaults to its path.
 export const scenarios = [
   { path: "/", steps: [["main a[href='/about/']", "/about/"]], baseline: [0, 0] },
-  { path: "/api/", steps: [["main a[href='#addresses']", null, "#addresses"]], baseline: [0, 0] },
+  { path: "/api/", steps: [["main a[href='#reference']", null, "#reference"]], baseline: [0, 0] },
   { path: "/posts/", steps: [[`.post-index-card a[href='${section}']`, section]], baseline: [0, 0] },
   // The text size picker is a footer disclosure at every width.
   { path: "/posts/registered-fixture/", steps: storySteps, baseline: [0, 0] },
