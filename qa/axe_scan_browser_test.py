@@ -160,7 +160,7 @@ class VideoCatalogInteractions(BrowserChecks):
                 expect(page).to_have_title("The river crossing — NJ PBS")
                 poster = page.get_by_role("button", name="Open PBS player", exact=True)
                 self.assert_artwork(poster.locator("img"), f"{episode_image}?format=webp&resize=960x540", 960, 540)
-                actual_width = 640 if width == 390 else 960
+                actual_width = 640 if width == 390 else 1280
                 self.assertTrue(poster.locator("img").evaluate("image => image.currentSrc").endswith(
                     f"resize={actual_width}x{actual_width * 9 // 16}"))
                 self.assert_fits_viewport(page)
