@@ -34,7 +34,9 @@ export function lockedSurfaceMessage(
   // One ask fits on a lease. Somebody already waiting is not a queue this person can join.
   const waitingElse = editorLock.requestedByOther;
   const title = displaced
-    ? `${lock.ownerName} took over this record`
+    ? samePerson
+      ? "You took over this record in another tab or window"
+      : `${lock.ownerName} took over this record`
     : samePerson
       ? "You are editing this in another tab or window"
       : asked
@@ -59,7 +61,7 @@ export function lockedSurfaceMessage(
           : keptWork
             ? "Your unsaved changes are still here and are kept in this browser, so you can come back to them. Saving is off until you hold the record again."
             : displaced
-              ? `${lock.ownerName} now holds the record and this tab is read-only. Nothing you had already saved was affected.`
+              ? `${samePerson ? "Your other tab" : lock.ownerName} now holds the record and this tab is read-only. Nothing you had already saved was affected.`
               : asked
                 ? `Your request was sent. ${lock.ownerName} can hand the record over, and this page updates on its own when it becomes free.`
                 : `${samePerson ? "That session" : "The editing session"} began ${lockStartLabel(lock)}. This tab is read-only and has not changed the content.`}

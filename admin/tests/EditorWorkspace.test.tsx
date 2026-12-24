@@ -5919,6 +5919,44 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     expect(screen.queryByRole("button", { name: "Ask to edit" })).toBeNull();
   });
 
+  it.each([
+    { label: "shows the latest text", edited: false, expected: "Saved by Jordan" },
+    { label: "keeps unsaved work", edited: true, expected: "My unsaved words" },
+  ])("$label when the other person's session ends", async ({ edited, expected }) => {
+    globalThis.localStorage.clear();
+    const locks = fakeEditorLockClient();
+    let headline = "Original headline";
+    const loadPage = vi.fn(async (...args: Parameters<typeof storedPage>) => {
+      const stored = await storedPage(...args);
+      return JSON.parse(
+        JSON.stringify(stored).replaceAll("Original headline", headline),
+      ) as typeof stored;
+    });
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={admin}
+          editorLockActor={lockActor}
+          editorLockClient={locks.client}
+          loadPage={loadPage}
+          surface={{ kind: "page", pageId: "home", section: "home" }}
+        />
+      </MemoryRouter>,
+    );
+    const heading = await findHeadingField();
+    await waitFor(() => expect(locks.currentLock()?.ownerId).toBe(lockActor.id));
+    if (edited) fireEvent.change(heading, { target: { value: expected } });
+
+    act(() => locks.emit(courtesyLock("fixture-editor", "Jordan Editor")));
+    await screen.findByText("Jordan Editor took over this record");
+    headline = "Saved by Jordan";
+    const reads = loadPage.mock.calls.length;
+    await act(async () => locks.emit(null));
+
+    expect(await screen.findByDisplayValue(expected)).toBeTruthy();
+    expect(loadPage.mock.calls.length > reads).toBe(!edited);
+  });
+
   it("shows the holder an incoming ask and hands the record over on request", async () => {
     const locks = fakeEditorLockClient();
     render(

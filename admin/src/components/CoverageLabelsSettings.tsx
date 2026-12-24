@@ -24,7 +24,7 @@ import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { ActionControl } from "./ui/ActionControl";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
-import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import "../../../packages/content-core/src/post-branding.css";
 import "./CoverageLabelsSettings.css";
 
@@ -342,7 +342,7 @@ export function CoverageLabelsSettings({ load, save, publish }: CoverageLabelsSe
             disabled={pending !== null}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft keeps changes private. Publish updates labels on the public site. A label must be published
             before it can be selected on a Post.
@@ -370,7 +370,7 @@ export function CoverageLabelsSettings({ load, save, publish }: CoverageLabelsSe
               onClick={publishSaved}
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

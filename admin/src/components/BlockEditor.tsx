@@ -64,6 +64,7 @@ import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-
 import { scrollStoryMediaError } from "../../../packages/content-core/src/scroll-story";
 import { contradictedBlockContent, missingBlockContent } from "../lib/field-validation";
 import { isConflictError, type MediaCategoryDefinition } from "../lib/functions";
+import { conflictNoticeOptions } from "../lib/conflict-notice";
 import { versionChange, type VersionChange } from "../lib/version-conflict";
 import { parseBlocks, type BlockType, type CoverageEntry } from "../../../packages/content-core/src/content-model";
 import { generatedHeadingLevels } from "../../../packages/content-core/src/heading-outline";
@@ -1300,12 +1301,17 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
             ...(persisted?.savedTarget ? { receipt: persisted.savedTarget } : {}),
           };
         } catch (err) {
-          successNotice.show(
-            isConflictError(err)
-              ? "Your changes were not saved because this content changed elsewhere. Your draft is still here."
-              : `Save failed. ${err instanceof Error ? err.message : "Try again. Your draft is still here."}`,
-            { tone: "error" },
-          );
+          if (isConflictError(err)) {
+            successNotice.show(
+              "Your changes were not saved because this content changed elsewhere. Your draft is still here.",
+              conflictNoticeOptions(() => view?.openPane("details", "document")),
+            );
+          } else {
+            successNotice.show(
+              `Save failed. ${err instanceof Error ? err.message : "Try again. Your draft is still here."}`,
+              { tone: "error" },
+            );
+          }
           // A conflict is not a failure to report and retry -- retrying sends the same stale
           // claim. It gets its own banner rather than the generic save error, and the live blocks
           // stay exactly as they are so no resolution is taken by default. A stale version may

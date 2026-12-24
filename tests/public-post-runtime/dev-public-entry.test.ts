@@ -43,7 +43,7 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
       env: { NO_BUILD_POST_RENDERER_SHA: { type: "text", value: rendererSha }, PUBLICATION_ENVIRONMENT: { type: "text", value: "development" },
         CMS_API: { type: "worker", worker: "authority", exportName: "PublicContentEntrypoint" },
-        ASSETS: { type: "fetcher", handler: (request: { url: string }) => new URL(request.url).pathname.match(/^\/(njspotlight|2012|tag|author|politics)\//)
+        ASSETS: { type: "fetcher", handler: (request: { url: string }) => new URL(request.url).pathname.match(/^\/(njspotlight|2012|tag|author|politics|sponsorship|about\/[^/]+)\//)
           ? new WorkerResponse(null, { status: 404 })
           : new WorkerResponse(body, { headers: { "content-type": "application/json" } }) } } } },
     { config: { name: "authority", type: "worker", compatibilityDate: "2026-07-09",
@@ -78,7 +78,9 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
     const old = await runtime.dispatchFetch("https://dev-public.example.org/2012/06/old-rail?from=mail", { redirect: "manual" });
     expect([old.status, old.headers.get("location")]).toEqual([301, "/njspotlight/rail-2/?from=mail"]);
     expect((await runtime.dispatchFetch("https://dev-public.example.org/2012/06/never-there/")).status).toBe(404);
-    for (const [path, target] of [["politics", "njspotlight/topics/politics"], ["tag/n-j", "njspotlight/topics/nj"], ["author/first-person", "authors/first-person"]]) {
+    for (const [path, target] of [["politics", "njspotlight/topics/politics"], ["tag/n-j", "njspotlight/topics/nj"], ["author/first-person", "authors/first-person"],
+      // Staff exists here. Sponsorship finds nothing, so its readers get the page in the code.
+      ["about/team", "staff"], ["about/business-and-advertising", "contact"]]) {
       const list = await runtime.dispatchFetch(`https://dev-public.example.org/${path}/`, { redirect: "manual" });
       expect([list.status, list.headers.get("location")]).toEqual([301, `/${target}/`]);
     }
