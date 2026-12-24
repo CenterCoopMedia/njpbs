@@ -16,7 +16,7 @@ const html = (total: number, address: string, page?: number) => {
 const serve = async (path: string, init: RequestInit = {}, total = 85) => {
   const read = vi.fn(async (request: Request) =>
     new URL(request.url).pathname === "/posts/"
-      ? new Response(request.method === "HEAD" ? null : list(total), { headers: { "content-type": "text/html; charset=utf-8", etag: '"list"', "cache-control": "public, max-age=15" } })
+      ? new Response(request.method === "HEAD" ? null : list(total), { headers: { "content-type": "text/html; charset=utf-8", etag: '"list"', "x-njpbs-html-sha256": "a".repeat(64), "cache-control": "public, max-age=15" } })
       : new Response("Not found", { status: 404 }));
   return { read, response: await servePostsPage(new Request(`https://example.org${path}`, init), read) };
 };
@@ -82,6 +82,7 @@ describe("the addresses of the Post list", () => {
     expect(inner.headers.get("if-none-match")).toBeNull();
     expect(inner.headers.get("cookie")).toBe("a=b");
     expect(response.headers.get("etag")).toBeNull();
+    expect(response.headers.get("x-njpbs-html-sha256")).toBeNull();
     expect(response.headers.get("cache-control")).toBe("public, max-age=15");
     expect(shown(await response.text())[0]).toBe(41);
   });
@@ -89,6 +90,7 @@ describe("the addresses of the Post list", () => {
   it("answers page 1, a page past the end and other addresses", async () => {
     const one = await serve("/posts/page/1/");
     expect([one.response.status, one.response.headers.get("location")]).toEqual([301, "https://example.org/posts/"]);
+    expect((await serve("/posts/page/1/?category=News")).response.headers.get("location")).toBe("https://example.org/posts/?category=News");
     const past = await serve("/posts/page/4/");
     expect(past.response.status).toBe(404);
     expect(past.read.mock.lastCall![0].url).toBe("https://example.org/posts/page/4/");
@@ -103,6 +105,7 @@ describe("the addresses of the Post list", () => {
     const proof = await serve("/posts/?cms-code=abc");
     expect(await proof.response.text()).toBe(list(85));
     expect(proof.response.headers.get("etag")).toBe('"list"');
+    expect(proof.response.headers.get("x-njpbs-html-sha256")).toBe("a".repeat(64));
     expect((await serve("/posts/", { method: "HEAD" })).read.mock.calls[0][0].method).toBe("HEAD");
     const head = await serve("/posts/page/2/", { method: "HEAD" });
     expect([head.response.status, await head.response.text()]).toEqual([200, ""]);

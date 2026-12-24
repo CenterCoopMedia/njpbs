@@ -99,7 +99,7 @@ export async function servePostsPage(
     url.searchParams.has("cms-code")
   )
     return read(request);
-  if (pathPage === "1") return Response.redirect(new URL(LIST_PATH, url).href, 301);
+  if (pathPage === "1") return Response.redirect(new URL(`${LIST_PATH}${url.search}`, url).href, 301);
   const asked = postIndexView(url.searchParams);
   const view = pathPage ? { ...asked, page: Number(pathPage) } : asked;
   if (request.method === "HEAD" && view.page === 1) return read(request);
@@ -117,6 +117,6 @@ export async function servePostsPage(
   // No file has the address of a page, so this read is the "not found" answer of the site.
   if (page === "missing") return read(new Request(new URL(`${LIST_PATH}page/${view.page}/`, url), request));
   const answered = new Headers(response.headers);
-  for (const name of ["content-length", "etag", "last-modified"]) answered.delete(name);
+  for (const name of ["content-length", "etag", "last-modified", "x-njpbs-html-sha256"]) answered.delete(name);
   return new Response(request.method === "HEAD" ? null : (page?.html ?? list), { status: 200, headers: answered });
 }
