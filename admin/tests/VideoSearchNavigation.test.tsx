@@ -55,7 +55,11 @@ function renderLibrary() {
 }
 async function openPreview() {
   fireEvent.click(screen.getByRole('button', { name: 'Open passage at 12 seconds' }));
-  return screen.findByRole('dialog', { name: 'Fixture interview' });
+  const dialog = await screen.findByRole('dialog', { name: 'Fixture interview' });
+  // The transcription controls are behind one button under the player.
+  const tools = within(dialog).getByRole('button', { name: 'Clip, copies and exports' });
+  if (tools.getAttribute('aria-expanded') === 'false') fireEvent.click(tools);
+  return dialog;
 }
 function closePreview(dialog: HTMLElement) { fireEvent.click(within(dialog).getAllByRole('button', { name: /^Close$/ })[0]); }
 beforeEach(() => {
