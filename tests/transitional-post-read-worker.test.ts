@@ -1225,11 +1225,29 @@ describe("transitional public Post authority", () => {
       }
       return `<!doctype html><html>${content.posts[0].title}</html>`;
     });
-    const response = await h.request(h.worker(), `${path}?uncached-render=1`);
+    const response = await h.request(h.worker(), `${path}?cms-check=uncached-render`);
     expect(response!.status).toBe(operation === "publish" ? 200 : 410);
     expect(response!.headers.get("x-njpbs-publication-operation")).toBe(operation === "publish" ? next.post.receipt!.operationId : gone.operationId);
     if (operation === "publish") expect(await response!.text()).toContain("New published version");
     else expect(await response!.text()).toBe("");
+    await h.drain();
+  });
+
+  // Every reader who answered the consent notice sends a cookie, and a newsletter link has a referral query (#1771).
+  it("serves one copy of a story to readers with a cookie or a referral query", async () => {
+    const h = harness();
+    await warm(h);
+    h.assets(404);
+    const render = vi.fn(async (content: PublishedPostContent) => `<!doctype html><html>${content.posts[0].title}</html>`);
+    h.render(render);
+    const read = async (query = "", headers = {}) =>
+      (await h.request(h.worker(), `${path}${query}`, { headers }))!.headers.get("x-njpbs-render-cache");
+    await read();
+    const renders = render.mock.calls.length;
+    expect(await read("?utm_source=newsletter&fbclid=1", { cookie: "_ga=GA1.1.1.1" })).toBe("HIT");
+    expect(render).toHaveBeenCalledTimes(renders);
+    expect(await read("?cms-check=1")).toBe("BYPASS");
+    expect(await read("", { authorization: "Bearer fixture" })).toBe("BYPASS");
     await h.drain();
   });
 
