@@ -23,12 +23,13 @@ function bumpPublicContextRevision(
     recordWithdrawal = undefined,
     recordPublication = undefined,
     pageWithdrawal = undefined,
+    linkWithdrawal = undefined,
     unlistedWithdrawal = undefined,
     homePublication = false,
     withdrawnAddresses = undefined,
   } = {},
 ) {
-  const removal = postWithdrawal ?? pageWithdrawal ?? recordWithdrawal;
+  const removal = postWithdrawal ?? pageWithdrawal ?? recordWithdrawal ?? linkWithdrawal;
   transaction.set(
     firestore.doc(PUBLIC_CONTEXT_PATH),
     {

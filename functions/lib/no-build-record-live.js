@@ -16,7 +16,7 @@ async function readPrograms({ firestore, owner, rendererSha, role }) {
     ),
     owner.serve(new Request(`https://njpbs.org${PROGRAM_KEY_ART_PATH}`), {
       withdrawnAddresses: true,
-      recordReaderSha: rendererSha,
+      withdrawalReader: { recordReaderSha: rendererSha, removesLinks: true },
     }),
   ]);
   const file = response?.status === 200 ? await response.json() : null;

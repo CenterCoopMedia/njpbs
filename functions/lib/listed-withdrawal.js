@@ -103,8 +103,9 @@ const recordOutputs = new Set(["feed", "contentApi", "sitemap", "programs", "eve
 
 /** The addresses of every withdrawal since the receipt, or null when one of
  * them has none recorded. Page-independent outputs leave Page links in place.
- * `recordReaderSha` is the release of a Worker that can remove a Program or an Event. */
-function declaredWithdrawals(context, receipt, output, recordReaderSha = undefined) {
+ * `reader.recordReaderSha` is the release of a Worker that can remove a Program or an Event.
+ * `reader.removesLinks` tells that the Worker can remove the links to the outside address of a Page. */
+function declaredWithdrawals(context, receipt, output, { recordReaderSha = undefined, removesLinks = false } = {}) {
   if (!addressedOutputs.has(output)) return null;
   const before = receipt.withdrawalRevision ?? 0,
     current = context.withdrawalRevision ?? 0;
@@ -117,7 +118,8 @@ function declaredWithdrawals(context, receipt, output, recordReaderSha = undefin
     return null;
   const entries = new Map(context.recentWithdrawals.map((entry) => [entry?.revision, entry]));
   const posts = [],
-    pages = [];
+    pages = [],
+    links = [];
   for (let revision = before + 1; revision <= current; revision++) {
     const entry = entries.get(revision);
     if (typeof entry?.postId === "string" && Array.isArray(entry.slugs) && entry.slugs.length) {
@@ -129,9 +131,14 @@ function declaredWithdrawals(context, receipt, output, recordReaderSha = undefin
       // The index of an earlier release can hold the text of a record card under a Post address.
       if (output === "meaningSearch" && receipt.rendererSha !== recordReaderSha) return null;
       pages.push(...entry.recordPaths);
+    } else if (Array.isArray(entry?.linkPaths) && Array.isArray(entry.links) && entry.links.length) {
+      // Any output can link to the outside address, also one without Pages.
+      if (!removesLinks) return null;
+      if (!pageIndependentOutputs.has(output)) pages.push(...entry.linkPaths);
+      links.push(...entry.links);
     } else return null;
   }
-  return { revision: current, posts, pages };
+  return { revision: current, posts, pages, ...(links.length ? { links } : {}) };
 }
 
 module.exports = {

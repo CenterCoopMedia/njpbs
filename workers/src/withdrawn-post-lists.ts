@@ -34,6 +34,7 @@ const PAGE: Format = { address: new RegExp(`(?:href="|"url":\\s*")${ADDRESS}`, "
 /** The Programs and Events lists. A menu item that links to the withdrawal goes with it. */
 const RECORD_LIST: Format = { address: HTML.address, entries: [/<li(?: [^>]*)?>(?:(?!<li[ >])[\s\S])*?<\/li>/g] };
 
+const MEANING_INDEX_PATH = "/search/meaning-index.json";
 const POST_BROWSE =
   /<section\b[^>]*\bdata-posts-browse(?:="[^"]*")?(?:\s[^>]*)?>[\s\S]*?<\/section>|<details\b[^>]*\bdata-post-index-section="bylines"[^>]*>[\s\S]*?<\/details>/g;
 const POST_GUID = /^urn:njpbs:content:post:([A-Za-z0-9_-]{1,128})$/;
@@ -247,13 +248,60 @@ async function withoutWithdrawnMeaningPassages(
   return JSON.stringify(index);
 }
 
+/** The links to the outside address of a withdrawn Page. Every public link to such a Page is an `<a>` with
+ * that exact address, in a page and in the article text of a feed. */
+const LINK = /<a\s(?:"[^"]*"|'[^']*'|[^"'>])*>/g;
+const NEW_TAB_NOTICE = /<span class="sr-only"> ?\(opens in (?:a )?new tab\)<\/span>/g;
+function linkAddress(tag: string): string | undefined {
+  const href = /\shref=(?:"([^"]*)"|'([^']*)')/.exec(tag);
+  return (href?.[1] ?? href?.[2])
+    ?.replace(/&quot;|&#34;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&(?:amp|#38);/g, "&");
+}
+/** The text without these links. The words of a link stay; a menu item that is only the link goes. */
+function withoutLinksInHtml(html: string, links: ReadonlySet<string>): string {
+  const parts: string[] = [];
+  let kept = 0;
+  for (const match of html.matchAll(LINK)) {
+    if (match.index < kept || !links.has(linkAddress(match[0]) ?? "")) continue;
+    const start = match.index + match[0].length;
+    const end = html.indexOf("</a>", start);
+    if (end < 0) throw new Error("A withdrawn link has no end");
+    const before = html.slice(kept, match.index);
+    const item = /<li(?:\s[^>]*)?>\s*$/.exec(before);
+    const itemEnd = /^\s*<\/li>/.exec(html.slice(end + 4, end + 200));
+    if (item && itemEnd) {
+      parts.push(before.slice(0, item.index));
+      kept = end + 4 + itemEnd[0].length;
+    } else {
+      parts.push(before, html.slice(start, end).replace(NEW_TAB_NOTICE, ""));
+      kept = end + 4;
+    }
+  }
+  return kept ? parts.join("") + html.slice(kept) : html;
+}
+function withoutLinks(path: string, text: string, links: ReadonlySet<string>): string {
+  if (!path.endsWith(".json")) return withoutLinksInHtml(text, links);
+  let changed = false;
+  const value = JSON.parse(text, (_key, field) => {
+    if (typeof field !== "string") return field;
+    const rest = withoutLinksInHtml(field, links);
+    changed ||= rest !== field;
+    return rest;
+  });
+  return changed ? JSON.stringify(value) : text;
+}
+
 function withFilteredBody(response: Response, body: string): Response {
   const headers = new Headers(response.headers);
   for (const name of ["content-length", "etag", "last-modified"]) headers.delete(name);
   return new Response(body, { status: 200, headers });
 }
 
-/** A list copy without its withdrawn Posts and Pages. Null when the catalog cannot
+/** A list copy without its withdrawn Posts and Pages, and without links to `withdrawnLinks`. Null when the catalog cannot
  * prove coverage or a withdrawal cannot be removed from this format. A current
  * owner can show that a Post was republished after the catalog entry. */
 export async function withoutWithdrawnPosts(
@@ -263,25 +311,26 @@ export async function withoutWithdrawnPosts(
   readAbsence?: ReadAbsence,
   requiredRevision = 0,
   withdrawnPages: readonly string[] = [],
+  withdrawnLinks: readonly string[] = [],
 ): Promise<Response | null> {
   if (response.status !== 200 || !response.body) return response;
   const [bytes, catalog] = await Promise.all([response.arrayBuffer(), readWithdrawnSlugs()]);
   if (catalog.withdrawalRevision < requiredRevision) return null;
-  const text = await textOf(bytes);
-  if (
-    path === "/search/meaning-index.json" &&
-    (requiredRevision > 0 || catalog.slugs.size > 0 || withdrawnPages.length > 0)
-  ) {
-    const filtered = await withoutWithdrawnMeaningPassages(text, catalog, withdrawnPages, readAbsence);
+  const original = await textOf(bytes);
+  if (path === MEANING_INDEX_PATH && (requiredRevision > 0 || catalog.slugs.size > 0 || withdrawnPages.length > 0)) {
+    const filtered = await withoutWithdrawnMeaningPassages(original, catalog, withdrawnPages, readAbsence);
     if (filtered !== null) return withFilteredBody(response, filtered);
     if (requiredRevision > 0 || withdrawnPages.length > 0) return null;
   }
   if (path.startsWith("/pagefind/fragment/")) {
-    return (await withdrawnFragment(text, catalog, withdrawnPages, requiredRevision > 0, readAbsence))
+    return (await withdrawnFragment(original, catalog, withdrawnPages, requiredRevision > 0, readAbsence))
       ? withFilteredBody(response, WITHDRAWN_FRAGMENT)
       : new Response(bytes, response);
   }
   const format = formatFor(path);
+  const text = withdrawnLinks.length ? withoutLinks(path, original, new Set(withdrawnLinks)) : original;
+  // With the addresses of every withdrawal, and no Post among them, the Post entries are all current.
+  const postsWithdrawn = requiredRevision > 0 && (catalog.slugs.size > 0 || !withdrawnLinks.length);
   const useIds = (requiredRevision > 0 || catalog.postSlugsById.size > 0) && (format === FEED || contentFeedPath(path));
   let identifiedText = text;
   if (useIds) {
@@ -299,11 +348,11 @@ export async function withoutWithdrawnPosts(
     }
   }
   // Browse tiles and facets use Post data without linking back to the Post.
-  if (requiredRevision && format === HTML) identifiedText = text.replace(POST_BROWSE, "");
+  if (postsWithdrawn && format === HTML) identifiedText = text.replace(POST_BROWSE, "");
   // Some generated entries use a custom destination instead of their Post
   // address. A slug catalog cannot prove that such an entry survived a withdrawal.
   if (
-    requiredRevision &&
+    postsWithdrawn &&
     format === HTML &&
     format.entries.some((pattern) =>
       [...identifiedText.matchAll(pattern)].some(([entry]) => !namedSlugs(entry, format).length),
@@ -317,7 +366,8 @@ export async function withoutWithdrawnPosts(
   const pages = new Set(withdrawnPages);
   const names = (part: string) =>
     namedSlugs(part, format).some((slug) => withdrawn.has(slug)) || namesPage(part, format, pages);
-  if (identifiedText === text && !names(text)) return new Response(bytes, response);
+  if (identifiedText === text && !names(text))
+    return text === original ? new Response(bytes, response) : withFilteredBody(response, text);
   // A search passage can hold another item's text under its own
   // address, so a JSON copy that names a withdrawal is never served.
   if (format === JSON_LIST && names(identifiedText)) {

@@ -486,6 +486,33 @@ it.each([
     pageWithdrawalRevision: custom || earlierCustom ? 0 : 1,
     firstPageWithdrawalRevision: custom || earlierCustom ? null : withdrawalRevision + 1,
     listedWithdrawalRevision: withdrawalRevision + Number(fenced) });
+  const paths = (await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/${pageId}`).get()).data().ownedPaths;
+  expect(after.recentWithdrawals.at(-1)).toEqual({ revision: withdrawalRevision + 1,
+    ...(custom || earlierCustom ? { linkPaths: paths, links: ["https://example.org/story"] } : { paths }) });
+});
+
+it.each([
+  ["both addresses after a change", undefined, ["https://example.org/first", "https://example.org/second"]],
+  ["no address for a Page whose earlier addresses are unknown", "forget", null],
+])("records for a custom-link Page removal %s", async (_name, history, links) => {
+  await db.doc("system/noBuildPostAdmission").set({ ...config(true), families: { pages: { mode: "all" } } });
+  const pageId = `page-${"3".repeat(32)}`, owner = db.doc(`${ownership.PAGE_OWNER_COLLECTION}/${pageId}`);
+  const publish = async (version, contentLinkUrl) => {
+    const saved = { id: pageId, version, title: "Partner", slug: "partner", previousSlugs: [], template: "genericPage",
+      section: "station", blocks: [], contentLinkMode: "custom", contentLinkUrl };
+    const next = { ...saved, status: "published", publishAt: instant, publiclyVisible: true, published: snapshots.createPublishedSnapshot({
+      collection: "cmsPages", document: saved, publishedAt: instant, publishedBy: actor.uid }) };
+    await prepare(next, { pageId, write: true });
+    return next;
+  };
+  await publish(2, "https://example.org/first");
+  const live = await publish(3, "https://example.org/second");
+  // An owner from a release before the list of addresses.
+  if (history === "forget") await owner.update({ contentRedirectUrls: FieldValue.delete() });
+  await prepare({ ...live, version: 4, publiclyVisible: false, status: "draft" }, { pageId, write: true });
+  const after = (await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).get()).data();
+  const recorded = after.recentWithdrawals?.find(entry => entry.revision === after.withdrawalRevision);
+  expect(recorded).toEqual(links ? { revision: after.withdrawalRevision, linkPaths: ["/partner/"], links } : undefined);
 });
 
 it("accepts only one duplicate Page publish at the same saved version", async () => {
