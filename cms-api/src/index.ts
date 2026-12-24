@@ -584,6 +584,12 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return this.env.SPOTLIGHT_STORIES.getByName("published").mainStory(slug);
   }
 
+  /** The slug of the story that had this path on the old site, or null. */
+  async getSpotlightStoryAtOldPath(path: string): Promise<string | null> {
+    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").storyAtOldPath(path);
+  }
+
   async #readSpotlight<T>(
     address: string,
     read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,

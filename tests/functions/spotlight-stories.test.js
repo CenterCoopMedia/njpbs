@@ -14,7 +14,8 @@ const block = (type, data, rest) => ({ type, data, visible: true, ...rest });
 const published = (fields, blocks = []) => ({ published: { blocks, metadata: {
   title: "Story", slug: "story-1", date: "2020-01-02", summary: "Short", credits: [{ kind: "custom", name: "Ann Reed" }], ...fields } } });
 const archive = (id, postType, ...story) => firestore.doc(`spotlightArchiveStories/${id}`).set({
-  slug: "story-1", record: { postType, postDateUtc: "2020-01-02T05:00:00Z" }, ...published(...story) });
+  slug: "story-1", record: { postType, postDateUtc: "2020-01-02T05:00:00Z",
+    permalink: `https://www.njspotlightnews.org/2020/01/${id}/`, legacyPath: id === ID ? "/stories/20/0102/0001/" : null }, ...published(...story) });
 const post = (id, publiclyVisible, ...story) => firestore.doc(`cmsPosts/${id}`).set({
   firstPublishedAt: "2026-01-01T10:00:00Z", publiclyVisible, ...published(...story) });
 
@@ -70,12 +71,13 @@ it("fills the database with the stories that readers see", async () => {
     "wp-example-news-4": "Early", "wp-example-news-5": "No time" });
   const { body, ...row } = rows.get(ID);
   expect(row).toEqual({ id: ID, guid: "https://www.njspotlightnews.org/?p=1", image: file, slug: "story-1", title: "Story", date: "2020-01-02", byline: "Ann Reed", summary: "Short",
-    publishedAt: "2020-01-02T05:00:00Z", modifiedAt: "2020-01-02T05:00:00Z", video: false, categories: ["Education"], tags: ["Schools"] });
+    publishedAt: "2020-01-02T05:00:00Z", modifiedAt: "2020-01-02T05:00:00Z", video: false, categories: ["Education"], tags: ["Schools"],
+    oldPaths: [`/2020/01/${ID}/`, "/stories/20/0102/0001/"] });
   expect(body.split(/\s+/).filter(Boolean)).toEqual(["Water", "rises", "One", "Two", "A", "river", "First", "Peña", "won", "Big", "Day", "Votes", "\"County\"", "\"Essex\""]);
   expect(rows.get("wp-example-news-2")).toMatchObject({ video: true, image: null,
     guid: "https://www.njspotlightnews.org/?post_type=njt_video&p=2" });
   expect(rows.get("wp-example-news-5")).toMatchObject({ publishedAt: "2026-02-02T00:00:00Z", video: false });
-  expect(rows.get("new-story")).toMatchObject({ publishedAt: "2026-01-01T10:00:00Z", video: false,
+  expect(rows.get("new-story")).toMatchObject({ oldPaths: [], publishedAt: "2026-01-01T10:00:00Z", video: false,
     guid: "urn:njpbs:content:post:new-story" });
   // A database with a story that readers do not see is an error, not a success.
   await save([{ id: "left-over", row: {} }]);

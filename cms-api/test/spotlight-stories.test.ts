@@ -20,6 +20,7 @@ const row = (id: string, title: string, body = "") => ({
   image: null,
   categories: ["Education", "Education"],
   tags: ["Education", "Water"],
+  oldPaths: [] as string[],
   body,
 });
 const post = (changes: unknown, headers: HeadersInit = { "x-njpbs-cms-edge": "fixture-edge" }, binding = true) =>
@@ -204,6 +205,20 @@ it("lists the stories of a topic, and the topics with at least ten stories", asy
   await post(Array.from({ length: 9 }, (_, n) => ({ id: `topic-${n + 10}`, row: null })));
   expect(await topic("drums")).toMatchObject({ total: 0, stories: [] });
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopic("drums", 1, "192.0.2.7")).toBeNull();
+});
+
+it("finds a story by each address of the old site", async () => {
+  const at = (path: string) => reader().getSpotlightStoryAtOldPath(path);
+  const oldPaths = ["/2012/06/12-0614-0121/", "/stories/12/0614/0121/", "/video/caf%c3%a9", "/", "/about/"];
+  await post([{ id: "moved", row: { ...row("moved", "Moved"), oldPaths } }]);
+  const paths = ["/2012/06/12-0614-0121/", "/stories/12/0614/0121/", "/video/caf%C3%A9/", "/", "/about/"];
+  expect(await Promise.all(paths.map(at))).toEqual(["moved", "moved", "moved", null, null]);
+  // The address follows the story to a new slug, and ends with it.
+  await post([{ id: "moved", row: { ...row("moved", "Moved"), slug: "new-slug", oldPaths: oldPaths.slice(0, 1) } }]);
+  expect(await Promise.all(paths.slice(0, 2).map(at))).toEqual(["new-slug", null]);
+  await post([{ id: "moved", row: null }]);
+  expect(await at(paths[0])).toBeNull();
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightStoryAtOldPath(paths[0])).toBeNull();
 });
 
 it("lists one of two equal stories, and names its address for the other one", async () => {

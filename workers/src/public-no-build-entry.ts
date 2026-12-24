@@ -19,6 +19,7 @@ import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { archiveAuthorResponse } from "./public-archive-author";
 import { archiveListResponse, withArchiveSitemap } from "./public-archive-lists";
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
+import { oldStoryResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
 import { withMainStory } from "./public-archive-double";
 import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
@@ -250,6 +251,8 @@ async function serve(
   });
   const page = await storyUnavailableResponse(request, author, fetchAsset);
   if (target.environment !== "development") return page;
+  const moved = await oldStoryResponse(request, page, (path) => env.CMS_API.getSpotlightStoryAtOldPath(path));
+  if (moved) return moved;
   const mapped = await withArchiveSitemap(request, page);
   // The header of a Post proves its exact bytes, so only a story from the archive can change here.
   if (mapped.headers.has("x-njpbs-html-sha256")) return mapped;
