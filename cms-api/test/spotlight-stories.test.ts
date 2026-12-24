@@ -206,6 +206,7 @@ it("lists one of two equal stories, and names its address for the other one", as
     story("wp-999", 7, "Double Story"),
     story("post", 5, "Copied ", { date: "2034-01-03" }),
     story("later-post", 5, "Copied", { date: "2034-01-04" }),
+    story("later-post-again", 5, "Copied", { date: "2034-01-04" }),
     story("wp-copied", 9, "Copied"),
     story("wp-other-day", 6, "Double Story", { date: "2034-01-03" }),
     ...Array.from({ length: 6 }, (_, n) => story(`wp-single-${n}`, 1, `Single ${n}`)),
@@ -228,13 +229,9 @@ it("lists one of two equal stories, and names its address for the other one", as
     topics: expect.not.arrayContaining(["Only the second"]),
   });
   const main = (slug: string) => reader().getSpotlightMainStory(slug);
-  expect(await Promise.all(["wp-1000", "post", "wp-999", "wp-other-day", "none"].map(main))).toEqual([
-    "wp-999",
-    "wp-copied",
-    null,
-    null,
-    null,
-  ]);
+  expect(
+    await Promise.all(["wp-1000", "post", "later-post-again", "wp-999", "wp-other-day", "none"].map(main)),
+  ).toEqual(["wp-999", "wp-copied", "later-post", null, null, null]);
   // Without the first one, the lists show the other.
   await post([{ id: "wp-999", row: null }]);
   expect(await main("wp-1000")).toBeNull();
