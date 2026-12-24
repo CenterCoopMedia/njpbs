@@ -9,7 +9,7 @@ const story = { title: "Rail <2026>", date: "2026-12-23", slug: "rail-road" };
 const topic = { name: "Arts & Entertainment", total: 60, page: 2, pages: 2, listed: true, stories: [story] };
 const none = async () => null;
 const get = (path: string, readers: Partial<ArchiveTopicReaders>, method = "GET") =>
-  archiveTopicResponse(new Request(`https://example.org${path}`, { method }), { topic: none, sections: none, ...readers }, asset);
+  archiveTopicResponse(new Request(`https://example.org${path}`, { method }), { news: none, topic: none, sections: none, ...readers }, asset);
 
 it("gives one address to the spellings of a topic", () => {
   const spellings = ["Arts & Entertainment", "arts and entertainment", "COVID_19", "covid-19", "En Español", "Donald Payne Jr.", "Governor’s Race", "?"];
@@ -35,6 +35,42 @@ it("shows the stories of a topic in the site's own page", async () => {
 it("lists the sections with their number of stories", async () => {
   const html = await (await get("/njspotlight/topics/", { sections: async () => [{ slug: "politics", name: "Politics", total: 10_678 }] }))!.text();
   expect(html).toContain('<a href="/njspotlight/topics/politics/">Politics</a><span>10,678 stories</span>');
+});
+
+it("opens the section with the newest articles, the topics and the other stories", async () => {
+  const hash = "a".repeat(64);
+  const media = `https://media.njpbs.org/cms-media/news/photo/`;
+  const image = { url: `${media}${hash}.jpg`, mimeType: "image/jpeg", width: 3000, height: 2000, thumbnails: [{ url: `${media}thumbs/${hash}-w480.webp`, width: 480, height: 320 }] };
+  const lead = [{ ...story, byline: "Ann Reed", summary: "Trains & tracks", image, spanish: false }, { ...story, slug: "second", byline: "", summary: "Not shown", image: null, spanish: true }];
+  const first = { total: 45_000, page: 1, pages: 1125, lead, stories: [{ ...story, slug: "clip", byline: "", video: true, spanish: false }] };
+  const read = vi.fn(async (page: number) => (page > 1 ? { ...first, page, lead: [] } : first));
+  const html = await (await get("/njspotlight/", { news: read }))!.text();
+  expect(read).toHaveBeenCalledWith(1, "missing");
+  expect(html).toContain("<title>NJ Spotlight News — NJ PBS</title>");
+  expect(html).toContain('href="https://example.org/njspotlight/"');
+  expect(html).toContain('content="index, follow"');
+  expect(html).toContain('<a href="/njspotlight/topics/politics/">Politics</a>');
+  expect(html).toContain('<a href="/njspotlight/topics/">All topics</a>');
+  // The page never loads the 3000 px file of a card.
+  expect(html).toContain(`<img src="${media}thumbs/${hash}-w480.webp"`);
+  expect(html).not.toContain(`${hash}.jpg`);
+  // A story without a picture has no empty box.
+  expect(html).toContain('<a href="/njspotlight/second/"><h2 lang="es">');
+  expect(html.match(/<span lang="es">Español<\/span>/g)).toHaveLength(1);
+  expect(html).toContain("<h2>Rail &lt;2026&gt;</h2>");
+  expect(html).toContain("Trains &amp; tracks");
+  expect(html).not.toContain("Not shown");
+  expect(html).toContain('<a href="/njspotlight/clip/">Rail &lt;2026&gt;</a> <span>Video</span>');
+  expect(html).toContain("Search all 45,000 stories");
+  expect(html).toContain('rel="next" href="/njspotlight/page/2/"');
+  expect(html).not.toContain('rel="prev"');
+  const second = await (await get("/njspotlight/page/2/", { news: read }))!.text();
+  expect(second).toContain("<title>NJ Spotlight News, page 2 — NJ PBS</title>");
+  expect(second).toContain('rel="prev" href="/njspotlight/"');
+  expect(second).not.toContain("news-section__lead");
+  expect(await get("/njspotlight/page/1/", { news: read })).toBeNull();
+  expect(await get("/njspotlight/page/9999/", { news: async (page) => ({ ...first, page, lead: [], stories: [] }) })).toBeNull();
+  expect((await get("/njspotlight/"))!.status).toBe(503);
 });
 
 it("leaves a topic without stories and other addresses to the site, and says when there is no answer", async () => {
