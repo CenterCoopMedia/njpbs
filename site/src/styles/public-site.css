@@ -1809,12 +1809,17 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
   padding-bottom: 0;
   border-bottom: 0;
 }
-/* The picture and the headline are one link. The credit stands below the headline. */
-.news-section__lead li:not(:first-child) a {
-  display: contents;
+/* The link is the full card. The credit is not part of the link, but it stands below the headline. */
+.news-section__lead li:not(:first-child):has(.news-section__picture) a {
+  display: grid;
+  grid-area: 1 / 1 / -1 / -1;
+  grid-template: subgrid / subgrid;
 }
 .news-section__lead li:not(:first-child) .news-section__picture {
-  grid-row: 1 / span 2;
+  grid-row: 1 / -1;
+}
+.news-section__lead li:not(:first-child):has(.news-section__picture) div {
+  grid-area: 2 / 2;
 }
 .news-section__lead li:not(:first-child) h2 {
   font-size: 1.2rem;
