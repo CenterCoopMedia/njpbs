@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Lists pasted from Word stay lists",
+  "body": "Bulleted and numbered lists that you paste from Word now keep their levels and first number. Links to comments and footnotes inside the source document paste as plain text.",
+  "prs": []
+}

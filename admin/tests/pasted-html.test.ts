@@ -69,6 +69,27 @@ describe("pasting into a rich-text field", () => {
     ]);
   });
 
+  it("turns Word list paragraphs into lists and drops links into the source document", () => {
+    const item = (level: number, marker: string, words: string) =>
+      `<p class=MsoListParagraph style='margin-left:.5in;mso-list:l0 level${level} lfo1'><![if !supportLists]>` +
+      `<span style='font-family:Symbol'><span style='mso-list:Ignore'>${marker}<span>&nbsp;&nbsp; </span></span></span>` +
+      `<![endif]>${words}<o:p></o:p></p>`;
+    pasted((e) =>
+      e.view.pasteHTML(
+        item(1, "·", "Schools") +
+          item(2, "o", "Lunch") +
+          item(1, "·", "Roads") +
+          "<p class=MsoNormal>Then<a href='#_ftn1'>[1]</a>:</p>" +
+          item(1, "3.", "Vote") +
+          item(1, "4.", "Sign"),
+      ),
+    );
+    expect(editor?.getHTML()).toBe(
+      "<ul><li><p>Schools</p><ul><li><p>Lunch</p></li></ul></li><li><p>Roads</p></li></ul>" +
+        '<p>Then[1]:</p><ol start="3"><li><p>Vote</p></li><li><p>Sign</p></li></ol>',
+    );
+  });
+
   it("keeps plain-text paste, a leading line break and the editor's own copied HTML as they were", () => {
     expect(pasted((e) => e.view.pasteText("First line\n\nSecond line"))).toEqual([
       paragraph(text("First line")),
