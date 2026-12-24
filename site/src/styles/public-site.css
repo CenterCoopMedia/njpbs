@@ -90,6 +90,20 @@
   cursor: not-allowed;
   transform: none;
 }
+[data-consent-open] {
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+/* The privacy control works only with the consent prompt and its script. */
+main:not([data-consent-available]) [data-consent-open] {
+  display: none;
+}
+@media (scripting: none) {
+  [data-consent-open] {
+    display: none;
+  }
+}
 .btn--text {
   color: var(--text);
   padding-left: 0.4rem;

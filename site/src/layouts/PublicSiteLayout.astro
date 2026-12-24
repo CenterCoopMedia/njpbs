@@ -499,6 +499,7 @@ const legalLinks: LayoutLink[] = [
   <main
     id="main"
     tabindex="-1"
+    data-consent-available={analyticsEnabled ? true : undefined}
     data-pagefind-body={searchable ? true : undefined}
     data-meaning-search-source={meaningSearchSource}
     data-pagefind-meta={searchable && meaningSearchSource ? "source[data-meaning-search-source]" : undefined}

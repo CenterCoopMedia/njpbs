@@ -5,7 +5,7 @@ import "../../../packages/content-core/src/document-list.css";
 import "../../../packages/content-core/src/link-card-directory.css";
 import { getCollection, type CollectionEntry } from "astro:content";
 import { getImage } from "astro:assets";
-import { renderContentGroups } from "../../../packages/content-core/src/content-row-render";
+import { renderContentGroups, type RenderedContentGroup } from "../../../packages/content-core/src/content-row-render";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout";
 import { createReadingSections } from "../../../packages/content-core/src/reading-sections";
 import { generatedHeadingLevelAt, renderBlock } from "../../../packages/content-core/src/content-render";
@@ -20,6 +20,7 @@ import {
   givingBlocksInDisplayOrder,
   usesServiceComposition,
 } from "../../../packages/content-core/src/service-composition";
+import { PRIVACY_CHOICES_ID, withPrivacyChoiceControl } from "../lib/privacy-choice-control";
 import { renderDatasetFigures, renderRecordCards } from "../lib/cms-render-context";
 
 interface Props {
@@ -59,32 +60,45 @@ const privacyChoicesHeadingId = (text: string): string | undefined => {
     return undefined;
   }
   privacyChoicesAnchorAssigned = true;
-  return "your-privacy-choices";
+  return PRIVACY_CHOICES_ID;
 };
 const sectionHeadingId =
   readingSections &&
   ((text: string, level: number) => readingSections.addHeading(text, level, privacyChoicesHeadingId(text)));
-const groups = renderContentGroups(blocks, (block, index) => ({
-  id: block.type === "headline" && !sectionHeadingId ? privacyChoicesHeadingId(block.data.text) : undefined,
-  generatedHeadingLevel: generatedHeadingLevelAt(headingContext, precedingBlocks.length + index),
-  html: renderBlock(block, {
-    sponsors,
-    resolveDataFigure,
-    resolveDataHubSection,
-    resolveAsset: (assetId, placement) =>
-      responsiveAssets.get(responsiveImageKey(assetId, placement)) ??
-      newsletters.images.get(assetId) ??
-      (entry.data.assets[assetId]?.mimeType === "application/pdf" ? entry.data.assets[assetId] : null),
-    resolveNewsletter: (id) => newsletters.cards.get(id) ?? null,
+const leaves: RenderedContentGroup[] = [];
+let groups = renderContentGroups(blocks, (block, index) => {
+  const leaf = {
+    block,
+    id: block.type === "headline" && !sectionHeadingId ? privacyChoicesHeadingId(block.data.text) : undefined,
     generatedHeadingLevel: generatedHeadingLevelAt(headingContext, precedingBlocks.length + index),
-    richTextHeadingId: privacyChoicesHeadingId,
-    sectionHeadingId,
-    // Composed service pages keep the public page frame's rule: external links open in a new tab.
-    externalLinksNewTab: usesServiceComposition(entry.data),
-    videoPlaceholder: entry.data.contentMode === "draft",
-    publicElectionResults: entry.data.contentMode === "published",
-  }),
-}));
+    html: renderBlock(block, {
+      sponsors,
+      resolveDataFigure,
+      resolveDataHubSection,
+      resolveAsset: (assetId, placement) =>
+        responsiveAssets.get(responsiveImageKey(assetId, placement)) ??
+        newsletters.images.get(assetId) ??
+        (entry.data.assets[assetId]?.mimeType === "application/pdf" ? entry.data.assets[assetId] : null),
+      resolveNewsletter: (id) => newsletters.cards.get(id) ?? null,
+      generatedHeadingLevel: generatedHeadingLevelAt(headingContext, precedingBlocks.length + index),
+      richTextHeadingId: privacyChoicesHeadingId,
+      sectionHeadingId,
+      // Composed service pages keep the public page frame's rule: external links open in a new tab.
+      externalLinksNewTab: usesServiceComposition(entry.data),
+      videoPlaceholder: entry.data.contentMode === "draft",
+      publicElectionResults: entry.data.contentMode === "published",
+    }),
+  };
+  leaves.push(leaf);
+  return leaf;
+});
+let privacyControlHtml = "";
+if (entry.data.pageId === "privacy") {
+  const control = withPrivacyChoiceControl(leaves);
+  const leafById = new Map(control.leaves.map((leaf) => [leaf.block.id, leaf]));
+  groups = renderContentGroups(blocks, (block) => leafById.get(block.id)!);
+  privacyControlHtml = control.endHtml;
+}
 const publicGroups = groupLinkCardDirectories(groups);
 const visibleBlocks = visibleLayoutBlocks(blocks);
 const hasTownLookup = visibleBlocks.some((block) => block.type === "town_lookup");
@@ -112,6 +126,7 @@ const hasTownLookup = visibleBlocks.some((block) => block.type === "town_lookup"
       <CmsBlockGroup group={item.group} cards={recordCards} />
     ),
   )}
+  <Fragment set:html={privacyControlHtml} />
 </div>
 
 <script>
