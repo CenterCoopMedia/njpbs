@@ -130,7 +130,7 @@ const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; d
     On: {
       tone: "success",
       icon: "check",
-      detail: "Feeds publish automatically after a publisher approves the first feed.",
+      detail: "Feeds publish automatically after a publisher approves the first feed, unless each feed needs approval.",
     },
   };
 
@@ -2440,7 +2440,7 @@ const PLUGIN_STEPS: { icon: "download" | "check" | "link" | "eye"; title: string
   {
     icon: "eye",
     title: "Approve",
-    text: "The first feed waits for a publisher's approval. Later feeds publish on their own until someone pauses them.",
+    text: "The first feed waits for a publisher's approval. Later feeds publish on their own, unless someone pauses them or chooses to approve each feed.",
   },
 ];
 
