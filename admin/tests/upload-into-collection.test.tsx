@@ -96,7 +96,10 @@ async function upload(files: File[]) {
   return start;
 }
 
-const batchChoice = () => screen.findByRole("combobox", { name: "Collection for every file" });
+async function batchChoice() {
+  fireEvent.click(await screen.findByRole("button", { name: "Change what every file starts with" }));
+  return screen.getByRole("combobox", { name: "Collection for every file" });
+}
 const placedRefs = () => vi.mocked(setMediaCollectionItems).mock.calls.map(([, request]) => request.refs[0]);
 
 beforeEach(() => {

@@ -40,7 +40,7 @@ import {
 } from "../../lib/upload-batch-store";
 
 export interface MediaUploadInitialState {
-  file: File;
+  file?: File;
   name?: string;
   category?: string;
   categories?: string[];
@@ -126,6 +126,13 @@ interface IntakeError {
   message: string;
 }
 
+/** The credit, license and WebP choice that every file starts with. */
+export interface UploadBatchValues {
+  credit: string;
+  license: string;
+  optimizeToWebp: boolean;
+}
+
 /** The unsaved part of a closed form: files that are not uploading, and the batch details. */
 interface MediaUploadFormDraft {
   items: MediaUploadQueueItem[];
@@ -135,7 +142,8 @@ interface MediaUploadFormDraft {
   batchShootLocation: string;
   batchMetadataRequested: boolean;
   batchLicense: string;
-  initialBatchLicense: string;
+  batchCredit: string;
+  batchOptimizeToWebp: boolean;
   appliedIncoming: readonly File[] | null;
   pendingIncoming: readonly File[];
 }
@@ -214,7 +222,11 @@ function itemMatchesInitialState(item: MediaUploadQueueItem, initial: MediaUploa
   );
 }
 
-function itemIsBlankPlaceholder(item: MediaUploadQueueItem, defaultCategory: string, batchLicense: string): boolean {
+function itemIsBlankPlaceholder(
+  item: MediaUploadQueueItem,
+  defaultCategory: string,
+  batch: UploadBatchValues,
+): boolean {
   return (
     item.file === null &&
     item.name === "" &&
@@ -223,13 +235,13 @@ function itemIsBlankPlaceholder(item: MediaUploadQueueItem, defaultCategory: str
     item.assignedCategories[0] === defaultCategory &&
     item.description === "" &&
     item.altText === "" &&
-    item.license === batchLicense &&
+    item.license === batch.license &&
     !item.licenseOverridden &&
-    item.credit === "" &&
+    item.credit === batch.credit &&
     item.shootLocation === "" &&
     !uploadMediaTagsText(item.tags) &&
     !item.metadataUpdateRequested &&
-    item.optimizeToWebp &&
+    item.optimizeToWebp === batch.optimizeToWebp &&
     item.status === "pending" &&
     item.error === null &&
     item.asset === null
@@ -297,8 +309,16 @@ export function useMediaUploadQueue({
   const [restored] = useState(() => draftStore?.peek() as MediaUploadFormDraft | undefined);
   const itemCounter = useRef(restored?.nextItemId ?? 1);
   const completionReported = useRef(false);
-  const initialBatchLicense = useRef(restored?.initialBatchLicense ?? initialState?.license ?? "");
-  const [batchLicense, setBatchLicense] = useState(restored?.batchLicense ?? initialBatchLicense.current);
+  const [initialBatch] = useState<UploadBatchValues>(() => ({
+    credit: initialState?.credit ?? "",
+    license: initialState?.license ?? "",
+    optimizeToWebp: initialState?.optimizeToWebp ?? true,
+  }));
+  const [batchLicense, setBatchLicense] = useState(restored?.batchLicense ?? initialBatch.license);
+  const [batchCredit, setBatchCredit] = useState(restored?.batchCredit ?? initialBatch.credit);
+  const [batchOptimizeToWebp, setBatchOptimizeToWebp] = useState(
+    restored?.batchOptimizeToWebp ?? initialBatch.optimizeToWebp,
+  );
   const [batchTitle, setBatchTitle] = useState(restored?.batchTitle ?? "");
   const [batchDescription, setBatchDescription] = useState(restored?.batchDescription ?? "");
   const [batchShootLocation, setBatchShootLocation] = useState(restored?.batchShootLocation ?? "");
@@ -313,13 +333,13 @@ export function useMediaUploadQueue({
     altText: seed?.altText ?? "",
     license: seed?.license ?? batchLicense,
     licenseOverridden: seed?.licenseOverridden ?? false,
-    credit: seed?.credit ?? "",
+    credit: seed?.credit ?? batchCredit,
     shootLocation: seed?.shootLocation ?? "",
     shootLocationFromFile: seed?.shootLocationFromFile,
     tags: seed?.tags ?? EMPTY_UPLOAD_MEDIA_TAGS,
     metadataUpdateRequested: seed?.metadataUpdateRequested ?? batchMetadataRequested,
     metadataRequestOverridden: seed?.metadataRequestOverridden ?? false,
-    optimizeToWebp: seed?.optimizeToWebp ?? true,
+    optimizeToWebp: seed?.optimizeToWebp ?? batchOptimizeToWebp,
     // A retried file keeps its own choice, also when that choice was no collection.
     collection: seed && "collection" in seed ? seed.collection : newFileCollection?.(),
     status: seed?.status ?? "pending",
@@ -366,21 +386,19 @@ export function useMediaUploadQueue({
   const pending = realItems.filter((item) => item.status === "pending");
   const completedQueue = realItems.length > 0 && realItems.every((item) => item.status === "succeeded");
   // An upload in flight, and a running batch with its details and remaining files, finish
-  // after the form closes, so they are not unsaved work.
+  // after the form closes, so they are not unsaved work. A credit, license or WebP choice for
+  // every file is not work on its own either: without a file there is nothing to lose.
   const dirty =
     (!uploadingBatch &&
-      (batchTitle !== "" ||
-        batchDescription !== "" ||
-        batchShootLocation !== "" ||
-        batchMetadataRequested ||
-        batchLicense !== initialBatchLicense.current)) ||
+      (batchTitle !== "" || batchDescription !== "" || batchShootLocation !== "" || batchMetadataRequested)) ||
     pendingIncoming.length > 0 ||
     items.some((item) => {
       if (item.status === "succeeded" || item.status === "uploading") return false;
       if (uploadingBatch && item.status === "pending") return false;
       // Removing the last queued file deliberately returns the form to its pristine empty
       // placeholder. Its generated id is implementation detail, not an unsaved user change.
-      if (itemIsBlankPlaceholder(item, defaultCategory, batchLicense)) {
+      const batch = { credit: batchCredit, license: batchLicense, optimizeToWebp: batchOptimizeToWebp };
+      if (itemIsBlankPlaceholder(item, defaultCategory, batch)) {
         return false;
       }
       if (item.id !== initialItem.current.id) {
@@ -468,6 +486,27 @@ export function useMediaUploadQueue({
               license: nextLicense,
             }
           : item,
+      ),
+    );
+  }
+
+  /** Changes the credit of every waiting file, except one that staff gave its own credit. */
+  function updateBatchCredit(credit: string) {
+    setBatchCredit(credit);
+    setItems((existing) =>
+      existing.map((item) =>
+        item.credit === batchCredit && item.status !== "uploading" && item.status !== "succeeded"
+          ? { ...item, credit }
+          : item,
+      ),
+    );
+  }
+
+  function updateBatchOptimizeToWebp(optimizeToWebp: boolean) {
+    setBatchOptimizeToWebp(optimizeToWebp);
+    setItems((existing) =>
+      existing.map((item) =>
+        item.status === "uploading" || item.status === "succeeded" ? item : { ...item, optimizeToWebp },
       ),
     );
   }
@@ -608,6 +647,8 @@ export function useMediaUploadQueue({
     batchShootLocation,
     batchMetadataRequested,
     batchLicense,
+    batchCredit,
+    batchOptimizeToWebp,
     appliedIncoming,
     pendingIncoming,
   });
@@ -620,6 +661,8 @@ export function useMediaUploadQueue({
     batchShootLocation,
     batchMetadataRequested,
     batchLicense,
+    batchCredit,
+    batchOptimizeToWebp,
     appliedIncoming,
     pendingIncoming,
   };
@@ -648,6 +691,8 @@ export function useMediaUploadQueue({
             : [
                 makeItem(null, {
                   license: state.batchLicense,
+                  credit: state.batchCredit,
+                  optimizeToWebp: state.batchOptimizeToWebp,
                   metadataUpdateRequested: state.batchMetadataRequested,
                 }),
               ],
@@ -657,7 +702,8 @@ export function useMediaUploadQueue({
         batchShootLocation: state.batchShootLocation,
         batchMetadataRequested: state.batchMetadataRequested,
         batchLicense: state.batchLicense,
-        initialBatchLicense: initialBatchLicense.current,
+        batchCredit: state.batchCredit,
+        batchOptimizeToWebp: state.batchOptimizeToWebp,
         appliedIncoming: state.appliedIncoming,
         pendingIncoming: state.pendingIncoming,
       } satisfies MediaUploadFormDraft);
@@ -989,14 +1035,16 @@ export function useMediaUploadQueue({
   function discard() {
     if (busy) return;
     for (const item of items) if (item.file) void dropUploadFile(item.file);
-    setItems([makeItem(null)]);
+    setItems([makeItem(null, initialBatch)]);
     setCurrentIndex(0);
     setIntakeErrors([]);
     setBatchTitle("");
     setBatchDescription("");
     setBatchShootLocation("");
     setBatchMetadataRequested(false);
-    setBatchLicense(initialBatchLicense.current);
+    setBatchLicense(initialBatch.license);
+    setBatchCredit(initialBatch.credit);
+    setBatchOptimizeToWebp(initialBatch.optimizeToWebp);
   }
   return {
     activeFileNumber,
@@ -1004,6 +1052,8 @@ export function useMediaUploadQueue({
     batchDescription,
     batchShootLocation,
     batchLicense,
+    batchCredit,
+    batchOptimizeToWebp,
     batchMetadataRequested,
     batchTitle,
     busy,
@@ -1046,7 +1096,9 @@ export function useMediaUploadQueue({
     submit,
     succeeded,
     takeFiles,
+    updateBatchCredit,
     updateBatchLicense,
+    updateBatchOptimizeToWebp,
     updateCurrent,
     uploadAllFiles,
     uploading,

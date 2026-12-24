@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Save your own upload defaults",
+  "body": "The upload window shows in one line what every file starts with: collection, credit, license and WebP. Select Change to use other values for one upload, or Save as my defaults to start each new upload with them. Your defaults are saved with your account. Collection for every file is now under Change.",
+  "prs": []
+}
