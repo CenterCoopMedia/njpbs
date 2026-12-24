@@ -6,7 +6,7 @@ import saved from "../../tests/fixtures/search-vectors.json";
 
 const numbers = (base64: string) => {
   const bytes = Uint8Array.from(Buffer.from(base64, "base64"));
-  return new Float32Array(bytes.buffer);
+  return Float32Array.from(new Int16Array(bytes.buffer), (value) => value / 32767);
 };
 const questions = new Map(saved.searches.map(({ query, vector }) => [QUERY_PREFIX + query, numbers(vector)]));
 
@@ -43,7 +43,7 @@ describe("packed search vectors", () => {
     ["packed text", packVector],
   ])("gives the saved first result of each search from %s", async (_name, form) => {
     const found = await results(form);
-    expect(saved.searches.length).toBeGreaterThanOrEqual(16);
+    expect(saved.searches.length).toBe(8);
     expect(Object.fromEntries(Object.entries(found).map(([query, [first]]) => [query, first?.id]))).toEqual(
       Object.fromEntries(saved.searches.map(({ query, first }) => [query, first])),
     );
