@@ -1109,6 +1109,8 @@ export interface RevisionSummary {
   contentVersion?: number | null;
   beforeVersion: number | null;
   version: number | null;
+  /** The version that this restore brought back. */
+  restoredVersion?: number | null;
   beforeStatus: string | null;
   status: string | null;
   beforeBlockCount: number | null;

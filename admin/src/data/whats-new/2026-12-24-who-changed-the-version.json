@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "See who saved or restored a version while you were editing",
+  "body": "When another person saves or restores a page, post, or record that you have open, Boardwalk now tells you who did it when you save. If they restored an earlier version, you also see its number. When you restore a version and another person saved first, a button opens the current version. The message that confirms a restore now stays on screen, and the version history shows which version was restored.",
+  "prs": []
+}

@@ -1,5 +1,6 @@
 import type { ComponentProps, Ref } from "react";
 import type { BlockEditor } from "./BlockEditor";
+import { overwriteWarning, versionChangeText, type VersionChange } from "../lib/version-conflict";
 import { AsyncActionButton, Button, InlineMessage, Toolbar } from "./ui/Primitives";
 
 interface BlockEditorFeedbackProps {
@@ -10,6 +11,7 @@ interface BlockEditorFeedbackProps {
   editorError: string | null;
   onClearEditorError: () => void;
   conflict: boolean;
+  conflictChange: VersionChange | null;
   conflictCopy: ComponentProps<typeof BlockEditor>["conflictCopy"];
   hasHomeComposition: boolean;
   allowConflictOverwrite: boolean;
@@ -32,6 +34,7 @@ export function BlockEditorFeedback({
   editorError,
   onClearEditorError,
   conflict,
+  conflictChange,
   conflictCopy,
   hasHomeComposition,
   allowConflictOverwrite,
@@ -102,7 +105,7 @@ export function BlockEditorFeedback({
           title={
             conflictCopy?.title ??
             (allowConflictOverwrite || hasHomeComposition
-              ? "Someone else saved this page while you were editing it"
+              ? `${versionChangeText(conflictChange, "page")} while you were editing it`
               : "This page was created while you were editing it")
           }
         >
@@ -111,7 +114,7 @@ export function BlockEditorFeedback({
               (hasHomeComposition
                 ? "Your changes are still here and have not been saved. Reload to review the latest version before applying your edits again."
                 : allowConflictOverwrite
-                  ? "Your changes are still here and have not been saved. Saving now would overwrite their work."
+                  ? overwriteWarning(conflictChange)
                   : "Your changes are still here and have not been saved. Reload the page to review the version that was created.")}
           </span>
           <Toolbar>
