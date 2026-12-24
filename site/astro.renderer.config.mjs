@@ -1,3 +1,4 @@
+import { assetsInlineLimit } from "./scripts/script-files.mjs";
 import { defineConfig } from "astro/config";
 import { unified } from "@astrojs/markdown-remark";
 import { rehypePublicContentLinks } from "./src/lib/public-content-links.ts";
@@ -19,7 +20,7 @@ export default defineConfig({
     // The preview prefix is assigned after rendering. Resolve browser assets
     // against their importing module, including Vite's dynamic preload graph.
     experimental: { renderBuiltUrl: () => ({ relative: true }) },
-    build: { chunkSizeWarningLimit: 4000 },
+    build: { chunkSizeWarningLimit: 4000, assetsInlineLimit },
     plugins: [{
       name: "njpbs-compiled-preview-assets",
       configEnvironment(name) {

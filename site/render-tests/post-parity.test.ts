@@ -1,4 +1,5 @@
 import { chromeSettings, newsPageId } from "../tests/fixtures/shadow-posts/chrome";
+import { refusedInlineScripts } from "../scripts/refused-inline-scripts";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -43,6 +44,12 @@ function renderFixture(read: any) {
 }
 
 describe("compiled and static Post output", () => {
+  it("has no inline script that the security policy refuses", async () => {
+    for (const read of [fixture, videoFixture, spotlight]) {
+      expect(refusedInlineScripts(await compiled.renderPublishedPost(renderFixture(read)))).toEqual([]);
+    }
+  });
+
   it("emits the registered archive redirect endpoint as a static release asset", () => {
     for (const alias of spotlightArchivePost.document.published.metadata.archiveLegacyPaths) {
       const shard = spotlightArchiveRedirectShard(alias);

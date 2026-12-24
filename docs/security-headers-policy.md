@@ -48,7 +48,7 @@ Site scripts are files, which `'self'` allows. A script stays inline only when i
 must run before the first paint, or when the publication check compares its exact
 text (the consent loaders). Its hash is in the policy and must match the emitted
 bytes. `site/tests/inline-script-policy.test.ts` checks the sources, and
-`site/scripts/inline-script-policy-dist.test.ts` checks the built pages. The Data Hub
+`site/scripts/refused-inline-scripts.ts` reads the built pages, Posts and compiled pages. The Data Hub
 page and the coverage map still have inline scripts without a hash.
 
 Upload connections use the configured `PUBLIC_SHARE_UPLOAD_ORIGIN`; no private account

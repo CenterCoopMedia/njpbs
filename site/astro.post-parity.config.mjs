@@ -1,3 +1,4 @@
+import { assetsInlineLimit } from "./scripts/script-files.mjs";
 import { defineConfig } from "astro/config";
 import { unified } from "@astrojs/markdown-remark";
 import { rehypePublicContentLinks } from "./src/lib/public-content-links.ts";
@@ -14,5 +15,5 @@ export default defineConfig({
   adapter: compiledRendererAdapter({ publicPostsOnly: true }),
   image: { service: { entrypoint: "astro/assets/services/noop" }, remotePatterns: [] },
   build: { format: "directory", assetsPrefix: "https://dev-public.example.org/posts/_shadow-assets" },
-  vite: { build: { chunkSizeWarningLimit: 4000 } },
+  vite: { build: { chunkSizeWarningLimit: 4000, assetsInlineLimit } },
 });
