@@ -45,6 +45,7 @@ import { recordsEqual } from "../lib/record-equality";
 import { withFieldDraft, withoutFieldDrafts } from "../lib/field-drafts";
 import { newLiveBlogVideoBlocks } from "../lib/publication-videos";
 import { createReplayConflictRecordId, HttpError, isConflictError } from "../lib/functions";
+import { conflictNoticeOptions } from "../lib/conflict-notice";
 import { overwriteWarning, versionChange, versionChangeText, type VersionChange } from "../lib/version-conflict";
 import {
   contentSectionField,
@@ -1576,12 +1577,17 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
             }
           }
         } catch (err) {
-          successNotice.show(
-            isConflictError(err)
-              ? "Your changes were not saved because this content changed elsewhere. Your draft is still here."
-              : `Save failed. ${err instanceof Error ? err.message : "Try again. Your draft is still here."}`,
-            { tone: "error" },
-          );
+          if (isConflictError(err)) {
+            successNotice.show(
+              "Your changes were not saved because this content changed elsewhere. Your draft is still here.",
+              conflictNoticeOptions(() => editorView?.openPane("details", "document")),
+            );
+          } else {
+            successNotice.show(
+              `Save failed. ${err instanceof Error ? err.message : "Try again. Your draft is still here."}`,
+              { tone: "error" },
+            );
+          }
           const replayRecordId = createReplayConflictRecordId(err);
           if (replayRecordId) {
             setAdvancedCreateRecordId(replayRecordId);
@@ -1780,6 +1786,8 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       {conflict ? (
         <InlineMessage
           className="record-form-conflict"
+          data-save-conflict
+          tabIndex={-1}
           tone="warning"
           role="alert"
           title={
