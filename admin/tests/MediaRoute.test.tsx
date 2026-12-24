@@ -3607,6 +3607,11 @@ describe("MediaRoute images grid", () => {
     await within(inspector).findByText("Your private review is version 1.");
     expect(within(viewer).getByRole("button", { name: "Save details" })).toBeDisabled();
     expect(within(viewer).getAllByText("Your review saved")).toHaveLength(1);
+    // On another part the footer says it, because the review's own notice is not on screen.
+    fireEvent.click(within(inspector).getByRole("tab", { name: "Comments" }));
+    expect(within(viewer).getAllByText("Your review saved").filter((notice) => !notice.closest("[hidden]"))).toHaveLength(1);
+    fireEvent.click(within(inspector).getByRole("tab", { name: "Your review" }));
+    expect(within(viewer).getAllByText("Your review saved")).toHaveLength(1);
     // The footer keeps only Replace file, which the viewer now offers too (#1490); no empty Save row.
     const footer = inspector.querySelector<HTMLElement>(".ui-inspector-footer")!;
     expect(footer).toHaveTextContent(/^Replace file$/);

@@ -54,7 +54,7 @@ describe("SelectionBar", () => {
       selectionSummary({ count: 7, offPage: 3, cap: 100 }),
     );
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "Add to favorites", "Add to collection", "Edit selected", "Clear selection",
+      "Add to favorites", "Remove from favorites", "Add to collection", "Edit selected", "Clear selection",
     ]);
   });
 

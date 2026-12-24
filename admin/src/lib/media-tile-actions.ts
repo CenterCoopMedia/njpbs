@@ -270,20 +270,21 @@ export function mediaClusterActions(actions: readonly MediaTileAction[]): MediaT
 
 /**
  * The menu for a multi-selection, which is also the selection bar's action set. For
- * images and video: one favorite action, Remove only when each selected item is a favorite;
- * Edit selected, when the role can edit; Download, when the host saves the set; then Clear selection. Bulk mode opens only from Edit selected.
+ * images and video: one favorite action, Remove when each selected item is a favorite and Add
+ * otherwise, or both while a state is not known; Edit selected, when the role can edit; Download,
+ * when the host saves the set; then Clear selection. Bulk mode opens only from Edit selected.
  */
 export function mediaSelectionActions({
   surface,
   count,
   canEdit,
-  allFavorites = false,
+  allFavorites,
   download = false,
 }: {
   surface: MediaTileSurface;
   count: number;
   canEdit: boolean;
-  /** Each selected item is a favorite, so the action removes them. */
+  /** Whether each selected item is a favorite. Without an answer, neither action can be ruled out. */
   allFavorites?: boolean;
   download?: boolean;
 }): MediaTileAction[] {
@@ -295,15 +296,20 @@ export function mediaSelectionActions({
   const favoriteActions: MediaTileAction[] =
     count >= 1 && count <= 100
       ? [
-          allFavorites
-            ? {
-                id: "favorite-remove",
-                label: "Remove from favorites",
-                icon: "heart-off",
-                group: "organize",
-                hidden: false,
-              }
-            : { id: "favorite-add", label: "Add to favorites", icon: "heart", group: "organize", hidden: false },
+          {
+            id: "favorite-add",
+            label: "Add to favorites",
+            icon: "heart",
+            group: "organize",
+            hidden: allFavorites === true,
+          },
+          {
+            id: "favorite-remove",
+            label: "Remove from favorites",
+            icon: "heart-off",
+            group: "organize",
+            hidden: allFavorites === false,
+          },
         ]
       : [];
   return [

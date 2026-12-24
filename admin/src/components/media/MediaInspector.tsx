@@ -653,7 +653,9 @@ function MediaInspectorContent({
     </div>
   ) : null;
   const previewActions = docked && (favoriteControl || replaceControl);
-  const showSavedNotice = saved && !reviewOnlySaved;
+  // The review shows its own notice, so the footer speaks for it only while another part is on screen.
+  const reviewNotice = reviewOnlySaved && inParts && view !== "review";
+  const showSavedNotice = saved && (!reviewOnlySaved || reviewNotice);
   const footer =
     actionsTarget && canEdit && !error && !showSavedNotice && !previewActions && !showFramedCancel ? undefined : (
       <div className="media-image-inspector-footer" data-viewer-keys="off" data-pinned={pinFormActions || undefined}>
@@ -664,8 +666,8 @@ function MediaInspectorContent({
           </InlineMessage>
         ) : null}
         {showSavedNotice ? (
-          <InlineMessage tone="success" title="Media details saved">
-            The current version is {asset.version}.
+          <InlineMessage tone="success" title={reviewNotice ? "Your review saved" : "Media details saved"}>
+            {reviewNotice ? "Only you can see your review." : `The current version is ${asset.version}.`}
           </InlineMessage>
         ) : null}
         {previewActions ? (

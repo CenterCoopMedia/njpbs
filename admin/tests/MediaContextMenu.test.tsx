@@ -159,7 +159,7 @@ describe("MediaContextMenu", () => {
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
     const surface = screen.getByRole("menu", { name: "5 items" });
     expect(surface.querySelector(".ui-menu-title")).toHaveTextContent("5 items");
-    expect(labels()).toEqual(["Add to favorites", "Add to collection", "Clear selection"]);
+    expect(labels()).toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Clear selection"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear selection" }));
     expect(props.onSelectionAction).toHaveBeenCalledWith("clear-selection");
     expect(props.onAction).not.toHaveBeenCalled();
@@ -196,6 +196,6 @@ describe("MediaContextMenu", () => {
     });
     fireEvent.contextMenu(container.querySelector(".media-tile-thumb") as HTMLElement);
     expect(screen.getByRole("menu", { name: "31 items" })).toBeInTheDocument();
-    expect(labels()).toEqual(["Add to favorites", "Edit selected", "Clear selection"]);
+    expect(labels()).toEqual(["Add to favorites", "Remove from favorites", "Edit selected", "Clear selection"]);
   });
 });

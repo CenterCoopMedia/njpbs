@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaFavoriteButton } from "../src/components/MediaFavoriteButton";
 import type { MediaFavoriteRef } from "../src/lib/media-favorites";
@@ -61,7 +61,7 @@ beforeEach(() => {
 
 describe("useMediaFavorites", () => {
   it("knows a selection's favorites after the page that showed them is gone, for this account only", async () => {
-    const all: boolean[] = [];
+    const all: (boolean | undefined)[] = [];
     function Selection({ userId, refs }: { userId: string; refs: MediaFavoriteRef[] }) {
       all.push(useMediaFavorites(userId, refs, defaultToken).allFavorites([r2]));
       return null;
@@ -70,13 +70,30 @@ describe("useMediaFavorites", () => {
       success: true, states: refs.map(ref => ({ ref, favorite: ref.backend === "r2" })),
     }));
     const { rerender } = render(<Selection userId="user-a" refs={[r2]} />);
-    expect(all.at(-1)).toBe(false);
+    // Not known yet, which is not the same as not a favorite.
+    expect(all.at(-1)).toBeUndefined();
     await waitFor(() => expect(all.at(-1)).toBe(true));
     rerender(<Selection userId="user-a" refs={[s3]} />);
     await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
     expect(all.at(-1)).toBe(true);
     rerender(<Selection userId="user-b" refs={[s3]} />);
-    expect(all.at(-1)).toBe(false);
+    expect(all.at(-1)).toBeUndefined();
+  });
+
+  it("forgets the state of items on other pages when a batch may have changed them", async () => {
+    mocks.list.mockImplementation(async (_token: string, refs: MediaFavoriteRef[]) => ({
+      success: true, states: refs.map(ref => ({ ref, favorite: false })),
+    }));
+    const { result, rerender } = renderHook(({ refs }: { refs: MediaFavoriteRef[] }) =>
+      useMediaFavorites("user-a", refs, defaultToken), { initialProps: { refs: [r2] as MediaFavoriteRef[] } });
+    await waitFor(() => expect(result.current.allFavorites([r2])).toBe(false));
+    rerender({ refs: [s3] });
+    await waitFor(() => expect(result.current.allFavorites([s3])).toBe(false));
+    expect(result.current.allFavorites([r2])).toBe(false);
+    act(() => result.current.reconcile());
+    expect(result.current.allFavorites([r2])).toBeUndefined();
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
+    expect(result.current.allFavorites([s3])).toBe(false);
   });
 
   it("loads one source-aware projection for a visible page", async () => {

@@ -151,13 +151,10 @@ describe("media tile actions", () => {
 
   it("offers image and video batch favorites and keeps the existing collection and edit caps", () => {
     const images = mediaSelectionActions({ surface: "images", count: 12, canEdit: false });
-    expect(images.filter((action) => !action.hidden).map((action) => action.label)).toEqual(["Add to favorites", "Add to collection", "Clear selection"]);
+    expect(images.filter((action) => !action.hidden).map((action) => action.label)).toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Clear selection"]);
     const videos = mediaSelectionActions({ surface: "video", count: 12, canEdit: true });
-    expect(videos.filter((action) => !action.hidden).map((action) => action.label)).toEqual(["Add to favorites", "Add to collection", "Edit selected", "Clear selection"]);
-    expect(videos.filter((action) => action.id.startsWith("favorite"))).toHaveLength(1);
-    // Only a selection of favorites alone offers Remove, in the same place.
-    expect(mediaSelectionActions({ surface: "images", count: 12, canEdit: false, allFavorites: true })
-      .filter((action) => !action.hidden).map((action) => action.label)).toEqual(["Remove from favorites", "Add to collection", "Clear selection"]);
+    expect(videos.filter((action) => !action.hidden).map((action) => action.label)).toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Edit selected", "Clear selection"]);
+    expect(videos.filter((action) => action.id.startsWith("favorite"))).toHaveLength(2);
     expect(mediaSelectionActions({ surface: "video", count: 12, canEdit: false }).find((action) => action.id === "edit-selected")?.hidden).toBe(true);
     // Over the collection limit the menu hides Add to collection; the bar shows it disabled with the reason.
     const over = mediaSelectionActions({ surface: "images", count: 31, canEdit: false });
@@ -172,10 +169,20 @@ describe("media tile actions", () => {
     expect(mediaMenuItems(overBulk, () => {}).find((item) => item.key === "edit-tags")?.hidden).toBe(true);
   });
 
+  it("offers one favorite action in the menu and the bar once each state is known", () => {
+    for (const surface of ["images", "video"] as const) {
+      for (const [allFavorites, expected] of [[true, "favorite-remove"], [false, "favorite-add"]] as const) {
+        const actions = mediaSelectionActions({ surface, count: 12, canEdit: true, allFavorites });
+        for (const shown of [actions.filter((action) => !action.hidden), mediaBarActions(actions)])
+          expect(shown.map((action) => action.id).filter((id) => id.startsWith("favorite"))).toEqual([expected]);
+      }
+    }
+  });
+
   it("includes batch favorites only for image selections of 1 through 100, in both menu and bar", () => {
     for (const count of [0, 1, 100, 101]) {
       const actions = mediaSelectionActions({ surface: "images", count, canEdit: true });
-      const expected = count >= 1 && count <= 100 ? ["favorite-add"] : [];
+      const expected = count >= 1 && count <= 100 ? ["favorite-add", "favorite-remove"] : [];
       for (const items of [actions, mediaBarActions(actions)]) {
         const favorites = items.filter(action => action.id.startsWith("favorite"));
         expect(favorites.map(action => action.id)).toEqual(expected);
@@ -293,18 +300,18 @@ describe("media tile actions", () => {
     expect(mediaTileActions(image()).map((action) => action.id)).not.toContain("download");
     // A selection offers Download before Clear selection only when the host saves the set.
     expect(mediaSelectionActions({ surface: "video", count: 2, canEdit: false, download: true }).filter((action) => !action.hidden).map((action) => action.label))
-      .toEqual(["Add to favorites", "Add to collection", "Download", "Clear selection"]);
+      .toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Download", "Clear selection"]);
     expect(mediaSelectionActions({ surface: "images", count: 2, canEdit: true }).filter((action) => !action.hidden).map((action) => action.id)).not.toContain("download");
   });
 
   it("the images selection offers Edit selected only when the role can edit", () => {
     const shown = (canEdit: boolean) => mediaSelectionActions({ surface: "images", count: 4, canEdit })
       .filter((action) => !action.hidden).map((action) => action.label);
-    expect(shown(true)).toEqual(["Add to favorites", "Add to collection", "Edit selected", "Clear selection"]);
-    expect(shown(false)).toEqual(["Add to favorites", "Add to collection", "Clear selection"]);
+    expect(shown(true)).toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Edit selected", "Clear selection"]);
+    expect(shown(false)).toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Clear selection"]);
     // Video offers its own Edit selected.
     expect(mediaSelectionActions({ surface: "video", count: 4, canEdit: true }).filter((action) => !action.hidden).map((action) => action.label))
-      .toEqual(["Add to favorites", "Add to collection", "Edit selected", "Clear selection"]);
+      .toEqual(["Add to favorites", "Remove from favorites", "Add to collection", "Edit selected", "Clear selection"]);
   });
 
   it("builds Menu items that call back with the action id and keep hidden flags", () => {

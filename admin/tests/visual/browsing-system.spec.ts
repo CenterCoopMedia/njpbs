@@ -199,9 +199,7 @@ test("phone text preference keeps selection action words and clears space for th
   await grid.getByRole("checkbox").first().check();
   const bar = page.getByRole("group", { name: "Image selection", exact: true });
   await expect(bar).toHaveAttribute("data-presentation", "text");
-  // Add or Remove, never both (#1490).
-  await expect(bar.getByRole("button", { name: "Remove from favorites", exact: true })).toHaveCount(0);
-  for (const label of ["Add to favorites", "Add to collection", "Clear selection"]) {
+  for (const label of ["Add to favorites", "Remove from favorites", "Add to collection", "Clear selection"]) {
     const action = bar.getByRole("button", { name: label, exact: true });
     await expect(action.locator(".media-selection-bar-label")).toBeVisible();
     const box = (await action.boundingBox())!;

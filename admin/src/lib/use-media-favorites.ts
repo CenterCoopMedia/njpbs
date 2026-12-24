@@ -184,6 +184,7 @@ export function useMediaFavorites(
         renderPending((value) => value + 1);
       }
       if (reconcile && contextRef.current.userId === mutation.userId) {
+        delete seen.current.values[key];
         setMutationRevision((value) => value + 1);
       }
     }
@@ -197,9 +198,11 @@ export function useMediaFavorites(
 
   return {
     value: (ref: MediaFavoriteRef) => visible?.values[mediaFavoriteKey(ref)],
-    /** True when each item is a favorite, as last seen. An item never seen counts as not one. */
-    allFavorites: (items: readonly MediaFavoriteRef[]) =>
-      items.length > 0 && items.every((ref) => seen.current.values[mediaFavoriteKey(ref)] === true),
+    /** Whether each item is a favorite, as last seen. Undefined while that is not known. */
+    allFavorites: (items: readonly MediaFavoriteRef[]): boolean | undefined => {
+      const states = items.map((ref): boolean | undefined => seen.current.values[mediaFavoriteKey(ref)]);
+      return states.includes(false) ? false : states.length === 0 || states.includes(undefined) ? undefined : true;
+    },
     pending: (ref: MediaFavoriteRef) => pendingMutations.current.has(operationKey(ref)),
     loadError: visible?.loadError ?? "",
     saveError: visible?.saveError ?? "",
@@ -209,7 +212,11 @@ export function useMediaFavorites(
     },
     // A batch can finish after the server saved some items and the request still failed,
     // and a single-item write must not swallow that reload.
-    reconcile: () => setAttempt((value) => value + 1),
+    // The reload covers this page only, so the states of items on other pages are not known any more.
+    reconcile: () => {
+      seen.current.values = {};
+      setAttempt((value) => value + 1);
+    },
     setFavorite,
     toggle,
   };
