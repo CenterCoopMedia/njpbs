@@ -564,8 +564,8 @@ describe("quiet hours", () => {
     ],
   ])("holds email from midnight to 7:00 AM ET in %s", async (_season, midnight, last, seven, evening) => {
     work.files = [video("transcript_failed", { at: before(midnight, 60) })];
-    expect(await run(midnight)).toEqual({});
-    expect(await run(last)).toEqual({});
+    expect(await run(midnight)).toEqual({ "staff-1": { state: "nothing" } });
+    expect(await run(last)).toEqual({ "staff-1": { state: "nothing" } });
     expect(sendEmail).not.toHaveBeenCalled();
     expect(await run(seven)).toMatchObject({ "staff-1": { state: "sent" } });
     work.files = [video("transcript_failed", { id: "video-3", at: before(evening, 40) })];
@@ -581,7 +581,7 @@ describe("quiet hours", () => {
     work.drafts = [
       { id: "story-2", kind: "post", title: "Planned", state: "draft", scheduleFailedAt: before(night, 5) },
     ];
-    expect(await run(night)).toEqual({});
+    expect(await run(night)).toEqual({ "staff-1": { state: "nothing" } });
     work.published = [story({ state: "live", fault: undefined, at: before(night, 10) })];
     expect(await run(seven)).toEqual({ "staff-1": { state: "sent", notices: 1 } });
     expect(subjects()).toEqual(["Your scheduled story did not go live: Planned"]);
@@ -594,6 +594,20 @@ describe("quiet hours", () => {
     expect(await run(evening)).toEqual({ "staff-1": { state: "retry" } });
     // Nothing of this person is new in the morning, and the refusal is hours old.
     expect(await run(seven, { readSignalsFn: async () => new Map() })).toEqual({ "staff-1": { state: "sent", notices: 1 } });
+  });
+
+  it("tells at 7:00 AM about a failure that came after the one before was solved in the night", async () => {
+    const evening = "2026-12-23T03:00:00.000Z";
+    work.published = [story({ at: before(evening, 10), liveVersion: 4 })];
+    await run(evening);
+    work.published = [story({ state: "live", fault: undefined, at: before(evening, 10), liveVersion: 5 })];
+    await run(night);
+    // The page of version 6 fails its check, so its version alone does not show a new problem.
+    work.published = [story({ at: before(night, -60), liveVersion: 6, pageFailed: true, update: true })];
+    await run(before(night, -70));
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    await run(seven);
+    expect(subjects()).toEqual(["Your story did not go live: Harbor story", "Your update did not go live: Harbor story"]);
   });
 
   it("sends one email at 7:00 AM, without what was solved in the night", async () => {
