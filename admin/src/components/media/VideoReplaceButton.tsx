@@ -260,10 +260,15 @@ export function VideoReplaceButton({
     try {
       if (confirming) {
         const send = confirming === "rollback" ? rollbackVideoReplacement : requestVideoViewingCopy;
-        const result = await whenItsTurn(async () => send(await getIdToken(), asset.id, expectedVersion), {
-          signal: controller.current.signal,
-          onWait: () => setWaitingForTurn(true),
-        });
+        const { signal } = controller.current;
+        const result = await whenItsTurn(
+          async () => {
+            const token = await getIdToken();
+            signal.throwIfAborted();
+            return send(token, asset.id, expectedVersion);
+          },
+          { signal, onWait: () => setWaitingForTurn(true) },
+        );
         if (alive.current) callbacks.current.onUpdated(result.asset);
       } else if (file) {
         const requireActiveSession = Boolean(transfer.current);

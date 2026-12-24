@@ -615,6 +615,22 @@ describe("new viewing copy", () => {
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.getByRole("button", { name: "Make a new viewing copy" })).toBeEnabled();
     });
+
+    it("sends nothing when staff cancel while the next request gets its token", async () => {
+      answer = endpoint => endpoint === COPY_ENDPOINT ? wait() : Response.json(status({ state: "none", asset: current, history: [] }));
+      let held = false, release = (_token: string) => {};
+      show({ asset: current, getIdToken: () => held ? new Promise<string>(resolve => { release = resolve; }) : Promise.resolve("fixture-token") });
+      await act(async () => {});
+      open(); confirm();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      held = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await act(async () => { release("late-token"); await vi.advanceTimersByTimeAsync(1_000); });
+      expect(sent()).toBe(1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
   });
 
   it("asks for a restore instead of a request while the original is archived", async () => {
