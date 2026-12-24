@@ -203,8 +203,9 @@ async function baselineHomeSources(
 
 /** Home can reuse a bounded, purge-witnessed authority lease. Other Page hits
  * and misses read current origin authority. A stored page whose digest the origin confirms serves
- * at once; after its 60 s lease the full check then runs behind the reply. Guarded fallback keeps
- * outages readable. */
+ * at once; after its 60 s lease the full check then runs behind the reply. The same happens when
+ * only an edit elsewhere ended the digest: that visitor gets the stored page and the next visitor
+ * gets the new one. Guarded fallback keeps outages readable. */
 export function createNoBuildPageWorker(deps: {
   target?: PublicationTarget;
   rendererSha: string;
@@ -212,7 +213,7 @@ export function createNoBuildPageWorker(deps: {
   cache: Pick<Cache, "match" | "put">;
   /** `background` tells the origin log that this read renews a stored page behind a reply. */
   getDecision(path: string, method: string, pageStatus?: boolean, background?: boolean): Promise<NoBuildPageReply>;
-  isDecisionCurrent?(digest: string): Promise<boolean>;
+  isDecisionCurrent?(digest: string, removal?: { digest: string; pageId: string }): Promise<boolean | "renewable">;
   render(content: PublishedPageContent): Promise<string>;
   now?: () => Date;
   renderContext?(content: PublicPageContextContent): Promise<string>;
@@ -443,15 +444,28 @@ export function createNoBuildPageWorker(deps: {
           publicPageRequest && path !== "/" ? unlessWithdrawn(path, deps.readAbsence, copy) : copy(),
         );
       };
+      // A reload and each CMS publication check ask for the newest page, not the stored one.
+      const explicitRefresh = /no-cache|no-store|max-age=0/i.test(request.headers.get("cache-control") ?? "");
       /** A stored page serves only while the origin confirms its digest. Every edit, withdrawal,
        * pause and release ends that digest; the clock ends `until`. No answer counts as a no. The
-       * withdrawal catalog is read again after the answer, because a take-down can come meanwhile. */
-      async function confirmed(reuse: { digest: string; until: number } | null): Promise<boolean> {
+       * withdrawal catalog is read again after the answer, because a take-down can come meanwhile.
+       * "renewable" means that the page can serve once more while its next version is made: nothing
+       * was withdrawn or paused, and this Page was not published again. */
+      async function confirmed(
+        reuse: { digest: string; until: number; removal?: { digest: string; pageId: string } } | null,
+      ): Promise<boolean | "renewable"> {
         if (!reuse || !deps.isDecisionCurrent) return false;
+        const removal = deps.waitUntil && !explicitRefresh ? reuse.removal : undefined;
         try {
-          const current = await measure("reuse", () => bounded(deps.isDecisionCurrent!(reuse.digest), REUSE_CHECK_MS));
-          if (current !== true || (await measure("withdrawal", () => deps.readWithdrawal!(path)))) return false;
-          return reuse.until > nowMs();
+          const current = await measure("reuse", () =>
+            bounded(
+              removal ? deps.isDecisionCurrent!(reuse.digest, removal) : deps.isDecisionCurrent!(reuse.digest),
+              REUSE_CHECK_MS,
+            ),
+          );
+          if (current !== true && !(removal && current === "renewable")) return false;
+          if (await measure("withdrawal", () => deps.readWithdrawal!(path))) return false;
+          return reuse.until > nowMs() && current;
         } catch {
           return false;
         }
@@ -541,11 +555,7 @@ export function createNoBuildPageWorker(deps: {
               : undefined;
           // Home shares Posts' witnessed ten-second edge freshness. Private,
           // query-bearing and explicit revalidation requests still read origin.
-          const anonymousHome =
-            canCacheResponse &&
-            path === "/" &&
-            !!deps.readWithdrawal &&
-            !request.headers.get("cache-control")?.match(/no-cache|no-store|max-age=0/i);
+          const anonymousHome = canCacheResponse && path === "/" && !!deps.readWithdrawal && !explicitRefresh;
           if (
             anonymousHome &&
             candidate &&
@@ -563,8 +573,10 @@ export function createNoBuildPageWorker(deps: {
           const homeFence = anonymousHome ? await cacheWork(() => responseCache.beginHome()) : undefined;
           if (candidate && deps.readWithdrawal && withdrawalKnown && !withdrawal) {
             const leased = candidate.expiresAt > nowMs();
-            if ((leased || deps.waitUntil) && (await confirmed(candidate.reuse))) {
-              if (!leased) refreshBehind(deps.waitUntil!);
+            const answer = (leased || deps.waitUntil) && (await confirmed(candidate.reuse));
+            if (answer) {
+              if (answer === "renewable") candidate.response.headers.set("x-njpbs-page-cache", "stale");
+              if (!leased || answer === "renewable") refreshBehind(deps.waitUntil!);
               else if (homeFence) await cacheWork(() => responseCache.qualifyHome(candidate, homeFence));
               return candidate.response;
             }

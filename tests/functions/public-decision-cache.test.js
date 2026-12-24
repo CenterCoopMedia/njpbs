@@ -300,6 +300,57 @@ describe("public Page decisions", () => {
     }
   });
 
+  it("lets a stored Page serve once more after an edit elsewhere, but not after a withdrawal, a pause or its own publication", async () => {
+    const ownerRef = firestore.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`);
+    await bump(transaction => {
+      const document = { id: "contact", template: "genericPage", section: "about", version: 1, title: "Contact", blocks: [],
+        status: "published", publiclyVisible: true, publishAt: "2026-10-12T11:00:00.000Z" };
+      document.published = snapshots.createPublishedSnapshot({ collection: "cmsPages", document,
+        publishedAt: document.publishAt, publishedBy: "fixture-editor" });
+      transaction.set(firestore.doc("cmsPages/contact"), document);
+      transaction.set(ownerRef, { schemaVersion: 1, pageId: "contact", rendererSha, servingEnabled: true, generation: 5,
+        operationId: "C".repeat(20), sourceVersion: 1, visible: true, path: "/contact/", ownedPaths: ["/contact/"],
+        snapshotDigest: ownership.digest(document.published), runtime: { owner: "cloudflare", release: rendererSha } });
+      transaction.set(ownership.pageRouteRef(firestore, "/contact/"), { schemaVersion: 1, pageId: "contact", path: "/contact/" });
+      transaction.set(firestore.doc("system/noBuildPostAdmission"), { schemaVersion: 2, revision: 1, enabled: true,
+        families: { pages: { mode: "all" } }, backgroundBucket: "njpbs-dev-public-artifacts" });
+    });
+    const { cached } = handlers();
+    const removalOf = reply => reply.headers["x-njpbs-public-decision-removal-digest"];
+    const store = async () => {
+      const reply = await measured(cached, page("/contact/"));
+      expect(reply.body.kind).toBe("page");
+      return { digest: digestOf(reply), removal: { digest: removalOf(reply), pageId: "contact" } };
+    };
+    const ask = async stored => (await measured(cached, { mode: "public-decision-current-v1", ...stored })).body;
+    let stored = await store();
+    expect(removalOf(await measured(cached, page("/contact/")))).toBe(stored.removal.digest);
+    expect(await ask(stored)).toEqual({ kind: "decision-current", current: true });
+    const edits = [
+      [true, () => bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-01"), { version: 9 }))],
+      [false, () => bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-00"), { publiclyVisible: false }), { withdrawal: true })],
+      [false, () => bump(transaction => transaction.update(ownerRef, { operationId: "D".repeat(20) }))],
+      [false, () => firestore.doc("system/noBuildPostAdmission").update({ revision: 2 })],
+      [false, () => firestore.doc(ownership.PAGE_CAPABILITY_PATH).update({ servingEnabled: false })],
+    ];
+    for (const [renewable, edit] of edits) {
+      await edit();
+      expect(await ask(stored)).toEqual({ kind: "decision-current", current: false, renewable });
+      if (edit !== edits.at(-1)[1]) stored = await store();
+    }
+    await firestore.doc("system/publicDeployment").update({ state: "candidate" });
+    expect((await ask(stored)).renewable).toBe(false);
+    for (const removal of [null, {}, { digest: "x", pageId: "contact" }, { digest: stored.digest, pageId: "a/b" }])
+      expect((await measured(cached, { mode: "public-decision-current-v1", digest: stored.digest, removal })).statusCode).toBe(400);
+  });
+
+  it("keeps Home strict: its reply names no removal digest", async () => {
+    await seedOwnedHomeDecisionFixture(firestore);
+    const { cached } = handlers();
+    const home = await measured(cached, page("/"));
+    expect([home.body.kind, home.headers["x-njpbs-public-decision-removal-digest"]]).toEqual(["page", undefined]);
+  });
+
   it("ends the reuse time of Home at a scheduled Post, a pin end and a banner start", async () => {
     stopClock();
     const { cached } = handlers();

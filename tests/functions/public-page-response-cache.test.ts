@@ -152,7 +152,7 @@ it("never extends the origin lease and ignores renewed transport metadata in the
   expect(s.getDecision).toHaveBeenCalledTimes(6);
 });
 
-it.each([{ headers: { authorization: "synthetic" } }, { headers: { cookie: "synthetic=1" } }, { method: "HEAD" }])(
+it.each([{ headers: { authorization: "synthetic" } }, { headers: { range: "bytes=0-9" } }, { method: "HEAD" }])(
   "bypasses all page caches for private or HEAD requests (%j)", async init => {
     const s = setup();
     await s.worker.fetch(request());
@@ -162,12 +162,35 @@ it.each([{ headers: { authorization: "synthetic" } }, { headers: { cookie: "synt
     expect(s.cache.put).not.toHaveBeenCalled();
   });
 
-it("does not cache queries, exports or preview origins", async () => {
+// Every reader who answered the consent notice sends a cookie, and a newsletter link has a referral query (#1651).
+it("serves one copy to readers with a cookie or a referral query, and still asks the origin first", async () => {
+  const s = setup();
+  const readers = [
+    request("", { headers: { cookie: "njpbs_consent=granted; _ga=GA1.1.1.1" } }),
+    request("?utm_source=newsletter&fbclid=1"),
+    request(),
+  ];
+  expect((await s.worker.fetch(readers[0]))!.headers.get("x-njpbs-page-cache")).toBe("miss");
+  for (const reader of readers) {
+    const response = (await s.worker.fetch(reader))!;
+    expect(response.headers.get("x-njpbs-page-cache")).toBe("hit");
+    expect(response.headers.has("set-cookie")).toBe(false);
+  }
+  expect(s.renderContext).toHaveBeenCalledTimes(1);
+  expect([...s.entries.keys()].filter(key => key.includes("__public-page-response"))).toHaveLength(1);
+  expect(s.getDecision).toHaveBeenCalledTimes(5);
+  s.readWithdrawal.mockResolvedValue({ pageId: "contact", operationId: "A".repeat(20), sourceVersion: 7,
+    revision: 3, ownedPaths: ["/contact/"], verifiedAt: initial });
+  s.setDecision({ ...decision(2), kind: "gone" });
+  for (const reader of readers) expect((await s.worker.fetch(reader))!.status).toBe(410);
+});
+
+it("does not cache CMS checks, exports or preview origins", async () => {
   for (const path of ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"]) {
     expect(cacheablePageRequest(new Request(`${target.origin}${path}`), path)).toBe(false);
   }
   const s = setup();
-  await s.worker.fetch(request("?preview=1"));
+  await s.worker.fetch(request("?cms-receipt=1"));
   expect(s.cache.match).not.toHaveBeenCalled(); expect(s.cache.put).not.toHaveBeenCalled();
   const dev = createPublicPageResponseCache({ cache: s.cache, target: publicationTarget("development"), rendererSha, now: () => initial });
   await dev.store("/contact/", decision(), new Response("private")); await dev.read("/contact/");
@@ -229,17 +252,20 @@ it("does not put private development responses in either page cache", async () =
 });
 
 
-it.each([false, true])("keeps receipt-backed Page hits current (expiry race: %s)", async expiry => {
-  const s = setup();
-  const contextDigest = sha("njpbs-public-context-v1:1");
-  s.setDecision({ kind: "page", decisionCacheUntil: initial + 60_000,
+function publishedDecision(revision = 1): NoBuildPageReply {
+  const contextDigest = sha(`njpbs-public-context-v1:${revision}`);
+  return { kind: "page", decisionCacheUntil: initial + 60_000,
     receipt: { schemaVersion: 1, pageId: "contact", rendererSha, operationId: "A".repeat(20),
       sourceVersion: 7, snapshotDigest: "b".repeat(64), contextDigest, path: "/contact/", ownedPaths: ["/contact/"],
       generation: 3, operationGeneration: 3, codeGeneration: 1, visible: true, admissionRevision: 1 },
-    published: { kind: "published-page", sourceSeal: { rendererSha, contextRevision: 1, contextDigest },
+    published: { kind: "published-page", sourceSeal: { rendererSha, contextRevision: revision, contextDigest },
       page: { pageId: "contact", path: "/contact/", family: "article", template: "genericPage", title: "Published contact",
         contentMode: "published", sourceVersion: 7, publishedAt: "2026-10-12T12:00:00Z", blocks: [], assets: {} },
-      posts: [], assets: [], joinedRecords: [], settings: [], navigationPages: [] } });
+      posts: [], assets: [], joinedRecords: [], settings: [], navigationPages: [] } };
+}
+it.each([false, true])("keeps receipt-backed Page hits current (expiry race: %s)", async expiry => {
+  const s = setup();
+  s.setDecision(publishedDecision());
   const first = await s.worker.fetch(request());
   expect(first!.headers.get("x-njpbs-content-source")).toBe("cms-page-no-build");
   expect(first!.headers.get("x-njpbs-page-cache")).toBe("miss");
@@ -482,6 +508,68 @@ it.each([["inside the lease", 30_000], ["after the lease", 5 * MINUTE]])(
     expect((await s.read())[0]).toBe(410);
     expect(s.behind()).toBe(0);
   });
+
+// An edit elsewhere (another Page, a Post, a setting) ends the digest of every Page (#1651).
+function renewableSetup() {
+  const s = reuseSetup();
+  let removal = "f".repeat(64);
+  const decide = s.getDecision.getMockImplementation()!;
+  s.getDecision.mockImplementation(async () => {
+    const { contextReceipt, decisionCacheUntil, decisionDigest, decisionReuseUntil } = await decide();
+    return { ...publishedDecision(contextReceipt!.contextRevision), decisionCacheUntil, decisionDigest, decisionReuseUntil,
+      decisionRemovalDigest: removal } as never;
+  });
+  s.render.mockImplementation(async () =>
+    `<!doctype html><html>Public revision ${(await decide()).contextReceipt!.contextRevision}</html>`);
+  s.isDecisionCurrent.mockImplementation((async (asked: string, asks?: { digest: string; pageId: string }) =>
+    asked === (await decide()).decisionDigest ? true
+      : asks?.digest === removal && asks.pageId === "contact" ? "renewable" : false) as never);
+  return { ...s, remove() { removal = "0".repeat(64); s.change(); } };
+}
+
+it.each([["inside the lease", 30_000], ["after the lease", 5 * MINUTE]])(
+  "serves the stored page once more after an edit elsewhere %s, then the new one", async (_name, later) => {
+    const s = renewableSetup();
+    expect(await s.read()).toEqual([200, "miss", "revision 1"]);
+    s.setTime(initial + later);
+    s.change();
+    s.getDecision.mockClear();
+    expect(await s.read()).toEqual([200, "stale", "revision 1"]);
+    expect(s.behind()).toBe(1);
+    await s.settle();
+    expect(s.getDecision.mock.calls.every(call => (call as unknown[])[3] === true)).toBe(true);
+    expect(await s.read()).toEqual([200, "hit", "revision 2"]);
+  });
+
+it.each(["a withdrawal, a pause or a publication of this Page", "a take-down in the catalog", "a reload",
+  "a clock change", "no way to work behind the reply"])("waits for the new page after an edit with %s", async reason => {
+  const s = renewableSetup();
+  await s.read();
+  s.setTime(initial + 5 * MINUTE);
+  s.change();
+  if (reason.startsWith("a withdrawal")) s.remove();
+  if (reason === "a clock change") s.setTime(initial + 10 * MINUTE);
+  if (reason === "a clock change") s.setUntil(initial + 20 * MINUTE);
+  if (reason === "a take-down in the catalog") {
+    const answer = s.isDecisionCurrent.getMockImplementation()!;
+    s.isDecisionCurrent.mockImplementation(async (...asked) => {
+      s.readWithdrawal.mockResolvedValue({ pageId: "contact", operationId: "A".repeat(20), sourceVersion: 7,
+        revision: 9, ownedPaths: ["/contact/"], verifiedAt: initial });
+      return answer(...asked);
+    });
+    expect((await s.read())[0]).toBe(410);
+  } else {
+    const worker = reason.startsWith("no way")
+      ? createNoBuildPageWorker({ target, rendererSha, rendererReady: true, cache: s.cache, getDecision: s.getDecision,
+        isDecisionCurrent: s.isDecisionCurrent, renderContext: s.renderContext, render: s.render,
+        readWithdrawal: s.readWithdrawal, fetchAsset: s.fetchAsset, now: () => new Date(initial + 5 * MINUTE) })
+      : s.worker();
+    const reply = (await worker.fetch(request("", reason === "a reload" ? { headers: { "cache-control": "max-age=0" } } : {})))!;
+    expect(reply.headers.get("x-njpbs-page-cache")).toBe("miss");
+    expect(await reply.text()).not.toContain("revision 1");
+  }
+  expect(s.behind()).toBe(0);
+});
 
 it("never serves a stored page past its clock change", async () => {
   const s = reuseSetup();

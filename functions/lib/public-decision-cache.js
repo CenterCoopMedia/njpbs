@@ -42,7 +42,11 @@ async function readPublicDecisionValidator(firestore) {
   const snapshots = await firestore.getAll(...VALIDATOR_PATHS.map((path) => firestore.doc(path)));
   const pointer = snapshots[1]?.data();
   const key = snapshots.map(documentVersion).join("|");
-  if (pointer?.state === "idle") return { key, cacheable: true };
+  if (pointer?.state === "idle") {
+    // The operator and release controls, and the count of withdrawals. An edit changes none of them.
+    const removals = snapshots[0].data()?.withdrawalRevision ?? 0;
+    return { key, cacheable: true, controls: [...snapshots.slice(1, 5).map(documentVersion), removals].join("|") };
+  }
   if (!["deploying", "reconciling"].includes(pointer?.state) || typeof pointer.candidateBuildBatchId !== "string")
     return { key, cacheable: false };
   const candidate = await firestore
@@ -54,6 +58,16 @@ async function readPublicDecisionValidator(firestore) {
 /** The identity of every control document a stable decision was built under. */
 const publicDecisionDigest = (validator) =>
   validator?.cacheable ? createHash("sha256").update(validator.key).digest("hex") : null;
+
+/** The identity of a published Page while nothing public was withdrawn and the Page itself was not
+ * published again. It outlives an edit elsewhere: a finished copy under it can serve one more time
+ * while the Worker makes the next one (#1651). */
+const publicRemovalDigest = (validator, { pageId, operationId } = {}) =>
+  validator?.cacheable && pageId && operationId
+    ? createHash("sha256")
+        .update(JSON.stringify([validator.controls, pageId, operationId]))
+        .digest("hex")
+    : null;
 
 /** In-instance reply cache. An entry serves only while every validator
  * document is unchanged and its age is under the TTL. Stores gzip bytes. */
@@ -84,12 +98,20 @@ function createPublicDecisionCache({
       entries.set(requestKey, entry);
       return entry;
     },
-    set(requestKey, validatorKey, body, gzip = gzipSync(body), postCatalog = false, reuseUntil = undefined) {
+    set(
+      requestKey,
+      validatorKey,
+      body,
+      gzip = gzipSync(body),
+      postCatalog = false,
+      reuseUntil = undefined,
+      removalDigest = null,
+    ) {
       remove(requestKey);
       if (gzip.length > maxBytes) return;
       // A decision ends at the Page's next clock change, so a scheduled Post or banner shows on time.
       const expiresAt = Math.min(clock() + (postCatalog ? POST_CATALOG_TTL_MS : ttlMs), reuseUntil ?? Infinity);
-      const entry = { validatorKey, gzip, expiresAt, reuseUntil };
+      const entry = { validatorKey, gzip, expiresAt, reuseUntil, removalDigest };
       entries.set(requestKey, entry);
       bytes += gzip.length;
       while (entries.size > maxEntries || bytes > maxBytes) remove(entries.keys().next().value);
@@ -132,6 +154,7 @@ module.exports = {
   DEFAULT_TTL_MS,
   readPublicDecisionValidator,
   publicDecisionDigest,
+  publicRemovalDigest,
   createPublicDecisionCache,
   acceptsGzip,
   sendJson,
