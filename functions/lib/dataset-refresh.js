@@ -440,6 +440,57 @@ async function readCompletedPageContext({
   }
   return contextJob;
 }
+/** Proof that every site-wide output carries the current public context, or null while one is still waiting. */
+async function readSiteWideProof({ firestore, transaction, queue, rendererSha }) {
+  const contextRevision = await readPublicContextRevisionInTransaction(transaction, firestore);
+  const contextDigest = publicContextDigest(contextRevision);
+  const contextJob = await readCompletedPageContext({
+    firestore,
+    transaction,
+    queue,
+    rendererSha,
+    contextDigest,
+    contextRevision,
+  });
+  if (queue.contextPublication && !contextJob) return null;
+  const outputs = require("./no-build-record-namespace").contextOutputs(contextJob?.publicContext);
+  const background = await transaction.getAll(
+    ...outputs.map((output) => firestore.doc(`cmsBackgroundOutputs/${output}`)),
+  );
+  if (
+    !background.every(
+      (row) =>
+        row.data()?.status === "verified" &&
+        row.data().receipt?.revision === row.data().revision &&
+        row.data().receipt.contextDigest === contextDigest &&
+        row.data().receipt.rendererSha === rendererSha &&
+        /^[a-f0-9]{64}$/.test(row.data().receipt.routeSetDigest ?? ""),
+    )
+  )
+    return null;
+  return {
+    contextDigest,
+    backgroundReceiptDigest: digest(background.map((row) => row.data().receipt)),
+    ...(contextJob ? { aggregateReceiptDigest: digest(contextJob.aggregateReceipt) } : {}),
+  };
+}
+/** True while a list, search or a feed can still show the number from before a confirmed correction or new release. */
+async function siteWideUpdateRunning({ firestore, transaction, refresh, owners }) {
+  if (refresh.status !== "success" || refresh.action === "archive") return false;
+  const since = Math.max(0, ...owners.map((owner) => owner.receipt?.contextRevision ?? 0));
+  if (!since) return false;
+  const current = await readPublicContextRevisionInTransaction(transaction, firestore);
+  // A receipt names its context by digest only, so compare it with each revision that has the new number.
+  if (current - since > 1_000) return false;
+  const carrying = new Set();
+  for (let revision = since; revision <= current; revision += 1) carrying.add(publicContextDigest(revision));
+  const { CONTEXT_OUTPUTS } = require("./no-build-record-namespace");
+  const { lastGood } = require("./post-background-outputs");
+  const rows = await transaction.getAll(
+    ...CONTEXT_OUTPUTS.map((output) => firestore.doc(`cmsBackgroundOutputs/${output}`)),
+  );
+  return !rows.every((row) => carrying.has(lastGood(row.data())?.receipt?.contextDigest));
+}
 async function verifyOwner({ firestore, jobRef, taskRef }) {
   return firestore.runTransaction(async (transaction) => {
     const job = (await transaction.get(jobRef)).data();
@@ -516,32 +567,14 @@ async function verifyOwner({ firestore, jobRef, taskRef }) {
           )
     )
       fail("The dataset public receipt is incomplete.");
-    const contextRevision = await readPublicContextRevisionInTransaction(transaction, firestore);
-    const contextDigest = publicContextDigest(contextRevision);
-    const contextJob = await readCompletedPageContext({
-      firestore,
-      transaction,
-      queue,
-      rendererSha: owner.rendererSha,
-      contextDigest,
-      contextRevision,
-    });
-    if (queue.contextPublication && !contextJob) return;
-    const outputs = require("./no-build-record-namespace").contextOutputs(contextJob?.publicContext);
-    const background = await transaction.getAll(
-      ...outputs.map((output) => firestore.doc(`cmsBackgroundOutputs/${output}`)),
-    );
-    if (
-      !background.every(
-        (row) =>
-          row.data()?.status === "verified" &&
-          row.data().receipt?.revision === row.data().revision &&
-          row.data().receipt.contextDigest === contextDigest &&
-          row.data().receipt.rendererSha === owner.rendererSha &&
-          /^[a-f0-9]{64}$/.test(row.data().receipt.routeSetDigest ?? ""),
-      )
-    )
-      return;
+    // A withdrawal is done only when lists, search and feeds have dropped the figure too. A new number is public once
+    // its Page or Post shows it. The site-wide update takes minutes and has its own checks and alerts, so it does not
+    // hold the next approval (#2122).
+    const siteWide =
+      job.action === "archive"
+        ? await readSiteWideProof({ firestore, transaction, queue, rendererSha: owner.rendererSha })
+        : { contextRevision: await readPublicContextRevisionInTransaction(transaction, firestore) };
+    if (!siteWide) return;
     const proof = {
       collection: capture.collection,
       documentId: capture.documentId,
@@ -552,9 +585,7 @@ async function verifyOwner({ firestore, jobRef, taskRef }) {
       datasetFiguresDigest: task.datasetFiguresDigest,
       rendererSha: receipt.rendererSha,
       detailReceiptDigest: digest(receipt),
-      contextDigest,
-      backgroundReceiptDigest: digest(background.map((row) => row.data().receipt)),
-      ...(contextJob ? { aggregateReceiptDigest: digest(contextJob.aggregateReceipt) } : {}),
+      ...siteWide,
       outcome: task.superseded ? "superseded" : "verified",
     };
     if (job.action === "archive") {
@@ -719,5 +750,6 @@ module.exports = {
   carriesTarget,
   processDatasetRefreshJob,
   recoverDatasetRefreshJobs,
+  siteWideUpdateRunning,
   retryDatasetRefreshJob,
 };

@@ -12,6 +12,8 @@ export interface DatasetRefreshSummary {
   owners: { title: string; status: string; error: string | null }[];
   id: string;
   status: "preparing" | "pending" | "partial" | "success";
+  /** Lists, search or feeds can still show the number from before this approval. An older Function does not say. */
+  siteWideRunning?: boolean;
   expectedUseCount: number;
   expectedOwnerCount: number;
   verifiedOwnerCount: number;

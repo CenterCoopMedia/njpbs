@@ -34,7 +34,9 @@ An older revision of a release has no button. Its numbers are in
 them.
 
 If the approve button is off, the public update of the previous approval is not verified yet. Wait, then select
-**Check public update**.
+**Check public update**. This usually takes less than a minute: the button opens when each page and story
+with the figure shows the new number. Search, lists and feeds follow a few minutes later. After an archive, the check
+also waits for them.
 
 If the numbers are wrong and there are no good ones, use **Archive dataset**. It removes the public figures and answers
 410 for the downloads. An approved dataset cannot come back from the archive.

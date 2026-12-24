@@ -771,6 +771,7 @@ export function DatasetLibraryDialog({
                     ? `Public update verified for all ${refresh.expectedOwnerCount} content records.`
                     : `Public update ${refresh.status}. Verified ${refresh.verifiedOwnerCount + refresh.supersededOwnerCount} of ${refresh.expectedOwnerCount} content records; ${refresh.failedOwnerCount} need attention.`}
                 </p>
+                {refresh.siteWideRunning ? <p>Search, lists and feeds follow in a few minutes.</p> : null}
                 {refresh.status !== "success" && record && record.state !== "approved" && record.canApprove ? (
                   <p>You can approve this version after the last public update is verified.</p>
                 ) : null}
