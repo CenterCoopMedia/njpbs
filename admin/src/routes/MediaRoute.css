@@ -433,6 +433,12 @@
   z-index: 1;
 }
 
+/* The sheet's scroller has room under its content. Without this, the pinned bar stops above that
+   room and the form shows below the bar. */
+.ui-sheet-body .ui-inspector-docked > .ui-inspector-footer:has(> .media-image-inspector-footer[data-pinned]) {
+  bottom: calc(-1 * var(--cms-space-4));
+}
+
 .media-image-inspector-footer .media-form-actions {
   display: flex;
   flex-wrap: wrap;

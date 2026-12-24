@@ -1020,3 +1020,12 @@ test("phone Details sheet reveals a focused field from under its sticky tabs", a
   await expect.poll(covered).toBe(false);
   await expect(field).toBeInViewport();
 });
+
+test("phone Save in the video details keeps its word beside the check", async ({ page }) => {
+  await openMediaRefinement(page, 390);
+  await watch(page);
+  const save = page.locator(".video-inspector-footer").getByRole("button", { name: "Save details", exact: true });
+  await expect(save.locator(".icon")).toBeVisible();
+  const word = await save.getByText("Save details", { exact: true }).evaluate(element => element.getBoundingClientRect().width);
+  expect(word).toBeGreaterThan(40);
+});
