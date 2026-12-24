@@ -405,16 +405,20 @@ const nodeText = (node) => node.text ?? (node.content ?? []).map(nodeText).join(
 
 /** The line in place of a Vimeo player that Vimeo shows only on its own site. */
 function vimeoLine(block, linkedVideos) {
-  const url = playerUrl(block);
-  const [, id, key] = /^https:\/\/player\.vimeo\.com\/video\/(\d+)(?:\?h=([\da-f]+))?/.exec(url || "") ?? [];
+  const url = URL.parse((playerUrl(block) || "").replace(/&amp;/g, "&"), "https://vimeo.com");
+  const id = url?.hostname === "player.vimeo.com" && url.pathname.split("/")[2];
   if (!linkedVideos.has(id)) return null;
   // An unlisted video opens only with its key.
+  const key = url.searchParams.get("h");
   const link = { type: "link", attrs: { href: `https://vimeo.com/${id}${key ? `/${key}` : ""}` } };
-  const content = [
-    { type: "text", text: `${linkedVideos.get(id)}: ` },
-    { type: "text", text: "Watch on Vimeo", marks: [link] },
+  const lines = [
+    [
+      { type: "text", text: `${linkedVideos.get(id)}: ` },
+      { type: "text", text: "Watch on Vimeo", marks: [link] },
+    ],
   ];
-  const data = { content: { type: "doc", content: [{ type: "paragraph", content }] } };
+  if (block.data.caption) lines.push([{ type: "text", text: block.data.caption }]);
+  const data = { content: { type: "doc", content: lines.map((content) => ({ type: "paragraph", content })) } };
   return { ...block, type: "prose", data };
 }
 
