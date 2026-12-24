@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { listOriginState } from "../lib/editor-back";
+import { LIST_PAGE_START, useListPageStart } from "../lib/list-page-start";
 import { useContentQuickActions, useContentQuickEditGuard } from "../context/ContentQuickActionsContext";
 import { ContentQuickEdit, type ContentQuickEditTarget } from "./ContentQuickEdit";
 import { Button, InlineMessage, StatusBadge, TableFrame } from "./ui/Primitives";
@@ -45,6 +46,7 @@ export function RecycleBin({
   const [error, setError] = useState<string | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const pageStart = useListPageStart(result?.page ?? 0, loading);
   const controlsDisabled = disabled || loading || saving;
 
   useEffect(() => {
@@ -89,6 +91,9 @@ export function RecycleBin({
         ) : null}
         {!error && result ? (
           <>
+            <p {...LIST_PAGE_START} ref={pageStart.startRef}>
+              Deleted items, page {result.page} of {result.pageCount}
+            </p>
             <TableFrame aria-label="Deleted content table">
               <table className="data-table" aria-label="Deleted content">
                 <thead>
@@ -153,6 +158,7 @@ export function RecycleBin({
                   disabled={controlsDisabled || result.page === 1}
                   onClick={() => {
                     setRestoringId(null);
+                    pageStart.turning();
                     setPage(result.page - 1);
                   }}
                 >
@@ -165,6 +171,7 @@ export function RecycleBin({
                   disabled={controlsDisabled || result.page === result.pageCount}
                   onClick={() => {
                     setRestoringId(null);
+                    pageStart.turning();
                     setPage(result.page + 1);
                   }}
                 >

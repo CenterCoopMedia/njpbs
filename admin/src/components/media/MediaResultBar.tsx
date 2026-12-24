@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { resultStatus } from "../../lib/media-filters";
 import { MediaPaging } from "./MediaPaging";
 import "./MediaResultBar.css";
@@ -11,6 +12,8 @@ interface MediaResultBarBase {
   refreshing?: boolean;
   /** Applied filter labels, heard before the count. */
   filterLabels?: readonly string[];
+  /** The start of the items, where a newly loaded page takes staff. */
+  pageStartRef?: RefObject<HTMLElement | null>;
 }
 
 export type MediaResultBarProps = MediaResultBarBase &
@@ -66,6 +69,7 @@ export function MediaResultBar(props: MediaResultBarProps) {
             page={page}
             isLastPage={props.isLastPage}
             loading={refreshing}
+            pageStartRef={props.pageStartRef}
             onFirst={props.onFirst}
             onPrevious={props.onPrevious}
             onNext={props.onNext}
@@ -78,6 +82,7 @@ export function MediaResultBar(props: MediaResultBarProps) {
           page={page}
           pageCount={props.pageCount}
           loading={refreshing}
+          pageStartRef={props.pageStartRef}
           onPage={props.onPage}
           showStatus={false}
         />

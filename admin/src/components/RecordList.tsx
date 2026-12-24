@@ -5,6 +5,7 @@ import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { listOriginState } from "../lib/editor-back";
+import { LIST_PAGE_START, useListPageStart } from "../lib/list-page-start";
 import { createRecordPath, editRecordPath } from "../lib/routes";
 import { contentStatusTone, displayContentStatus, listRowNeedsPublicationWatch } from "../lib/content-status";
 import { DEFAULT_CONTENT_QUERY, encodeContentQuery, parseContentQuery } from "../lib/content-query";
@@ -205,7 +206,9 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
     setSearchParams(pageAddress(selection.page), { replace: true });
   }, [requestedPage, selection.page, setSearchParams, state]);
 
+  const pageStart = useListPageStart(selection.page, updating);
   function goToPage(page: number) {
+    pageStart.turning();
     setSearchParams(pageAddress(page));
   }
 
@@ -294,6 +297,9 @@ function RecordListContent({ canCreate, kind, label, loadRecords, persistentEdit
       aria-busy={updating}
     >
       {createToolbar}
+      <p {...LIST_PAGE_START} ref={pageStart.startRef}>
+        {plural}, page {selection.page} of {selection.pageCount}
+      </p>
       <TableFrame>
         <table
           className={kind === "post" ? "data-table browse-table record-list-post-table" : "data-table browse-table"}

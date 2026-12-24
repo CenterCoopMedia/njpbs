@@ -1,9 +1,11 @@
+import { useRef } from "react";
 import { MediaResultBar } from "../components/media/MediaResultBar";
 import { MediaGrid, type MediaGridProps } from "../components/media/MediaGrid";
 import { MediaRowHeader, type MediaRowHeaderProps } from "../components/media/MediaRow";
 import { Spinner } from "../components/ui/LoadingIndicator";
 import { Button, EmptyState } from "../components/ui/Primitives";
 import type { ListMediaResponse, MediaAssetSummary } from "../lib/functions";
+import { LIST_PAGE_START } from "../lib/list-page-start";
 import { mediaEmptyMessage } from "../lib/media-filters";
 import { MediaLoading } from "./MediaRouteLoading";
 
@@ -37,6 +39,7 @@ export function MediaLibraryResults({
   onNextCursorPage,
   onPage,
 }: MediaLibraryResultsProps) {
+  const pageStartRef = useRef<HTMLParagraphElement>(null);
   const resultKeyword = Boolean(resultQuery.trim());
   const empty = mediaEmptyMessage({ q: resultQuery, filterCount: filterLabels.length, plural: "media" });
   return (
@@ -51,6 +54,9 @@ export function MediaLibraryResults({
       {loading ? <MediaLoading /> : null}
       {result ? (
         <>
+          <p {...LIST_PAGE_START} ref={pageStartRef}>
+            {grid.label}, page {result.page}
+          </p>
           {result.records.length > 0 || grid.leading ? (
             <MediaGrid {...grid} items={result.records} header={<MediaRowHeader {...rowHeader} />} />
           ) : null}
@@ -74,6 +80,7 @@ export function MediaLibraryResults({
               pageCount={null}
               paging="cursor"
               refreshing={requestPending}
+              pageStartRef={pageStartRef}
               total={result.total}
               isLastPage={!result.nextCursor}
               recordsOnPage={result.records.length}
@@ -90,6 +97,7 @@ export function MediaLibraryResults({
               page={result.page}
               pageCount={result.pageCount}
               refreshing={requestPending}
+              pageStartRef={pageStartRef}
               total={result.total}
               onPage={onPage}
             />

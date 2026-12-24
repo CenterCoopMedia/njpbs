@@ -1,5 +1,6 @@
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { goToPageStart } from "../../lib/list-page-start";
 import { cursorPagingRules, loadMorePagingRules, numberedPagingRules } from "../../lib/media-paging";
 import { ActionControl } from "../ui/ActionControl";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -69,13 +70,13 @@ function MediaPagingContent(props: MediaPagingProps) {
     }
     const move = pendingFocus.current;
     pendingFocus.current = null;
+    // At once: a page from the cache starts a refresh in the next render, which would cancel a frame.
+    const pageStart = props.pageStartRef?.current;
+    if (pageStart) {
+      goToPageStart(pageStart);
+      return;
+    }
     const frame = requestAnimationFrame(() => {
-      const pageStart = props.pageStartRef?.current;
-      if (pageStart) {
-        pageStart.focus({ preventScroll: true });
-        pageStart.scrollIntoView?.({ block: "start" });
-        return;
-      }
       const nav = navRef.current;
       const preferred = Array.from(nav?.querySelectorAll<HTMLButtonElement>("button[data-move]") ?? []).find(
         (button) => button.dataset.move === move && !button.disabled,

@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { LIST_PAGE_START } from "../src/lib/list-page-start";
 import { MediaPaging } from "../src/components/media/MediaPaging";
 
 describe("MediaPaging", () => {
@@ -42,6 +44,22 @@ describe("MediaPaging", () => {
     expect(onPrevious).toHaveBeenCalledOnce();
     rerender(<MediaPaging mode="cursor" page={1} isLastPage={false} onFirst={onFirst} onPrevious={onPrevious} onNext={onNext} />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Next page" })).toHaveFocus());
+  });
+
+  it("goes to the start of a page from the cache when its refresh starts at once", async () => {
+    const pageStartRef = createRef<HTMLParagraphElement>();
+    const view = (page: number, loading: boolean) => <>
+      <p {...LIST_PAGE_START} ref={pageStartRef}>Images, page {page}</p>
+      <MediaPaging mode="cursor" page={page} isLastPage={false} loading={loading} pageStartRef={pageStartRef} onFirst={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} />
+    </>;
+    const { rerender } = render(view(2, false));
+    const previous = screen.getByRole("button", { name: "Previous page" });
+    previous.focus();
+    fireEvent.click(previous);
+    rerender(view(1, false));
+    rerender(view(1, true));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect(screen.getByText("Images, page 1")).toHaveFocus();
   });
 
   it("does not reclaim focus when the user leaves paging during a slow transition", async () => {
