@@ -64,7 +64,8 @@ const underwritingBanner = underwritingPlacements(underwriting, "banner", { site
 const underwritingRail = underwritingPlacements(underwriting, "rail", { site: "njpbs" });
 const cardFrames = [
   { media: "(max-width: 735px)", width: "calc(100vw - 2rem)", height: 396 },
-  { width: "27rem", height: 243 },
+  // With two columns, a card is up to 41rem wide.
+  { width: "41rem", height: 369 },
 ];
 const browseConfig = navigation && "postsBrowse" in navigation ? navigation.postsBrowse : undefined;
 const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT;

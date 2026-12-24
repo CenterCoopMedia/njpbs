@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "improved",
   "title": "Posts and Programs show whole pictures",
-  "body": "The cards on the Posts page show the lead photo in its wide shape, so people are no longer cut out of it. Each row has three cards of one height on a computer. A card names the categories of the story, or its first three tags when it has no category; the story still lists all of them. The Programs page shows program art whole. The crop preview in the Post editor shows the new card.",
+  "body": "The cards on the Posts page show the lead photo in its wide shape, so people are no longer cut out of it. On a computer, each row has up to three cards of one height. A card names the categories of the story, or its first three tags when it has no category; the story still lists all of them. The Programs page shows program art whole. The crop preview in the Post editor shows the new card.",
   "prs": []
 }
