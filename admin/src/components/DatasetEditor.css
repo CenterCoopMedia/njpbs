@@ -33,6 +33,10 @@ fieldset.dataset-fields {
   gap: var(--space-4);
   align-items: start;
 }
+.dataset-field-grid--thirds {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+}
 .dataset-field {
   display: grid;
   gap: var(--space-2);

@@ -252,7 +252,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - `adjustment`: `seasonally_adjusted`, `not_seasonally_adjusted` or `not_applicable`.
 - `geography.level`: `nation` or `state` (two capital letters), `county` (5 digits), `municipality` (10 digits) or `metro`.
 - Dates are real `YYYY-MM-DD` dates. `period.start` is on or before `period.end`. `verifiedOn` is on or after `releasedOn`. `nextReleaseOn` is after `releasedOn`.
-- `points`: 1 to 240, in date order, no repeated date. A point has a number, or `null` with a `missingReason`.
+- `points`: 1 to 240, in date order, no repeated date. A point has a number, or `null` with a `missingReason`. Three points or more make a line. One or two show as numbers, with the change in words.
 - `comparators`: 3 at most, same `unit` as the release. `comparisonNote` is required when the comparator's geography, period or adjustment differs from the release.
 - `breakdowns` is optional: the value split into categories, such as jobs by industry. It is a list, because a measure can be split in more than one way. See the example below.
 - `marginOfError` is optional: the published margin of error of an estimate. It can stand beside `value` in the release, in a comparator, in a point that has a number, and in a row of `breakdowns`. See the rules below.
@@ -280,11 +280,15 @@ A release with categories has this field beside `points`:
 - `title` has 1 to 300 characters. Two lists cannot have the same title. `rows` has 1 to 24 categories. Each `label` has 1 to 160 characters and appears once in its list.
 - Each `value` is a number in the release's `unit`, for its `period`, from its `source`. A category cannot be missing. The Data Hub precipitation and temperature figures are the exceptions: their categories are the normals for 12 months.
 - Boardwalk does not check that the categories add up to `value`, except for the Data Hub FamilyCare, jobs, state budget and voter registration figures. The student groups of the graduation figure overlap and never add up, and the age rates of the uninsured figure and the grade rates of the chronic absence figure do not add up. Say in `methodNote` when they do not, and say there what the normals of a climate figure are.
-- Readers see each list in its own table on the figure, and in the CSV and JSON files. `chartText` describes the chart of `points`, so name the main categories there too.
+- Readers see each list as bars and in its own table on the figure, and in the CSV and JSON files. A `fahrenheit` release has no bars, because a temperature has no true zero. `chartText` describes the chart of `points`, so name the main categories there too.
+- A list can have three more fields, each optional:
+  - `rowLabel` names one row, such as `County`, in 60 characters or fewer. It is the title of the column in the table. Without it, the title is `Category`.
+  - `order` can be `highest`. The bars then start with the highest value. Without it, they keep the order of `rows`, which months and school grades need. The table always keeps the order of `rows`.
+  - `markValue` can be `true`. The bars then have a line at the `value` of the release, with the name of its `geography`. Use it when `value` is the same measure for the whole place, such as the state average among the counties. Leave it out when `value` is the total of the rows.
 - The Data Hub chronic absence, FamilyCare, graduation, jobs, precipitation, temperature and uninsured figures need `breakdowns` with exactly one list. The state budget figure needs two lists, and the voter registration figure needs three. The electricity price, household income, housing permits, metro inflation rate, median rent, minimum wage, property tax bill, SNAP figure and unemployment rate do not show categories, so Boardwalk refuses a release for one of them that has it.
 - Leave `breakdowns` out when the measure has no categories. A release without it looks and downloads as before.
 
-To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories.
+To send `breakdowns`, add it to your schema with the same limits. If your plugin has its own copy of Boardwalk's `datasets.ts`, update that copy first. A copy from before December 23, 2026 accepts releases without `breakdowns` as before. It refuses a release that has it, with the message `release: Unknown field.` It does not remove the categories. A copy without `rowLabel`, `order` and `markValue` refuses a list that has one of them in the same way.
 
 A release from a survey can have margins of error:
 
