@@ -21,8 +21,9 @@ const BIN_SCOPES = Object.freeze({
   audio: { lifecycles: ["tombstoned"], sources: ["upload"] },
 });
 
-// One page, newest first, in the order of the deletion date. Every deleted file has that date. The
-// removal date is not a safe order, because Firestore leaves out each record that does not have one.
+// One page, newest first, in the order of the deletion date. Firestore leaves out each record without the sort
+// field, and only this date is safe: both writers of "tombstoned" (update-media, set-media-lifecycle) set
+// it in the same write. Images deleted before removal dates existed have no purgeAfter.
 function readBinPage(firestore, kind, page, pageSize) {
   const query = firestore
     .collection("media_assets")
