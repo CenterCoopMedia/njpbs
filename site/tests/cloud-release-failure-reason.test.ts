@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { cloudReleaseFailureReason, type CloudReleaseFailureStage } from "../scripts/no-build-cloud-release";
+import {
+  cloudReleaseFailureReason,
+  endedReleaseRequest,
+  type CloudReleaseFailureStage,
+} from "../scripts/no-build-cloud-release";
 import { PublicWorkerActivationOperatorError } from "../scripts/activate-public-worker-candidate";
 import { createRequire } from "node:module";
 const load = createRequire(import.meta.url);
@@ -124,5 +128,21 @@ describe("bounded cloud release failure reasons", () => {
     expect(reason).toContain("original release ownership is retained");
     expect(reason.length).toBeLessThanOrEqual(300);
     expect(reason).not.toMatch(/PRIVATE|provider body/);
+  });
+
+  it("keeps the Posts that a live release does not show on its request", () => {
+    const failedPosts = [{ postId: "post", slug: "broken-post", reason: "Public Post bytes changed" }];
+    expect(endedReleaseRequest({ outcome: "deployed", failedPosts }, "activation")).toEqual({
+      status: "deployed",
+      nextAttemptAt: null,
+      failureReason: null,
+      failedPosts,
+    });
+    expect(endedReleaseRequest({ outcome: "deployed" }, "activation")).toEqual({
+      status: "deployed",
+      nextAttemptAt: null,
+      failureReason: null,
+    });
+    expect(endedReleaseRequest({ outcome: "failed" }, "activation").failureReason).toMatch(/^activation:/);
   });
 });

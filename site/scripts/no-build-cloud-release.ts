@@ -136,6 +136,19 @@ export function cloudReleaseFailureReason(stage: CloudReleaseFailureStage, error
   return `${`${head}${refusal ? `: ${refusal}` : ""}`.slice(0, 299 - suffix.length)}.${suffix}`;
 }
 
+/** The last state of a release request. A live release stays "deployed" and names the Posts that it does not show. */
+export function endedReleaseRequest(
+  result: { outcome: string; failedPosts?: unknown },
+  stage: CloudReleaseFailureStage,
+) {
+  return {
+    status: result.outcome,
+    nextAttemptAt: null,
+    failureReason: result.outcome === "failed" ? cloudReleaseFailureReason(stage) : null,
+    ...(result.failedPosts ? { failedPosts: result.failedPosts } : {}),
+  };
+}
+
 async function verifyRelease(directory: string, identity: CloudPublicationIdentity) {
   const prepared = assertPreparedPublicWorkerArtifact(
     JSON.parse(await readFile(path.join(directory, "prepared-worker.json"), "utf8")),
@@ -443,10 +456,12 @@ export async function runNoBuildCloudRelease({
       ...(target ? { target } : {}),
       ...(publicationAccess ? { publicationAccess } : {}),
     });
+    if ("failedPosts" in result)
+      console.error(JSON.stringify({ event: "release_posts_not_shown", failedPosts: result.failedPosts }));
     if (["deployed", "failed", "superseded"].includes(result.outcome)) {
-      const failureReason = result.outcome === "failed" ? cloudReleaseFailureReason(stage) : null;
-      if (failureReason) console.error(failureReason);
-      await row.ref.update({ status: result.outcome, nextAttemptAt: null, failureReason });
+      const ended = endedReleaseRequest(result, stage);
+      if (ended.failureReason) console.error(ended.failureReason);
+      await row.ref.update(ended);
       await journal.clear({ queueId: job.queueId, claimToken: job.claimToken });
     } else if (request.attempts + 1 >= CLOUD_RELEASE_ATTEMPT_LIMIT) {
       await recordRetryExhaustion(request.attempts + 1);
