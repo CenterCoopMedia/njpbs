@@ -110,6 +110,14 @@ export function VideoReplaceButton({
     [historyOpen, setHistoryOpen] = useState(false);
   // Kept apart from the status, so a status check does not close the player that staff watch.
   const [reviewing, setReviewing] = useState<WaitingVideoVersion | null>(null);
+  const reviewFocus = useRef<"trigger" | "heading" | null>(null);
+  // After a reply, React can render later than the next frame. Until then the open dialog refuses focus behind it,
+  // so the focus moves in the effect of the render that removes the dialog.
+  useEffect(() => {
+    if (reviewing || !reviewFocus.current) return;
+    (reviewFocus.current === "trigger" ? reviewTrigger : heading).current?.focus();
+    reviewFocus.current = null;
+  }, [reviewing]);
   // Reopened viewers can still have their pre-upload descriptor.
   const [polling, setPolling] = useState(true);
   const [processing, setProcessing] = useState(processingState(asset.replacement?.state));
@@ -563,10 +571,11 @@ export function VideoReplaceButton({
           getIdToken={getIdToken}
           onBusyChange={(value) => callbacks.current.onBusyChange(value)}
           onClose={() => {
+            reviewFocus.current = "trigger";
             setReviewing(null);
-            requestAnimationFrame(() => reviewTrigger.current?.focus());
           }}
           onChosen={(action, updated) => {
+            reviewFocus.current = "heading";
             setReviewing(null);
             setMessage(
               action === "discard"
@@ -577,7 +586,6 @@ export function VideoReplaceButton({
             setProcessing(action === "use");
             setPolling(true);
             callbacks.current.onUpdated(updated);
-            requestAnimationFrame(() => heading.current?.focus());
           }}
         />
       ) : null}

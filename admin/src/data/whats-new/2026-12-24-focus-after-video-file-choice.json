@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Keyboard focus stays after you choose a new video file",
+  "body": "After you use or discard the new file of a video, the keyboard focus now always moves to File versions. After you save the details of a collection, it always moves back to Edit. On a busy computer, the focus could jump to the top of the page.",
+  "prs": []
+}

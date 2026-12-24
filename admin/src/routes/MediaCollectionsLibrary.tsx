@@ -307,6 +307,13 @@ export function MediaCollectionsLibrary({
   const editBaseline = useRef<{ collectionId: string; version: number }>();
   const [editOpen, setEditOpen] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const focusEditAfterSave = useRef(false);
+  // Edit is disabled until the render after the save, which can come later than the next frame.
+  useEffect(() => {
+    if (editOpen || editPending || !focusEditAfterSave.current) return;
+    focusEditAfterSave.current = false;
+    editButtonRef.current?.focus();
+  }, [editOpen, editPending]);
   const [statusAction, setStatusAction] = useState<CollectionStatusAction | null>(null);
   const [archivePending, setArchivePending] = useState(false);
   const [archiveError, setArchiveError] = useState("");
@@ -933,7 +940,7 @@ export function MediaCollectionsLibrary({
       setEditDescription(result.collection.description);
       setEditColor(result.collection.color ?? "slate");
       setEditOpen(false);
-      if (blockerRef.current.state !== "blocked") requestAnimationFrame(() => editButtonRef.current?.focus());
+      focusEditAfterSave.current = blockerRef.current.state !== "blocked";
       releaseNavigation("edit");
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
