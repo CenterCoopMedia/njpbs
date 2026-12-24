@@ -6,7 +6,7 @@ import { MediaApprovals } from "./MediaApprovals";
 import { MediaFeedbackSections } from "./MediaFeedbackSections";
 import { ViewerTabs } from "./ViewerTabs";
 import { LinkedCommentContext } from "../../lib/linked-comment";
-import { commentThreads, filterCounts } from "../../lib/media-comment-threads";
+import { commentsTabLabel } from "../../lib/media-comment-threads";
 import {
   useCallback,
   useEffect,
@@ -262,7 +262,6 @@ function MediaInspectorContent({
   useEffect(() => {
     if (linkedComment) setView("comments");
   }, [linkedComment]);
-  const openComments = filterCounts(commentThreads(feedback.comments.comments)).open;
   const formId = useId();
   const descriptionId = useId();
   const [name, setName] = useState(asset.name);
@@ -719,7 +718,7 @@ function MediaInspectorContent({
               { value: "details", label: "Details", panelId: `${partsId}-details` },
               {
                 value: "comments",
-                label: openComments ? `Comments (${openComments})` : "Comments",
+                label: commentsTabLabel(feedback.comments.comments, Boolean(feedback.comments.nextCursor)),
                 panelId: `${partsId}-comments`,
               },
               { value: "review", label: "Your review", panelId: `${partsId}-review` },

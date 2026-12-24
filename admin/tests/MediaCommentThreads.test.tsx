@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaFeedbackSections } from "../src/components/media/MediaFeedbackSections";
 import {
+  commentsTabLabel,
   commentThreads,
   filteredTimelineComments,
   mentionQuery,
@@ -134,6 +135,17 @@ function openCommentMenu(comment: HTMLElement) {
   fireEvent.click(within(comment).getAllByRole("button", { name: /^More actions for the comment by/ })[0]);
   return screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
 }
+
+describe("the Comments tab label", () => {
+  it("counts open threads and says when more comments are not loaded yet", () => {
+    const reply = { ...lowerThird, id: id(90), parentId: lowerThird.id };
+    const resolved = { ...lowerThird, id: id(91), resolvedAt: "2026-10-06T14:01:00.000Z" };
+    expect(commentsTabLabel([], false)).toBe("Comments");
+    expect(commentsTabLabel([lowerThird, reply, resolved], false)).toBe("Comments (1)");
+    expect(commentsTabLabel([lowerThird, reply, resolved], true)).toBe("Comments (1+)");
+    expect(commentsTabLabel([resolved], true)).toBe("Comments (0+)");
+  });
+});
 
 describe("comment thread helpers", () => {
   it("groups replies under their first comment and filters whole threads", () => {
