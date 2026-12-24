@@ -148,7 +148,7 @@ describe("page file recovery", () => {
     const file = `${window.location.origin}/assets/QueueRoute-b3.js`;
     const missing = (name: string) => new TypeError(`Failed to fetch dynamically imported module: ${name}`);
     const answers = (...statuses: (number | "offline")[]) => {
-      const fetcher = vi.fn(async (_url: URL, _init: RequestInit) => {
+      const fetcher = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>(async () => {
         const status = statuses.length > 1 ? statuses.shift()! : statuses[0];
         if (status === "offline") throw new TypeError("Failed to fetch");
         return new Response(null, { status });
