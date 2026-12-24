@@ -14,3 +14,13 @@ it("shows every change on request and keeps the focus on the button", () => {
   expect(screen.getAllByRole("row")).toHaveLength(21);
   expect(screen.getByRole("button", { name: "Show the first 12 changes" })).toHaveFocus();
 });
+
+it("keeps the focus in the section when the approved version arrives after a retry", () => {
+  const view = (approved: ReturnType<typeof datasetRelease> | null) => <DatasetChangedValues approved={approved} release={datasetRelease()} busy={false} onRetry={() => {}} />;
+  const { rerender } = render(view(null));
+  const button = screen.getByRole("button", { name: "Try again" });
+  button.focus();
+  fireEvent.click(button);
+  rerender(view(datasetRelease()));
+  expect(screen.getByRole("heading", { name: "Changed values" })).toHaveFocus();
+});

@@ -328,6 +328,17 @@ function csvEditKey(id: string, prior: unknown, next: unknown): string | null {
 // change (an add, remove, reorder, or an edit spanning items). A null key never coalesces and, left
 // on state, never lets the next edit fold onto it.
 //
+// The heading and the introduction of a figure share one options object, but each is its own field.
+function changedFigureOptions(prior: unknown, next: unknown): string {
+  const optionsOf = (figure: unknown) => (isPlainRecord(figure) && isPlainRecord(figure.options) ? figure.options : {});
+  const before = optionsOf(prior);
+  const after = optionsOf(next);
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((name) => before[name] !== after[name])
+    .sort()
+    .join(",");
+}
+
 // A plain top-level field coalesces per field key, as before. A list field coalesces per item
 // position AND changed sub-field, so editing one card then another, or one card's title then its
 // link, breaks the session -- an undo of the later edit can no longer discard the earlier one (#582).
@@ -342,20 +353,19 @@ function coalesceKey(
   if (changed.length !== 1) return null;
   const key = changed[0];
   if (type === "data_table" && key === "csv") return csvEditKey(id, prior.csv, next.csv);
-  // The heading and the introduction of a figure share one options object, but each is its own field.
-  if (type === "data_figure" && key === "options") {
-    const before = (prior.options ?? {}) as Record<string, unknown>;
-    const after = (next.options ?? {}) as Record<string, unknown>;
-    const names = [...new Set([...Object.keys(before), ...Object.keys(after)])];
-    return `${id}:options:${names.filter((name) => before[name] !== after[name]).join(",")}`;
-  }
+  if (type === "data_figure" && key === "options") return `${id}:options:${changedFigureOptions(prior, next)}`;
   const itemFields = listItemFields(type).get(key);
   if (!itemFields) return `${id}:${key}`;
   const change = describeListChange(itemFields, prior[key], next[key]);
   if (change.kind !== "item") return null;
   const nextItems = next[key];
   const itemIdentity = Array.isArray(nextItems) ? collectionItemId(nextItems[change.position]) : null;
-  return `${id}:${key}#${itemIdentity ?? change.position}:${change.subKeys.join(",")}`;
+  const itemAt = (items: unknown) => (Array.isArray(items) ? items[change.position] : null);
+  const inFigure =
+    change.subKeys.join() === "figure"
+      ? `.${changedFigureOptions(itemAt(prior[key])?.figure, itemAt(nextItems)?.figure)}`
+      : "";
+  return `${id}:${key}#${itemIdentity ?? change.position}:${change.subKeys.join(",")}${inFigure}`;
 }
 
 // The nested-rich-text list fields among `changed` whose edit preserved positional identity -- a

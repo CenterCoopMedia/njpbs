@@ -449,6 +449,16 @@ describe("blockEditorReducer", () => {
     expect(state.blocks[0].data.options).toEqual({ heading: "Jobs" });
   });
 
+  it("keeps the heading of a figure inside a scroll story when only its introduction is undone", () => {
+    const step = (options: Record<string, unknown>) => ({ id: "s1", figure: { datasetId: "d", options } });
+    let state = initialBlockEditorState([{ ...createBlock("scroll_story", "story"), data: { steps: [step({})] } }]);
+    for (const options of [{ heading: "J" }, { heading: "Jobs" }, { heading: "Jobs", introduction: "T" }, { heading: "Jobs", introduction: "The state" }])
+      state = blockEditorReducer("post", state, { kind: "setData", id: "story", data: { steps: [step(options)] } });
+    expect(state.undo.length).toBe(2);
+    state = blockEditorReducer("post", state, { kind: "undo" });
+    expect(state.blocks[0].data.steps).toEqual([step({ heading: "Jobs" })]);
+  });
+
   it("leaves rich-text edits to the editor's own history, not the outer undo stack (#582)", () => {
     // A prose block's body is a rich-text field with its own TipTap history. Editing it must not
     // push onto the outer stack, or the outer Undo would fight the editor's Undo.
