@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { checkProductionContent } from "./public-contract-mode.mjs";
 import { countSafeExternalLinks, serviceDonationLinks } from "./public-contract-links.mjs";
+import { cmsRoutedContentEnabled } from "../src/lib/build-target.ts";
 import { htmlDeclaresNoindex } from "../src/lib/sitemap-noindex.ts";
 
 const siteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -501,7 +502,7 @@ forbidText(sitemap, "https://njpbs.org/donate/", "dist/sitemap-0.xml");
 
 // Code decides these pages, so a build that hides or leaks one is wrong. Contact,
 // FAQ, Schedule and Staff follow their saved search setting and are not listed here.
-const OPEN_LIST_PAGES = ["posts", "programs", "events", "feeds"];
+const OPEN_LIST_PAGES = ["programs", "events", ...(cmsRoutedContentEnabled(process.env) ? ["posts", "feeds"] : [])];
 const HIDDEN_PAGES = ["donate", "search", "es/search", "shows"];
 for (const [pages, hidden] of [
   [OPEN_LIST_PAGES, false],
