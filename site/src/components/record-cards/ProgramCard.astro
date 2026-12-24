@@ -13,7 +13,10 @@ const omitArt = program && isIncorrectProgramArtwork(program.url, program.art);
 ---
 
 {program ? (
-  <article class:list={["record-card", "record-card--program", `record-card--${card.variant ?? "card"}`]}>
+  <article
+    class:list={["record-card", "record-card--program", `record-card--${card.variant ?? "card"}`]}
+    data-pagefind-ignore
+  >
     <a href={program.url}>
       {!compact && !omitArt && program.art ? (
         <img
@@ -31,7 +34,7 @@ const omitArt = program && isIncorrectProgramArtwork(program.url, program.art);
     {!compact && program.summary ? <p>{program.summary}</p> : null}
   </article>
 ) : card.kind === "program" ? (
-  <a href={card.href}>{card.title}</a>
+  <a href={card.href} data-pagefind-ignore set:text={card.title} />
 ) : null}
 <style>
   .record-card--program img {

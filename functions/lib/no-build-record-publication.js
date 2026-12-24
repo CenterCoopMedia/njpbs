@@ -26,6 +26,7 @@ const {
   PUBLIC_CONTEXT_PATH,
   bumpPublicContextRevision,
   publicContextDigest,
+  readPublicBackgroundContextInTransaction,
   readPublicContextRevisionInTransaction,
 } = require("./public-context-revision");
 const { contextOutputs, readRecordNamespace } = require("./no-build-record-namespace");
@@ -199,6 +200,10 @@ async function prepareNoBuildRecordPublication({
         reason: "context",
         contextRevision: operation.contextRevision,
       });
+  const removalContext =
+    withdrawal && !regenerationPaused
+      ? await readPublicBackgroundContextInTransaction(transaction, firestore)
+      : undefined;
   const state = {
     schemaVersion: 1,
     family,
@@ -259,7 +264,8 @@ async function prepareNoBuildRecordPublication({
       if (!regenerationPaused)
         bumpPublicContextRevision(transaction, firestore, {
           withdrawal,
-          recordWithdrawal: true,
+          recordWithdrawal: removalContext,
+          withdrawnAddresses: { recordPaths: plan.ownedPaths },
           recordPublication: operation,
         });
     },

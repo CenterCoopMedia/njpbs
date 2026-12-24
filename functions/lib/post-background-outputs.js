@@ -332,6 +332,7 @@ function backgroundHealth(
   now,
   rebuildAfterMs = ALERT_AFTER_MS,
   withdrawalOutput = state.output,
+  recordReaderSha = undefined,
 ) {
   requireValue(state.owner === OWNER && state.schemaVersion === 1);
   const good = lastGood(state);
@@ -353,7 +354,8 @@ function backgroundHealth(
   const requiredWithdrawalRevision =
     !current && withdrawal ? requiredPostWithdrawalRevision(context, good.receipt, state.output) : null;
   // A Worker that removes these addresses needs neither the catalog nor a regeneration.
-  const withdrawn = !current && withdrawal ? declaredWithdrawals(context, good.receipt, withdrawalOutput) : null;
+  const withdrawn =
+    !current && withdrawal ? declaredWithdrawals(context, good.receipt, withdrawalOutput, recordReaderSha) : null;
   const withdrawalBlocked = !current && withdrawal && requiredWithdrawalRevision === null && withdrawn === null;
   const expiresAt = current ? null : good ? good.receipt.verifiedAt + MAX_STALE_MS : 0;
   const pendingSince = state.pendingSince ?? context.changedAt ?? good?.receipt.verifiedAt ?? now;
@@ -396,8 +398,8 @@ function backgroundHealth(
     withdrawn,
   };
 }
-function selectServingState(state, source, context, now, record, withdrawalOutput, retainedAggregate) {
-  const health = backgroundHealth(state, source, context, now, ALERT_AFTER_MS, withdrawalOutput);
+function selectServingState(state, source, context, now, record, withdrawalOutput, retainedAggregate, recordReaderSha) {
+  const health = backgroundHealth(state, source, context, now, ALERT_AFTER_MS, withdrawalOutput, recordReaderSha);
   requireValue(health.good?.receipt && Number.isFinite(health.good.receipt.verifiedAt));
   const receipt = health.good.receipt;
   // A verified detail can outlive the shared list only when every intervening
@@ -408,10 +410,11 @@ function selectServingState(state, source, context, now, record, withdrawalOutpu
     Number.isSafeInteger(receipt.recordContextRevision) &&
     receipt.recordContextRevision >= record.contextRevision &&
     recordWithdrawalsCover(context, receipt, state.output);
+  const withdrawn = recordCovered ? null : health.withdrawn;
   if (
     !retainedAggregate &&
     ((health.withdrawalBlocked && !recordCovered) ||
-      ((health.requiredWithdrawalRevision !== null || health.withdrawn) && health.servingBlocked))
+      ((health.requiredWithdrawalRevision !== null || withdrawn) && health.servingBlocked))
   ) {
     throw new BackgroundContractError("background-withdrawal-unverified");
   }
@@ -426,7 +429,7 @@ function selectServingState(state, source, context, now, record, withdrawalOutpu
     stale: !health.current,
     expiresAt: health.expiresAt,
     requiredWithdrawalRevision: retainedAggregate ? null : health.requiredWithdrawalRevision,
-    withdrawn: health.withdrawn,
+    withdrawn,
   };
 }
 
@@ -1016,7 +1019,7 @@ function createPostBackgroundOutputs({
     await Promise.all(recoveryLanes(recoveryOutputs).map(recoverFamilies));
   }
 
-  async function authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate) {
+  async function authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate, recordReaderSha) {
     const authority = await runReadOnlyTransaction(firestore, async (transaction) => {
       const state = (await transaction.get(stateRef(output))).data();
       if (!state) return null;
@@ -1046,7 +1049,16 @@ function createPostBackgroundOutputs({
         return { ...prior, expiresAt: Math.min(prior.expiresAt, previous.expiresAt) };
       }
     }
-    return selectServingState(state, source, context, now(), record, withdrawalOutput, retainedAggregate);
+    return selectServingState(
+      state,
+      source,
+      context,
+      now(),
+      record,
+      withdrawalOutput,
+      retainedAggregate,
+      recordReaderSha,
+    );
   }
   async function receiptFiles(receipt, output, signal) {
     if (!receipt.fileManifest) return [...receipt.manifest, ...(receipt.assets ?? [])];
@@ -1057,7 +1069,7 @@ function createPostBackgroundOutputs({
 
   /**
    * @param {Request} request
-   * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, meaningWithdrawalSources?: boolean, retainedAggregate?: boolean, recordAuthority?: {
+   * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, meaningWithdrawalSources?: boolean, retainedAggregate?: boolean, recordReaderSha?: string, recordAuthority?: {
    *   path: string, family: string, contextRevision: number, rendererSha: string
    * }, takeBytes?: (bytes: Uint8Array | null, file: {digest: string, size: number}) => void, held?: string}} [options]
    * `takeBytes` gets the bytes of a 200 answer to a GET, and the Response then has no body: a Response makes
@@ -1073,6 +1085,7 @@ function createPostBackgroundOutputs({
       withdrawnAddresses = false,
       meaningWithdrawalSources = false,
       retainedAggregate = false,
+      recordReaderSha,
       recordAuthority,
     } = {},
   ) {
@@ -1081,6 +1094,7 @@ function createPostBackgroundOutputs({
       withdrawnAddresses,
       meaningWithdrawalSources,
       retainedAggregate,
+      recordReaderSha,
       takeBytes,
       held,
     };
@@ -1144,7 +1158,14 @@ function createPostBackgroundOutputs({
         !assetPath &&
         output !== "home" &&
         (output !== "search" || path === "/search/meaning-index.json");
-      let state = await authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate);
+      let state = await authorizedState(
+        output,
+        assetPath,
+        record,
+        withdrawalOutput,
+        retainedAggregate,
+        reader.recordReaderSha,
+      );
       // Disabling admission never discards an existing fence or tombstone.
       if (!state) return null;
       // The CMS deploys before the Worker switch. An old Worker cannot prove
@@ -1174,7 +1195,14 @@ function createPostBackgroundOutputs({
             ? null
             : await bounded(() => (inMemory ? listMemory.read(file, load) : load()), signal);
         requireValue(bytes === null || bytes.length === file.size);
-        const current = await authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate);
+        const current = await authorizedState(
+          output,
+          assetPath,
+          record,
+          withdrawalOutput,
+          retainedAggregate,
+          reader.recordReaderSha,
+        );
         requireValue(current);
         const fence = withdrawalFence(current, reader);
         if (fence === false) return unavailable("background-withdrawal-unverified");

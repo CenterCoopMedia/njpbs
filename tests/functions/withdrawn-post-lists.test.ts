@@ -81,7 +81,7 @@ it.each(["/sitemap-0.xml", "/sitemap-index.xml", "/posts/", "/feeds/news.xml", "
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(response.headers.get("x-njpbs-publication-refresh")).toBe("pending");
   expect(await response.text()).toBe(priorCopy);
-  expect(worker.requests).toContainEqual({ retainedAggregate: true, withdrawnAddresses: true,
+  expect(worker.requests).toContainEqual({ retainedAggregate: true, withdrawnAddresses: true, withdrawnRecords: true,
     ...(path === "/search/meaning-index.json" ? { meaningWithdrawalSources: true } : {}) });
   expect(worker.assetReads()).toBe(0);
 
@@ -119,7 +119,7 @@ describe("withdrawal coverage for the last verified background list", () => {
       expect(served).not.toContain(aclu);
       expect(served).not.toContain("withdrawn-cover.jpg");
     } else expect(await get.text()).toBe("release copy");
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true });
     expect(worker.assetReads()).toBe(revision < 2 ? 2 : 0);
   });
 
@@ -175,7 +175,7 @@ describe("withdrawal coverage for the last verified background list", () => {
     const bytes = Buffer.from("retained dependency").toString("base64");
     const worker = list("release copy", { reply: { ...reply, bytes }, assetStatus: 404, catalog: async () => covered() });
     expect(await (await worker.read(path)).text()).toBe("retained dependency");
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true,
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true,
       ...(path.startsWith("/pagefind/") ? { meaningWithdrawalSources: true } : {}) });
   });
 
@@ -362,7 +362,7 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect(response.status).toBe(200);
     expect(body).not.toContain(page);
     expect(body).toContain(`/posts/${aclu}/`);
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true });
     expect(worker.assetReads()).toBe(0);
   });
 
@@ -399,7 +399,7 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect([get.status, head.status, await head.text()]).toEqual([200, 200, ""]);
     const result = await get.json() as { passages: { url: string }[] };
     expect(result.passages.map(passage => passage.url)).toEqual(withdrawals.posts.length ? [kept] : [post, "/another-page/", kept]);
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, meaningWithdrawalSources: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true, meaningWithdrawalSources: true });
     expect(worker.assetReads()).toBe(0);
   });
 
@@ -463,7 +463,7 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect([response.status, head.status, await head.text(), response.headers.get("cache-control")]).toEqual([200, 200, "", "no-store"]);
     if (withdrawn) expect(await resultOf(response)).toEqual({ url: "/", content: "", meta: { withdrawn: "true" } });
     else expect(Buffer.from(await response.arrayBuffer())).toEqual(file);
-    expect(worker.requests[0]).toEqual({ withdrawalCatalog: true, meaningWithdrawalSources: true, withdrawnAddresses: true });
+    expect(worker.requests[0]).toEqual({ withdrawalCatalog: true, meaningWithdrawalSources: true, withdrawnAddresses: true, withdrawnRecords: true });
     expect(worker.assetReads()).toBe(0);
   });
 

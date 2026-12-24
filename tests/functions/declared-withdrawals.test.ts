@@ -29,6 +29,28 @@ describe("the addresses of each withdrawal since a verified aggregate", () => {
     expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 2 }, output)).toBeNull();
   });
 
+  it("names a Program or an Event to each output that lists it, and declares nothing to the others or to an older Worker", () => {
+    const record = { revision: 3, recordPaths: ["/programs/withdrawn/", "/shows/withdrawn/"] };
+    for (const output of ["feed", "contentApi", "sitemap", "programs", "events"]) {
+      expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, output, rendererSha))
+        .toEqual({ revision: 4, posts: [{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }], pages: record.recordPaths });
+    }
+    expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, "sitemap")).toBeNull();
+    for (const output of ["listings", "authors", "videoCatalog", "home", "search"]) {
+      expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, output, rendererSha)).toBeNull();
+    }
+  });
+
+  it("declares a Program to search only for an index from the release of the Worker that reads it", () => {
+    const record = { revision: 3, recordPaths: ["/programs/withdrawn/"] }, next = "d".repeat(40);
+    const search = (indexSha: string, workerSha?: string) =>
+      declaredWithdrawals(live(3, [record]), { withdrawalRevision: 2, rendererSha: indexSha }, "meaningSearch", workerSha);
+    expect(search(next, next)?.pages).toEqual(record.recordPaths);
+    // The new Worker can read the index of the release before it, which holds the text of the cards.
+    expect(search(rendererSha, next)).toBeNull();
+    expect(search(rendererSha)).toBeNull();
+  });
+
   it("refuses to declare when any withdrawal since the receipt has no recorded addresses", () => {
     expect(declaredWithdrawals(live(4, [post]), { withdrawalRevision: 2 }, "listings")).toBeNull();
     expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 4 }, "listings")).toBeNull();

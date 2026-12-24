@@ -186,6 +186,8 @@ export type NoBuildPostReadOptions =
       withdrawnAddresses?: true;
       meaningWithdrawalSources?: true;
       retainedAggregate?: true;
+      /** The Worker removes a withdrawn Program or Event by its address. */
+      withdrawnRecords?: true;
       /** The Worker can render the Programs list from the accepted Programs. */
       liveRecords?: true;
       /** The Worker renews an answer that it already holds. Only the timing log uses this. */
@@ -757,6 +759,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
       options && "meaningWithdrawalSources" in options ? options.meaningWithdrawalSources : undefined;
     const retainedAggregate = options && "retainedAggregate" in options ? options.retainedAggregate : undefined;
     const liveRecords = options && "liveRecords" in options ? options.liveRecords : undefined;
+    const withdrawnRecords = options && "withdrawnRecords" in options ? options.withdrawnRecords : undefined;
     const background = options && "background" in options ? options.background : undefined;
     const held = options && "held" in options ? options.held : undefined;
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
@@ -773,6 +776,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         meaningWithdrawalSources,
         retainedAggregate,
         liveRecords,
+        withdrawnRecords,
         background,
         held,
       }),

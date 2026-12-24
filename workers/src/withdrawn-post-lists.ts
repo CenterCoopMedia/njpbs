@@ -6,8 +6,10 @@ import type { WithdrawnSlugs } from "./durable-post-withdrawals";
 
 /** The address that identifies an entry, and the elements that can be removed
  * with it. Links inside an article's own text do not identify an entry. */
-type Format = { address: RegExp; entries: RegExp[] };
+type Format = { address: RegExp; entries: RegExp[]; copies?: RegExp };
 const ADDRESS = String.raw`((?:https://[^/"<]+)?/[^"<?#\s]+)`;
+/** A Post in a feed can embed the card of a Program or an Event, which links to it. */
+const CARD_LINK = /href=\\?"((?:https:\/\/[^/"<\\]+)?\/[^"<?#\s\\]+)/g;
 /** A card links to its own Post by path. A custom link is always a full address. */
 const HTML: Format = {
   address: /href="(\/[^"?#\s]+)/g,
@@ -15,15 +17,22 @@ const HTML: Format = {
     /<li(?: [^>]*)?>\s*<article[\s\S]*?<\/article>\s*<\/li>|<article class="featured-post"[\s\S]*?<\/article>/g,
   ],
 };
-const FEED: Format = { address: new RegExp(`<link>${ADDRESS}`, "g"), entries: [/<item>[\s\S]*?<\/item>/g] };
+const FEED: Format = {
+  address: new RegExp(`<link>${ADDRESS}`, "g"),
+  entries: [/<item>[\s\S]*?<\/item>/g],
+  copies: CARD_LINK,
+};
 const SITEMAP: Format = {
   address: new RegExp(`(?:<loc>|href=")${ADDRESS}`, "g"),
   entries: [/<xhtml:link [^>]*>/g, /<url>[\s\S]*?<\/url>/g],
 };
 /** The content API and the meaning index. */
-const JSON_LIST: Format = { address: new RegExp(`"url":\\s*"${ADDRESS}`, "g"), entries: [] };
+const JSON_LIST: Format = { address: new RegExp(`"url":\\s*"${ADDRESS}`, "g"), entries: [], copies: CARD_LINK };
 /** A single HTML page, such as a Program: it lists no entries, so it can only prove that it names no withdrawal. */
 const PAGE: Format = { address: new RegExp(`(?:href="|"url":\\s*")${ADDRESS}`, "g"), entries: [] };
+
+/** The Programs and Events lists. A menu item that links to the withdrawal goes with it. */
+const RECORD_LIST: Format = { address: HTML.address, entries: [/<li(?: [^>]*)?>(?:(?!<li[ >])[\s\S])*?<\/li>/g] };
 
 const POST_BROWSE =
   /<section\b[^>]*\bdata-posts-browse(?:="[^"]*")?(?:\s[^>]*)?>[\s\S]*?<\/section>|<details\b[^>]*\bdata-post-index-section="bylines"[^>]*>[\s\S]*?<\/details>/g;
@@ -34,6 +43,7 @@ const NON_POST_GUID = /^urn:njpbs:(?:content:program|video):.+$/;
 function formatFor(path: string): Format {
   if (/^\/(?:posts|authors)(?:\/|$)/.test(path)) return HTML;
   if (path === "/feeds/news.xml") return FEED;
+  if (/^\/(?:programs|shows|events)\/$/.test(path)) return RECORD_LIST;
   if (path.endsWith("/")) return PAGE;
   return path.startsWith("/sitemap") ? SITEMAP : JSON_LIST;
 }
@@ -47,10 +57,10 @@ function localPostSlug(address: string): string | undefined {
 function namedSlugs(text: string, { address }: Format): string[] {
   return [...text.matchAll(address)].flatMap((match) => localPostSlug(match[1]) ?? []);
 }
-function namesPage(text: string, { address }: Format, pages: ReadonlySet<string>): boolean {
+function namesPage(text: string, { address, copies }: Format, pages: ReadonlySet<string>): boolean {
   return (
     pages.size > 0 &&
-    [...text.matchAll(address)].some((match) => {
+    [...text.matchAll(address), ...(copies ? text.matchAll(copies) : [])].some((match) => {
       const path = localPath(match[1]).replace(/\/index\.html$/, "/");
       return pages.has(path) || pages.has(`${path}/`);
     })

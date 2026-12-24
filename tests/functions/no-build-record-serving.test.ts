@@ -238,8 +238,8 @@ it("answers an edited Program from its snapshot while the prepared output is old
   expect(result.body.headers).not.toHaveProperty("x-njpbs-background-state");
 });
 // A Program that staff publish after the last full build.
-async function prepareNew() {
-  await admit(); await prepareWithArt();
+async function prepareNew(art?: unknown[]) {
+  await admit(); await prepareWithArt(art);
   const { document, state } = fixture(), id = "program-new", ownedPaths = ["/programs/new-program/", "/shows/new-program/"];
   const published = snapshots.createPublishedSnapshot({ collection: "cmsPosts", document: { ...document.published.metadata,
     title: "New program", slug: "new-program", previousSlugs: [], version: 8 }, publishedAt: "2026-10-11T12:00:00.000Z", publishedBy: "editor" });
@@ -266,8 +266,14 @@ it("answers a new Program that the prepared output does not have", async () => {
   const { body } = await request("/programs/new-program/");
   expect(body, JSON.stringify(body)).toMatchObject({ kind: "record", status: 200, published: { kind: "published-program", documents: [{ id: "program-new" }] },
     headers: { "x-njpbs-record-id": "program-new", "x-njpbs-record-visible": "true" } });
+  expect(body.headers).not.toHaveProperty("x-njpbs-background-expires-at");
   // An address that no Program owns stays missing.
   expect((await request("/programs/no-program/")).body).toMatchObject({ kind: "background", status: 404 });
+});
+it("gives a renamed Program the deadline of the prepared image that its page names", async () => {
+  await prepareNew([{ programId: "program-new", sourceVersion: 7 }]); await saveArt();
+  expect((await request("/programs/new-program/")).body).toMatchObject({ kind: "record", published: { programKeyArt: { programId: "program-new" } },
+    headers: { "x-njpbs-background-expires-at": expect.stringMatching(/^\d+$/) } });
 });
 it("uses the key art of the last verified output and keeps its files through a release switch", async () => {
   const state = await admit(); await prepareWithArt(); await saveArt(); await edit();

@@ -6,7 +6,12 @@ export function postWithdrawalsCover(context: unknown, receipt: unknown, output:
 export function recordWithdrawalsCover(context: unknown, receipt: unknown, output: string): boolean;
 export function requiredPostWithdrawalRevision(context: unknown, receipt: unknown, output: string): number | null;
 export type DeclaredWithdrawals = { revision: number; posts: { postId: string; slugs: string[] }[]; pages: string[] };
-export function declaredWithdrawals(context: unknown, receipt: unknown, output: string): DeclaredWithdrawals | null;
+export function declaredWithdrawals(
+  context: unknown,
+  receipt: unknown,
+  output: string,
+  recordReaderSha?: string,
+): DeclaredWithdrawals | null;
 declare const listedWithdrawal: {
   listedWithdrawalRevision: typeof listedWithdrawalRevision;
   validWithdrawalRevisions: typeof validWithdrawalRevisions;

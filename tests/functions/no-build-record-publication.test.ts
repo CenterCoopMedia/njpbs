@@ -294,11 +294,18 @@ it("keeps sibling routes and cached assets while fencing the changed record's so
   const stored = (await db.doc(`cmsPosts/${id}`).get()).data()!;
   await accept({ ...stored, version: 12, publiclyVisible: false, status: "draft" }, { operationId: "D".repeat(20) });
   const changed = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()!;
-  expect(changed).toMatchObject({ withdrawalRevision: 1, recordWithdrawalRevision: 1, recordRevisions: { programs: changed.revision } });
+  expect(changed).toMatchObject({ withdrawalRevision: 1, recordWithdrawalRevision: 1, recordRevisions: { programs: changed.revision },
+    recentWithdrawals: [{ revision: 1, recordPaths: first.ownedPaths }] });
   expect((await request(first.canonicalPath)).body.status).toBe(410);
   expect((await request(sibling.canonicalPath)).body).toMatchObject({ kind: "background", status: 200,
     headers: { "x-njpbs-record-id": "record-two", "x-njpbs-source-version": "10" } });
-  expect((await request("/programs/")).body).toMatchObject({ kind: "background", status: 503 });
+  // Only a Worker that removes entries by address gets a list that predates the withdrawal.
+  for (const reader of [{}, { withdrawnAddresses: true }])
+    expect((await request("/programs/", reader)).body).toMatchObject({ kind: "background", status: 503 });
+  expect((await request("/programs/", { withdrawnAddresses: true, withdrawnRecords: true })).body).toMatchObject({ kind: "background", status: 200,
+    withdrawn: { revision: 1, posts: [], pages: first.ownedPaths } });
+  // The other Program's own page stays as it is.
+  expect((await request(sibling.canonicalPath, { withdrawnAddresses: true, withdrawnRecords: true })).body.withdrawn).toBeUndefined();
   await db.runTransaction(async transaction => context.bumpPublicContextRevision(transaction, db, { withdrawal: true }));
   expect((await request(sibling.canonicalPath)).statusCode).toBe(503);
   // A Post unpublish names its addresses, so the Worker can serve Programs that predate it (#1097).
@@ -367,7 +374,8 @@ it.each(["billing", "runtime"])("holds %s-paused removal regeneration and resume
     sourceVersion: 10, generation: removed.generation, snapshotDigest: removed.snapshotDigest, contextRevision: before!.revision + 1 } });
   expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toMatchObject({ revision: before!.revision + 1,
     withdrawalRevision: (before!.withdrawalRevision ?? 0) + 1, recordWithdrawalRevision: (before!.recordWithdrawalRevision ?? 0) + 1 ,
-    recordRevisions: { programs: before!.revision + 1 } });
+    recordRevisions: { programs: before!.revision + 1 },
+    recentWithdrawals: [{ revision: (before!.withdrawalRevision ?? 0) + 1, recordPaths: removed.ownedPaths }] });
   expect((await ownership.readNoBuildRecordOwner({ firestore: db, documentId: id })).state).toEqual(withdrawn);
   await generator.recover(); expect(builds).toEqual([{ sourceVersion: 10, visible: true }, { sourceVersion: 10, visible: false }]);
   const task = db.doc(`cmsPublishQueue/${queueId}/backgroundOutputs/programs`);

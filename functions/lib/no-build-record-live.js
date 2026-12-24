@@ -14,7 +14,10 @@ async function readPrograms({ firestore, owner, rendererSha, role }) {
     runReadOnlyTransaction(firestore, (transaction) =>
       readPendingRecordFamilyInTransaction({ firestore, transaction, family: "programs", rendererSha }),
     ),
-    owner.serve(new Request(`https://njpbs.org${PROGRAM_KEY_ART_PATH}`), { withdrawnAddresses: true }),
+    owner.serve(new Request(`https://njpbs.org${PROGRAM_KEY_ART_PATH}`), {
+      withdrawnAddresses: true,
+      recordReaderSha: rendererSha,
+    }),
   ]);
   const file = response?.status === 200 ? await response.json() : null;
   return {
@@ -30,7 +33,7 @@ async function readPrograms({ firestore, owner, rendererSha, role }) {
 async function readLiveProgram({ firestore, owner, record, rendererSha, log }) {
   if (record.family !== "programs") return null;
   try {
-    const { read, sources, art } = await readPrograms({ firestore, owner, rendererSha, role: "programs" });
+    const { read, sources, art, expiresAt } = await readPrograms({ firestore, owner, rendererSha, role: "programs" });
     const source = sources.find((value) => value.documentId === record.documentId);
     const document = read.documents.find((value) => value.id === record.documentId);
     if (!document || source?.sourceVersion !== record.sourceVersion || source.snapshotDigest !== record.snapshotDigest)
@@ -38,11 +41,14 @@ async function readLiveProgram({ firestore, owner, record, rendererSha, log }) {
     const assetId = document.published.metadata.keyArtAssetId;
     const programKeyArt = art.find((value) => value?.programId === record.documentId);
     return {
-      ...read,
-      kind: "published-program",
-      documents: [document],
-      assets: read.assets.filter((value) => value.id === assetId),
-      ...(programKeyArt ? { programKeyArt } : {}),
+      published: {
+        ...read,
+        kind: "published-program",
+        documents: [document],
+        assets: read.assets.filter((value) => value.id === assetId),
+        ...(programKeyArt ? { programKeyArt } : {}),
+      },
+      expiresAt: programKeyArt ? expiresAt : null,
     };
   } catch (error) {
     log?.warn?.("live Program read unavailable", {

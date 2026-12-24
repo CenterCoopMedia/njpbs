@@ -16,7 +16,10 @@ const date = event
 ---
 
 {event ? (
-  <article class:list={["record-card", "record-card--event", `record-card--${card.variant ?? "card"}`]}>
+  <article
+    class:list={["record-card", "record-card--event", `record-card--${card.variant ?? "card"}`]}
+    data-pagefind-ignore
+  >
     <a href={event.url}>
       {!compact && event.image ? (
         <img
@@ -38,7 +41,7 @@ const date = event
     ) : null}
   </article>
 ) : card.kind === "event" ? (
-  <a href={card.href}>{card.title}</a>
+  <a href={card.href} data-pagefind-ignore set:text={card.title} />
 ) : null}
 <style>
   .record-card--event img {
