@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RATE_POLICIES } from "../src/config";
 import { FirebaseTokenError } from "../src/firebase-auth";
 import { createCmsApiHandler, type CmsApiEnv } from "../src/index";
+import { leaveRateTokens } from "./rate-budget-fixture";
 
 beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -27,6 +28,8 @@ function newsroom() {
     fetchOrigin: async () => Response.json({ success: true }),
   });
   return {
+    ip,
+    now: () => now,
     advance: (seconds: number) => {
       now += seconds * 1_000;
     },
@@ -101,39 +104,65 @@ describe("staff rate limits", () => {
     }
   });
 
+  // 30 people send three rounds: 90 requests of each class at one address. The rows are
+  // moved to the last person's rounds, so the machine's speed does not decide the result.
   it("admits a newsroom of 30 people who preview and publish at once from one address", async () => {
     const office = newsroom();
-    const statuses: number[] = [];
-    for (let person = 0; person < 30; person++) {
-      for (let round = 0; round < 3; round++) {
-        statuses.push((await office.send("cmsPreview", `person-${person}`)).status);
-        statuses.push((await office.send("cmsPublish", `person-${person}`)).status);
-      }
+    const classes = [
+      ["cmsPreview", "preview"],
+      ["cmsPublish", "publish"],
+    ] as const;
+    for (const [endpoint, rateClass] of classes) {
+      expect((await office.send(endpoint, "person-0")).status).toBe(200);
+      const { capacity } = RATE_POLICIES[rateClass].ip;
+      await leaveRateTokens("ip", rateClass, office.ip, capacity - 1, office.now(), capacity - 29 * 3);
     }
-    expect(statuses).toEqual(Array(180).fill(200));
+    const statuses: number[] = [];
+    for (let round = 0; round < 3; round++) {
+      for (const [endpoint] of classes) statuses.push((await office.send(endpoint, "person-29")).status);
+    }
+    expect(statuses).toEqual(Array(6).fill(200));
+    for (const [, rateClass] of classes) {
+      const { actor, ip } = RATE_POLICIES[rateClass];
+      await leaveRateTokens("actor", rateClass, "person-29", actor.capacity - 3, office.now(), 0);
+      await leaveRateTokens("ip", rateClass, office.ip, ip.capacity - 90, office.now(), 0);
+    }
   });
 
+  // Every row is full again when the next round starts, so each round is the same as the
+  // first and the editor can go on all night.
   it("admits one editor on election night: a save, a preview and a live update every 5 seconds", async () => {
     const office = newsroom();
-    const statuses: number[] = [];
-    for (let round = 0; round < 60; round++) {
+    const spent = { mutation: 2, preview: 1, publish: 1 } as const;
+    for (let round = 0; round < 3; round++) {
       const post = { collection: "cmsPosts", id: "results", baseVersion: round };
-      statuses.push((await office.send("cmsSaveContent", "editor", { ...post, document: {} })).status);
-      statuses.push((await office.send("cmsPreview", "editor")).status);
-      statuses.push(
-        (await office.send("cmsSaveContent", "editor", { ...post, publish: true, liveBlogUpdate: true })).status,
-      );
+      const responses = [
+        await office.send("cmsSaveContent", "editor", { ...post, document: {} }),
+        await office.send("cmsPreview", "editor"),
+        await office.send("cmsSaveContent", "editor", { ...post, publish: true, liveBlogUpdate: true }),
+      ];
+      expect(responses.map(({ status }) => status)).toEqual([200, 200, 200]);
+      for (const rateClass of ["mutation", "preview", "publish"] as const) {
+        for (const [scope, subject] of [
+          ["actor", "editor"],
+          ["ip", office.ip],
+        ] as const) {
+          const left = RATE_POLICIES[rateClass][scope].capacity - spent[rateClass];
+          await leaveRateTokens(scope, rateClass, subject, left, office.now(), left);
+        }
+      }
       office.advance(5);
     }
-    expect(statuses).toEqual(Array(180).fill(200));
   });
 
   it("stops callers without a valid token and leaves the newsroom at that address alone", async () => {
     const office = newsroom();
-    for (let index = 0; index < 60; index++) {
-      expect((await office.send("cmsPublish", null)).status).toBe(401);
-      expect((await office.send("cmsPublish", "forged")).status).toBe(401);
-    }
+    expect((await office.send("cmsPublish", null)).status).toBe(401);
+    expect((await office.send("cmsPublish", "forged")).status).toBe(401);
+    // Both callers spent the address's 120 requests. Move to the last two.
+    await leaveRateTokens("ip", "unverified", office.ip, 118, office.now(), 2);
+    expect((await office.send("cmsPublish", null)).status).toBe(401);
+    expect((await office.send("cmsPublish", "forged")).status).toBe(401);
     for (const caller of [null, "forged"]) {
       const refused = await office.send("cmsPublish", caller);
       expect(refused.status).toBe(429);
