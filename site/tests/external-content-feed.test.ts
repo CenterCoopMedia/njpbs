@@ -415,6 +415,43 @@ describe("external released-content feeds", () => {
     expect(rss).not.toContain("i.ytimg.com");
   });
 
+  it("states the run time of a published library video, in the lead or in the story (#1197)", () => {
+    const file = `https://media.njpbs.org/cms-media/video/clip-1/${"a".repeat(64)}`;
+    const data = (durationSeconds?: number) => ({
+      sourceId: "video-library" as const,
+      assetId: "clip-1",
+      title: "Clip",
+      public: {
+        url: `${file}.mp4`,
+        posterUrl: `${file}.jpg`,
+        width: 1920,
+        height: 1080,
+        mimeType: "video/mp4" as const,
+        ...(durationSeconds ? { durationSeconds } : {}),
+      },
+    });
+    const rss = (change: Partial<CmsPostBuildData>) =>
+      renderExternalContentRss(
+        createExternalContentManifest({
+          site: "https://njpbs.org/",
+          posts: [{ ...post, blocks: [], ...change }],
+          programs: [],
+          authors: [],
+        }),
+      );
+    const block = (durationSeconds?: number): CmsPostBuildData["blocks"][number] => ({
+      id: "clip",
+      type: "video",
+      order: 0,
+      visible: true,
+      data: data(durationSeconds),
+    });
+    const media = `<media:content url="${file}.mp4" type="video/mp4" medium="video" width="1920" height="1080"`;
+    expect(rss({ leadMedia: { kind: "library-video", data: data(95) } })).toContain(`${media} duration="95">`);
+    expect(rss({ blocks: [block(95)] })).toContain(`${media} duration="95">`);
+    expect(rss({ blocks: [block()] })).toContain(`${media}>`);
+  });
+
   it("derives subscription feeds only from released Posts and the admitted program roster", () => {
     const catalog = (posts: CmsPostBuildData[]) =>
       createExternalRssCatalog(

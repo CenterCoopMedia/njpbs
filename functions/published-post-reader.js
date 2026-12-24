@@ -14,6 +14,7 @@ const {
 } = require("./lib/spanish-edition");
 const { relatedPostIds } = require("./lib/related-posts");
 const { parseBlocks } = require("./lib/content-blocks");
+const { PUBLIC_VIDEO_FIELDS } = require("./lib/video-block");
 const { homeHeroPostIsVideo } = require("./lib/home-hero");
 const { visibleLayoutBlocks } = require("./lib/content-layout");
 const { validateKnownMetadata } = require("./lib/content-metadata");
@@ -245,7 +246,7 @@ function publicSnapshot(snapshot, cardsOnly = false) {
     const selected = selectedBlock(block);
     if (block.type === "prose") selected.data.content = publicRichText(block.data.content);
     if (block.type === "video" && block.data.public !== undefined) {
-      selected.data.public = pick(block.data.public, ["url", "posterUrl", "width", "height", "mimeType"]);
+      selected.data.public = pick(block.data.public, PUBLIC_VIDEO_FIELDS);
     }
     return selected;
   });
