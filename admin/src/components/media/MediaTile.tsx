@@ -1,6 +1,6 @@
 import { originalBadgeLabel } from "../../lib/video-original";
 import { mediaTileDownload } from "../../lib/media-download";
-import { useId, type HTMLAttributes, type ReactNode } from "react";
+import { useId, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import type { MediaAssetSummary } from "../../lib/functions";
 import type { MediaCardField, VideoMediaCardField } from "../../lib/media-display";
 import {
@@ -51,6 +51,10 @@ interface MediaTileCommonProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
   available?: boolean;
   /** A picker shows why this item cannot be chosen yet; the card is greyed and cannot be selected. */
   unavailableReason?: string;
+  /** Gets the card's outer element. */
+  cardRef?: Ref<HTMLDivElement>;
+  /** Takes the place of `unavailableReason` on a card that became ready while it was on screen. */
+  readyNote?: string;
   selected: boolean;
   /** A selection exists on this surface: every mark shows and the quick actions hide. */
   selectionMode: boolean;
@@ -177,6 +181,7 @@ export function MediaTile(props: MediaTileProps) {
     asset,
     available = true,
     unavailableReason,
+    readyNote,
     canDelete,
     className,
     favorite,
@@ -218,7 +223,8 @@ export function MediaTile(props: MediaTileProps) {
   const cluster = mediaClusterActions(actions);
   // Strip the variant props so they never reach the root element.
   const rootProps = { ...rest } as Record<string, unknown>;
-  for (const key of ["fields", "categoryLabel", "thumbnail", "onTagFilter", "getAudioToken"]) delete rootProps[key];
+  for (const key of ["fields", "categoryLabel", "thumbnail", "onTagFilter", "getAudioToken", "cardRef"])
+    delete rootProps[key];
 
   let thumbnail: ReactNode;
   let caption: ReactNode;
@@ -394,6 +400,7 @@ export function MediaTile(props: MediaTileProps) {
   return (
     <div
       {...rootProps}
+      ref={props.cardRef}
       className={["media-tile", className].filter(Boolean).join(" ")}
       data-kind={kind}
       data-opened={opened || undefined}
@@ -411,7 +418,7 @@ export function MediaTile(props: MediaTileProps) {
             label={`Details for ${name}`}
           >
             <button
-              aria-describedby={description || matchText || unavailableReason ? factsId : undefined}
+              aria-describedby={description || matchText || unavailableReason || readyNote ? factsId : undefined}
               aria-label={mediaTileOpenLabel(props)}
               className="media-tile-open"
               data-media-open=""
@@ -433,15 +440,15 @@ export function MediaTile(props: MediaTileProps) {
           </p>
         ) : null}
         {caption}
-        {unavailableReason ? (
-          <p className="media-tile-unavailable">
-            <Icon name="info" />
-            <span>{unavailableReason}</span>
+        {unavailableReason || readyNote ? (
+          <p className="media-tile-availability" data-ready={unavailableReason ? undefined : ""}>
+            <Icon name={unavailableReason ? "info" : "check"} />
+            <span>{unavailableReason || readyNote}</span>
           </p>
         ) : null}
-        {description || matchText || unavailableReason ? (
+        {description || matchText || unavailableReason || readyNote ? (
           <span className="sr-only" id={factsId}>
-            {[unavailableReason, matchText, description].filter(Boolean).join(". ")}
+            {[unavailableReason || readyNote, matchText, description].filter(Boolean).join(". ")}
           </span>
         ) : null}
       </div>

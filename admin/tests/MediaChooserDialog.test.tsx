@@ -102,6 +102,103 @@ describe("choosing a video", () => {
     expect((screen.getByRole("button", { name: "Use this video" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("makes a video choosable in the open window when its web copy becomes ready", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const busy = asset({ id: "clip-busy", name: "New clip", viewingCopy: { state: "processing" } });
+      const first = asset({ id: "clip-first", name: "First clip" });
+      const copy = { state: "ready" as const, durationSeconds: 65 };
+      const poster = { assetId: "clip-busy", url: "https://media.example.org/poster.jpg", expiresAt: "2099-01-01" };
+      const status = (viewingCopy: SourceMediaAssetSummary["viewingCopy"]) => ({
+        body: { success: true, records: [{ id: "clip-busy", viewingCopy }] },
+      });
+      const ready = page([{ ...busy, viewingCopy: copy }]);
+      const fetchMock = stubVideoPages([
+        page([first, busy]),
+        status({ state: "processing" }),
+        status(copy),
+        { body: { ...ready.body, posters: [poster] } },
+      ]);
+      const onChoose = vi.fn();
+      render(chooser({ onChoose }));
+
+      const open = await card(/^New clip, video/);
+      open.focus();
+      fireEvent.click(await card(/^First clip, video/));
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(screen.getAllByText(/Web copy still processing/).length).toBeGreaterThan(0);
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(screen.queryByText(/Web copy still processing/)).toBeNull();
+      const note = "The web copy is ready. You can choose this video now.";
+      expect(screen.getAllByText(note).length).toBeGreaterThan(0);
+      expect(screen.getByText(`New clip: ${note}`).getAttribute("role")).toBe("status");
+      expect(open.getAttribute("aria-describedby")).toBeTruthy();
+      expect(screen.getByText("2 videos")).toBeTruthy();
+      // The list stays as it is: the same cards, the same choice and the same focus.
+      expect(open.isConnected).toBe(true);
+      expect(screen.getByText(/^Selected: First clip/)).toBeTruthy();
+      expect(document.activeElement).toBe(open);
+      await waitFor(() => expect(document.querySelector(`img[src="${poster.url}"]`)).toBeTruthy());
+
+      fireEvent.click(open);
+      fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
+      expect(onChoose).toHaveBeenCalledWith({ type: "video", asset: { ...busy, viewingCopy: copy } });
+      expect(listBodies(fetchMock).slice(1)).toEqual([
+        { sourceId: "video-library", pendingIds: ["clip-busy"] },
+        { sourceId: "video-library", pendingIds: ["clip-busy"] },
+        { sourceId: "video-library", assetId: "clip-busy", posters: true },
+      ]);
+      // Nothing is left to follow, so the window asks no more.
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(listBodies(fetchMock)).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the new file of a video that was replaced while the window is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const old = asset({
+        id: "clip-busy",
+        name: "New clip",
+        fileVersion: "old",
+        viewingCopy: { state: "processing" },
+      });
+      const copy = { state: "ready" as const, durationSeconds: 65 };
+      const poster = (name: string) => ({
+        assetId: "clip-busy",
+        url: `https://media.example.org/${name}.jpg`,
+        expiresAt: "2099-01-01",
+      });
+      const shown = () => document.querySelector(".media-tile img")?.getAttribute("src");
+      const replaced = { ...old, version: old.version + 1, fileVersion: "new", viewingCopy: copy };
+      const fetchMock = stubVideoPages([
+        page([old]),
+        { body: { success: true, records: [{ id: "clip-busy", fileVersion: "new", viewingCopy: copy }] } },
+        { body: { ...page([replaced]).body, posters: [poster("second")] } },
+        { body: { ...page([{ ...replaced, fileVersion: "third" }]).body, posters: [poster("third")] } },
+      ]);
+      const onChoose = vi.fn();
+      render(chooser({ onChoose }));
+      const open = await card(/^New clip, video/);
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await waitFor(() => expect(screen.queryByText(/Web copy still processing/)).toBeNull());
+      fireEvent.click(open);
+      fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
+      expect(onChoose).toHaveBeenCalledWith({ type: "video", asset: replaced });
+      expect(shown()).toBe(poster("second").url);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(listBodies(fetchMock)).toHaveLength(3);
+      // A list read after one more replacement shows the poster of that file.
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "clip" } });
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await waitFor(() => expect(shown()).toBe(poster("third").url));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not start with the current video chosen when it has no usable web copy", async () => {
     stubVideoPages([
       page([asset({ id: "clip-busy", name: "Still processing", viewingCopy: { state: "processing" } })]),
@@ -292,7 +389,11 @@ describe("choosing an image", () => {
 
   it("names the file behind the choice and when it replaced an earlier one", async () => {
     stubVideoPages([]);
-    const replaced = { ...(image("two", "Second") as object), originalName: "second-v2.jpg", fileReplacedAt: "2026-12-20T17:00:00.000Z" };
+    const replaced = {
+      ...(image("two", "Second") as object),
+      originalName: "second-v2.jpg",
+      fileReplacedAt: "2026-12-20T17:00:00.000Z",
+    };
     render(imageChooser(loader([replaced]), vi.fn(), "two"));
     expect(await screen.findByText("· second-v2.jpg · file replaced Dec 20, 2026")).toBeTruthy();
   });

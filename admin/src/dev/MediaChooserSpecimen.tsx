@@ -56,19 +56,31 @@ function useVideoFixture() {
   useState(() => {
     const original = window.fetch;
     window.fetch = async (input, init) => {
-      if (String(input).endsWith("cmsListSourceMedia"))
+      if (String(input).endsWith("cmsListSourceMedia")) {
+        const request = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
+          assetId?: string;
+          pendingIds?: string[];
+        };
+        // The first status read finds each processing video ready, as in a picker left open.
+        const records = VIDEOS.filter((item) => !request.assetId || item.id === request.assetId)
+          .filter((item) => !request.pendingIds || request.pendingIds.includes(item.id))
+          .map((item) =>
+            (request.pendingIds || request.assetId) && item.viewingCopy?.state === "processing"
+              ? { ...item, viewingCopy: { state: "ready" as const, sizeBytes: 12_000_000 } }
+              : item,
+          );
+        if (request.pendingIds) return galleryJsonResponse({ success: true, records });
         return galleryJsonResponse({
           success: true,
-          records: VIDEOS,
+          records,
           nextCursor: null,
           hasMore: false,
-          total: VIDEOS.length,
-          posters: VIDEOS.filter((item) => item.viewingCopy?.state === "ready").map((item) => ({
-            assetId: item.id,
-            url: POSTER,
-            expiresAt: "2099-01-01T00:00:00.000Z",
-          })),
+          total: records.length,
+          posters: records
+            .filter((item) => item.viewingCopy?.state === "ready")
+            .map((item) => ({ assetId: item.id, url: POSTER, expiresAt: "2099-01-01T00:00:00.000Z" })),
         });
+      }
       // Favorites answer with nothing starred, so the specimen shows no favorites error.
       if (String(input).endsWith("cmsListMediaFavorites")) {
         const request = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { refs?: unknown[] };
