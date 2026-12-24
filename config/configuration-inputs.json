@@ -853,6 +853,7 @@
         "FUNCTIONS_BASE_URL",
         "FUNCTIONS_ORIGIN",
         "HOME",
+        "IMAGES",
         "INTAKE_SECRET",
         "INTAKE_URL",
         "IP_HASH_SALT",

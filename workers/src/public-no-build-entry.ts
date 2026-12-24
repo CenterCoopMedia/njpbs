@@ -29,6 +29,7 @@ import { holdLargeFiles } from "./held-large-files";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { createDatasetDownloadReader } from "./public-dataset-download";
+import { createFeedImageReader } from "./public-feed-image";
 import { admitReleaseAuthority, admitReleaseIngress } from "./public-release-rate-control";
 import { storyUnavailableResponse } from "./public-story-unavailable";
 import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
@@ -103,6 +104,16 @@ async function serve(
     waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (download) return download;
+  const feedImage = await createFeedImageReader({
+    origin: target.origin,
+    cache: caches.default,
+    admit: (viewerRequest) => admitReleaseIngress(viewerRequest, env.CMS_API, performance.now() + 3_000),
+    readMedia: (address, method) =>
+      fetch(address, { method, redirect: "manual", signal: AbortSignal.timeout(method === "HEAD" ? 3_000 : 10_000) }),
+    images: env.IMAGES,
+    waitUntil: (task) => ctx.waitUntil(task),
+  })(request);
+  if (feedImage) return feedImage;
   if (target.environment === "development") {
     const list = await archiveListResponse(
       request,

@@ -205,6 +205,7 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
           "DATA_HUB_PUBLIC",
           "DATA_HUB_COMPOSITION_VERSION",
           "DURABLE_POST_WITHDRAWALS",
+          "IMAGES",
           "CF_VERSION_METADATA",
           "NO_BUILD_POST_FAMILIES",
           "PUBLIC_PAIR_INGRESS_ENABLED",
@@ -214,6 +215,7 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
         ].includes(binding?.name),
       ) ||
       bindings.some((binding) => binding.name === "CF_VERSION_METADATA" && binding.type !== "version_metadata") ||
+      bindings.some((binding) => binding.name === "IMAGES" && binding.type !== "images") ||
       bindings.some(
         (binding) =>
           binding.name === "DURABLE_POST_WITHDRAWALS" &&

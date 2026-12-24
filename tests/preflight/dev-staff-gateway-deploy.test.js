@@ -172,7 +172,8 @@ function fixture(options = {}) {
 describe('isolated dev gateway deployment boundary', () => {
   it('accepts the exact dev withdrawal bucket before updating the private gateway', async () => {
     const f = fixture({ owner: worker, publicBindings: [...publicBindings,
-      { name: 'DURABLE_POST_WITHDRAWALS', type: 'r2_bucket', bucket_name: 'njpbs-dev-cms-publication' }],
+      { name: 'DURABLE_POST_WITHDRAWALS', type: 'r2_bucket', bucket_name: 'njpbs-dev-cms-publication' },
+      { name: 'IMAGES', type: 'images' }],
       env: { GATEWAY_MODE: 'update', GATEWAY_VERSION_ID: '' } });
     await f.execute();
     expect(f.mutations()).toHaveLength(1);
@@ -182,6 +183,7 @@ describe('isolated dev gateway deployment boundary', () => {
     { name: 'DURABLE_POST_WITHDRAWALS', type: 'r2_bucket', bucket_name: 'njpbs-cms-publication' },
     { name: 'DURABLE_POST_WITHDRAWALS', type: 'plain_text', text: 'njpbs-dev-cms-publication' },
     { name: 'DURABLE_POST_WITHDRAWALS', type: 'r2_bucket' },
+    { name: 'IMAGES', type: 'plain_text', text: '' },
   ])('refuses an unexpected dev withdrawal binding before mutations: %j', async binding => {
     const f = fixture({ owner: worker, publicBindings: [...publicBindings, binding], env: { GATEWAY_MODE: 'update' } });
     await expect(f.execute()).rejects.toThrow(/exact reader bindings/);
