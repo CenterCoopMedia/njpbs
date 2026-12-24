@@ -78,3 +78,43 @@ export function cmsImageSourceAttributes(image: ImageInput, sizes: string): stri
   const sources = cmsImageSources(image, sizes);
   return sources.srcset ? ` srcset="${escapeHtml(sources.srcset)}" sizes="${escapeHtml(sizes)}"` : "";
 }
+
+/** The largest place where a page shows a photo, under one media condition. The last frame has none. */
+export interface ImageFrame {
+  media?: string;
+  /** A CSS length, such as "22rem" or "calc(100vw - 2rem)". */
+  width: string;
+  /** Pixels. A frame that crops a wide photo to its height shows a part of a much wider picture. */
+  height?: number;
+}
+
+function frameSizes(image: ImageInput, frames: readonly ImageFrame[]): string {
+  const ratio = Number(image.width) / Number(image.height);
+  return frames
+    .map(({ media, width, height }) => {
+      const shown = height ? `max(${width}, ${Math.ceil(height * ratio)}px)` : width;
+      return media ? `${media} ${shown}` : shown;
+    })
+    .join(", ");
+}
+
+/** The image attributes of a card, tile, portrait or backdrop. They name the recorded small files.
+ * They name the original only when it is under 960 px wide or has no small file. Every such image on a
+ * public page uses this function, so a card cannot load a 6000 px photo (#2241). */
+export function cardImage(
+  image: ImageInput & { url: string; width: number; height: number },
+  frames: readonly ImageFrame[],
+): { src: string; srcset?: string; sizes?: string; width: number; height: number } {
+  const { url, width, height } = image;
+  const thumbnails = cmsImageThumbnails(image);
+  if (!thumbnails.length) return { src: url, width, height };
+  const files = thumbnails.map((item) => ({ url: item.url, width: item.width }));
+  if (width < 960 && width > files[files.length - 1].width) files.push({ url, width });
+  return {
+    src: (files.filter((file) => file.width <= 960).pop() ?? files[0]).url,
+    srcset: files.map((file) => `${file.url} ${file.width}w`).join(", "),
+    sizes: frameSizes(image, frames),
+    width,
+    height,
+  };
+}

@@ -23,6 +23,7 @@ import {
   videoTransfersConnected,
 } from "../../lib/upload-batch-store";
 import { routeChosenFiles } from "../../lib/upload-router";
+import { waitsForConnection } from "../../lib/upload-wait";
 import type { UploadTrayRow } from "./UploadTray";
 import "./UploadTrayDock.css";
 
@@ -206,19 +207,19 @@ export function ShellUploadTray({ canOpenRecycleBin = false }: { canOpenRecycleB
   const activeRow = activeIndex >= 0 ? trayRows[activeIndex] : undefined;
   // A video stops by pausing, so staff can resume it.
   const stopActive = activeRow?.onStop ?? activeRow?.onPause;
-  // One failed file is named here too, because a collapsed tray shows only this line.
+  // One failed file is named here too, because a collapsed tray shows only this line. The name comes last:
+  // the line ends in an ellipsis on a phone, and the count and the failure must stay readable.
   const missing =
-    failedRows.length === 1 ? `${failedRows[0].name} not uploaded` : `${failedRows.length} files not uploaded`;
-  const progress =
-    failedRows.length === 0
-      ? `${uploaded} of ${total} done`
-      : uploaded + failedRows.length === total
-        ? missing
-        : `${missing}, ${uploaded} of ${total} done`;
+    failedRows.length === 1 ? `, not uploaded: ${failedRows[0].name}` : `, ${failedRows.length} files not uploaded`;
   const resendable = closed.filter((row) => row.sendAgain && (row.status === "failed" || row.status === "cancelled"));
   const retryAll =
     resendable.length > 1 ? () => resendable.forEach((row) => sendKeptUploadAgain(row.owner, row.id)) : undefined;
-  const summary = unplaced > 0 ? `${progress}, ${unplaced} not added to the collection` : progress;
+  // The row that waits can be far down the list, and a collapsed tray shows no rows.
+  const waiting = trayRows.some((row) => row.status === "uploading" && waitsForConnection(row.message))
+    ? "Waiting for the connection, "
+    : "";
+  const placing = unplaced > 0 ? `, ${unplaced} not added to the collection` : "";
+  const summary = `${waiting}${uploaded} of ${total} done${placing}${failedRows.length > 0 ? missing : ""}`;
 
   return (
     <div className="shell-upload-dock" ref={dock}>

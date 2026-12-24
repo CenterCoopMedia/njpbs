@@ -6,11 +6,12 @@ import {
   type PostsBrowseTerm,
   type PostsBrowseIcon,
 } from "../../../packages/content-core/src/posts-browse";
+import type { CmsImageThumbnail } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { postIndexFilterHref } from "./post-index-links";
 export interface BrowsePost {
   categories: readonly string[];
   tags: readonly string[];
-  image?: { url: string; width?: number; height?: number };
+  image?: { url: string; width: number; height: number; thumbnails?: readonly CmsImageThumbnail[] };
 }
 export interface BrowseSubject extends PostsBrowseTerm {
   count: number;

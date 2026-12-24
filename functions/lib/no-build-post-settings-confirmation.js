@@ -23,7 +23,7 @@ const {
   readPublicPostAfterRefresh,
 } = require("./no-build-post-recovery");
 
-const { readSettingsInputs } = require("./settings-proof-transaction");
+const { recordedReads, readSettingsInputs } = require("./settings-proof-transaction");
 
 // Only a Post that readers can open counts here. Withdrawn Posts and Post bodies stay out of the
 // read, so test Posts do not use up this bound (#2067).
@@ -43,12 +43,23 @@ function refuse(postId, reason) {
 }
 
 /** The published roster, not the admitted catalog or sitemap, defines coverage.
- * Private later drafts do not change this roster or its public source seal. */
-async function postSettingsCoverage({ firestore, transaction, identity, target, codeCapture, showsPost = everyPost }) {
+ * Private later drafts do not change this roster or its public source seal.
+ * `onProof` receives the entry and the reads of each Post; `proved` holds those that are still current. */
+async function postSettingsCoverage({
+  firestore,
+  transaction: shared,
+  identity,
+  target,
+  codeCapture,
+  showsPost = everyPost,
+  proved = [],
+  onProof = undefined,
+}) {
+  const provedEntries = new Map(proved.map(({ entry }) => [entry.postId, entry]));
   const recordId = identity.recordId ?? identity.documentId;
   const [rows, pointer, revision] = await Promise.all([
     showsPost
-      ? transaction.get(
+      ? shared.get(
           firestore
             .collection("cmsPosts")
             .where("published.metadata.type", "==", "post")
@@ -57,8 +68,8 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
             .limit(MAX_POSTS + 1),
         )
       : { size: 0, docs: [] },
-    transaction.get(firestore.doc("system/publicDeployment")),
-    readPublicContextRevisionInTransaction(transaction, firestore),
+    shared.get(firestore.doc("system/publicDeployment")),
+    readPublicContextRevisionInTransaction(shared, firestore),
   ]);
   if (rows.size > MAX_POSTS) refuse("the published roster", "exceeds its bound");
   const deployment = pointer.data();
@@ -72,7 +83,7 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
   }
   const inRange = (contextDigest) =>
     publicContextDigestInRange(contextDigest, revision, { floorRevision: identity.contextRevision });
-  const ctaSettings = recordId ? await transaction.get(firestore.doc("cmsSettings/story-ctas")) : null;
+  const ctaSettings = recordId ? await shared.get(firestore.doc("cmsSettings/story-ctas")) : null;
   const ctaIds = require("./story-cta-dependencies").storyCtaNewsletterIds(ctaSettings?.data());
   const required = rows.docs
     .filter((row) => {
@@ -91,7 +102,7 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
   const entries = [];
   // Native decisions share one snapshot; independent Posts need not wait for
   // every preceding Post's SDK round trips before starting their own checks.
-  const results = await readSettingsInputs(required, async (row) => {
+  const provePost = async (row, transaction) => {
     const owner = await readNoBuildPostOwner({ firestore, transaction, postId: row.id });
     const metadata = row.data().published.metadata;
     // Either address of the slug reaches its owner; the receipt names the section.
@@ -152,6 +163,13 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
     return {
       entry: { postId: row.id, receipt: decision.receipt, sourceDigest: digest(decision.published), ...destination },
     };
+  };
+  const results = await readSettingsInputs(required, async (row) => {
+    if (provedEntries.has(row.id)) return { entry: provedEntries.get(row.id) };
+    const { reads, transaction } = recordedReads(shared);
+    const result = await provePost(row, transaction);
+    if (result.entry) onProof?.({ entry: result.entry, reads });
+    return result;
   });
   for (const result of results) {
     if (result.missingPost) missingPosts.push(result.missingPost);

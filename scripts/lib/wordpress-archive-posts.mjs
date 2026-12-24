@@ -2,6 +2,7 @@
 // import command supplies the clock, the actor and the free slug.
 
 import { createRequire } from "node:module";
+import { oldListPath } from "../../packages/content-core/src/spotlight-old-lists.ts";
 import { DEV_TARGETS } from "../assert-dev-cms-targets.mjs";
 import { ArchiveInputError, sha256 } from "./wordpress-archive-interchange.mjs";
 import {
@@ -312,7 +313,8 @@ function oldSitePage(href) {
 
 /**
  * New addresses for links in imported bodies. A link to an imported story goes to its Post
- * and a link to a registered file goes to the media store. Every other link stays as it was.
+ * and a link to a registered file goes to the media store. A link to a list of stories keeps its
+ * path on our site. Every other link stays as it was.
  * `archive` holds all stories of the site, so a name that two of them have is never used.
  */
 export function linkIndex({ stories, archive = stories, slugs, media }) {
@@ -345,6 +347,9 @@ export function linkIndex({ stories, archive = stories, slugs, media }) {
         const path = page && pages.get(page.key);
         if (path) return `${path}${page.hash}`;
       }
+      // Our site knows the sections, tags and authors of the old site by their old paths.
+      const { hostname, pathname } = URL.canParse(href) ? new URL(href) : {};
+      if (OLD_SITE.test(hostname) && oldListPath(pathname)) return pathname;
       return /\/wp-content\/uploads\//.test(href) ? media.find(href)?.publicUrl : undefined;
     },
   };
