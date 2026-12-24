@@ -1,4 +1,5 @@
 // @ts-check
+import { assetsInlineLimit } from "./scripts/script-files.mjs";
 import { defineConfig } from "astro/config";
 import { unified } from "@astrojs/markdown-remark";
 import { fileURLToPath } from "node:url";
@@ -315,11 +316,7 @@ export default defineConfig({
     // Keep the 3D island's heavy dependency out of the shared bundle.
     build: {
       chunkSizeWarningLimit: 4000,
-      // Scripts stay files, so the security policy allows them as 'self' and needs no hash.
-      // Other small assets keep Vite's default.
-      assetsInlineLimit(file) {
-        if (/\.[cm]?js$/.test(file)) return false;
-      },
+      assetsInlineLimit,
     },
     // The content core lives outside this root, at packages/content-core, so the
     // dev server has to read above site/. It already may, but only by accident:

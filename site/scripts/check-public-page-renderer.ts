@@ -24,6 +24,7 @@ import scheduleData from "../tests/fixtures/schedule-2026-11-15-pbs.json";
 import { loadScheduleData } from "../src/lib/schedule-data";
 import { buildScheduleExport } from "../src/lib/schedule-export";
 import type { BakedScheduleData } from "../src/lib/schedule-feed";
+import { refusedInlineScripts } from "./refused-inline-scripts";
 import { checkNewslettersSignup } from "./check-newsletters-signup";
 import { assertGivingPageOrder } from "../tests/fixtures/giving-page";
 import {
@@ -426,6 +427,7 @@ try {
     assert.equal(response.status, 200);
     const html = await response.text();
     assertPublishedResources(html, read.page.path, "https://dev-public.example.org");
+    assert.deepEqual(refusedInlineScripts(html), [], `${read.page.path} has an inline script without a hash`);
     const baseline = await readFile(
       new URL(`../.public-page-static-fixtures${read.page.path}index.html`, import.meta.url),
       "utf8",

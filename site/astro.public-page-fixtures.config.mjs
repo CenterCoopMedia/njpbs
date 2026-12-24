@@ -1,3 +1,4 @@
+import { assetsInlineLimit } from "./scripts/script-files.mjs";
 import { defineConfig } from "astro/config";
 import productionConfig from "./astro.config.mjs";
 export default defineConfig({
@@ -9,6 +10,7 @@ export default defineConfig({
   image: productionConfig.image,
   markdown: productionConfig.markdown,
   build: { format: "directory" },
+  vite: { build: { assetsInlineLimit } },
   integrations: [
     {
       name: "public-page-parity-routes",
