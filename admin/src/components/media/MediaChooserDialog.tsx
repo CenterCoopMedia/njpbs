@@ -216,8 +216,8 @@ type FilePoster = Poster & { fileVersion?: string | null };
 interface ReadyVideos {
   /** Each card's height before it changed. The card keeps it, so no other card moves. */
   heights: ReadonlyMap<string, number | undefined>;
-  /** For screen readers: the last video that became ready. */
-  news?: { id: string; name: string };
+  /** For screen readers: the id of the last video that became ready. */
+  news?: string;
 }
 
 /** Follows the processing videos of the page on screen, as the Videos page does, until each web copy settles. */
@@ -247,7 +247,7 @@ function useReadyVideos({
       setReady((previous) =>
         previous.heights.has(video.id)
           ? previous
-          : { heights: new Map(previous.heights).set(video.id, height), news: { id: video.id, name: video.name } },
+          : { heights: new Map(previous.heights).set(video.id, height), news: video.id },
       );
     }
     updateRecords((current) =>
@@ -303,7 +303,7 @@ function useReadyVideos({
     const states = new Map(records.map((video) => [video.id, video.viewingCopy?.state]));
     setReady((previous) => {
       const heights = new Map([...previous.heights].filter(([id]) => states.get(id) !== "processing"));
-      const news = previous.news && states.get(previous.news.id) === "ready" ? previous.news : undefined;
+      const news = previous.news && states.get(previous.news) === "ready" ? previous.news : undefined;
       return heights.size === previous.heights.size && news === previous.news ? previous : { heights, news };
     });
   }, [records]);
@@ -470,6 +470,7 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
     pager,
     posters,
     ready,
+    readyNews: records.find((video) => video.id === ready.news)?.name,
     cardRef,
     notReady,
     hasMore,
@@ -771,7 +772,7 @@ function ChooserSession({
               notReady={type === "video" ? videos.notReady : 0}
             />
             <p className="sr-only" role="status">
-              {type === "video" && videos.ready.news ? `${videos.ready.news.name}: ${READY_NOTE}` : ""}
+              {type === "video" && videos.readyNews ? `${videos.readyNews}: ${READY_NOTE}` : ""}
             </p>
             <div className="media-chooser-content">
               {favorites.loadError || favorites.saveError ? (
