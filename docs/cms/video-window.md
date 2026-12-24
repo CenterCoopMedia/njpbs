@@ -15,20 +15,21 @@ Two columns, side by side when both fit:
 
 - **Header**: previous and next video, the facts line (length, size, transcript
   status and more), **Download**, bookmarks, favorite, **Copy link**, **Close**.
-- **Watch & details**, on the left: the player, **Clip, broadcast copy and
-  exports**, and the **Details**, **Comments** and **Your review** tabs. The
-  help button beside the seek bar lists the player's keys. In a tall window
-  the player is larger, and **Create a clip** stays in view. A small video grows
+- **Watch & details**, on the left: the player, **Clip, copies and exports**,
+  and the **Details**, **Comments** and **Your review** tabs. **Clip, copies
+  and exports** is closed at first and holds **Create a clip**, the broadcast
+  copy and the exports. The help button beside the seek bar lists the player's
+  keys. In a tall window the player is larger. A small video grows
   to one and a half times its own width at most.
 - **Transcript**, on the right: the transcript, or the form that requests one.
 
 At narrow widths, the player and the transcript share one scroll. **Clip**,
-**Transcribe** and **Details** stay in a bar at the bottom of the screen. Clip
-and Details open sheets over the page. Escape or Back closes the top sheet and
+**Transcribe**, **Details** and **Comments** stay in a bar at the bottom of the
+screen. Clip, Details and Comments open sheets over the page. Escape or Back closes the top sheet and
 leaves the window open.
 
-The buttons for the player size, the wide column and the transcript show icons.
-Each one has a tooltip and a name for screen readers. Staff who choose text
+**View**, beside **Clip, copies and exports**, holds the player size and the wide
+column. The transcript buttons show icons. Each one has a tooltip and a name for screen readers. Staff who choose text
 controls in their account settings see words instead.
 
 Only videos in the staff video library (`video-library`) have the transcript
@@ -45,8 +46,8 @@ column. Other sources show the player beside the details.
 | Correct a transcript | **Edit transcript** or **Rename speakers** beside the Transcript heading, or the menu on a passage | The player stays available while staff type. |
 | Finish a transcript | The bar under the passages: **Mark reviewed**, **Review status**, **Timing tools** | These open over the passages, so the text does not move. Caption approval is in **Review status**. |
 | Get captions | **Captions** beside the Transcript heading | The same files, and more formats, are in **Download** in the header. |
-| Make a clip | **Create a clip** under the player, **Select passages** beside the Transcript heading, or **Use passage as clip** in a passage's menu | All three open the same clip tools. Choosing a range does not start an export. |
-| Make a broadcast copy or an edit file | **Clip, broadcast copy and exports**, or **Broadcast & editing exports** in **Download** | Both open the same tools. |
+| Make a clip | **Clip, copies and exports** under the player, then **Create a clip**. Also **Select passages** beside the Transcript heading, or **Use passage as clip** in a passage's menu | All three open the same clip tools. Choosing a range does not start an export. |
+| Make a broadcast copy or an edit file | **Clip, copies and exports**, or **Broadcast & editing exports** in **Download** | Both open the same tools. |
 | Add a title, description, rights or tags | The **Details** tab | **Save details** follows the fields. |
 | Comment on a moment | The **Comments** tab, or C with the player focused | The comment also shows on the player's timeline and beside its passage. |
 | Replace or delete a video | The end of the **Details** tab | Delete is last, after Save details, and asks for confirmation. |

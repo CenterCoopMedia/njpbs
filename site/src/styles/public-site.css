@@ -1696,7 +1696,8 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
 .archive-author__pages a {
   color: var(--color-link);
 }
-.archive-author__stories time {
+.archive-author__stories time,
+.archive-author__stories span {
   color: var(--text-dim);
   font-size: 0.9rem;
 }

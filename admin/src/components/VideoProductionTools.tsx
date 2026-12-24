@@ -17,7 +17,6 @@ import type { MediaComment } from "../lib/media-feedback";
 import { Button, InlineMessage, Select, TextInput } from "./ui/Primitives";
 import { VideoProcessingStatus } from "./VideoProcessingStatus";
 import type { Principal } from "../../../packages/content-core/src/rbac";
-import { TranscriptionCredentials } from "./TranscriptionCredentials";
 import { VideoTranscriptVariants } from "./VideoTranscriptVariants";
 import { TranscriptEditor } from "./TranscriptEditor";
 import { EditorVideoExports } from "./EditorVideoExports";
@@ -194,8 +193,6 @@ export function useVideoProductionTools({
   correctionReturnTarget,
   onWorkspacePaneChange,
   principal,
-  onCredentialsDirtyChange,
-  onCredentialsBusyChange,
   asset,
   getIdToken,
   player,
@@ -225,8 +222,6 @@ export function useVideoProductionTools({
   correctionReturnTarget?: HTMLElement | null;
   /** Shows a part of the viewer: the player, the transcript, or the clip and export tools. */
   onWorkspacePaneChange?: (pane: "watch" | "transcript" | "clip") => void;
-  onCredentialsDirtyChange?: (dirty: boolean) => void;
-  onCredentialsBusyChange?: (busy: boolean) => void;
   asset: SourceMediaAssetSummary;
   getIdToken: () => Promise<string>;
   player: RefObject<HTMLVideoElement | null>;
@@ -243,18 +238,6 @@ export function useVideoProductionTools({
   onClipRegistered?: () => void;
 }) {
   const canRegisterClip = asset.sourceId === "video-library" && Boolean(principal && canUploadMedia(principal));
-  const [credentialsOpen, setCredentialsOpen] = useState(false);
-  const [credentialsDirty, setCredentialsDirty] = useState(false);
-  const [credentialsBusy, setCredentialsBusy] = useState(false);
-  const credentialsLocked = credentialsDirty || credentialsBusy;
-  useEffect(() => {
-    onCredentialsDirtyChange?.(credentialsDirty);
-    return () => onCredentialsDirtyChange?.(false);
-  }, [credentialsDirty, onCredentialsDirtyChange]);
-  useEffect(() => {
-    onCredentialsBusyChange?.(credentialsBusy);
-    return () => onCredentialsBusyChange?.(false);
-  }, [credentialsBusy, onCredentialsBusyChange]);
   const [transcriptEditing, setTranscriptEditing] = useState(false);
   const [transcriptDirty, setTranscriptDirty] = useState(false);
   const [transcriptSaving, setTranscriptSaving] = useState(false);
@@ -1354,14 +1337,13 @@ export function useVideoProductionTools({
               getIdToken={getIdToken}
               open={settingsVisible}
               actionTarget={paidActionTarget}
-              disabled={disabled || transcriptBusy || transcriptLocked || credentialsLocked}
+              disabled={disabled || transcriptBusy || transcriptLocked}
               canRequest={canRequest}
               settings={settings}
               currentTranscript={transcript?.transcript}
               requestPolicy={requestPolicy}
               duration={duration}
               sizeBytes={asset.viewingCopy?.sizeBytes}
-              refresh={credentialsBusy ? 1 : 0}
               onBusyChange={setByokBusy}
               onSelect={(selected) => {
                 if (transcriptBusy || transcriptLocked) return;
@@ -1547,41 +1529,6 @@ export function useVideoProductionTools({
             : "Transcribe video"}
       </Button>
     ) : null;
-  const credentialsPanel = principal ? (
-    <details
-      className="video-transcript-credentials"
-      open={credentialsOpen}
-      onToggle={(event) => {
-        if (credentialsLocked && !event.currentTarget.open) {
-          event.currentTarget.open = true;
-          return;
-        }
-        setCredentialsOpen(event.currentTarget.open);
-      }}
-    >
-      <summary
-        aria-disabled={credentialsLocked || undefined}
-        onClick={(event) => {
-          if (credentialsLocked) event.preventDefault();
-        }}
-      >
-        Transcription key settings
-      </summary>
-      <p>Saving a key does not start a paid request.</p>
-      {credentialsLocked ? (
-        <p>Save or clear the key entry before closing this section. Wait for a pending change to finish.</p>
-      ) : null}
-      {credentialsOpen ? (
-        <TranscriptionCredentials
-          principal={principal}
-          getIdToken={getIdToken}
-          disabled={disabled || byokBusy}
-          onDirtyChange={setCredentialsDirty}
-          onBusyChange={setCredentialsBusy}
-        />
-      ) : null}
-    </details>
-  ) : null;
   const transcriptPanel = (
     <div
       ref={transcriptWorkspace}
@@ -1618,7 +1565,6 @@ export function useVideoProductionTools({
           {transcriptSettingsSection}
           {transcribeButton}
           <div ref={setPaidActionTarget} className="video-transcript-paid-action" />
-          {credentialsPanel}
         </div>
       ) : null}
     </div>
@@ -1932,7 +1878,6 @@ export function useVideoProductionTools({
           />
         </div>
       ) : null}
-      {workspace ? null : credentialsPanel}
     </div>
   );
   const content = workspace ? (

@@ -1,10 +1,12 @@
 import { cmsListContent, cmsListPages } from "../lib/functions";
 import { DEFAULT_CONTENT_QUERY, encodeContentQuery } from "../lib/content-query";
+import { hasCapability } from "../../../packages/content-core/src/rbac";
 import { canAccessMediaWorkspace, canBrowseContentPages, canUseContentStudio } from "../lib/access";
 import type { SearchNavigationContent } from "../components/CustomNavigationEditor";
 import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MediaAlertPreference } from "../components/MediaAlertPreference";
 import { StaffEmailPreference } from "../components/StaffEmailPreference";
+import { TranscriptionCredentials } from "../components/TranscriptionCredentials";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { Icon } from "../components/ui/Icon";
 import { AsyncActionButton, InlineMessage, Panel } from "../components/ui/Primitives";
@@ -282,6 +284,9 @@ export function AccountSettingsRoute() {
         <StaffEmailPreference profile={userDoc} userId={user.uid} />
       ) : getIdToken && canAccessMediaWorkspace(principal) ? (
         <MediaAlertPreference getIdToken={getIdToken} profile={userDoc} />
+      ) : null}
+      {getIdToken && hasCapability(principal, "media.video.read") ? (
+        <TranscriptionCredentials getIdToken={getIdToken} principal={principal} />
       ) : null}
 
       {navigationPreferencesEnabled && (

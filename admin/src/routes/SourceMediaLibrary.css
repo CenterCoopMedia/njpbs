@@ -369,14 +369,26 @@
 }
 /* Player size (#1490): Large is the rule above. Each size is CSS on the same elements, so the
    video never remounts and playback continues. */
-.video-viewer-layout-controls {
+/* One row under the player: the clip and export tools, and View at the end. */
+.video-viewer-tools-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--cms-space-2) var(--cms-space-4);
-  padding: var(--cms-space-2) var(--cms-space-4);
-  border-bottom: var(--cms-border-width) solid var(--cms-line);
-  background: var(--cms-surface-chrome);
+  gap: var(--cms-space-2) var(--cms-space-3);
+  padding: var(--cms-space-3) var(--cms-space-4);
+}
+.video-viewer-tools-row > :last-child {
+  margin-inline-start: auto;
+}
+.video-viewer-tools-warning {
+  color: var(--cms-warning);
+  font-size: var(--cms-font-sm);
+}
+.video-viewer-layout-controls {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: var(--cms-space-3) var(--cms-space-4);
   font-size: var(--cms-font-sm);
 }
 .video-viewer-layout-label {
@@ -438,14 +450,31 @@
 .video-viewer-correction-return:not(:empty) {
   margin-block-start: var(--cms-space-2);
 }
-/* Clip or transcribe, the bar at narrow widths: the heading and its buttons share one row. */
+/* The dock at narrow widths: four buttons on one row. Its heading is for screen readers only. */
 .video-viewer-context .video-viewer-create {
-  grid-template-columns: auto 1fr;
   align-items: center;
-  padding: var(--cms-space-2) var(--cms-space-3);
+  padding: var(--cms-space-2);
 }
+:is(.video-viewer-create, .video-viewer-production) > .ui-action-group-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.video-viewer-create.ui-action-group[data-layout] > .ui-action-group-actions {
+  flex-wrap: nowrap;
+  gap: var(--cms-space-1);
+  overflow-x: auto;
+}
+.video-viewer-create > .ui-action-group-actions > button {
+  flex: 1 0 auto;
+  padding-inline: var(--cms-space-2);
+}
+/* The button or the sheet title already names the tools; the heading is for screen readers only. */
 .video-viewer-context .video-viewer-production {
-  padding-inline: var(--cms-space-4);
+  margin-top: 0;
+  padding: var(--cms-space-3) var(--cms-space-4);
 }
 .video-viewer-production.ui-action-group[data-layout] > .ui-action-group-actions {
   justify-items: stretch;
@@ -455,9 +484,6 @@
 }
 .video-viewer-production .video-production-sections details {
   padding-block-start: 0;
-}
-.video-viewer-context .video-original-status {
-  margin: var(--cms-space-4);
 }
 .video-viewer-production .video-production-actions {
   margin-block: 0 var(--cms-space-2);
@@ -572,7 +598,7 @@
 .video-transcript-setup > p {
   margin: 0;
 }
-.video-transcript-setup > :is(.video-transcript-settings, .video-transcript-credentials) {
+.video-transcript-setup > .video-transcript-settings {
   width: 100%;
 }
 .video-transcript-setup > .button {

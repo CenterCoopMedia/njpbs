@@ -55,6 +55,21 @@ test("image-viewer phone Details sheet keeps Save pinned while the form scrolls"
   }
 });
 
+test("image-viewer phone Save bar keeps its word beside the check and ends at the sheet's bottom edge", async ({ page }) => {
+  await openSpecimen(page, { id: "image-viewer", title: "Image details sheet Save word", width: 390, presentation: "icons" }, { normalizeGeneratedIds: false });
+  const viewer = page.locator("dialog[open]").first();
+  await viewer.getByRole("button", { name: "Details", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Image details", exact: true });
+  await sheet.getByRole("textbox", { name: "Title", exact: true }).fill("Pinned save draft");
+  const footer = sheet.locator(".ui-inspector-footer");
+  const save = footer.getByRole("button", { name: "Save details", exact: true });
+  await expect(save.locator(".icon")).toBeVisible();
+  const word = await save.getByText("Save details", { exact: true }).evaluate((element) => element.getBoundingClientRect().width);
+  expect(word).toBeGreaterThan(40);
+  const gap = await footer.evaluate((element) => element.closest(".ui-sheet-body")!.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom);
+  expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+});
+
 for (const width of [390, 1280]) {
   test(`image details at ${width}px put each category checkbox to the left of its label`, async ({ page }) => {
     await openSpecimen(page, { id: "image-viewer", title: "Image details categories", width, presentation: "text" }, { normalizeGeneratedIds: false });

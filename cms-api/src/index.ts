@@ -37,6 +37,8 @@ import {
   type SpotlightSearchReply,
   type SpotlightSitemapStories,
   type SpotlightSitemapYears,
+  type SpotlightTopicPage,
+  type SpotlightTopicSection,
 } from "./spotlight-stories";
 import {
   PUBLIC_CONTENT_FUNCTION,
@@ -186,6 +188,8 @@ export type NoBuildPostReadOptions =
       retainedAggregate?: true;
       /** The Worker renews an answer that it already holds. Only the timing log uses this. */
       background?: true;
+      /** The SHA-256 of a large file that the Worker keeps, or "" when it has none (#2098). */
+      held?: string;
     };
 
 export interface NoBuildPostReply {
@@ -236,6 +240,8 @@ export interface NoBuildPostReply {
   bytes?: string;
   /** Every withdrawal since these background bytes were verified. The Worker removes them. */
   withdrawn?: { revision: number; posts: { postId: string; slugs: string[] }[]; pages: string[] };
+  /** Only for a request with `held`: the large file of this answer. With `held: true`, `bytes` is empty. */
+  file?: { digest: string; held: boolean };
 }
 
 /** The origin's own limit (functions/lib/public-page-reuse.js). */
@@ -548,6 +554,24 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return this.#readSpotlight(address, (stories) => stories.sitemapStories(year));
   }
 
+  async getSpotlightTopic(
+    slug: string,
+    page: number,
+    address: string,
+  ): Promise<SpotlightTopicPage | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.topic(slug, page));
+  }
+
+  async getSpotlightTopicSections(
+    address: string,
+  ): Promise<SpotlightTopicSection[] | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.topicSections());
+  }
+
+  async getSpotlightTopicSlugs(address: string): Promise<string[] | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.topicSlugs());
+  }
+
   async #readSpotlight<T>(
     address: string,
     read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,
@@ -731,6 +755,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
       options && "meaningWithdrawalSources" in options ? options.meaningWithdrawalSources : undefined;
     const retainedAggregate = options && "retainedAggregate" in options ? options.retainedAggregate : undefined;
     const background = options && "background" in options ? options.background : undefined;
+    const held = options && "held" in options ? options.held : undefined;
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
       method: "POST",
       headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
@@ -745,6 +770,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         meaningWithdrawalSources,
         retainedAggregate,
         background,
+        held,
       }),
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),

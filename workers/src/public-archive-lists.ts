@@ -6,10 +6,12 @@ import type {
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { renderRssChannel, rssXmlText } from "../../packages/content-core/src/rss-feed-packet";
 import { RSS_CONTENT_TYPE } from "../../packages/content-core/src/rss-feed-paths";
+import { TOPICS_PATH } from "./public-archive-topic";
 
 const FEED_PATH = "/njspotlight/feed/";
 const SITEMAP_PATH = "/njspotlight/sitemap.xml";
 const AUTHORS_PATH = "/njspotlight/sitemap-authors.xml";
+const TOPICS_LIST_PATH = "/njspotlight/sitemap-topics.xml";
 
 /** The NJ Spotlight feed with the fields that the feed of the old site had. */
 function archiveFeedXml(origin: string, stories: readonly SpotlightFeedStory[]): string {
@@ -49,6 +51,7 @@ export interface ArchiveListReaders {
   years(address: string): Answer<SpotlightSitemapYears>;
   stories(year: string, address: string): Answer<SpotlightSitemapStories>;
   authors(): Answer<string[]>;
+  topics(address: string): Answer<string[]>;
 }
 
 /** Google allows 50,000 addresses in one sitemap. A year has at most about 4,400 stories. */
@@ -80,6 +83,7 @@ function listAt(origin: string, pathname: string, readers: ArchiveListReaders, a
         xmlFile("sitemapindex", [
           ...years.map((row) => sitemapRow("sitemap", `${origin}/njspotlight/sitemap-${row.year}.xml`, row.modifiedAt)),
           sitemapRow("sitemap", `${origin}${AUTHORS_PATH}`),
+          sitemapRow("sitemap", `${origin}${TOPICS_LIST_PATH}`),
         ]),
       );
     case AUTHORS_PATH:
@@ -87,6 +91,13 @@ function listAt(origin: string, pathname: string, readers: ArchiveListReaders, a
         xmlFile(
           "urlset",
           paths.map((path) => sitemapRow("url", `${origin}${path}`)),
+        ),
+      );
+    case TOPICS_LIST_PATH:
+      return write(readers.topics(address), (slugs) =>
+        xmlFile(
+          "urlset",
+          ["", ...slugs.map((slug) => `${slug}/`)].map((path) => sitemapRow("url", `${origin}${TOPICS_PATH}${path}`)),
         ),
       );
     default:

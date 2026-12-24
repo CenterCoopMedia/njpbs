@@ -139,7 +139,8 @@ describe("shared header downloads", () => {
     // Following would scroll the column away from the settings below the passages.
     expect(within(pane).getByRole("button", { name: "Follow playback" })).toHaveAttribute("aria-pressed", "false");
     expect(within(pane).getByRole("combobox", { name: "Spoken language" })).toBeVisible();
-    expect(within(pane).getByText("Transcription key settings", { selector: "summary" })).toBeVisible();
+    // Keys are in Account settings (#1490).
+    expect(within(pane).queryByText(/key settings/i)).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(toggle); });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(vi.mocked(postFunction).mock.calls.some(([endpoint]) => endpoint.startsWith("cmsRequest"))).toBe(false);

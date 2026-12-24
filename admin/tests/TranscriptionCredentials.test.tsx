@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TranscriptionCredentials } from "../src/components/TranscriptionCredentials";
+import { TRANSCRIPTION_KEYS_ID, TranscriptionCredentials } from "../src/components/TranscriptionCredentials";
 import { postFunction } from "../src/lib/functions";
 import type { Principal } from "../../packages/content-core/src/rbac";
 
@@ -9,11 +9,32 @@ const getIdToken = vi.fn().mockResolvedValue("synthetic-token");
 const principal = { id: "fixture-user", grants: [{ role: "editor" }] } as Principal;
 const saved = { id: "fixture-record", scope: "personal", provider: "elevenlabs", revision: 3, configured: true, verification: "unverified", updatedAt: "2026-09-15T12:00:00Z" };
 const syntheticKey = "synthetic-test-key-only";
-beforeEach(() => { vi.mocked(postFunction).mockReset(); getIdToken.mockClear(); });
-afterEach(cleanup);
+beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); vi.mocked(postFunction).mockReset(); getIdToken.mockClear(); window.location.hash = TRANSCRIPTION_KEYS_ID; });
+afterEach(() => { cleanup(); window.location.hash = ""; });
 async function ready() { await waitFor(() => expect(screen.queryAllByText("Loading key status.")).toHaveLength(0)); }
 
 describe("transcription credentials", () => {
+  it("opens for a link, and otherwise reads no key until it is opened", async () => {
+    vi.mocked(postFunction).mockResolvedValue({ success: true, credentials: [] });
+    window.location.hash = "";
+    const view = render(<TranscriptionCredentials principal={principal} getIdToken={getIdToken} />);
+    const section = view.container.querySelector("details")!;
+    expect(section.open).toBe(false);
+    expect(postFunction).not.toHaveBeenCalled();
+    section.open = true;
+    fireEvent(section, new Event("toggle"));
+    await ready();
+    fireEvent.change(screen.getByLabelText("ElevenLabs API key"), { target: { value: syntheticKey } });
+    section.open = false;
+    fireEvent(section, new Event("toggle"));
+    expect(screen.getByLabelText("ElevenLabs API key")).toHaveValue(syntheticKey);
+    view.unmount();
+    window.location.hash = TRANSCRIPTION_KEYS_ID;
+    const linked = render(<TranscriptionCredentials principal={principal} getIdToken={getIdToken} />);
+    await ready();
+    expect(linked.container.querySelector("details")!.open).toBe(true);
+    expect(linked.container.querySelector("summary")).toHaveFocus();
+  });
   it("shows station controls only with global settings access and resets entries on account change", async () => {
     vi.mocked(postFunction).mockResolvedValue({ success: true, credentials: [] });
     const view = render(<TranscriptionCredentials principal={{ id: "scoped", grants: [{ role: "admin", sections: ["news"] }] }} getIdToken={getIdToken} />);
@@ -29,20 +50,17 @@ describe("transcription credentials", () => {
   it("clears the key before authentication, saves against the loaded revision, and reports only unverified status", async () => {
     let finish!: (value: unknown) => void;
     vi.mocked(postFunction).mockImplementation(async endpoint => endpoint === "cmsSaveTranscriptionCredential" ? new Promise(resolve => { finish = resolve; }) : { success: true, credentials: [saved] });
-    const onBusyChange = vi.fn();
-    render(<TranscriptionCredentials principal={principal} getIdToken={getIdToken} onBusyChange={onBusyChange} />);
+    render(<TranscriptionCredentials principal={principal} getIdToken={getIdToken} />);
     await ready();
     const input = screen.getByLabelText("ElevenLabs API key");
     expect(input).toHaveAttribute("type", "password");
     fireEvent.change(input, { target: { value: syntheticKey } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Replace key" })); });
     expect(input).toHaveValue("");
-    expect(onBusyChange).toHaveBeenLastCalledWith(true);
     expect(vi.mocked(postFunction).mock.lastCall).toEqual(["cmsSaveTranscriptionCredential", "synthetic-token", { scope: "personal", provider: "elevenlabs", expectedRevision: 3, key: syntheticKey }, {}, { appCheck: true }]);
     expect(screen.queryByText(syntheticKey)).not.toBeInTheDocument();
     await act(async () => { finish({ success: true, credential: { ...saved, revision: 4 } }); });
     expect(screen.getByText("Key saved. It has not been verified.")).toBeInTheDocument();
-    expect(onBusyChange).toHaveBeenLastCalledWith(false);
   });
   it("requires a status reload after conflict and never renders error details or retains the submitted key", async () => {
     vi.mocked(postFunction).mockImplementation(async endpoint => {

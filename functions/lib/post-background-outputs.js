@@ -1059,13 +1059,16 @@ function createPostBackgroundOutputs({
    * @param {Request} request
    * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, meaningWithdrawalSources?: boolean, retainedAggregate?: boolean, recordAuthority?: {
    *   path: string, family: string, contextRevision: number, rendererSha: string
-   * }, takeBytes?: (bytes: Uint8Array) => void}} [options] `takeBytes` gets the bytes of a 200 answer to a
-   * GET, and the Response then has no body: a Response makes its own copy of its bytes, twice.
+   * }, takeBytes?: (bytes: Uint8Array | null, file: {digest: string, size: number}) => void, held?: string}} [options]
+   * `takeBytes` gets the bytes of a 200 answer to a GET, and the Response then has no body: a Response makes
+   * its own copy of its bytes, twice. `held` is the digest of a file that the caller has. When that is the file
+   * of this answer, storage is not read and `takeBytes` gets null. Every other check stays (#2098).
    */
   async function serve(
     request,
     {
       takeBytes,
+      held,
       withdrawalCatalog = false,
       withdrawnAddresses = false,
       meaningWithdrawalSources = false,
@@ -1073,7 +1076,14 @@ function createPostBackgroundOutputs({
       recordAuthority,
     } = {},
   ) {
-    const reader = { withdrawalCatalog, withdrawnAddresses, meaningWithdrawalSources, retainedAggregate, takeBytes };
+    const reader = {
+      withdrawalCatalog,
+      withdrawnAddresses,
+      meaningWithdrawalSources,
+      retainedAggregate,
+      takeBytes,
+      held,
+    };
     let path = new URL(request.url).pathname;
     let output = backgroundOutputForPath(path);
     const asset = isBackgroundAssetPath(path);
@@ -1158,8 +1168,12 @@ function createPostBackgroundOutputs({
         };
         // Each build names new style and script files, so memory would keep every old one.
         const inMemory = !assetPath && listMemory?.holds(output) === true;
-        const bytes = await bounded(() => (inMemory ? listMemory.read(file, load) : load()), signal);
-        requireValue(bytes.length === file.size);
+        const taken = request.method === "GET" && reader.takeBytes !== undefined;
+        const bytes =
+          taken && reader.held === file.digest
+            ? null
+            : await bounded(() => (inMemory ? listMemory.read(file, load) : load()), signal);
+        requireValue(bytes === null || bytes.length === file.size);
         const current = await authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate);
         requireValue(current);
         const fence = withdrawalFence(current, reader);
@@ -1169,8 +1183,7 @@ function createPostBackgroundOutputs({
           state = current;
           continue;
         }
-        const taken = request.method === "GET" && reader.takeBytes !== undefined;
-        if (taken) reader.takeBytes(bytes);
+        if (taken) reader.takeBytes(bytes, { digest: file.digest, size: file.size });
         return new Response(taken || request.method === "HEAD" ? null : bytes, {
           status: 200,
           headers: {
