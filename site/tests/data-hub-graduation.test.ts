@@ -83,7 +83,7 @@ describe("Data Hub graduation rate from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, graduationProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Four-year high school graduation rate</th><td>81.9%</td><td>Class of 2031 · state four-year adjusted cohort</td><td><a href="https://www.nj.gov/education/example.shtml">Example education agency, Cohort rates</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Four-year high school graduation rate</th><td>81.9%</td><td>Class of 2031 · state four-year adjusted cohort</td><td><a href="https://www.nj.gov/education/example.shtml">Example education agency, Cohort rates</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {
@@ -286,7 +286,7 @@ describe("Data Hub graduation releases that Boardwalk refuses", () => {
       },
       "comparators",
     ],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = graduationProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

@@ -288,3 +288,27 @@ it("closes at once after changes are discarded, while the list loads", async () 
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+it.each(["draft", "approved"])("says why approval of a draft waits, and marks the latest release first in the list to correct (%s)", async (state) => {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: { ...templateFeed.data, changeKind: "correction" }, workingReleaseId: "b",
+    approvedReleaseId: "b", refreshJobId: "job", version: 6, state, archived: false, canEdit: true, canApprove: true };
+  const head = (id: string, period: string, releasedOn: string) => ({ id, label: "Rate", period: { start: "", end: "", label: period }, releasedOn, approvedRevision: 1 });
+  mocks.post.mockImplementation(async (_name, _token, body) => body.action === "releases"
+    ? { releases: [head("a", "October 2026", "2026-12-01"), head("b", "November 2026", "2026-12-01"), head("c", "September 2026", "2026-11-01")], hasMore: false }
+    : body.action === "refresh"
+      ? { refresh: { id: "job", status: "pending", owners: [], expectedUseCount: 1, expectedOwnerCount: 1, verifiedOwnerCount: 0, supersededOwnerCount: 0, failedOwnerCount: 0, receipt: null } }
+      : { dataset, useCount: 1, affectedUseCount: 1, uses: [] });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  const wait = "You can approve this version after the last public update is verified.";
+  expect(await screen.findByText(/^Public update pending/)).toBeVisible();
+  if (state === "draft") {
+    expect(screen.getByText(wait)).toBeVisible();
+    return expect(screen.getByRole("button", { name: /^Approve correction/ })).toBeDisabled();
+  }
+  expect(screen.queryByText(wait)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Correct a reporting release" }));
+  const rows = (await screen.findAllByRole("button", { name: "Correct this release" })).map((button) => button.closest("li")!.textContent);
+  expect(rows.map((row) => row!.split(" · Revision")[0])).toEqual([
+    "Latest release · Rate · November 2026 · Released 2026-12-01", "Rate · October 2026 · Released 2026-12-01", "Rate · September 2026 · Released 2026-11-01"]);
+});

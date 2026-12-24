@@ -87,7 +87,7 @@ describe("Data Hub metro inflation from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, inflationProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Inflation in the New York–Newark metro area</th><td>5.2%</td><td>12 months ending April 2027</td><td><a href="https://www.bls.gov/example-metro.htm">Example statistics bureau, Metro prices</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Inflation in the New York–Newark metro area</th><td>5.2%</td><td>12 months ending April 2027</td><td><a href="https://www.bls.gov/example-metro.htm">Example statistics bureau, Metro prices</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const finding = html.match(/<li data-latest-metric="inflationmetro">[\s\S]*?<\/li>/)![0];
     for (const text of [
@@ -284,7 +284,7 @@ describe("Data Hub inflation releases that Boardwalk refuses", () => {
     ],
     ["a seasonally adjusted U.S. rate", { comparators: [{ ...us, adjustment: "seasonally_adjusted" }] }, "comparators"],
     ["categories", { breakdowns: [{ title: "By item", rows: [{ label: "Food", value: 3 }] }] }, "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(inflationProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
   });

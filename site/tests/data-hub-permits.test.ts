@@ -86,7 +86,7 @@ describe("Data Hub housing permits from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, permitsProjection());
     expect(html).toContain(
-      '<tr><th scope="row">New housing units permitted in 2028</th><td>11,150</td><td>January–May 2028 (year to date; monthly series)</td><td><a href="https://fred.stlouisfed.org/data/EXAMPLE">Example census office, Permit counts</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">New housing units permitted in 2028</th><td>11,150</td><td>January–May 2028 (year to date; monthly series)</td><td><a href="https://fred.stlouisfed.org/data/EXAMPLE">Example census office, Permit counts</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {
@@ -275,7 +275,7 @@ describe("Data Hub housing permits releases that Boardwalk refuses", () => {
     ["the newest month as the value", { value: 2350 }, "value"],
     ["a comparison", { comparators: [comparator] }, "comparators"],
     ["categories", { breakdowns: [{ title: "By type", rows: [{ label: "Homes", value: 3 }] }] }, "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(permitsProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
   });

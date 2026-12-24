@@ -88,7 +88,7 @@ describe("Data Hub uninsured rate from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, uninsuredProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Residents without health insurance</th><td>6.3%</td><td>2031 ACS 1-year estimate</td><td><a href="https://www2.census.gov/example/2031.pdf">Example statistics agency, Coverage report</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Residents without health insurance</th><td>6.3%</td><td>2031 ACS 1-year estimate</td><td><a href="https://www2.census.gov/example/2031.pdf">Example statistics agency, Coverage report</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {
@@ -284,7 +284,7 @@ describe("Data Hub uninsured rate releases that Boardwalk refuses", () => {
     ["another age group", groups(children, { ...adults, label: "Adults 65 and older" }), "breakdowns"],
     ["an age group without its margin", groups(children, { label: adults.label, value: adults.value }), "breakdowns"],
     ["a number of people", groups(children, { ...adults, value: 500_000 }), "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = uninsuredProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

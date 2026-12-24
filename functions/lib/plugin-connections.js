@@ -423,7 +423,12 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
     return { outcome: { revalidate: true } };
   if (!plugin.enabled) return { outcome: { refused: "plugin-off" } };
   if (connection.paused) return { outcome: { refused: "paused" } };
-  if (staleFeed(connection, feed)) return { outcome: { stale: true } };
+  // The feed was read, so a source hold ends, also when this feed is the public one or an older one.
+  if (staleFeed(connection, feed))
+    return {
+      outcome: { stale: true },
+      ...(connection.holdKind === "source" ? { fields: { lastHoldReason: null, holdKind: null } } : {}),
+    };
   const digest = fingerprint(feed.release);
   const hold = (reason, kind, pending = false) => ({
     outcome: { held: reason },

@@ -862,7 +862,8 @@ describe("durable dataset correction refresh", () => {
     expect((await ref.get()).data().status).toBe("success");
   });
   it("refreshes exact frozen owners, retries one failed receipt, and preserves a newer publication", async () => {
-    const initialRelease = { ...datasetRelease(), nextReviewOn: "2026-11-15" };
+    const initialRelease = { ...datasetRelease(), nextReviewOn: "2026-11-15",
+      reuse: { ...datasetRelease().reuse, exports: "unknown" } };
     let record = await saveDataset(initialRelease);
     record = (await transition(record, "review")).body.dataset;
     const initialApprovalId = randomUUID();
@@ -1055,7 +1056,16 @@ describe("durable dataset correction refresh", () => {
     }
     expect((await firestore.doc(
       `cmsDatasets/${record.id}/releases/${releaseId}/revisions/1`).get()).data())
-      .toEqual(immutableRevisionOne);
+      .toEqual({ ...immutableRevisionOne, shownPublicly: true });
+    const { readDatasetDownload } = require("../../functions/lib/dataset-download-reader");
+    const download = async revision => (await readDatasetDownload({ firestore,
+      request: { datasetId: record.id, releaseId, revision, format: "json" } })).kind;
+    // Figures showed both revisions, so both addresses are open, also without a license.
+    expect([await download(1), await download(2)]).toEqual(["download", "download"]);
+    // The use rows open a revision that has no mark, as for approvals from before the mark.
+    for (const revision of [1, 2])
+      await firestore.doc(`cmsDatasets/${record.id}/releases/${releaseId}/revisions/${revision}`).update({ shownPublicly: false });
+    expect([await download(1), await download(2)]).toEqual(["gone", "download"]);
   }, 30_000);
 
   it("publishes an approved electricity price to the Data Hub Page and keeps its draft and an unusable release private", async () => {
@@ -1439,7 +1449,7 @@ describe("durable dataset correction refresh", () => {
       archived: true, publishedUseCount: 0 });
     expect((await firestore.doc(
       `cmsDatasets/${record.id}/releases/${septemberReleaseId}/revisions/1`).get()).data())
-      .toEqual(septemberHistory);
+      .toEqual({ ...septemberHistory, shownPublicly: true });
     expect((await firestore.doc(
       `cmsDatasets/${record.id}/releases/${octoberReleaseId}/revisions/1`).get()).data())
       .toEqual(octoberHistory);

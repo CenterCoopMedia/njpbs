@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Offer a dataset download before the rights details are complete",
+  "body": "A dataset that a public page uses now has its public CSV and JSON files unless Export rights is set to denied. An empty Public download license no longer stops them. The files name the source and its address. The dataset page reminds you which details are not filled in, and you can add them at any time. The list of releases to correct now shows the latest release first, with its period.",
+  "prs": []
+}

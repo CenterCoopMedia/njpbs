@@ -628,11 +628,12 @@ export function renderDataFigure(
   const creditLabel = /^credits?\b/i.test(creditNote) ? "" : "<strong>Credit:</strong> ";
   const credit = creditNote ? `<p class="cms-data-figure__credit">${creditLabel}${escapeHtml(creditNote)}</p>` : "";
   // The files of the revision this figure shows, so the download matches it byte for byte.
+  const license = release.reuse.license?.trim();
   const downloads = datasetReleaseDownloadable(release.reuse)
     ? `<p class="cms-data-figure__downloads"><strong>Download the data:</strong> ` +
       `<span class="cms-data-figure__download-links"><a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "csv"))}" download>CSV</a> ` +
-      `<a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "json"))}" download>JSON</a></span> ` +
-      `<span>License: ${escapeHtml(release.reuse.license?.trim() ?? "")}</span></p>`
+      `<a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "json"))}" download>JSON</a></span>` +
+      `${license ? ` <span>License: ${escapeHtml(license)}</span>` : ""}</p>`
     : "";
 
   return (

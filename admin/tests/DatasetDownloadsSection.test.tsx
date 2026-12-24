@@ -8,8 +8,8 @@ import feed from "../../tests/fixtures/plugins/electricity-feed.json";
 const release = vi.fn();
 const writeText = vi.fn();
 const reuse = (patch: object) => ({ release: { ...feed.data, reuse: { ...feed.data.reuse, ...patch } } });
-const show = (patch: Partial<DatasetRecord> = {}) => {
-  render(<DatasetDownloads api={{ release } as unknown as DatasetApi}
+const show = (patch: Partial<DatasetRecord> = {}, used = false) => {
+  render(<DatasetDownloads used={used} api={{ release } as unknown as DatasetApi}
     record={{ id: "rates", approvedReleaseId: "release-1", archived: false, ...patch } as DatasetRecord} />);
   // jsdom fires toggle when the section opens.
   screen.getByText("Public downloads").closest("details")!.open = true;
@@ -32,14 +32,18 @@ it("shows and copies both addresses of an approved release that allows downloads
   expect(writeText).toHaveBeenCalledWith(csv);
 });
 
-it.each([
-  [{ exports: "unknown", license: "" }, "set Export rights to allowed and fill in Public download license"],
-  [{ exports: "allowed", license: " " }, "To offer one, fill in Public download license, then"],
-  [{ exports: "denied", license: "Public domain" }, "To offer one, set Export rights to allowed, then"],
-])("names what the approved release is missing (%o)", async (patch, words) => {
-  release.mockResolvedValue(reuse(patch));
-  show();
-  expect(await screen.findByText(new RegExp(words))).toBeInTheDocument();
+it.each(["allowed", "unknown"])("shows the addresses with %s export rights and no license when a public page uses the dataset", async (exports) => {
+  release.mockResolvedValue(reuse({ exports, license: "" }));
+  show({}, true);
+  expect(await screen.findAllByRole("link")).toHaveLength(2);
+});
+
+const UNUSED = /opens when a public page uses this dataset/;
+it.each([["unknown", "Public domain", false, UNUSED], ["allowed", "", false, UNUSED], ["denied", "Public domain", true, /^Export rights are denied/]] as const)(
+"says why a dataset with %s export rights and license '%s' has no download", async (exports, license, used, words) => {
+  release.mockResolvedValue(reuse({ exports, license }));
+  show({}, used);
+  expect(await screen.findByText(words)).toBeInTheDocument();
   expect(screen.queryByRole("link")).toBeNull();
 });
 

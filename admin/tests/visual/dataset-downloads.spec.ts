@@ -45,7 +45,7 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
       // Opening the section moves the fields below it, as staff asked. Everything after that stays still.
       await measureShift(page);
       const copy = page.getByRole("button", { name: "Copy CSV address" });
-      await expect(license ? copy : page.getByText(/^The latest approved release has no public download/)).toBeVisible();
+      await expect(license ? copy : page.getByText(/^The public download opens when a public page/)).toBeVisible();
       const shifts: Record<string, number> = { answer: await measureShift(page) };
       if (license) {
         await copy.click();

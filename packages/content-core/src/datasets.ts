@@ -152,19 +152,32 @@ export function isDatasetDownloadRequest(value: unknown): value is DatasetDownlo
   );
 }
 
-/** Public downloads need export rights and a license. */
-export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], "exports" | "license">): boolean {
+/** Only denied export rights stop the public downloads. A release without a license says so in its files. */
+export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], "exports">): boolean {
+  return reuse.exports !== "denied";
+}
+/**
+ * Allowed export rights with a license open the downloads at approval, so that approval needs the publisher right.
+ * Without either, the files of a revision wait until a published figure shows it. Staff without that right may have approved such
+ * a release while it had no public file, and nothing records whether they had it.
+ */
+export function datasetDownloadBeforeUse(reuse: Pick<DatasetRelease["reuse"], "exports" | "license">): boolean {
   return reuse.exports === "allowed" && Boolean(reuse.license?.trim());
 }
 
 /** The reminder on the dataset page while the optional rights details are open. */
-export function datasetRightsReminder(reuse: Pick<DatasetRelease["reuse"], "display" | "evidence">): string | null {
+export function datasetRightsReminder(
+  reuse: Pick<DatasetRelease["reuse"], "display" | "exports" | "evidence" | "license">,
+): string | null {
   if (reuse.display === "denied") return null;
   const open = [
     ...(reuse.display === "unknown" ? ["display rights"] : []),
+    ...(reuse.exports === "unknown" ? ["export rights"] : []),
     ...(reuse.evidence.trim() ? [] : ["the permission evidence"]),
+    ...(reuse.exports === "denied" || reuse.license?.trim() ? [] : ["the public download license"]),
   ];
-  return open.length ? `Not filled in yet: ${open.join(" and ")}. You can add this at any time.` : null;
+  const names = open.length > 1 ? `${open.slice(0, -1).join(", ")} and ${open.at(-1)}` : open[0];
+  return names ? `Not filled in yet: ${names}. You can add this at any time.` : null;
 }
 
 function fail(path: string, message: string): never {

@@ -19,7 +19,7 @@ const {
   DatasetError,
   validDatasetId,
   validateDatasetRelease,
-  datasetReleaseDownloadable,
+  datasetDownloadBeforeUse,
 } = require("./lib/datasets");
 
 const MUTATION_ACTIONS = Object.freeze(["assign", "save", "discard", "restore", "review", "approve", "archive"]);
@@ -38,7 +38,7 @@ const mayApprove = (principal) => can(principal, "datasets.approve", {});
  * Any other approval only freezes a version for a Page or Story, so whoever may edit the dataset may do it.
  */
 async function approvalReachesPublic(firestore, transaction, id, record) {
-  if (datasetReleaseDownloadable(record.workingRelease.reuse)) return true;
+  if (datasetDownloadBeforeUse(record.workingRelease.reuse)) return true;
   if (neverApproved(record)) return false;
   const uses = await transaction.get(firestore.collection("cmsDatasetUses").where("datasetId", "==", id).limit(1));
   if (!uses.empty) return true;
@@ -49,7 +49,7 @@ async function approvalReachesPublic(firestore, transaction, id, record) {
     const revision = (await transaction.get(releaseRef)).data()?.approvedRevision;
     if (!revision) continue;
     const shown = (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data();
-    if (!shown || datasetReleaseDownloadable(shown.release.reuse)) return true;
+    if (!shown || datasetDownloadBeforeUse(shown.release.reuse)) return true;
   }
   return false;
 }
@@ -73,7 +73,7 @@ function summary(id, record, principal) {
     canApprove:
       !record.archived &&
       canEditContent(principal, resource(record)) &&
-      (mayApprove(principal) || (neverApproved(record) && !datasetReleaseDownloadable(record.workingRelease.reuse))),
+      (mayApprove(principal) || (neverApproved(record) && !datasetDownloadBeforeUse(record.workingRelease.reuse))),
     canArchive: !record.archived && mayApprove(principal),
     canDiscard:
       !record.archived &&

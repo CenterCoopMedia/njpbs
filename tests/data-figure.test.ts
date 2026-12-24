@@ -175,7 +175,7 @@ describe("data figure renderer", () => {
     expect(renderDataFigure("figure-a", data, licensed)).toContain("unavailable");
   });
 
-  it("links the files of the shown revision only when the release has export rights and a license", () => {
+  it("links the files of the shown revision unless export rights are denied", () => {
     expect(renderDataFigure("figure-a", data, projection())).not.toContain("Download the data");
     const licensed = projection();
     licensed.release.reuse = { ...licensed.release.reuse, exports: "allowed", license: "CC <BY> 4.0" };
@@ -186,6 +186,10 @@ describe("data figure renderer", () => {
     // The Boardwalk preview runs on another origin, so its links name the public site.
     expect(renderDataFigure("figure-a", data, licensed, 2, "https://njpbs.org"))
       .toContain('<a href="https://njpbs.org/api/v1/datasets/synthetic-rate/september-2026.csv?revision=2" download>CSV</a>');
+    licensed.release.reuse.license = "";
+    const open = renderDataFigure("figure-a", data, licensed);
+    expect(open).toContain("download>JSON</a></span></p></figcaption>");
+    expect(open).not.toContain("License:");
     licensed.release.reuse.exports = "denied";
     expect(renderDataFigure("figure-a", data, licensed)).not.toContain("Download the data");
   });

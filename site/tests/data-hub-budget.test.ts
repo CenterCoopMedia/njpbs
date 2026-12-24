@@ -86,7 +86,7 @@ describe("Data Hub state budget from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, budgetProjection());
     expect(html).toContain(
-      '<tr><th scope="row">State government budget</th><td>$70.00 billion</td><td>Enacted FY2031 budget (July 2030–June 2031) · state-funded appropriations</td><td><a href="https://pub.njleg.state.nj.us/example.pdf">Example legislative office, Budget scoresheet</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">State government budget</th><td>$70.00 billion</td><td>Enacted FY2031 budget (July 2030–June 2031) · state-funded appropriations</td><td><a href="https://pub.njleg.state.nj.us/example.pdf">Example legislative office, Budget scoresheet</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     expect(metric(html).keywords).toContain("FY2031");
     const page = mount(html);
@@ -313,7 +313,7 @@ describe("Data Hub state budget releases that Boardwalk refuses", () => {
       },
       "comparators",
     ],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = budgetProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

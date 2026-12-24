@@ -15,8 +15,8 @@ import { ingressRateRefusal } from "./public-release-rate-control";
 import { withUnavailableReason } from "./public-unavailable-reason";
 
 /**
- * A file named by revision never changes, but archiving the dataset or a correction that removes export rights or the
- * license withdraws it, and nothing purges the edge. One hour bounds how long any copy outlives a withdrawal.
+ * A file named by revision never changes, but archiving the dataset or a correction that denies export rights
+ * withdraws it, and nothing purges the edge. One hour bounds how long any copy outlives a withdrawal.
  * Latest and the current revision of a release follow approvals and corrections within a minute.
  */
 export const DATASET_DOWNLOAD_IMMUTABLE = "public, max-age=3600, immutable";

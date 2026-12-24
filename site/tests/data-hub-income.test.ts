@@ -87,7 +87,7 @@ describe("Data Hub household income from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, incomeProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Median household income</th><td>$130,250</td><td>2031 ACS 1-year estimate (2031 dollars)</td><td><a href="https://www2.census.gov/example/2031.pdf">Example statistics agency, Income report</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Median household income</th><td>$130,250</td><td>2031 ACS 1-year estimate (2031 dollars)</td><td><a href="https://www2.census.gov/example/2031.pdf">Example statistics agency, Income report</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {
@@ -292,7 +292,7 @@ describe("Data Hub household income releases that Boardwalk refuses", () => {
       "comparators.1",
     ],
     ["categories", { breakdowns: [{ title: "Size", rows: [{ label: "One", value: 60_000 }] }] }, "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = incomeProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

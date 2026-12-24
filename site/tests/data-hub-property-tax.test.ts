@@ -84,7 +84,7 @@ describe("Data Hub property tax bill from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, propertyTaxProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Average property tax bill</th><td>$11,440</td><td>Calendar year 2027</td><td><a href="https://www.nj.gov/dca/example.shtml">Example state department, Property tax tables</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Average property tax bill</th><td>$11,440</td><td>Calendar year 2027</td><td><a href="https://www.nj.gov/dca/example.shtml">Example state department, Property tax tables</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {
@@ -259,7 +259,7 @@ describe("Data Hub property tax releases that Boardwalk refuses", () => {
       "comparators",
     ],
     ["categories", { breakdowns: [{ title: "Parts", rows: [{ label: "Schools", value: 6000 }] }] }, "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     const figure = propertyTaxProjection(changes);
     expect(hubReleaseProblem(figure.release)).toMatch(new RegExp(`^${field}: `));

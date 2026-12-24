@@ -89,7 +89,7 @@ describe("Data Hub temperature from an approved dataset release", () => {
   it("shows the release on the page, in the downloads, in the table and in the latest embeds", async () => {
     const html = applyHubRelease(reader, temperatureProjection());
     expect(html).toContain(
-      '<tr><th scope="row">Statewide average temperature</th><td>63.6°F</td><td>May 2028 statewide monthly mean</td><td><a href="https://climate.rutgers.edu/example">Example climate office, Monthly means</a> · Example &lt;credit&gt;</td></tr>',
+      '<tr><th scope="row">Statewide average temperature</th><td>63.6°F</td><td>May 2028 statewide monthly mean</td><td><a href="https://climate.rutgers.edu/example">Example climate office, Monthly means</a> · Example &lt;credit&gt; · Download the data: <a href=',
     );
     const page = mount(html);
     try {
@@ -287,7 +287,7 @@ describe("Data Hub temperature releases that Boardwalk refuses", () => {
     ["normals of other years", normals(meanNormalRows, "1981–2010 normal"), "breakdowns"],
     ["11 normals", normals(meanNormalRows.slice(0, 11)), "breakdowns"],
     ["normals in another order", normals([...meanNormalRows].reverse()), "breakdowns"],
-    ["unclear export rights", { reuse: { display: "allowed", exports: "unknown", note: "" } }, "reuse.exports"],
+    ["denied export rights", { reuse: { display: "allowed", exports: "denied", note: "" } }, "reuse.exports"],
   ] as [string, Partial<DatasetPublicProjection["release"]>, string][])("refuses %s", (_name, changes, field) => {
     expect(hubReleaseProblem(temperatureProjection(changes).release)).toMatch(new RegExp(`^${field}: `));
   });

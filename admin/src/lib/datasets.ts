@@ -19,6 +19,20 @@ export interface DatasetRefreshSummary {
   failedOwnerCount: number;
   receipt: unknown;
 }
+/** One approved reporting release in the list of releases to correct. */
+export interface DatasetReleaseHead {
+  id: string;
+  label: string;
+  period: DatasetRelease["period"];
+  releasedOn: string;
+  approvedRevision: number;
+}
+/** The release that figures and latest downloads use comes first, then the newest release dates. */
+export function latestReleaseFirst(releases: DatasetReleaseHead[], latestId?: string | null): DatasetReleaseHead[] {
+  return [...releases].sort(
+    (a, b) => Number(b.id === latestId) - Number(a.id === latestId) || b.releasedOn.localeCompare(a.releasedOn),
+  );
+}
 export interface DiscardedDatasetDraft {
   version: number;
   label: string;
@@ -38,7 +52,7 @@ export interface DatasetApi {
     id: string,
     cursor?: string,
   ): Promise<{
-    releases: { id: string; label: string; releasedOn: string; approvedRevision: number }[];
+    releases: DatasetReleaseHead[];
     hasMore: boolean;
     nextCursor?: string | null;
   }>;
