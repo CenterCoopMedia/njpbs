@@ -215,6 +215,15 @@ describe("files in Your work", () => {
     expect((await read()).files.map((row) => row.id)).toEqual(["s1", "s2", "s3", "n1"]);
   });
 
+  it("reads past files that are deleted or are not images", async () => {
+    const gone = Array.from({ length: 30 }, (_, index) => [
+      `gone-${index}`,
+      image(`gone-${index}`, { lifecycle: "tombstoned", createdAt: ago(1 + index / 100) }),
+    ]);
+    await put("media_assets", { ...Object.fromEntries(gone), older: image("older", { createdAt: ago(30) }) });
+    expect(states((await read()).files)).toEqual({ older: "uploaded" });
+  });
+
   it("lists the person's images, and leaves images out while their index is not ready", async () => {
     await put("media_assets", {
       mine: image("mine"),
@@ -379,6 +388,28 @@ describe("stories in Your work", () => {
       ["mine", ago(1), ago(2), "No section"],
       ["plain", undefined, undefined, undefined],
     ]);
+  });
+
+  it("reads past stories that the person archived or deleted", async () => {
+    const gone = Object.fromEntries(
+      Array.from({ length: 70 }, (_, index) => [
+        `gone-${index}`,
+        story({ updatedAt: ago(1 + index / 100), ...(index % 2 ? { status: "archived" } : { deleted: true }) }),
+      ]),
+    );
+    await put("cmsPosts", {
+      ...gone,
+      draft: story({ updatedAt: ago(50) }),
+      live: published({ updatedAt: ago(51) }),
+    });
+    const { drafts, published: rows } = await read();
+    expect(drafts.map((row) => row.id)).toEqual(["draft"]);
+    expect(rows.map((row) => row.id)).toEqual(["live"]);
+  });
+
+  it("reads one page when it is full of stories that can show", async () => {
+    await put("cmsPosts", Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`s${index}`, story({ updatedAt: ago(index) })])));
+    expect((await read({ limit: Infinity })).drafts).toHaveLength(30);
   });
 
   it("gives the staff email every row, and Home a few", async () => {
