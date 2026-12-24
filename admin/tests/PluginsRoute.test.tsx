@@ -744,6 +744,31 @@ describe("charts for pages", () => {
     expect(screen.getByText("This chart runs scripts, so Boardwalk does not show it on pages.")).toBeVisible();
     expect(screen.queryByText(/Another plugin's chart/)).toBeNull();
   });
+  it("drops an old preview when the chart loses its feed or the next read fails", async () => {
+    let datasetId: string | null = "rates";
+    let fail = false;
+    withEmbeds(true);
+    const served = mocks.postFunction.getMockImplementation()!;
+    mocks.postFunction.mockImplementation(async (endpoint: string, token: string, body: { action: string }) => {
+      if (body.action === "embeds") return { embeds: [{ ...row, ...embeds[0], datasetId, problem: datasetId ? null : "feed" }] };
+      if (body.action === "figure" && fail) throw new Error("The figure is offline.");
+      const reply = await served(endpoint, token, body);
+      return body.action === "status" ? structuredClone(reply) : reply;
+    });
+    const refresh = async () => fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText("Preview of Price chart")).toBeVisible();
+    fail = true;
+    await refresh();
+    expect(await screen.findByText(/The figure is offline\./)).toBeVisible();
+    expect(screen.queryByText("Preview of Price chart")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Preview of Price chart")).toBeVisible();
+    datasetId = null;
+    await refresh();
+    expect(await screen.findByText(/after a publisher approves the first feed/)).toBeVisible();
+    expect(screen.queryByText("Preview of Price chart")).toBeNull();
+  });
   it("offers no chart of a plugin that is off", async () => {
     withEmbeds(false);
     expect(await screen.findByText("Turn the plugin on to see its charts.")).toBeVisible();
