@@ -30,7 +30,8 @@ function intakeDispatchAvailable() {
   }
 }
 
-async function prepareIntakeDispatch({ plugin, commit, request, fetchImpl = fetch }) {
+/** Signs in as the App, then returns the call that sends one event to the host workflow. */
+async function prepareEvent({ type, payload, fetchImpl }) {
   if (!intakeDispatchAvailable()) throw new PluginError(DISPATCH_UNAVAILABLE, 409);
   const host = intakeRepository().repository;
   let token;
@@ -40,10 +41,7 @@ async function prepareIntakeDispatch({ plugin, commit, request, fetchImpl = fetc
     throw new PluginError(DISPATCH_UNAVAILABLE, 409);
   }
   const target = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? "development" : "production";
-  const body = JSON.stringify({
-    event_type: "plugin-intake",
-    client_payload: { target, plugin: plugin.id, repository: plugin.repository, commit, request },
-  });
+  const body = JSON.stringify({ event_type: type, client_payload: { target, ...payload } });
   return async () => {
     try {
       const response = await fetchImpl(`${apiBase(host)}/dispatches`, {
@@ -62,12 +60,34 @@ async function prepareIntakeDispatch({ plugin, commit, request, fetchImpl = fetc
   };
 }
 
+const prepareIntakeDispatch = ({ plugin, commit, request, fetchImpl = fetch }) =>
+  prepareEvent({
+    type: "plugin-intake",
+    payload: { plugin: plugin.id, repository: plugin.repository, commit, request },
+    fetchImpl,
+  });
+
+/**
+ * Ends the GitHub run of a stopped request early. The stop event joins the plugin's concurrency group,
+ * where it cancels the run in progress, so the App needs no Actions permission. A lost event is harmless:
+ * the run then ends by itself and Boardwalk refuses its build, because the request is stopped.
+ */
+async function cancelIntakeRun({ plugin, request, fetchImpl = fetch }) {
+  try {
+    const send = await prepareEvent({ type: "plugin-intake-stop", payload: { plugin, request }, fetchImpl });
+    return await send();
+  } catch (error) {
+    if (!(error instanceof PluginError)) throw error;
+    return "refused";
+  }
+}
+
 async function readIntakeRun(request, fetchImpl) {
   if (!request) return null;
   const { repository } = intakeRepository();
   const runUrl = (id) => `https://github.com/${repository}/actions/runs/${id}`;
   if (request.runId) return { state: "sent", url: runUrl(request.runId) };
-  if (request.state === "refused") return { state: "refused", url: null };
+  if (["refused", "stopped"].includes(request.state)) return { state: request.state, url: null };
   let runs;
   try {
     const { data } = await jsonGet(
@@ -87,4 +107,10 @@ async function readIntakeRun(request, fetchImpl) {
   return { state, url: runUrl(run.id) };
 }
 
-module.exports = { intakeDispatchAvailable, prepareIntakeDispatch, readIntakeRun, pluginDispatchSecrets };
+module.exports = {
+  intakeDispatchAvailable,
+  prepareIntakeDispatch,
+  cancelIntakeRun,
+  readIntakeRun,
+  pluginDispatchSecrets,
+};

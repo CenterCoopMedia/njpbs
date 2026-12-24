@@ -151,6 +151,18 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await expect(update.getByText("GitHub is building this release.")).toBeVisible();
     await expect(update.getByRole("link", { name: "View the GitHub build" })).toHaveAttribute("href", "https://github.com/example-org/boardwalk-host/actions/runs/123");
     shifts.checkBuild = await measureShift(page);
+    await update.screenshot({ path: testInfo.outputPath(`plugins-build-running-${width}.png`) });
+    await update.getByRole("button", { name: "Stop build" }).click();
+    await expect(update.getByText("Stopped", { exact: true })).toBeVisible();
+    await expect(startBuild).toBeEnabled();
+    shifts.stopBuild = await measureShift(page);
+    await update.screenshot({ path: testInfo.outputPath(`plugins-build-stopped-${width}.png`) });
+    response.intake = "failed";
+    await checkBuild.click();
+    await expect(update.getByText("samples/rates.json", { exact: true })).toBeVisible();
+    shifts.failedBuild = await measureShift(page);
+    await update.getByText("samples/rates.json", { exact: true }).scrollIntoViewIfNeeded();
+    await update.screenshot({ path: testInfo.outputPath(`plugins-build-failed-${width}.png`) });
     response.intake = "reviewing";
     await checkBuild.click();
     await expect(update.getByText(/^The build of this release passed Boardwalk's checks and waits for its code review/)).toBeVisible();

@@ -3,11 +3,11 @@
 # receives and accepts only a token from this workflow on main, so editing a plugin repository's own
 # workflows cannot pass a check. Started by the fleet watch or an admin.
 name: Plugin intake
-run-name: ${{ github.event_name == 'repository_dispatch' && format('Boardwalk intake {0}', github.event.client_payload.request) || 'Plugin intake' }}
+run-name: ${{ github.event.action == 'plugin-intake-stop' && format('Boardwalk intake stop {0}', github.event.client_payload.request) || github.event_name == 'repository_dispatch' && format('Boardwalk intake {0}', github.event.client_payload.request) || 'Plugin intake' }}
 
 on:
   repository_dispatch:
-    types: [plugin-intake]
+    types: [plugin-intake, plugin-intake-stop]
   workflow_dispatch:
     inputs:
       target:
@@ -34,12 +34,15 @@ permissions: {}
 
 concurrency:
   group: plugin-intake-${{ inputs.target || github.event.client_payload.target }}-${{ inputs.plugin || github.event.client_payload.plugin }}
-  cancel-in-progress: false
+  # A stop from Boardwalk runs no job. It joins the group only to cancel the plugin's build in progress.
+  cancel-in-progress: ${{ github.event.action == 'plugin-intake-stop' }}
 
 jobs:
   build:
     name: Build plugin
-    if: github.event_name == 'workflow_dispatch' || github.actor == vars.CMS_DEV_DISPATCH_ACTOR
+    if: >-
+      github.event.action != 'plugin-intake-stop' &&
+      (github.event_name == 'workflow_dispatch' || github.actor == vars.CMS_DEV_DISPATCH_ACTOR)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # The only job that runs plugin code. It gets no secrets and no id-token, and checkout keeps no credential.

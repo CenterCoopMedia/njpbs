@@ -65,6 +65,7 @@ function updateReview(source: "build" | "github") {
   const { manifest, manifestDigest, schemaDigests } = status(true, []).activeVersion;
   return { update: { ...available, versionId: `data-hub-${NEXT}` }, review: { source, versionId: `data-hub-${NEXT}`,
     build: source === "build" ? { state: "ready", reason: null } : { state: "reviewing", reason: null },
+    run: null, canStartBuild: false, canStopBuild: false, problems: [],
     digest: source === "build" ? "8".repeat(64) : null, baseVersion: 4, accessIncrease: source === "build" ? ["permission datasets:read"] : [],
     preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit: NEXT, installed: true,
       manifest: { ...manifest, version: "1.3.0" }, manifestDigest, schemaDigests, icon: null } } };
@@ -97,6 +98,7 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
     }
     if (body.action === "reviewUpdate") return mocks.updateReview ?? updateReview("build");
     if (body.action === "startUpdateBuild") return { run: { state: "requested", url: null } };
+    if (body.action === "stopUpdateBuild") return { run: { state: "stopped", url: null } };
     if (body.action === "applyUpdate") return { plugin: { ...status(true, []).plugin, version: 5 } };
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "requests") {
@@ -844,6 +846,41 @@ describe("plugin updates", () => {
     expect(await within(dialog).findByText(/waits for its code review/)).toBeVisible();
     expect(calls("reviewUpdate")[1][2]).toEqual({ action: "reviewUpdate", pluginId: "data-hub", tag: "v1.3.0", commit: NEXT });
     expect(within(dialog).queryByRole("button", { name: "Install update" })).toBeNull();
+  });
+
+  it("stops a requested build, offers a new start, and names the files of a failed one", async () => {
+    const unbuilt = updateReview("github");
+    const withBuild = (review: object) => ({ ...unbuilt, review: { ...unbuilt.review, ...review } });
+    mocks.update = available;
+    mocks.updateReview = withBuild({ build: { state: "none", reason: null }, canStartBuild: true });
+    serve([status(true, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    fireEvent.click(await within(detail).findByRole("button", { name: "Review update" }));
+    const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
+    const steps = () => within(within(dialog).getByRole("list", { name: "Trusted build" })).getAllByRole("listitem")
+      .map((item) => item.lastElementChild!.textContent);
+    const start = await within(dialog).findByRole("button", { name: "Start trusted build" });
+    const stop = within(dialog).getByRole("button", { name: "Stop build" });
+    expect(steps()).toEqual(["Not started", "Not started", "Not started", "Not started"]);
+    expect(stop).toBeDisabled();
+    fireEvent.click(start);
+    await waitFor(() => expect(stop).toBeEnabled());
+    expect(steps()).toEqual(["In progress", "Not started", "Not started", "Not started"]);
+
+    fireEvent.click(stop);
+    fireEvent.click(stop);
+    expect(await within(dialog).findByText(/Boardwalk will not use the stopped one/)).toBeVisible();
+    expect(calls("stopUpdateBuild").map((call) => call[2])).toEqual([{ action: "stopUpdateBuild", pluginId: "data-hub", commit: NEXT }]);
+    expect(steps()).toEqual(["Done", "Stopped", "Not started", "Not started"]);
+    expect(start).toBeEnabled();
+    expect(stop).toBeDisabled();
+
+    mocks.updateReview = withBuild({ build: { state: "failed", reason: null }, canStartBuild: true, run: { state: "sent", url: null },
+      problems: [{ path: "samples/rates.json", message: "data/value: must be <= 50" }] });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check build status" }));
+    expect(await within(dialog).findByText("samples/rates.json")).toBeVisible();
+    expect(steps()).toEqual(["Done", "Done", "Failed", "Not started"]);
   });
 
   it("keeps the page usable when GitHub cannot be checked, and never checks for staff who do not manage plugins", async () => {

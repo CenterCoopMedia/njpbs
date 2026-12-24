@@ -128,7 +128,7 @@ export interface PluginBuildState {
 }
 
 export interface PluginIntakeRun {
-  state: "requested" | "running" | "sent" | "failed" | "refused" | "unknown" | "notFound";
+  state: "requested" | "running" | "sent" | "failed" | "refused" | "stopped" | "unknown" | "notFound";
   url: string | null;
 }
 
@@ -140,6 +140,9 @@ export interface PluginUpdateReview {
     build: PluginBuildState;
     run: PluginIntakeRun | null;
     canStartBuild: boolean;
+    canStopBuild: boolean;
+    /** What Boardwalk's file checks found in the last build, when it failed them. */
+    problems: { path: string; message: string }[];
     versionId: string;
     digest: string | null;
     baseVersion: number;
@@ -259,6 +262,7 @@ export interface PluginApi {
   checkUpdate(pluginId: string): Promise<PluginUpdateCheck>;
   reviewUpdate(input: { pluginId: string; tag: string; commit: string }): Promise<PluginUpdateReview>;
   startUpdateBuild(input: { pluginId: string; tag: string; commit: string }): Promise<PluginIntakeRun>;
+  stopUpdateBuild(input: { pluginId: string; commit: string }): Promise<PluginIntakeRun>;
   applyUpdate(input: {
     pluginId: string;
     versionId: string;
@@ -316,6 +320,8 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     reviewUpdate: (input) => request<PluginUpdateReview>({ action: "reviewUpdate", ...input }),
     startUpdateBuild: (input) =>
       request<{ run: PluginIntakeRun }>({ action: "startUpdateBuild", ...input }, true).then((result) => result.run),
+    stopUpdateBuild: (input) =>
+      request<{ run: PluginIntakeRun }>({ action: "stopUpdateBuild", ...input }, true).then((result) => result.run),
     applyUpdate: (input) =>
       request<{ plugin: PluginRecord }>({ action: "applyUpdate", ...input }, true).then((result) => result.plugin),
     ask: (input) =>
