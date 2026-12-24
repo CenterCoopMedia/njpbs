@@ -101,6 +101,8 @@ it("leads a standing page only to a page that exists", async () => {
   }
   const weather = await lead("weather", (to) => (built.has(to) ? 200 : 404));
   expect(weather!.headers.get("location")).toBe("/search/spotlight-archive/");
+  // Without the page in the code, the address stays "not found".
+  expect(await lead("weather", () => 404)).toBeNull();
   // A renamed page sends its readers on.
   expect((await lead("weather", () => 301))!.headers.get("location")).toBe("/njspotlight/");
   // No answer is not "not found".

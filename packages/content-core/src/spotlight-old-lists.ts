@@ -57,7 +57,7 @@ export const OLD_PAGES: ReadonlyMap<string, string> = new Map([
 
 /**
  * The page that takes the readers when the page above does not exist on this site. Staff can remove
- * a page, and a new one is on development first. These two are in the code, so they always exist.
+ * a page, and a new one is on development first.
  */
 export const oldPageStandIn = (page: string): string =>
   page.startsWith("/njspotlight/") ? "/search/spotlight-archive/" : "/contact/";

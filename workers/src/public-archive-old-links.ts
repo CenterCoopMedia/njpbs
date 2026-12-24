@@ -42,9 +42,12 @@ async function newPath(
   if ("page" in list) {
     // A redirect that leads to "not found" is worse than none, so the page must answer first.
     // A page that staff renamed answers with its new address.
-    const status = await statusOf(list.page);
-    if (status >= 500) throw new Error("The page gives no answer");
-    return status < 400 ? list.page : oldPageStandIn(list.page);
+    for (const page of [list.page, oldPageStandIn(list.page)]) {
+      const status = await statusOf(page);
+      if (status >= 500) throw new Error("The page gives no answer");
+      if (status < 400) return page;
+    }
+    return null;
   }
   if ("author" in list) {
     const path = `/authors/${list.author}/`;
