@@ -57,7 +57,6 @@ const InspectorContext = createContext<{
   setWidth: (width: number, persist?: boolean) => void;
 } | null>(null);
 
-/** Retain the splitter beside the scrolling contents, as in Page/Post Details. */
 /** The Save draft and Publish bar of a section. A notice moves up instead of covering it. */
 export function SettingsActions({ children }: { children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -69,6 +68,7 @@ export function SettingsActions({ children }: { children: ReactNode }) {
   );
 }
 
+/** Retain the splitter beside the scrolling contents, as in Page/Post Details. */
 export function SettingsInspector({
   children,
   label = "Preview and publication",
