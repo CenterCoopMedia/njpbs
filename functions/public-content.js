@@ -10,7 +10,11 @@ const { readSelectedNoBuildPageProjection } = require("./lib/no-build-page-sourc
 const { createPostBackgroundOutputs } = require("./lib/post-background-outputs");
 const { createPostBackgroundStorage } = require("./lib/post-background-storage");
 const { createPostListMemory } = require("./lib/post-list-memory");
-const { readPublicBackgroundContextInTransaction, publicContextDigest } = require("./lib/public-context-revision");
+const {
+  readPublicBackgroundContextInTransaction,
+  publicContextDigest,
+  publicContextDigestInRange,
+} = require("./lib/public-context-revision");
 const { deploymentPublicationTarget, publicationPostCacheTag } = require("./lib/publication-target");
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
@@ -489,16 +493,22 @@ function createCmsGetPublicPageHandler(deps = {}) {
               ({ published: live, expiresAt: liveUntil } = detail);
             }
           }
-          // A list that predates the newest Program change, or waits for a withdrawal, is rendered from the accepted
-          // Programs (#1097). A Worker that cannot render it gets the prepared reply.
-          const preparedIndex = Number(response.headers.get("x-njpbs-background-context-revision"));
+          // A list that predates the newest change of a Program or Post, or waits for a withdrawal, is rendered from the
+          // accepted ones (#1097, #1022). A Worker that cannot render it gets the prepared reply.
           if (
             liveRecords === true &&
             result.recordIndex &&
-            (response.status !== 200 || preparedIndex < result.recordIndex.contextRevision)
+            (response.status !== 200 ||
+              !publicContextDigestInRange(
+                response.headers.get("x-njpbs-background-context-sha256"),
+                identity.contextRevision,
+                { floorRevision: result.recordIndex.contextRevision },
+              ))
           ) {
             const index = await timeStage("live", () =>
-              require("./lib/no-build-record-live").readLiveProgramIndex({ firestore, owner, rendererSha, log }),
+              result.recordIndex.family === "posts"
+                ? require("./published-post-reader").readLivePostIndex({ firestore, rendererSha, log })
+                : require("./lib/no-build-record-live").readLiveProgramIndex({ firestore, owner, rendererSha, log }),
             );
             if (index && contentLinkReadFits(index.published, 2 * 1024 * 1024))
               ({ published: live, expiresAt: liveUntil } = index);

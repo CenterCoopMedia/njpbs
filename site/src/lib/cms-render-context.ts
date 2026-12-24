@@ -1,6 +1,7 @@
 import type { CollectionEntry } from "astro:content";
 import { withAuthorPortraitDisplay } from "./author-portrait-display.ts";
 import type { PublishedPostContent } from "./published-post-shadow";
+import type { PublishedPostIndexContent } from "./published-post-index";
 import type { PublishedRecordContent } from "./published-record-render";
 import type { PublishedPageContent } from "./published-page-render";
 import type { PublicPageContextContent } from "./public-page-context-render";
@@ -17,7 +18,12 @@ import {
 /** Internal template inputs. Admission and byte validation stay in the processor. */
 export interface CmsRenderContext {
   content:
-    CmsPreviewContent | PublishedPostContent | PublishedPageContent | PublicPageContextContent | PublishedRecordContent;
+    | CmsPreviewContent
+    | PublishedPostContent
+    | PublishedPostIndexContent
+    | PublishedPageContent
+    | PublicPageContextContent
+    | PublishedRecordContent;
   homeSources: HomeSourceSnapshot;
 }
 

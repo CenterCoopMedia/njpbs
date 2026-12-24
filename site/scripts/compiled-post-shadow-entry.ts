@@ -1,5 +1,6 @@
 import { createApp } from "astro/app/entrypoint";
 import type { PublishedPostContent } from "../src/lib/published-post-shadow";
+import type { PublishedPostIndexContent } from "../src/lib/published-post-index";
 import type { HomeSourceSnapshot } from "../src/lib/home-sources";
 
 declare const __CMS_RENDERER_SHA__: string;
@@ -19,8 +20,25 @@ export async function renderPublishedPost(content: PublishedPostContent): Promis
     content.posts[0].path !== content.target.pagePath
   )
     throw new Error("Invalid published Post target");
+  return renderRoute(content);
+}
+
+/** The list of accepted Posts, while the prepared list is older. */
+export async function renderPublishedPostIndex(content: PublishedPostIndexContent): Promise<string> {
+  const target = content.target;
+  if (
+    content.kind !== "public-post-index" ||
+    target.rendererSha !== rendererSha ||
+    target.pagePath !== "/posts/" ||
+    target.documentId !== null
+  )
+    throw new Error("Invalid published Post list target");
+  return renderRoute(content);
+}
+
+async function renderRoute(content: PublishedPostContent | PublishedPostIndexContent): Promise<string> {
   const request = new Request(new URL(content.target.pagePath, "https://njpbs.org"));
-  // Only the Post route is compiled. Home sources have no consumer here.
+  // Only the Post routes are compiled. Home sources have no consumer here.
   const response = await app.render(request, {
     locals: {
       cmsRender: {

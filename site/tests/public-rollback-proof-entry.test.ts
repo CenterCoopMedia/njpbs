@@ -11,7 +11,7 @@ const stubs: Record<string, string> = {
   "./durable-page-withdrawals": "export const readDurablePageWithdrawal=async()=>null;",
   "./transitional-post-read-worker": "export const createTransitionalPostReadWorker=()=>({fetch:async()=>null});",
   "../../site/.public-post-renderer/server/entry.mjs":
-    "export const rendererSha='a'.repeat(40),renderPublishedPost=()=>{},renderPublishedPage=()=>{},renderPublicPageContext=()=>{},renderPublishedRecordFamily=()=>{};",
+    "export const rendererSha='a'.repeat(40),renderPublishedPost=()=>{},renderPublishedPostIndex=()=>{},renderPublishedPage=()=>{},renderPublicPageContext=()=>{},renderPublishedRecordFamily=()=>{};",
   "./durable-post-withdrawals":
     "export const readDurablePostWithdrawal=async()=>null,readDurableWithdrawnSlugs=async()=>new Set();",
   "./no-build-code-post-worker": "export const createNoBuildCodePostWorker=()=>({fetch:async()=>null});",

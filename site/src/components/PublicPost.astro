@@ -23,8 +23,9 @@ import { liveRelatedLinks } from "../lib/related-links.ts";
 type Props = PublicPostProps;
 
 const renderContext = Astro.locals.cmsRender;
+const renderIndex = renderContext?.content.kind === "public-post-index";
 const renderPost = renderContext?.content.posts.find((post) => post.postId === renderContext.content.target.documentId);
-if (renderContext && !renderPost) throw new Error("Compiled renderer Post target is missing");
+if (renderContext && !renderPost && !renderIndex) throw new Error("Compiled renderer Post target is missing");
 const props: Props =
   renderContext && renderPost
     ? {
@@ -55,7 +56,9 @@ const props: Props =
               }
             : {}),
       }
-    : (Astro.props as Props);
+    : renderIndex
+      ? { index: true }
+      : (Astro.props as Props);
 const index = "index" in props;
 const entry = index ? null : props.entry;
 const credits = index ? [] : props.credits;

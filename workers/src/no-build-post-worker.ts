@@ -24,6 +24,7 @@ import {
   projectPublishedProgramRead,
   type PublishedRecordContent,
 } from "../../site/src/lib/published-record-render";
+import { projectPublishedPostIndexRead, type PublishedPostIndexContent } from "../../site/src/lib/published-post-index";
 import {
   projectPublishedPostRead,
   type PublishedPostContent,
@@ -70,6 +71,7 @@ export function createNoBuildPostWorker(
     reader?: PublishedPostReader;
     render(content: PublishedPostContent): Promise<string>;
     renderRecord?(content: PublishedRecordContent): Promise<string>;
+    renderPostIndex?(content: PublishedPostIndexContent): Promise<string>;
     rendererSha: string;
     cache: Pick<Cache, "match" | "put">;
     now?: () => Date;
@@ -174,6 +176,7 @@ type AuthoritativeDependencies = {
   cache: Pick<Cache, "match" | "put">;
   render(content: PublishedPostContent): Promise<string>;
   renderRecord?(content: PublishedRecordContent): Promise<string>;
+  renderPostIndex?(content: PublishedPostIndexContent): Promise<string>;
   getDecision(
     path: string,
     method: string,
@@ -551,31 +554,38 @@ export function isIndependentPostBackgroundPath(path: string): boolean {
   return (isBackgroundPath(path) && !isHomePath(path)) || path.startsWith("/_astro/");
 }
 
-/** An accepted Program, or the list of all Programs, that is newer than its prepared output. The result has no background state header, so the
- * publication proof still waits for the prepared bytes. */
+/** An accepted Program, or the list of all Programs or Posts, that is newer than its prepared output. The result has no
+ * background state header, so the publication proof still waits for the prepared bytes. */
 async function renderRecordReply(
   path: string,
   reply: NoBuildPostReply,
   dependencies: AuthoritativeDependencies,
 ): Promise<{ reply: NoBuildPostReply; bytes?: Uint8Array<ArrayBuffer> }> {
-  const index = path === "/programs/";
+  const posts = path === "/posts/";
+  const index = posts || path === "/programs/";
   if (
-    !dependencies.renderRecord ||
-    publicRecordFamily(path) !== "programs" ||
+    !(posts ? dependencies.renderPostIndex : dependencies.renderRecord) ||
+    (!posts && publicRecordFamily(path) !== "programs") ||
     reply.status !== 200 ||
     (!index && reply.headers?.["x-njpbs-record-visible"] !== "true")
   )
     throw new Error("Invalid record reply");
-  const content = index
-    ? await projectPublishedProgramIndexRead(reply.published, dependencies.rendererSha, new Date())
-    : await projectPublishedProgramRead(reply.published, path, dependencies.rendererSha, new Date());
+  const read = [reply.published, dependencies.rendererSha, new Date()] as const;
+  const { content, render } = posts
+    ? await projectPublishedPostIndexRead(...read).then((list) => ({
+        content: list,
+        render: () => dependencies.renderPostIndex!(list),
+      }))
+    : await (
+        index ? projectPublishedProgramIndexRead(...read) : projectPublishedProgramRead(read[0], path, read[1], read[2])
+      ).then((record) => ({ content: record, render: () => dependencies.renderRecord!(record) }));
   if (
     !index &&
     (content.target.documentId !== reply.headers?.["x-njpbs-record-id"] ||
       String(content.target.sourceVersion) !== reply.headers["x-njpbs-source-version"])
   )
     throw new Error("Record identity changed");
-  const html = await dependencies.renderRecord(content);
+  const html = await render();
   if (!/^\s*<!doctype html>/i.test(html) || !/<\/html>/i.test(html)) throw new Error("Incomplete record render");
   const bytes = new TextEncoder().encode(html);
   if (bytes.length > 2 * 1024 * 1024) throw new Error("Record render exceeds its bound");

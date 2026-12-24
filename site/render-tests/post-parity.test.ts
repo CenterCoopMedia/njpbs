@@ -2,6 +2,7 @@ import { chromeSettings, newsPageId } from "../tests/fixtures/shadow-posts/chrom
 import { refusedInlineScripts } from "../scripts/refused-inline-scripts";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import * as pagefind from "pagefind";
 import { pathToFileURL } from "node:url";
@@ -18,10 +19,12 @@ import {
   uploadedImages,
   uploadedAuthors,
   uploadedImageUrl,
+  listedPosts,
 } from "../tests/fixtures/shadow-posts/fixtures";
 import { catalogFixtures, catalogReads } from "../tests/fixtures/shadow-posts/block-catalog";
 import { postLeadFixture } from "../tests/fixtures/post-lead-media";
 import { projectPublishedPostRead } from "../src/lib/published-post-shadow";
+import { projectPublishedPostIndexRead, type PublishedPostIndexContent } from "../src/lib/published-post-index";
 import { archiveHtmlMetadata, comparePostHtml, postHtmlSemantics } from "../src/lib/post-html-comparison";
 import {
   SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS,
@@ -31,6 +34,7 @@ import {
 let compiled: {
   rendererSha: string;
   renderPublishedPost: (content: NonNullable<ReturnType<typeof projectPublishedPostRead>>) => Promise<string>;
+  renderPublishedPostIndex: (content: PublishedPostIndexContent) => Promise<string>;
 };
 beforeAll(async () => {
   compiled = await import(/* @vite-ignore */ pathToFileURL(resolve(".shadow-renderer/server/entry.mjs")).href);
@@ -48,6 +52,40 @@ describe("compiled and static Post output", () => {
     for (const read of [fixture, videoFixture, ...spotlight]) {
       expect(refusedInlineScripts(await compiled.renderPublishedPost(renderFixture(read)))).toEqual([]);
     }
+  });
+
+  it("renders the same Post list as the static build, without archive and noindex Posts", async () => {
+    // The live read leaves both out before the Worker.
+    const listed = listedPosts.filter(({ document }) => {
+      const metadata = document.published.metadata as { spotlightArchive?: boolean; seo?: { noindex?: boolean } };
+      return !metadata.spotlightArchive && !metadata.seo?.noindex;
+    });
+    const read = {
+      kind: "published-post-index",
+      complete: true,
+      documents: listed.map(({ document }) => document),
+      assets: listed.flatMap(({ assets }) => assets as { id: string }[]),
+      authors: registeredAuthor.authors,
+      settings: [],
+      navigationPages: [],
+      sourceSeal: {
+        rendererSha: compiled.rendererSha,
+        contextRevision: 1,
+        contextDigest: createHash("sha256").update("njpbs-public-context-v1:1").digest("hex"),
+      },
+    };
+    const content = await projectPublishedPostIndexRead(read, compiled.rendererSha, now);
+    const live = await compiled.renderPublishedPostIndex(content);
+    const built = readFileSync(resolve(".shadow-static-fixtures/posts/index.html"), "utf8");
+    expect(comparePostHtml(built, live)).toEqual([]);
+    expect(refusedInlineScripts(live)).toEqual([]);
+    const cards = (html: string) => html.slice(html.indexOf("<ol"), html.indexOf("</ol>"));
+    expect(cards(live).match(/data-post-index-item/g)).toHaveLength(listed.length);
+    expect(cards(live)).toContain("Ada Reporter");
+    expect(cards(live)).toBe(cards(built));
+    await expect(
+      compiled.renderPublishedPostIndex({ ...content, target: { ...content.target, rendererSha: "f".repeat(40) } }),
+    ).rejects.toThrow("Invalid published Post list target");
   });
 
   it("emits the registered archive redirect endpoint as a static release asset", () => {

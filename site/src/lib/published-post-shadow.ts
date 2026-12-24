@@ -64,7 +64,7 @@ export type PublishedPostContent = Omit<CmsPreviewContent, "kind" | "target" | "
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function freeze<T>(value: T): T {
+export function freeze<T>(value: T): T {
   if (value !== null && typeof value === "object") {
     for (const child of Object.values(value)) freeze(child);
     Object.freeze(value);
@@ -72,7 +72,7 @@ function freeze<T>(value: T): T {
   return value;
 }
 
-function referencedAuthorIds(published: unknown): string[] {
+export function referencedAuthorIds(published: unknown): string[] {
   if (!object(published) || !object(published.metadata)) throw new Error("Invalid published Post snapshot");
   const blog = published.metadata.liveBlog;
   const groups = [
@@ -122,15 +122,19 @@ function referencedAuthorIds(published: unknown): string[] {
   return ids;
 }
 
-function projectAuthors(input: Record<string, unknown>, ids: readonly string[]): CmsAuthorBuildData[] {
+export function projectAuthors(
+  input: Record<string, unknown>,
+  ids: readonly string[],
+  limit = 100,
+): CmsAuthorBuildData[] {
   const documents = input.authors === undefined ? [] : input.authors;
   if (!Array.isArray(documents)) throw new Error("Invalid public author context");
   // Same first-100 budget as the reader/dependency collector; overflow keeps the
   // Post readable with frozen names and initials, without loading extra profiles.
-  const selected = new Set(ids.slice(0, 100));
+  const selected = new Set(ids.slice(0, limit));
   const seen = new Set<string>();
   const authors = new Map<string, CmsAuthorBuildData>();
-  for (const document of documents.slice(0, 100)) {
+  for (const document of documents.slice(0, limit)) {
     if (
       !object(document) ||
       !isAuthorId(document.id) ||

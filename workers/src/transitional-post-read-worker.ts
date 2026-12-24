@@ -24,6 +24,7 @@ import {
   postSlugForPath,
 } from "../../site/src/lib/public-content-routes";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
+import type { PublishedPostIndexContent } from "../../site/src/lib/published-post-index";
 import type { PublishedRecordContent } from "../../site/src/lib/published-record-render";
 import {
   AUTHORITY_TIMEOUT_MS,
@@ -101,6 +102,7 @@ type Dependencies = {
   fetchAsset(request: Request): Promise<Response>;
   render(content: PublishedPostContent): Promise<string>;
   renderRecord?(content: PublishedRecordContent): Promise<string>;
+  renderPostIndex?(content: PublishedPostIndexContent): Promise<string>;
   waitUntil(task: Promise<unknown>): void;
   now?: () => number;
   readWithdrawal?: (slug: string) => Promise<Withdrawal | null>;
@@ -569,7 +571,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
               ...(isSearchTextPath(path) ? { meaningWithdrawalSources: true } : {}),
               withdrawnAddresses: true,
               withdrawnRecords: true,
-              ...(path === "/programs/" && dependencies.renderRecord ? { liveRecords: true } : {}),
+              ...((path === "/programs/" && dependencies.renderRecord) ||
+              (path === "/posts/" && dependencies.renderPostIndex)
+                ? { liveRecords: true }
+                : {}),
             }
           : undefined;
         const reply = await timed(
@@ -1429,6 +1434,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         if (proofCurrent) return unavailable(request, "post-decision-expired");
         return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);
       }
+      // The built file is older than the last prepared list, so a list that did not render goes to the prepared one.
+      if (path === "/posts/" && route.reply.kind === "record" && response?.status !== 200)
+        return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       if (!response || useAssetsForUnavailablePost(response.status)) {
         return withdrawn ? unavailableWithoutCopy(request, "post-withdrawn-unrendered") : copy(false);
       }
