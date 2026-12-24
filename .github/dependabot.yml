@@ -30,6 +30,17 @@ updates:
       npm-security:
         applies-to: security-updates
         patterns: ["*"]
+  # The transcription worker: security updates only. qwen-asr, also in its newest version, pins transformers and
+  # accelerate exactly, and Dependabot's Python has no wheel for the worker's ctranslate2, so these updates always fail.
+  - package-ecosystem: pip
+    directory: /infrastructure/boardwalk-transcription-worker
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: transformers
+      - dependency-name: accelerate
+      - dependency-name: ctranslate2
   # Container base images are pinned by digest; this keeps the digests current
   # so patched OS packages reach the images (#830). Dependabot groups per
   # directory, so a week can bring up to one grouped PR for each directory.

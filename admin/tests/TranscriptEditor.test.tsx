@@ -108,6 +108,16 @@ describe("broadcast transcript review", () => {
   setup(reviewed);
   expect(screen.getByRole("button", { name: "Align corrected words" })).toBeEnabled();
  });
+ it("counts a short word that has a place but no length as timed, like the server", () => {
+  setup({ ...response, transcript: { ...response.transcript, id: "b".repeat(64), reviewedRevision: 3 },
+   segments: [{ ...response.segments![0], text: "years the United", overlappingSpeech: false, words: [
+    { text: "years", startSeconds: 1, endSeconds: 1.4 },
+    { text: "the", startSeconds: 1.4, endSeconds: 1.4 },
+    { text: "United", startSeconds: 1.4, endSeconds: 2 },
+   ] }] });
+  expect(screen.getByText("Every passage has saved word timing. No alignment is needed.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Align corrected words" })).not.toBeInTheDocument();
+ });
  it("uses the existing review action for an alignment candidate", async () => {
   const candidate = { ...response, transcript: { ...response.transcript, id: "b".repeat(64), alignment: {
    state: "review_required" as const, timingBasis: "viewing-copy-elapsed" as const, requestId: "a".repeat(64), revision: 3,
