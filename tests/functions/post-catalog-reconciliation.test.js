@@ -6,11 +6,15 @@ import publication from "../../functions/lib/no-build-post-publication.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import snapshots from "../../functions/lib/publish-snapshot.js";
 import cache from "../../functions/lib/public-decision-cache.js";
+import ownership from "../../functions/lib/no-build-page-ownership.js";
 import content from "../../functions/public-content.js";
 
+const { digest } = ownership;
 const db = isolatedFirestore("post-catalog-reconciliation.test.js");
 const sha = "a".repeat(40);
 const candidateSha = "b".repeat(40);
+// Whole records: a read of the update times has a mask without the snapshot.
+const wholePostRead = (ref, ...args) => ref.path?.startsWith("cmsPosts/") && args.at(-1)?.fieldMask?.includes("published");
 const ids = Array.from({ length: 48 }, (_, i) => `post-${String(i).padStart(2, "0")}`);
 
 async function seed() {
@@ -60,7 +64,7 @@ describe("48-owner Post catalog during reconciliation", () => {
     let reads = 0;
     const original = Transaction.prototype.getAll;
     vi.spyOn(Transaction.prototype, "getAll").mockImplementation(async function (ref, ...args) {
-      if (!ref.path?.startsWith("cmsPosts/")) return original.call(this, ref, ...args);
+      if (!wholePostRead(ref, ...args)) return original.call(this, ref, ...args);
       active++;
       peak = Math.max(peak, active);
       reads++;
@@ -97,7 +101,7 @@ describe("48-owner Post catalog during reconciliation", () => {
     let ownerReads = 0;
     const original = Transaction.prototype.getAll;
     vi.spyOn(Transaction.prototype, "getAll").mockImplementation(function (ref, ...args) {
-      if (ref.path?.startsWith("cmsPosts/")) ownerReads++;
+      if (wholePostRead(ref, ...args)) ownerReads++;
       return original.call(this, ref, ...args);
     });
     const call = async () => {
@@ -116,10 +120,66 @@ describe("48-owner Post catalog during reconciliation", () => {
     batch.update(db.doc("system/publicDeployment/contexts/public"), { revision: 2 });
     await batch.commit();
     expect((await call()).body.catalog.posts[47].visible).toBe(false);
-    expect(ownerReads).toBe(96);
+    // Only the record that changed is read again.
+    expect(ownerReads).toBe(49);
     await db.doc("system/publicDeployment/buildBatches/release/candidates/worker").update({ noBuildPost: {
       schemaVersion: 2, rendererSha: "c".repeat(40), enabled: true, authoritative: true, families: ["posts"] } });
     expect((await call()).statusCode).toBe(503);
+  });
+
+  it("checks a kept Post again when its record, its owner or Home changes", async () => {
+    const wholeReads = [];
+    const original = Transaction.prototype.getAll;
+    vi.spyOn(Transaction.prototype, "getAll").mockImplementation(function (ref, ...args) {
+      if (wholePostRead(ref, ...args)) wholeReads.push(ref.id);
+      return original.call(this, ref, ...args);
+    });
+    const read = () => publication.readNoBuildPostDecision({ firestore: db, path: "/_publication.json", rendererSha: sha, log: { warn() {} } });
+    const refused = async () => ((await read()).catalog.refusedPosts ?? []).map(post => post.postId);
+    const first = await read();
+    wholeReads.length = 0;
+    expect(await read()).toEqual(first);
+    expect(wholeReads).toEqual([]);
+
+    // A damaged record is left out, although its version, address and owner stay the same.
+    const record = db.doc("cmsPosts/post-05");
+    const owner = db.doc("system/publicDeployment/noBuildPostOwners/post-05");
+    const intact = (await record.get()).data();
+    await owner.update({ snapshotDigest: digest(intact.published) });
+    expect(await refused()).toEqual([]);
+    expect(wholeReads).toEqual([]);
+    await record.update({ "published.metadata.title": "Damaged" });
+    expect(await refused()).toEqual(["post-05"]);
+    expect(wholeReads).toEqual(["post-05"]);
+    await record.set(intact);
+    expect(await refused()).toEqual([]);
+
+    // The owner changes, the record does not.
+    await owner.update({ sourceVersion: 2 });
+    expect(await refused()).toEqual(["post-05"]);
+    await owner.update({ sourceVersion: 1 });
+    await record.delete();
+    expect(await refused()).toEqual(["post-05"]);
+    await record.set(intact);
+    expect(await refused()).toEqual([]);
+
+    // Home gets a copied card of one Post, and loses it again.
+    wholeReads.length = 0;
+    const home = href => db.doc("cmsPages/home").set({ status: "published", publiclyVisible: true, published: { metadata: {},
+      blocks: [{ id: "card", type: "legacy", section: "cards", visible: true, data: { href } }] } });
+    await home("/posts/post-07/");
+    await expect(read()).rejects.toThrow("legacy Home card");
+    await home("/programs/");
+    expect((await read()).kind).toBe("receipts");
+    // The Post gets a second address, and Home links to it.
+    await db.doc("system/publicDeployment/noBuildPostOwners/post-08").update({ ownedSlugs: ["post-08", "programs-old"] });
+    await home("/posts/programs-old/");
+    await expect(read()).rejects.toThrow("legacy Home card");
+    await home("/posts/other-old/");
+    expect((await read()).kind).toBe("receipts");
+    await db.doc("system/publicDeployment/noBuildPostOwners/post-08").update({ ownedSlugs: ["post-08", "other-old"] });
+    await expect(read()).rejects.toThrow("legacy Home card");
+    expect(wholeReads).toEqual([]);
   });
 
   it("reads Home once, and every field that the decision uses is in its mask", async () => {
