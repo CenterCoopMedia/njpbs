@@ -13,6 +13,7 @@ const { confirmationErrorCauses } = require("./lib/confirmation-error-causes");
 const {
   recoverNoBuildPageDetail,
   recoverNoBuildHomeCatalog,
+  recoverNoBuildHomeRefresh,
   TRANSPORT: PAGE_TRANSPORT,
 } = require("./lib/no-build-page-recovery");
 
@@ -38,9 +39,9 @@ const readbackOptions = () => ({
     : {},
 });
 
-// The marker of a removal can come later than ten seconds, and a missed check costs staff
-// one to two minutes. The purge and this wait stay under the sixty-second limit and claim.
-const REMOVAL_WAIT_MS = 40_000;
+// The right answer can come later than ten seconds, and a missed check costs staff one to
+// two minutes. The purge and this wait stay under the sixty-second limit and claim.
+const PROOF_WAIT_MS = 40_000;
 
 function createNoBuildPostConfirmationHandler(deps = {}) {
   const {
@@ -82,6 +83,8 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
         firestore,
         operationId: event.params.queueId,
       });
+      // A dataset refresh also waits for this context. Its next approval is blocked until it is verified.
+      await require("./lib/dataset-refresh").recoverDatasetRefreshJobs({ firestore });
     }
     if (queue?.datasetRefreshJobId && ["success", "failed"].includes(queue.status)) {
       await require("./lib/dataset-refresh").processDatasetRefreshJob({
@@ -147,7 +150,7 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
         ...readback(),
         ...network,
         operationId: event.params.queueId,
-        removalWaitMs: REMOVAL_WAIT_MS,
+        proofWaitMs: PROOF_WAIT_MS,
       });
       return;
     }
@@ -160,14 +163,13 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
         (queue.status !== "pending" || queue.claim || queue.nextAttemptAt === null || queue.nextAttemptAt > Date.now()))
     )
       return;
-    await recoverNoBuildPostDetail({
-      firestore,
-      ...readback(),
-      ...network,
-      purgeConfig: config(),
-      operationId: event.params.queueId,
-      removalWaitMs: REMOVAL_WAIT_MS,
-    });
+    const work = { firestore, ...readback(), ...network, purgeConfig: config(), proofWaitMs: PROOF_WAIT_MS };
+    // The Home check of this publication has its own claim and no event of its own.
+    const [post] = await Promise.allSettled([
+      recoverNoBuildPostDetail({ ...work, operationId: event.params.queueId }),
+      recoverNoBuildHomeRefresh(work),
+    ]);
+    if (post.status === "rejected") throw post.reason;
   };
 }
 

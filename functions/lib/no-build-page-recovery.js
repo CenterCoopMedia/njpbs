@@ -40,7 +40,8 @@ const {
   withinWakeDeadline,
   verifyPublicHtml,
   readPublicPostAfterRefresh,
-  untilRemovalProved,
+  untilProved,
+  proofWaitEnded,
   postProofError,
 } = require("./no-build-post-recovery");
 
@@ -400,6 +401,14 @@ async function capturePageRenderContext({
   return { capture, homeCodeCapture, ...selection };
 }
 
+async function pageOperationIsCurrent(firestore, state) {
+  const current = (await readNoBuildPageOwner({ firestore, transaction: undefined, pageId: state.pageId })).state;
+  return (
+    current?.operationId === state.operationId &&
+    (current.homeRefresh?.revision ?? 0) === (state.homeRefresh?.revision ?? 0)
+  );
+}
+
 // Manual rechecks and automatic recovery share the same bounded public read
 // and transaction-time authority proof.
 async function preparePageConfirmation({
@@ -413,7 +422,7 @@ async function preparePageConfirmation({
   deadline = now() + 45_000,
   fetchPurge,
   purgeConfig,
-  removalWaitMs = 10_000,
+  proofWaitMs = 10_000,
   observed = {},
 }) {
   target = assertReadbackTarget(firestore, pagePublicationTarget({ firestore, target }));
@@ -424,11 +433,11 @@ async function preparePageConfirmation({
     state.visible && ["schedule", "live"].includes(state.pageId)
       ? await capturePageSchedule({ firestore, target, request: currentCodeRequest, now, deadline })
       : undefined;
-  const readMs = state.visible ? 10_000 : removalWaitMs;
-  const receipt = await withinDeadline(Math.max(1, Math.min(readMs, deadline - now())), (signal) => {
-    const read = () => readPublicPageReceipt({ state, fetchPublic, signal, target, headers: readHeaders });
-    return state.visible ? read() : untilRemovalProved(read, signal, observed);
-  });
+  const receipt = await untilProved(
+    Math.max(1, Math.min(proofWaitMs, deadline - now())),
+    (signal) => readPublicPageReceipt({ state, fetchPublic, signal, target, headers: readHeaders }),
+    { observed, isCurrent: () => pageOperationIsCurrent(firestore, state) },
+  );
   const records = state.visible
     ? await capturePageRenderContext({
         firestore,
@@ -521,7 +530,7 @@ async function recoverNoBuildPageDetail({
   deadline = now() + 45_000,
   fetchPurge,
   purgeConfig,
-  removalWaitMs = 10_000,
+  proofWaitMs = 10_000,
 }) {
   target = pagePublicationTarget({ firestore, target });
   target = assertReadbackTarget(firestore, target);
@@ -588,6 +597,7 @@ async function recoverNoBuildPageDetail({
           deadline,
           fetchPurge,
           purgeConfig,
+          proofWaitMs,
         });
       } catch {
         /* Retain the refusing queue while recovering other operations. */
@@ -605,6 +615,7 @@ async function recoverNoBuildPageDetail({
           currentCodeRequest,
           fetchPurge,
           purgeConfig,
+          proofWaitMs,
         });
       } catch {
         /* Home has its own durable retry and claim. */
@@ -692,7 +703,7 @@ async function recoverNoBuildPageDetail({
       deadline,
       fetchPurge,
       purgeConfig,
-      removalWaitMs,
+      proofWaitMs,
       observed,
     });
     if (state.pageId === "home")
@@ -716,16 +727,13 @@ async function recoverNoBuildPageDetail({
   } catch (error) {
     // The claimed attempt below records why the public read failed.
     reason = postProofError(error, observed, "Page");
-    waitEnded = !state.visible && error?.code === "public-read-timeout";
+    waitEnded = proofWaitEnded(error);
   }
   await firestore.runTransaction(async (transaction) => {
     const queue = (await transaction.get(queueRef)).data();
     if (queue?.claim !== claim || queue.status === "success" || queue.status === "cancelled") return;
     const leased = await readReleaseLeased(firestore, transaction);
-    const failure = publicationFailure(queue, "page", now(), leased, reason);
-    // The page can still be on its way when the first wait ends, so the check goes on at once.
-    if (waitEnded && !leased && queue.attempts === 1) failure.nextAttemptAt = now();
-    transaction.update(queueRef, failure);
+    transaction.update(queueRef, publicationFailure(queue, "page", now(), leased, reason, waitEnded));
   });
 }
 
@@ -739,8 +747,10 @@ async function recoverNoBuildHomeRefresh({
   currentCodeRequest,
   fetchPurge,
   purgeConfig,
+  proofWaitMs = 10_000,
 }) {
-  target = pagePublicationTarget({ firestore, target });
+  target = assertReadbackTarget(firestore, pagePublicationTarget({ firestore, target }));
+  headers = publicReadbackHeaders(target, headers);
   if (now() >= deadline) return;
   const claim = randomUUID();
   const state = await firestore.runTransaction(async (transaction) => {
@@ -798,11 +808,14 @@ async function recoverNoBuildHomeRefresh({
   });
   if (!state) return;
   const taskRef = firestore.doc(state.homeRefresh.taskPath);
+  const observed = {};
   try {
     if (now() >= deadline) refuse("The Home confirmation deadline expired.");
     await require("./no-build-post-recovery").purgePublicHome({ target, fetchPurge, purgeConfig });
-    const receipt = await withinDeadline(Math.min(10_000, deadline - now()), (signal) =>
-      readPublicPageReceipt({ state, fetchPublic, signal, target, headers }),
+    const receipt = await untilProved(
+      Math.max(1, Math.min(proofWaitMs, deadline - now())),
+      (signal) => readPublicPageReceipt({ state, fetchPublic, signal, target, headers }),
+      { observed, isCurrent: () => pageOperationIsCurrent(firestore, state) },
     );
     const records = state.visible
       ? await capturePageRenderContext({
@@ -893,13 +906,14 @@ async function recoverNoBuildHomeRefresh({
       });
     });
   } catch (error) {
-    const reason = postProofError(error, {}, "Home");
+    const reason = postProofError(error, observed, "Home");
+    const waitEnded = proofWaitEnded(error);
     await firestore.runTransaction(async (transaction) => {
       const task = (await transaction.get(taskRef)).data();
       if (task?.claim !== claim || task.status === "verified" || task.status === "superseded") return;
       transaction.update(
         taskRef,
-        publicationFailure(task, "home", now(), await readReleaseLeased(firestore, transaction), reason),
+        publicationFailure(task, "home", now(), await readReleaseLeased(firestore, transaction), reason, waitEnded),
       );
     });
   }

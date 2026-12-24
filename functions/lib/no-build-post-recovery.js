@@ -229,18 +229,31 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
   };
 }
 
-/** A removal's page answers in steps: 503 while its CMS read is slow, the marker of an earlier removal, then its
- * own marker once the publisher stores it. Only that last answer is the proof, so every other one is read again. */
-async function untilRemovalProved(read, signal, observed) {
-  for (;;) {
-    try {
-      return await read();
-    } catch (error) {
-      if (signal.aborted) throw error;
-      observed.refusal = error;
+/** The one wait of every public proof. A page answers in steps: 503 while its CMS read is slow, then an earlier
+ * publication, then its own. Only that last answer is the proof, so every other one is read again until the limit.
+ * A newer publication ends the wait, because its own check proves the page. */
+async function untilProved(
+  milliseconds,
+  read,
+  { observed = /** @type {{ refusal?: unknown }} */ ({}), isCurrent = async () => true } = {},
+) {
+  return withinDeadline(milliseconds, async (signal) => {
+    for (;;) {
+      try {
+        return await read(signal);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        observed.refusal = error;
+        if (!(await isCurrent())) throw error;
+      }
+      await delay(1_000, undefined, { signal });
     }
-    await delay(1_000, undefined, { signal });
-  }
+  });
+}
+
+/** The page can still be on its way when the first wait ends, so that check goes on at once. */
+function proofWaitEnded(error) {
+  return error?.code === PUBLIC_READ_TIMEOUT;
 }
 
 async function verifyPublicHtml(response, maxBytes = 2 * 1024 * 1024, fullDocument = false, onChunk) {
@@ -380,14 +393,23 @@ async function settleServedPost({ firestore, state, claim, purgeReceipt, now }) 
   });
 }
 
-async function verifyServedPost({ firestore, state, claim, fetchPublic, target, readHeaders, now }) {
+async function postOperationIsCurrent(firestore, state) {
+  return (
+    (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state?.operationId ===
+    state.operationId
+  );
+}
+
+async function verifyServedPost({ firestore, state, claim, fetchPublic, target, readHeaders, now, proofWaitMs }) {
   const queueRef = firestore.doc(`cmsPublishQueue/${state.operationId}`);
   const postRef = firestore.doc(`cmsPosts/${state.postId}`);
   const observed = {};
-  let cause;
+  let cause, waitEnded;
   try {
-    const receipt = await withinDeadline(10_000, (signal) =>
-      readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
+    const receipt = await untilProved(
+      proofWaitMs,
+      (signal) => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
+      { observed, isCurrent: () => postOperationIsCurrent(firestore, state) },
     );
     await firestore.runTransaction(async (transaction) => {
       const queue = (await transaction.get(queueRef)).data();
@@ -421,6 +443,7 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
     return;
   } catch (error) {
     cause = postProofError(error, observed); /* Publication stays successful; its proof retries. */
+    waitEnded = proofWaitEnded(error);
   }
   await firestore.runTransaction(async (transaction) => {
     const queue = (await transaction.get(queueRef)).data();
@@ -432,6 +455,7 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
       now(),
       await readReleaseLeased(firestore, transaction),
       cause,
+      waitEnded,
     );
     const resourceError =
       document?.published?.sourceVersion === state.sourceVersion
@@ -488,7 +512,7 @@ async function recoverNoBuildPostDetail({
   now = Date.now,
   target = deploymentPublicationTarget(firestore),
   headers = {},
-  removalWaitMs = 10_000,
+  proofWaitMs = 10_000,
 }) {
   target = assertReadbackTarget(firestore, target);
   const readHeaders = publicReadbackHeaders(target, headers);
@@ -553,6 +577,7 @@ async function recoverNoBuildPostDetail({
             now,
             target,
             headers: readHeaders,
+            proofWaitMs,
           }),
         ),
       );
@@ -647,7 +672,8 @@ async function recoverNoBuildPostDetail({
   });
   if (!acquired) return;
   if (acquired === "exhausted") return;
-  if (acquired === "proof") return verifyServedPost({ firestore, state, claim, fetchPublic, target, readHeaders, now });
+  const proof = { firestore, state, claim, fetchPublic, target, readHeaders, now, proofWaitMs };
+  if (acquired === "proof") return verifyServedPost(proof);
   const observed = {};
   let reason;
   let waitEnded = false;
@@ -655,16 +681,14 @@ async function recoverNoBuildPostDetail({
     const purgeReceipt = await purgePostRoutes(state, purgeConfig, fetchPurge, target);
     if (state.visible) {
       if (await settleServedPost({ firestore, state, claim, purgeReceipt, now })) {
-        await verifyServedPost({ firestore, state, claim, fetchPublic, target, readHeaders, now });
+        await verifyServedPost(proof);
       }
       return;
     }
-    const receipt = await withinDeadline(removalWaitMs, (signal) =>
-      untilRemovalProved(
-        () => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
-        signal,
-        observed,
-      ),
+    const receipt = await untilProved(
+      proofWaitMs,
+      (signal) => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
+      { observed, isCurrent: () => postOperationIsCurrent(firestore, state) },
     );
     await settleBuildQueue(firestore, {
       queueId: state.operationId,
@@ -685,16 +709,13 @@ async function recoverNoBuildPostDetail({
   } catch (error) {
     // The record keeps the reason, and the next attempt keeps the exact operation.
     reason = postProofError(error, observed);
-    waitEnded = error?.code === PUBLIC_READ_TIMEOUT;
+    waitEnded = proofWaitEnded(error);
   }
   await firestore.runTransaction(async (transaction) => {
     const queue = (await transaction.get(queueRef)).data();
     if (queue?.claim !== claim || queue.status === "success") return;
     const leased = await readReleaseLeased(firestore, transaction);
-    const failure = publicationFailure(queue, "post", now(), leased, reason);
-    // The page can still be on its way when the first wait ends, so the check goes on at once.
-    if (waitEnded && !leased && queue.attempts === 1) failure.nextAttemptAt = now();
-    transaction.update(queueRef, failure);
+    transaction.update(queueRef, publicationFailure(queue, "post", now(), leased, reason, waitEnded));
   });
 }
 
@@ -1227,7 +1248,8 @@ module.exports = {
   withinWakeDeadline,
   wakeReadTimeout,
   endedByWake,
-  untilRemovalProved,
+  untilProved,
+  proofWaitEnded,
   verifyPublicHtml,
   verifyOwnedPostRoutes,
   CANDIDATE_ROLLOUT,
