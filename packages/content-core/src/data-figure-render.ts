@@ -402,15 +402,16 @@ function hasAnnualChartPeriods(release: PublicDatasetRelease): boolean {
   );
 }
 
-/** The year of an annual observation. A year that crosses January, such as a school year, has two numbers when the
- * release writes its own period that way: "2025-26". "Class of 2025" and "Fiscal year 2027" keep one. */
+/** The year of an annual observation. A year that crosses January, such as a school year, shows the way the release
+ * writes its own period: "2025-26", or only its last year, as in "Class of 2025" and "Fiscal year 2027". */
 function formatYear(value: string, { start, end, label }: DatasetPeriod): string {
   const year = Number(value.slice(0, 4));
-  const [, first, dash, second] = /\b(\d{4})([-–])(\d{2})\b/.exec(label) ?? [];
-  if (first !== start.slice(0, 4) || second !== end.slice(2, 4) || first === end.slice(0, 4)) return String(year);
-  // An observation has the date of the start or of the end of its year.
-  const from = value.slice(5) === end.slice(5) ? year - 1 : year;
-  return `${from}${dash}${String(from + 1).slice(2)}`;
+  const [first, last] = [start.slice(0, 4), end.slice(0, 4)];
+  if (first === last) return String(year);
+  const from = value.slice(5) < start.slice(5) ? year - 1 : year;
+  const range = /\b(\d{4})([-–])(\d{2})\b/.exec(label);
+  if (range?.[1] === first && range[3] === last.slice(2)) return `${from}${range[2]}${String(from + 1).slice(2)}`;
+  return String(label.includes(last) && !label.includes(first) ? from + 1 : year);
 }
 
 function formatChartPeriod(value: string, release: PublicDatasetRelease): string {
@@ -554,13 +555,16 @@ function changeSentence(
 }
 
 /** One or two observations are numbers, not a line. One that repeats the headline value is left out. */
-function renderNumbers(release: PublicDatasetRelease, headline: boolean): string {
+function renderNumbers(release: PublicDatasetRelease, { headline, exact }: HistoryOptions): string {
   const { points, unit } = release;
   if (headline && points.length === 1 && points[0].value === release.value) return "";
   const numbers = points
     .map((point) => {
       const margin = point.marginOfError === undefined ? "" : ` ± ${formatDatasetMargin(point.marginOfError, unit)}`;
-      const value = point.value === null ? "Missing" : formatDatasetAmount(point.value, unit) + margin;
+      const value =
+        point.value === null
+          ? "Missing"
+          : (exact ? formatDatasetValue : formatDatasetAmount)(point.value, unit) + margin;
       return `<div><dt>${escapeHtml(formatChartPeriod(point.period, release))}</dt><dd>${escapeHtml(value)}</dd></div>`;
     })
     .join("");
@@ -572,10 +576,13 @@ function renderNumbers(release: PublicDatasetRelease, headline: boolean): string
   return `<div class="cms-data-figure__numbers"><dl>${numbers}</dl>${change}</div>`;
 }
 
+/** What stands beside the history: the value of the release above it, and a table with the exact values. */
+type HistoryOptions = { headline: boolean; exact: boolean };
+
 /** The history of the measure: a line, or its numbers when there are too few for one. */
-function renderHistory(ids: FigureIds, release: PublicDatasetRelease, headline: boolean): string {
+function renderHistory(ids: FigureIds, release: PublicDatasetRelease, options: HistoryOptions): string {
   if (release.points.length > 2) return renderChart(ids, release);
-  return `<div class="cms-data-figure__chart">${renderNumbers(release, headline)}<p class="cms-data-figure__chart-text" id="${ids.chartText}">${escapeHtml(release.chartText)}</p></div>`;
+  return `<div class="cms-data-figure__chart">${renderNumbers(release, options)}<p class="cms-data-figure__chart-text" id="${ids.chartText}">${escapeHtml(release.chartText)}</p></div>`;
 }
 
 /** A value on an axis or at the end of a bar. The unit stands once above the chart, unless a sign says it. */
@@ -604,13 +611,14 @@ function renderBars(breakdown: DatasetBreakdown, release: PublicDatasetRelease):
   const signed = low < 0;
   const zero = at(0);
   const room = Math.max(...values.map((value) => formatChartValue(value, unit).length));
-  // Plain rows keep the page small: a county chart has 22 of them, and a page has a limit for all its figures.
+  // Short rows keep the page small: a county chart has 22 of them, and a page has a limit for all its figures. The
+  // class keeps the space that a Post puts between plain list items out of the bars.
   const item = (name: string, value: number, bar = true) => {
     const end = at(value);
     const size = Math.round(Math.abs(end - zero) * 100) / 100;
     const position = signed ? `--from:${Math.min(zero, end)};--size:${size};--end:100` : `--end:${end}`;
     const shape = bar ? `<i${value < 0 ? ' class="cms-data-figure__bar--below"' : ""}></i>` : "";
-    return `<li><span>${escapeHtml(name)}</span> <span style="${position}">${shape}<b>${escapeHtml(formatChartValue(value, unit))}</b></span></li>`;
+    return `<li class="cms-data-figure__bar"><span>${escapeHtml(name)}</span> <span style="${position}">${shape}<b>${escapeHtml(formatChartValue(value, unit))}</b></span></li>`;
   };
   const classes = [
     "cms-data-figure__bars",
@@ -750,7 +758,9 @@ function renderEmbed(ids: FigureIds, release: PublicDatasetRelease, data: DataFi
 function renderDetails(ids: FigureIds, release: PublicDatasetRelease, data: DataFigureData, origin: string): string {
   const { display, options = {} } = data;
   const { only } = options;
-  const history = data.embed ? renderEmbed(ids, release, data, origin) : renderHistory(ids, release, !only);
+  const history = data.embed
+    ? renderEmbed(ids, release, data, origin)
+    : renderHistory(ids, release, { headline: !only, exact: Boolean(only) });
   const bars = data.embed || options.breakdowns === false ? "" : renderBarCharts(release);
   const chart = only && only !== "chart" ? "" : history + bars;
   const categories = options.breakdowns === false ? [] : (release.breakdowns ?? []);
@@ -785,7 +795,7 @@ export function renderDatasetChart(projection: DatasetPublicProjection): string 
     ...(release.breakdowns ?? []).map((breakdown) => renderBreakdown(breakdown, release.unit)),
   ];
   return (
-    renderHistory(figureIds(datasetId), release, false) +
+    renderHistory(figureIds(datasetId), release, { headline: false, exact: false }) +
     `<details><summary>Values and dates</summary>` +
     `<p>${escapeHtml(release.period.label)}. Approved ${escapeHtml(formatDatasetDate(approvedAt))}.</p>${tables.join("")}</details>`
   );
@@ -815,8 +825,8 @@ export function renderDataFigure(
   const ownHeading = options.heading?.trim();
   const introduction = options.introduction?.trim();
   const showNumber = !options.only || options.only === "number";
-  // The table shows the exact value only when an observation repeats it.
-  const inTable = release.points.some((point) => point.value === release.value);
+  // The figure has the exact value only in its table, and there only when an observation repeats it.
+  const inTable = !options.only && release.points.some((point) => point.value === release.value);
   const headline = (inTable ? formatDatasetAmount : formatDatasetValue)(release.value, release.unit);
   const correction =
     release.changeKind === "correction"

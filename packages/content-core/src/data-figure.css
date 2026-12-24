@@ -249,6 +249,13 @@
   min-width: 0;
 }
 
+/* The repeated class wins over the paragraph and list styles of a Post and of a Page. */
+.cms-data-figure .cms-data-figure__numbers.cms-data-figure__numbers p,
+.cms-data-figure .cms-data-figure__bar-chart.cms-data-figure__bar-chart :is(p, ul) {
+  margin: 0;
+  padding: 0;
+}
+
 .cms-data-figure__bars-unit {
   color: var(--color-text-muted);
 }
@@ -258,8 +265,6 @@
   display: grid;
   grid-template-columns: fit-content(45%) minmax(0, 1fr);
   column-gap: 0.75rem;
-  margin: 0;
-  padding: 0;
   list-style: none;
 }
 

@@ -238,6 +238,14 @@ describe("data figure renderer", () => {
     expect(withGap.match(/class="cms-data-figure__series"/g)).toHaveLength(2);
     expect(withGap).toContain("Not reported");
 
+    // An observation between two gaps has no line, so its marker is all that shows it.
+    const apart = projection();
+    apart.release.points = [4, null, 4, null, 4].map((value, index) => ({ period: `2026-0${index + 1}-28`, value, ...(value === null ? { missingReason: "Not reported" } : {}) }));
+    const markers = renderDataFigure("figure-apart", data, apart);
+    expect(markers.match(/class="cms-data-figure__point"/g)).toHaveLength(3);
+    expect(markers).not.toContain('class="cms-data-figure__series"');
+    expect(markers).toContain('<span class="cms-data-figure__sr-only">Value: </span>4%</span>');
+
     // One observation that is the headline value adds nothing beside it, and stands alone without it.
     const single = projection();
     single.release.points = [{ period: "2026-09-30", value: 4.2 }];
@@ -267,9 +275,23 @@ describe("data figure renderer", () => {
     // A school year has the form that its release uses. The table and the files keep the exact amounts.
     expect(show("usd", [12055398333, 12427526443], [], ["2026-07-01", "2027-06-30", "2026-27 school year"]))
       .toEqual(["2025-26 $12.1 billion 2026-27 $12.4 billion", "Up $372.1 million (3.1%) from 2025-26 to 2026-27."]);
-    expect(show("usd", [1, 2], [], ["2026-07-01", "2027-06-30", "Fiscal year 2027"])[0]).toBe("2025 $1 2026 $2");
+    expect(show("usd", [1, 2], [], ["2026-07-01", "2027-06-30", "Fiscal year 2027"])[0]).toBe("2026 $1 2027 $2");
     // A survey difference inside its margins is not a change.
     expect(show("usd", [107112, 107797], [1023, 1374])).toEqual(["2024 $107,112 ± $1,023 2025 $107,797 ± $1,374", "The difference of $685 between 2024 and 2025 is within the margins of error."]);
+  });
+
+  it("names the year of an observation the way the release writes its own period", () => {
+    const years = (label: string, day: string) => {
+      const item = projection();
+      item.release.period = { start: "2026-07-01", end: "2027-06-30", label };
+      item.release.points = [2025, 2026, 2027].map((year, index) => ({ period: `${year}-${day}`, value: index + 1 }));
+      return [...renderDataFigure("years", data, item).matchAll(/<tr><th scope="row">(.*?)<\/th>/g)].map(([, year]) => year);
+    };
+    // The date can be at the start, in the middle or at the end of the year that crosses January.
+    expect(years("2026-27 school year", "07-01")).toEqual(["2025-26", "2026-27", "2027-28"]);
+    for (const day of ["05-01", "06-30"]) expect(years("2026-27 school year", day)).toEqual(["2024-25", "2025-26", "2026-27"]);
+    expect(years("Fiscal year 2027", "07-01")).toEqual(["2026", "2027", "2028"]);
+    for (const day of ["05-01", "06-30"]) expect(years("Fiscal year 2027", day)).toEqual(["2025", "2026", "2027"]);
   });
 
   it("rounds a large amount only where the table has the exact one", () => {
@@ -278,6 +300,9 @@ describe("data figure renderer", () => {
     const markup = renderDataFigure("budget", data, item);
     expect(markup).toContain('__value">$60.7 billion</p>');
     expect(markup).toContain("<td>$60,743,569,000</td>");
+    // Without the table, the number and the observations keep every digit.
+    expect(renderDataFigure("budget", { ...data, options: { only: "number" } }, item)).toContain('__value">$60,743,569,000</p>');
+    expect(renderDataFigure("budget", { ...data, options: { only: "chart" } }, item)).toContain("<dd>$60,743,569,000</dd>");
     item.release.points[0].value = 1;
     expect(renderDataFigure("budget", data, item)).toContain('__value">$60,743,569,000</p>');
   });
@@ -290,7 +315,7 @@ describe("data figure renderer", () => {
       item.release.breakdowns = [breakdown];
       const markup = render("bars", data, item);
       const [, attributes, rows] = /<ul class="cms-data-figure__bars([^>]*)>(.*?)<\/ul>/.exec(markup) ?? [];
-      return { markup, attributes, rows: [...(rows ?? "").matchAll(/<li><span>(.*?)<\/span> <span style="(.*?)">(.*?)<b>(.*?)<\/b>/g)].map(([, name, style, bar, value]) => [name, style, Boolean(bar), value]) };
+      return { markup, attributes, rows: [...(rows ?? "").matchAll(/<li class="cms-data-figure__bar"><span>(.*?)<\/span> <span style="(.*?)">(.*?)<b>(.*?)<\/b>/g)].map(([, name, style, bar, value]) => [name, style, Boolean(bar), value]) };
     };
     expect(bars(list).rows.map(([name]) => name)).toEqual(["Atlantic", "Essex", "Salem"]);
     expect(bars(list).markup).toContain('<th scope="col">Category</th>');
