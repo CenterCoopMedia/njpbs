@@ -45,7 +45,7 @@ function renderFixture(read: any) {
 
 describe("compiled and static Post output", () => {
   it("has no inline script that the security policy refuses", async () => {
-    for (const read of [fixture, videoFixture, spotlight]) {
+    for (const read of [fixture, videoFixture, ...spotlight]) {
       expect(refusedInlineScripts(await compiled.renderPublishedPost(renderFixture(read)))).toEqual([]);
     }
   });
