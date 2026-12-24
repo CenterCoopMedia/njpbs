@@ -114,7 +114,7 @@ function convertWordLists(body: HTMLElement): void {
     );
     if (open.at(-1)?.level !== level) {
       const list = body.ownerDocument.createElement(tag);
-      if (ordered && Number(ordered[1]) > 1) list.setAttribute("start", ordered[1]);
+      if (ordered?.[1] && Number(ordered[1]) !== 1) list.setAttribute("start", ordered[1]);
       const parent = open.at(-1)?.list.lastElementChild;
       if (parent) parent.append(list);
       else paragraph.before(list);

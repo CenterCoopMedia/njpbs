@@ -83,12 +83,14 @@ describe("pasting into a rich-text field", () => {
           item(1, "3.", "Vote") +
           item(1, "4.", "Sign") +
           item(2, "4.1.", "Date") +
-          item(1, "1.", "Next list", 2),
+          item(1, "1.", "Next list", 2) +
+          item(1, "0.", "From zero", 4),
       ),
     );
     expect(editor?.getHTML()).toBe(
       "<ul><li><p>Schools</p><ul><li><p>Lunch</p></li></ul></li><li><p>Roads</p></li></ul>" +
-        '<p>Then[1]:</p><ol start="3"><li><p>Vote</p></li><li><p>Sign</p><ol><li><p>Date</p></li></ol></li></ol><ol><li><p>Next list</p></li></ol>',
+        '<p>Then[1]:</p><ol start="3"><li><p>Vote</p></li><li><p>Sign</p><ol><li><p>Date</p></li></ol></li></ol><ol><li><p>Next list</p></li></ol>' +
+        '<ol start="0"><li><p>From zero</p></li></ol>',
     );
   });
 
