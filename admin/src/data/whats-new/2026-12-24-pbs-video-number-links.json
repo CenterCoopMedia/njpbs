@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "PBS video links with a number play",
+  "body": "A PBS player link with a video number, such as player.pbs.org/partnerplayer/ and the number, now plays in a Post or page. Before, readers saw that PBS could not find the video. Your saved link stays as you pasted it.",
+  "prs": []
+}

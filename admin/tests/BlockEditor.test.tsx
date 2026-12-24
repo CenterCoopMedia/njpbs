@@ -2983,7 +2983,7 @@ describe("BlockEditor component fields", () => {
     ["Instagram", "https://www.instagram.com/reel/CxYz_123Ab-/", "https://www.instagram.com/reel/CxYz_123Ab-/embed"],
     ["Facebook", "https://www.facebook.com/watch/?v=10153231379946729", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Fwatch%2F%3Fv%3D10153231379946729"],
     ["Facebook", "https://www.facebook.com/reel/2038437459890192/", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F"],
-    ["PBS", "https://player.pbs.org/partnerplayer/3000000000/", "https://player.pbs.org/partnerplayer/3000000000/"],
+    ["PBS", "https://player.pbs.org/partnerplayer/3000000000/", "https://player.pbs.org/widget/partnerplayer/3000000000/"],
   ])("previews and saves a %s player while preserving the pasted link", (provider, url, src) => {
     const onSave = vi.fn();
     const { container } = render(<BlockEditor section="home" newId={counterIds()} onSave={onSave} />);

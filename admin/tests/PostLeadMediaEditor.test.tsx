@@ -201,8 +201,9 @@ describe("Post lead media authoring (#3582)", () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
       leadMedia: { ...leadMedia, data: { ...leadMedia.data, title: "Updated PBS source" } }, blocks,
     })));
-    expect(embedPlayer(leadUrl)?.src).toBe(leadUrl);
-    expect(embedPlayer(bodyUrl)?.src).toBe(bodyUrl);
+    const plays = (url: string) => url.replace(".org/partnerplayer/", ".org/widget/partnerplayer/");
+    expect(embedPlayer(leadUrl)?.src).toBe(plays(leadUrl));
+    expect(embedPlayer(bodyUrl)?.src).toBe(plays(bodyUrl));
   });
 
   it("removes a legacy image and passes complete-save and publication validation", async () => {
