@@ -27,6 +27,8 @@
 
 .post-index-card__media {
   flex: none;
+  /* Without this, a tall photo makes its frame taller than 16:9. */
+  min-height: 0;
   aspect-ratio: 16 / 9;
   background: var(--color-surface-elevated);
 }
