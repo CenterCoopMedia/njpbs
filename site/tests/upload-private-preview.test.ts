@@ -2,11 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import {
-  uploadPrivatePreview,
-  retainPrivatePreview,
-  removeRetainedPreview,
-} from "../scripts/upload-private-preview.mjs";
+import { uploadPrivatePreview } from "../scripts/upload-private-preview.mjs";
 import { previewOutputTarget } from "../scripts/preview-output-target.mjs";
 
 const require = createRequire(new URL("../../functions/package.json", import.meta.url));
@@ -18,90 +14,13 @@ const cacheControl = "private, no-store, max-age=0";
 
 afterEach(() => vi.useRealTimers());
 
-it("moves a retained preview pointer conditionally and refuses a late older result", async () => {
-  const contentKey = "a".repeat(64);
-  const client = {
-    send: vi.fn(async (command: { input: Record<string, unknown> }) => {
-      if (command.input.Body) return {};
-      return {
-        ETag: '"prior"',
-        Metadata: { schema: "njpbs-preview-current-v1", queueid: "22222222222222222222", requestedatms: String(now) },
-      };
-    }),
-  };
-  expect(await retainPrivatePreview({ contentKey, queueId, requestedAtMs: now + 300_000 }, { client })).toBe(true);
-  expect(client.send.mock.calls[1][0].input).toMatchObject({
-    Key: `current/${contentKey}`,
-    IfMatch: '"prior"',
-    Metadata: { queueid: queueId, requestedatms: String(now + 300_000) },
-  });
-  client.send.mockClear();
-  expect(await retainPrivatePreview({ contentKey, queueId, requestedAtMs: now - 1 }, { client })).toBe(false);
-  expect(client.send).toHaveBeenCalledOnce();
-});
-
-it.each([409, 412])("re-reads a retained pointer after HTTP %s conditional conflicts", async (status) => {
-  const contentKey = "a".repeat(64);
-  const metadata = { schema: "njpbs-preview-current-v1", queueid: "22222222222222222222", requestedatms: String(now) };
-  const client = {
-    send: vi
-      .fn()
-      .mockResolvedValueOnce({ ETag: '"prior"', Metadata: metadata })
-      .mockRejectedValueOnce({ $metadata: { httpStatusCode: status } })
-      .mockResolvedValueOnce({ ETag: '"changed"', Metadata: metadata })
-      .mockResolvedValueOnce({}),
-  };
-  expect(await retainPrivatePreview({ contentKey, queueId, requestedAtMs: now + 1 }, { client })).toBe(true);
-  expect(client.send.mock.calls[3][0].input.IfMatch).toBe('"changed"');
-});
-
-it("cleans only the replaced saved export and refuses an out-of-prefix object", async () => {
-  const client = {
-    send: vi
-      .fn()
-      .mockResolvedValueOnce({ Contents: [{ Key: `saved/${queueId}/contact/index.html` }] })
-      .mockResolvedValueOnce({})
-      .mockResolvedValueOnce({ Contents: [] }),
-  };
-  await removeRetainedPreview(queueId, { client });
-  expect(client.send.mock.calls[0][0].input.Prefix).toBe(`saved/${queueId}/`);
-  expect(client.send.mock.calls[1][0].input.Delete.Objects).toEqual([{ Key: `saved/${queueId}/contact/index.html` }]);
-  client.send.mockReset().mockResolvedValueOnce({ Contents: [{ Key: "v1/unrelated/index.html" }] });
-  await expect(removeRetainedPreview(queueId, { client })).rejects.toThrow("outside its queue");
-  expect(client.send).toHaveBeenCalledOnce();
-});
-
-it("stores saved exports outside the expiring legacy prefix", async () => {
-  const { artifact, client } = fixture();
-  artifact.previewUrl = artifact.previewUrl.replace("/p/", "/s/");
-  artifact.pageUrl = artifact.pageUrl.replace("/p/", "/s/");
-  for (const object of artifact.files.values()) {
-    object.key = object.key.replace("v1/", "saved/");
-    Object.assign(object.customMetadata, { contentkey: "a".repeat(64) });
-  }
-  await uploadPrivatePreview(artifact, { client });
-  for (const [command] of client.send.mock.calls) {
-    expect(command.input.Key).toMatch(new RegExp(`^saved/${queueId}/`));
-    expect(command.input.Metadata).toHaveProperty("contentkey", "a".repeat(64));
-  }
-});
-
-it("writes, retains and removes dev saved outputs only in the dev bucket", async () => {
+it("writes dev outputs only in the dev bucket", async () => {
   const { artifact, client } = fixture();
   artifact.previewUrl = artifact.previewUrl.replace("preview.njpbs.org", "dev-preview.example.org");
   artifact.pageUrl = artifact.pageUrl.replace("preview.njpbs.org", "dev-preview.example.org");
   const target = previewOutputTarget("development", "njpbs-site-dev");
   await uploadPrivatePreview(artifact, { client, target });
   expect(client.send.mock.calls.every(([command]) => command.input.Bucket === target.bucket)).toBe(true);
-  client.send
-    .mockReset()
-    .mockRejectedValueOnce({ $metadata: { httpStatusCode: 404 } })
-    .mockResolvedValue({});
-  await retainPrivatePreview({ contentKey: "a".repeat(64), queueId, requestedAtMs: now }, { client, target });
-  expect(client.send.mock.calls.every(([command]) => command.input.Bucket === target.bucket)).toBe(true);
-  client.send.mockReset().mockResolvedValue({ Contents: [] });
-  await removeRetainedPreview(queueId, { client, target });
-  expect(client.send.mock.calls[0][0].input.Bucket).toBe(target.bucket);
 });
 
 it("refuses cross-environment URLs and bucket substitutions before storage access", async () => {
@@ -110,15 +29,6 @@ it("refuses cross-environment URLs and bucket substitutions before storage acces
   await expect(uploadPrivatePreview(artifact, { client, target: dev })).rejects.toThrow("upload identity");
   await expect(
     uploadPrivatePreview(artifact, { client, target: { ...dev, bucket: "njpbs-cms-previews" } }),
-  ).rejects.toThrow("target differs");
-  await expect(
-    retainPrivatePreview(
-      { contentKey: "a".repeat(64), queueId, requestedAtMs: now },
-      { client, target: { ...dev, bucket: "njpbs-cms-previews" } },
-    ),
-  ).rejects.toThrow("target differs");
-  await expect(
-    removeRetainedPreview(queueId, { client, target: { ...dev, bucket: "njpbs-cms-previews" } }),
   ).rejects.toThrow("target differs");
   expect(client.send).not.toHaveBeenCalled();
 });

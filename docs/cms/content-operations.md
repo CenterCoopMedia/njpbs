@@ -93,7 +93,7 @@ a saved draft before publication, send the same request the Boardwalk Preview
 action sends to the gateway's `POST /cmsPreview`, with the same token:
 
 ```json
-{ "collection": "cmsPosts", "pageId": "<record id>", "persistent": false, "sourceVersion": 5 }
+{ "collection": "cmsPosts", "pageId": "<record id>", "sourceVersion": 5 }
 ```
 
 Use the `version` from the `apply` response as `sourceVersion`, so the preview

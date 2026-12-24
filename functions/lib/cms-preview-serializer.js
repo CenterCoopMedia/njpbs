@@ -252,7 +252,6 @@ async function finishCmsPreviewQueue({
   claimToken,
   pageId,
   collection = "cmsPages",
-  persistent = false,
   sourceVersion,
   expiresAtMs,
   status,
@@ -281,7 +280,7 @@ async function finishCmsPreviewQueue({
     serializerError("Dev preview completion refused for another project");
   }
   const previewOrigin = isDev ? "https://dev-preview.example.org" : "https://preview.njpbs.org";
-  const previewUrl = status === "ready" ? `${previewOrigin}/${persistent ? "s" : "p"}/${queueId}/` : null;
+  const previewUrl = status === "ready" ? `${previewOrigin}/p/${queueId}/` : null;
   const queueRef = firestore.collection(QUEUE_COLLECTION).doc(queueId);
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(queueRef);
@@ -293,7 +292,6 @@ async function finishCmsPreviewQueue({
       queue.pageId !== pageId ||
       queue.sourceVersion !== sourceVersion ||
       (queue.collection ?? "cmsPages") !== collection ||
-      (queue.persistent === true) !== persistent ||
       queue.snapshot?.id !== pageId ||
       queue.snapshot?.version !== sourceVersion ||
       timestampMillis(queue.expiresAt) !== expiresAtMs

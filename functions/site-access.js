@@ -12,22 +12,15 @@ async function previewAllowed(firestore, target, now) {
     !target ||
     target.schemaVersion !== 1 ||
     typeof target.queueId !== "string" ||
-    !/^[A-Za-z0-9]{20}$/.test(target.queueId) ||
-    typeof target.persistent !== "boolean"
+    !/^[A-Za-z0-9]{20}$/.test(target.queueId)
   )
     return false;
   const [queue] = await firestore.getAll(firestore.collection("cmsPreviewQueue").doc(target.queueId), {
-    fieldMask: ["collection", "pageId", "status", "persistent", "expiresAt", "completedAt"],
+    fieldMask: ["collection", "pageId", "status", "expiresAt", "completedAt"],
   });
   const job = queue.exists ? queue.data() : null;
   const collection = job?.collection ?? "cmsPages";
-  if (
-    !job ||
-    job.status !== "ready" ||
-    (job.persistent === true) !== target.persistent ||
-    !validPreviewTarget(collection, job.pageId)
-  )
-    return false;
+  if (!job || job.status !== "ready" || !validPreviewTarget(collection, job.pageId)) return false;
   const [record] = await firestore.getAll(firestore.collection(collection).doc(job.pageId), {
     fieldMask: ["status", "deleted"],
   });

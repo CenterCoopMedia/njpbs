@@ -8,7 +8,7 @@ const target = { collection: "cmsPages" as const, documentId: "contact", sourceV
 const result = (overrides = {}) => ({ success: true as const, ...target, pageId: target.documentId,
   queueId, rendererSha: "a".repeat(40), status: "ready" as const, pagePath: "/contact/",
   previewUrl: `https://preview.njpbs.org/p/${queueId}/`, error: null, requestedAt: null, completedAt: null,
-  expiresAt: new Date(Date.now() + 86400000).toISOString(), reused: true as const, retryAfterMs: 0, ...overrides });
+  expiresAt: new Date(Date.now() + 86400000).toISOString(), reused: true as const, ...overrides });
 function deferred<T>() { let resolve!: (value:T)=>void; const promise = new Promise<T>(yes => { resolve=yes; }); return {promise,resolve}; }
 function props(overrides = {}): SavedPreviewProps {
   return { collection: "cmsPages", documentId: "contact", enabled: true,
@@ -239,7 +239,7 @@ describe("one Preview action", () => {
     await act(async()=>{requested.resolve(result());});
     expect(popup.location.replace).not.toHaveBeenCalled();
   });
-  it("will not turn a retained export into the immutable opening path",async()=>{
+  it("will not open an address outside the preview path",async()=>{
     const input=props({requestPreview:vi.fn(async()=>result({previewUrl:`https://preview.njpbs.org/s/${queueId}/`}))});
     render(<SavedPreview {...input}/>);fireEvent.click(screen.getByRole("button",{name:"Preview"}));
     await waitFor(()=>expect(screen.getByRole("alert")).toBeVisible());

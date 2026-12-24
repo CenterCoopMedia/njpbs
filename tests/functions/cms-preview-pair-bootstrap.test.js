@@ -82,7 +82,7 @@ it("accepts the existing saved-preview request contract on OLD after the initial
   await db.doc("cmsPages/contact").set({ title: "Saved", description: "Saved page", template: "genericPage", status: "draft",
     blocks: [{ id: "divider", type: "divider", order: 0, visible: true, data: {} }], version: 7 });
   const fields = { actor: { uid: "staff", principal: { id: "staff", grants: [{ role: "admin" }] } },
-    collection: "cmsPages", pageId: "contact", sourceVersion: 7, persistent: false };
+    collection: "cmsPages", pageId: "contact", sourceVersion: 7 };
   const dependencies = { firestore: db, getTransport: () => "serializer", serializerReady: true,
     getRendererSha: () => old.rendererSha, assertBillingEnabledFn: async () => true, now: () => now };
   await expect(enqueuePreview(fields, dependencies)).rejects.toMatchObject({ status: 503 });

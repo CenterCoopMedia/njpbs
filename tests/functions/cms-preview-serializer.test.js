@@ -286,14 +286,13 @@ describe("CMS preview serializer completion", () => {
     { slug: "new-report", pathname: "/posts/new-report/", metadata: {} },
     { slug: "es/noticias", pathname: "/es/posts/noticias/", metadata: { type: "post", locale: "es" } },
   ])("finalizes a saved Post only at its frozen $pathname route", async ({ slug, pathname, metadata }) => {
-    await seedQueue({ collection: "cmsPosts", pageId: "post-1", persistent: true,
+    await seedQueue({ collection: "cmsPosts", pageId: "post-1",
       pagePath: pathname, snapshot: { id: "post-1", version: 7,
         published: { metadata: { ...metadata, slug } } } });
     await claim();
-    await expect(finish({ collection: "cmsPosts", pageId: "post-1", persistent: false }))
-      .rejects.toThrow(/does not match/);
-    await expect(finish({ collection: "cmsPosts", pageId: "post-1", persistent: true }))
-      .resolves.toMatchObject({ status: "ready", previewUrl: `https://preview.njpbs.org/s/${QUEUE_ID}/` });
+    await expect(finish({ collection: "cmsPosts", pageId: "post-2" })).rejects.toThrow(/does not match/);
+    await expect(finish({ collection: "cmsPosts", pageId: "post-1" }))
+      .resolves.toMatchObject({ status: "ready", previewUrl: `https://preview.njpbs.org/p/${QUEUE_ID}/` });
   });
 
   it.each(["ready", "failed"])("persists sanitized totals once for %s without changing claims or terminal retries", async status => {

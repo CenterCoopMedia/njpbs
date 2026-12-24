@@ -114,11 +114,9 @@ it("marks only a job that this process reserved as new", async () => {
   expect(test.process.mock.calls.map(([input]) => input.newJob)).toEqual([true, false]);
 });
 
-it("passes the dev tuple to packing and every saved-output operation", async () => {
+it("passes the dev tuple to packing and the upload", async () => {
   const test = await fixture();
   const upload = vi.fn(async () => {});
-  const retain = vi.fn(async () => true);
-  const removeRetained = vi.fn(async () => {});
   const target = {
     environment: "development",
     projectId: "njpbs-site-dev",
@@ -128,19 +126,16 @@ it("passes the dev tuple to packing and every saved-output operation", async () 
   test.process.mockImplementationOnce(async (input) => {
     expect(input).toMatchObject({ deploymentEnvironment: target.environment, projectId: target.projectId });
     await input.upload({} as never);
-    await input.retain!({ contentKey: "a".repeat(64), queueId, requestedAtMs: 1 });
-    await input.removeRetained!(queueId);
     return { status: "ready" };
   });
   await startCmsPreviewSerializerService({
     ...test.options,
     deploymentEnvironment: "development",
     projectId: "njpbs-site-dev",
-    dependencies: { ...test.dependencies, upload, retain, removeRetained },
+    dependencies: { ...test.dependencies, upload },
   });
   await test.listeners[0].processQueue(queueId);
-  for (const operation of [upload, retain, removeRetained])
-    expect(operation.mock.calls[0].at(-1)).toMatchObject({ target });
+  expect(upload.mock.calls[0].at(-1)).toMatchObject({ target });
 });
 
 it.each([

@@ -128,7 +128,7 @@ describe("tier readers through real Auth and Firestore", () => {
       getRendererSha: () => "a".repeat(40),
       log: { error() {} },
     });
-    const result = await call(previewHandler, { collection: "cmsPosts", pageId: "other-draft" });
+    const result = await call(previewHandler, { collection: "cmsPosts", pageId: "other-draft", sourceVersion: 1 });
     expect(result.statusCode).toBe(202);
     expect((await database.collection("cmsPreviewQueue").get()).size).toBe(1);
   });
@@ -150,7 +150,7 @@ describe("tier readers through real Auth and Firestore", () => {
       firestore: database, getTransport: () => "serializer", serializerReady: true,
       getRendererSha: () => "a".repeat(40), log: { error() {}, info() {} },
     });
-    const accepted = await call(handler, { collection: "cmsPosts", pageId: "other-draft" });
+    const accepted = await call(handler, { collection: "cmsPosts", pageId: "other-draft", sourceVersion: 1 });
     expect({ status: accepted.statusCode, error: accepted.body.error }).toEqual({ status: 202, error: undefined });
     const captured = await call(templates.createCmsPostTemplatesHandler({ firestore: database }), {
       action: "capture", mode: "layout", name: "Own draft layout", sourceId: "other-draft", sourceVersion: 1,

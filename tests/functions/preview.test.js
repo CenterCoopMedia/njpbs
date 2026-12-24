@@ -175,7 +175,7 @@ describe("CMS preview snapshot", () => {
 
 describe("CMS preview request", () => {
   const readyRuntime = { schemaVersion: 1, phase: "ready", rendererSha: EMULATOR_RENDERER_SHA, serializerId: "cloud-preview" };
-  const cloudFields = { actor: previewActor(), pageId: "contact", persistent: true };
+  const cloudFields = { actor: previewActor(), pageId: "contact", sourceVersion: 7 };
   const cloudDeps = () => ({ ...configuredPreviewPipeline(), firestore: db,
     getTransport: () => "serializer", serializerReady: true });
 
@@ -183,9 +183,10 @@ describe("CMS preview request", () => {
     const partial = electionRace({ office: "", sourceLabel: "", sourceUrl: "", asOf: "" });
     partial.candidates[0].votes = null; partial.candidates[0].share = null;
     await db.doc("system/cmsPreviewRuntime").set({ ...readyRuntime, electionResultsVersion: version });
-    for (const data of [{ races: [] }, { races: [partial] }]) {
-      await db.doc("cmsPages/contact").set(page({ blocks: [{ ...electionBlock(), data }] }));
-      const result = await enqueuePreview({ ...cloudFields, persistent: false }, cloudDeps());
+    for (const [index, data] of [{ races: [] }, { races: [partial] }].entries()) {
+      const sourceVersion = 7 + index;
+      await db.doc("cmsPages/contact").set(page({ version: sourceVersion, blocks: [{ ...electionBlock(), data }] }));
+      const result = await enqueuePreview({ ...cloudFields, sourceVersion }, cloudDeps());
       expect((await db.doc(`cmsPreviewQueue/${result.queueId}`).get()).data().snapshot.blocks[0].data).toEqual(data);
     }
   });
@@ -193,22 +194,21 @@ describe("CMS preview request", () => {
     const block = electionBlock(electionRace({ office: "", expectedVoteShare: 0 }));
     await db.doc("cmsPages/contact").set(page({ blocks: [block] }));
     await db.doc("system/cmsPreviewRuntime").set({ ...readyRuntime, electionResultsVersion: version });
-    const result = enqueuePreview({ ...cloudFields, persistent: false }, cloudDeps());
+    const result = enqueuePreview(cloudFields, cloudDeps());
     if (version === 2) {
       const row = await result;
       expect((await db.doc(`cmsPreviewQueue/${row.queueId}`).get()).data().snapshot.blocks[0]).toEqual(block);
     } else await expect(result).rejects.toMatchObject({ status: 503, code: "preview-renderer-updating" });
   });
 
-  it.each([false, true])("sets cleanup only for expiring previews (persistent %s)", async persistent => {
+  it("sets the expiry and the cleanup time of a preview", async () => {
     const requestedAt = Date.parse("2026-10-17T12:00:00Z");
     await db.doc("cmsPages/contact").set(page());
     await db.doc("system/cmsPreviewRuntime").set(readyRuntime);
-    const result = await enqueuePreview({ actor: previewActor(), pageId: "contact", persistent },
+    const result = await enqueuePreview(cloudFields,
       { ...cloudDeps(), now: () => requestedAt });
     const row = (await db.doc(`cmsPreviewQueue/${result.queueId}`).get()).data();
-    if (persistent) expect(row).not.toHaveProperty("purgeAt");
-    else expect(row.purgeAt.toMillis()).toBe(requestedAt + 30 * 86400 * 1000);
+    expect(row.purgeAt.toMillis()).toBe(requestedAt + 30 * 86400 * 1000);
     expect(row.expiresAt.toMillis()).toBe(requestedAt + 86400 * 1000);
   });
 
@@ -228,7 +228,7 @@ describe("CMS preview request", () => {
         ...configuredPreviewPipeline(), firestore: db, getTransport: undefined,
         requirePrincipalFn: async () => cloudFields.actor,
         log: { error() {}, info() {} },
-      })(makeReq({ body: { pageId: "contact" } }), response);
+      })(makeReq({ body: { pageId: "contact", sourceVersion: 7 } }), response);
       expect(response.statusCode).toBe(202);
       expect(response.body).toMatchObject({ transport: "serializer", status: "pending", dispatched: false, sourceVersion: 7 });
       expect(requests).toEqual([]);
@@ -252,7 +252,7 @@ describe("CMS preview request", () => {
       fetchImpl: async () => ({ ok: true, status: 204 }),
       requirePrincipalFn: async () => cloudFields.actor,
       log: { error() {}, info() {} },
-    })(makeReq({ body: { pageId: "contact" } }), response);
+    })(makeReq({ body: { pageId: "contact", sourceVersion: 7 } }), response);
     expect(response.statusCode).toBe(503);
     expect(response.body.error).toBe(INVALID_PREVIEW_TRANSPORT_ERROR);
     expect((await db.collection("cmsPreviewQueue").get()).empty).toBe(true);
@@ -336,7 +336,7 @@ describe("CMS preview request", () => {
     ["cmsPages", "contact", "approved"],
     ["cmsPosts", "post-1", "draft"],
     ["cmsPosts", "post-1", "approved"],
-  ])("lets a Writer preview their own %s %s in %s and read both status paths", async (collection, pageId, status) => {
+  ])("lets a Writer preview their own %s %s in %s and read its status", async (collection, pageId, status) => {
     await db.doc(`${collection}/${pageId}`).set({
       ...page(), type: "post", status, createdBy: "writer-1", section: "news",
       slug: "garden-state-update", previousSlugs: [], locale: "en", tags: [],
@@ -352,12 +352,10 @@ describe("CMS preview request", () => {
     expect(response.body).toMatchObject({ success: true, collection, pageId, sourceVersion: 7 });
     const job = (await db.doc(`cmsPreviewQueue/${response.body.queueId}`).get()).data();
     expect(job.requestedBy).toBe("writer-1");
-    for (const body of [{ queueId: response.body.queueId }, { collection, pageId }]) {
-      const statusResponse = makeRes();
-      await createCmsPreviewStatusHandler(deps)(makeReq({ body }), statusResponse);
-      expect(statusResponse.statusCode).toBe(200);
-      expect(statusResponse.body.success).toBe(true);
-    }
+    const statusResponse = makeRes();
+    await createCmsPreviewStatusHandler(deps)(makeReq({ body: { queueId: response.body.queueId } }), statusResponse);
+    expect(statusResponse.statusCode).toBe(200);
+    expect(statusResponse.body.success).toBe(true);
   });
 
   it("lets a News Editor preview their own Watch draft through their Writer grant", async () => {
@@ -498,7 +496,6 @@ describe("CMS preview request", () => {
     const previewUrl = `https://preview.njpbs.org/p/${first.queueId}/`;
     await db.doc(`cmsPreviewQueue/${first.queueId}`).update({ status: "ready", previewUrl });
     const head = db.collection("cmsPreviewHeads").doc(previewTarget.previewContentKey("cmsPages", "contact"));
-    await head.update({ readyQueueId: first.queueId });
     await db.doc("system/cmsPreviewRuntime").update({ phase: "paused" });
     const beforeHead = (await head.get()).data();
     expect(await enqueuePreview(cloudFields, cloudDeps())).toMatchObject({
@@ -510,10 +507,10 @@ describe("CMS preview request", () => {
   });
 
   // Real Firestore contention and retry backoff can exceed the default five seconds.
-  it("deduplicates concurrent persistent requests and never dispatches them to GitHub", { timeout: 20_000 }, async () => {
+  it("deduplicates concurrent requests and never dispatches them to GitHub", { timeout: 20_000 }, async () => {
     await db.collection("cmsPages").doc("contact").set(page());
     const fetchImpl = vi.fn();
-    const fields = { actor: previewActor(), pageId: "contact", persistent: true, automatic: true };
+    const fields = { actor: previewActor(), pageId: "contact", sourceVersion: 7 };
     const deps = { ...configuredPreviewPipeline(), firestore: db,
       getTransport: () => "serializer", serializerReady: true, fetchImpl,
       getToken: () => { throw new Error("GitHub must not be used"); } };
@@ -526,36 +523,6 @@ describe("CMS preview request", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("keeps the ready preview across saves and limits automatic replacements to five minutes", async () => {
-    const started = Date.parse("2026-09-08T12:00:00Z");
-    let time = started;
-    await db.collection("cmsPages").doc("contact").set(page());
-    const fields = { actor: previewActor(), pageId: "contact", persistent: true, automatic: true };
-    const deps = { ...configuredPreviewPipeline(), firestore: db,
-      getTransport: () => "serializer", serializerReady: true, now: () => time };
-    const first = await enqueuePreview(fields, deps);
-    const previewUrl = `https://preview.njpbs.org/p/${first.queueId}/`;
-    await db.collection("cmsPreviewQueue").doc(first.queueId).update({ status: "ready", previewUrl });
-    const head = db.collection("cmsPreviewHeads").doc(previewTarget.previewContentKey("cmsPages", "contact"));
-    await head.update({ readyQueueId: first.queueId });
-    await db.collection("cmsPages").doc("contact").update({ version: 8 });
-    time += 60_000;
-    expect(await enqueuePreview(fields, deps)).toMatchObject({ queueId: first.queueId, status: "ready", retryAfterMs: 240_000 });
-    time += 240_000;
-    const next = await enqueuePreview(fields, deps);
-    expect(next.queueId).not.toBe(first.queueId);
-    const res = makeRes();
-    await createCmsPreviewStatusHandler({ firestore: db, requirePrincipalFn: async () => previewActor(), now: () => time })(
-      makeReq({ body: { pageId: "contact", collection: "cmsPages" } }), res);
-    expect(res.body).toMatchObject({ latest: { queueId: next.queueId, status: "pending" },
-      ready: { queueId: first.queueId, previewUrl, persistent: true, expiresAt: new Date(started + 86400000).toISOString() } });
-    time += 8 * 86_400_000;
-    const retained = makeRes();
-    await createCmsPreviewStatusHandler({ firestore: db, requirePrincipalFn: async () => previewActor(), now: () => time })(
-      makeReq({ body: { queueId: first.queueId } }), retained);
-    expect(retained.body).toMatchObject({ status: "expired", previewUrl: null, expiresAt: new Date(started + 86400000).toISOString() });
-  });
-
   it.each([
     { status: "draft", locale: "en", slug: "new-report", path: "/posts/new-report/" },
     { status: "scheduled", locale: "es", slug: "es/noticias", path: "/es/posts/noticias/" },
@@ -566,7 +533,7 @@ describe("CMS preview request", () => {
       locale, tags: [], credits: [{ kind: "custom", name: "NJ PBS staff" }] };
     await db.collection("cmsPosts").doc("post-1").set(stored);
     const result = await enqueuePreview({ actor: previewActor(), collection: "cmsPosts",
-      pageId: "post-1", persistent: true, automatic: true },
+      pageId: "post-1", sourceVersion: 7 },
     { ...configuredPreviewPipeline(), firestore: db, getTransport: () => "serializer", serializerReady: true });
     const queue = (await db.collection("cmsPreviewQueue").doc(result.queueId).get()).data();
     expect(result).toMatchObject({ pagePath: path });
@@ -615,6 +582,7 @@ describe("CMS preview request", () => {
       {
         actor: previewActor({ email: "editor@example.com" }),
         pageId: "contact",
+        sourceVersion: 7,
         source: "203.0.113.9",
       },
       {
@@ -673,12 +641,25 @@ describe("CMS preview request", () => {
     });
   });
 
+  it.each([undefined, 0, "7", 7.5])("refuses a request without an exact saved version (%s)", async sourceVersion => {
+    await db.doc("cmsPages/contact").set(page());
+    const response = makeRes();
+    await createCmsPreviewHandler({ ...cloudDeps(), requirePrincipalFn: async () => cloudFields.actor,
+      log: { error: vi.fn(), info: vi.fn() } })(makeReq({ body: { pageId: "contact", sourceVersion } }), response);
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toEqual({ error: "Invalid saved preview version" });
+    for (const collection of ["cmsPreviewQueue", "cmsPreviewHeads", "admin_logs"]) {
+      expect((await db.collection(collection).get()).empty).toBe(true);
+    }
+  });
+
   it("fails closed when the page has not been saved", async () => {
     await expect(
       enqueuePreview(
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -699,6 +680,7 @@ describe("CMS preview request", () => {
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -726,6 +708,7 @@ describe("CMS preview request", () => {
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -753,6 +736,7 @@ describe("CMS preview request", () => {
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -787,6 +771,7 @@ describe("CMS preview request", () => {
       {
         actor: previewActor({ email: "editor@example.com" }),
         pageId: "contact",
+        sourceVersion: 7,
         source: "203.0.113.9",
       },
       {
@@ -848,6 +833,7 @@ describe("CMS preview request", () => {
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -873,6 +859,7 @@ describe("CMS preview request", () => {
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -899,6 +886,7 @@ describe("CMS preview request", () => {
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -949,6 +937,7 @@ describe("CMS preview request", () => {
       {
         actor: previewActor(),
         pageId: "contact",
+        sourceVersion: 7,
       },
       {
         ...configuredPreviewPipeline(),
@@ -1031,7 +1020,7 @@ describe("CMS preview request", () => {
     ]);
 
     const result = await enqueuePreview(
-      { actor: previewActor(), pageId: "contact" },
+      { actor: previewActor(), pageId: "contact", sourceVersion: 7 },
       {
         ...configuredPreviewPipeline(),
         firestore: db,
@@ -1060,13 +1049,10 @@ describe("CMS preview request", () => {
       })),
       db.collection("mediaSourceAssets").doc("vid-new").set(libraryVideo("vid-new", "web-v1")),
     ]);
-    const head = db.collection("cmsPreviewHeads").doc(previewTarget.previewContentKey("cmsPages", "contact"));
-    const markReady = async (queueId) => {
-      await db.doc(`cmsPreviewQueue/${queueId}`).update({ status: "ready", previewUrl: `https://preview.njpbs.org/p/${queueId}/` });
-      await head.update({ readyQueueId: queueId });
-    };
     const first = await enqueuePreview(cloudFields, cloudDeps());
-    await markReady(first.queueId);
+    await db.doc(`cmsPreviewQueue/${first.queueId}`).update({
+      status: "ready", previewUrl: `https://preview.njpbs.org/p/${first.queueId}/`,
+    });
     expect(await enqueuePreview(cloudFields, cloudDeps())).toMatchObject({ queueId: first.queueId, reused: true });
 
     const media = {
@@ -1091,7 +1077,7 @@ describe("CMS preview request", () => {
   ])("keeps serializer admission independent when %s", async (_name, network) => {
     await db.doc("cmsPages/contact").set(page());
     const fetchImpl = vi.spyOn(globalThis, "fetch").mockImplementation(network);
-    const result = await enqueuePreview({ actor: previewActor(), pageId: "contact" }, {
+    const result = await enqueuePreview({ actor: previewActor(), pageId: "contact", sourceVersion: 7 }, {
       ...configuredPreviewPipeline(), firestore: db, fetchImpl,
       getToken: () => "preview-token",
       markBuilding: async () => { throw new Error("write unavailable"); },
@@ -1126,7 +1112,7 @@ describe("CMS preview request", () => {
     });
     const response = makeRes();
 
-    await handler(makeReq({ body: { pageId: "contact" } }), response);
+    await handler(makeReq({ body: { pageId: "contact", sourceVersion: 7 } }), response);
 
     expect(response.statusCode).toBe(202);
     expect(response.headers.get("x-njpbs-preview-wake")).toBe(EMULATOR_RENDERER_SHA);
@@ -1151,6 +1137,7 @@ describe("CMS preview request", () => {
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -1180,6 +1167,7 @@ describe("CMS preview request", () => {
         {
           actor: previewActor(),
           pageId: "contact",
+          sourceVersion: 7,
         },
         {
           ...configuredPreviewPipeline(),
@@ -1273,27 +1261,18 @@ describe("CMS preview status", () => {
       expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 60_000),
     });
 
-    for (const body of [
-      { queueId: "queue123" },
-      { collection: "cmsPosts", pageId: "post-1" },
-    ]) {
-      const response = makeRes();
-      await createCmsPreviewStatusHandler({
-        requirePrincipalFn: async () => ({ uid: principal.id, principal }),
-        firestore: db,
-        log: { error: vi.fn() },
-      })(makeReq({ body }), response);
-      expect(response.statusCode).toBe(200);
-      const absent = makeRes();
-      await createCmsPreviewStatusHandler({
-        requirePrincipalFn: async () => ({ uid: principal.id, principal }),
-        firestore: db, log: { error: vi.fn() },
-      })(makeReq({ body: body.queueId
-        ? { queueId: "missingqueue" }
-        : { collection: "cmsPosts", pageId: "missing-post" } }), absent);
-      expect(absent.statusCode).toBe(body.queueId ? 404 : 403);
-      expect(absent.body).toEqual({ error: body.queueId ? "Preview request not found" : "You do not have permission to preview this record" });
-    }
+    const handler = createCmsPreviewStatusHandler({
+      requirePrincipalFn: async () => ({ uid: principal.id, principal }),
+      firestore: db,
+      log: { error: vi.fn() },
+    });
+    const response = makeRes();
+    await handler(makeReq({ body: { queueId: "queue123" } }), response);
+    expect(response.statusCode).toBe(200);
+    const absent = makeRes();
+    await handler(makeReq({ body: { queueId: "missingqueue" } }), absent);
+    expect(absent.statusCode).toBe(404);
+    expect(absent.body).toEqual({ error: "Preview request not found" });
   });
 
   it.each([
@@ -1306,17 +1285,12 @@ describe("CMS preview status", () => {
     await db.doc("cmsPreviewQueue/queue123").set({ status: "ready", collection, pageId,
       previewUrl: "https://preview.njpbs.org/p/queue123/", sourceVersion: 7,
       expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 60_000) });
-    await db.doc(`cmsPreviewHeads/${previewTarget.previewContentKey(collection, pageId)}`)
-      .set({ latestQueueId: "queue123", readyQueueId: "queue123" });
     const handler = createCmsPreviewStatusHandler({ firestore: db,
       requirePrincipalFn: async () => previewActor(), log: { error: vi.fn() } });
-    for (const body of [{ queueId: "queue123" }, { collection, pageId }]) {
-      const response = makeRes();
-      await handler(makeReq({ body }), response);
-      expect(response.statusCode).toBe(body.queueId ? 404 : 403);
-      expect(response.body).toEqual({ error: body.queueId
-        ? "Preview request not found" : "You do not have permission to preview this record" });
-    }
+    const response = makeRes();
+    await handler(makeReq({ body: { queueId: "queue123" } }), response);
+    expect(response.statusCode).toBe(404);
+    expect(response.body).toEqual({ error: "Preview request not found" });
   });
 
   it("settles a stranded build as failed when the workflow window elapses", async () => {
@@ -1463,6 +1437,14 @@ describe("CMS preview status", () => {
       expect(response.statusCode).toBe(400);
     },
   );
+
+  it("refuses a status request that names a record without a preview", async () => {
+    const response = makeRes();
+    await createCmsPreviewStatusHandler({ requirePrincipalFn: async () => previewActor(), firestore: db,
+      log: { error: vi.fn() } })(makeReq({ body: { collection: "cmsPages", pageId: "contact" } }), response);
+    expect(response.statusCode).toBe(400);
+    expect(response.body).toEqual({ error: "Invalid preview queue id" });
+  });
 
   it("does not read status until the caller is authenticated", async () => {
     const authError = Object.assign(new Error("Admin access required"), {

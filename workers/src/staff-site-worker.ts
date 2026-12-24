@@ -22,7 +22,7 @@ interface Dependencies {
   validateAccess(token: string): Promise<number>;
   validatePreviewAccess?(
     token: string,
-    target: { schemaVersion: 1; queueId: string; persistent: boolean },
+    target: { schemaVersion: 1; queueId: string; persistent: false },
   ): Promise<number>;
   serve(request: Request): Promise<Response>;
   rollbackWorker?: string;
@@ -125,7 +125,8 @@ export async function serveStaffSite(request: Request, dependencies: Dependencie
           ? await dependencies.validatePreviewAccess!(token, {
               schemaVersion: 1,
               queueId: target!.queueId,
-              persistent: target!.persistent,
+              // The API of the last release still requires this field.
+              persistent: false,
             })
           : await dependencies.validateAccess(token);
     const admittedAt = Date.now();

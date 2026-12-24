@@ -50,7 +50,7 @@ const saveHandler = (overrides = {}) => save.createCmsSaveHandler({ firestore: d
 async function publish(overrides = {}) {
   return call(saveHandler(overrides), { collection: "cmsPosts", id: "post-one", baseVersion: (await current()).version, document: {}, publish: true });
 }
-const previewFields = () => ({ actor, collection: "cmsPosts", pageId: "post-one", sourceVersion: 3, persistent: false });
+const previewFields = () => ({ actor, collection: "cmsPosts", pageId: "post-one", sourceVersion: 3 });
 const previewDeps = () => ({ firestore: db, now: () => Date.parse(later), getTransport: () => "serializer", serializerReady: true,
   getRendererSha: () => sha, assertBillingEnabledFn: async () => true });
 
@@ -113,7 +113,7 @@ describe("live blogs through the existing Post publication and preview paths", (
     expect(entryId).not.toBe("tmp-first");
     await db.doc("system/cmsPreviewRuntime").set({ schemaVersion: 1, phase: "ready", rendererSha: sha, serializerId: "fixture-preview", liveBlogVersion: 1 });
     const queued = await preview.enqueuePreview({ actor, collection: "cmsPosts", pageId: id,
-      sourceVersion: (await read()).version, persistent: false }, previewDeps());
+      sourceVersion: (await read()).version }, previewDeps());
     expect((await db.doc(`cmsPreviewQueue/${queued.queueId}`).get()).data().snapshot.published.metadata.liveBlog.updates[0].id).toBe(entryId);
     expect(await reader.readPublishedPost({ firestore: db, slug, now: new Date(later), includeChrome: false })).toEqual({ kind: "not-found" });
     await publishPost();

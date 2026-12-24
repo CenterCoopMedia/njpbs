@@ -1192,9 +1192,9 @@ describe("Admin reads of Site files", () => {
     assert.deepEqual(classifyChangedPaths(["docs/guide.md"], { root }).gates, gates(true, false, false, false));
   });
 
-  it("selects Firebase for the Admin components its contract tests render in this checkout", () => {
-    // #854 changed only Admin; tests/functions/cms-public-contract.test.ts renders it.
-    assert.equal(classifyChangedPaths(["admin/src/components/ui/Primitives.tsx"], { root: repositoryDirectory }).gates.firebase, true);
+  it("selects Firebase for the Admin modules its contract tests import in this checkout", () => {
+    // tests/functions/content-ops-contract.test.ts imports it.
+    assert.equal(classifyChangedPaths(["admin/src/lib/block-editor-state.ts"], { root: repositoryDirectory }).gates.firebase, true);
     assert.deepEqual(classifyChangedPaths(["docs/cms/plugins.md", "README.md"], { root: repositoryDirectory }).gates, gates(true, false, false, false));
   });
 

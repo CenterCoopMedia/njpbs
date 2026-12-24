@@ -26,7 +26,6 @@ export interface CmsPreviewContent {
     rendererSha: string;
     inputSha256: string;
     pagePath: string;
-    persistent: boolean;
     expiresAtMs: number;
   }>;
   readonly pages: readonly CmsPageBuildData[];
@@ -148,7 +147,6 @@ export function projectCmsPreviewContent(
       rendererSha: request.rendererSha,
       inputSha256: request.sha256,
       pagePath,
-      persistent: request.persistent === true,
       expiresAtMs: input.expiresAtMs,
     },
     pages,

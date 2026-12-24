@@ -380,7 +380,7 @@ it("preloads only emitted modules' static closure, deduplicating roots, existing
   );
 });
 
-it("keeps dependency preload URLs under the persistent artifact prefix", async () => {
+it("keeps dependency preload URLs under the private artifact prefix", async () => {
   const directory = await fixture(
     '<script type="module" src="/_astro/main.js"></script>',
     {
@@ -389,9 +389,9 @@ it("keeps dependency preload URLs under the persistent artifact prefix", async (
     },
     { main: { file: "_astro/main.js", imports: ["child"] }, child: { file: "_astro/child.js" } },
   );
-  const result = await pack(directory, { contentKey: "a".repeat(64) });
+  const result = await pack(directory);
   expect(result.files.get("contact/index.html")!.body.toString()).toContain(
-    `<link rel="modulepreload" href="/s/${queueId}/_astro/child.js">`,
+    `<link rel="modulepreload" href="/p/${queueId}/_astro/child.js">`,
   );
 });
 
@@ -489,18 +489,13 @@ it("links a Schedule preview to the PDF of its own frozen lineup", async () => {
   const schedulePdf = Buffer.from("%PDF-1.7 frozen lineup");
   // The renderer package can hold a PDF from another time. It is never used.
   const directory = await fixture(link, { [file]: "%PDF-1.7 other lineup" }, {}, "schedule");
-  for (const [contentKey, base, prefix] of [
-    [undefined, `/p/${queueId}/`, "v1"],
-    ["f".repeat(64), `/s/${queueId}/`, "saved"],
-  ]) {
-    const result = await pack(directory, { pageId: "schedule", schedulePdf, contentKey });
-    expect(result.files.get("schedule/index.html")!.body.toString()).toContain(`href="${base}${file}"`);
-    expect(result.files.get(file)).toMatchObject({
-      key: `${prefix}/${queueId}/${file}`,
-      body: schedulePdf,
-      sha256: createHash("sha256").update(schedulePdf).digest("hex"),
-    });
-  }
+  const result = await pack(directory, { pageId: "schedule", schedulePdf });
+  expect(result.files.get("schedule/index.html")!.body.toString()).toContain(`href="/p/${queueId}/${file}"`);
+  expect(result.files.get(file)).toMatchObject({
+    key: `v1/${queueId}/${file}`,
+    body: schedulePdf,
+    sha256: createHash("sha256").update(schedulePdf).digest("hex"),
+  });
   const other = await pack(await fixture(link));
   expect(other.files.has(file)).toBe(false);
   expect(other.files.get("contact/index.html")!.body.toString()).toContain(`href="https://njpbs.org/${file}"`);

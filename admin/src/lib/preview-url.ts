@@ -6,7 +6,7 @@ export function previewPageUrl(origin: string, pagePath: string, queueId: string
     throw new Error("Invalid preview origin");
   }
   if (base.origin !== privatePreviewOrigin) throw new Error("Invalid preview host");
-  if (!/^[A-Za-z0-9]{20}$/.test(queueId) || ![`/p/${queueId}/`, `/s/${queueId}/`].includes(base.pathname)) {
+  if (!/^[A-Za-z0-9]{20}$/.test(queueId) || base.pathname !== `/p/${queueId}/`) {
     throw new Error("Preview URL does not match this queue");
   }
   const url = new URL(pagePath.replace(/^\/+/, ""), base);

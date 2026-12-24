@@ -162,14 +162,6 @@ describe("private preview input", () => {
     });
   });
 
-  it("binds the saved preview base flag to the frozen input", async () => {
-    const test = await fixture({ ...input, persistent: true }, { CMS_PREVIEW_PERSISTENT: "1" });
-    expect(test.request.persistent).toBe(true);
-    await expect(readCmsPreviewInput(test.request, now)).resolves.toMatchObject({ page: input.snapshot });
-    await expect(readCmsPreviewInput({ ...test.request, persistent: undefined }, now)).rejects.toThrow("identity");
-    expect(() => resolveCmsPreviewInput({ ...test.env, CMS_PREVIEW_PERSISTENT: "false" })).toThrow();
-  });
-
   it("overrides only the matching post and preserves the released context without a credential", async () => {
     const postId = "post-one";
     const sourceVersion = 9;

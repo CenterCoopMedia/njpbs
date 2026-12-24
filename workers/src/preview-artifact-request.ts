@@ -25,7 +25,6 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = Object.freeze({
 
 export interface PreviewObjectRequest {
   queueId: string;
-  persistent: boolean;
   key: string;
   contentType: string;
 }
@@ -39,12 +38,12 @@ function contentTypeFor(pathname: string): string | null {
 
 export function previewObjectRequest(pathname: string): PreviewObjectRequest | null {
   if (pathname.includes("%") || pathname.includes("\\")) return null;
-  const match = pathname.match(/^\/(p|s)\/([A-Za-z0-9]{20})\/(.*)$/);
+  const match = pathname.match(/^\/p\/([A-Za-z0-9]{20})\/(.*)$/);
   if (!match) return null;
-  const queueId = match[2];
+  const queueId = match[1];
   if (!QUEUE_ID.test(queueId)) return null;
 
-  const requestedPath = match[3];
+  const requestedPath = match[2];
   const segments = requestedPath.split("/");
   const hasTrailingSlash = segments.at(-1) === "";
   const pathSegments = hasTrailingSlash ? segments.slice(0, -1) : segments;
@@ -55,8 +54,7 @@ export function previewObjectRequest(pathname: string): PreviewObjectRequest | n
   if (!contentType) return null;
   return {
     queueId,
-    persistent: match[1] === "s",
-    key: `${match[1] === "s" ? "saved" : "v1"}/${queueId}/${relativePath}`,
+    key: `v1/${queueId}/${relativePath}`,
     contentType,
   };
 }

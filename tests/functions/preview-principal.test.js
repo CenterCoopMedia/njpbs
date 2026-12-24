@@ -60,8 +60,8 @@ async function accepted(target, uid = "admin") {
   return response.body.queueId;
 }
 
-function statusRequests(target, queueId) {
-  return [target, { queueId }, { queueId, waitMs: 5000, observedStatus: "pending" }];
+function statusRequests(queueId) {
+  return [{ queueId }, { queueId, waitMs: 5000, observedStatus: "pending" }];
 }
 
 beforeAll(() => {
@@ -125,73 +125,15 @@ describe.each(["program", "event"])("saved %s preview through stored principals"
 });
 
 describe.each(targets)("preview authorization through stored principals: $collection", target => {
-  describe.each([
-    { persistent: true },
-    { automatic: true },
-    { persistent: true, automatic: true },
-  ])("restricted preview modes: %j", flags => {
-    it.each(["writer", "news-editor", "site-editor"])("refuses %s without creating work or a head", async uid => {
-      const response = await request(preview.createCmsPreviewHandler(deps()), uid, { ...target, ...flags });
-      expect(response).toMatchObject({ statusCode: 403, body: {
-        error: "Admin access required for retained or automatic previews",
-      } });
-      for (const collection of ["cmsPreviewQueue", "cmsPreviewHeads", "admin_logs"]) {
-        expect((await db.collection(collection).get()).empty).toBe(true);
-      }
-    });
-
-    it.each(["admin", "super-admin"])("accepts the mode for %s", async uid => {
-      const response = await request(preview.createCmsPreviewHandler(deps()), uid, { ...target, ...flags });
-      expect(response.statusCode).toBe(202);
-      const queue = (await db.doc(`cmsPreviewQueue/${response.body.queueId}`).get()).data();
-      expect(queue).toMatchObject({ requestedBy: uid, status: "pending", sourceVersion: 7 });
-      expect(queue.persistent === true).toBe(flags.persistent === true);
-      if (flags.persistent) {
-        const contentKey = targetContract.previewContentKey(target.collection, target.pageId);
-        expect(queue.contentKey).toBe(contentKey);
-        expect((await db.doc(`cmsPreviewHeads/${contentKey}`).get()).data()).toMatchObject({
-          latestQueueId: response.body.queueId,
-        });
-      }
-    });
-  });
-
-  it("keeps the retained queue and ready head unchanged when a Writer requests a replacement", async () => {
-    const handler = preview.createCmsPreviewHandler(deps());
-    const flags = { persistent: true, automatic: true };
-    const first = await request(handler, "admin", { ...target, ...flags });
-    expect(first.statusCode).toBe(202);
-    const queueRef = db.doc(`cmsPreviewQueue/${first.body.queueId}`);
-    await queueRef.update({ status: "ready", previewUrl: `https://preview.example.test/s/${first.body.queueId}/` });
-    const contentKey = targetContract.previewContentKey(target.collection, target.pageId);
-    const headRef = db.doc(`cmsPreviewHeads/${contentKey}`);
-    await headRef.update({ readyQueueId: first.body.queueId });
-    const previousHead = (await headRef.get()).data();
-    const previousQueue = (await queueRef.get()).data();
-    await db.doc(`${target.collection}/${target.pageId}`).update({ version: 8 });
-
-    expect((await request(handler, "writer", { ...target, ...flags })).statusCode).toBe(403);
-    expect((await db.collection("cmsPreviewQueue").get()).size).toBe(1);
-    expect((await db.collection("admin_logs").get()).size).toBe(1);
-    expect((await queueRef.get()).data()).toEqual(previousQueue);
-    expect((await headRef.get()).data()).toEqual(previousHead);
-  });
-
-  it("keeps a Writer's ordinary exact preview expiring and separate from retained heads", async () => {
-    const response = await request(preview.createCmsPreviewHandler(deps()), "writer", {
-      ...target, sourceVersion: 7, persistent: false,
-    });
+  it("gives a Writer's preview the 24-hour lifetime and records it on the head", async () => {
+    const response = await accept("writer", target);
     expect(response.statusCode).toBe(202);
     const queue = (await db.doc(`cmsPreviewQueue/${response.body.queueId}`).get()).data();
     expect(queue).toMatchObject({ requestedBy: "writer", sourceVersion: 7, status: "pending" });
-    expect(queue.persistent).toBeUndefined();
-    expect(queue.contentKey).toBeUndefined();
     expect(queue.expiresAt.toMillis()).toBe(NOW + 24 * 60 * 60 * 1000);
     const contentKey = targetContract.previewContentKey(target.collection, target.pageId);
     const head = (await db.doc(`cmsPreviewHeads/${contentKey}`).get()).data();
-    expect(head.exactQueueId).toBe(response.body.queueId);
-    expect(head.latestQueueId).toBeUndefined();
-    expect(head.readyQueueId).toBeUndefined();
+    expect(head).toEqual({ ...target, exactQueueId: response.body.queueId });
   });
 
   it.each(["admin", "news-editor", "writer", "watch-editor", "viewer"])("accepts a readable record for the active %s", async uid => {
@@ -203,7 +145,7 @@ describe.each(targets)("preview authorization through stored principals: $collec
     const queueId = await accepted(target);
     const refused = await accept(uid, target);
     expect(refused).toMatchObject({ statusCode: 403, body: { error: refusalFor(uid) } });
-    for (const body of statusRequests(target, queueId)) {
+    for (const body of statusRequests(queueId)) {
       expect(await status(uid, body)).toMatchObject({ statusCode: 403, body: refused.body });
     }
     expect((await db.collection("cmsPreviewQueue").get()).size).toBe(1);
@@ -216,7 +158,7 @@ describe.each(targets)("preview authorization through stored principals: $collec
     if (state === "deactivated") await db.doc("users/news-editor").update({ active: false });
     else await db.doc("users/news-editor").delete();
     expect((await accept("news-editor", target)).statusCode).toBe(403);
-    for (const body of statusRequests(target, queueId)) {
+    for (const body of statusRequests(queueId)) {
       const response = await status("news-editor", body);
       expect(response.statusCode).toBe(403);
       expect(response.body).toEqual({ error: refusalFor(state) });
@@ -283,11 +225,60 @@ describe.each(targets)("preview authorization through stored principals: $collec
     // area; stored scoped grants confer nothing (scope removal: #750).
     expect((await revision("news-editor", target)).statusCode).toBe(200);
     expect((await accept("news-editor", { ...target, section: "news" })).statusCode).toBe(202);
-    expect((await status("news-editor", target)).statusCode).toBe(200);
     expect(await status("news-editor", { queueId })).toMatchObject({
       statusCode: 200, body: { queueId, status: "pending" },
     });
     expect((await db.collection("cmsPreviewQueue").get()).size).toBe(1);
+  });
+});
+
+// Release v2.28.0 sends these bodies and headers from `admin/src/lib/functions.ts`. Its open tabs
+// call the Functions of a later release.
+describe.each(targets)("the preview requests of the v2.28.0 Admin: $collection", target => {
+  const send = (handler, body) => {
+    const response = {
+      statusCode: null, body: null, headersSent: false,
+      set() { return this; },
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.body = value; this.headersSent = true; return this; },
+    };
+    return handler({ method: "POST", body, headers: {
+      "content-type": "application/json", authorization: "Bearer writer",
+    } }, response).then(() => response);
+  };
+  const pagePath = target.collection === "cmsPosts" ? "/posts/preview-fixture/" : "/preview-fixture/";
+
+  it("get the answers that the v2.28.0 Functions gave", async () => {
+    const requestBody = { ...target, persistent: false, sourceVersion: 7 };
+    const first = await send(preview.createCmsPreviewHandler(deps()), requestBody);
+    const queueId = first.body.queueId;
+    expect(first).toMatchObject({ statusCode: 202 });
+    expect(first.body).toEqual({
+      success: true, queueId, ...target, sourceVersion: 7, rendererSha, dispatched: false, status: "pending",
+      transport: "serializer", pagePath, previewUrl: null,
+    });
+
+    const pending = {
+      success: true, queueId, status: "pending", ...target, pagePath, sourceVersion: 7, rendererSha,
+      transport: "serializer", previewUrl: null, error: null, requestedAt: new Date(NOW).toISOString(),
+      completedAt: null, expiresAt: new Date(NOW + 24 * 60 * 60 * 1000).toISOString(),
+    };
+    expect(await status("writer", { queueId })).toMatchObject({ statusCode: 200, body: pending });
+
+    const previewUrl = `https://preview.njpbs.org/p/${queueId}/`;
+    await db.doc(`cmsPreviewQueue/${queueId}`).update({ status: "ready", previewUrl,
+      completedAt: admin.firestore.Timestamp.fromMillis(NOW) });
+    const ready = { ...pending, status: "ready", previewUrl, completedAt: new Date(NOW).toISOString() };
+    const waited = await send(preview.createCmsPreviewStatusHandler(deps()),
+      { queueId, waitMs: 5000, observedStatus: "pending" });
+    expect(waited.statusCode).toBe(200);
+    expect(waited.body).toEqual(ready);
+
+    // v2.28.0 also sent `retryAfterMs: 0` here. Its Admin names the field in a type and never reads it.
+    const again = await send(preview.createCmsPreviewHandler(deps()), requestBody);
+    expect(again.statusCode).toBe(202);
+    delete again.body.retryAfterMs;
+    expect(again.body).toEqual({ ...ready, dispatched: false, reused: true });
   });
 });
 

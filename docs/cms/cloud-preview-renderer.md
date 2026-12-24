@@ -188,25 +188,16 @@ revoked staff session cannot reuse an unexpired cookie. Missing/inaccessible
 targets share private 404; invalid token is 401, limits 429, infrastructure 503.
 The RPC requires `x-njpbs-preview-access: 1`.
 
-Both ordinary `/p/` and retained `/s/` output expire after 24 hours. The serving
-cutoff is the earlier of queue expiry and object upload plus 24 hours; retained
-heads do not extend it. Everything remains private/no-store. Provider lifecycle
-deletion may lag and is cleanup, not admission. Keep one-day `v1/` and `saved/`
-deletion and seven-day incomplete multipart abort. Downloaded bytes cannot be
+Output is served at `/p/` and expires after 24 hours. The serving cutoff is the
+earlier of queue expiry and object upload plus 24 hours. Everything remains
+private/no-store. Provider lifecycle deletion may lag and is cleanup, not
+admission. Keep one-day `v1/` deletion and seven-day incomplete multipart abort. Downloaded bytes cannot be
 revoked from an existing browser.
 
-Persistent/automatic requests require site-wide `settings.manage` before queue
-or head writes, serializer transport only, and no GitHub fallback. Deduplicate
-the same item, skip unchanged ready versions, throttle automatic replacement to
-five minutes and retain latest/current-ready heads separately. No scheduled
-rebuild keeps an idle export alive. Frozen input and `CMS_PREVIEW_PERSISTENT=1`
-must agree on asset base.
-
-Write the new ready head before deleting an old export. Lost pointer races
-expire/remove only their own output; conditional 409/412 conflicts retry.
-Retained journals resume pointer/cleanup work without rebuilding completed
-files. Failed exports are removed. Ready artifacts survive failed replacements
-within their own lifetime.
+Every request names the exact saved version. A request without a valid
+`sourceVersion` is refused with 400 before any write. The content head document
+`cmsPreviewHeads/{key}` is only the lock that keeps two requests for one record
+from both missing the other's accepted job.
 
 ## Development isolation and verification
 

@@ -18,16 +18,16 @@ const makeEnv = (status = 204) => ({
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("dev exact-preview staff gateway", () => {
-  it.each(["p", "s"])("checks exact queue identity for /%s/ on every read", async prefix => {
+  it("checks exact queue identity on every read", async () => {
     const env = makeEnv();
     const generic = vi.spyOn(env.DEV_STAFF_ACCESS, "validateAccess");
     for (const method of ["GET", "HEAD"]) {
-      const result = await worker.fetch(new Request(`${origin}/${prefix}/${queueId}/index.html`, {
+      const result = await worker.fetch(new Request(origin + path, {
         method, headers: { cookie: "__Host-njpbs-staff=dev-staff-token", "cf-connecting-ip": "192.0.2.1" },
       }), env);
       expect(result.status).toBe(200);
       expect(env.DEV_STAFF_ACCESS.validatePreviewAccess).toHaveBeenLastCalledWith(
-        "dev-staff-token", "192.0.2.1", { schemaVersion: 1, queueId, persistent: prefix === "s" },
+        "dev-staff-token", "192.0.2.1", { schemaVersion: 1, queueId, persistent: false },
       );
     }
     expect(env.DEV_STAFF_ACCESS.validatePreviewAccess).toHaveBeenCalledTimes(2);
@@ -54,7 +54,7 @@ describe("dev exact-preview staff gateway", () => {
     expect(env.DEV_PREVIEW.fetch).not.toHaveBeenCalled();
   });
 
-  it.each(["/abcdefghijklmnopqrst/index.html", "/p/short/index.html", "/p/abcdefghijklmnopqrst/private.exe"])(
+  it.each(["/abcdefghijklmnopqrst/index.html", "/s/abcdefghijklmnopqrst/index.html", "/p/short/index.html", "/p/abcdefghijklmnopqrst/private.exe"])(
     "refuses invalid artifact path %s before admission", async invalidPath => {
       const env = makeEnv();
       expect((await worker.fetch(new Request(origin + invalidPath, {

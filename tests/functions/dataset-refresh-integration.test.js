@@ -22,7 +22,6 @@ import publicContext from "../../functions/lib/public-context-publication.js";
 import scheduler from "../../functions/scheduled-publish.js";
 import bulkArchive from "../../functions/bulk-archive.js";
 import preview from "../../functions/preview.js";
-import previewTarget from "../../functions/lib/preview-target.js";
 import audit from "../../functions/lib/audit.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
 import { electionBlock, electionRace } from "../fixtures/election-results.ts";
@@ -635,17 +634,16 @@ describe("durable dataset correction refresh", () => {
     expect(next.status, next.body.error).toBe(200);
   });
 
-  it.each([true, false])("rebuilds a corrected figure in an exact ready preview (persistent %s)", async persistent => {
+  it("rebuilds a corrected figure in an exact ready preview", async () => {
     let record = await approveFreshDataset();
     const block = dataFigureBlock("figure-preview", record.id, { mode: "pinned", releaseId: record.approvedReleaseId });
     await firestore.doc(`cmsPages/${ownerIds.page}`).set(pageSource(block, 7, "Preview figure"));
-    const request = { collection: "cmsPages", pageId: ownerIds.page, sourceVersion: 7, persistent };
+    const request = { collection: "cmsPages", pageId: ownerIds.page, sourceVersion: 7 };
     const first = await call(request, "/preview");
     expect(first.status, first.body.error).toBe(202);
     const queueRef = firestore.doc(`cmsPreviewQueue/${first.body.queueId}`);
-    await queueRef.update({ status: "ready", previewUrl: `https://preview.njpbs.org/${persistent ? "s" : "p"}/${first.body.queueId}/`,
+    await queueRef.update({ status: "ready", previewUrl: `https://preview.njpbs.org/p/${first.body.queueId}/`,
       completedAt: new Date(), expiresAt: new Date(Date.now() + 3600_000) });
-    await firestore.doc(`cmsPreviewHeads/${previewTarget.previewContentKey("cmsPages", ownerIds.page)}`).update({ readyQueueId: first.body.queueId });
     const unchanged = await call(request, "/preview");
     expect(unchanged.body).toMatchObject({ queueId: first.body.queueId, reused: true });
     record = await saveDataset({ ...datasetRelease(), value: 4.3, changeKind: "correction", changeNote: "Corrected preview measure." }, record);

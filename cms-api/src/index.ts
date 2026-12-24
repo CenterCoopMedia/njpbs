@@ -114,15 +114,12 @@ export async function validateStaffSiteAccess(
   token: string,
   ip: string,
   deps: HandlerDependencies = {},
-  preview?: { schemaVersion: 1; queueId: string; persistent: boolean },
+  preview?: { schemaVersion: 1; queueId: string },
 ): Promise<number> {
   if (staffSiteEnvironment(env) === null) return 503;
   if (
     preview &&
-    (preview.schemaVersion !== 1 ||
-      typeof preview.queueId !== "string" ||
-      !/^[A-Za-z0-9]{20}$/.test(preview.queueId) ||
-      typeof preview.persistent !== "boolean")
+    (preview.schemaVersion !== 1 || typeof preview.queueId !== "string" || !/^[A-Za-z0-9]{20}$/.test(preview.queueId))
   )
     return 404;
   if (!/^[A-Za-z0-9._-]{1,3500}$/.test(token)) return 401;
@@ -171,7 +168,7 @@ export class StaffSiteEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   async validatePreviewAccess(
     token: string,
     ip: string,
-    target: { schemaVersion: 1; queueId: string; persistent: boolean },
+    target: { schemaVersion: 1; queueId: string },
   ): Promise<number> {
     // Missing identity must never fall through to generic admission.
     if (!target) return 404;
