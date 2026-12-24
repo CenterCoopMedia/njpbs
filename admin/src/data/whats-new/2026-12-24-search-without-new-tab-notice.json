@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Website search leaves out the new tab notice",
+  "body": "A link that opens a new tab says so to people who use a screen reader. The website search showed these words, \"(opens in new tab)\", in the short text under a result. Now it leaves them out. The links themselves still have the notice.",
+  "prs": []
+}
