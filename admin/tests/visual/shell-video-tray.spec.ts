@@ -76,6 +76,47 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
   });
 }
 
+// The server makes two viewing copies per person at a time. A sent file waits until a place is free,
+// then finishes by itself (#2275).
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`a sent video waits for its turn and then finishes at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await fakeVideoUploads(page);
+    await page.route("https://storage.example.org/**", (route) => route.fulfill({
+      headers: { etag: '"etag-2"', "access-control-allow-origin": "*", "access-control-expose-headers": "ETag" } }));
+    let free = false;
+    let asked = 0;
+    await page.route("**/cmsCompleteSourceMediaUpload", (route) => {
+      asked += 1;
+      return free
+        ? route.fulfill({ json: { success: true, asset: { id: "video-new", sourceId: "video-library", name: "Harbor interview", viewingCopy: { state: "processing" } } } })
+        : route.fulfill({ status: 429, json: { error: "Wait for your viewing copies to finish", code: "wait_for_turn" } });
+    });
+    await page.clock.install();
+    await page.goto("/gallery.html?embed=shell-home");
+    const heading = page.getByRole("main").getByRole("heading").first();
+    await heading.waitFor();
+    const workspaceBefore = await heading.boundingBox();
+    await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+    await expect.poll(() => asked).toBe(1);
+    const tray = page.getByRole("region", { name: "Upload progress in the background" });
+    const compact = width < 992;
+    if (compact) await tray.getByRole("button", { name: /Open upload details/ }).click();
+    const rows = compact ? page.getByRole("list", { name: "Uploads" }) : tray;
+    await expect(rows.getByRole("button", { name: "Cancel harbor-interview.mp4" })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath(`waiting-${width}.png`) });
+    await expect(rows.getByText("Waiting for its turn. Keep this tab open.")).toBeVisible();
+    expectSamePlace(await heading.boundingBox(), workspaceBefore);
+
+    free = true;
+    await page.clock.runFor(15_000);
+    await expect(rows.getByText("Harbor interview uploaded. Its viewing copy is processing.")).toBeVisible();
+    expect(asked).toBe(2);
+    await page.screenshot({ path: testInfo.outputPath(`finished-${width}.png`) });
+    expectSamePlace(await heading.boundingBox(), workspaceBefore);
+  });
+}
+
 // A release replaces the build's files. The shell's video rows load with the video store, and a
 // failed first load is tried once more, so a dropped request does not hide the uploads.
 test("a failed first load of the shell's video rows recovers quietly", async ({ page }) => {

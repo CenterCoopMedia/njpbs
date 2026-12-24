@@ -103,9 +103,11 @@ export function shellVideoRows(
               ? { message: "Canceling upload." }
               : phase === "finishing"
                 ? { message: "Bytes uploaded. Verifying the upload." }
-                : queued
-                  ? { message: "Approved and waiting for an upload slot." }
-                  : {}),
+                : phase === "waiting"
+                  ? { message: "Waiting for its turn. Keep this tab open." }
+                  : queued
+                    ? { message: "Approved and waiting for an upload slot." }
+                    : {}),
           ...actions,
         };
       });

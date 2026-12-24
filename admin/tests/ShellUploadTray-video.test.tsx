@@ -117,6 +117,26 @@ describe("video transfers in the shell upload tray", () => {
     expect(screen.getByText("An upload is still running. If you leave now, it stops.")).toBeVisible();
   });
 
+  it("says a sent file waits for its turn, and asks before the page closes on it", async () => {
+    vi.mocked(transferVideo).mockImplementation(({ onPhase }) => {
+      onPhase("waiting");
+      return new Promise(() => {});
+    });
+    const onExit = vi.fn();
+    renderShell(onExit);
+    await closedPanelQueue(true);
+
+    expect(await screen.findByText("Waiting for its turn. Keep this tab open.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pause clip.mp4" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cancel clip.mp4" })).toBeEnabled();
+    const close = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(close);
+    expect(close.defaultPrevented).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(onExit).not.toHaveBeenCalled();
+    expect(screen.getByText("An upload is still running. If you leave now, it stops.")).toBeVisible();
+  });
+
   it("pauses and resumes a closed panel's transfer from the shell tray", async () => {
     renderShell();
     await closedPanelQueue(true);

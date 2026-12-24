@@ -1,6 +1,7 @@
 import { measureUsage, VIDEO_START_ACTIONS, VIDEO_TRANSFER_ACTIONS } from "./boardwalk-usage";
 import { postFunction } from "./functions";
 import type { SourceMediaAssetSummary, SourceMediaMarker } from "./source-media";
+import { delay, whenItsTurn } from "./wait-for-turn";
 
 export class UploadFileMismatchError extends Error {}
 export class VideoUploadValidationError extends Error {}
@@ -173,24 +174,6 @@ function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (b
   });
 }
 
-function retryDelay(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 async function uploadPart(
   part: SignedPart,
   body: Blob,
@@ -205,7 +188,7 @@ async function uploadPart(
       if (signal.aborted || !(error instanceof VideoPartRequestError) || !error.retryable || retry >= MAX_PART_RETRIES)
         throw error;
       progress(0);
-      await retryDelay(1_000 * 2 ** retry, signal);
+      await delay(1_000 * 2 ** retry, signal);
     }
   }
 }
@@ -350,7 +333,7 @@ async function transferVideoOnce({
   signal: AbortSignal;
   onProgress: (bytes: number) => void;
   onSession: (session: VideoUploadSession) => void;
-  onPhase: (phase: "checking" | "uploading" | "finishing") => void;
+  onPhase: (phase: "checking" | "uploading" | "finishing" | "waiting") => void;
   requireActiveSession?: boolean;
 }): Promise<VideoUploadResult> {
   onPhase("checking");
@@ -487,16 +470,21 @@ async function transferVideoOnce({
   }
   signal.throwIfAborted();
   onPhase("finishing");
-  const result = await controlRequest(async (requestSignal) => {
-    const token = await getIdToken();
-    requestSignal.throwIfAborted();
-    return postFunction<{ success: true; asset: VideoUploadResult }>(
-      "cmsCompleteSourceMediaUpload",
-      token,
-      { sourceId, sessionId: session.sessionId, version },
-      {},
-      { appCheck: true, signal: requestSignal },
-    );
-  }, signal);
+  // The bytes are stored now. A wait for a free place sends nothing twice.
+  const result = await whenItsTurn(
+    () =>
+      controlRequest(async (requestSignal) => {
+        const token = await getIdToken();
+        requestSignal.throwIfAborted();
+        return postFunction<{ success: true; asset: VideoUploadResult }>(
+          "cmsCompleteSourceMediaUpload",
+          token,
+          { sourceId, sessionId: session.sessionId, version },
+          {},
+          { appCheck: true, signal: requestSignal },
+        );
+      }, signal),
+    { signal, onWait: () => onPhase("waiting") },
+  );
   return result.asset;
 }

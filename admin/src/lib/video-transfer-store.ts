@@ -69,7 +69,7 @@ export interface Transfer {
   startRequested?: boolean;
   session?: VideoUploadSession;
 }
-export type TransferPhase = "checking" | "uploading" | "finishing" | "paused" | "error" | "ready";
+export type TransferPhase = "checking" | "uploading" | "finishing" | "waiting" | "paused" | "error" | "ready";
 export interface TransferState {
   phase: TransferPhase;
   bytes: number;

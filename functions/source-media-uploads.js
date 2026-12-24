@@ -8,6 +8,7 @@ const { randomUUID } = require("node:crypto");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { isDeepStrictEqual } = require("node:util");
 const logger = require("firebase-functions/logger");
+const { WAIT_FOR_TURN } = require("./lib/wait-for-turn");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
 const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
@@ -57,10 +58,10 @@ function previewHoldId(sessionId) {
 
 function assertPreviewCapacity(actorPreviews, globalPreviews) {
   if (actorPreviews.size >= MAX_ACTIVE_PREVIEWS_PER_ACTOR) {
-    throw new SourceUploadError(429, "Wait for your viewing copies to finish");
+    throw new SourceUploadError(429, "Wait for your viewing copies to finish", WAIT_FOR_TURN);
   }
   if (globalPreviews.size >= MAX_ACTIVE_PREVIEWS_GLOBAL) {
-    throw new SourceUploadError(503, "Viewing-copy processing is at capacity");
+    throw new SourceUploadError(503, "Viewing-copy processing is at capacity", WAIT_FOR_TURN);
   }
 }
 
@@ -519,7 +520,7 @@ function makeHandler({ maxBytes, parse, operation, run, usesUploader = true }, d
     } catch (error) {
       if (res.headersSent) return;
       const status = Number.isInteger(error?.status) ? error.status : 500;
-      if (status >= 500) log.error("Source media upload request failed", error);
+      if (status >= 500 && error?.details !== WAIT_FOR_TURN) log.error("Source media upload request failed", error);
       const details = { ...(error?.details ?? {}) };
       if (details.current) {
         details.current = await presentSourceMediaAsset(
