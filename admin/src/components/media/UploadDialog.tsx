@@ -33,6 +33,7 @@ import {
   registerLibraryUpload,
   registerVideoUpload,
   removeHeldVideo,
+  cancelJpegCopies,
   routeChosenFiles,
   subscribeUploadRouter,
   uploadRouterSnapshot,
@@ -776,7 +777,7 @@ export function UploadDialogBody({
     libraryItems.filter((item) => item.status === "failed").length +
     videoHeld;
   // Files still waiting for their queue: Start waits for them, so its count stays true.
-  const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length;
+  const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length + router.converting;
   const blocked = readyCount === 0 || videoHeld > 0 || preparing > 0;
   const otherAttention = attentionCount - videoHeld;
   // Every listed file that will upload counts, also one still waiting for its queue or for the video
@@ -800,6 +801,7 @@ export function UploadDialogBody({
   }
   function finish() {
     deliverToCaller();
+    cancelJpegCopies();
     clearRejectedUploads();
     finishLibraryUpload();
     finishVideoUpload();
