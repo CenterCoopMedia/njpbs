@@ -115,6 +115,9 @@ function fixtureBrowser(
     disabledReason,
     archived = false,
     locked = false,
+    // What the takeover button does: null shows none, "works" opens the editor, "stays" leaves the lock message.
+    takeover = null,
+    takeovers = [],
     lockedAfterPreview = false,
     tabClosed = false,
     tabNoise = 0,
@@ -193,6 +196,10 @@ function fixtureBrowser(
   let submitted;
   const clicked = new Promise((resolve) => {
     submitted = resolve;
+  });
+  let freed;
+  const open = new Promise((resolve) => {
+    freed = resolve;
   });
   const never = () => new Promise(() => {});
   let heading = null;
@@ -288,13 +295,26 @@ function fixtureBrowser(
                 }
               : selector.includes(".editor-lock-message-readonly")
                 ? {
+                    getByRole: (role, { name }) => ({
+                      count: async () => Number(role === "button" && name === "Take over editing" && takeover !== null),
+                      async click() {
+                        takeovers.push(takeover);
+                        if (takeover !== "works") return;
+                        locked = false;
+                        freed();
+                      },
+                    }),
                     first: () => ({
-                      waitFor: () =>
-                        locked
-                          ? Promise.resolve()
-                          : lockedAfterPreview
-                            ? new Promise((resolve) => setTimeout(resolve, 5))
-                            : new Promise(() => {}),
+                      waitFor: ({ state }) =>
+                        state === "hidden"
+                          ? locked
+                            ? Promise.reject(new Error("timeout"))
+                            : Promise.resolve()
+                          : locked
+                            ? Promise.resolve()
+                            : lockedAfterPreview
+                              ? new Promise((resolve) => setTimeout(resolve, 5))
+                              : new Promise(() => {}),
                     }),
                   }
                 : {
@@ -396,10 +416,11 @@ function fixtureBrowser(
     waitFor: () =>
       ((signInStatus || signInFailure || authScreen || signInAlert || stuckOn) && name !== "Preview") ||
       (editorError && name === "Preview") ||
-      ((archived || locked) && name === "Preview") ||
-      (locked && name === "Save draft")
+      (archived && name === "Preview")
         ? new Promise(() => {})
-        : Promise.resolve(),
+        : locked && (name === "Preview" || name === "Save draft")
+          ? open
+          : Promise.resolve(),
     async click() {
       assert.equal(name, "Preview");
       assert.equal(password, "");
@@ -712,6 +733,31 @@ test("names the sign-in screen in the minute note", async () => {
   assert.equal(notes.includes('Still waiting: staff_sign_in_failed, {"screen":"Preparing your workspace"}'), true);
 });
 
+test("takes over its own record once when another session holds it", async () => {
+  const settings = previewSmokeSettings("production", env);
+  const takeovers = [];
+  const notes = [];
+  assert.deepEqual(
+    await checkSignedInPreview(fixtureBrowser(settings, { locked: true, takeover: "works", takeovers }), settings, {
+      stageMs: 1_000,
+      previewMs: 1_000,
+      note: (text) => notes.push(text),
+    }),
+    { ok: true, code: "signed_in_private_preview", takeover: true },
+  );
+  assert.deepEqual(takeovers, ["works"]);
+  assert.deepEqual(notes, ["Another session holds the smoke record; taking it over"]);
+  // Once the preview is open, a lock is someone who took the record back: the smoke does not take it again.
+  const late = [];
+  const result = await checkSignedInPreview(
+    fixtureBrowser(settings, { lockedAfterPreview: true, noPopup: true, takeover: "works", takeovers: late }),
+    settings,
+    { stageMs: 1_000, previewMs: 1_000 },
+  );
+  assert.equal(result.code, "editor_locked");
+  assert.deepEqual(late, []);
+});
+
 test("ends at once on a loaded editor with no Preview control", async () => {
   const settings = previewSmokeSettings("production", env);
   // The hang backstop would end these at 1 s; the receipt must come from the editor's own state first.
@@ -725,6 +771,17 @@ test("ends at once on a loaded editor with no Preview control", async () => {
     ok: false,
     code: "editor_locked",
   });
+  // The takeover is tried once; a lock that stays ends the smoke.
+  const takeovers = [];
+  assert.deepEqual(
+    await checkSignedInPreview(
+      fixtureBrowser(settings, { locked: true, takeover: "stays", takeovers }),
+      settings,
+      limits,
+    ),
+    { ok: false, code: "editor_locked", takeover: true },
+  );
+  assert.deepEqual(takeovers, ["stays"]);
   // Taken after Preview appeared: the click never opens a tab, and the lock still ends the wait.
   assert.deepEqual(
     await checkSignedInPreview(fixtureBrowser(settings, { lockedAfterPreview: true, noPopup: true }), settings, {
