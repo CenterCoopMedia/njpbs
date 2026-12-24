@@ -275,6 +275,8 @@ async function serve(
   const page = await storyUnavailableResponse(request, author, fetchAsset);
   if (target.environment !== "development") return page;
   const moved = await oldLinkResponse(request, page, {
+    // The move changes this together with the check above: https://admin.njpbs.org on production.
+    boardwalk: "https://dev-admin.example.org",
     storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
     topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
     readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
