@@ -56,8 +56,11 @@ export function DatasetChangedValues({
               </tbody>
             </table>
           </div>
-          {changes.length > shown.length ? (
-            <Button onClick={() => setAll(true)}>Show all {changes.length} changes</Button>
+          {/* The same button stays, so a person on the keyboard keeps their place. */}
+          {changes.length > FIRST_ROWS ? (
+            <Button aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? `Show the first ${FIRST_ROWS} changes` : `Show all ${changes.length} changes`}
+            </Button>
           ) : null}
         </>
       )}
