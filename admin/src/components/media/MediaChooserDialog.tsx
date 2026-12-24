@@ -27,7 +27,9 @@ import { hasCapability } from "../../../../packages/content-core/src/rbac";
 import { canUploadMedia } from "../../lib/access";
 import { openUploadDialog } from "../../lib/upload-dialog-store";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../../packages/content-core/src/video-block";
-import { listSourceMedia, type SourceMediaAssetSummary } from "../../lib/source-media";
+import { listSourceMedia, type SourceMediaAssetSummary, type SourceMediaStatusPage } from "../../lib/source-media";
+import { useMediaProcessingPoll } from "../../lib/use-media-processing-poll";
+import { sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
 import { useMediaFavorites } from "../../lib/use-media-favorites";
 import { useOptionalShell } from "../../routes/ShellContext";
 import { ComponentEditorDialog, useOverlayOwner } from "../ComponentEditorDialog";
@@ -62,13 +64,15 @@ const TYPE_LABEL: Record<MediaChoiceType, { plural: string; one: string; pages: 
   video: { plural: "Videos", one: "video", pages: "Video pages" },
 };
 
+const PROCESSING_REASON = "Web copy still processing. It can be chosen when it is ready.";
+
 /** Why a video cannot be chosen yet, in plain words, or null when it can. */
 export function videoUnavailableReason(video: SourceMediaAssetSummary): string | null {
   switch (video.viewingCopy?.state) {
     case "ready":
       return null;
     case "processing":
-      return "Web copy still processing. It can be chosen when it is ready.";
+      return PROCESSING_REASON;
     case "failed":
       return "The web copy failed. Open it in the media library to make a new one.";
     default:
@@ -131,7 +135,12 @@ function usePageLoad<P extends { records: readonly unknown[] }>(
       current = false;
     };
   }, [key, cursor, attempt, enabled]);
-  return { load, page, retry: () => setAttempt((value) => value + 1) };
+  /** Changes records in place, so the page keeps its order, its scroll and the focus. */
+  const updateRecords = (change: (record: P["records"][number]) => P["records"][number]) =>
+    setLoad((previous) =>
+      previous.status === "ready" ? { ...previous, records: previous.records.map(change) } : previous,
+    );
+  return { load, page, retry: () => setAttempt((value) => value + 1), updateRecords };
 }
 
 /** Cursor pages for one query; a new query starts again at the first page. */
@@ -194,6 +203,64 @@ function useLibraryList(loadMedia: MediaChooserLoader | undefined, kind: Library
   return { location, setLocation, list, pager, hasMore, restart: cursors.first, total: result?.total ?? null };
 }
 
+/** Follows the processing videos of the page on screen, as the Videos page does, until each web copy settles. */
+function useReadyVideos({
+  shell,
+  scope,
+  enabled,
+  load,
+  updateRecords,
+}: {
+  shell: Shell;
+  scope: string;
+  enabled: boolean;
+  load: Load<SourceMediaAssetSummary>;
+  updateRecords: (change: (video: SourceMediaAssetSummary) => SourceMediaAssetSummary) => void;
+}) {
+  /** Videos that became ready in this window, with their poster once it is loaded. */
+  const [ready, setReady] = useState<ReadonlyMap<string, string | null>>(new Map());
+  const getIdToken = shell?.getIdToken ?? noToken;
+  const pending =
+    load.status === "ready" ? load.records.filter((video) => video.viewingCopy?.state === "processing") : [];
+  const loadPoster = async (assetId: string) => {
+    try {
+      const page = await listSourceMedia(await getIdToken(), {
+        sourceId: VIDEO_BLOCK_SOURCE_ID,
+        assetId,
+        posters: true,
+      });
+      const url = page.posters?.find((poster) => poster.assetId === assetId)?.url;
+      if (url) setReady((previous) => new Map(previous).set(assetId, url));
+    } catch {
+      /* The video can be chosen without its poster. */
+    }
+  };
+  const onStatus = ({ records }: SourceMediaStatusPage) => {
+    const settled = new Map(
+      pending.flatMap((video) => {
+        const status = records.find((record) => record.id === video.id);
+        const copy = status && sourceMediaStatusMatches(video, status) ? status.viewingCopy : undefined;
+        return copy && copy.state !== "processing" ? [[video.id, copy] as const] : [];
+      }),
+    );
+    if (!settled.size) return;
+    updateRecords((video) => (settled.has(video.id) ? { ...video, viewingCopy: settled.get(video.id) } : video));
+    const readyIds = [...settled].filter(([, copy]) => copy.state === "ready").map(([id]) => id);
+    setReady((previous) => new Map([...previous, ...readyIds.map((id) => [id, null] as const)]));
+    readyIds.forEach((id) => void loadPoster(id));
+  };
+  useMediaProcessingPoll(
+    scope,
+    VIDEO_BLOCK_SOURCE_ID,
+    pending.map((video) => video.id),
+    getIdToken,
+    onStatus,
+    undefined,
+    !enabled || (load.status === "ready" && load.updating),
+  );
+  return ready;
+}
+
 function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
   const userId = shell?.user.uid ?? "";
   const canFilterUploader = Boolean(shell?.principal && hasCapability(shell.principal, "users.view"));
@@ -223,6 +290,13 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
   );
   const page = list.page;
   const records = list.load.status === "ready" ? list.load.records : [];
+  const becameReady = useReadyVideos({
+    shell,
+    scope: `media-chooser:${key}:${cursors.cursor ?? ""}`,
+    enabled,
+    load: list.load,
+    updateRecords: list.updateRecords,
+  });
   const write = (next: VideoMediaLocationQuery) => {
     const q = next.q.normalize("NFKC").trim();
     if (q.length > 160) return false;
@@ -310,10 +384,23 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
         onNext={() => (page.hasMore && page.nextCursor ? cursors.next(page.nextCursor) : undefined)}
       />
     ) : null;
-  const posters = new Map((page?.posters ?? []).map((poster) => [poster.assetId, poster.url]));
+  const posters = new Map([
+    ...[...becameReady].flatMap(([id, url]) => (url ? [[id, url] as const] : [])),
+    ...(page?.posters ?? []).map((poster) => [poster.assetId, poster.url] as const),
+  ]);
   const notReady = records.filter((video) => videoUnavailableReason(video)).length;
   const hasMore = !!page?.hasMore;
-  return { list, toolbar, pager, posters, notReady, hasMore, restart: cursors.first, total: page?.total ?? null };
+  return {
+    list,
+    toolbar,
+    pager,
+    posters,
+    becameReady,
+    notReady,
+    hasMore,
+    restart: cursors.first,
+    total: page?.total ?? null,
+  };
 }
 
 /** The card grid with one choice: a click, Enter or Space chooses; an unusable card cannot be chosen. */
@@ -669,6 +756,14 @@ function ChooserSession({
                           )
                         }
                         unavailableReason={videoUnavailableReason(asset) ?? undefined}
+                        readyNote={
+                          videos.becameReady.has(asset.id)
+                            ? {
+                                text: "The web copy is ready. You can choose this video now.",
+                                replaces: PROCESSING_REASON,
+                              }
+                            : undefined
+                        }
                         showUploaderFilter={false}
                         tabbable={tile.tabbable}
                         {...tileProps(

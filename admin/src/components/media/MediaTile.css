@@ -510,17 +510,29 @@
   color: var(--cms-ink-muted);
 }
 
-.media-tile-unavailable {
-  display: flex;
+.media-tile-availability {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--cms-space-1);
-  align-items: flex-start;
+  align-items: start;
   margin: 0;
   color: var(--cms-tag-warning-ink);
   font-size: var(--cms-font-xs);
   font-weight: 600;
 }
 
-.media-tile-unavailable > .icon {
-  flex: none;
+.media-tile-availability[data-ready] {
+  color: var(--cms-positive);
+}
+
+.media-tile-availability > span {
+  grid-area: 1 / 2;
+}
+
+.media-tile-availability-room {
+  visibility: hidden;
+}
+
+.media-tile-availability > .icon {
   margin-block-start: 0.1em;
 }

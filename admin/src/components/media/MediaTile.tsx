@@ -51,6 +51,9 @@ interface MediaTileCommonProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
   available?: boolean;
   /** A picker shows why this item cannot be chosen yet; the card is greyed and cannot be selected. */
   unavailableReason?: string;
+  /** The note of a card that became ready while it was on screen. It keeps the room of the reason it replaces,
+   * so no card moves. */
+  readyNote?: { text: string; replaces: string };
   selected: boolean;
   /** A selection exists on this surface: every mark shows and the quick actions hide. */
   selectionMode: boolean;
@@ -177,6 +180,7 @@ export function MediaTile(props: MediaTileProps) {
     asset,
     available = true,
     unavailableReason,
+    readyNote,
     canDelete,
     className,
     favorite,
@@ -433,10 +437,15 @@ export function MediaTile(props: MediaTileProps) {
           </p>
         ) : null}
         {caption}
-        {unavailableReason ? (
-          <p className="media-tile-unavailable">
-            <Icon name="info" />
-            <span>{unavailableReason}</span>
+        {unavailableReason || readyNote ? (
+          <p className="media-tile-availability" data-ready={unavailableReason ? undefined : ""}>
+            <Icon name={unavailableReason ? "info" : "check"} />
+            <span>{unavailableReason || readyNote?.text}</span>
+            {!unavailableReason && readyNote ? (
+              <span aria-hidden="true" className="media-tile-availability-room">
+                {readyNote.replaces}
+              </span>
+            ) : null}
           </p>
         ) : null}
         {description || matchText || unavailableReason ? (
