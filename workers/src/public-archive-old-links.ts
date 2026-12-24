@@ -52,7 +52,8 @@ async function newPath(
       // While the CMS gives no answer, a page that is newer than the build shows as a pending 404.
       if (status >= 500 || (status === 404 && headers.get("x-njpbs-publication-refresh") === "pending"))
         throw new Error("The page gives no answer");
-      if (status < 400) return page;
+      // A page that is too busy for this visitor exists.
+      if (status < 400 || status === 429) return page;
     }
     return null;
   }
