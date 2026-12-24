@@ -47,7 +47,6 @@ async function readDatasetDownload({ firestore, request }) {
     datasetId: request.datasetId,
     version: { mode: "pinned", releaseId },
   });
-  // The current revision decides withdrawal, so a correction that denies export rights withdraws every revision.
   const open = async ({ release, revision }) => {
     if (!datasetReleaseDownloadable(release.reuse)) return false;
     if (datasetDownloadBeforeUse(release.reuse)) return true;
@@ -64,9 +63,10 @@ async function readDatasetDownload({ firestore, request }) {
       .get();
     return !uses.empty;
   };
-  if (!(await open(current))) return { kind: "gone" };
   if (request.revision === null || request.revision === current.revision)
-    return { kind: "download", projection: current };
+    return (await open(current)) ? { kind: "download", projection: current } : { kind: "gone" };
+  // A correction that denies export rights withdraws every revision. Otherwise each revision has its own rights.
+  if (!datasetReleaseDownloadable(current.release.reuse)) return { kind: "gone" };
   const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(request.revision)))).data();
   if (!stored) return { kind: "missing" };
   const earlier = approvedRevisionProjection(stored, {
