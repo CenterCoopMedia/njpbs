@@ -576,6 +576,12 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return this.#readSpotlight(address, (stories) => stories.topicSlugs());
   }
 
+  /** The slug that the lists show in place of this story, or null. Each story page asks, so no limit counts it. */
+  async getSpotlightMainStory(slug: string): Promise<string | null> {
+    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").mainStory(slug);
+  }
+
   async #readSpotlight<T>(
     address: string,
     read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,
