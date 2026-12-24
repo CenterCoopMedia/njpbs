@@ -25,6 +25,7 @@ import {
 } from "../packages/content-core/src/content-sections.ts";
 import publicAssetHosts from "../functions/lib/public-asset-hosts.json" with { type: "json" };
 import authorContract from "../functions/lib/author-profile-contract.js";
+import bylineProjection from "../functions/lib/byline-projection.js";
 import deploymentContract from "../functions/lib/public-deployment.js";
 import { visibleLayoutBlocks } from "../packages/content-core/src/content-layout.ts";
 import { isPublishable } from "../packages/content-core/src/publish-gate.ts";
@@ -965,6 +966,10 @@ function editableRecords(manifest) {
           ...(record.collection === "cmsPages"
             ? { template: pageContract.publicPageDefinition(record.id)?.template ?? "genericPage" }
             : {}),
+          // The CMS deploy stamps a page that has no section (seed-content-sections.mjs).
+          ...(record.collection === "cmsPages" && pageContract.PAGE_SECTIONS[record.id]
+            ? { section: pageContract.PAGE_SECTIONS[record.id] }
+            : {}),
           blocks: projection.blocks,
           contentVersion: projection.contentVersion,
           status: "published",
@@ -1002,28 +1007,24 @@ function editableRecords(manifest) {
         { path: `media_assets_public/${record.id}`, data: mediaContract.mediaProjection(data) },
       );
     } else if (record.collection === "cmsAuthorProfilesPublic") {
-      const profile = authorContract.newAuthorWorkingProfile({
-        authorId: record.id,
-        uid: null,
-        displayName: projection.displayName,
-        nowIso: manifest.exportedAt,
-        actor: ACTOR,
-      });
+      const profile = {
+        ...authorContract.newAuthorWorkingProfile({
+          authorId: record.id,
+          uid: null,
+          displayName: projection.displayName,
+          nowIso: manifest.exportedAt,
+          actor: ACTOR,
+        }),
+        ...projection,
+        photo: null,
+        version,
+        visibility: "published",
+        publishedBy: ACTOR,
+      };
       output.push(
         { path: `cmsAuthorProfilesPublic/${record.id}`, data: projection },
-        {
-          path: `cmsAuthorProfiles/${record.id}`,
-          data: { ...profile, ...projection, photo: null, version, visibility: "published", publishedBy: ACTOR },
-        },
-        {
-          path: `cmsBylineDirectory/${record.id}`,
-          data: {
-            authorId: record.id,
-            eligible: true,
-            displayName: projection.displayName,
-            jobTitle: projection.jobTitle,
-          },
-        },
+        { path: `cmsAuthorProfiles/${record.id}`, data: profile },
+        { path: `cmsBylineDirectory/${record.id}`, data: bylineProjection.directoryRow(record.id, profile, null) },
       );
       for (const slug of [projection.slug, ...projection.previousSlugs])
         output.push({ path: `cmsAuthorSlugs/${slug}`, data: { authorId: record.id } });
