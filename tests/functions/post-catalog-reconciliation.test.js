@@ -8,8 +8,11 @@ import snapshots from "../../functions/lib/publish-snapshot.js";
 import cache from "../../functions/lib/public-decision-cache.js";
 import ownership from "../../functions/lib/no-build-page-ownership.js";
 import content from "../../functions/public-content.js";
+import reader from "../../functions/published-post-reader.js";
+import readOnly from "../../functions/lib/read-only-transaction.js";
 
 const { digest } = ownership;
+const { runReadOnlyTransaction } = readOnly;
 const db = isolatedFirestore("post-catalog-reconciliation.test.js");
 const sha = "a".repeat(40);
 const candidateSha = "b".repeat(40);
@@ -125,6 +128,34 @@ describe("48-owner Post catalog during reconciliation", () => {
     await db.doc("system/publicDeployment/buildBatches/release/candidates/worker").update({ noBuildPost: {
       schemaVersion: 2, rendererSha: "c".repeat(40), enabled: true, authoritative: true, families: ["posts"] } });
     expect((await call()).statusCode).toBe(503);
+  });
+
+  it("reads the body of a Home card again only after its Post changed", async () => {
+    const wholeReads = [];
+    const original = Transaction.prototype.getAll;
+    vi.spyOn(Transaction.prototype, "getAll").mockImplementation(function (ref, ...args) {
+      if (args.at(-1)?.fieldMask?.includes("published.blocks")) wholeReads.push(...[ref, ...args.slice(0, -1)].map((row) => row.id));
+      return original.call(this, ref, ...args);
+    });
+    const read = () => runReadOnlyTransaction(db, (transaction) =>
+      reader.readPublishedHomePostCards({ firestore: db, transaction, slugs: ids, now: new Date("2026-10-27T12:00:00.000Z") }));
+    const first = await read();
+    expect(first.map((card) => card.document.id)).toEqual(ids);
+    expect(wholeReads.splice(0).sort()).toEqual(ids);
+    expect(await read()).toEqual(first);
+    expect(wholeReads).toEqual([]);
+    // A video at the top of the body gives the card its Watch label.
+    const youtube = { id: "clip", type: "embed", visible: true, order: 0, data: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } };
+    await db.doc("cmsPosts/post-03").update({ "published.blocks": [youtube], "published.metadata.title": "New title" });
+    await db.doc("cmsPosts/post-04").update({ publiclyVisible: false });
+    const next = await read();
+    expect(wholeReads.splice(0).sort()).toEqual(["post-03", "post-04"]);
+    expect(next[3]).toMatchObject({ opensWithVideo: true, document: { published: { metadata: { title: "New title" } } } });
+    expect(next[4]).toEqual({ kind: "not-found" });
+    expect(next.filter((_, index) => ![3, 4].includes(index))).toEqual(first.filter((_, index) => ![3, 4].includes(index)));
+    // A second owner of one address still refuses the read.
+    await db.doc("cmsPosts/post-05").update({ "published.metadata.previousSlugs": ["post-06"] });
+    await expect(read()).rejects.toMatchObject({ readerCode: "reader_ambiguous_route" });
   });
 
   it("checks a kept Post again when its record, its owner or Home changes", async () => {
