@@ -297,6 +297,21 @@ describe("stories in Your work", () => {
     expect(work).not.toHaveProperty("moreNotLive");
   });
 
+  it("keeps the page check of the live version while a newer version fails", async () => {
+    const next = (status) =>
+      published({
+        publicSourceVersion: 2,
+        publishBuildPending: false,
+        publishBuildSettlement: { status: "failed", sourceVersion: 3, operation: "publish" },
+        publicPostProof: { operationId: "a".repeat(20), sourceVersion: 2, status, retryPending: false, error: null },
+      });
+    await put("cmsPosts", { passed: next("verified"), refused: next("failed") });
+    const rows = Object.fromEntries((await read()).published.map((row) => [row.id, row]));
+    expect(rows.passed).toMatchObject({ state: "not_live", liveVersion: 2 });
+    expect(rows.passed).not.toHaveProperty("pageFailed");
+    expect(rows.refused).toMatchObject({ state: "not_live", liveVersion: 2, pageFailed: true });
+  });
+
   it("does not claim live when the check of the public page failed", async () => {
     const proven = (status, retryPending) => published({
       publishBuildPending: false,

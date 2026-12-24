@@ -38,6 +38,14 @@ const stationHour = new Intl.DateTimeFormat("en-US", {
 const stationTime = (value) => `${clock.format(new Date(value))} ET`;
 const inQuietHours = (now) => Number(stationHour.format(now)) < 7;
 
+/** The first quarter of an hour that is not quiet. The clock change is in the night, so this asks the clock. */
+function quietHoursEnd(now) {
+  const quarter = 15 * MINUTE_MS;
+  let end = Math.floor(now.getTime() / quarter) * quarter;
+  while (inQuietHours(end)) end += quarter;
+  return new Date(end);
+}
+
 const storyPath = (row) => `/content/${row.kind}/${encodeURIComponent(row.id)}/edit`;
 const videosPath = (row) => `/media/videos/${encodeURIComponent(row.sourceId)}`;
 const videoPath = (row) => `${videosPath(row)}?asset=${encodeURIComponent(row.id)}`;
@@ -196,4 +204,4 @@ function workNotices({ work, status, profile, now }) {
   };
 }
 
-module.exports = { inQuietHours, withReason, workNotices };
+module.exports = { inQuietHours, quietHoursEnd, withReason, workNotices };

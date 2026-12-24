@@ -20,7 +20,9 @@ import { archiveAuthorResponse } from "./public-archive-author";
 import { archiveListResponse, withArchiveSitemap } from "./public-archive-lists";
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
 import { archiveStoryResponse } from "./public-archive-story";
+import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
+import { holdLargeFiles } from "./held-large-files";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { createDatasetDownloadReader } from "./public-dataset-download";
@@ -105,6 +107,7 @@ async function serve(
         years: (address) => env.CMS_API.getSpotlightSitemapYears(address),
         stories: (year, address) => env.CMS_API.getSpotlightSitemapStories(year, address),
         authors: () => env.CMS_API.getArchiveAuthorPaths(),
+        topics: (address) => env.CMS_API.getSpotlightTopicSlugs(address),
       },
       caches.default,
     );
@@ -119,6 +122,17 @@ async function serve(
         fetchAsset: assets,
       })
     : assets;
+  if (target.environment === "development") {
+    const topic = await archiveTopicResponse(
+      request,
+      {
+        topic: (slug, page, address) => env.CMS_API.getSpotlightTopic(slug, page, address),
+        sections: (address) => env.CMS_API.getSpotlightTopicSections(address),
+      },
+      fetchAsset,
+    );
+    if (topic) return topic;
+  }
   const hubRequest = () => new Request(new URL("/data-hub/", request.url));
   let hubPage: (() => Promise<Response | null>) | undefined;
   if (
@@ -185,13 +199,18 @@ async function serve(
     readAbsence: (path) => env.CMS_API.getPublicAbsence(path),
     readCodePost:
       env.NO_BUILD_CODE_POST_RENDERER_SHA === rendererSha ? (codeRequest) => codePosts.fetch(codeRequest) : undefined,
-    getDecision: (path, method, probe) => {
-      const capability = publicRecordFamily(path) ? env.NO_BUILD_RECORD_RENDERER_SHA : env.NO_BUILD_POST_RENDERER_SHA;
-      if (capability && capability !== rendererSha) {
-        throw new Error("Public renderer release is invalid");
-      }
-      return env.CMS_API.getNoBuildPost(path, rendererSha, method, probe);
-    },
+    getDecision: holdLargeFiles(
+      target.origin,
+      caches.default,
+      (task) => ctx.waitUntil(task),
+      (path, method, probe) => {
+        const capability = publicRecordFamily(path) ? env.NO_BUILD_RECORD_RENDERER_SHA : env.NO_BUILD_POST_RENDERER_SHA;
+        if (capability && capability !== rendererSha) {
+          throw new Error("Public renderer release is invalid");
+        }
+        return env.CMS_API.getNoBuildPost(path, rendererSha, method, probe);
+      },
+    ),
   });
   const pageRequest = target.environment === "development" ? archiveSearchPageRequest(request) : request;
   const publicResponse = servePublicRequest(pageRequest, {
@@ -226,5 +245,5 @@ async function serve(
     fetchAsset,
     readStaff: (path) => env.CMS_API.getNoBuildPage(path, rendererSha, "HEAD"),
   });
-  return target.environment === "development" ? withArchiveSitemap(request, page) : page;
+  return target.environment === "development" ? withArchiveSitemap(request, withTopicLinks(request, page)) : page;
 }

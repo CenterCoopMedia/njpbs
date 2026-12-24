@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import express from "express";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -11,6 +12,8 @@ import deployment from "../../functions/lib/public-deployment.js";
 import largeFile from "../../functions/lib/large-file-reply.js";
 import post from "../../functions/lib/no-build-post-publication.js";
 import publicContent from "../../functions/public-content.js";
+import type { NoBuildPostReply } from "../../cms-api/src/index";
+import { holdLargeFiles } from "../../workers/src/held-large-files";
 
 const release = "a".repeat(40),
   runtime = { owner: "cloudflare" as const, release };
@@ -182,4 +185,69 @@ it("names a withdrawal with a large file, and refuses one that is damaged or cha
     status: 503,
     bytes: Buffer.from("Content is being updated.").toString("base64"),
   });
+});
+
+it("leaves out the bytes only for the digest of the current file", async () => {
+  const digest = createHash("sha256").update(large).digest("hex");
+  const plain = (await read(meaning)).reply;
+  expect(plain).not.toHaveProperty("file");
+  for (const held of ["", "f".repeat(64), "not a digest"]) {
+    const { reply } = await read(meaning, "gzip", { held });
+    expect(reply).toEqual({ ...plain, file: { digest, held: false } });
+  }
+  sizes = [];
+  const { response, reply } = await read(meaning, "gzip", { held: digest });
+  expect(response.status).toBe(200);
+  expect(reply).toEqual({ ...plain, bytes: "", file: { digest, held: true } });
+  // The file is not read from storage.
+  expect(sizes).not.toContain(large.length);
+  // A small file and a value of another type change nothing.
+  expect((await read(script, "gzip", { held: "" })).reply).not.toHaveProperty("file");
+  expect((await read(meaning, "gzip", { held: true })).reply).toEqual(plain);
+  expect(errors).toEqual([]);
+});
+
+it("asks the function before each use of the edge copy, also after a withdrawal and a refusal", async () => {
+  const kept = new Map<string, Response>();
+  const tasks: Promise<unknown>[] = [];
+  const asked: { held: unknown; wire: number }[] = [];
+  const edge = holdLargeFiles(
+    "https://example.org",
+    {
+      match: async (key) => kept.get((key as Request).url)?.clone(),
+      put: async (key, value) => void kept.set((key as Request).url, value),
+    },
+    (task) => tasks.push(task),
+    async (path, _method, options) => {
+      const { response, reply } = await read(path, "gzip", options);
+      asked.push({
+        held: options && "held" in options ? options.held : undefined,
+        wire: Number(response.headers.get("content-length")),
+      });
+      if (!response.ok) throw new Error("Public content service is unavailable");
+      return reply as NoBuildPostReply;
+    },
+  );
+  const digest = createHash("sha256").update(large).digest("hex");
+  const first = await edge(meaning, "GET");
+  await Promise.all(tasks);
+  const second = await edge(meaning, "GET");
+  expect(second).toEqual(first);
+  expect(Buffer.from(second.bytes!, "base64").equals(large)).toBe(true);
+  expect(asked.map(({ held }) => held)).toEqual(["", digest]);
+  expect(asked[1].wire).toBeLessThan(2_000);
+
+  // The function names the withdrawal, so the Worker takes the Post out of the copy.
+  await takeDown();
+  expect((await edge(meaning, "GET")).withdrawn).toMatchObject({ revision: 1, posts: [taken] });
+  // A Worker that cannot do that gets a refusal, not the copy.
+  const refused = await edge(meaning, "GET", { withdrawnAddresses: undefined });
+  expect(refused).toMatchObject({ kind: "background", status: 503 });
+  expect(Buffer.from(refused.bytes!, "base64").toString()).toBe("Content is being updated.");
+  expect(asked.at(-1)!.held).toBe(digest);
+
+  // Another release during the read: the function refuses, and the copy stays unused.
+  race = () => db.doc("system/publicDeployment").update({ activeCommitSha: "b".repeat(40) });
+  await expect(edge(meaning, "GET")).rejects.toThrow("unavailable");
+  expect(asked.at(-1)!.held).toBe(digest);
 });

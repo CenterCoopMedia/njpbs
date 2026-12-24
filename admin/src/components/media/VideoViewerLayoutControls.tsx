@@ -1,9 +1,10 @@
-// Video viewer layout controls (#1490): player size and the wide column, shown above the player
-// while the two columns sit side by side. The mini player moves by its handle: pointer drag, or
+// Video viewer layout controls (#1490): player size and the wide column, in the panel of one View
+// button under the player while the two columns sit side by side. The mini player moves by its handle: pointer drag, or
 // the arrow keys; Home puts it back in the corner. Layout rules are in lib/video-viewer-layout.ts.
 import type { KeyboardEvent, PointerEvent } from "react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useControlPresentation } from "../../context/ControlPresentationContext";
+import { Popover } from "../ui/Popover";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { Button } from "../ui/Primitives";
 import {
@@ -26,36 +27,45 @@ export function VideoViewerLayoutControls({
   onWideColumnChange: (column: VideoWideColumn) => void;
 }) {
   const iconOnly = useControlPresentation() === "icons";
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
   return (
-    <div className="video-viewer-layout-controls" role="group" aria-label="Viewer layout">
-      <span className="video-viewer-layout-label" aria-hidden="true">
-        Player
-      </span>
-      <SegmentedControl<VideoPlayerSize>
-        label="Player size"
-        iconOnly={iconOnly}
-        value={player}
-        onChange={onPlayerChange}
-        options={[
-          { value: "large", label: "Large", icon: "player-large" },
-          { value: "compact", label: "Compact", icon: "player-compact" },
-          { value: "mini", label: "Mini", icon: "player-mini" },
-        ]}
-      />
-      <span className="video-viewer-layout-label" aria-hidden="true">
-        Wide column
-      </span>
-      <SegmentedControl<VideoWideColumn>
-        label="Wide column"
-        iconOnly={iconOnly}
-        value={wideColumn}
-        onChange={onWideColumnChange}
-        options={[
-          { value: "video", label: "Video & details", icon: "panel-right" },
-          { value: "transcript", label: "Transcript", icon: "panel-left" },
-        ]}
-      />
-    </div>
+    <>
+      <Button aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)} ref={anchor} variant="ghost">
+        View
+      </Button>
+      <Popover anchorRef={anchor} label="Viewer layout" onOpenChange={setOpen} open={open} placement="bottom-end">
+        <div className="video-viewer-layout-controls">
+          <span className="video-viewer-layout-label" aria-hidden="true">
+            Player
+          </span>
+          <SegmentedControl<VideoPlayerSize>
+            label="Player size"
+            iconOnly={iconOnly}
+            value={player}
+            onChange={onPlayerChange}
+            options={[
+              { value: "large", label: "Large", icon: "player-large" },
+              { value: "compact", label: "Compact", icon: "player-compact" },
+              { value: "mini", label: "Mini", icon: "player-mini" },
+            ]}
+          />
+          <span className="video-viewer-layout-label" aria-hidden="true">
+            Wide column
+          </span>
+          <SegmentedControl<VideoWideColumn>
+            label="Wide column"
+            iconOnly={iconOnly}
+            value={wideColumn}
+            onChange={onWideColumnChange}
+            options={[
+              { value: "video", label: "Video & details", icon: "panel-right" },
+              { value: "transcript", label: "Transcript", icon: "panel-left" },
+            ]}
+          />
+        </div>
+      </Popover>
+    </>
   );
 }
 

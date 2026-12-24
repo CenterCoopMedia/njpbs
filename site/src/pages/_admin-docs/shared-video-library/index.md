@@ -237,14 +237,25 @@ A preview or download does not publish the video. **Download → Original** and
 **Download → Web copy** return the whole file. Use **Create a clip** for an in/out
 selection. Moving the playback timeline alone does not trim a download.
 
+## Arrange the video window
+
+On a wide screen, the player, the details, and the transcript are side by side.
+Select **View** below the player to make the player **Large**, **Compact**, or
+**Mini**, and to choose which column is wide. **Mini** keeps a small player in the
+corner that you can move. You can also drag the line between the columns.
+
+**Details**, **Comments**, and **Your review** are tabs under the player. The
+number beside **Comments** counts the open threads. On a narrow screen, **Clip**,
+**Transcribe**, **Details**, and **Comments** are at the bottom.
+
 ## Restore an archived original
 
 Video cards, list rows, and details show the original state separately from the
 web viewing copy: **Original available**, **Original archived**, **Original
 restoring**, or **Original restored**. **Original status unchecked** means the
 storage check did not finish. Open the video for a fresh check; its header facts
-show the result. **Check original status** is in **Watch & details**, or below the
-viewing area when no transcript is available. Archive and
+show the result. **Check original status** is in **Details → File information**, or
+below the viewing area when no transcript is available. Archive and
 restore controls appear near the top of both workspace panes. List states can be
 up to 15 minutes old.
 
@@ -605,10 +616,12 @@ one outstanding paid request per person. A paid request must reach a terminal
 state before you can authorize a new attempt. A new attempt can have a new
 charge; it does not refund an earlier uncertain submission.
 
-## Transcription key settings
+## Transcription keys
 
-The **Transcription key settings** disclosure opens separate forms
-below the transcript and clip sections. Saving a key does not start a provider request. Paid requests require a separate
+Your keys are in **Account settings → Transcription keys**. Under **New
+transcript** in a video, **Save or replace a key in Account settings** opens them
+in a new tab, so the video stays open. When you come back, the video reads the
+keys again. Saving a key does not start a provider request. Paid requests require a separate
 key choice and consent, and the service must be enabled.
 
 - **Your private key** belongs to your account.
@@ -621,9 +634,7 @@ key choice and consent, and the service must be enabled.
 - If the configuration changes elsewhere or a save cannot be confirmed, select
   **Reload key status** before trying another change.
 
-**Save details** does not save keys. A typed key triggers the existing close
-warning; pending key changes block close and navigation. Save or clear the entry
-before closing its disclosure.
+Select **Save key** before you leave the page. Boardwalk does not keep a typed key.
 
 ### Choose a saved result or another provider
 
@@ -968,7 +979,8 @@ and do not provide source SMPTE timecode or approved broadcast captions.
   <figcaption><strong>Choose the download settings before export.</strong> This synthetic local example uses Match web copy and Balanced quality. The choices apply to the exported file. </figcaption>
 </figure>
 
-1. Open a ready video and expand **Create a clip** below the player. On a narrow screen, select **Clip** at the bottom.
+1. Open a ready video. Select **Clip, copies and exports** below the player, then
+   **Create a clip**. On a narrow screen, select **Clip** at the bottom.
 2. Move the player to the start and select **Set in to playhead**. Move to the
    end and select **Set out to playhead**. You can also type decimal seconds or
    hours:minutes:seconds, such as `00:01:12.500`.
@@ -992,7 +1004,8 @@ and do not provide source SMPTE timecode or approved broadcast captions.
 
 A subclip is a named range of a video. It makes no new file.
 
-1. Open the video, expand **Create a clip**, and set the in and out times.
+1. Open the video, select **Clip, copies and exports**, then **Create a clip**,
+   and set the in and out times.
 2. Under **Saved subclips**, enter a **Subclip name**, then select **Save
    subclip**.
 3. To use the range again, open the same video and choose it from **Saved
@@ -1046,9 +1059,9 @@ even if you changed the current selection. To use different settings, select
 Export controls show whether new requests are enabled. Existing MP4 clips and
 original downloads stay available when new requests are disabled.
 
-Open **Broadcast and editing exports** in the video details. Choose
-**Selected clip** to use the in/out range from **Clip** in the preview header (or **More** on a narrow screen), or **Full
-video** for the complete original. Then choose a format:
+Select **Clip, copies and exports** below the player (**Clip** on a narrow
+screen), then **Broadcast and editing exports**. Choose **Selected clip** to use
+the in/out range from **Create a clip**, or **Full video** for the complete original. Then choose a format:
 
 - **MXF / XDCAM HD422** for the supported broadcast preset.
 - **MOV / ProRes 422 HQ** for editing.
@@ -1066,8 +1079,8 @@ clip selections retain the 30-minute limit. Original-based conversions also
 have a daily duration allowance of 24 hours per person and 96 hours across the
 library. Files remain available for seven days.
 
-The exact source frame rate appears beside **29.97 fps copy** below the player and in **File information**. A rate
-other than 29.97 shows "Not the broadcast standard": CentralCast needs 29.97 fps (30000/1001), so this source cannot air. Upload, selection and publication remain
+The exact source frame rate appears beside **29.97 fps copy** under **Clip, copies and exports** and in **File information**. A rate
+other than 29.97 also shows "Not the broadcast standard" below the player: CentralCast needs 29.97 fps (30000/1001), so this source cannot air. Upload, selection and publication remain
 available. **Not measured** means no source-rate metadata is saved. Editor
 exports inspect the original before encoding; the existing web copy is not
 used to infer the original frame rate.

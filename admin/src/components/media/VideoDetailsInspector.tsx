@@ -20,6 +20,7 @@ import { useMediaFeedback, type MediaFeedback } from "../../lib/use-media-feedba
 import { tagsToTokens, tokensToTags } from "../../lib/media-tags";
 import { MediaApprovals } from "./MediaApprovals";
 import { MediaFeedbackSections, type CommentTiming } from "./MediaFeedbackSections";
+import { commentsTabLabel } from "../../lib/media-comment-threads";
 import { ViewerTabs } from "./ViewerTabs";
 import { VideoClipSections } from "./VideoClipLinks";
 import { VideoRightsFields } from "./VideoRightsFields";
@@ -104,6 +105,7 @@ export function VideoDetailsInspector({
   disabled = false,
   favoriteControl,
   fileActions,
+  originalStatus,
   feedback: sharedFeedback,
   collapseFeedback,
   getIdToken,
@@ -137,6 +139,8 @@ export function VideoDetailsInspector({
   favoriteControl?: ReactNode;
   /** File actions, such as Replace video, shown with the file facts and before the Save group. */
   fileActions?: ReactNode;
+  /** The stored original's state and its check, first in File information. */
+  originalStatus?: ReactNode;
   /** Feedback loaded by the viewer, so the player timeline and this list share one state. */
   feedback?: MediaFeedback;
   collapseFeedback?: boolean;
@@ -535,6 +539,7 @@ export function VideoDetailsInspector({
   const fileFields = (
     <>
       <InspectorSection defaultOpen={false} id="file" title="File information">
+        {originalStatus}
         <dl className="video-inspector-facts">
           <div>
             <dt>Uploaded by</dt>
@@ -678,7 +683,11 @@ export function VideoDetailsInspector({
             value={contextView}
             items={[
               { value: "details", label: "Details", panelId: `${contextId}-details` },
-              { value: "comments", label: "Comments", panelId: `${contextId}-comments` },
+              {
+                value: "comments",
+                label: commentsTabLabel(feedback.comments.comments, Boolean(feedback.comments.nextCursor)),
+                panelId: `${contextId}-comments`,
+              },
               { value: "review", label: "Your review", panelId: `${contextId}-review` },
             ]}
             onChange={changeContextView}

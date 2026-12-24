@@ -1,0 +1,58 @@
+import { expect, it, vi } from "vitest";
+import { archiveTopicSlug } from "../packages/content-core/src/archive-topics";
+import { archiveTopicResponse, withTopicLinks, type ArchiveTopicReaders } from "../workers/src/public-archive-topic";
+
+const shell = '<html><head><title>Not found</title><meta name="robots" content="noindex"><link rel="canonical" href="/404/"></head><body><main id="main">Not found</main></body></html>';
+const asset = async () => new Response(shell, { headers: { "content-type": "text/html" } });
+const story = { title: "Rail <2026>", date: "2026-12-23", slug: "rail-road" };
+const topic = { name: "Arts & Entertainment", total: 60, page: 2, pages: 2, listed: true, stories: [story] };
+const none = async () => null;
+const get = (path: string, readers: Partial<ArchiveTopicReaders>, method = "GET") =>
+  archiveTopicResponse(new Request(`https://example.org${path}`, { method }), { topic: none, sections: none, ...readers }, asset);
+
+it("gives one address to the spellings of a topic", () => {
+  const spellings = ["Arts & Entertainment", "arts and entertainment", "COVID_19", "covid-19", "En Español", "Donald Payne Jr.", "Governor’s Race", "?"];
+  expect(spellings.map(archiveTopicSlug)).toEqual(["arts-and-entertainment", "arts-and-entertainment", "covid-19", "covid-19", "en-espanol", "donald-payne-jr", "governors-race", ""]);
+});
+
+it("shows the stories of a topic in the site's own page", async () => {
+  const read = vi.fn(async () => topic);
+  const response = await get("/njspotlight/topics/arts-and-entertainment/2/", { topic: read });
+  expect(read).toHaveBeenCalledWith("arts-and-entertainment", 2, "missing");
+  const html = await response!.text();
+  expect(html).toContain("<title>Arts &amp; Entertainment, page 2 — NJ PBS</title>");
+  expect(html).toContain('content="index, follow"');
+  expect(html).toContain('href="https://example.org/njspotlight/topics/arts-and-entertainment/2/"');
+  expect(html).toContain("<h1>Arts &amp; Entertainment</h1>");
+  expect(html).toContain('<a href="/njspotlight/topics/">All topics</a>');
+  expect(html).toContain('<a href="/njspotlight/rail-road/">Rail &lt;2026&gt;</a>');
+  expect(html).toContain('rel="prev" href="/njspotlight/topics/arts-and-entertainment/">Newer stories</a>');
+  const short = await get("/njspotlight/topics/water/", { topic: async () => ({ ...topic, page: 1, total: 3, listed: false }) });
+  expect(await short!.text()).toContain('content="noindex, nofollow"');
+});
+
+it("lists the sections with their number of stories", async () => {
+  const html = await (await get("/njspotlight/topics/", { sections: async () => [{ slug: "politics", name: "Politics", total: 10_678 }] }))!.text();
+  expect(html).toContain('<a href="/njspotlight/topics/politics/">Politics</a><span>10,678 stories</span>');
+});
+
+it("leaves a topic without stories and other addresses to the site, and says when there is no answer", async () => {
+  const empty = async () => ({ ...topic, total: 0, pages: 0, stories: [] });
+  expect(await get("/njspotlight/topics/none/", { topic: empty })).toBeNull();
+  const read = vi.fn(async () => topic);
+  for (const path of ["/njspotlight/rail-road/", "/njspotlight/topics/water/1/", "/njspotlight/topics/water/02/", "/njspotlight/topics/Water/"])
+    expect(await get(path, { topic: read }), path).toBeNull();
+  expect(await get("/njspotlight/topics/water/", { topic: read }, "POST")).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  const fail = async () => { throw new Error("unavailable"); };
+  const answers = await Promise.all([none, fail, async () => ({ retryAfterSeconds: 9 })].map(failure => get("/njspotlight/topics/water/", { topic: failure })));
+  expect(answers.map(answer => [answer!.status, answer!.headers.get("retry-after")])).toEqual([[503, "30"], [503, "30"], [429, "9"]]);
+});
+
+it("opens the topic page from the sections and tags of a story", async () => {
+  const html = '<a href="/search/spotlight-archive/?topic=Water">Text</a><footer class="post-topics"><a href="/search/spotlight-archive/?topic=Arts+%26+Entertainment">Arts</a></footer>';
+  const page = () => new Response(html, { headers: { "content-type": "text/html" } });
+  const story = await withTopicLinks(new Request("https://example.org/njspotlight/rail-road/"), page()).text();
+  expect(story).toBe(html.replace("/search/spotlight-archive/?topic=Arts+%26+Entertainment", "/njspotlight/topics/arts-and-entertainment/"));
+  expect(await withTopicLinks(new Request("https://example.org/posts/rail-road/"), page()).text()).toBe(html);
+});

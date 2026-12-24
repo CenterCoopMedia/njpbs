@@ -3278,6 +3278,18 @@
   .async-action-button.button-compact .async-action-copy {
     display: none;
   }
+
+  /* A details footer has room for the word, and Save is its main action: it keeps the icon and the word. */
+  :is(.ui-inspector-footer, .video-inspector-footer) .async-action-button.button-compact .async-action-copy {
+    display: inline-grid;
+  }
+
+  :is(.ui-inspector-footer, .video-inspector-footer) .async-action-copy > .button-compact-label.button-compact-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
 }
 
 .sr-only {

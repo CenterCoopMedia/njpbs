@@ -34,6 +34,7 @@ for (const width of [1280, 390]) {
 test("original status retry keeps its control in the phone transcript pane", async ({ page }) => {
   await openMediaRefinement(page, 390, "icons");
   await page.locator(".video-viewer-create").getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("button", { name: "File information", exact: true }).click();
   const check = page.getByRole("button", { name: "Check original status", exact: true });
   await expect(check).toBeEnabled();
   await page.route("**/cmsSourceMediaOriginal", route => route.fulfill({ status: 503, json: { error: "Unavailable" } }));

@@ -243,6 +243,20 @@ describe("one problem, one email", () => {
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 
+  it("sees that the page passed its check later, between two runs", async () => {
+    work.published = [story({ liveVersion: 5, pageFailed: true })];
+    await run();
+    // Version 5 never passed, and version 6 fails too.
+    work.published = [story({ liveVersion: 5, pageFailed: true, update: true })];
+    await run(later(10));
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    // Version 5 passed, and version 6 fails.
+    work.published = [story({ liveVersion: 5, update: true })];
+    await run(later(20));
+    await run(later(30));
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
+
   it("does not open a notice again that a later run sent", async () => {
     work.published = [story({ liveVersion: 3 })];
     sendEmail.mockImplementationOnce(async () => {
@@ -465,7 +479,10 @@ describe("records that wait", () => {
     expect(await mail.deliverStaffAccessEmail(id, { firestore, sendEmail, now: () => night })).toEqual({
       state: "skipped",
     });
-    expect((await firestore.doc(`staffAccessEmailOutbox/${id}`).get()).get("state")).toBe("pending");
+    const held = await firestore.doc(`staffAccessEmailOutbox/${id}`).get();
+    expect(held.get("state")).toBe("pending");
+    // Out of the due batch until 7:00 AM ET, so it does not stand in front of other account email.
+    expect(held.get("nextAttemptAt").toDate().toISOString()).toBe("2026-12-23T12:00:00.000Z");
   });
 });
 
