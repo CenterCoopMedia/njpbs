@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import admin from "../helpers/firebase-admin.js";
 import templates from "../../functions/post-templates.js";
 import contract from "../../functions/lib/post-templates.js";
+import assignment from "../../functions/assign-content.js";
+import lifecycle from "../../functions/lifecycle-transition.js";
 import save from "../../functions/save.js";
 import getContent from "../../functions/get-content.js";
 import previewSnapshot from "../../functions/lib/preview-snapshot.js";
@@ -413,6 +415,35 @@ describe("Post template trusted persistence", () => {
       expect(blocked.statusCode, JSON.stringify(blocked.body)).toBe(409);
       expect(blocked.body.error).toMatch(/Approve the translation/);
     }
+    // An approval lasts through assignments. Edit ends it.
+    const reviewer = scoped("editor", "watch");
+    await db.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true });
+    await db.doc("users/colleague").set({ accessTier: "editor", active: true });
+    const version = async () => (await db.doc(`cmsPosts/${draft.id}`).get()).data().version;
+    const assign = async (assignee) => {
+      const factory = () => assignment.createCmsAssignContentHandler({ firestore: db, requireAdminFn: async () => reviewer, log });
+      const assigned = await invoke(factory, { id: draft.id, baseVersion: await version(), assignee });
+      expect(assigned.statusCode, JSON.stringify(assigned.body)).toBe(200);
+    };
+    const move = async (action) => {
+      const moved = await invoke(lifecycle.createCmsTransitionContentHandler,
+        { collection: "cmsPosts", id: draft.id, action, baseVersion: await version() }, reviewer);
+      expect(moved.statusCode, JSON.stringify(moved.body)).toBe(200);
+    };
+    await move("approve");
+    await assign("colleague");
+    await assign(null);
+    // The approval is accepted, and each request stops at the next check: this database has no public renderer.
+    for (const [action, nextCheck] of [
+      [{ publish: true }, /Publish snapshots are not enabled/],
+      [{ scheduleAt: "2027-01-01T12:00:00.000Z" }, /need a public Post renderer/],
+    ]) {
+      const admitted = await invoke(save.createCmsSaveHandler, { ...publication, ...action, baseVersion: await version() }, reviewer);
+      expect(admitted.body.error).toMatch(nextCheck);
+    }
+    await move("edit");
+    expect((await db.doc(`cmsPosts/${draft.id}`).get()).data()).not.toHaveProperty("translationApproval");
+
     const droppedIdentity = { ...request, postSource: { id: draft.id, version: edit.body.document.version }, idempotencyKey: randomUUID() };
     expect((await invoke(save.createCmsSaveHandler, droppedIdentity)).statusCode).toBe(409);
     expect((await api(captureRequest({ sourceId: draft.id, sourceVersion: edit.body.document.version }))).statusCode).toBe(409);
