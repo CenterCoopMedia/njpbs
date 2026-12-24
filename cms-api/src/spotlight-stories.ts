@@ -63,6 +63,9 @@ export type SpotlightFeedStory = Pick<
 
 const PAGE_SIZE = 20;
 /** The years with stories, newest first, and the last change in each. */
+/** The feed of one topic. A topic without stories has no name. */
+export type SpotlightTopicFeed = { name: string; stories: SpotlightFeedStory[] };
+
 export type SpotlightSitemapYears = { year: string; modifiedAt: string }[];
 export type SpotlightSitemapStories = Pick<SpotlightStoryRow, "slug" | "modifiedAt">[];
 
@@ -108,6 +111,9 @@ const LEAD_SIZE = 4;
 const NEWS_PAGE_SIZE = 40;
 /** The newsroom puts each story in Spanish in this section, and no other story. */
 const SPANISH = "n IN (SELECT n FROM topic WHERE is_category AND topic = 'En Español') AS spanish";
+
+/** Takes the address name of a topic. */
+const IN_TOPIC = "n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)";
 
 /** The old feed had this many stories, and no videos. */
 const FEED_SIZE = 10;
@@ -320,12 +326,14 @@ export class SpotlightStories extends DurableObject<Env> {
     return { total, pages: Math.ceil(total / PAGE_SIZE), stories, ...this.#filters };
   }
 
-  /** The newest stories, without videos. */
-  feed(): SpotlightFeedStory[] {
+  /** The newest stories, without videos: of the whole site, or of one topic. */
+  feed(slug?: string): SpotlightFeedStory[] {
     const { sql } = this.ctx.storage;
+    const inTopic = slug === undefined ? "" : `AND ${IN_TOPIC}`;
     const rows = sql.exec<Omit<SpotlightFeedStory, "topics" | "image"> & { n: number; image: string | null }>(
       `SELECT n, guid, slug, title, byline, summary, published_at AS publishedAt, modified_at AS modifiedAt, image
-        FROM story WHERE NOT video AND ${this.#double().listed} ORDER BY published_at DESC, id LIMIT ?`,
+        FROM story WHERE NOT video AND ${this.#double().listed} ${inTopic} ORDER BY published_at DESC, id LIMIT ?`,
+      ...(slug === undefined ? [] : [slug]),
       FEED_SIZE,
     );
     return [...rows].map(({ n, image, ...story }) => {
@@ -388,8 +396,7 @@ export class SpotlightStories extends DurableObject<Env> {
   /** A section and a tag with the same name are one topic. */
   topic(slug: string, page: number): SpotlightTopicPage {
     const { sql } = this.ctx.storage;
-    const from = `FROM story WHERE ${this.#double().listed}
-      AND n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)`;
+    const from = `FROM story WHERE ${this.#double().listed} AND ${IN_TOPIC}`;
     const { total } = sql.exec<{ total: number }>(`SELECT count(*) AS total ${from}`, slug).one();
     const stories = sql
       .exec<SpotlightTopicPage["stories"][number]>(
@@ -450,6 +457,12 @@ export class SpotlightStories extends DurableObject<Env> {
       )
       .toArray()
       .map((topic) => ({ number: numberFor(topic.slug), slug: topic.slug, name: this.#topicName(topic.slug) }));
+  }
+
+  /** A topic has a feed when it has a page. A topic with only videos has an empty feed. */
+  topicFeed(slug: string): SpotlightTopicFeed {
+    const { name, total } = this.topic(slug, 1);
+    return total ? { name, stories: this.feed(slug) } : { name: "", stories: [] };
   }
 
   /** The spelling of the section, or the most used spelling. */

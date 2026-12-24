@@ -888,6 +888,7 @@
     {"id":"pub-preview-journal","kind":"release","sources":["functions/lib/cms-preview-pair.js","site/scripts/cms-preview-cloud-token-journal.ts"],"states":["idle","reserved","retired"]},
     {"id":"pub-preview-pair","kind":"release","sources":["functions/lib/cms-preview-pair.js"],"states":["selected","switched","old_recovery_retired"]},
     {"id":"pub-search-shard","kind":"release","sources":["functions/lib/video-search-outbox.js","functions/lib/video-search-shards.js"],"states":["pending_tombstone","ready","tombstone","removed"]},
+    {"id":"pub-search-words","kind":"release","sources":["functions/lib/video-search-words.js"],"states":["missing","behind","current"]},
     {"id":"pub-search-bootstrap","kind":"release","sources":["functions/lib/video-search-shards.js"],"states":["initializing","complete"]},
     {"id":"pub-publisher-runtime","kind":"release","sources":["publisher/worker.ts"],"states":["stopped","running","healthy","unhealthy"]},
     {"id":"pub-release-retry","kind":"release","sources":["site/scripts/no-build-cloud-release.ts"],"states":["pending","claimed","failed_retrying","failed_exhausted","terminal_batch"]},

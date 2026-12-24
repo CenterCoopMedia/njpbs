@@ -13,6 +13,8 @@ const legacyPostFunction = vi.hoisted(() => vi.fn());
 const engine = vi.hoisted(() => ({ start: vi.fn(), prepare: vi.fn(), search: vi.fn(), dispose: vi.fn() }));
 vi.mock('../../packages/browser-search', () => ({ createMeaningSearch: () => engine, fuseRanks: (a: string[], b: string[], limit: number) => [...new Set([...a, ...b])].slice(0, limit) }));
 vi.mock('../src/lib/functions', () => ({ postFunction: vi.fn(), HttpError: class extends Error { constructor(public status: number, _message?: string, public data: Record<string, unknown> = {}) { super('Request failed'); } } }));
+const searchVideoWords = vi.hoisted(() => vi.fn());
+vi.mock('../src/lib/video-search-shards', async (original) => ({ ...await original<object>(), searchVideoWords }));
 vi.mock('../src/lib/video-production', () => ({ getVideoTranscript: vi.fn(), videoTime: (value: number) => `${value}s` }));
 vi.mock('../src/lib/source-media', () => ({ createSourceMediaRead: vi.fn(), listSourceMedia: vi.fn() }));
 const asset = { id: 'video', sourceId: 'video-library', name: 'Meeting', description: 'Council', tags: ['news'], uploadedBy: { uid: 'staff' }, rightsStatus: 'complete', viewingCopy: { state: 'ready' } };
@@ -32,6 +34,8 @@ beforeEach(() => {
     if ((args[2] as { action?: string }).action === 'manifest') throw new HttpError(400, 'Old Function');
     return legacyPostFunction(...args);
   });
+  // The library load is tested alone here; "words from the server" below has its own answers.
+  searchVideoWords.mockReset().mockRejectedValue(new HttpError(400, 'Old Function'));
   engine.start.mockResolvedValue(undefined); engine.prepare.mockResolvedValue({ count: 2 }); engine.search.mockResolvedValue([]);
   vi.mocked(legacyPostFunction).mockResolvedValue(page);
   vi.mocked(getVideoTranscript).mockResolvedValue({ success: true, cached: true, segments: undefined, nextCursor: undefined, transcript: { state: 'ready', editRevision: 2 } });
@@ -525,5 +529,150 @@ describe('versioned private video search', () => {
     hidden.mockReturnValue(false); fireEvent(document, new Event('visibilitychange')); await flush();
     expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
     hidden.mockRestore();
+  });
+});
+
+describe('words from the server', () => {
+  const found = (fields = {}) => ({ schema: 1, videos: 486, transcripts: 99, more: false,
+    items: [{ asset, matches: 1, reviewed: true, languageCode: 'en-US', passages: [chunk] }], ...fields });
+  // The library is still loading: its first request never answers.
+  beforeEach(() => { vi.mocked(postFunction).mockImplementation(() => new Promise(() => {})); });
+
+  it('shows the exact words before the library has loaded, and says what it does', async () => {
+    let answer: (value: unknown) => void = () => {};
+    searchVideoWords.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    mount(); await flush();
+    expect(screen.getByRole('status')).toHaveTextContent('Searching the words in all videos.');
+    await flush(200);
+    expect(searchVideoWords).toHaveBeenCalledExactlyOnceWith('video-library', 'school', getIdToken, expect.any(AbortSignal));
+    await act(async () => { answer(found()); });
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toHaveTextContent('school funding');
+    expect(screen.getByRole('status')).toHaveTextContent('Searched the words in 486 videos · 99 transcripts. Search by meaning is loading.');
+  });
+  it('asks once after typing stops and drops the answer for older text', async () => {
+    const signals: AbortSignal[] = [];
+    searchVideoWords.mockImplementation((_source, _query, _token, signal) => { signals.push(signal); return new Promise(() => {}); });
+    const view = mount({}, false, 'sch'); await flush(100);
+    const show = (query: string) => view.rerender(<VideoMeaningSearch userId="staff" sourceId="video-library" query={query} getIdToken={getIdToken} filters={{}} disabled={false} onOpen={onOpen} />);
+    show('scho'); await flush(200); show('school'); await flush(200);
+    expect(searchVideoWords.mock.calls.map(call => call[1])).toEqual(['scho', 'school']);
+    expect(signals.map(signal => signal.aborted)).toEqual([true, false]);
+  });
+  it.each(['s', 's'.repeat(201)])('sends no request for text of the wrong length', async query => {
+    mount({}, false, query); await flush(500);
+    expect(searchVideoWords).not.toHaveBeenCalled();
+  });
+  it('shows the whole count when only some passages were sent, and keeps text beside a match out of the count', async () => {
+    const beside = { ...chunk, id: 'video/transcript/2/1', segmentIndex: 1, text: 'next vote', startSeconds: 18, endSeconds: 20 };
+    searchVideoWords.mockResolvedValue(found({ more: true, items: [{ ...found().items[0], matches: 57, passages: [chunk, beside] }] }));
+    mount(); await flush(200);
+    expect(screen.getByText('1 of 57 matches')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toHaveTextContent('school funding next vote');
+    expect(screen.queryByRole('button', { name: 'Meeting at 18s' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Many videos have these words. Add a word to find fewer.');
+  });
+  it('applies the filters of the page to found videos', async () => {
+    searchVideoWords.mockResolvedValue(found());
+    mount({ tag: 'other' }); await flush(200);
+    expect(screen.queryByRole('button', { name: /Meeting/ })).not.toBeInTheDocument();
+    expect(screen.getByText('No matching videos.')).toBeInTheDocument();
+  });
+  it('shows a video once, with its loaded text, when the library has it too', async () => {
+    searchVideoWords.mockResolvedValue(found());
+    vi.mocked(postFunction).mockImplementation(async (...args) => {
+      if ((args[2] as { action?: string }).action === 'manifest') throw new HttpError(400, 'Old Function');
+      return page as never;
+    });
+    mount(); await flush(200);
+    expect(screen.getAllByRole('button', { name: 'Meeting at 12s' })).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Library scan finished. 1 video checked');
+  });
+  // The library is loaded with this text; the long passage does not fit under the browser limit.
+  const load = (chunks: (typeof chunk)[]) => vi.mocked(postFunction).mockImplementation(async (...args) => {
+    if ((args[2] as { action?: string }).action === 'manifest') throw new HttpError(400, 'Old Function');
+    return batch([item({ chunks })]) as never;
+  });
+  const long = { ...chunk, id: 'video/transcript/2/1', segmentIndex: 1, text: 'x'.repeat(6 * 1024 * 1024) };
+  const last = { ...chunk, id: 'video/transcript/2/2', segmentIndex: 2, text: 'school buses', startSeconds: 30, endSeconds: 33 };
+  it('keeps found passages of a video that the browser limit cut off', async () => {
+    searchVideoWords.mockResolvedValue(found({ items: [{ ...found().items[0], matches: 2, passages: [chunk, last] }] }));
+    load([chunk, long, last]);
+    mount(); await flush(200);
+    expect(screen.getByRole('status')).toHaveTextContent('Browser search limit reached');
+    expect(screen.getAllByRole('button', { name: 'Meeting at 12s' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Meeting at 30s' })).toHaveTextContent('school buses');
+  });
+  it('does not mix two versions of a transcript', async () => {
+    const newer = { ...last, id: 'video/transcript/3/2', editRevision: 3 };
+    searchVideoWords.mockResolvedValue(found({ items: [{ ...found().items[0], passages: [newer] }] }));
+    load([chunk]);
+    mount(); await flush(200);
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Meeting at 30s' })).not.toBeInTheDocument();
+  });
+  it('does not show an answer that arrives after its access check ran out', async () => {
+    let answer: (value: unknown) => void = () => {};
+    searchVideoWords.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; })).mockImplementation(() => new Promise(() => {}));
+    mount(); await flush(200); await flush(60_000);
+    const late: string[] = [];
+    const watch = new MutationObserver(() => late.push(document.body.textContent ?? ''));
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await act(async () => { answer(found()); });
+    watch.disconnect();
+    expect(late.join(' ')).not.toContain('school funding');
+    expect(screen.queryByRole('button', { name: /Meeting at/ })).not.toBeInTheDocument();
+  });
+  it('asks again while results are open and removes them when that is refused', async () => {
+    searchVideoWords.mockResolvedValueOnce(found()).mockRejectedValue(new HttpError(403, 'No access'));
+    mount(); await flush(200);
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+    await flush(45_000);
+    expect(searchVideoWords).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
+  });
+  it('removes found text one minute after its access check when the next request hangs', async () => {
+    searchVideoWords.mockResolvedValueOnce(found()).mockImplementation(() => new Promise(() => {}));
+    mount(); await flush(200);
+    await flush(59_000);
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+    await flush(1_000);
+    expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
+  });
+  it('keeps that minute while staff type and every new request hangs', async () => {
+    searchVideoWords.mockResolvedValueOnce(found()).mockImplementation(() => new Promise(() => {}));
+    const view = mount(); await flush(200);
+    for (const query of ['school f', 'school fu', 'school fun', 'school fund', 'school fundi']) {
+      await flush(11_000);
+      view.rerender(<VideoMeaningSearch userId="staff" sourceId="video-library" query={query} getIdToken={getIdToken} filters={{}} disabled={false} onOpen={onOpen} />);
+      expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+    }
+    await flush(5_000);
+    expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
+  });
+  it('tries again by itself after a failure', async () => {
+    searchVideoWords.mockRejectedValueOnce(new HttpError(503, 'Later')).mockResolvedValue(found());
+    mount(); await flush(200);
+    expect(screen.getByText('No matches in the text indexed so far.')).toBeInTheDocument();
+    await flush(45_000);
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+  });
+  it('removes found text while the tab is hidden and searches again on return', async () => {
+    searchVideoWords.mockResolvedValue(found());
+    mount(); await flush(200);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange')); await flush();
+    expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event('visibilitychange')); await flush(200);
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+  });
+  it('removes a found video that changed instead of opening it', async () => {
+    searchVideoWords.mockResolvedValue(found());
+    vi.mocked(getVideoTranscript).mockResolvedValue({ success: true, cached: true, segments: undefined, nextCursor: undefined, transcript: { state: 'ready', editRevision: 3 } });
+    mount(); await flush(200);
+    fireEvent.click(screen.getByRole('button', { name: 'Meeting at 12s' })); await flush();
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('This result changed');
   });
 });

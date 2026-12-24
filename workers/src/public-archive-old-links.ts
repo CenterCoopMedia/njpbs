@@ -37,13 +37,19 @@ async function newPath(
   pathname: string,
   { storyAt, topicOfTag, readAuthor, readPage }: OldLinkReaders,
 ): Promise<string | null> {
+  // Each section and tag of the old site had a feed below its own address.
+  const [, section] = /^(.+)\/feed\/?$/.exec(pathname) ?? [];
   const storyPath = oldStoryPath(pathname);
   if (storyPath) {
     const slug = await storyAt(SENT_ON.get(storyPath) ?? storyPath);
-    return slug && `/njspotlight/${slug}/`;
+    // The feed of the podcasts looks like the address of a story.
+    if (slug || !section) return slug && `/njspotlight/${slug}/`;
   }
-  const list = oldListPath(pathname);
-  if (!list) return null;
+  // A tag can have the name "feed" itself.
+  const whole = oldListPath(pathname);
+  const list = whole ?? (section ? oldListPath(section) : null);
+  const isFeed = !whole;
+  if (!list || (isFeed && !("topic" in list || "tag" in list))) return null;
   if ("page" in list) {
     // A redirect that leads to "not found" is worse than none, so the page must answer first.
     // A page that staff renamed answers with its new address.
@@ -64,7 +70,7 @@ async function newPath(
     return author && (author.temporary ? path : (author.moved ?? path));
   }
   const topic = "topic" in list ? list.topic : await topicOfTag(list.tag);
-  return topic && `/njspotlight/topics/${topic}/`;
+  return topic && `/njspotlight/topics/${topic}/${isFeed ? "feed/" : ""}`;
 }
 
 /**

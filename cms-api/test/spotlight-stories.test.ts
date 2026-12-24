@@ -221,6 +221,21 @@ it("lists the stories of a topic, and the topics with at least ten stories", asy
   expect(drums).toMatchObject({ name: "Drums", total: 9, listed: false });
   expect((drums as { stories: { slug: string }[] }).stories[0].slug).toBe("topic-18");
   expect(await topic("drums", 2)).toMatchObject({ total: 9, stories: [] });
+  // The feed has the ten newest stories of the topic and no videos.
+  await post([
+    { id: "topic-20", row: { ...story(20, ["Arts & Sound"]).row, video: true } },
+    story(21, ["Another topic"]),
+    { id: "topic-22", row: { ...story(22, ["Only videos"]).row, video: true } },
+  ]);
+  const feed = (slug: string) => reader().getSpotlightTopicFeed(slug, "192.0.2.7");
+  const sound = await feed("arts-and-sound");
+  if (!sound || !("name" in sound)) throw new Error("No answer");
+  expect(sound.name).toBe("Arts & Sound");
+  expect(sound.stories.map(({ slug }) => slug)).toEqual(Array.from({ length: 10 }, (_, n) => `topic-${19 - n}`));
+  expect(await feed("only-videos")).toEqual({ name: "Only videos", stories: [] });
+  expect(await feed("never-there")).toEqual({ name: "", stories: [] });
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopicFeed("drums", "192.0.2.7")).toBeNull();
+  await post([20, 21, 22].map((n) => ({ id: `topic-${n}`, row: null })));
   const slugs = await reader().getSpotlightTopicSlugs("192.0.2.7");
   expect(slugs).toContain("arts-and-sound");
   expect(slugs).not.toContain("drums");

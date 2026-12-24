@@ -35,6 +35,7 @@ import {
   readSpotlightStories,
   SpotlightStories,
   type SpotlightFeedStory,
+  type SpotlightTopicFeed,
   type SpotlightNewsPage,
   type SpotlightSearch,
   type SpotlightSearchReply,
@@ -581,6 +582,14 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   /** The stories of the NJ Spotlight feed, or null without their database. Only where the section is part of the site (#1395). */
   async getSpotlightFeed(address: string): Promise<SpotlightFeedStory[] | { retryAfterSeconds: number } | null> {
     return this.#readSpotlight(address, (stories) => stories.feed());
+  }
+
+  /** The feed of one topic, by the address name of the topic. */
+  async getSpotlightTopicFeed(
+    slug: string,
+    address: string,
+  ): Promise<SpotlightTopicFeed | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.topicFeed(slug));
   }
 
   async getSpotlightSitemapYears(
