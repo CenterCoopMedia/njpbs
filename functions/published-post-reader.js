@@ -23,6 +23,7 @@ const { assertPublishedAssetProjection } = require("./lib/published-media-safety
 const { assertPublishedMediaReadiness } = require("./lib/public-deployment");
 const chrome = require("./lib/published-chrome-projection");
 const { readForPublicRevision } = require("./lib/public-revision-cache");
+const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./lib/public-context-revision");
 const { noteRecordClock } = require("./lib/public-page-reuse");
 const { readFieldsInTransaction } = require("./lib/transaction-field-read");
 const { selectedBlock, selectedAssets } = require("./lib/public-content-projection");
@@ -713,6 +714,17 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
     }
   }
   const selected = slugs.map((slug) => projectPublishedPostSnapshot(owners.get(slug), slug, now, true));
+  const replies = await readPostCardReplies({ firestore, transaction, selected });
+  return selected.map((result) => (result.kind === "snapshot" ? replies.get(result.owner.id) : result));
+}
+
+/** The authors and media of the selected Posts, under the same fences as one Post, by Post id. */
+async function readPostCardReplies({
+  firestore,
+  transaction,
+  selected,
+  readRefs = (refs) => transaction.getAll(...refs),
+}) {
   const cards = selected
     .filter((result) => result.kind === "snapshot")
     .map((result) => {
@@ -735,13 +747,13 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
     ]),
   ]);
   const uniqueRefs = [...new Map(refs.map((ref) => [ref.path, ref])).values()];
-  const snapshots = uniqueRefs.length ? await transaction.getAll(...uniqueRefs) : [];
+  const snapshots = uniqueRefs.length ? await readRefs(uniqueRefs) : [];
   const rows = new Map(snapshots.map((snapshot) => [snapshot.ref.path, snapshot]));
   const uploadedMedia = cards.some((card) =>
     card.assetIds.some((id) => rows.get(`media_assets/${id}`).data()?.source === "upload"),
   );
   const pointer = uploadedMedia ? (await transaction.get(firestore.doc("system/publicDeployment"))).data() : null;
-  const replies = new Map(
+  return new Map(
     cards.map((card) => {
       const authors = projectPublishedAuthors(
         card.authorIds,
@@ -785,12 +797,106 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
       return [card.owner.id, reply];
     }),
   );
-  return selected.map((result) => (result.kind === "snapshot" ? replies.get(result.owner.id) : result));
+}
+
+const POST_INDEX_LIMIT = 1000;
+// The Worker waits 3 seconds in all. After this time the prepared list answers, and the read fills the cache.
+const POST_INDEX_WAIT_MS = 1500;
+/** Metadata that a Post's own page shows and the list does not. */
+const NOT_LISTED = [
+  "heroBackgroundImage",
+  "heroBackgroundPosition",
+  "postSidebar",
+  "publishedLayout",
+  "relatedPostIds",
+  "seo",
+  "social",
+];
+
+/** Every Post of the public list, without its body, for the Worker's list renderer. It is used while the prepared
+ * list is older than the newest Post change. One instance reads the documents once for each public context revision.
+ * Null keeps the prepared list. */
+async function readLivePostIndex({
+  firestore,
+  rendererSha,
+  now = new Date(),
+  log = logger,
+  waitMs = POST_INDEX_WAIT_MS,
+}) {
+  let timer;
+  try {
+    const read = runReadOnlyTransaction(firestore, async (transaction) => {
+      const contextRevision = await readPublicContextRevisionInTransaction(transaction, firestore);
+      const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
+      if (pointer?.activeCommitSha !== rendererSha) throw new Error("The code release changed");
+      const rows = await readForPublicRevision(transaction, "post-index", async () => {
+        const { docs } = await transaction.get(
+          firestore
+            .collection("cmsPosts")
+            .where("published.metadata.type", "==", "post")
+            .limit(POST_INDEX_LIMIT + 1)
+            .select(
+              "deleted",
+              "publiclyVisible",
+              "status",
+              "version",
+              "publicSourceVersion",
+              "published.sourceVersion",
+              "published.publishedAt",
+              "published.metadata",
+            ),
+        );
+        return docs;
+      });
+      if (rows.length > POST_INDEX_LIMIT) throw new Error("The Post list exceeds its limit");
+      const selected = rows.flatMap((row) => {
+        const stored = row.data().published.metadata;
+        const result = projectPublishedPostSnapshot(new Map([[row.id, row]]), stored.slug, now, true);
+        if (result.kind !== "snapshot" || stored.seo?.noindex === true || stored.spotlightArchive === true) return [];
+        for (const field of NOT_LISTED) delete result.published.metadata[field];
+        return [result];
+      });
+      const cards = await readPostCardReplies({
+        firestore,
+        transaction,
+        selected,
+        readRefs: (refs) => readForPublicRevision(transaction, "post-index-records", () => transaction.getAll(...refs)),
+      });
+      const chrome = await readPublishedChrome(firestore, transaction, now);
+      const unique = (field) => [
+        ...new Map([...cards.values()].flatMap((card) => card[field]).map((value) => [value.id, value])).values(),
+      ];
+      return {
+        published: {
+          kind: "published-post-index",
+          complete: true,
+          documents: [...cards.values()].map((card) => card.document),
+          assets: unique("assets"),
+          authors: unique("authors"),
+          ...chrome,
+          sourceSeal: { rendererSha, contextRevision, contextDigest: publicContextDigest(contextRevision) },
+        },
+        expiresAt: null,
+      };
+    });
+    const limit = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("The Post list read is slow")), waitMs);
+    });
+    return await Promise.race([read, limit]);
+  } catch (error) {
+    log.warn?.("live Post list read unavailable", {
+      reason: error instanceof Error ? error.message.slice(0, 200) : "unknown",
+    });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 module.exports = {
   readPublishedPost,
   readPublishedHomePostCards,
+  readLivePostIndex,
   readPublishedChrome,
   publicAuthorSnapshot,
   publicRichText,

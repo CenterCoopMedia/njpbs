@@ -974,6 +974,8 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect((await db.collection("admin_logs").get()).size).toBe(2);
     expect((await db.doc("cmsBackgroundOutputs/listings").get()).data().status).toBe("pending");
     expect((await db.doc("system/publicDeployment").get()).data().lastReservedGeneration).toBe(1);
+    // The Post list compares this revision with its prepared copy.
+    expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toMatchObject({ revision: 2, recordRevisions: { posts: 2 } });
   });
   it("removes later-release snapshot seals when republishing a nonfigure Post", async () => {
     expect((await publish()).code).toBe(200);
@@ -1380,6 +1382,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect(response.code, JSON.stringify(response.body)).toBe(200);
     expect((await current()).publiclyVisible).toBe(false);
     expect((await state()).visible).toBe(false);
+    expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toMatchObject({ revision: 3, recordRevisions: { posts: 3 } });
     const tombstone = await worker().fetch(new Request("https://njpbs.org/posts/pilot-story/"));
     expect(tombstone.status).toBe(410);
     expect(tombstone.headers.get("x-njpbs-publication-operation")).toBe((await state()).operationId);

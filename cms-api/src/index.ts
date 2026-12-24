@@ -188,7 +188,7 @@ export type NoBuildPostReadOptions =
       retainedAggregate?: true;
       /** The Worker removes a withdrawn Program or Event by its address. */
       withdrawnRecords?: true;
-      /** The Worker can render the Programs list from the accepted Programs. */
+      /** The Worker can render this list from the accepted Programs or Posts. */
       liveRecords?: true;
       /** The Worker renews an answer that it already holds. Only the timing log uses this. */
       background?: true;

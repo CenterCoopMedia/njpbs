@@ -23,6 +23,7 @@ const { createPostBackgroundOutputs } = require("./post-background-outputs");
 const {
   bumpPublicContextRevision,
   readPublicContextInTransaction,
+  readPublicContextRevisionInTransaction,
   readPublicBackgroundContextInTransaction,
 } = require("./public-context-revision");
 
@@ -493,7 +494,7 @@ async function prepareNoBuildPostPublication({
   }
   // An initialized complete context is a release prerequisite, not a constant
   // synthesized by the pilot. Every relevant producer advances it atomically.
-  await readPublicContextInTransaction(transaction, firestore);
+  const contextRevision = (await readPublicContextRevisionInTransaction(transaction, firestore)) + 1;
   const previousQueueRef = state.operationId ? firestore.doc(`cmsPublishQueue/${state.operationId}`) : null;
   const previousQueue = previousQueueRef ? (await transaction.get(previousQueueRef)).data() : null;
   if (previousQueueRef && previousQueue?.transport !== TRANSPORT) refuse();
@@ -672,6 +673,7 @@ async function prepareNoBuildPostPublication({
       transaction.create(queueRef, queue);
       transaction.set(owner.ref, nextOwner);
       bumpPublicContextRevision(transaction, firestore, {
+        recordPublication: { family: "posts", contextRevision },
         withdrawal: !operation.visible,
         postWithdrawal: removalContext,
         withdrawnAddresses: { postId: documentId, slugs: operation.ownedSlugs },

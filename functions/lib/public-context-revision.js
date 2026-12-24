@@ -35,7 +35,7 @@ function bumpPublicContextRevision(
       schemaVersion: 1,
       revision: FieldValue.increment(1),
       changedAt: FieldValue.serverTimestamp(),
-      // The context that holds the newest change of each record family.
+      // The context that holds the newest change of each record family, and of the Posts.
       ...(recordPublication
         ? { recordRevisions: { [recordPublication.family]: recordPublication.contextRevision } }
         : {}),

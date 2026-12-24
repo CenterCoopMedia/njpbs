@@ -19,16 +19,14 @@ import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { resolvePublicCreditLinks } from "../lib/public-author-links";
 import { postIndexFilterHref } from "../lib/post-index-links";
 
-const [entries, authors, navigation] = await Promise.all([
-  getCollection("cmsPosts"),
-  getCollection("cmsAuthorsPublic"),
-  getCollection("cmsSiteNavigation"),
-]);
-const publicAuthors = authors.map((author) => ({
-  authorId: author.data.authorId,
-  displayName: author.data.displayName,
-  slug: author.data.slug,
-}));
+// The Worker renders the accepted Posts while the built list is older.
+const live = Astro.locals.cmsRender?.content;
+const entries = live ? live.posts.map((data) => ({ data })) : await getCollection("cmsPosts");
+const authors = live ? live.authors : (await getCollection("cmsAuthorsPublic")).map((author) => author.data);
+const navigation = live
+  ? live.settings.find((setting) => setting.settingId === "site-navigation")
+  : (await getCollection("cmsSiteNavigation")).find((item) => item.id === "site-navigation")?.data;
+const publicAuthors = authors.map(({ authorId, displayName, slug }) => ({ authorId, displayName, slug }));
 const posts = entries
   .filter((entry) => !entry.data.noindex && !entry.data.spotlightArchive)
   .map((entry) => ({
@@ -63,7 +61,7 @@ const browseBylines = browseItems(
 const underwriting = await underwritingSettings(Astro.locals);
 const underwritingBanner = underwritingPlacements(underwriting, "banner", { site: "njpbs" });
 const underwritingRail = underwritingPlacements(underwriting, "rail", { site: "njpbs" });
-const browseConfig = navigation.find((item) => item.id === "site-navigation")?.data.postsBrowse;
+const browseConfig = navigation && "postsBrowse" in navigation ? navigation.postsBrowse : undefined;
 const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT;
 ---
 
