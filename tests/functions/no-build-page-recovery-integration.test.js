@@ -265,12 +265,12 @@ it.each(["deploying", "mismatch", "missing claim", "timeout"])("a confirmed Page
   for (const path of state.ownedPaths) for (const method of ["GET", "HEAD"]) {
     expect(await absence.readPublicAbsence({ firestore, path })).toBe(true);
     const response = await instance.fetch(new Request(`${target.origin}${path}`, { method }));
-    expect(response.status).toBe(410);
-    expect(await response.text()).toBe("");
-    expect(response.headers.get("x-njpbs-content-source")).toBe("durable-page-withdrawal");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe(method === "HEAD" ? "" : "Page unavailable");
   }
 });
-it("serves a newer Page republish without deleting the durable withdrawal and refuses its subsequent outage", async () => {
+it("serves a newer Page republish without deleting the durable withdrawal and never says gone in a later outage", async () => {
   await seed(false);
   const marker = { pageId, operationId, sourceVersion: 7, revision: 2, ownedPaths: state.ownedPaths, verifiedAt: 1234 };
   const published = { ...document.published, sourceVersion: 9 };
@@ -282,7 +282,7 @@ it("serves a newer Page republish without deleting the durable withdrawal and re
   expect((await instance.fetch(new Request(`${target.origin}/proof-page/`))).status).toBe(200);
   expect((await instance.fetch(new Request(`${target.origin}/old-proof/`))).status).toBe(308);
   await firestore.doc("system/publicDeployment").update({ state: "deploying" });
-  expect((await instance.fetch(new Request(`${target.origin}/proof-page/`))).status).toBe(410);
+  expect((await instance.fetch(new Request(`${target.origin}/proof-page/`))).status).toBe(503);
   expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().title).toBe("Private later draft");
 });
 it("bounds failed attempts, and an authorized retry resumes only the exact original operation", async () => {

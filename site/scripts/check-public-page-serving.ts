@@ -324,16 +324,16 @@ try {
     for (const path of removed.receipt.ownedPaths)
       for (const method of ["GET", "HEAD"]) {
         const response = await runtime.dispatchFetch(`https://dev-public.example.org${path}`, { method });
-        assert.equal(response.status, 410);
-        assert.equal(await response.text(), "");
-        assert.equal(response.headers.get("x-njpbs-content-source"), "durable-page-withdrawal");
+        assert.equal(response.status, 503);
+        assert.equal(await response.text(), method === "HEAD" ? "" : "Page unavailable");
+        assert.equal(response.headers.get("x-njpbs-unavailable-reason"), "page-withdrawal-unknown");
       }
   }
   await service.fetch("https://fixture.invalid/republish");
   assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status, 200);
   assert.equal(JSON.parse(await (await withdrawalBucket.get(withdrawalKey))!.text()).withdrawals[0].revision, 6);
   await service.fetch("https://fixture.invalid/outage");
-  assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status, 410);
+  assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status, 503);
   console.log(
     JSON.stringify({ event: "public-page-serving-contract", rendererSha, pages: pageIds, network: "denied" }),
   );

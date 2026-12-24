@@ -627,7 +627,7 @@ it("keeps routes no Page can own on Assets when the Page catalog is malformed", 
   for (const path of ["/search/", "/wiki/"]) expect(await worker.fetch(new Request(`https://dev-public.example.org${path}`))).toBeNull();
   expect((await worker.fetch(new Request("https://dev-public.example.org/contact/")))!.status).toBe(503);
 });
-it("rechecks durable absence before Assets when a marker appears during authority refusal", async () => {
+it("rechecks the withdrawal before Assets when a marker appears during authority refusal", async () => {
   const marker = { pageId: "contact", operationId: "A".repeat(20), sourceVersion: 7,
     revision: 3, ownedPaths: ["/contact/"], verifiedAt: 1234 };
   const readWithdrawal = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(marker);
@@ -635,12 +635,12 @@ it("rechecks durable absence before Assets when a marker appears during authorit
   const worker = createNoBuildPageWorker({ rendererSha: "a".repeat(40), rendererReady: true, readWithdrawal,
     getDecision: async () => { throw new Error("Authority unavailable"); }, fetchAsset,
     cache: { async match() {}, async put() {} }, render: async () => "" });
-  expect((await worker.fetch(new Request("https://dev-public.example.org/contact/")))!.status).toBe(410);
+  expect((await worker.fetch(new Request("https://dev-public.example.org/contact/")))!.status).toBe(503);
   expect(readWithdrawal).toHaveBeenCalledTimes(2);
   expect(fetchAsset).not.toHaveBeenCalled();
 });
 
-it.each(["deploying", "mismatch", "missing claim", "timeout", "renderer unavailable"])("keeps canonical and alias Page withdrawals absent during %s", async reason => {
+it.each(["deploying", "mismatch", "missing claim", "timeout", "renderer unavailable"])("does not say gone, and shows no copy, for a Page with a withdrawal during %s", async reason => {
   const marker = { pageId: "contact", operationId: "A".repeat(20), sourceVersion: 7,
     revision: 3, ownedPaths: ["/contact/", "/old-contact/"], verifiedAt: 1234 };
   const text = encodePageWithdrawalManifest({ schemaVersion: 1, workerName: "template-dev-public", contextRevision: 3,
@@ -656,10 +656,10 @@ it.each(["deploying", "mismatch", "missing claim", "timeout", "renderer unavaila
     cache: { async match() { return undefined; }, async put() {} }, render: async () => "" });
   for (const path of marker.ownedPaths) for (const method of ["GET", "HEAD"]) {
     const response = await worker.fetch(new Request(`https://dev-public.example.org${path}`, { method }));
-    expect(response!.status).toBe(410);
-    expect(await response!.text()).toBe("");
+    expect(response!.status).toBe(503);
+    expect(await response!.text()).toBe(method === "HEAD" ? "" : "Page unavailable");
     expect(response!.headers.get("cache-control")).toBe("no-store");
-    expect(response!.headers.get("x-njpbs-content-source")).toBe("durable-page-withdrawal");
+    expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("page-withdrawal-unknown");
   }
   expect(fetchAsset).not.toHaveBeenCalled();
 });
@@ -703,15 +703,19 @@ it.each([true, false])("lets the existing download and refresh requests reach As
   expect(await worker.fetch(new Request("https://dev-public.example.org/_schedule-sources.json?cms-schedule=proof"))).toBeNull();
 });
 
-it("keeps a withdrawn Schedule absent during the same authority outage", async () => {
+it.each(["no answer", "no schedule"])("does not say gone, and shows no copy, for a Schedule with a withdrawal: %s", async reason => {
   const marker = { pageId: "schedule", operationId: "A".repeat(20), sourceVersion: 7,
     revision: 3, ownedPaths: ["/schedule/"], verifiedAt: 1234 };
   const worker = createNoBuildPageWorker({ rendererSha: "a".repeat(40), rendererReady: true,
-    readWithdrawal: async () => marker, getDecision: async () => { throw new Error("No authority"); },
+    readWithdrawal: async () => marker, getDecision: async path => {
+      if (reason === "no answer") throw new Error("No authority");
+      return { kind: "schedule-unavailable", path };
+    },
     fetchAsset: async () => new Response("Old Schedule"), cache: { async match() {}, async put() {} }, render: async () => "" });
   const response = await worker.fetch(new Request("https://dev-public.example.org/schedule/"));
-  expect(response!.status).toBe(410); expect(response!.headers.get("x-njpbs-content-source")).toBe("durable-page-withdrawal");
-  expect(await response!.text()).toBe("");
+  expect(response!.status).toBe(503);
+  expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("page-withdrawal-unknown");
+  expect(await response!.text()).toBe("Page unavailable");
 });
 
 it.each([false, true])("loads the actual Admin freshness request from Assets while the Page lane is unavailable (%s)", async rendererReady => {
