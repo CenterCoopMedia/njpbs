@@ -317,6 +317,21 @@ it("waits for the photo of a late story, and refuses an export of some days", as
   await expect(importSpotlightArchive(late)).rejects.toThrow("Use an export of all stories");
 });
 
+it("does not link to a late story that waits for its photo", async () => {
+  const file = join(await mkdtemp(join(tmpdir(), "spotlight-waits-")), "changed.ndjson");
+  const { permalink } = JSON.parse((await readFile(fixture, "utf8")).split("\n").find(line => line.includes('"postId":"62"')));
+  await writeChanged(file, {
+    64: { sourceStatus: "publish", html: `<p><a href="${permalink}">First</a></p>`, postDate: "2020-06-01T08:00:00", postDateUtc: "2020-06-01T12:00:00Z" },
+    67: { sourceStatus: "private" },
+  });
+  await firestore.recursiveDelete(firestore.doc(`spotlightArchiveStories/${id}`));
+  expect(await importSpotlightArchive({ firestore, file, since: 0, apply: true }))
+    .toMatchObject({ late: { new: 2 }, archived: 1, review: { "file-not-copied": 1 } });
+  const story = JSON.stringify((await firestore.doc("spotlightArchiveStories/wp-example-news-64").get()).data().published.blocks);
+  expect(story).toContain(permalink);
+  expect((await firestore.doc("spotlightArchiveIndex/state").get()).data().pending).toEqual([id]);
+});
+
 it("splits the search rows below the document size limit", () => {
   const rows = Array.from({ length: 4_100 }, (_, n) =>
     [`wp-example-news-${n}`, "Título ".repeat(30), "2020-01-01", "Ann Writer, ".repeat(20), `a-slug-${n}`]);
@@ -341,10 +356,12 @@ it("takes back a story whose address a Post took during the load", async () => {
       };
     },
   });
-  const summary = await importSpotlightArchive({ firestore: racing, file: fixture, apply: true });
+  const summary = await importSpotlightArchive({ firestore: racing, file: fixture, apply: true, only: new Set(["62"]) });
   expect(summary.review["address-taken"]).toBe(1);
   expect((await firestore.doc(`spotlightArchiveStories/${id}`).get()).exists).toBe(false);
   expect((await call({ action: "search" })).value.stories.map(story => story.id)).not.toContain(id);
+  // The next load with --since names it again.
+  expect((await firestore.doc("spotlightArchiveIndex/state").get()).data().pending).toEqual([id]);
 });
 
 it("shows a photo that only the archive holds, and Edit adds it to the media library", async () => {

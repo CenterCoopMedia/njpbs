@@ -117,7 +117,9 @@ async function lateStories({ firestore, file, since, posts, report }) {
     late.set(story.postId, action);
     await name(id, story, action);
   }
-  const files = rows.filter(({ kind }) => kind === "attachment").map((row) => ({ sourceUrl: row.attachmentUrl }));
+  const files = rows
+    .filter(({ kind }) => kind === "attachment")
+    .map((row) => ({ assetId: row.postId, sourceUrl: row.attachmentUrl }));
   return { late, counts, files: mediaIndex(files) };
 }
 
@@ -149,27 +151,41 @@ export async function importSpotlightArchive({
   if (found) only = new Set(found.late.keys());
   // The archive loads in parts, so a story also links to earlier stories, in the archive or in Posts.
   const earlier = only && (await firestore.collection(STORIES).select().get()).docs.map(({ id }) => id);
-  const context = await archiveContext({
-    firestore,
-    file,
-    extraBylines,
-    keptPhotos,
-    gonePlayers,
-    tables,
-    only,
-    linked: only && new Set([...posts, ...earlier]),
-    archiveMedia: true,
-  });
+  const readContext = () =>
+    archiveContext({
+      firestore,
+      file,
+      extraBylines,
+      keptPhotos,
+      gonePlayers,
+      tables,
+      only,
+      linked: only && new Set([...posts, ...earlier]),
+      archiveMedia: true,
+    });
+  let context = await readContext();
   const counts = { archived: 0, alreadyPosts: 0, review: {}, conversionIssues: {} };
+  const selected = [...(only ?? [])].map((postId) => archivePostId(context.source, postId));
+  if (found) {
+    // A later run would not see that a story lost a file here, so the story waits until the file is copied.
+    const waiting = context.stories.filter((story) => {
+      if (importExclusion(story, only)) return false;
+      const lost = new Set();
+      return !archiveStory(story, withLostFiles(context, found.files, lost)).error && lost.size;
+    });
+    for (const { postId } of waiting) {
+      only.delete(postId);
+      counts.review["file-not-copied"] = waiting.length;
+      await report({ postId, action: "review", reason: "file-not-copied" });
+    }
+    // The other stories do not link to a story that waits.
+    if (waiting.length) context = await readContext();
+  }
   const writes = [];
   const loaded = [];
   const state = firestore.doc(`${INDEX}/state`);
   // Until a load is complete, the state names its stories. A load of the whole archive runs again as a whole.
-  if (apply && only?.size)
-    await state.set(
-      { pending: FieldValue.arrayUnion(...[...only].map((postId) => archivePostId(context.source, postId))) },
-      { merge: true },
-    );
+  if (apply && selected.length) await state.set({ pending: FieldValue.arrayUnion(...selected) }, { merge: true });
   const writer = apply ? firestore.bulkWriter() : null;
   for (const story of context.stories) {
     const id = archivePostId(context.source, story.postId);
@@ -184,10 +200,7 @@ export async function importSpotlightArchive({
       counts.alreadyPosts++;
       continue;
     }
-    const lost = new Set();
-    const built = archiveStory(story, found ? withLostFiles(context, found.files, lost) : context);
-    // A later run would not see again that this story lost a file. Copy the files first.
-    if (lost.size && !built.error) built.error = "file-not-copied";
+    const built = archiveStory(story, context);
     if (built.error) {
       counts.review[built.error] = (counts.review[built.error] ?? 0) + 1;
       await report({ postId: story.postId, action: "review", reason: built.error });
@@ -220,6 +233,7 @@ export async function importSpotlightArchive({
     for (const doc of posts.docs)
       for (const slug of [doc.data().slug, ...(doc.data().previousSlugs ?? [])]) taken.set(slug, doc.id);
     const removed = new Set(inactive.docs.map((doc) => doc.id));
+    const done = new Set(loaded.map(({ id }) => id));
     for (const { id, slug, assetIds } of loaded) {
       const reason =
         taken.has(slug) && taken.get(slug) !== id
@@ -227,6 +241,7 @@ export async function importSpotlightArchive({
           : assetIds.some((assetId) => removed.has(assetId)) && "media-removed";
       if (!reason) continue;
       await firestore.recursiveDelete(firestore.doc(`${STORIES}/${id}`));
+      done.delete(id);
       counts.archived--;
       counts.review[reason] = (counts.review[reason] ?? 0) + 1;
       await report({ id, action: "review", reason });
@@ -245,7 +260,6 @@ export async function importSpotlightArchive({
     // Remove only the parts that this run replaced, so a run beside it keeps its own.
     const replaced = await firestore.runTransaction(async (tx) => {
       const earlier = (await tx.get(state)).data();
-      const done = new Set(loaded.map(({ id }) => id));
       const pending = (earlier?.pending ?? []).filter((id) => !done.has(id));
       tx.set(state, { revision, parts: parts.length, stories: rows.length, pending });
       return earlier?.revision;
