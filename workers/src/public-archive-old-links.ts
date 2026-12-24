@@ -12,10 +12,24 @@ interface OldLinkReaders {
   readAuthor(path: string): Promise<unknown>;
 }
 
+/** Addresses that the old site sent to another of its stories, with the address of that story. */
+const SENT_ON = new Map([
+  [
+    "/2020/08/court-rules-on-murphy-borrowing-plan/",
+    "/2020/08/nj-supreme-court-oks-murphy-administration-to-borrow-billions-without-voter-approval-some-limitations/",
+  ],
+  ["/2020/08/nj-gas-tax-jumps-to-over-50-cents-a-gallon/", "/2020/08/gas-tax-50-cents-gallon-increase/"],
+  [
+    "/2020/09/the-forging-of-ras-baraka-how-he-was-made-for-this-fight/",
+    "/2020/08/newark-mayor-ras-baraka-poet-amiri-cops-arrests-protests-street-activist/",
+  ],
+  ["/2020/09/tracking-the-coronavirus-in-new-jersey/", "/2023/06/live-updates-tracking-the-coronavirus-in-new-jersey/"],
+]);
+
 async function newPath(pathname: string, { storyAt, topicOfTag, readAuthor }: OldLinkReaders): Promise<string | null> {
   const storyPath = oldStoryPath(pathname);
   if (storyPath) {
-    const slug = await storyAt(storyPath);
+    const slug = await storyAt(SENT_ON.get(storyPath) ?? storyPath);
     return slug && `/njspotlight/${slug}/`;
   }
   const list = oldListPath(pathname);
