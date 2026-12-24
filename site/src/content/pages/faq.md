@@ -61,10 +61,10 @@ not shown correctly.
 Existing gifts, including one-time and recurring gifts, ended June 30, 2026. If
 you would like to continue supporting NJ PBS, you will need to set up a new
 monthly recurring gift or make a one-time donation through the new donation
-portal. You can also donate by mail. Make checks payable to NJ PBS and mail
-them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043. A mailed check supports NJ
-PBS but does not activate PBS Passport; to start or renew Passport streaming,
-donate through the new donation portal.
+portal. You can also donate by mail. Make checks payable to Friends of NJ Public
+Media and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043. A mailed
+check supports NJ PBS but does not activate PBS Passport; to start or renew
+Passport streaming, donate through the new donation portal.
 
 ## Donations and renewals
 
@@ -81,7 +81,7 @@ You can renew or make a donation through the new NJ PBS donation portal:
 
 ### Can I donate by mailing a check?
 
-Yes. Make checks payable to NJ PBS and mail them to:
+Yes. Make checks payable to Friends of NJ Public Media and mail them to:
 
 NJ PBS<br />
 1 Normal Ave.<br />
