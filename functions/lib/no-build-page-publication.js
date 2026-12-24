@@ -398,10 +398,19 @@ async function prepareNoBuildPagePublication({
     previouslyPublished: Boolean(previousDocument?.published),
   });
   const removalContext = visible ? undefined : await readPublicBackgroundContextInTransaction(transaction, firestore);
+  // Every custom address this Page has had. An output from before a change can still link to an earlier one.
+  // A Page with a custom link from a release before this list starts it at its next publication.
+  const customBefore = state?.contentRedirectUrl === undefined ? [] : state.contentRedirectUrls;
+  const contentRedirectUrls = Array.isArray(customBefore)
+    ? [...new Set([...customBefore, ...(contentRedirectUrl ? [contentRedirectUrl] : [])])]
+    : visible
+      ? [...new Set([state.contentRedirectUrl, contentRedirectUrl].filter(Boolean))]
+      : null;
   const nextOwner = {
     ...owner.state,
     ...operation,
     ...listing,
+    ...(contentRedirectUrls?.length ? { contentRedirectUrls } : {}),
     servingEnabled: capability.servingEnabled,
     runtime,
     ...(!visible
@@ -453,12 +462,18 @@ async function prepareNoBuildPagePublication({
       homePlan?.write();
       contextWork.write();
       // Retained Post HTML can still embed a former custom destination. The owner keeps the field as null after a switch to normal mode.
-      const pageWithdrawal = Object.hasOwn(operation, "contentRedirectUrl") ? undefined : removalContext;
+      const customLink = Object.hasOwn(operation, "contentRedirectUrl");
+      const pageWithdrawal = customLink ? undefined : removalContext;
       bumpPublicContextRevision(transaction, firestore, {
         withdrawal: !visible,
         pageWithdrawal,
+        linkWithdrawal: customLink ? removalContext : undefined,
         homePublication: documentId === "home",
-        withdrawnAddresses: pageWithdrawal && { paths: operation.ownedPaths },
+        withdrawnAddresses: !customLink
+          ? { paths: operation.ownedPaths }
+          : contentRedirectUrls?.length
+            ? { linkPaths: operation.ownedPaths, links: contentRedirectUrls }
+            : undefined,
         ...(removalContext && !listing.everListed
           ? {
               unlistedWithdrawal: {

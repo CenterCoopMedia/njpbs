@@ -332,7 +332,7 @@ function backgroundHealth(
   now,
   rebuildAfterMs = ALERT_AFTER_MS,
   withdrawalOutput = state.output,
-  recordReaderSha = undefined,
+  withdrawalReader = undefined,
 ) {
   requireValue(state.owner === OWNER && state.schemaVersion === 1);
   const good = lastGood(state);
@@ -355,7 +355,7 @@ function backgroundHealth(
     !current && withdrawal ? requiredPostWithdrawalRevision(context, good.receipt, state.output) : null;
   // A Worker that removes these addresses needs neither the catalog nor a regeneration.
   const withdrawn =
-    !current && withdrawal ? declaredWithdrawals(context, good.receipt, withdrawalOutput, recordReaderSha) : null;
+    !current && withdrawal ? declaredWithdrawals(context, good.receipt, withdrawalOutput, withdrawalReader) : null;
   const withdrawalBlocked = !current && withdrawal && requiredWithdrawalRevision === null && withdrawn === null;
   const expiresAt = current ? null : good ? good.receipt.verifiedAt + MAX_STALE_MS : 0;
   const pendingSince = state.pendingSince ?? context.changedAt ?? good?.receipt.verifiedAt ?? now;
@@ -398,8 +398,17 @@ function backgroundHealth(
     withdrawn,
   };
 }
-function selectServingState(state, source, context, now, record, withdrawalOutput, retainedAggregate, recordReaderSha) {
-  const health = backgroundHealth(state, source, context, now, ALERT_AFTER_MS, withdrawalOutput, recordReaderSha);
+function selectServingState(
+  state,
+  source,
+  context,
+  now,
+  record,
+  withdrawalOutput,
+  retainedAggregate,
+  withdrawalReader,
+) {
+  const health = backgroundHealth(state, source, context, now, ALERT_AFTER_MS, withdrawalOutput, withdrawalReader);
   requireValue(health.good?.receipt && Number.isFinite(health.good.receipt.verifiedAt));
   const receipt = health.good.receipt;
   // A verified detail can outlive the shared list only when every intervening
@@ -1019,7 +1028,7 @@ function createPostBackgroundOutputs({
     await Promise.all(recoveryLanes(recoveryOutputs).map(recoverFamilies));
   }
 
-  async function authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate, recordReaderSha) {
+  async function authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate, withdrawalReader) {
     const authority = await runReadOnlyTransaction(firestore, async (transaction) => {
       const state = (await transaction.get(stateRef(output))).data();
       if (!state) return null;
@@ -1057,7 +1066,7 @@ function createPostBackgroundOutputs({
       record,
       withdrawalOutput,
       retainedAggregate,
-      recordReaderSha,
+      withdrawalReader,
     );
   }
   async function receiptFiles(receipt, output, signal) {
@@ -1069,7 +1078,7 @@ function createPostBackgroundOutputs({
 
   /**
    * @param {Request} request
-   * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, meaningWithdrawalSources?: boolean, retainedAggregate?: boolean, recordReaderSha?: string, recordAuthority?: {
+   * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, meaningWithdrawalSources?: boolean, retainedAggregate?: boolean, withdrawalReader?: {recordReaderSha?: string, removesLinks?: boolean}, recordAuthority?: {
    *   path: string, family: string, contextRevision: number, rendererSha: string
    * }, takeBytes?: (bytes: Uint8Array | null, file: {digest: string, size: number}) => void, held?: string}} [options]
    * `takeBytes` gets the bytes of a 200 answer to a GET, and the Response then has no body: a Response makes
@@ -1085,7 +1094,7 @@ function createPostBackgroundOutputs({
       withdrawnAddresses = false,
       meaningWithdrawalSources = false,
       retainedAggregate = false,
-      recordReaderSha,
+      withdrawalReader,
       recordAuthority,
     } = {},
   ) {
@@ -1094,7 +1103,7 @@ function createPostBackgroundOutputs({
       withdrawnAddresses,
       meaningWithdrawalSources,
       retainedAggregate,
-      recordReaderSha,
+      withdrawalReader,
       takeBytes,
       held,
     };
@@ -1164,7 +1173,7 @@ function createPostBackgroundOutputs({
         record,
         withdrawalOutput,
         retainedAggregate,
-        reader.recordReaderSha,
+        reader.withdrawalReader,
       );
       // Disabling admission never discards an existing fence or tombstone.
       if (!state) return null;
@@ -1201,7 +1210,7 @@ function createPostBackgroundOutputs({
           record,
           withdrawalOutput,
           retainedAggregate,
-          reader.recordReaderSha,
+          reader.withdrawalReader,
         );
         requireValue(current);
         const fence = withdrawalFence(current, reader);

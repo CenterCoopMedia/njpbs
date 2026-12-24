@@ -62,7 +62,7 @@ type WithdrawalAuthority = {
   retry?: true;
 };
 type WithdrawalRefresh = { task: Promise<WithdrawalAuthority>; readOrder?: number };
-type DeclaredWithdrawal = { catalog: WithdrawnSlugs; pages: string[] };
+type DeclaredWithdrawal = { catalog: WithdrawnSlugs; pages: string[]; links: string[] };
 const authorityScope = () => ({
   refreshes: new Map<string, Refresh>(),
   withdrawalRefreshes: new Map<string, WithdrawalRefresh>(),
@@ -196,6 +196,9 @@ function declaredWithdrawals(value: unknown, revision: number | null): DeclaredW
     !Array.isArray(value.posts) ||
     !Array.isArray(value.pages) ||
     value.pages.some((path) => typeof path !== "string" || !path.startsWith("/")) ||
+    (value.links !== undefined &&
+      (!Array.isArray(value.links) ||
+        value.links.some((link) => typeof link !== "string" || !link.startsWith("https://")))) ||
     value.posts.some(
       (post) =>
         !object(post) ||
@@ -209,6 +212,7 @@ function declaredWithdrawals(value: unknown, revision: number | null): DeclaredW
   const posts = value.posts as { postId: string; slugs: string[] }[];
   return {
     pages: value.pages as string[],
+    links: (value.links ?? []) as string[],
     catalog: {
       withdrawalRevision: revision!,
       slugs: new Set(posts.flatMap((post) => post.slugs)),
@@ -571,6 +575,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
               ...(isSearchTextPath(path) ? { meaningWithdrawalSources: true } : {}),
               withdrawnAddresses: true,
               withdrawnRecords: true,
+              withdrawnLinks: true,
               ...((path === "/programs/" && dependencies.renderRecord) ||
               (path === "/posts/" && dependencies.renderPostIndex)
                 ? { liveRecords: true }
@@ -1394,6 +1399,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
             dependencies.readAbsence,
             requiredRevision,
             declared?.pages,
+            declared?.links,
           );
         } catch {
           return unavailableWithoutCopy(request, "list-withdrawal-unknown");
@@ -1473,6 +1479,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
             retainedAggregate: true,
             withdrawnAddresses: true,
             withdrawnRecords: true,
+            withdrawnLinks: true,
             ...(path === MEANING_INDEX_PATH ? { meaningWithdrawalSources: true } : {}),
           }),
         );
@@ -1503,6 +1510,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       for (const [id, slug] of declared.catalog.postSlugsById) known.postSlugsById.set(id, slug);
       return declared.pages;
     });
+    const links = declarations.flatMap((declared) => declared.links);
     let unfilterable = false;
     const qualify = async (copy: Response | null, fromReceipt: boolean): Promise<Response | null> => {
       if (!copy) return null;
@@ -1517,6 +1525,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
               dependencies.readAbsence,
               0,
               pages,
+              links,
             );
             unfilterable ||= !filtered;
             return filtered;

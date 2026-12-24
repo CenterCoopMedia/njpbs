@@ -81,7 +81,7 @@ it.each(["/sitemap-0.xml", "/sitemap-index.xml", "/posts/", "/feeds/news.xml", "
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(response.headers.get("x-njpbs-publication-refresh")).toBe("pending");
   expect(await response.text()).toBe(priorCopy);
-  expect(worker.requests).toContainEqual({ retainedAggregate: true, withdrawnAddresses: true, withdrawnRecords: true,
+  expect(worker.requests).toContainEqual({ retainedAggregate: true, withdrawnAddresses: true, withdrawnRecords: true, withdrawnLinks: true,
     ...(path === "/search/meaning-index.json" ? { meaningWithdrawalSources: true } : {}) });
   expect(worker.assetReads()).toBe(0);
 
@@ -119,8 +119,51 @@ describe("withdrawal coverage for the last verified background list", () => {
       expect(served).not.toContain(aclu);
       expect(served).not.toContain("withdrawn-cover.jpg");
     } else expect(await get.text()).toBe("release copy");
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true, withdrawnLinks: true });
     expect(worker.assetReads()).toBe(revision < 2 ? 2 : 0);
+  });
+
+  const outside = "https://example.org/story?a=1&b=2";
+  const anchor = `<a class="cms-link" href="${outside.replace("&", "&amp;")}" target="_blank" rel="noopener noreferrer">Partner story<span class="sr-only"> (opens in new tab)</span></a>`;
+  const other = '<a href="https://example.org/story?a=1&amp;b=23">Other story</a>';
+  const linkReply = (copy: string): NoBuildPostReply => ({ ...reply, bytes: Buffer.from(copy).toString("base64"),
+    withdrawn: { revision: 2, posts: [], pages: [], links: [outside] } } as NoBuildPostReply);
+  const customPost = '<li><article><a href="https://example.org/custom-post">Post with a custom link</a></article></li>';
+  const browse = '<section class="posts-browse" data-posts-browse><a href="#posts-topic-news">News</a></section>';
+  const article = (link: string) => JSON.stringify({ items: [{ type: "post", id: "urn:njpbs:content:post:live-b",
+    url: outside, contentHtml: `<p>Read ${link} and ${other}.</p>` }] });
+  const rss = (link: string) => `<rss><channel><item><link>https://njpbs.org/posts/newer-story/</link>` +
+    `<guid isPermaLink="false">urn:njpbs:content:post:live-b</guid><content:encoded><![CDATA[<p>Read ${link}</p>]]></content:encoded></item></channel></rss>`;
+  it.each([
+    ["/posts/", `<nav><ul><li class="menu"> ${anchor}</li><li>${other}</li></ul></nav>${customPost}${browse}`,
+      `<nav><ul><li>${other}</li></ul></nav>${customPost}${browse}`],
+    ["/programs/kept/", `<main><p>Read ${anchor}.</p>${other}</main>`, `<main><p>Read Partner story.</p>${other}</main>`],
+    ["/feeds/news.xml", rss(anchor), rss("Partner story")],
+    ["/api/v1/content/1.json", article(anchor), article("Partner story")],
+  ])("removes only the links to a withdrawn custom-link Page from %s", async (path, copy, expected) => {
+    const worker = list("release copy", { reply: linkReply(copy) });
+    const response = await worker.read(path);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(expected);
+    expect(worker.assetReads()).toBe(0);
+    const unchanged = list("release copy", { reply: linkReply(expected) });
+    expect(await (await unchanged.read(path)).text()).toBe(expected);
+  });
+
+  it("still drops Post tiles and an unnamed card when a Post is withdrawn with the custom-link Page", async () => {
+    const withPost = (copy: string) => ({ ...linkReply(copy), withdrawn: { revision: 2,
+      posts: [{ postId: "withdrawn-a", slugs: [aclu] }], pages: [], links: [outside] } } as NoBuildPostReply);
+    const kept = '<li><article><a href="/posts/newer-story/">New story</a></article></li>';
+    const gone = `<li><article><a href="/posts/${aclu}/">Gone</a></article></li>`;
+    const worker = list("release copy", { reply: withPost(gone + kept + browse + `<p>${anchor}</p>`) });
+    expect(await (await worker.read("/posts/")).text()).toBe(`${kept}<p>Partner story</p>`);
+    const unnamed = list("release copy", { reply: withPost(customPost + kept) });
+    expect(await (await unnamed.read("/posts/")).text()).toBe("release copy");
+  });
+
+  it("refuses a declaration with an invalid outside address", async () => {
+    const worker = list("release copy", { reply: { ...linkReply(anchor), withdrawn: { revision: 2, posts: [], pages: [], links: ["javascript:x"] } } as NoBuildPostReply });
+    expect(await (await worker.read("/posts/")).text()).toBe("release copy");
   });
 
   const program = { type: "program", url: "https://njpbs.org/programs/kept/" };
@@ -175,7 +218,7 @@ describe("withdrawal coverage for the last verified background list", () => {
     const bytes = Buffer.from("retained dependency").toString("base64");
     const worker = list("release copy", { reply: { ...reply, bytes }, assetStatus: 404, catalog: async () => covered() });
     expect(await (await worker.read(path)).text()).toBe("retained dependency");
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true,
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true, withdrawnLinks: true,
       ...(path.startsWith("/pagefind/") ? { meaningWithdrawalSources: true } : {}) });
   });
 
@@ -362,7 +405,7 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect(response.status).toBe(200);
     expect(body).not.toContain(page);
     expect(body).toContain(`/posts/${aclu}/`);
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true, withdrawnLinks: true });
     expect(worker.assetReads()).toBe(0);
   });
 
@@ -399,7 +442,7 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect([get.status, head.status, await head.text()]).toEqual([200, 200, ""]);
     const result = await get.json() as { passages: { url: string }[] };
     expect(result.passages.map(passage => passage.url)).toEqual(withdrawals.posts.length ? [kept] : [post, "/another-page/", kept]);
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true, meaningWithdrawalSources: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, withdrawnRecords: true, withdrawnLinks: true, meaningWithdrawalSources: true });
     expect(worker.assetReads()).toBe(0);
   });
 
@@ -463,7 +506,7 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect([response.status, head.status, await head.text(), response.headers.get("cache-control")]).toEqual([200, 200, "", "no-store"]);
     if (withdrawn) expect(await resultOf(response)).toEqual({ url: "/", content: "", meta: { withdrawn: "true" } });
     else expect(Buffer.from(await response.arrayBuffer())).toEqual(file);
-    expect(worker.requests[0]).toEqual({ withdrawalCatalog: true, meaningWithdrawalSources: true, withdrawnAddresses: true, withdrawnRecords: true });
+    expect(worker.requests[0]).toEqual({ withdrawalCatalog: true, meaningWithdrawalSources: true, withdrawnAddresses: true, withdrawnRecords: true, withdrawnLinks: true });
     expect(worker.assetReads()).toBe(0);
   });
 

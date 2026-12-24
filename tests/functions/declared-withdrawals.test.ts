@@ -32,23 +32,39 @@ describe("the addresses of each withdrawal since a verified aggregate", () => {
   it("names a Program or an Event to each output that lists it, and declares nothing to the others or to an older Worker", () => {
     const record = { revision: 3, recordPaths: ["/programs/withdrawn/", "/shows/withdrawn/"] };
     for (const output of ["feed", "contentApi", "sitemap", "programs", "events"]) {
-      expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, output, rendererSha))
+      expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, output, { recordReaderSha: rendererSha }))
         .toEqual({ revision: 4, posts: [{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }], pages: record.recordPaths });
     }
     expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, "sitemap")).toBeNull();
     for (const output of ["listings", "authors", "videoCatalog", "home", "search"]) {
-      expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, output, rendererSha)).toBeNull();
+      expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, output, { recordReaderSha: rendererSha })).toBeNull();
     }
   });
 
   it("declares a Program to search only for an index from the release of the Worker that reads it", () => {
     const record = { revision: 3, recordPaths: ["/programs/withdrawn/"] }, next = "d".repeat(40);
     const search = (indexSha: string, workerSha?: string) =>
-      declaredWithdrawals(live(3, [record]), { withdrawalRevision: 2, rendererSha: indexSha }, "meaningSearch", workerSha);
+      declaredWithdrawals(live(3, [record]), { withdrawalRevision: 2, rendererSha: indexSha }, "meaningSearch", { recordReaderSha: workerSha });
     expect(search(next, next)?.pages).toEqual(record.recordPaths);
     // The new Worker can read the index of the release before it, which holds the text of the cards.
     expect(search(rendererSha, next)).toBeNull();
     expect(search(rendererSha)).toBeNull();
+  });
+
+  it("names the outside address of a withdrawn custom-link Page to each output, and only to a Worker that removes its links", () => {
+    const custom = { revision: 3, linkPaths: ["/partner/"], links: ["https://example.org/story"] };
+    const declared = (output: string, reader?: object) =>
+      declaredWithdrawals(live(4, [custom, post]), { withdrawalRevision: 2 }, output, reader);
+    const posts = [{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }];
+    for (const output of ["listings", "authors", "feed", "contentApi", "programs", "events", "videoCatalog"])
+      expect(declared(output, { removesLinks: true })).toEqual({ revision: 4, posts, pages: [], links: custom.links });
+    for (const output of ["sitemap", "meaningSearch"])
+      expect(declared(output, { removesLinks: true })).toEqual({ revision: 4, posts, pages: custom.linkPaths, links: custom.links });
+    for (const output of ["listings", "feed", "sitemap", "meaningSearch"]) {
+      expect(declared(output)).toBeNull();
+      expect(declared(output, { recordReaderSha: rendererSha })).toBeNull();
+    }
+    expect(declared("home", { removesLinks: true })).toBeNull();
   });
 
   it("refuses to declare when any withdrawal since the receipt has no recorded addresses", () => {
