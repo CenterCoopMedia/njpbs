@@ -56,11 +56,11 @@ async function prepare(revision = 4) {
       files: paths.map(path => ({ path, bytes: Buffer.from(html(path)), contentType: "text/html; charset=utf-8" })) }) });
   await owner.recover();
 }
-async function request(path: string, rendererSha = sha) {
+async function request(path: string, rendererSha = sha, options = {}) {
   const response: any = { statusCode: 0, body: null, headers: {}, set(name: string, value: string) { this.headers[name] = value; return this; },
     status(code: number) { this.statusCode = code; return this; }, json(value: any) { this.body = value; return this; } };
   await publicContent.createCmsGetPublicPageHandler({ firestore, backgroundArtifacts: artifacts,
-    log: { error() {}, warn() {} } })({ method: "POST", body: { mode: "no-build-post-v1", path, rendererSha } }, response);
+    log: { error() {}, warn() {} } })({ method: "POST", body: { mode: "no-build-post-v1", path, rendererSha, ...options } }, response);
   return response;
 }
 beforeAll(() => {
@@ -216,13 +216,13 @@ async function edit(metadata: Record<string, unknown> = {}) {
   await db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 5 });
 }
 const artFile = "/programs/_key-art.json", artAsset = "/_astro/art.jpeg";
-async function prepareWithArt(programs: unknown[] = [{ programId: "program-one", sourceVersion: 7 }]) {
+async function prepareWithArt(programs: unknown[] = [{ programId: "program-one", sourceVersion: 7 }], more = {}) {
   const { state } = fixture();
   const owner = background.createPostBackgroundOutputs({ firestore, runtime, enabled: true, postIds: [], recoveryOutputs: ["programs"],
     readContextInTransaction: (transaction: Transaction) => context.readPublicBackgroundContextInTransaction(transaction, firestore), artifacts,
     build: async () => ({ input: { kind: "public-background", rendererSha: sha, contextDigest: context.publicContextDigest(4), routes: [] },
       files: [...["/programs/", "/shows/", ...state.ownedPaths].map(path => ({ path, bytes: Buffer.from(html(path)), contentType: "text/html; charset=utf-8" })),
-        { path: artFile, bytes: Buffer.from(JSON.stringify({ schemaVersion: 1, programs })),
+        { path: artFile, bytes: Buffer.from(JSON.stringify({ schemaVersion: 1, programs, ...more })),
           contentType: "application/json; charset=utf-8" }],
       assets: [{ path: artAsset, bytes: Buffer.from("art"), contentType: "image/jpeg" }] }) });
   await owner.recover();
@@ -258,6 +258,34 @@ it("uses the key art of the last verified output and keeps its files through a r
   const image = await request(artAsset, next);
   expect(image.body).toMatchObject({ kind: "background", status: 200 });
   expect(Buffer.from(image.body.bytes, "base64").toString()).toBe("art");
+});
+it("answers the Programs list from the accepted Programs while the prepared list is older", async () => {
+  await admit(); await saveArt();
+  const grid = [{ programId: "program-one", sourceVersion: 7 }, { programId: "program-gone", sourceVersion: 1 }];
+  await prepareWithArt([], { grid });
+  const list = (liveRecords = false) => request("/programs/", sha, { liveRecords });
+  // Nothing changed since the prepared list, so its bytes answer.
+  expect((await list(true)).body).toMatchObject({ kind: "background", status: 200 });
+  await edit();
+  await db.doc(context.PUBLIC_CONTEXT_PATH).set({ recordRevisions: { programs: 5 } }, { merge: true });
+  const live = await list(true);
+  expect(live.body, JSON.stringify(live.body)).toMatchObject({ kind: "record", status: 200,
+    published: { kind: "published-program-index", programGridArt: [grid[0]] }, headers: { "x-njpbs-public-context-revision": "5" } });
+  expect(live.body.published.documents).toMatchObject([{ published: { metadata: { title: "Edited title" } } }]);
+  expect(JSON.stringify(live.body)).not.toContain("PRIVATE"); expect(JSON.stringify(live.body)).not.toContain("program-gone");
+  expect(live.body.headers).not.toHaveProperty("x-njpbs-background-state"); expect(live.body.headers).not.toHaveProperty("x-njpbs-record-id");
+  // A Worker without the list renderer keeps the prepared bytes, and other lists have no live answer.
+  expect((await list()).body).toMatchObject({ kind: "background", status: 200 });
+  expect((await request("/shows/", sha, { liveRecords: true })).body.kind).toBe("background");
+});
+it("answers the Programs list without a withdrawn Program while the prepared list waits", async () => {
+  await admit(false); await saveArt(); await prepareWithArt([]);
+  await db.doc("cmsPosts/program-one").update({ publiclyVisible: false, status: "draft" });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).set({ revision: 5, withdrawalRevision: 1, recordWithdrawalRevision: 1,
+    recordRevisions: { programs: 5 } }, { merge: true });
+  expect((await request("/programs/", sha)).body.status ?? 503).toBe(503);
+  const live = await request("/programs/", sha, { liveRecords: true });
+  expect(live.body, JSON.stringify(live.body)).toMatchObject({ kind: "record", status: 200, published: { documents: [], programGridArt: [] } });
 });
 it("answers a Program whose art the build suppresses, and leaves the art rule to the Worker", async () => {
   const state = await admit(); await prepareWithArt([]); await saveArt(); await edit();

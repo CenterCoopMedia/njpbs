@@ -21,6 +21,7 @@ function bumpPublicContextRevision(
     withdrawal = false,
     postWithdrawal = undefined,
     recordWithdrawal = false,
+    recordPublication = undefined,
     pageWithdrawal = undefined,
     unlistedWithdrawal = undefined,
     homePublication = false,
@@ -34,6 +35,10 @@ function bumpPublicContextRevision(
       schemaVersion: 1,
       revision: FieldValue.increment(1),
       changedAt: FieldValue.serverTimestamp(),
+      // The context that holds the newest change of each record family.
+      ...(recordPublication
+        ? { recordRevisions: { [recordPublication.family]: recordPublication.contextRevision } }
+        : {}),
       ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
       ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
       ...(withdrawal && postWithdrawal

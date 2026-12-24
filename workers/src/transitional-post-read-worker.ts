@@ -568,6 +568,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
               ...(usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs ? { withdrawalCatalog: true } : {}),
               ...(isSearchTextPath(path) ? { meaningWithdrawalSources: true } : {}),
               withdrawnAddresses: true,
+              ...(path === "/programs/" && dependencies.renderRecord ? { liveRecords: true } : {}),
             }
           : undefined;
         const reply = await timed(

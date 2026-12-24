@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { projectPublishedProgramRead, projectPublishedRecordRead } from "../src/lib/published-record-render";
+import {
+  projectPublishedProgramIndexRead,
+  projectPublishedProgramRead,
+  projectPublishedRecordRead,
+} from "../src/lib/published-record-render";
 import { now, recordAsset, recordDocument, recordRead, rendererSha } from "./fixtures/published-records/fixtures";
 
 describe("compiled Program/Event immutable inputs", () => {
@@ -145,5 +149,27 @@ describe("compiled Program/Event immutable inputs", () => {
     await expect(
       project({ ...read, documents: [...read.documents, recordDocument("program", "program-two")] }),
     ).rejects.toThrow();
+
+    // The list takes the same description, and shows the original image where the description differs or is missing.
+    const list = (value: object) =>
+      projectPublishedProgramIndexRead(
+        { ...read, programKeyArt: undefined, kind: "published-program-index", ...value },
+        rendererSha,
+        now,
+      );
+    const prepared = await list({
+      documents: [...read.documents, recordDocument("program", "program-two")],
+      programGridArt: [keyArt],
+    });
+    expect(prepared.target).toMatchObject({ pagePath: "/programs/", documentId: null });
+    expect(prepared.programs.map((program) => program.programId)).toEqual(["program-one", "program-two"]);
+    expect(prepared.programGridArt?.[0]).toEqual({ programId: "program-one", image: keyArt.content });
+    for (const programGridArt of [[], [{ ...keyArt, original: { ...keyArt.original, assetId: "other" } }]])
+      expect((await list({ programGridArt })).programGridArt).toEqual([{ programId: "program-one", image: art }]);
+    expect((await list({ ...suppressed, kind: "published-program-index", programGridArt: [] })).programGridArt).toEqual(
+      [],
+    );
+    await expect(list({ programGridArt: undefined })).rejects.toThrow();
+    await expect(list({ kind: "published-program", programGridArt: [] })).rejects.toThrow();
   });
 });

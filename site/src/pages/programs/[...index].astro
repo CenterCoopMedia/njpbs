@@ -15,15 +15,19 @@ const programs = (
     ? content.programs.map((data) => ({ id: data.programId, data }))
     : await getCollection("cmsPrograms")
 ).sort((a, b) => a.data.title.localeCompare(b.data.title));
+const gridArt = content?.kind === "public-record-family" ? content.programGridArt : undefined;
 const cards = await Promise.all(
   programs.map(async (entry) => ({
     program: entry.data,
-    image: isIncorrectProgramArtwork(entry.data.path, entry.data.keyArt)
-      ? null
-      : ((content?.kind === "public-record-family"
-          ? content.programImageDescriptors?.programs.find((record) => record.programId === entry.data.programId)?.grid
-          : undefined) ??
-        (entry.data.keyArt ? await resolveCmsResponsiveImage(entry.data.keyArt, "grid", getImage) : null)),
+    image: gridArt
+      ? (gridArt.find((record) => record.programId === entry.data.programId)?.image ?? null)
+      : isIncorrectProgramArtwork(entry.data.path, entry.data.keyArt)
+        ? null
+        : ((content?.kind === "public-record-family"
+            ? content.programImageDescriptors?.programs.find((record) => record.programId === entry.data.programId)
+                ?.grid
+            : undefined) ??
+          (entry.data.keyArt ? await resolveCmsResponsiveImage(entry.data.keyArt, "grid", getImage) : null)),
   })),
 );
 ---

@@ -356,6 +356,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           meaningWithdrawalSources = false,
           retainedAggregate = false,
           held,
+          liveRecords = false,
         } = req.body;
         if (
           typeof path !== "string" ||
@@ -483,6 +484,21 @@ function createCmsGetPublicPageHandler(deps = {}) {
               if (!live) throw new Error("Record output predates its accepted source");
             }
           }
+          // A list that predates the newest Program change, or waits for a withdrawal, is rendered from the accepted
+          // Programs (#1097). A Worker that cannot render it gets the prepared reply.
+          let index = null;
+          const preparedIndex = Number(response.headers.get("x-njpbs-background-context-revision"));
+          if (
+            liveRecords === true &&
+            result.recordIndex &&
+            (response.status !== 200 || preparedIndex < result.recordIndex.contextRevision)
+          ) {
+            index = await timeStage("live", () =>
+              require("./lib/no-build-record-live").readLiveProgramIndex({ firestore, owner, rendererSha, log }),
+            );
+            if (index && contentLinkReadFits(index.published, 2 * 1024 * 1024)) live = index.published;
+            else index = null;
+          }
           const bytes = taken ?? Buffer.from(await response.arrayBuffer());
           if (bytes.length > 16 * 1024 * 1024) throw new Error("Background output is too large");
           // An aggregate catalog reply compares only its admission revision, so
@@ -511,7 +527,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
             !sameAuthority ||
             Boolean(current.context) !== Boolean(result.context) ||
             current.backgroundBucket !== result.backgroundBucket ||
-            JSON.stringify(current.record ?? null) !== JSON.stringify(result.record ?? null)
+            JSON.stringify(current.record ?? null) !== JSON.stringify(result.record ?? null) ||
+            JSON.stringify(current.recordIndex ?? null) !== JSON.stringify(result.recordIndex ?? null)
           )
             throw new Error("Background admission changed");
           // A manifest reference is only an asset candidate. After every eligible
@@ -532,12 +549,14 @@ function createCmsGetPublicPageHandler(deps = {}) {
                   ...(withdrawn ? { withdrawn: JSON.parse(withdrawn) } : {}),
                   ...(file ? { file } : {}),
                 }),
-            status: response.status,
+            status: index ? 200 : response.status,
             // The key-art files stop with the prepared output, so a live reply keeps its deadline.
             headers: {
-              ...Object.fromEntries(
-                [...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at"),
-              ),
+              ...(index
+                ? index.expiresAt && { "x-njpbs-background-expires-at": index.expiresAt }
+                : Object.fromEntries(
+                    [...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at"),
+                  )),
               ...(result.record
                 ? {
                     "x-njpbs-record-id": result.record.documentId,
@@ -561,7 +580,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // The files in memory (fileDigest) keep their packed reply. Any other large file goes out in parts.
           if (!live && !fileDigest && bytes.length >= LARGE_FILE_BYTES)
             return await timeStage("send", () => sendLargeFile(req, res, answer(""), bytes));
-          if (!fileDigest || file?.held || !acceptsGzip(req)) return reply(req, res, answer(bytes.toString("base64")));
+          if (live || !fileDigest || file?.held || !acceptsGzip(req))
+            return reply(req, res, answer(bytes.toString("base64")));
           // The digest stands for the bytes, so the key names the whole reply.
           const key = JSON.stringify([method, answer(fileDigest)]);
           const packed = await timeStage("pack", () =>

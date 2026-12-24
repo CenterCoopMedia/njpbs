@@ -167,21 +167,27 @@ try {
       kind: "published-program",
       programKeyArt: { ...keyArt.programs[0], sourceVersion: keyArt.programs[0].sourceVersion - 1 },
     };
+    const list = {
+      ...recordRead("programs", rendererSha, "mixed", format),
+      kind: "published-program-index",
+      programGridArt: keyArt.grid,
+    };
     const script = await build({
       stdin: {
         resolveDir: repo,
         contents: `
       import { renderPublishedRecordFamily, rendererSha } from './site/.public-post-renderer/server/entry.mjs';
-      import { projectPublishedProgramRead, projectPublishedRecordRead } from './site/src/lib/published-record-render.ts';
+      import { projectPublishedProgramIndexRead, projectPublishedProgramRead, projectPublishedRecordRead } from './site/src/lib/published-record-render.ts';
       import { verifyProgramImageCatalog, programImageBytes } from './site/src/lib/published-record-images.ts';
-      const read = ${JSON.stringify(read)}, live = ${JSON.stringify(live)};
+      const read = ${JSON.stringify(read)}, live = ${JSON.stringify(live)}, list = ${JSON.stringify(list)};
       export default { async fetch(request) {
         const path = new URL(request.url).pathname;
         // Sealed local assets exercise the network boundary.
         const file = read.programImageDescriptors.files.find(file => file.path === path);
         if (file) { await verifyProgramImageCatalog(read.programImageDescriptors); return new Response(programImageBytes(file), { headers:{'content-type':file.contentType} }); }
         const now = new Date(${JSON.stringify(now.toISOString())});
-        const content = new URL(request.url).search ? await projectPublishedProgramRead(live, path, rendererSha, now)
+        const content = new URL(request.url).search ? path === "/programs/" ? await projectPublishedProgramIndexRead(list, rendererSha, now)
+          : await projectPublishedProgramRead(live, path, rendererSha, now)
           : await projectPublishedRecordRead(read, path, rendererSha, now);
         return content ? new Response(await renderPublishedRecordFamily(content)) : new Response(null,{status:404});
       } };
@@ -221,7 +227,7 @@ try {
         const html = await response.text();
         const baseline = await readFile(path.join(directory, route.slice(1), "index.html"), "utf8");
         assert.deepEqual(comparePostHtml(baseline, html), [], `${format} full-build/workerd ${route}`);
-        if (!["/programs/", "/shows/"].includes(route)) {
+        if (route !== "/shows/") {
           const edited = await runtime.dispatchFetch(`https://njpbs.org${route}?live`);
           assert.equal(edited.status, 200);
           assert.deepEqual(

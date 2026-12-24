@@ -31,6 +31,8 @@ export type PublishedRecordContent = Omit<PublishedPostContent, "kind" | "target
   readonly programImageDescriptors?: ProgramImageCatalog;
   /** The one Program of a `published-program` read: its prepared key art, or null when it shows none. */
   readonly programKeyArt?: PreparedProgramImage | null;
+  /** The Programs of a `published-program-index` read that have art, with the image that the list shows. */
+  readonly programGridArt?: readonly Readonly<{ programId: string; image: PreparedProgramImage }>[];
 };
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -133,7 +135,7 @@ export async function projectPublishedRecordRead(
   path: string,
   rendererSha: string,
   now: Date,
-  prepared?: { programKeyArt: PreparedProgramImage | null },
+  prepared?: Pick<PublishedRecordContent, "programKeyArt" | "programGridArt">,
 ): Promise<PublishedRecordContent | null> {
   if (
     !object(input) ||
@@ -227,5 +229,37 @@ export async function projectPublishedProgramRead(
     { programKeyArt },
   );
   if (!content) throw new Error("Published Program route differs");
+  return content;
+}
+
+/** Every accepted Program, read while the prepared list is older. The list needs no exact art: a Program without
+ * its prepared art shows the original image, so one new image never holds back the list. */
+export async function projectPublishedProgramIndexRead(
+  input: unknown,
+  rendererSha: string,
+  now: Date,
+): Promise<PublishedRecordContent> {
+  if (!object(input) || input.kind !== "published-program-index" || !Array.isArray(input.programGridArt))
+    throw new Error("Invalid published Program list read");
+  const { programGridArt: entries, ...read } = input;
+  const family = { ...read, kind: "published-record-family" };
+  const route = projectPublishedRecordRoute(family, "/programs/", now);
+  const programGridArt = (route?.programs ?? []).flatMap((program) => {
+    const art = program.keyArt;
+    if (!art || isIncorrectProgramArtwork(program.path, art)) return [];
+    const { url, mimeType, width, height, credit } = art;
+    let image: PreparedProgramImage = { url, mimeType, width, height, credit };
+    try {
+      image = assertProgramKeyArt(
+        entries.find((entry) => object(entry) && entry.programId === program.programId),
+        program,
+      );
+    } catch {
+      /* The build has not prepared this image yet. */
+    }
+    return [{ programId: program.programId, image }];
+  });
+  const content = await projectPublishedRecordRead(family, "/programs/", rendererSha, now, { programGridArt });
+  if (!content) throw new Error("Published Program list differs");
   return content;
 }

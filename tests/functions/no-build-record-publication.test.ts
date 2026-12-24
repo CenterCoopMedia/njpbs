@@ -290,7 +290,8 @@ it("keeps sibling routes and cached assets while fencing the changed record's so
   expect((await request("/_astro/first.js")).body.status).toBe(200);
   const stored = (await db.doc(`cmsPosts/${id}`).get()).data()!;
   await accept({ ...stored, version: 12, publiclyVisible: false, status: "draft" }, { operationId: "D".repeat(20) });
-  expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toMatchObject({ withdrawalRevision: 1, recordWithdrawalRevision: 1 });
+  const changed = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()!;
+  expect(changed).toMatchObject({ withdrawalRevision: 1, recordWithdrawalRevision: 1, recordRevisions: { programs: changed.revision } });
   expect((await request(first.canonicalPath)).body.status).toBe(410);
   expect((await request(sibling.canonicalPath)).body).toMatchObject({ kind: "background", status: 200,
     headers: { "x-njpbs-record-id": "record-two", "x-njpbs-source-version": "10" } });
@@ -362,7 +363,8 @@ it.each(["billing", "runtime"])("holds %s-paused removal regeneration and resume
   expect(successor).toMatchObject({ recordRegeneration: "active", recordPublication: { originalOperationId: removed.operationId,
     sourceVersion: 10, generation: removed.generation, snapshotDigest: removed.snapshotDigest, contextRevision: before!.revision + 1 } });
   expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toMatchObject({ revision: before!.revision + 1,
-    withdrawalRevision: (before!.withdrawalRevision ?? 0) + 1, recordWithdrawalRevision: (before!.recordWithdrawalRevision ?? 0) + 1 });
+    withdrawalRevision: (before!.withdrawalRevision ?? 0) + 1, recordWithdrawalRevision: (before!.recordWithdrawalRevision ?? 0) + 1 ,
+    recordRevisions: { programs: before!.revision + 1 } });
   expect((await ownership.readNoBuildRecordOwner({ firestore: db, documentId: id })).state).toEqual(withdrawn);
   await generator.recover(); expect(builds).toEqual([{ sourceVersion: 10, visible: true }, { sourceVersion: 10, visible: false }]);
   const task = db.doc(`cmsPublishQueue/${queueId}/backgroundOutputs/programs`);

@@ -256,7 +256,11 @@ async function prepareNoBuildRecordPublication({
         { merge: true },
       );
       if (!regenerationPaused)
-        bumpPublicContextRevision(transaction, firestore, { withdrawal, recordWithdrawal: true });
+        bumpPublicContextRevision(transaction, firestore, {
+          withdrawal,
+          recordWithdrawal: true,
+          recordPublication: operation,
+        });
     },
   };
 }
