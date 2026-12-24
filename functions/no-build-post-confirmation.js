@@ -100,7 +100,9 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       // A list at the edge can name a Program that was just withdrawn, also while a pause holds the full build.
       if (queue.recordPublication && !before?.recordPublication) {
         try {
-          await purgePublicHome({ target: readback().target, fetchPurge: network.fetchPurge, purgeConfig: config() });
+          /** @type {any} */
+          const options = { ...network, target: readback().target, purgeConfig: config() };
+          await purgePublicHome(options);
         } catch (error) {
           logger.warn("Public list purge failed after a record change", { causes: confirmationErrorCauses(error) });
         }
