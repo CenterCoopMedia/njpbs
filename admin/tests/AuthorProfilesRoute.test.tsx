@@ -748,7 +748,7 @@ describe("staff profiles admin route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
     expect(
-      await screen.findByText("Someone else changed this profile"),
+      await screen.findByText("This profile changed after you opened it"),
     ).toBeInTheDocument();
   });
 

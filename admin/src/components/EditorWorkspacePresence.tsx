@@ -35,10 +35,10 @@ export function lockedSurfaceMessage(
   const waitingElse = editorLock.requestedByOther;
   const title = displaced
     ? samePerson
-      ? "You took over this record in another tab or window"
+      ? "You continued this in another tab, window or device"
       : `${lock.ownerName} took over this record`
     : samePerson
-      ? "You are editing this in another tab or window"
+      ? "You are editing this in another tab, window or device"
       : asked
         ? `Waiting for ${lock.ownerName} to hand this over`
         : `${lock.ownerName} is editing this right now`;
@@ -57,14 +57,14 @@ export function lockedSurfaceMessage(
     >
       <p>
         {options?.saving
-          ? "Another session took over while this tab’s save is finishing. Wait for its result before deciding whether to take over."
+          ? "Editing moved to another place while your save is finishing here. Wait for the result of the save before you take it back."
           : keptWork
-            ? "Your unsaved changes are still here and are kept in this browser, so you can come back to them. Saving is off until you hold the record again."
+            ? "Your unsaved changes are still here and are kept in this browser, so you can come back to them. Saving is off until you take the record back."
             : displaced
-              ? `${samePerson ? "Your other tab" : lock.ownerName} now holds the record and this tab is read-only. Nothing you had already saved was affected.`
+              ? `${samePerson ? "You are editing it there now" : `${lock.ownerName} is editing it now`}, and you can only read it here. Everything you saved is still in the record.`
               : asked
                 ? `Your request was sent. ${lock.ownerName} can hand the record over, and this page updates on its own when it becomes free.`
-                : `${samePerson ? "That session" : "The editing session"} began ${lockStartLabel(lock)}. This tab is read-only and has not changed the content.`}
+                : `${samePerson ? "You" : lock.ownerName} opened it ${lockStartLabel(lock)}. You can only read it here.`}
       </p>
       <div className="button-row">
         {editorLock.canTakeOver ? (
@@ -96,7 +96,7 @@ export function lockedSurfaceMessage(
         </p>
       ) : null}
       {!editorLock.canTakeOver && !waitingElse ? (
-        <p>Your role cannot take another editor’s active session, so asking is the way in.</p>
+        <p>Your role cannot take over from someone who is still editing. Ask them to hand it over.</p>
       ) : null}
     </InlineMessage>
   );
@@ -114,7 +114,8 @@ export function takeoverRequestMessage(editorLock: EditorPresence, activeSurface
       className="editor-lock-message editor-lock-message-incoming"
     >
       <p>
-        You still hold the record. Hand it over when you are at a good stopping point, or keep going and answer later.
+        You are still the one editing it. Hand it over when you are at a good stopping point, or keep going and answer
+        later.
       </p>
       <div className="button-row">
         <Button variant="primary" disabled={activeSurfaceDirty || saving} onClick={() => void editorLock.yieldEditor()}>
@@ -136,7 +137,7 @@ export function yieldedMessage(editorLock: EditorPresence) {
       title="You handed this record over"
       className="editor-lock-message editor-lock-message-yielded"
     >
-      <p>This tab is read-only until you ask for the record back. Nothing you saved was lost.</p>
+      <p>You can only read it here until you take it back. Nothing you saved was lost.</p>
       <div className="button-row">
         <Button variant="primary" onClick={() => void editorLock.reclaim()}>
           Take the record back
@@ -156,9 +157,11 @@ export function recoveredWorkMessage(recoveredWork: RecoveredEditorWork | null, 
       className="editor-lock-message editor-lock-message-recovered"
     >
       <p>
-        {recoveredWork.displacedBy
-          ? `These are the changes you had open when ${recoveredWork.displacedBy} took over. Review them before saving, because the record may have changed since.`
-          : "Review the recovered changes, then save them as a draft."}
+        {recoveredWork.displacedBySelf
+          ? "These are your own changes. They were not saved here when you continued in another tab, window or device. Check them before you save, because the record may have changed since."
+          : recoveredWork.displacedBy
+            ? `These are your own changes. They were not saved when ${recoveredWork.displacedBy} took over. Check them before you save, because the record may have changed since.`
+            : "These are your own changes. Check them, then save them as a draft."}
       </p>
       <div className="button-row">
         <Button variant="secondary" onClick={discardRecoveredWork}>

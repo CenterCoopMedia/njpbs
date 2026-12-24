@@ -1,6 +1,8 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useEditorLock } from "../src/hooks/useEditorLock";
+import { holdEditorSession, newEditorSessionId } from "../src/lib/editor-sessions";
+import { installTestLockManager } from "./helpers/web-locks";
 import type {
   EditorLock,
   EditorLockClaim,
@@ -93,7 +95,7 @@ function LockHarness({
       </span>
       <span>{lock.incomingRequest ? `Asked by ${lock.incomingRequest.byName}` : "No ask"}</span>
       <span>{lock.outgoingRequestPending ? "Ask pending" : "No ask pending"}</span>
-      <span>{lock.displacedBy ? `Displaced by ${lock.displacedBy}` : "Not displaced"}</span>
+      <span>{lock.displacedBy ? `Displaced by ${lock.displacedBy.self ? "yourself" : lock.displacedBy.name}` : "Not displaced"}</span>
     </>
   );
 }
@@ -164,6 +166,52 @@ it("uses a new session after browser-history restore and ignores a delayed old e
   act(() => { sends[0]?.(); });
   expect(client.stored()).not.toBeNull();
   expect(screen.getByText("Lease owned")).toBeInTheDocument();
+});
+
+describe("a lease that this person's own session holds", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    installTestLockManager();
+  });
+  afterEach(() => Reflect.deleteProperty(navigator, "locks"));
+
+  it("returns after a reload that lost the closing request", async () => {
+    const client = lockClient();
+    client.release = vi.fn(async () => {});
+    const first = render(<LockHarness client={client} />);
+    await screen.findByText("Lease owned");
+    const closed = client.stored()!.sessionId;
+    first.unmount();
+    expect(client.stored()?.sessionId).toBe(closed);
+
+    const states: (string | undefined)[] = [];
+    render(<LockHarness client={client} onState={(state) => states.push(state.checking ? undefined : state.blockingLock?.sessionId)} />);
+    await screen.findByText("Lease owned");
+    expect(vi.mocked(client.claim).mock.calls.at(-1)?.[3]).toEqual({ force: false, endedSessionId: closed });
+    expect(client.stored()?.sessionId).not.toBe(closed);
+    // The person never reads that they are editing in another tab.
+    expect(states).not.toContain(closed);
+  });
+
+  it("stays with another open tab, and comes here when that tab goes away", async () => {
+    const client = lockClient();
+    const otherTab = newEditorSessionId();
+    const closeOtherTab = holdEditorSession(otherTab);
+    client.publish(remoteLock({ ownerId: actor.id, ownerName: actor.name, sessionId: otherTab }));
+    render(<LockHarness client={client} />);
+    await screen.findByText(`Blocked by ${actor.name}`);
+    expect(client.claim).not.toHaveBeenCalled();
+    closeOtherTab();
+    await screen.findByText("Lease owned");
+  });
+
+  it("stays with a session of another browser, which this browser cannot judge", async () => {
+    const client = lockClient();
+    client.publish(remoteLock({ ownerId: actor.id, ownerName: actor.name }));
+    render(<LockHarness client={client} />);
+    await screen.findByText(`Blocked by ${actor.name}`);
+    expect(client.claim).not.toHaveBeenCalled();
+  });
 });
 
 it("reserves the record on open, before any local change", async () => {

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Button, Toolbar } from "./ui/Primitives";
 import { editorFieldGroupsFor, type EditorDocumentKind } from "../../../packages/content-core/src/editor-admin";
 import { fieldPathKey, readFieldValue } from "../lib/field-path";
+import { recordsEqual } from "../lib/record-equality";
 import "./content-picker.css";
 
 // Some saved values have their own editor instead of a field descriptor. Name
@@ -47,6 +48,7 @@ export function SaveConflictReviewDialog({
 }: {
   title: string;
   version: number;
+  /** The latest saved version as this editor would send it, so a field the form fills in is no change. */
   document: Record<string, unknown>;
   proposed: Record<string, unknown>;
   kind: EditorDocumentKind;
@@ -57,7 +59,7 @@ export function SaveConflictReviewDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const description = useId();
-  const different = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+  const different = (a: unknown, b: unknown) => !recordsEqual({ value: a }, { value: b });
   const changedFields = editorFieldGroupsFor(kind, pageId)
     .flatMap((group) => group.fields)
     // Saves replace each submitted root value, so a submitted metadata group also
