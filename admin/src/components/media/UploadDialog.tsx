@@ -1225,9 +1225,11 @@ function sentVideoRows(video: ReturnType<typeof useVideoIntake>, onResumed: () =
           ? "Bytes uploaded. Verifying the upload."
           : state?.phase === "uploading"
             ? `Uploading ${Math.min(100, Math.floor((state.bytes / row.size) * 100))}%`
-            : running
-              ? "Waiting to upload."
-              : "Upload paused.",
+            : state?.phase === "waiting"
+              ? "Uploaded. Waiting for its turn."
+              : running
+                ? "Waiting to upload."
+                : "Upload paused.",
       error: state?.error,
       selection: null,
       onRemove: disabled ? undefined : () => queue!.startCancel(row),
