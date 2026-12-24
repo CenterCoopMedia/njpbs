@@ -106,6 +106,31 @@ describe("the Your work section", () => {
     expect(screen.queryByRole("link", { name: "Stuck c" })).toBeNull();
   });
 
+  it("notes the height of the closed card only, also when Home reads again while it is open", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return 100 * this.querySelectorAll("li").length;
+    });
+    const stuck = (id: string) => story({ id, title: `Stuck ${id}`, state: "not_live", fault: true });
+    const loadYourWork = vi.fn(async () => ({ ...nothing, published: [stuck("a"), stuck("b")], moreNotLive: [stuck("c")] }));
+    const section = (refresh: number) => (
+      <MemoryRouter>
+        <YourWork start refresh={refresh} userId="staff-1" canViewPublishActivity={false} loadYourWork={loadYourWork} now={() => now} />
+      </MemoryRouter>
+    );
+    const noted = () => JSON.parse(localStorage.getItem("njpbs-admin-your-work-shape:staff-1")!).height;
+    const { container, rerender } = render(section(0));
+    fireEvent.click(await screen.findByRole("button", { name: "1 more not live" }));
+    expect(noted()).toBe(200);
+    rerender(section(1));
+    await waitFor(() => expect(loadYourWork).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(noted()).toBe(200);
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(noted()).toBe(200);
+    expect(container.querySelector<HTMLElement>(".your-work > div")!.style.minHeight).toBe("");
+    height.mockRestore();
+  });
+
   it("offers nothing more when every story that is not live has a row", async () => {
     show({ published: [story({ state: "not_live", fault: true })] });
     await row("Tides");

@@ -377,14 +377,15 @@ export function YourWork({
   const hasRows = work !== null && GROUP_IDS.some((id) => work[id]?.length);
 
   useLayoutEffect(() => {
-    // A group that could not be read keeps the earlier note.
-    if (!work || GROUP_IDS.some((id) => work[id] === null)) return;
+    // A group that could not be read keeps the earlier note, and so does a card the person opened:
+    // the next visit starts with it closed.
+    if (!work || allNotLive || GROUP_IDS.some((id) => work[id] === null)) return;
     saveShape({
       rows: GROUP_IDS.map((id) => Math.min(work[id]?.length ?? 0, ROWS)),
       width: window.innerWidth,
       height: Math.min(content.current?.offsetHeight ?? 0, 2_000),
     });
-  }, [saveShape, work]);
+  }, [allNotLive, saveShape, work]);
 
   useEffect(() => {
     if (!hasRows || counted.current) return;
@@ -469,7 +470,11 @@ export function YourWork({
                         <Button
                           aria-expanded={allNotLive}
                           className="your-work-more"
-                          onClick={() => setAllNotLive((open) => !open)}
+                          onClick={() => {
+                            setAllNotLive((open) => !open);
+                            // The person changes the height here, so no earlier height is kept.
+                            setHeld(undefined);
+                          }}
                           size="standard"
                           variant="ghost"
                         >
