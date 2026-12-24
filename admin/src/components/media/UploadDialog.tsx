@@ -1,7 +1,8 @@
 // One upload dialog for images, PDFs, WAV audio and videos (#1490, piece 11; design lines 50-55).
 // Every Upload button, drop and Cmd/Ctrl+U opens it. Files are listed on the left and each goes to
 // its own tab: videos to Videos, the rest to Images or Audio. The selected file's details sit on
-// the right. After Start the dialog closes once, and progress lives only in the shell Uploads tray.
+// the right. After Start the dialog closes once, and the shell Uploads tray shows the progress. When a
+// chooser opened the dialog, it stays open until the upload ends and shows the progress of its videos.
 //
 // The dialog hosts the two upload engines that already exist: the library queue
 // (useMediaUploadQueue) and the video transfer queue (video-transfer-store). Both keep running
@@ -1225,7 +1226,7 @@ function sentVideoRows(video: ReturnType<typeof useVideoIntake>, onResumed: () =
       meta: canceling
         ? "Canceling upload."
         : state?.phase === "finishing"
-          ? "Bytes uploaded. Verifying the upload."
+          ? "Uploaded. Checking the file."
           : state?.phase === "uploading"
             ? `Uploading ${Math.min(100, Math.floor((state.bytes / row.size) * 100))}%`
             : state?.phase === "waiting"
