@@ -406,8 +406,7 @@ it.each([false, true])("isolates real search compilation and preview projection 
         'import {buildSearchIndex} from "./scripts/build-with-production-sync.mjs"; try { await buildSearchIndex(process.argv[1]); process.exit(0); } catch(e) { console.error(e.message); process.exit(1); }', search],
       { cwd: path.resolve("site"), timeout: 10_000, maxBuffer: 64 * 1024 }, (error, _stdout, stderr) => {
         searchDiagnostic = JSON.stringify({ code: error?.code, signal: error?.signal, stderr });
-        searchFailed = Boolean(error && (stderr.includes("pagefind: could not write the index") ||
-          stderr.includes("pagefind/src/output") && /kind: (?:AlreadyExists|NotADirectory),/.test(stderr)));
+        searchFailed = Boolean(error && stderr.includes("EEXIST") && stderr.includes(path.join(search, "pagefind")));
         error ? reject(new Error("Search compilation failed")) : resolve();
       }));
       throw new Error("The search child must refuse the occupied output path");
