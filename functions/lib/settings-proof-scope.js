@@ -1,5 +1,6 @@
 "use strict";
 
+const { isDeepStrictEqual } = require("node:util");
 const {
   STORY_CTAS_SETTINGS_ID,
   COVERAGE_LABELS_SETTINGS_ID,
@@ -40,4 +41,47 @@ function bannerOnEveryPage({ published, previous, previousQueue }) {
   return Boolean(published.values.njDecides || previous?.values?.njDecides || unfinished);
 }
 
-module.exports = { everyPost, settingsProofScope, bannerOnEveryPage };
+const BANNER_FIELDS = ["enabled", "message", "linkLabel", "linkHref", "secondLinkLabel", "secondLinkHref"].concat([
+  "startsAt",
+  "endsAt",
+  "backgroundColor",
+  "textColor",
+  "linkColor",
+]);
+/** The lists and files that a change of these fields can change, beside the Pages and Posts. A field without a row
+ * can change all of them. site/scripts/check-settings-outputs.ts compares each row with real renders. */
+const OUTPUTS_OF_FIELDS = Object.freeze({
+  [PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID]: Object.freeze([
+    { fields: BANNER_FIELDS.map((field) => `standard.${field}`), outputs: [] },
+  ]),
+});
+
+const isGroup = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function changedFields(before, after) {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((field) => {
+    if (isGroup(before[field]) && isGroup(after[field]))
+      return changedFields(before[field], after[field]).map((name) => `${field}.${name}`);
+    return isDeepStrictEqual(before[field], after[field]) ? [] : [field];
+  });
+}
+
+/** The outputs, of `all`, that a publication of these settings can change. */
+function changedOutputs({ id, published, previous, all }) {
+  if (!previous || !Object.hasOwn(OUTPUTS_OF_FIELDS, id)) return all;
+  const rows = OUTPUTS_OF_FIELDS[id];
+  const changed = changedFields(previous.values, published.values).map((field) =>
+    rows.find((row) => row.fields.includes(field)),
+  );
+  return changed.includes(undefined)
+    ? all
+    : all.filter((output) => changed.some((row) => row.outputs.includes(output)));
+}
+
+module.exports = {
+  everyPost,
+  settingsProofScope,
+  bannerOnEveryPage,
+  changedFields,
+  changedOutputs,
+  OUTPUTS_OF_FIELDS,
+};

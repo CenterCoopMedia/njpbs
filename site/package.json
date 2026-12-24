@@ -19,6 +19,7 @@
     "test:cms-loader": "vitest run --no-file-parallelism --config vitest.e2e.config.ts",
     "test:watch": "vitest",
     "test:preview-content": "vitest run --config vitest.preview-content.config.ts",
+    "check:settings-outputs": "tsx scripts/check-settings-outputs.ts",
     "build:renderer": "tsx scripts/build-compiled-renderer.ts",
     "verify:renderer": "npm run build:renderer && tsx scripts/check-compiled-renderer.ts && tsx scripts/check-public-resource-admission.ts private",
     "test:home-v2-parity": "npm run build:renderer && tsx scripts/build-public-post-renderer.ts --test-pages && tsx scripts/check-home-v2-parity.ts --render-only",

@@ -347,6 +347,52 @@ describe("atomic public settings acceptance", () => {
     expect((await publishMode(false, "Eight")).everyPage).toBe(false);
   });
 
+  it("waits only for the outputs that the changed banner fields can change (#2178)", async () => {
+    const id = "public-homepage-banner";
+    const { separateHomepageBannerContent } = await import("../../packages/content-core/src/cms-settings");
+    const { currentCmsSettingsSchemaFor } = await import("../../functions/lib/cms-settings-contract.js");
+    const ref = db.doc(`cmsSettings/${id}`), content = separateHomepageBannerContent(fixtures[id]);
+    await ref.set({ schemaVersion: currentCmsSettingsSchemaFor(id).schemaVersion, version: 1, values: content });
+    const change = async (standard, election = {}) => {
+      const { version, values } = (await ref.get()).data();
+      await ref.update({ version: version + 1, values: { ...values, standard: { ...values.standard, ...standard },
+        election: { ...values.election, ...election } } });
+      const result = await publish(id, version + 1);
+      expect(result.code, JSON.stringify(result.body)).toBe(200);
+      return result.body.publication;
+    };
+    const prove = async ({ queueId, contextRevision, contextDigest }) => {
+      const route = { rendererSha: sha, contextRevision, contextDigest, verifiedAt: Date.now() };
+      await db.doc(`cmsPublishQueue/${queueId}`).update({ consumerReceipts: { pages: route, posts: route, home: route } });
+    };
+    const status = async () => (await get(id)).body.publication;
+    const routes = ["pages", "posts", "home"], all = publication.REQUIRED_CONSUMERS;
+
+    const first = await change({ message: "One" });
+    expect(first.missingConsumers).toEqual(all);
+    await prove(first);
+    // The lists of the first one are open, so the next one still waits for them.
+    const second = await change({ message: "Two" });
+    expect(second.missingConsumers).toEqual(all);
+    await prove(second);
+    await verifyAggregate(second);
+    const third = await change({ message: "Three", linkLabel: "Read more" });
+    expect(third.missingConsumers).toEqual(routes);
+    await prove(third);
+    expect(await status()).toMatchObject({ queueId: third.queueId, status: "success", missingConsumers: [] });
+    // Neither a newer site update nor a failed render of the lists opens it again.
+    const newer = (await publish("site-navigation", 1)).body.publication;
+    expect(await status()).toMatchObject({ queueId: third.queueId, status: "success" });
+    expect((await status())).not.toHaveProperty("waitingForNewerContext");
+    await verifyAggregate(newer);
+    await publication.resumeSupersededSettingsAfterContext({ firestore: db, operationId: newer.queueId });
+    expect((await publish(id, (await ref.get()).data().published.sourceVersion)).body.publication.queueId).toBe(third.queueId);
+    await db.doc(`cmsPublishQueue/${third.queueId}`).update({ status: "failed" });
+    expect(await status()).toMatchObject({ status: "success" });
+    // A field without a row in the table waits for everything.
+    expect((await change({}, { message: "Election" })).missingConsumers).toEqual(all);
+  });
+
   it("retries a superseded context with the frozen snapshot and leaves a newer private draft alone", async () => {
     const original = await publish("public-site-chrome", 1);
     expect(original.code).toBe(200);
