@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "improved",
   "title": "Standing pages share one title size and steadier spacing",
-  "body": "About, Contact, FAQ, Support, Passport, Privacy, the program pages and the TV schedule now use one title size. The first paragraph of About no longer touches the picture above it, and that picture fills the window. Buttons stand with the text they belong to, and headings have more space above them. The newsletter form starts at the page edge. On a computer, a program page shows the picture beside the description and the Watch buttons.",
+  "body": "About, Contact, FAQ, Support, Passport, Privacy, the program pages and the TV schedule now use one title size; on a phone, the schedule keeps its smaller title. The first paragraph of About no longer touches the picture above it, and that picture fills the window. Buttons stand with the text they belong to, and headings have more space above them. The newsletter form starts at the page edge. On a computer, a program page shows the picture beside the description and the Watch buttons.",
   "prs": []
 }
