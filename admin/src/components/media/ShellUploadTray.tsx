@@ -23,6 +23,7 @@ import {
   videoTransfersConnected,
 } from "../../lib/upload-batch-store";
 import { routeChosenFiles } from "../../lib/upload-router";
+import { waitsForConnection } from "../../lib/upload-wait";
 import type { UploadTrayRow } from "./UploadTray";
 import "./UploadTrayDock.css";
 
@@ -218,7 +219,9 @@ export function ShellUploadTray({ canOpenRecycleBin = false }: { canOpenRecycleB
   const resendable = closed.filter((row) => row.sendAgain && (row.status === "failed" || row.status === "cancelled"));
   const retryAll =
     resendable.length > 1 ? () => resendable.forEach((row) => sendKeptUploadAgain(row.owner, row.id)) : undefined;
-  const summary = unplaced > 0 ? `${progress}, ${unplaced} not added to the collection` : progress;
+  // The row that waits can be far down the list, and a collapsed tray shows no rows.
+  const waiting = waitsForConnection(activeRow?.message) ? "Waiting for the connection, " : "";
+  const summary = `${waiting}${progress}${unplaced > 0 ? `, ${unplaced} not added to the collection` : ""}`;
 
   return (
     <div className="shell-upload-dock" ref={dock}>

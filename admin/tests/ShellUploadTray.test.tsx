@@ -15,6 +15,7 @@ import {
   retryDetailsFor,
   updateUploadRow,
 } from "../src/lib/upload-batch-store";
+import { RECONNECTING_MESSAGE } from "../src/lib/upload-wait";
 import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
 import type { MediaAssetSummary } from "../src/lib/functions";
 
@@ -67,6 +68,25 @@ function renderShell(onExit = vi.fn(), editor = false, canOpenRecycleBin = false
 }
 
 describe("ShellUploadTray", () => {
+  it("says at the top of the list that the upload waits for the connection", async () => {
+    renderShell(vi.fn());
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    act(() => {
+      publishUploadQueue(owner, [
+        { id: "a", name: "harbor.jpg", status: "succeeded", asset },
+        { id: "b", name: "dock.jpg", status: "uploading", asset: null },
+      ]);
+      setUploadBatchRunning(owner, true);
+      detach();
+    });
+    expect((await screen.findAllByText("1 of 2 done")).length).toBeGreaterThan(0);
+    act(() => updateUploadRow(owner, "b", { message: RECONNECTING_MESSAGE }));
+    expect(screen.getByText("Waiting for the connection, 1 of 2 done", { selector: "header span" })).toBeVisible();
+    act(() => updateUploadRow(owner, "b", { status: "succeeded", message: undefined }));
+    expect(screen.getByText("2 of 2 done", { selector: "header span" })).toBeVisible();
+  });
+
   it("shows a closed form's batch in any workspace and asks before sign-out ends it", async () => {
     const onExit = vi.fn();
     const router = renderShell(onExit);
