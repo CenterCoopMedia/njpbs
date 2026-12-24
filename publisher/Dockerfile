@@ -12,7 +12,9 @@ COPY --chown=node:node source/cms-api/package.json /app/cms-api/
 COPY --chown=node:node source/site/package.json source/site/package-lock.json /app/site/
 USER node
 # Retain the CPU binaries for this Linux image's architecture.
-RUN export ONNXRUNTIME_NODE_INSTALL=skip \
+# These packages are most of the image. A fixed time on each file that this step writes keeps
+# the layer the same in each release that does not change a package (#2155).
+RUN export ONNXRUNTIME_NODE_INSTALL=skip TMPDIR=/app/.tmp start="$(date +%s)" && mkdir "$TMPDIR" \
     && npm ci --ignore-scripts --workspace=functions --include-workspace-root --omit=dev --no-audit --no-fund \
     && npm --prefix site ci --ignore-scripts --omit=dev --no-audit --no-fund \
     && onnx_native=/app/site/node_modules/onnxruntime-node/bin/napi-v6 \
@@ -20,7 +22,8 @@ RUN export ONNXRUNTIME_NODE_INSTALL=skip \
     && test -f "$onnx_native/linux/$onnx_arch/onnxruntime_binding.node" \
     && find "$onnx_native" -mindepth 1 -maxdepth 1 -type d ! -name linux -exec rm -r -- {} + \
     && find "$onnx_native/linux" -mindepth 1 -maxdepth 1 -type d ! -name "$onnx_arch" -exec rm -r -- {} + \
-    && npm cache clean --force
+    && rm -r -- "$TMPDIR" /home/node/.npm \
+    && find /app /home/node -newermt "@$start" -exec touch -h -d @0 {} +
 COPY --chown=node:node source/ /app/
 RUN node /app/site/scripts/prepare-public-fonts.mjs \
     && node --import /app/site/node_modules/tsx/dist/loader.mjs /app/site/scripts/prepare-search-model.ts \
