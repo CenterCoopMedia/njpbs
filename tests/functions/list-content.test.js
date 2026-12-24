@@ -674,13 +674,11 @@ describe("cmsListContent handler", () => {
       expect.objectContaining({ id: "owned", title: "Owned article" }),
     ]);
     expect(res.body.total).toBe(1);
-    expect(firestore.pageReads.every((read) => read.limit === 100)).toBe(true);
+    if (body.unpaged) expect(firestore.pageReads.every((read) => read.limit === 100)).toBe(true);
   });
 
-  it.each([
-    { query: "q=Owned&v=1" },
-    { query: "v=1", unpaged: true },
-  ])("bounds scanned documents even when summaries are inaccessible or malformed: %j", async (body) => {
+  it("bounds scanned documents of the unpaged list even when summaries are inaccessible or malformed", async () => {
+    const body = { query: "v=1", unpaged: true };
     const documents = Array.from({ length: 6000 }, (_, index) => ({
       id: `record-${String(index).padStart(5, "0")}`,
       data: index % 2 ? { type: "invalid" } : {
@@ -721,7 +719,7 @@ describe("cmsListContent handler", () => {
     });
     const res = makeRes();
 
-    await handler(makeReq({ body: { query: "q=Owned&v=1" } }), res);
+    await handler(makeReq({ body: { query: "v=1", unpaged: true } }), res);
 
     expect(res.statusCode).toBe(200);
     expect(res.body.total).toBe(1);
@@ -731,28 +729,35 @@ describe("cmsListContent handler", () => {
     expect(firestore.pageReads.reduce((sum, read) => sum + read.limit, 0)).toBeLessThanOrEqual(5001);
   });
 
-  it("stops a bounded search after finding 501 authorized summaries", async () => {
-    const documents = Array.from({ length: 1000 }, (_, index) => ({
-      id: `article-${String(index).padStart(4, "0")}`,
+  it.each([501, 6000])("searches a library of %i records and pages every match, newest first (#2067)", async (size) => {
+    const documents = Array.from({ length: size }, (_, index) => ({
+      id: `post-${String(index).padStart(4, "0")}`,
       data: {
-        type: "article",
-        title: `Article ${index}`,
+        type: "post",
+        title: index % 2 ? `Water ${index}` : `Schools ${index}`,
         status: "draft",
         createdBy: "editor-1",
+        updatedAt: new Date(Date.UTC(2026, 0, 1) + index * 60_000).toISOString(),
       },
     }));
-    const firestore = fakeAddressedFirestore(documents);
     const handler = createCmsListContentHandler({
-      firestore,
-      requirePrincipalFn: vi.fn(async () => siteWide("editor")),
+      firestore: fakeAddressedFirestore(documents),
+      requirePrincipalFn: async () => siteWide("editor"),
     });
-    const res = makeRes();
+    const search = async (query) => {
+      const res = makeRes();
+      await handler(makeReq({ body: { query } }), res);
+      expect(res.statusCode).toBe(200);
+      return res.body;
+    };
+    const matches = documents.filter((_, index) => index % 2).map(({ id }) => id).reverse();
 
-    await handler(makeReq({ body: { query: "q=Article&v=1" } }), res);
-
-    expect(res.statusCode).toBe(413);
-    expect(firestore.pageReads).toHaveLength(6);
-    expect(firestore.pageReads.every((read) => read.limit === 100)).toBe(true);
+    const first = await search("q=water&v=1");
+    expect(first).toMatchObject({ total: matches.length, page: 1, pageCount: Math.ceil(matches.length / 500) });
+    expect(first.records.map(({ id }) => id)).toEqual(matches.slice(0, 500));
+    const last = await search(`q=water&v=1&page=${first.pageCount}`);
+    expect(last.records.map(({ id }) => id)).toEqual(matches.slice((first.pageCount - 1) * 500));
+    expect((await search("q=no-such-word&v=1")).total).toBe(0);
   });
 
   it("resolves owner=me on the authenticated server and returns only the requested page", async () => {
