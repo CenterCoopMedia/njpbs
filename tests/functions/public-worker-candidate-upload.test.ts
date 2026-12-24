@@ -631,25 +631,6 @@ describe("public Worker candidate upload orchestration", () => {
     expect(commandCount(wrangler.commands, "view")).toBe(2);
   });
 
-  it("recovers an explicit version without listing or uploading", async () => {
-    const prepared = await fixture("build-recovery");
-    const wrangler = fakeWrangler(prepared);
-
-    const candidate = await uploadPublicWorkerCandidate({
-      artifactReceiptPath: prepared.artifactReceiptPath,
-      distDirectory: prepared.distDirectory,
-      preparedArtifactPath: prepared.preparedArtifactPath,
-      recoveryVersionId: VERSION_ID.toUpperCase(),
-      firestore: db,
-      runCommand: wrangler.runCommand,
-    });
-
-    expect(candidate.workerVersionId).toBe(VERSION_ID);
-    expect(commandCount(wrangler.commands, "list")).toBe(0);
-    expect(commandCount(wrangler.commands, "upload")).toBe(0);
-    expect(commandCount(wrangler.commands, "view")).toBe(1);
-  });
-
   it("recovers the exact tagged version without another upload", async () => {
     const prepared = await fixture("build-list-recovery");
     const wrangler = fakeWrangler({

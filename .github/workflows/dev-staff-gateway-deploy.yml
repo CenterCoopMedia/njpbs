@@ -93,7 +93,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEV_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           DEV_ACCESS_AUDIENCE: ${{ vars.DEV_ACCESS_AUDIENCE }}
-          CMS_DEV_PUBLISH_ENABLED: ${{ vars.CMS_DEV_PUBLISH_ENABLED }}
           GATEWAY_MODE: ${{ inputs.mode }}
           GATEWAY_PREREQUISITES_VERIFIED: ${{ inputs.prerequisites_verified }}
         run: node scripts/deploy-dev-staff-gateway.mjs

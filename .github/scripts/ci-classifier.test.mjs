@@ -292,10 +292,6 @@ describe("CI path classifier", () => {
     }
   });
 
-  it("checks site and Firebase contracts when dev publication changes", () => {
-    assert.deepEqual(classifyPath(".github/workflows/cms-dev-publish.yml"), gates(false, true, false, true));
-  });
-
   it("routes documentation and a code-change list to their required checks", () => {
     const docsPaths = [
       "docs/cms/plugins.md",

@@ -243,31 +243,3 @@ test("dev deploy admits only the owner on main and shares the dev concurrency gr
   assert.equal(evaluate(release.concurrency.group, { inputs: { target: "production" } }), "cms-deploy");
   assert.equal(workflow.concurrency["cancel-in-progress"], false);
 });
-
-test("dev deploy requires the publication hold before it deploys the preview gateways", () => {
-  const { parse } = require("yaml");
-  const workflow = parse(readFileSync(new URL("../.github/workflows/cms-dev-deploy.yml", import.meta.url), "utf8"));
-  const HOLD = "Require the dev publication hold before mutation";
-  const GATEWAYS = "Deploy and verify isolated dev exact-preview gateways";
-  const holdGuards = steps => {
-    const hold = steps.findIndex(step => step.name === HOLD);
-    const gateways = steps.findIndex(step => step.name === GATEWAYS);
-    return hold >= 0 && gateways > hold && steps[hold].if === undefined &&
-      steps[hold].run === 'test "$CMS_DEV_PUBLISH_ENABLED" = false' &&
-      steps[hold].env?.CMS_DEV_PUBLISH_ENABLED === "${{ vars.CMS_DEV_PUBLISH_ENABLED }}";
-  };
-  const steps = workflow.jobs.deploy.steps;
-  assert.equal(holdGuards(steps), true);
-  // Planted faults: the hold after the gateways, a skippable hold, a weaker command, no hold.
-  const hold = steps.find(step => step.name === HOLD);
-  const moved = steps.filter(step => step !== hold);
-  moved.splice(moved.findIndex(step => step.name === GATEWAYS) + 1, 0, hold);
-  assert.equal(holdGuards(moved), false);
-  assert.equal(holdGuards(steps.map(step => (step === hold ? { ...step, if: "always()" } : step))), false);
-  assert.equal(holdGuards(steps.map(step => (step === hold ? { ...step, run: "true" } : step))), false);
-  assert.equal(holdGuards(steps.filter(step => step !== hold)), false);
-  // The command itself stops the job unless publication is held.
-  const run = value => spawnSync("sh", ["-c", hold.run], { env: { CMS_DEV_PUBLISH_ENABLED: value } }).status;
-  assert.equal(run("false"), 0);
-  for (const value of ["true", "", "False"]) assert.notEqual(run(value), 0);
-});

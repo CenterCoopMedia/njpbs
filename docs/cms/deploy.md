@@ -96,7 +96,6 @@ Every production release runs this command first for its own source
 (jawn-ops `docs/release.md`), so development is never older than the last
 production release. `cms-dev-deploy.yml` deploys only the dev preview
 gateways, so its run list does not show when development was last deployed.
-`cms-dev-publish.yml` is skipped while `CMS_DEV_PUBLISH_ENABLED` is false.
 To see the deployed commit, read the newest `njpbs-dev-admin` Pages deployment
 or the loaded build in dev Boardwalk.
 

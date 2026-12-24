@@ -91,12 +91,6 @@ function assertConfiguredAdmission(job: any, filename: string, inputs: Record<st
 // GitHub consumes these job definitions. Issue #2846 defines the credential
 // boundary independently of the scripts that each job happens to run.
 describe("deploy credential environments", () => {
-  it("keeps the offline dev publication build on a hosted runner", () => {
-    // Run 38048767168 failed because the rootless fleet image has no bwrap.
-    // Like production, this job must stay hosted regardless of fleet variables.
-    expect(workflow("cms-dev-publish").jobs.build["runs-on"]).toBe("ubuntu-24.04");
-  });
-
   it("restricts machine receipt proof to main and the two dev Access secrets", () => {
     const definition = workflow("dev-machine-receipt-proof");
     expect(Object.keys(definition.on)).toEqual(["workflow_dispatch"]);
@@ -194,7 +188,6 @@ describe("deploy credential environments", () => {
     expect(operator.env.GATEWAY_MODE).toBe("${{ inputs.mode }}");
     expect(operator.env.GATEWAY_VERSION_ID).toBeUndefined();
     expect(operator.env.GATEWAY_PREREQUISITES_VERIFIED).toBe("${{ inputs.prerequisites_verified }}");
-    expect(operator.env.CMS_DEV_PUBLISH_ENABLED).toBe("${{ vars.CMS_DEV_PUBLISH_ENABLED }}");
     expect(operator.run).toBe("node scripts/deploy-dev-staff-gateway.mjs");
   });
 
@@ -203,19 +196,6 @@ describe("deploy credential environments", () => {
     ["probe-media-manager", ["probe"], "production"],
   ] as const)("places main-only secret jobs in production: %s", (name, jobs, environment) => {
     for (const id of jobs) expect(workflow(name).jobs[id].environment).toBe(environment);
-  });
-
-  it("places dev publication credentials only in development", () => {
-    const definition = workflow("cms-dev-publish");
-    for (const id of ["prepare", "finalize"]) expect(definition.jobs[id].environment).toBe("development");
-    expect(definition.jobs.build.environment).toBeUndefined();
-    expect(secretNames(definition.jobs.build)).toEqual([]);
-    expect(secretNames(definition.jobs.finalize)).toEqual([
-      "CLOUDFLARE_DEV_PUBLIC_WORKER_TOKEN",
-      "CMS_DEV_PREVIEW_R2_CREDENTIAL",
-      "CMS_DEV_ACCESS_CLIENT_ID",
-      "CMS_DEV_ACCESS_CLIENT_SECRET",
-    ]);
   });
 
   it.each([

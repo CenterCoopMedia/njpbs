@@ -26,7 +26,6 @@ const deploymentOutcomeStore = read("../../functions/lib/public-deployment-outco
 const cmsPublicDeploymentWriteback = read("../../functions/lib/cms-public-deployment-writeback.js");
 const cmsPreviewSerializer = read("../../functions/lib/cms-preview-serializer.js");
 const firestoreIndexes = read("../../firestore.indexes.json");
-const devPublishWorkflow = new URL("../../.github/workflows/cms-dev-publish.yml", import.meta.url);
 
 function workflowJob(source: string, name: string): string {
   const normalized = source.replace(/\r\n/g, "\n");
@@ -68,11 +67,6 @@ function workflowJobNames(source: string): string[] {
   );
 }
 
-function readDevPublishWorkflow(): string {
-  expect(existsSync(fileURLToPath(devPublishWorkflow)), "dev publication workflow missing").toBe(true);
-  return readFileSync(fileURLToPath(devPublishWorkflow), "utf8");
-}
-
 function expectOrdered(workflow: string, first: string | RegExp, second: string): void {
   const firstIndex = typeof first === "string" ? workflow.indexOf(first) : workflow.search(first);
   const secondIndex = workflow.indexOf(second);
@@ -80,8 +74,6 @@ function expectOrdered(workflow: string, first: string | RegExp, second: string)
   expect(secondIndex, `${second} missing`).toBeGreaterThanOrEqual(0);
   expect(firstIndex, `${first} must come before ${second}`).toBeLessThan(secondIndex);
 }
-
-const pinnedArtifactDownload = /^[ \t]*(?:-[ \t]+)?uses: actions\/download-artifact@[a-f0-9]{40}[ \t]*(?:#.*)?$/m;
 
 describe("production deploy authority", () => {
   it("allows only the configured owner to start or re-run a full-stack CMS deployment", () => {
@@ -252,10 +244,7 @@ describe("workflow gate", () => {
   });
 
   it("every workflow that builds the site watches the shared content core", () => {
-    const siteBuilders: [string, string][] = [
-      ["preview.yml", previewWorkflow],
-      ["cms-dev-publish.yml", read("../../.github/workflows/cms-dev-publish.yml")],
-    ];
+    const siteBuilders: [string, string][] = [["preview.yml", previewWorkflow]];
     for (const [name, workflow] of siteBuilders) {
       expect(workflow, `${name} builds the site, so it must rebuild on a packages/ change`).toContain(
         '- "packages/**"',
@@ -269,89 +258,6 @@ describe("workflow gate", () => {
     expect(ciWorkflow).toContain("retention-days: 7");
     expect(ciWorkflow).toContain("if-no-files-found: error");
     expect(previewWorkflow).not.toMatch(/^\s*pull_request:/m);
-  });
-
-  it("retires the Pages writer and targets only the private dev Worker", () => {
-    expect(existsSync(new URL("../../.github/workflows/dev-autodeploy.yml", import.meta.url))).toBe(false);
-    const workflow = parse(readDevPublishWorkflow());
-    expect(workflow.env.CLOUDFLARE_DEV_PUBLIC_WORKER).toBe("${{ vars.CLOUDFLARE_DEV_PUBLIC_WORKER }}");
-    expect(workflow.env.CLOUDFLARE_DEV_PAGES_PROJECT).toBeUndefined();
-    expect(workflow.env.CMS_DEV_PAGES_BRANCH).toBeUndefined();
-    expect(readDevPublishWorkflow()).not.toContain("pages deploy");
-    expect(workflow.concurrency).toEqual({ group: "cms-dev-publication", queue: "max", "cancel-in-progress": false });
-  });
-
-  it("uses frozen inputs for the secretless dev build", () => {
-    const workflow = readDevPublishWorkflow();
-    expect(workflow).not.toContain("sync:launch-content");
-    expect(workflow).not.toContain("sync:spotlight-news");
-    expect(workflow).not.toContain("MEDIA_MANAGER_API_KEY");
-    expect(workflow).not.toContain("MEDIA_MANAGER_API_SECRET");
-    expect(workflow).toContain("Build from frozen input without network or credentials");
-    const publisher = read("../scripts/cms-dev-publication.mjs");
-    expect(publisher).toContain('"--unshare-net"');
-    expect(publisher).toContain('INTERNAL_SURFACES: "0"');
-    expect(publisher).toContain('DATA_HUB_PUBLIC: "1"');
-    expect(publisher).toContain('LAUNCH_CONTENT_DATA_PATH: path.join(directory, "launch.json")');
-    expect(publisher).toContain('SPOTLIGHT_NEWS_DATA_PATH: path.join(directory, "spotlight.json")');
-  });
-
-  it("pins dev jobs to their accepted source before freezing, building or reconciliation", () => {
-    const workflow = parse(readDevPublishWorkflow());
-    const prepare = workflow.jobs.prepare;
-    expect(prepare.outputs.source_sha).toBe("${{ steps.source.outputs.source_sha }}");
-    expect(prepare.steps[0].with.ref).toBe("${{ github.sha }}");
-    expect(prepare.steps[0].with["fetch-depth"]).toBe(0);
-    const names = prepare.steps.map((step: { name?: string }) => step.name);
-    expect(names.indexOf("Authenticate only to dev Firestore")).toBeLessThan(
-      names.indexOf("Select accepted dev source without changing ownership"),
-    );
-    expect(names.indexOf("Select accepted dev source without changing ownership")).toBeLessThan(
-      names.indexOf("Check trusted source ancestry and restore exact code"),
-    );
-    expect(names.indexOf("Check trusted source ancestry and restore exact code")).toBeLessThan(
-      names.indexOf("Reserve generation and freeze published inputs"),
-    );
-    const acceptedScan = prepare.steps.find(
-      (step: { name?: string }) => step.name === "Scan accepted source before reserving public work",
-    );
-    // The accepted checkout replaces the scanner, so the current trusted copy must scan it.
-    expect(acceptedScan.run).toBe(
-      'node "$RUNNER_TEMP/metered-api-gate/.github/scripts/metered-api-scan.mjs" --target-root "$GITHUB_WORKSPACE"',
-    );
-    const preserved = prepare.steps.find(
-      (step: { name?: string }) => step.name === "Preserve the trusted metered-API scanner",
-    );
-    expect(preserved.run).toContain(
-      'cp .github/scripts/metered-api-scan.mjs "$RUNNER_TEMP/metered-api-gate/.github/scripts/metered-api-scan.mjs"',
-    );
-    expect(names.indexOf(preserved.name)).toBeLessThan(
-      names.indexOf("Check trusted source ancestry and restore exact code"),
-    );
-    expect(names.indexOf("Check trusted source ancestry and restore exact code")).toBeLessThan(
-      names.indexOf(acceptedScan.name),
-    );
-    expect(names.indexOf(acceptedScan.name)).toBeLessThan(
-      names.indexOf("Reserve generation and freeze published inputs"),
-    );
-    const approvedSource = prepare.steps.find((step: { id?: string }) => step.id === "source");
-    expect(approvedSource.name).toBe("Check trusted source ancestry and restore exact code");
-    expect(approvedSource.run.indexOf("dev-publication-source-checkout.mjs")).toBeLessThan(
-      approvedSource.run.indexOf('echo "source_sha=$SOURCE_SHA"'),
-    );
-    for (const name of ["build", "finalize"]) {
-      expect(workflow.jobs[name].env.SOURCE_SHA).toBe("${{ needs.prepare.outputs.source_sha }}");
-    }
-    expect(workflow.jobs.finalize.if).toContain("needs.prepare.outputs.source_sha != ''");
-    const reconcile = workflow.jobs.reconcile;
-    expect(reconcile.steps[0].with["fetch-depth"]).toBe(0);
-    const recoveryNames = reconcile.steps.map((step: { name?: string }) => step.name);
-    expect(recoveryNames.indexOf("Retain verified original run source")).toBeLessThan(
-      recoveryNames.indexOf("Select accepted dev source without changing ownership"),
-    );
-    expect(recoveryNames.indexOf("Check retained source ancestry before repaired reconciliation")).toBeLessThan(
-      recoveryNames.indexOf("Reconcile the retained candidate without rebuilding or uploading"),
-    );
   });
 
   it("keeps shared Admin preview inputs in the preview artifact workflow", () => {
@@ -368,43 +274,6 @@ describe("workflow gate", () => {
         "admin/src/design-system/**",
       ]),
     );
-    expect(workflowPushPaths(readDevPublishWorkflow()).filter((path) => path.startsWith("admin/"))).toEqual([]);
-  });
-
-  it("omits the wiki before retaining the dev artifact", () => {
-    const publisher = read("../scripts/cms-dev-publication.mjs");
-    expectOrdered(
-      publisher,
-      'await rm(path.join(site, "dist/wiki"), { recursive: true, force: true })',
-      'await cp(path.join(site, "dist"), path.join(directory, "dist"), { recursive: true })',
-    );
-  });
-
-  it("isolates dev upload credentials from the offline build", () => {
-    const workflow = readDevPublishWorkflow();
-    const buildJob = workflowJob(workflow, "build");
-    const finalizeJob = workflowJob(workflow, "finalize");
-    const workflowHeader = workflow.slice(0, workflow.indexOf("\njobs:\n"));
-    expect(workflowHeader).not.toMatch(/\$\{\{[^}\n]*\bsecrets\b/);
-    expect(buildJob).not.toMatch(/\$\{\{[^}\n]*\bsecrets\b/);
-    expect(buildJob).not.toContain("id-token: write");
-    expect(buildJob).toContain("Require offline build sandbox");
-    expect(buildJob).toContain("Verify offline build sandbox");
-    expect(finalizeJob).toContain("needs: [prepare, build]");
-    expect(finalizeJob).toContain("environment: development");
-    expect(finalizeJob).toContain("secrets.CLOUDFLARE_DEV_PUBLIC_WORKER_TOKEN");
-    expect(finalizeJob).not.toContain("secrets.CLOUDFLARE_DEV_WORKER_TOKEN");
-    expect(finalizeJob).not.toContain("secrets.CLOUDFLARE_API_TOKEN");
-    expect(finalizeJob).not.toContain("secrets.CLOUDFLARE_DEV_PAGES_TOKEN");
-    expectOrdered(
-      finalizeJob,
-      pinnedArtifactDownload,
-      "- name: Upload only to dev, verify receipts, and settle dev queue",
-    );
-  });
-
-  it("keeps the dev deploy out of unrelated secret-consumer maps", () => {
-    expect(readDevPublishWorkflow()).not.toMatch(/\bsecrets\.MEDIA_MANAGER_API_(?:KEY|SECRET)\b/);
   });
 
   it("keeps the full CI build on the public artifact contract", () => {

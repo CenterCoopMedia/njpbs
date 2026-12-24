@@ -10,7 +10,6 @@
   "routes": [
     { "pattern": "preview.njpbs.org/*", "zone_name": "njpbs.org" }
   ],
-  // Change only with the coordinated CMS_DEV_PUBLISH_ENABLED cutover.
   "vars": { "DEV_STAFF_SITE_MODE": "production", "DEV_ACCESS_AUDIENCE": "", "CMS_DEV_ACCESS_ORIGIN": "" },
   "services": [
     { "binding": "STAFF_ACCESS", "service": "njpbs-cms-api", "entrypoint": "StaffSiteEntrypoint" },

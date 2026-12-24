@@ -22,12 +22,6 @@ describe("workflow policy", () => {
     }
   });
 
-  it("preserves the supported deployment queue setting", () => {
-    const source = readRepo(".github/workflows/cms-dev-publish.yml");
-    assert.match(source, /^  queue: max$/m);
-    assert.match(source, /^  cancel-in-progress: false$/m);
-  });
-
   it("keeps validation read-only and without deployment secrets", () => {
     for (const name of ["ci", "admin-ci", "firebase-ci", "dev-anonymous-refusal"]) {
       const source = readRepo(`.github/workflows/${name}.yml`);

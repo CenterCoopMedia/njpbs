@@ -96,7 +96,6 @@ const manifestStoreModule = requireModule("../../functions/lib/public-media-mani
   markPublicMediaManifestReady: (input: { firestore: Firestore; manifest: PublicMediaManifest }) => Promise<unknown>;
   stagePublicMediaManifest: (input: { firestore: Firestore; manifest: PublicMediaManifest }) => Promise<unknown>;
 };
-const { initFirebase } = requireModule("../../scripts/update-publish-status.cjs") as { initFirebase: () => Firestore };
 
 const {
   projectCloudflareWorkerVersion,
@@ -115,7 +114,6 @@ const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const wranglerEntry = path.join(repoRoot, "node_modules", "wrangler", "bin", "wrangler.js");
 const wranglerConfig = path.join(repoRoot, "workers/wrangler.jsonc");
 const MAX_COMMAND_OUTPUT_BYTES = 2 * 1024 * 1024;
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const CLOUDFLARE_TOKEN = /^[A-Za-z0-9_-]{20,80}$/;
 const WRANGLER_VERSION = /^4\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const VERSION_RECEIPT_RETRY_DELAYS_MS = [2_000, 5_000, 10_000] as const;
@@ -406,9 +404,8 @@ export async function uploadPublicWorkerCandidate({
   artifactReceiptPath,
   preparedArtifactPath,
   distDirectory = path.join(repoRoot, "site", "dist"),
-  recoveryVersionId = null,
   cloudflareApiToken = null,
-  firestore = initFirebase(),
+  firestore,
   runCommand = null,
   publicBuildEnvironment = {},
   runtime,
@@ -417,9 +414,8 @@ export async function uploadPublicWorkerCandidate({
   artifactReceiptPath: string;
   preparedArtifactPath: string;
   distDirectory?: string;
-  recoveryVersionId?: string | null;
   cloudflareApiToken?: string | null;
-  firestore?: Firestore;
+  firestore: Firestore;
   runCommand?: CommandRunner | null;
   publicBuildEnvironment?: Record<string, string | undefined>;
   runtime?: PublicationRuntime;
@@ -491,11 +487,6 @@ export async function uploadPublicWorkerCandidate({
       throw new Error("The stored public Worker candidate conflicts with this artifact");
     }
     workerVersionId = stored.workerVersionId;
-  } else if (recoveryVersionId !== null) {
-    if (!UUID.test(recoveryVersionId)) {
-      throw new Error("The recovery Worker version id is invalid");
-    }
-    workerVersionId = recoveryVersionId.toLowerCase();
   } else {
     const list = await execute(["versions", "list", "--config", config, "--json"]);
     workerVersionId = findExactRecentWorkerVersion(parseJsonOutput(list, "version list"), tag, message);
@@ -723,9 +714,9 @@ export async function uploadCloudflareReleaseCandidate({
 
 function parseUploadArguments(argv: string[]) {
   const [artifactReceiptPath, preparedArtifactPath, ...extra] = argv;
-  const cloudflare = extra.length === 1 && extra[0] === "--cloudflare";
   if (
-    (extra.length > 0 && !cloudflare) ||
+    extra.length !== 1 ||
+    extra[0] !== "--cloudflare" ||
     !artifactReceiptPath ||
     !preparedArtifactPath ||
     !path.isAbsolute(artifactReceiptPath) ||
@@ -733,35 +724,28 @@ function parseUploadArguments(argv: string[]) {
   ) {
     throw new Error("Absolute artifact inventory and prepared Worker receipt paths are required");
   }
-  return { artifactReceiptPath, preparedArtifactPath, cloudflare };
+  return { artifactReceiptPath, preparedArtifactPath };
 }
 
 export async function main(argv = process.argv.slice(2), environment: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const { artifactReceiptPath, preparedArtifactPath, cloudflare } = parseUploadArguments(argv);
-  const lock = cloudflare ? await lockReleaseCheckout() : undefined;
+  const { artifactReceiptPath, preparedArtifactPath } = parseUploadArguments(argv);
+  const lock = await lockReleaseCheckout();
   try {
-    const candidate = cloudflare
-      ? await uploadCloudflareReleaseCandidate({
-          artifactReceiptPath,
-          preparedArtifactPath,
-          environment,
-          credentials: {
-            cloudflareApiToken: readFileSync(3, "utf8"),
-            firebaseServiceAccount: readFileSync(4, "utf8"),
-            previewStorage: readFileSync(5, "utf8"),
-          },
-        })
-      : await uploadPublicWorkerCandidate({
-          artifactReceiptPath,
-          preparedArtifactPath,
-          publicBuildEnvironment: parseNoBuildPostEnvironment(environment),
-          recoveryVersionId: (environment.PUBLIC_WORKER_RECOVERY_VERSION_ID ?? "").trim() || null,
-        });
+    const candidate = await uploadCloudflareReleaseCandidate({
+      artifactReceiptPath,
+      preparedArtifactPath,
+      environment,
+      credentials: {
+        cloudflareApiToken: readFileSync(3, "utf8"),
+        firebaseServiceAccount: readFileSync(4, "utf8"),
+        previewStorage: readFileSync(5, "utf8"),
+      },
+    });
     console.log(
-      `Recorded ${cloudflare ? "Cloudflare release" : "public"} Worker candidate ${candidate.workerVersionId} for generation ${candidate.generation}`,
+      `Recorded Cloudflare release Worker candidate ${candidate.workerVersionId} for generation ${candidate.generation}`,
     );
   } finally {
-    await lock?.close();
+    await lock.close();
   }
 }
 

@@ -45,11 +45,6 @@ describe("pinned public build fonts", () => {
       "node --import /app/site/node_modules/tsx/dist/loader.mjs /app/site/scripts/build-compiled-renderer.ts",
     ],
     [".github/workflows/ci.yml", "node site/scripts/prepare-public-fonts.mjs", "Compile and verify private renderer"],
-    [
-      ".github/workflows/cms-dev-publish.yml",
-      "node site/scripts/prepare-public-fonts.mjs",
-      "Prepare pinned search model for offline build",
-    ],
   ])("seeds verified fonts before the offline boundary in %s", async (file, seed, boundary) => {
     const source = await readFile(new URL(`../../${file}`, import.meta.url), "utf8");
     expect(source.indexOf(seed)).toBeGreaterThan(-1);

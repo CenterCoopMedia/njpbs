@@ -82,7 +82,6 @@ const SITE_FIREBASE_WORKFLOWS = new Set([
   ".github/workflows/dev-staff-gateway-deploy.yml",
 
   ".github/workflows/cms-dev-deploy.yml",
-  ".github/workflows/cms-dev-publish.yml",
 ]);
 
 const ADMIN_FIREBASE_PATHS = new Set([
@@ -322,7 +321,6 @@ export function classifyPath(value) {
     path === "scripts/backfill-media-thumbnails.mjs" ||
     path === "scripts/backfill-byline-projections.mjs" ||
     path === "scripts/inventory-article-posts-read-only.mjs" ||
-    path === "scripts/update-publish-status.cjs" ||
     path.startsWith("tests/preflight/") ||
     path.startsWith("tests/functions/") ||
     path.startsWith("tests/rules/") ||
