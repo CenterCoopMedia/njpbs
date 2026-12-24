@@ -144,6 +144,24 @@ for (const [width, height, photos] of [[1280, 900, 1], [390, 844, 1], [1280, 600
   });
 }
 
+// The title row names one failed file. A long line there must not push the buttons out of the tray.
+for (const width of [1440, 1000]) {
+  test(`one failed upload keeps every tray button in view at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await fakeVideoUploads(page);
+    await page.route("https://storage.example.org/**", (route) => route.fulfill({ status: 403 }));
+    await page.goto("/gallery.html?embed=shell-home");
+    await page.getByRole("main").getByRole("heading").first().waitFor();
+    await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+    const tray = page.getByRole("region", { name: "Upload progress in the background" });
+    await expect(tray.getByRole("status")).toHaveText("0 of 1 done, not uploaded: harbor-interview.mp4");
+    await page.screenshot({ path: testInfo.outputPath(`one-failed-${width}.png`) });
+    for (const name of ["Collapse upload tray", "Try again for harbor-interview.mp4", "Cancel harbor-interview.mp4"]) {
+      await expect(tray.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    }
+  });
+}
+
 // The tray's chunk cannot load: its fallback lists the failed uploads and keeps Stop upload reachable.
 test("the upload-list fallback keeps Stop upload in view at 1280x600", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
