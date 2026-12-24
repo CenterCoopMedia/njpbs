@@ -737,7 +737,7 @@ async function serveBackground(
   const listBytes = await list?.copy?.arrayBuffer().catch(() => undefined);
   if (listBytes) {
     rendered = new Uint8Array(listBytes);
-    const headers = {
+    const headers: Record<string, string> = {
       ...reply.headers,
       "x-njpbs-content-source": "cms-no-build",
       "x-njpbs-background-renderer-sha": dependencies.rendererSha,
