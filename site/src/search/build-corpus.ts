@@ -131,6 +131,8 @@ export function meaningSearchIndex(): AstroIntegration {
         // The rendered HTML and current links supply the complete passage roster.
         // Only the numeric vector can come from an exact prior encoder input.
         let encoder: Awaited<ReturnType<typeof loadSearchEncoder>> | undefined;
+        let reused = 0;
+        let encoded = 0;
         try {
           for (const passages of [publicPassages, guidePassages]) {
             for (const passage of passages) {
@@ -138,11 +140,13 @@ export function meaningSearchIndex(): AstroIntegration {
               const vector = baseline?.get(input);
               if (vector) {
                 passage.vector = vector;
+                reused += 1;
                 continue;
               }
               encoder ??= await loadSearchEncoder();
               const output = await encoder(input, { pooling: "mean", normalize: true });
               passage.vector = Array.from(output.data, (value) => Math.round(Number(value) * 1e6) / 1e6);
+              encoded += 1;
             }
           }
         } finally {
@@ -170,6 +174,8 @@ export function meaningSearchIndex(): AstroIntegration {
               event: "cms_public_build_timing",
               stage: "meaning_search_complete",
               elapsedMs: Math.round(baselineReadMs + performance.now() - started),
+              reused,
+              encoded,
             }),
           );
         }
