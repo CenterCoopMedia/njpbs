@@ -1,4 +1,4 @@
-import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
@@ -477,7 +477,7 @@ export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChro
             disabled={pending !== null}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft stores these fields without changing the public site. Publish updates the public site from the
             saved draft.
@@ -503,7 +503,7 @@ export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChro
               variant="primary"
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );
