@@ -1116,10 +1116,13 @@ function withReusedPlace(items: readonly MediaUploadQueue["items"][number][], sh
   return typed.map((item) => ({ ...item, shootLocation: place }));
 }
 
+const SOURCE_RANK = { start: 0, all: 1, file: 2 } as const;
+
 /**
  * Saves the details typed for files that all reused one asset, once. Files with the same bytes
- * share the asset, so their details merge in the order the files were added: a later file's value
- * replaces an earlier one, and the earlier file's tray row says so.
+ * share the asset, so their details merge: a value typed for one file wins over one typed for every
+ * file, and both win over an account default. Between equals, the file added later wins. The tray row
+ * of a file whose typed value lost says so.
  */
 async function keepTypedDetails(
   items: readonly MediaUploadQueue["items"][number][],
@@ -1128,7 +1131,9 @@ async function keepTypedDetails(
 ): Promise<{ asset: MediaAssetSummary; reuse: UploadDialogReuse[] }> {
   const asset = items[0].asset!;
   const fileName = (item: MediaUploadQueue["items"][number]) => item.file?.name ?? item.name;
-  const merged: Partial<Record<(typeof TYPED_FIELDS)[number][0], { value: string; from: string[] }>> = {};
+  const merged: Partial<
+    Record<(typeof TYPED_FIELDS)[number][0], { value: string; rank: number; from: string[]; winner: string }>
+  > = {};
   const replaced = new Map<string, string[]>();
   for (const item of items) {
     for (const [field, label] of TYPED_FIELDS) {
@@ -1137,18 +1142,23 @@ async function keepTypedDetails(
       // Nobody typed an account default in this upload, so it never replaces what the asset already says.
       const source = field === "credit" ? item.creditSource : field === "license" ? item.licenseSource : "file";
       if (source === "start" && asset[field]) continue;
+      const rank = SOURCE_RANK[source];
+      // Nobody typed a default, so there is nothing to say when it loses.
+      const given = { value, rank, from: rank ? [item.id] : [], winner: fileName(item) };
       const earlier = merged[field];
       if (earlier?.value === value) {
-        earlier.from.push(item.id);
+        earlier.from.push(...given.from);
+        if (rank > earlier.rank) Object.assign(earlier, { rank, winner: given.winner });
         continue;
       }
-      // Every file that gave the value being replaced is told, not only the last one.
-      for (const from of earlier?.from ?? []) {
+      const [kept, lost] = earlier && earlier.rank > rank ? [earlier, given] : [given, earlier];
+      // Every file that gave the lost value is told, not only the last one.
+      for (const from of lost?.from ?? []) {
         const notes = replaced.get(from) ?? [];
-        notes.push(`The ${label} you entered for it was replaced by the one entered for ${fileName(item)}.`);
+        notes.push(`The ${label} you entered for it was replaced by the one entered for ${kept.winner}.`);
         replaced.set(from, notes);
       }
-      merged[field] = { value, from: [item.id] };
+      merged[field] = kept;
     }
   }
   const typed: UpdateMediaMetadata = {};

@@ -322,10 +322,12 @@ row while the details body scrolls.
 Closing details or leaving the page with unsaved changes opens the same leave
 warning on desktop and phone.
 
-**Display** changes how results look in this browser only: a grid of cards or
-a list of rows, thumbnail size, spacing, and which facts each card or list
-column shows. It does not change what anyone else sees. **Reset to default**
-puts these choices back and keeps your filters. **More actions**, after
+**Display** changes how results look for you: a grid of cards or a list of
+rows, thumbnail size, spacing, and which facts each card or list column shows.
+In Images and Audio, **Per page** sets 30, 60, or 90 items for each page. Your
+choices are saved with your account, so they are the same on another computer
+the next time you open Boardwalk there. They do not change what anyone else
+sees. **Reset to default** puts these choices back and keeps your filters. **More actions**, after
 **Display**, offers **Select this page** and **Keyboard shortcuts**, a list of
 the keys this page uses, including Command+Y on a Mac or Ctrl+Y on Windows for
 Quick Look. Staff who can manage images also find **Recycle bin** in More

@@ -342,6 +342,19 @@ describe("private indexed discovery", () => {
     }
   });
 
+  it("gives a longer page when asked, up to 100, and continues after it", async () => {
+    await seed(130);
+    const first = await page(body({ pageSize: 90 }));
+    expect(first.records).toHaveLength(90);
+    const second = await page(body({ pageSize: 90, cursor: first.nextCursor }));
+    expect(second.records.map(row => row.id)).toEqual(Array.from({ length: 40 }, (_, i) => `asset-${String(i + 90).padStart(5, "0")}`));
+    expect(second.nextCursor).toBeNull();
+    // Filtered and searched pages are full too.
+    expect((await page(body({ pageSize: 60, categories: ["events"] }))).records).toHaveLength(60);
+    expect((await page(body({ pageSize: 60, q: "discovery fixture" }))).records).toHaveLength(60);
+    expect((await page(body({ pageSize: 500 }))).records).toHaveLength(100);
+  });
+
   it("completes a site-wide ordered library above 500 without duplicates, binned records or private fields", async () => {
     await seed(605);
     await put("arts-last", 606, { category: "arts", categories: ["arts", "news"] });
