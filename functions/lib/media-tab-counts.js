@@ -2,7 +2,8 @@
 
 // Media tab counts ride on list calls the Admin already makes (cmsListMedia and
 // cmsListMediaSources, each behind an opt-in `counts: true` flag). Every number is an exact
-// read-time answer: a Firestore count() or a total the caller already holds. Nothing is stored.
+// read-time answer: a Firestore count(), a total the caller already holds, or the stored count of
+// active files that every upload and delete keeps. Nothing is stored here.
 //
 // A count is included only when the caller could open that tab's list, and it is left out,
 // never sent as 0, when its check or query fails. The helper logs one warning per request and
@@ -111,6 +112,7 @@ async function computeMediaTabCounts({
   registry,
   approvedActive,
   imagesCount,
+  activeCount = null,
   browseSourceIds,
   authorizeFn = authorizeMediaSource,
   log,
@@ -119,8 +121,9 @@ async function computeMediaTabCounts({
   const tasks = [];
   const principal = actor?.principal;
 
-  // Explicit null is an indexed list whose global count is still unknown. Do not turn
-  // that state into a second unbounded aggregation; callers can display the tab label.
+  // Explicit null is an indexed list that did not reach its end. The stored count of active files,
+  // which that list already read, less the audio count then gives the answer. Without a stored
+  // count, do not add an unbounded aggregation; callers can display the tab label.
   const audioReadAdmitted = isAudioReadAdmitted(actor, approvedActive);
   const imagesAllowed = mayOpenImages(principal) || (audioReadAdmitted && hasCapability(principal, "media.image.read"));
   const audioCapabilities = audioReadAdmitted ? AUDIO_CAPABILITIES : MEDIA_CAPABILITIES;
@@ -132,7 +135,9 @@ async function computeMediaTabCounts({
     tasks.push(["voiceovers", audio]);
   }
   if (imagesAllowed) {
-    if (imagesCount !== null) {
+    if (imagesCount === null && activeCount !== null) {
+      tasks.push(["images", audio.then((audioCount) => exactCount(activeCount - audioCount))]);
+    } else if (imagesCount !== null) {
       tasks.push([
         "images",
         Number.isSafeInteger(imagesCount) && imagesCount >= 0

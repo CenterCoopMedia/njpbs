@@ -1,7 +1,8 @@
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { goToPageStart } from "../../lib/list-page-start";
-import { cursorPagingRules, loadMorePagingRules, numberedPagingRules } from "../../lib/media-paging";
+import { itemRange } from "../../lib/media-filters";
+import { cursorPagingRules, loadMorePagingRules, numberedPagingRules, type CursorItems } from "../../lib/media-paging";
 import { ActionControl } from "../ui/ActionControl";
 import { Button, InlineMessage } from "../ui/Primitives";
 import "./MediaPaging.css";
@@ -22,6 +23,9 @@ export type MediaPagingProps = PagingBase &
         mode: "cursor";
         page: number;
         isLastPage: boolean;
+        /** The items on this page. With `itemsLabel`, the status starts with "Videos 25–48 of 95". */
+        items?: CursorItems;
+        itemsLabel?: string;
         onFirst: () => void;
         onPrevious: () => void;
         onNext: () => void;
@@ -43,7 +47,7 @@ function MediaPagingContent(props: MediaPagingProps) {
   const pendingFocus = useRef<string | null>(null);
   const moveSequence = useRef(0);
   const numbered = props.mode === "numbered" ? numberedPagingRules(props.page, props.pageCount) : null;
-  const cursor = props.mode === "cursor" ? cursorPagingRules(props.page, props.isLastPage) : null;
+  const cursor = props.mode === "cursor" ? cursorPagingRules(props.page, props.isLastPage, props.items) : null;
   const loadMore =
     props.mode === "load-more"
       ? loadMorePagingRules({
@@ -54,6 +58,10 @@ function MediaPagingContent(props: MediaPagingProps) {
         })
       : null;
   const announcement = numbered?.announcement ?? cursor?.announcement ?? loadMore?.announcement ?? "";
+  const range =
+    props.mode === "cursor" && props.itemsLabel && props.items?.shown && !props.loading
+      ? `${props.itemsLabel} ${itemRange(props.items)}`
+      : "";
   const previous = useRef({ announcement, loading: Boolean(props.loading), error: props.error });
   const current = useRef(previous.current);
   current.current = { announcement, loading: Boolean(props.loading), error: props.error };
@@ -181,6 +189,7 @@ function MediaPagingContent(props: MediaPagingProps) {
     <nav aria-label={props.label ?? "Media pages"} className="media-paging" ref={navRef} tabIndex={-1}>
       {props.showStatus === false ? null : (
         <span className="media-paging-status" role="status">
+          {range ? `${range} · ` : ""}
           {announcement}
           {props.loading ? " · loading" : ""}
         </span>

@@ -3,10 +3,22 @@ import { useNavigationType } from "react-router";
 import { focusIsLost } from "./focus-lost";
 import { continuationRestartRequired } from "./media-continuation";
 
-export interface CursorPage {
-  key: string;
+interface PagePosition {
   cursor?: string;
-  previous: (string | undefined)[];
+  /** The place of the page's first item in the whole list, from 1. */
+  start: number;
+}
+
+export interface CursorPage extends PagePosition {
+  key: string;
+  previous: PagePosition[];
+}
+
+const LIST_START: PagePosition = { start: 1 };
+
+function isPosition(value: unknown): value is PagePosition {
+  const { cursor, start } = (value ?? {}) as { cursor?: unknown; start?: unknown };
+  return (cursor === undefined || typeof cursor === "string") && Number.isSafeInteger(start);
 }
 
 const STORAGE_PREFIX = "njpbs.admin.mediaPage.";
@@ -14,15 +26,9 @@ const STORAGE_PREFIX = "njpbs.admin.mediaPage.";
 /** The page this tab last showed in a list, if it is a page of the same key. */
 function storedPage(list: string, key: string): CursorPage | undefined {
   try {
-    const page = JSON.parse(window.sessionStorage.getItem(STORAGE_PREFIX + list) ?? "null") as {
-      key?: unknown;
-      cursor?: unknown;
-      previous?: unknown;
-    } | null;
-    if (page?.key !== key || typeof page.cursor !== "string" || !Array.isArray(page.previous)) return undefined;
-    // The first page has no cursor, and JSON writes that as null.
-    const previous = page.previous.map((cursor: unknown) => (typeof cursor === "string" ? cursor : undefined));
-    return { key, cursor: page.cursor, previous };
+    const page = JSON.parse(window.sessionStorage.getItem(STORAGE_PREFIX + list) ?? "null") as CursorPage | null;
+    if (page?.key !== key || !isPosition(page) || !page.previous.every(isPosition)) return undefined;
+    return page;
   } catch {
     return undefined;
   }
@@ -51,7 +57,7 @@ export function useCursorPaging(key: string, list: string) {
   // Only the way staff came to this key counts, not a later navigation inside it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const returnedTo = useMemo(() => (returning ? storedPage(list, key) : undefined), [key, list]);
-  const [stored, setPage] = useState<CursorPage>(() => returnedTo ?? { key, previous: [] });
+  const [stored, setPage] = useState<CursorPage>(() => returnedTo ?? { key, ...LIST_START, previous: [] });
   /** The returned page that has not loaded yet. */
   const unloadedReturn = useRef<CursorPage>(undefined);
   useEffect(() => {
@@ -59,25 +65,32 @@ export function useCursorPaging(key: string, list: string) {
   }, [returnedTo]);
   const [reloadKey, setReloadKey] = useState<string>();
   useEffect(() => {
-    setPage((current) => (current.key === key ? current : (returnedTo ?? { key, previous: [] })));
+    setPage((current) => (current.key === key ? current : (returnedTo ?? { key, ...LIST_START, previous: [] })));
     setReloadKey((current) => (current === key ? current : undefined));
   }, [key, returnedTo]);
   useEffect(() => {
     if (stored.key === key) storePage(list, stored);
   }, [key, list, stored]);
-  const firstPage: CursorPage = { key, previous: [] };
-  const { cursor, previous } = stored.key === key ? stored : (returnedTo ?? firstPage);
-  const previousPage: CursorPage = { key, cursor: previous.at(-1), previous: previous.slice(0, -1) };
+  const firstPage: CursorPage = { key, ...LIST_START, previous: [] };
+  const { cursor, start, previous } = stored.key === key ? stored : (returnedTo ?? firstPage);
+  const previousPage: CursorPage = { key, ...(previous.at(-1) ?? LIST_START), previous: previous.slice(0, -1) };
   const reloading = reloadKey === key;
 
   return {
     cursor,
     number: previous.length + 1,
+    start,
     reloading,
     setPage,
     firstPage,
     previousPage,
-    nextPage: (next: string | undefined): CursorPage => ({ key, cursor: next, previous: [...previous, cursor] }),
+    /** The page after this one, which shows `shown` items. */
+    nextPage: (next: string | undefined, shown: number): CursorPage => ({
+      key,
+      cursor: next,
+      start: start + shown,
+      previous: [...previous, { cursor, start }],
+    }),
     /** Marks the next load as a reload of this page after an action on an item. */
     keepPage: () => setReloadKey(key),
     /**
@@ -88,7 +101,7 @@ export function useCursorPaging(key: string, list: string) {
     leaveEmptyPage: (records: number, nextCursor: string | null) => {
       unloadedReturn.current = undefined;
       if (reloading && records === 0 && (nextCursor || previous.length > 0)) {
-        setPage(nextCursor ? { key, cursor: nextCursor, previous } : previousPage);
+        setPage(nextCursor ? { key, cursor: nextCursor, start, previous } : previousPage);
         return true;
       }
       setReloadKey(undefined);

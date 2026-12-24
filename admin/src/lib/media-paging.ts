@@ -35,12 +35,24 @@ export function numberedPagingRules(page: number, pageCount: number): NumberedPa
   };
 }
 
+/** What a cursor page shows. `total` is known only for some lists. */
+export interface CursorItems {
+  /** The place of the first item in the whole list, from 1. */
+  start: number;
+  shown: number;
+  pageSize: number;
+  total?: number | null;
+}
+
 /** Cursor pages know their history and whether the current response has a next cursor. */
-export function cursorPagingRules(page: number, isLastPage: boolean): CursorPagingRules {
+export function cursorPagingRules(page: number, isLastPage: boolean, items?: CursorItems): CursorPagingRules {
   const boundedPage = positiveInteger(page);
+  const pageCount = items?.total ? Math.ceil(items.total / items.pageSize) : 0;
+  // A count that does not agree with the page on screen is older than it.
+  const agrees = isLastPage ? pageCount === boundedPage : pageCount > boundedPage;
   const atFirst = boundedPage === 1;
   return {
-    announcement: `Page ${boundedPage}`,
+    announcement: `Page ${boundedPage}${agrees ? ` of ${pageCount}` : ""}`,
     first: { label: "First page", disabled: atFirst },
     previous: { label: "Previous page", disabled: atFirst },
     next: { label: "Next page", disabled: isLastPage },

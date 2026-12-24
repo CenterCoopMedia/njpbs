@@ -4,13 +4,13 @@ import { openSpecimen } from "./capture";
 for (const width of [390, 1280]) {
   test(`indexed library keeps continuation, unknown counts and search reset usable at ${width}px`, async ({ page }) => {
     await openSpecimen(page, { id: "media-indexed-library", title: "Indexed media", width, presentation: "text" }, { readyRegion: "Images", normalizeGeneratedIds: false });
-    await expect(page.getByText("2 results on this page")).toBeVisible();
+    await expect(page.getByText(/^Images 1–2( of \d+)?$/)).toBeVisible();
     const pager = page.getByRole("navigation", { name: "Media pages" });
     await pager.getByRole("button", { name: "Next page" }).click();
     await expect(page.getByText("Station image 3", { exact: true }).first()).toBeVisible();
     await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
     await pager.getByRole("button", { name: "First page" }).click();
-    await expect(page.getByText("2 results on this page")).toBeVisible();
+    await expect(page.getByText(/^Images 1–2( of \d+)?$/)).toBeVisible();
     const search = page.getByRole("searchbox", { name: "Search media" });
     await search.fill("empty");
     await search.press("Enter");
@@ -22,7 +22,7 @@ for (const width of [390, 1280]) {
     await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
     await search.fill("tail");
     await search.press("Enter");
-    await expect(page.getByText("2 keyword results on this page")).toBeVisible();
+    await expect(page.getByText(/^Images 1–2( of \d+)? keyword results$/)).toBeVisible();
     await pager.getByRole("button", { name: "Next page" }).click();
     await expect(page.getByText("No matches on this page", { exact: true })).toBeVisible();
     await expect(pager.getByRole("button", { name: "Previous page" })).toBeEnabled();
