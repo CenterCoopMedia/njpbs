@@ -710,6 +710,22 @@ describe("independent public routes, catalog and confirmation", () => {
       knownFailures: new Map([[slugs.get(broken), "an-earlier-publication"]]) })).toHaveLength(1);
     expect(reads).toBe(ids.length);
   });
+  it("names a Post whose bytes differ from their digest when the rest of its answer is right", async () => {
+    expect((await publish("first")).code).toBe(200);
+    const state = await owner("first");
+    const candidate = { commitSha: sha, workerVersionId: "fixture-version", noBuildPost: {
+      schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
+    const read = (headers = {}) => recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target: targets.publicationTarget("production"),
+      rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 }, fetchPublic: async () => new Response("changed", { headers: {
+        "cache-control": "no-store", "x-njpbs-content-source": "cms-no-build", "x-njpbs-publication-operation": state.operationId,
+        "x-njpbs-source-version": String(state.sourceVersion), "x-njpbs-admission-revision": "1", "x-njpbs-renderer-sha": sha,
+        "x-njpbs-html-sha256": "0".repeat(64), ...headers } }) });
+    expect(await read()).toEqual([{ postId: "first", slug: state.slug, reason: "Public Post bytes changed" }]);
+    // Any other wrong field keeps the record open.
+    for (const [name, value] of [["cache-control", "public, max-age=60"], ["x-njpbs-content-source", "assets"], ["x-njpbs-publication-operation", "other"],
+      ["x-njpbs-source-version", "99"], ["x-njpbs-admission-revision", "2"], ["x-njpbs-renderer-sha", "f".repeat(40)]])
+      await expect(read({ [name]: value })).rejects.toThrow(`${name} expected`);
+  });
   it.each([
     ["a withdrawn Post is still served", true, { status: 200, headers: { "cache-control": "no-store" } }, "status expected 410, found 200"],
     ["a cache may keep the error answer", false, { status: 404, headers: { "cache-control": "public, max-age=60" } }, "status expected 200, found 404"],

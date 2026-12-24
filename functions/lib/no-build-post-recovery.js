@@ -286,7 +286,9 @@ async function verifyPublicHtml(response, maxBytes = 2 * 1024 * 1024, fullDocume
     await reader.cancel();
   }
   const htmlDigest = digest.digest("hex");
-  if (htmlDigest !== response.headers.get("x-njpbs-html-sha256")) throw new Error("Public Post bytes changed");
+  if (htmlDigest !== response.headers.get("x-njpbs-html-sha256")) {
+    throw Object.assign(new Error("Public Post bytes changed"), { bytesChanged: true });
+  }
   if (
     fullDocument &&
     (!/^\s*<!doctype html>/i.test(prefix.toString("utf8")) || !/<\/html\s*>/i.test(tail.toString("utf8")))
@@ -1264,7 +1266,9 @@ async function verifyNoBuildPostPublicRoute({
     try {
       await verifyCurrentOwner(owner.state, stopped);
     } catch (error) {
-      if (!error.postNotShown || isStatic(owner)) throw error;
+      // The other checks of the answer passed before its bytes were read. So readers get this publication from
+      // this release, no cache keeps it, and an open record would only stop the release that corrects it.
+      if (!(error.postNotShown || error.bytesChanged) || isStatic(owner)) throw error;
       failedPosts.push({ postId: owner.state.postId, slug: owner.state.slug, reason: error.message });
     }
   });

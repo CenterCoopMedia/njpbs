@@ -52,7 +52,8 @@ artifact.
 
 After the switch the same selection is read on the public site, and no longer
 the address of every instant Post. The traffic is on the new release by then, so
-a Post with an error answer does not hold the lease: the record settles, and the
+a Post with an error answer, or with bytes that differ from their digest and no
+other fault, does not hold the lease: the record settles, and the
 command names the Post and ends well, because the publisher of the new release
 must be deployed next. [check-release-posts.sh](../../scripts/check-release-posts.sh)
 reads the list again at the end of the release run, with the Posts that staff
