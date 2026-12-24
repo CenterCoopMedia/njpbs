@@ -83,9 +83,14 @@ it("answers with the accepted Posts until the prepared list has the newest chang
   const content = await projectPublishedPostIndexRead(live.published, release, new Date());
   expect(content.posts.map(({ path }) => path).sort()).toEqual(["/posts/first-story/", "/posts/second-story/"]);
   // A Worker that cannot render the list, and one that asks after the job, get the prepared bytes.
-  expect((await request({ liveRecords: false })).body.kind).toBe("background");
+  // The first reply names the change that its list does not have, so the Worker makes a newer one.
+  const behind = (await request({ liveRecords: false })).body;
+  expect(behind.kind).toBe("background"); expect(behind.headers["x-njpbs-list-revision"]).toBe("2");
   await prepare("B");
-  expect((await request()).body.kind).toBe("background");
+  for (const options of [{}, { liveRecords: false }]) {
+    const { body } = await request(options);
+    expect(body.kind).toBe("background"); expect(body.headers).not.toHaveProperty("x-njpbs-list-revision");
+  }
 });
 
 it("leaves out a withdrawn Post at once", async () => {

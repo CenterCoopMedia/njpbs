@@ -500,16 +500,15 @@ function createCmsGetPublicPageHandler(deps = {}) {
           }
           // A list that predates the newest change of a Program or Post, or waits for a withdrawal, is rendered from the
           // accepted ones (#1097, #1022). A Worker that cannot render it gets the prepared reply.
-          if (
-            liveRecords === true &&
-            result.recordIndex &&
+          const listBehind =
+            Boolean(result.recordIndex) &&
             (response.status !== 200 ||
               !publicContextDigestInRange(
                 response.headers.get("x-njpbs-background-context-sha256"),
                 identity.contextRevision,
                 { floorRevision: result.recordIndex.contextRevision },
-              ))
-          ) {
+              ));
+          if (liveRecords === true && listBehind) {
             const index = await timeStage("live", () =>
               result.recordIndex.family === "posts"
                 ? require("./published-post-reader").readLivePostIndex({ firestore, rendererSha, log })
@@ -594,6 +593,10 @@ function createCmsGetPublicPageHandler(deps = {}) {
                     "x-njpbs-admission-revision": String(identity.contextRevision),
                   }
                 : { "x-njpbs-admission-revision": String(identity.admissionRevision) }),
+              // The Worker makes a newer list in the background, and keeps it until the prepared one has this revision.
+              ...(listBehind && result.recordIndex.family === "posts"
+                ? { "x-njpbs-list-revision": String(result.recordIndex.contextRevision) }
+                : {}),
               "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background"),
             },
           });

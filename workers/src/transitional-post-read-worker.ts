@@ -67,6 +67,7 @@ const authorityScope = () => ({
   refreshes: new Map<string, Refresh>(),
   withdrawalRefreshes: new Map<string, WithdrawalRefresh>(),
   order: 0,
+  livePosts: { until: 0 },
 });
 const sharedAuthority = authorityScope();
 const scopedAuthority = new WeakMap<object, typeof sharedAuthority>();
@@ -576,10 +577,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
               withdrawnAddresses: true,
               withdrawnRecords: true,
               withdrawnLinks: true,
-              ...((path === "/programs/" && dependencies.renderRecord) ||
-              (path === "/posts/" && dependencies.renderPostIndex)
-                ? { liveRecords: true }
-                : {}),
+              ...(path === "/programs/" && dependencies.renderRecord ? { liveRecords: true } : {}),
             }
           : undefined;
         const reply = await timed(
@@ -1371,6 +1369,19 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           match: (key) => dependencies.cache.match(renderKey(key as Request)),
           put: (key, response) => dependencies.cache.put(renderKey(key as Request), response),
         },
+        livePosts: {
+          read: () =>
+            dependencies.getDecision("/posts/", "GET", {
+              withdrawnAddresses: true,
+              withdrawnRecords: true,
+              withdrawnLinks: true,
+              liveRecords: true,
+              background: true,
+            }),
+          cache: dependencies.cache,
+          busy: authority.livePosts,
+          waitUntil: (task) => dependencies.waitUntil(task),
+        },
         getDecision: async (currentPath, method) => {
           if (currentPath !== path || !["GET", "HEAD"].includes(method) || expiresAt <= now()) {
             throw new Error("Public decision expired");
@@ -1440,9 +1451,6 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         if (proofCurrent) return unavailable(request, "post-decision-expired");
         return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);
       }
-      // The built file is older than the last prepared list, so a list that did not render goes to the prepared one.
-      if (path === "/posts/" && route.reply.kind === "record" && response?.status !== 200)
-        return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       if (!response || useAssetsForUnavailablePost(response.status)) {
         return withdrawn ? unavailableWithoutCopy(request, "post-withdrawn-unrendered") : copy(false);
       }

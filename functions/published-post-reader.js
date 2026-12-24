@@ -800,8 +800,8 @@ async function readPostCardReplies({
 }
 
 const POST_INDEX_LIMIT = 1000;
-// The Worker waits 3 seconds in all. After this time the prepared list answers, and the read fills the cache.
-const POST_INDEX_WAIT_MS = 1500;
+// The Worker asks in the background and stops after 10 seconds. No reader waits for this read.
+const POST_INDEX_WAIT_MS = 8000;
 /** Metadata that a Post's own page shows and the list does not. */
 const NOT_LISTED = [
   "heroBackgroundImage",
