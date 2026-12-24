@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { build } from "astro";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, readdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -89,6 +89,28 @@ function temporaryBuildEnvironment(env) {
 }
 
 /**
+ * List the HTML pages under a directory in one fixed order, relative to it.
+ *
+ * @param {string} directory
+ * @param {string} [prefix]
+ * @returns {Promise<string[]>}
+ */
+async function htmlPages(directory, prefix = "") {
+  const pages = [];
+  const entries = await readdir(path.join(directory, prefix), { withFileTypes: true }).catch((error) => {
+    // Pagefind, too, reads a directory that does not exist as one without pages.
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  for (const entry of entries) {
+    const name = path.join(prefix, entry.name);
+    if (entry.isDirectory()) pages.push(...(await htmlPages(directory, name)));
+    else if (entry.name.endsWith(".html")) pages.push(name);
+  }
+  return pages.sort();
+}
+
+/**
  * Generate the Pagefind search index over the emitted tree (#226).
  *
  * This lives in the build rather than as a step each pipeline remembers to add.
@@ -108,6 +130,13 @@ function temporaryBuildEnvironment(env) {
  * Measured on this site, a PUBLIC_ONLY build indexed 19 pages, 17 of them the
  * wiki. The scope guard asserts both halves of this, so a change that drops this
  * condition fails instead of adding the wiki to site-wide search.
+ *
+ * Pagefind numbers pages in the order it receives them, and its own directory
+ * read follows the order on the disk. The pages go in one at a time in address
+ * order, so equal pages give equal files (#316). Pagefind 1.5 still writes the
+ * values of each filter in a random order: the filter files, and the two files
+ * that name them (pf_meta and pagefind-entry.json), can differ between equal
+ * builds. The page numbers in them do not, so readers get the same results.
  */
 export async function buildSearchIndex(directory = distDir) {
   const pagefind = await import("pagefind");
@@ -116,9 +145,14 @@ export async function buildSearchIndex(directory = distDir) {
     throw new Error(`pagefind: could not create index: ${createErrors.join("; ")}`);
   }
 
-  const { errors: addErrors } = await index.addDirectory({ path: directory });
-  if (addErrors?.length) {
-    throw new Error(`pagefind: could not read ${directory}: ${addErrors.join("; ")}`);
+  for (const page of await htmlPages(directory)) {
+    const { errors: addErrors } = await index.addHTMLFile({
+      sourcePath: page,
+      content: await readFile(path.join(directory, page), "utf8"),
+    });
+    if (addErrors?.length) {
+      throw new Error(`pagefind: could not read ${page}: ${addErrors.join("; ")}`);
+    }
   }
 
   const linked = JSON.parse(
