@@ -18,6 +18,7 @@ import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
 import { PUBLIC_WORKER_NAME, cloudflareApiUrl, publicWorkerTag, workerApiPath } from "./public-worker-cloudflare.ts";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
+import { settleRefusedDeployment } from "./deployment-lease-hold.ts";
 import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
 export { PUBLIC_WORKER_NAME, workerApiPath } from "./public-worker-cloudflare.ts";
 
@@ -508,7 +509,12 @@ async function settleWithFallback({
   settleOutcomeFn: SettleOutcome;
 }): Promise<ActivationResult> {
   try {
-    return await settleOutcomeFn({ firestore, lease, evidence });
+    const settle = () => settleOutcomeFn({ firestore, lease, evidence });
+    if (evidence.action !== "terminal-failure") return await settle();
+    return await settleRefusedDeployment(settle, {
+      onFault: (error) => reportActivationFault("settle the refusal", error),
+      isFinal: (error) => error instanceof PublicDeploymentTerminalEvidenceError,
+    });
   } catch (error) {
     reportActivationFault("settle", error);
     if (error instanceof PublicDeploymentTerminalEvidenceError) throw error;

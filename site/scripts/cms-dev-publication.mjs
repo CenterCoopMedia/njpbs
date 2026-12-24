@@ -18,6 +18,7 @@ import { retainCloudPreviewPublicContext } from "./cms-preview-cloud-storage.ts"
 import { main as syncSchedule } from "./sync-schedule.mjs";
 
 import { retryWorkerVersionReceipt, prepareStaticPostProof } from "./upload-public-worker-candidate.ts";
+import { devLeaseError, settleRefusedDeployment } from "./deployment-lease-hold.ts";
 import { writeDevelopmentPublicWorkerConfig } from "./development-public-worker-config.ts";
 import { publicWorkerCandidateRendererContract } from "./public-post-renderer-release.ts";
 import { findExactRecentWorkerVersion } from "../src/lib/public-worker-version-recovery.ts";
@@ -822,7 +823,7 @@ async function prepareDevCandidateAndLease({ db, id, current, inventory, publica
   });
   await verifyPrivateWorker();
   const acquisition = await state.acquireDevDeploymentLease(db, id);
-  if (acquisition.outcome !== "acquired") throw new Error("The generic dev deployment lease is " + acquisition.outcome);
+  if (acquisition.outcome !== "acquired") throw new Error(devLeaseError(acquisition));
   // Only the claim tells an unsent write from a sent one, also on a retry of a held lease (#1055).
   if ((await state.claimDevDeploymentWrite(db, acquisition.lease)) === "claimed") {
     try {
@@ -832,12 +833,10 @@ async function prepareDevCandidateAndLease({ db, id, current, inventory, publica
       });
     } catch (error) {
       if (error instanceof PublicDeploymentRefusal) {
-        await state.settleDevDeploymentOutcome(
-          db,
-          id,
-          acquisition.lease,
-          publicDeploymentRefusalEvidence(acquisition.lease.buildBatchId),
-        );
+        const evidence = publicDeploymentRefusalEvidence(acquisition.lease.buildBatchId);
+        await settleRefusedDeployment(() => state.settleDevDeploymentOutcome(db, id, acquisition.lease, evidence), {
+          onFault: (fault) => console.error("Dev deployment refusal was not recorded:", fault?.message),
+        });
         throw error;
       }
       // Exact active evidence decides the outcome of an uncertain response.
