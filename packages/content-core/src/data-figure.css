@@ -71,6 +71,42 @@
   overflow: visible;
 }
 
+/* The height is set before the frame loads. Staff pick a size that fits, so scrolling inside is the last resort. */
+.cms-data-figure .cms-data-figure__embed {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--embed-height);
+  border: 0;
+  background: #fff;
+}
+
+.cms-data-figure__embed--small {
+  --embed-height: 16rem;
+}
+
+.cms-data-figure__embed--medium {
+  --embed-height: 26rem;
+}
+
+.cms-data-figure__embed--large {
+  --embed-height: 40rem;
+}
+
+@media (min-width: 48rem) {
+  .cms-data-figure__embed--small {
+    --embed-height: 14rem;
+  }
+
+  .cms-data-figure__embed--medium {
+    --embed-height: 22rem;
+  }
+
+  .cms-data-figure__embed--large {
+    --embed-height: 34rem;
+  }
+}
+
 .cms-data-figure__axis {
   fill: none;
   stroke: var(--color-data-hub-chart-axis);
@@ -205,6 +241,7 @@
 
 .cms-data-figure__details > summary:focus-visible,
 .cms-data-figure a:focus-visible,
+.cms-data-figure__embed:focus-visible,
 .cms-data-figure__table-scroll:focus-visible {
   outline: var(--focus-outline, 3px solid var(--color-focus-ring));
   outline-offset: 3px;
