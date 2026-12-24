@@ -158,7 +158,7 @@ export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], 
 }
 /**
  * Allowed export rights with a license open the downloads at approval, so that approval needs the publisher right.
- * Without either, the files wait until a public page uses the dataset. Staff without that right may have approved such
+ * Without either, the files of a revision wait until a published figure shows it. Staff without that right may have approved such
  * a release while it had no public file, and nothing records whether they had it.
  */
 export function datasetDownloadBeforeUse(reuse: Pick<DatasetRelease["reuse"], "exports" | "license">): boolean {
