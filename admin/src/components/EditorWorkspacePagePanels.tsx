@@ -44,6 +44,7 @@ export type PageWorkspaceRevisions = Pick<
   | "receiptHolder"
   | "refreshKey"
   | "restoreDisabledReason"
+  | "restoreStartsDraft"
   | "restoreRevision"
 >;
 

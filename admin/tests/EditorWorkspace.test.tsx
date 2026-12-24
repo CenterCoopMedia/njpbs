@@ -4283,6 +4283,68 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(2));
   });
 
+  it("offers an earlier version of a published page that has no edits", async () => {
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={admin}
+          editorLockActor={lockActor}
+          editorLockClient={fakeEditorLockClient().client}
+          loadPage={async () => ({ ...(await storedPage()), status: "published" })}
+          loadRevisions={async () => ({
+            success: true,
+            nextCursor: null,
+            entries: [{
+              id: "revision-2",
+              action: "update",
+              actorUid: "editor-1",
+              actorEmail: "editor@example.com",
+              at: "2026-08-12T20:15:00.000Z",
+              beforeVersion: 1,
+              version: 2,
+              beforeStatus: "draft",
+              status: "draft",
+              beforeBlockCount: 1,
+              blockCount: 1,
+              mediaReferenceCount: 0,
+              mediaReferencesAdded: 0,
+              mediaReferencesRemoved: 0,
+              beforeTruncated: false,
+              diffAvailable: true,
+              changedFields: ["title"],
+              changedFieldCount: 1,
+              changedFieldsTruncated: false,
+            }],
+          })}
+          loadRevision={async () => ({
+            success: true,
+            revision: {
+              id: "revision-2",
+              collection: "cmsPages",
+              documentId: "home",
+              action: "update",
+              actorUid: "editor-1",
+              actorEmail: "editor@example.com",
+              at: "2026-08-12T20:15:00.000Z",
+              beforeTruncated: false,
+              before: { title: "Earlier home", version: 1 },
+              after: { title: "Historical home", version: 2 },
+            },
+          })}
+          restoreRevision={vi.fn()}
+          surface={{ kind: "page", pageId: "home", section: "home" }}
+        />
+      </MemoryRouter>,
+    );
+
+    await screen.findByDisplayValue("Original headline");
+    fireEvent.click(screen.getByRole("button", { name: "Revision history" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Inspect version 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore version 2" }));
+
+    expect(screen.getByText(/^This starts a draft with the content of version 2\./)).toBeInTheDocument();
+  });
+
   it("reserves a clean editor for restore and freezes both page editors until reload", async () => {
     const locks = fakeEditorLockClient();
     const pendingRestore = deferred<RestoreRevisionResponse>();

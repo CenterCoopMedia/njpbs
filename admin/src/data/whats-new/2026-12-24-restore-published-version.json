@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Restore an earlier version of published content",
+  "body": "You can now restore an earlier version of a page, post, or record that is published. Boardwalk saves it as a draft, and the published version stays public until you publish the draft. Before, you had to make an edit and save a draft first.",
+  "prs": []
+}
