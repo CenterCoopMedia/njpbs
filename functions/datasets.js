@@ -11,7 +11,7 @@ const { mayReachContentRead } = require("./lib/content-authorization");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { readApprovedDatasetProjection } = require("./lib/dataset-dependencies");
-const { captureDatasetRefresh, affectedUse } = require("./lib/dataset-refresh");
+const { captureDatasetRefresh, affectedUse, siteWideUpdateRunning } = require("./lib/dataset-refresh");
 const { fingerprint, writeApprovedRelease } = require("./lib/dataset-release-approval");
 const {
   DATASET_COLLECTION,
@@ -430,6 +430,12 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
                 ? {
                     id: record.refreshJobId,
                     status: refresh.status,
+                    siteWideRunning: await siteWideUpdateRunning({
+                      firestore,
+                      transaction,
+                      refresh,
+                      owners: owners.docs.map((row) => row.data()),
+                    }),
                     owners: owners.docs.map((row) => ({
                       title: row.data().capture.ownerTitle ?? "Published content",
                       status: row.data().status,

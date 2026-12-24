@@ -289,6 +289,18 @@ it("closes at once after changes are discarded, while the list loads", async () 
   expect(onClose).toHaveBeenCalledOnce();
 });
 
+it.each([true, false])("says that search, lists and feeds follow only while they do (%s)", async (siteWideRunning) => {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "b",
+    approvedReleaseId: "b", refreshJobId: "job", version: 6, state: "approved", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => body.action === "refresh"
+    ? { refresh: { id: "job", status: "success", siteWideRunning, owners: [], expectedUseCount: 1, expectedOwnerCount: 1, verifiedOwnerCount: 1, supersededOwnerCount: 0, failedOwnerCount: 0, receipt: null } }
+    : { dataset, useCount: 1, affectedUseCount: 1, uses: [] });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  expect(await screen.findByText("Public update verified for all 1 content records.")).toBeVisible();
+  expect(screen.queryAllByText("Search, lists and feeds follow in a few minutes.")).toHaveLength(siteWideRunning ? 1 : 0);
+});
+
 it.each(["draft", "approved"])("says why approval of a draft waits, and marks the latest release first in the list to correct (%s)", async (state) => {
   const dataset = { id: "rates", title: "Electricity rates", workingRelease: { ...templateFeed.data, changeKind: "correction" }, workingReleaseId: "b",
     approvedReleaseId: "b", refreshJobId: "job", version: 6, state, archived: false, canEdit: true, canApprove: true };

@@ -474,6 +474,23 @@ async function readSiteWideProof({ firestore, transaction, queue, rendererSha })
     ...(contextJob ? { aggregateReceiptDigest: digest(contextJob.aggregateReceipt) } : {}),
   };
 }
+/** True while a list, search or a feed can still show the number from before a confirmed correction or new release. */
+async function siteWideUpdateRunning({ firestore, transaction, refresh, owners }) {
+  if (refresh.status !== "success" || refresh.action === "archive") return false;
+  const since = Math.max(0, ...owners.map((owner) => owner.receipt?.contextRevision ?? 0));
+  if (!since) return false;
+  const current = await readPublicContextRevisionInTransaction(transaction, firestore);
+  // A receipt names its context by digest only, so compare it with each revision that has the new number.
+  if (current - since > 1_000) return false;
+  const carrying = new Set();
+  for (let revision = since; revision <= current; revision += 1) carrying.add(publicContextDigest(revision));
+  const { CONTEXT_OUTPUTS } = require("./no-build-record-namespace");
+  const { lastGood } = require("./post-background-outputs");
+  const rows = await transaction.getAll(
+    ...CONTEXT_OUTPUTS.map((output) => firestore.doc(`cmsBackgroundOutputs/${output}`)),
+  );
+  return !rows.every((row) => carrying.has(lastGood(row.data())?.receipt?.contextDigest));
+}
 async function verifyOwner({ firestore, jobRef, taskRef }) {
   return firestore.runTransaction(async (transaction) => {
     const job = (await transaction.get(jobRef)).data();
@@ -556,7 +573,7 @@ async function verifyOwner({ firestore, jobRef, taskRef }) {
     const siteWide =
       job.action === "archive"
         ? await readSiteWideProof({ firestore, transaction, queue, rendererSha: owner.rendererSha })
-        : {};
+        : { contextRevision: await readPublicContextRevisionInTransaction(transaction, firestore) };
     if (!siteWide) return;
     const proof = {
       collection: capture.collection,
@@ -733,5 +750,6 @@ module.exports = {
   carriesTarget,
   processDatasetRefreshJob,
   recoverDatasetRefreshJobs,
+  siteWideUpdateRunning,
   retryDatasetRefreshJob,
 };

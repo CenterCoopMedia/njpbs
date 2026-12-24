@@ -586,13 +586,23 @@ describe("durable dataset correction refresh", () => {
 
   it("completes a correction from its public Pages and Posts, and keeps an archive waiting for the site-wide update", async () => {
     const record = await capturedCorrection();
-    await seedPersistedReceipts(await ownerTasks(record.refreshJobId), { detailOnly: true });
+    const tasks = await ownerTasks(record.refreshJobId);
+    await seedPersistedReceipts(tasks, { detailOnly: true });
     // Another publish raises the context first. It must not hold the correction.
     const { revision } = (await firestore.doc(context.PUBLIC_CONTEXT_PATH).get()).data();
     await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: revision + 1 });
     await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: record.refreshJobId });
     expect((await firestore.doc(`cmsDatasetRefreshJobs/${record.refreshJobId}`).get()).data())
       .toMatchObject({ status: "success", verifiedOwnerCount: 3, failedOwnerCount: 0 });
+    // Staff see that search, lists and feeds still follow, until each one carries the new number.
+    const siteWide = async () => (await call({ action: "refresh", id: record.id })).body.refresh.siteWideRunning;
+    expect(await siteWide()).toBe(true);
+    await seedPersistedReceipts(tasks);
+    expect(await siteWide()).toBe(false);
+    const search = firestore.doc("cmsBackgroundOutputs/search");
+    const before = context.publicContextDigest(revision - 1);
+    await search.update({ contextDigest: before, "receipt.contextDigest": before });
+    expect(await siteWide()).toBe(true);
     const archived = await transition(record, "archive", { expectedUseCount: 3 });
     expect(archived.status, archived.body.error).toBe(200);
     const jobId = archived.body.dataset.refreshJobId;
