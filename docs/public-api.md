@@ -18,7 +18,7 @@ The link under a figure gives the numbers that the figure showed. For new number
 
 `https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.csv`
 
-Google Sheets can read a CSV address with its [IMPORTDATA function](https://support.google.com/docs/answer/3093335):
+Google Sheets can read a CSV address with its <a href="https://support.google.com/docs/answer/3093335" target="_blank" rel="noopener">IMPORTDATA function<span class="sr-only"> (opens in new tab)</span></a>:
 
 `=IMPORTDATA("https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.csv")`
 
