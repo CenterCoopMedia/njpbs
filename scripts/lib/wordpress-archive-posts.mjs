@@ -27,6 +27,7 @@ const { wordpressTypography } = require("../../functions/wordpress-typography.js
 const { parseBlocks } = require("../../functions/lib/content-blocks.js");
 const { validateSection } = require("../../functions/lib/editor-section-contract.js");
 const { blockContentError } = require("../../functions/lib/block-content-validation.js");
+const { RELATED_POSTS_MAX } = require("../../functions/lib/related-posts.js");
 const { STORY_CREDITS_MAX, normalizeStoryCredits } = require("../../functions/lib/story-credits.js");
 const {
   isMintablePostSlug,
@@ -497,7 +498,7 @@ function issueCounts(report) {
 /** The stories that editors chose to show with this one. WordPress saved a PHP list of their ids. */
 function relatedStories(story, source) {
   const ids = [...(story.meta.related_features ?? "").matchAll(/s:\d+:"(\d+)"/g)].map(([, id]) => id);
-  const related = [...new Set(ids)].filter((id) => id !== String(story.postId));
+  const related = [...new Set(ids)].filter((id) => id !== String(story.postId)).slice(0, RELATED_POSTS_MAX);
   return related.length ? { relatedPostIds: related.map((id) => archivePostId(source, id)) } : {};
 }
 

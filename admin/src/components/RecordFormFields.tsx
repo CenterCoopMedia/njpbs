@@ -760,7 +760,8 @@ export function RecordFormFields({
           ...(presentation === "standard" &&
           record.liveBlog == null &&
           !archivePost &&
-          record.publishedLayout === "reading"
+          // A story from the old site shows its list in every layout.
+          (record.publishedLayout === "reading" || String(record.id ?? "").startsWith("wp-njspotlight-news-"))
             ? [
                 {
                   id: "related-links",

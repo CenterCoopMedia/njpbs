@@ -3,6 +3,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentShelfSources } from "../src/components/ContentShelfPicker";
 import type { LoadedRecord } from "../src/components/EditorWorkspace";
+import { RecordForm } from "../src/components/RecordForm";
 import { RelatedPostsEditor } from "../src/components/RelatedPostsEditor";
 import type { LibrarySelection } from "../src/lib/content-library";
 
@@ -99,6 +100,32 @@ describe("related links editor", () => {
     render(<Harness initial={["wp-njspotlight-news-62"]} onChange={vi.fn()} />);
     expect(await screen.findByText(/NJ Spotlight story 62/)).toBeInTheDocument();
     expect(screen.queryByText(/Post that is not published/)).not.toBeInTheDocument();
+  });
+
+  it("lets staff change the list of an NJ Spotlight story in the standard layout", async () => {
+    const save = vi.fn(async (value: Record<string, unknown>) => ({
+      kind: "record-save-receipt" as const,
+      document: { ...value, version: 2 },
+      mintedIds: {},
+    }));
+    const open = (id: string) =>
+      render(
+        <RecordForm
+          kind="post"
+          canSave
+          allowIncomplete
+          initial={{ id, title: "County vote", blocks: [], relatedPostIds: ["wp-njspotlight-news-62"] }}
+          onSave={save}
+        />,
+      );
+    open("post-a");
+    expect(screen.queryByRole("button", { name: "Related links" })).not.toBeInTheDocument();
+    cleanup();
+    open("wp-njspotlight-news-1");
+    fireEvent.click(screen.getByRole("button", { name: /^Remove .* from related links$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].relatedPostIds).toEqual([]);
   });
 
   it("adds published Posts once, refuses the Post itself, and removes by id", async () => {

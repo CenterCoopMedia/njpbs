@@ -71,10 +71,11 @@ it("serves a story that no Post holds, in the shape the public renderer reads", 
 it("lists the related stories that editors chose, as readers see each one now", async () => {
   const file = join(await mkdtemp(join(tmpdir(), "spotlight-related-")), "changed.ndjson");
   const others = ["71", "72", "73", "74"].map(number => `wp-example-news-${number}`);
-  await writeChanged(file, { 62: { meta: { related_features: 'a:6:{i:0;s:2:"71";i:1;s:2:"72";i:2;s:2:"73";i:3;s:2:"62";i:4;s:2:"74";i:5;s:2:"71";}' } } });
+  await writeChanged(file, { 62: { meta: { related_features: 'a:8:{i:0;s:2:"71";i:1;s:2:"72";i:2;s:2:"73";i:3;s:2:"62";i:4;s:2:"74";i:5;s:2:"71";i:6;s:2:"75";i:7;s:2:"76";}' } } });
   await importSpotlightArchive({ firestore, file, apply: true });
   const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
-  expect(published.metadata.relatedPostIds).toEqual(others);
+  // A Post holds up to five.
+  expect(published.metadata.relatedPostIds).toEqual([...others, "wp-example-news-75"]);
   const copy = (number) => ({ ...published, metadata: { ...published.metadata, title: `Story ${number}`, slug: `story-${number}` } });
   // The archive holds 71, 72 and 73. Nobody has 74.
   for (const other of others.slice(0, 3))
@@ -95,7 +96,7 @@ it("lists the related stories that editors chose, as readers see each one now", 
   const now = ["Story 72b /njspotlight/story-72b/", "Story 73b /njspotlight/story-73b/"];
   expect(await titles()).toEqual(now);
   // A list can name a story and the Post that took it over. Readers see it once, and never the open story itself.
-  await firestore.doc(`spotlightArchiveStories/${id}`).update({ "published.metadata.relatedPostIds": [...others, "njpbs-copy"] });
+  await firestore.doc(`spotlightArchiveStories/${id}`).update({ "published.metadata.relatedPostIds": [...others.slice(1), "njpbs-copy"] });
   expect(await titles()).toEqual(now);
   const taken = await readPublishedPost({ firestore, slug: "story-73b", now: new Date() });
   expect(taken.relatedLinks.map(({ title }) => title)).toEqual(["Story 72b"]);
