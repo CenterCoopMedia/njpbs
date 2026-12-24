@@ -1,13 +1,63 @@
-# NJ PBS public read API
+# Use NJ PBS data and stories
+
+You can use the numbers behind NJ PBS figures, and the list of our stories and programs, in your own work. It is free, and you do not need an account or a key. This page starts with common tasks. The [reference](#addresses) below has every address, field and error.
+
+## Open the numbers in a spreadsheet
+
+1. Find a figure on njpbs.org, for example on the [NJ Data Hub](https://njpbs.org/data-hub/).
+2. Look for **Download the data** under the figure. Some figures do not have a download.
+3. Select **CSV** and open the file in your spreadsheet program.
+
+The first row under the column names is the main number in the figure. The rows after it are the points in the chart and the numbers that the figure compares. Each row names the source and the dates.
+
+## Keep a sheet up to date
+
+The link under a figure gives the numbers that the figure showed. For new numbers as we publish them, use the address that ends in `latest.csv`. This one has the average price of electricity for New Jersey homes:
+
+`https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.csv`
+
+Google Sheets can read a CSV address with its [IMPORTDATA function](https://support.google.com/docs/answer/3093335):
+
+`=IMPORTDATA("https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.csv")`
+
+## Find a dataset
+
+`https://njpbs.org/api/v1/datasets.json` lists each dataset that a page on njpbs.org uses and that you can download, with its title, place, dates, source, and CSV and JSON addresses.
+
+## Follow our stories
+
+- **In a feed reader:** choose a section, topic or program in the [list of RSS feeds](https://njpbs.org/feeds/).
+- **All stories and programs:** start at `https://njpbs.org/api/v1/content/1.json`. It has the 20 newest items, and its `nextUrl` is the address of the next 20.
+
+## Use the data in a program
+
+This Python example prints the newest electricity price. JavaScript on any website can read the same address.
+
+```python
+import json
+from urllib.request import urlopen
+
+url = "https://njpbs.org/api/v1/datasets/270363ddc38e2e9cca1eb7025639d0bc/latest.json"
+release = json.load(urlopen(url))["release"]
+print(release["label"], release["period"]["label"], release["value"], release["unit"])
+```
+
+## Say where the numbers come from
+
+Name the original source first, then NJ PBS. The file has every part except the date of your download:
+
+> U.S. Energy Information Administration, "Electric Power Monthly, table 5.6.A," October 2026. Data file from NJ PBS, revision 1, downloaded on Dec. 23, 2026.
+
+If the `license` column is empty, look at the source's own page. Its address is in `source_url`. To show other people the exact numbers that you used, share the link from under the figure.
+
+Something is wrong or missing? [Contact NJ PBS](https://njpbs.org/contact/).
+
+## Reference
 
 The public read API lists the stories (Posts) and Programs that are public on
-njpbs.org. Partners, plugins and feed readers use it. It needs no key. Every
-address is on `https://njpbs.org`. You can also [download a dataset](#download-a-dataset)
-behind a figure. The RSS feeds come from the same data, so
-the API and the feeds list the same items.
-
-Find the [API addresses](#addresses) and [filter feeds](#filtering-by-section-topic-or-program),
-or [browse the RSS directory](https://njpbs.org/feeds/).
+njpbs.org. It needs no key. Every address is on `https://njpbs.org`. The RSS feeds
+come from the same data, so the API and the feeds list the same items.
+The [dataset files](#download-a-dataset) have their own section.
 
 ## Addresses
 
@@ -121,7 +171,7 @@ Change `.csv` to `.json` for the JSON file.
 
 `/api/v1/datasets.json` lists the datasets that a page on njpbs.org uses, by title. Each one has
 its id, its period and place, its source and license, and the addresses of its latest files as
-`csvUrl` and `jsonUrl`. The NJ Data Hub (`/data-hub/`) shows most of them as
+`csvUrl` and `jsonUrl`. The [NJ Data Hub](https://njpbs.org/data-hub/) shows most of them as
 figures. The list can be up to 5 minutes old.
 
 To try the addresses, use New Jersey's average residential electricity price:

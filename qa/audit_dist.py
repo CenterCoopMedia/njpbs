@@ -38,7 +38,8 @@ COMING_SOON = "--coming-soon" in sys.argv
 SITE_ORIGIN = "https://njpbs.org"
 # Pages that exist only as published CMS Pages, so the static build never emits them.
 # /newsletters/ is the default header and Home band newsletter link (live CMS Page since Dec. 1, 2026).
-CMS_ONLY_ROUTES = {"/newsletters/"}
+# /api/ links to /data-hub/ and /contact/ (docs/public-api.md).
+CMS_ONLY_ROUTES = {"/newsletters/", "/data-hub/", "/contact/"}
 
 findings: list[dict] = []
 
