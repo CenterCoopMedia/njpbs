@@ -1,5 +1,5 @@
 import { SettingsBannerPreview } from "./SettingsBannerPreview";
-import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -868,7 +868,7 @@ export function NjDecidesSettings({
             retrying={retrying}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Reset changes only this local draft. Save draft stores these fields without changing the public site.
             Publish updates the public site from the saved draft.
@@ -899,7 +899,7 @@ export function NjDecidesSettings({
               variant="primary"
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

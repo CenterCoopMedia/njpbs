@@ -1,7 +1,7 @@
 import { PostsBrowseEditor } from "./PostsBrowseEditor";
 import type { PostsBrowseConfig } from "../../../packages/content-core/src/posts-browse";
 import { canonicalPostsBrowse } from "../lib/posts-browse-draft";
-import { SettingsInspector, useSettingsDirty, useSettingsSectionActive } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty, useSettingsSectionActive } from "./SettingsWorkspace";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import { useReorder } from "../hooks/useReorder";
 import { ReorderHandle } from "./ReorderHandle";
@@ -1408,7 +1408,7 @@ export function SiteNavigationSettings({
             disabled={pending !== null}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft keeps your changes as a draft. The public site does not change. Publish updates the public site
             from the saved draft.
@@ -1434,7 +1434,7 @@ export function SiteNavigationSettings({
               variant="primary"
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

@@ -39,7 +39,7 @@ import { ActionControl } from "./ui/ActionControl";
 import { Icon, type IconName } from "./ui/Icon";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
-import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import "./CoverageLabelsSettings.css";
 import "./UnderwritingSettings.css";
 
@@ -611,7 +611,7 @@ export function UnderwritingSettings({
             disabled={pending !== null}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft keeps changes private. Publish updates the public site. Pausing or removing a booking takes
             effect when you publish.
@@ -639,7 +639,7 @@ export function UnderwritingSettings({
               onClick={publishSaved}
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

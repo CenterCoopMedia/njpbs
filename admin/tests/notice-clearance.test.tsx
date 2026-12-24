@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useRef } from "react";
 import { SuccessNoticeProvider, useSuccessNotice } from "../src/components/ui/SuccessNoticeRegion";
+import { SettingsActions } from "../src/components/SettingsWorkspace";
 import { noticeLift, useNoticeClearance } from "../src/lib/notice-clearance";
 
 const box = (top: number, bottom: number, left = 0, right = 400) => ({ top, bottom, left, right });
@@ -70,5 +71,20 @@ describe("the notice and a bar on one page", () => {
     view.rerender(page(true));
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(region.style.translate).toBe("");
+  });
+
+  it("moves above the Save draft and Publish bar of a settings section", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("success-notice-region")) return new DOMRect(600, 700, 380, 80);
+      if (this.classList.contains("settings-section-actions")) return new DOMRect(100, 720, 800, 70);
+      return new DOMRect();
+    });
+    function Section() {
+      const notice = useSuccessNotice();
+      return <SettingsActions><button onClick={() => notice.show("Draft saved.")}>Save draft</button></SettingsActions>;
+    }
+    render(<SuccessNoticeProvider routeKey="settings"><Section /></SuccessNoticeProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByRole("region", { name: "Notifications" }).style.translate).toBe("0 -68px");
   });
 });

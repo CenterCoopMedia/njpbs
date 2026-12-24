@@ -41,6 +41,7 @@ import {
   useSettingsDirty,
   useSettingsPreviewWidth,
   useSettingsSectionActive,
+  SettingsActions,
 } from "./SettingsWorkspace";
 import { ActionControl } from "./ui/ActionControl";
 import { Checkbox } from "./ui/Checkbox";
@@ -746,7 +747,7 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
           />
         </SettingsInspector>
 
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft keeps changes private. Publish updates automatic CTAs on story pages through the existing fast
             settings publication.
@@ -774,7 +775,7 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
               onClick={publishSaved}
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

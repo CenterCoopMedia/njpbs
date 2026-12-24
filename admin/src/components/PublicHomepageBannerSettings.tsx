@@ -1,4 +1,4 @@
-import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { SettingsBannerPreview } from "./SettingsBannerPreview";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
@@ -1169,7 +1169,7 @@ export function PublicHomepageBannerSettings({
             disabled={pending !== null}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft stores these fields without changing the public site. Publish updates the public site from the
             saved draft.
@@ -1195,7 +1195,7 @@ export function PublicHomepageBannerSettings({
               variant="primary"
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

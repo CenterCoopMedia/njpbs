@@ -28,6 +28,7 @@ import { EditorFrameHeader } from "./EditorFrameHeader";
 import { InspectorResizeHandle } from "./ui/InspectorResizeHandle";
 import { readStoredInspectorWidth, rootFontSize, type InspectorWidthBounds } from "../lib/inspector-width";
 import { useStoredState } from "../lib/use-stored-state";
+import { useNoticeClearance } from "../lib/notice-clearance";
 import "./settings-workspace.css";
 
 const ActiveContext = createContext(true);
@@ -57,6 +58,17 @@ const InspectorContext = createContext<{
 } | null>(null);
 
 /** Retain the splitter beside the scrolling contents, as in Page/Post Details. */
+/** The Save draft and Publish bar of a section. A notice moves up instead of covering it. */
+export function SettingsActions({ children }: { children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useNoticeClearance(bar);
+  return (
+    <div ref={bar} className="settings-section-actions">
+      {children}
+    </div>
+  );
+}
+
 export function SettingsInspector({
   children,
   label = "Preview and publication",
