@@ -222,7 +222,8 @@ it("counts current public Home Posts rather than retained withdrawn/deleted hist
   });
   await visible.commit();
   await admitted();
-  await expect(read({ pageId: "home" })).rejects.toThrow("Home Post dependencies exceed the current bound");
+  // 201 public Posts: Home keeps its newest 200 and still answers (#2067).
+  expect((await read({ pageId: "home" })).posts).toHaveLength(200);
 });
 
 it.each(["schedule", "live"])("retains the sealed lineup release gate for %s", async pageId => {
@@ -308,26 +309,145 @@ it("keeps a new Staff profile visible but unlinked until its actual author manif
       assets: [], manifest: [{ path: "/authors/staff-author/", size: 100, contentType: "text/html; charset=utf-8" }] } });
   expect((await read({ pageId: "staff", legacyStaffServing: true })).authors).toContainEqual(expect.objectContaining({ ...expected, profilePageReady: true }));
 });
-it("refuses a saturated Home candidate read before it can certify a truncated public pool", async () => {
-  const published = snapshots.createPublishedSnapshot({ collection: "cmsPages", document: homeFixture,
-    publishedAt: "2026-10-12T11:00:00.000Z", publishedBy: "PRIVATE actor" });
-  await firestore.doc("cmsPages/home").set({ ...homeFixture, version: 8, status: "draft", publiclyVisible: true, published });
-  const paths = Array.from({ length: 1001 }, (_, index) => `cmsPosts/candidate-cap-${index}`);
-  try {
-    for (let offset = 0; offset < paths.length; offset += 400) {
-      const batch = firestore.batch();
-      for (const path of paths.slice(offset, offset + 400)) batch.set(firestore.doc(path), { status: "published", publiclyVisible: false,
-        published: { metadata: { type: "post" } } });
-      await batch.commit();
-    }
-    await expect(read({ pageId: "home" })).rejects.toThrow("candidate reads exceed the current bound");
-  } finally {
-    for (let offset = 0; offset < paths.length; offset += 400) {
-      const batch = firestore.batch(); for (const path of paths.slice(offset, offset + 400)) batch.delete(firestore.doc(path));
-      await batch.commit();
-    }
-  }
+const day = (index) => new Date(Date.parse("2026-10-12T11:00:00.000Z") - index * 3_600_000).toISOString();
+const homePost = (index, metadata = {}, fields = {}) => ({
+  version: 2,
+  status: "published",
+  publiclyVisible: true,
+  publishAt: day(index),
+  ...fields,
+  published: {
+    sourceVersion: 1,
+    publishedAt: day(index),
+    blocks: [],
+    metadata: {
+      type: "post",
+      title: `Post ${index}`,
+      slug: `post-${index}`,
+      locale: "en",
+      categories: [],
+      tags: [],
+      editorialDateSource: "firstPublish",
+      firstPublishedAt: day(index),
+      date: day(index).slice(0, 10),
+      ...metadata,
+    },
+  },
 });
+async function writePosts(entries) {
+  for (let offset = 0; offset < entries.length; offset += 400) {
+    const batch = firestore.batch();
+    for (const [id, value] of entries.slice(offset, offset + 400)) batch.set(firestore.doc(`cmsPosts/${id}`), value);
+    await batch.commit();
+  }
+}
+async function saveHome(homeHero, selectedIds) {
+  const shelf = {
+    id: "saved-posts",
+    type: "content_shelf",
+    section: "home-posts",
+    order: homeFixture.blocks.length,
+    visible: true,
+    data: {
+      source: "station_posts",
+      title: "Station stories",
+      itemLimit: 6,
+      moreLabel: "More posts",
+      moreHref: "/posts/",
+      selectedIds,
+      selectionReceipt: { buildBatchId: "saved-home", generation: 1, commitSha: rendererSha, digest: "f".repeat(64) },
+    },
+  };
+  // Version 2 of the Home composition has the optional sections.
+  const saved = selectedIds ? { homeCompositionVersion: 2, blocks: [...homeFixture.blocks, shelf] } : {};
+  const published = snapshots.createPublishedSnapshot({
+    collection: "cmsPages",
+    document: { ...homeFixture, ...saved, ...(homeHero ? { homeHero } : {}) },
+    publishedAt: "2026-10-12T11:00:00.000Z",
+    publishedBy: "PRIVATE actor",
+  });
+  await firestore
+    .doc("cmsPages/home")
+    .set({ ...homeFixture, version: 8, status: "draft", publiclyVisible: true, published });
+}
+const homeIds = async () => (await read({ pageId: "home" })).posts.map((post) => post.document.id);
+
+it.each([201, 1500])(
+  "shows Home with %i public Posts and leaves out only the oldest",
+  async (count) => {
+    await saveHome();
+    await writePosts(Array.from({ length: count }, (_, index) => [`many-${index}`, homePost(index)]));
+    const ids = await homeIds();
+    expect(ids.toSorted()).toEqual(Array.from({ length: 200 }, (_, index) => `many-${index}`).toSorted());
+  },
+  60_000,
+);
+
+it("keeps each Post that Home names and the Posts of its hero rule, however old they are", async () => {
+  await saveHome(
+    {
+      mode: "tag",
+      source: "cms_posts",
+      value: "home",
+      pins: [{ source: "cms_posts", sourceId: "many-1499" }],
+    },
+    ["many-1400"],
+  );
+  await writePosts([
+    ...Array.from({ length: 1500 }, (_, index) => [`many-${index}`, homePost(index)]),
+    ["tagged", homePost(700, { slug: "tagged", tags: ["home"] })],
+    ["flagged", homePost(701, { slug: "flagged", showInHomeHero: true })],
+  ]);
+  const ids = await homeIds();
+  expect(ids).toHaveLength(200);
+  expect(ids).toEqual(expect.arrayContaining(["many-1499", "many-1400", "tagged", "flagged", "many-0", "many-195"]));
+}, 60_000);
+
+it("keeps the Post behind a typed hero address and omits a named Post that is not public", async () => {
+  const item = (itemId, extra) => ({ itemId, title: "Saved", summary: "", href: "", ...extra });
+  await saveHome({
+    mode: "manual",
+    items: [
+      item("typed", { href: "/posts/post-1400/" }),
+      item("renamed", { href: "/posts/old-address/" }),
+      item("withdrawn", { source: "cms_posts", sourceId: "withdrawn" }),
+    ],
+  });
+  await writePosts([
+    ...Array.from({ length: 1500 }, (_, index) => [
+      `many-${index}`,
+      homePost(index, index === 1450 ? { previousSlugs: ["old-address"] } : {}),
+    ]),
+    ["withdrawn", homePost(2000, { slug: "withdrawn" }, { publiclyVisible: false })],
+  ]);
+  const ids = await homeIds();
+  expect(ids).toHaveLength(200);
+  expect(ids).toEqual(expect.arrayContaining(["many-1400", "many-1450"]));
+  expect(ids).not.toContain("withdrawn");
+}, 60_000);
+
+it("finds the public station Posts behind a long run of withdrawn or NJ Spotlight Posts", async () => {
+  await saveHome();
+  await writePosts([
+    ...Array.from({ length: 1001 }, (_, index) => [
+      `gone-${index}`,
+      homePost(index, { slug: `gone-${index}` }, { publiclyVisible: false }),
+    ]),
+    ...Array.from({ length: 1000 }, (_, index) => [
+      `spot-${index}`,
+      homePost(1100 + index, { slug: `spot-${index}`, spotlightNews: true }),
+    ]),
+    ...Array.from({ length: 30 }, (_, index) => [
+      `station-${index}`,
+      homePost(2200 + index, { slug: `station-${index}` }),
+    ]),
+  ]);
+  const ids = await homeIds();
+  expect(ids).toHaveLength(200);
+  expect(ids.filter((id) => id.startsWith("station-")).toSorted()).toEqual(
+    Array.from({ length: 24 }, (_, index) => `station-${index}`).toSorted(),
+  );
+}, 60_000);
 
 const decide = (path = "/contact/") => firestore.runTransaction(transaction =>
   contextDecision.readNoBuildPageContextDecision({ firestore, transaction, path, rendererSha, now }), { readOnly: true });

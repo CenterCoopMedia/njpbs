@@ -179,7 +179,11 @@ export function rssXmlText(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-export function renderRssChannel(channel: RssChannel, origin: string, entries: readonly RssEntry[]): string {
+export function renderRssChannel(
+  channel: RssChannel,
+  origin: string,
+  entries: readonly Pick<RssEntry, "modifiedAt" | "xml">[],
+): string {
   const text = rssXmlText;
   const title = text(channel.title);
   const page = text(new URL(channel.page, origin).href);

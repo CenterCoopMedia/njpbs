@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { expectSamePlace } from "./fixtures";
 
 // A video transfer whose Videos panel closed shows in the shell upload tray (#282). jsdom has no
 // layout, so only a browser can prove the tray does not move the workspace when it appears or grows.
@@ -51,13 +52,13 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
     const tray = page.getByRole("region", { name: "Upload progress in the background" });
     await expect(tray.getByRole("status")).toHaveText("0 of 1 done");
-    expect(await heading.boundingBox()).toEqual(workspaceBefore);
+    expectSamePlace(await heading.boundingBox(), workspaceBefore);
     await page.screenshot({ path: testInfo.outputPath(`after-${width}.png`) });
 
     // A second video waits for its details review; the tray grows without moving the page.
     await leaveVideosWithTransfers(page, ["council-meeting.mp4"]);
     await expect(tray.getByRole("status")).toHaveText("0 of 2 done");
-    expect(await heading.boundingBox()).toEqual(workspaceBefore);
+    expectSamePlace(await heading.boundingBox(), workspaceBefore);
 
     // Narrow screens list the rows in a drawer that opens from the tray.
     const compact = width < 992;
@@ -108,7 +109,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     const notice = page.locator(".inline-message", { hasText: "Video uploads not shown here" });
     await expect(notice).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole("button", { name: "Open Videos" })).toBeInViewport({ ratio: 1 });
-    expect(await heading.boundingBox()).toEqual(before);
+    expectSamePlace(await heading.boundingBox(), before);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await page.screenshot({ path: testInfo.outputPath(`notice-${width}.png`) });
   });

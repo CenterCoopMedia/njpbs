@@ -167,6 +167,14 @@ describe("MediaInspector viewer modes", () => {
     expect(within(form).queryByRole("button", { name: "Delete from library", expanded: false })).toBeNull();
   });
 
+  it("says before the delete whether the item can come back", () => {
+    const { rerender } = render(<MediaInspector {...commonProps} docked />);
+    const zone = () => screen.getByRole("region", { name: "Delete from library" });
+    expect(zone()).toHaveTextContent("You can restore an image from the recycle bin for 30 days.");
+    rerender(<MediaInspector {...commonProps} docked asset={{ ...asset, id: "report", kind: "document", mimeType: "application/pdf" }} />);
+    expect(zone()).toHaveTextContent("A deleted document cannot be restored; the original file is kept for audit.");
+  });
+
   it("puts recorded voiceover details directly after the audio preview", () => {
     const voiceover: MediaAssetSummary = { ...asset, id: "take-2", name: "Station identification",
       kind: "audio", mimeType: "audio/wav", source: "voiceover", width: null, height: null,

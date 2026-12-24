@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, expectSamePlace } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 // A late usage list may not move the dialog's buttons, and published use offers no replacement.
@@ -26,7 +26,7 @@ for (const width of [1280, 390]) {
     await expect(dialog.getByRole("link")).toHaveCount(4);
     await expect(confirm).toBeDisabled();
     await expect(cancel).toBeFocused();
-    expect([await dialog.boundingBox(), await confirm.boundingBox(), await cancel.boundingBox()]).toEqual(before);
+    expectSamePlace([await dialog.boundingBox(), await confirm.boundingBox(), await cancel.boundingBox()], before);
     expect(await page.evaluate(() => (window as unknown as { replaceShifts: number[] }).replaceShifts)).toEqual([]);
     expect(before[0]!.x).toBeGreaterThanOrEqual(0);
     expect(before[0]!.x + before[0]!.width).toBeLessThanOrEqual(width);

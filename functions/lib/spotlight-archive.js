@@ -291,6 +291,7 @@ module.exports = {
   STORIES,
   STORY_ID,
   archiveHoldsSlug,
+  bylineText,
   claimReplacement,
   draftFromArchive,
   indexDocuments,

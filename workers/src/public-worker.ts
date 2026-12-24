@@ -226,7 +226,8 @@ function withContactReceiptCors(response: Response): Response {
   });
 }
 
-function unconditionalAssetRequest(request: Request): Request {
+/** Without these headers, the answer is the complete page and not "not changed" or a part. */
+export function unconditionalAssetRequest(request: Request): Request {
   const headers = new Headers(request.headers);
   for (const header of STATIC_ASSET_HEADERS_TO_STRIP) headers.delete(header);
   return new Request(request, { headers });

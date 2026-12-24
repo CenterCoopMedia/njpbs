@@ -497,11 +497,21 @@ describe("public Worker candidate receipts", () => {
       .resolves.not.toHaveProperty("datasetFiguresDigest");
     // A removal is not complete before the public 410 carries its own durable marker.
     // Before that, the 410 can carry the marker of an earlier removal of the same Post.
-    const replies = [response({ marker: null }), response({ marker: "B".repeat(20) }), response()];
-    await expect(postRecovery.readPublicPostReceipt(state, async () => replies.shift(), ...input.slice(1))).resolves.toMatchObject({ visible: false });
+    const proved = (fetchPublic, milliseconds, options) => postRecovery.untilProved(milliseconds,
+      signal => postRecovery.readPublicPostReceipt(state, fetchPublic, signal, ...input.slice(2)), options);
+    const replies = [new Response(null, { status: 503 }), response({ marker: null }), response({ marker: "B".repeat(20) }), response()];
+    await expect(proved(async () => replies.shift(), 10_000)).resolves.toMatchObject({ visible: false });
     expect(replies).toHaveLength(0);
-    await expect(postRecovery.readPublicPostReceipt(state, async () => response({ marker: "B".repeat(20) }),
-      AbortSignal.timeout(1_500), ...input.slice(2))).rejects.toThrow();
+    const observed = {};
+    const earlier = vi.fn(async () => response({ marker: "B".repeat(20) }));
+    await expect(proved(earlier, 1_500, { observed })).rejects.toThrow("Public Post confirmation timed out");
+    expect(earlier).toHaveBeenCalledTimes(2);
+    expect(observed.refusal.message).toContain("x-njpbs-durable-withdrawal-operation expected");
+    // A newer publication ends the wait after one answer, with that answer's reason.
+    earlier.mockClear();
+    await expect(proved(earlier, 10_000, { isCurrent: async () => false }))
+      .rejects.toThrow("x-njpbs-durable-withdrawal-operation expected");
+    expect(earlier).toHaveBeenCalledOnce();
     // A renderer activated after acceptance serves the slug from its section:
     // the proof follows that one 301 and judges the answer at the new address.
     const urls = [];

@@ -29,6 +29,7 @@ import { BrandLockup } from "../components/BrandLockup";
 import { ReportProblemDialog } from "../components/ReportProblemDialog";
 import { WhatsNewDialog } from "../components/WhatsNewDialog";
 import { ADMIN_UPDATE_CHECK_EVENT, AdminUpdateNotice } from "../components/AdminUpdateNotice";
+import { RateLimitNotice } from "../components/RateLimitNotice";
 import { NewRecordRecoveryNotice } from "../components/NewRecordRecoveryNotice";
 import { SidebarDestination } from "../components/SidebarDestination";
 import { Icon, type IconName } from "../components/ui/Icon";
@@ -1424,6 +1425,7 @@ function ShellLayoutContents({ announcement }: { announcement: string }) {
                         </div>
                       </div>
                       <AdminUpdateNotice />
+                      <RateLimitNotice />
                     </div>
                     <div
                       className="workspace-body"

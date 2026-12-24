@@ -77,7 +77,7 @@ import {
 } from "../../../packages/content-core/src/editor-admin";
 import { createBlock, type AdminBlock } from "../lib/block-factory";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
-import { givingDonationBlock } from "../../../packages/content-core/src/service-composition";
+import { givingDonationBlock, usesOrderedServiceFrame } from "../../../packages/content-core/src/service-composition";
 import {
   pageCompositionRegionLabel,
   pageHasCompositionSeed,
@@ -406,6 +406,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     () => new Set(visibleLayoutBlocks(editor.blocks).map((block) => block.id)),
     [editor.blocks],
   );
+  const [firstVisibleBlockId] = visibleBlockIds;
   const savedNewsletter = editor.blocks.some((block) => block.section === "home-newsletter");
   const homeAuthoringBlocks =
     homeCompositionVersion === undefined
@@ -1472,9 +1473,9 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
         homeShelf={pageId === "home" && homeCompositionVersion !== 2}
         textLinkActions={
           block.type === "cta_row" &&
-          ["caption-actions", "broadcast-actions", "contact-actions", "transition-actions"].includes(
-            block.section ?? "",
-          )
+          (usesOrderedServiceFrame(pageId)
+            ? !block.layout && firstVisibleBlockId !== block.id
+            : ["contact-actions", "transition-actions"].includes(block.section ?? ""))
         }
         regionLabel={
           pageId === "home" && block.type === "promotion_playlist"

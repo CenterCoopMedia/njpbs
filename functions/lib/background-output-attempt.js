@@ -62,7 +62,10 @@ function publicationClaim(row, claim, now, leaseMs = 60_000) {
   return { claim, attempts: (row.attempts ?? 0) + 1, nextAttemptAt: now + leaseMs };
 }
 
-function publicationFailure(row, family, now, leased = false) {
+// The reason stays on the record after a later attempt succeeds, so a slow confirmation can be explained.
+// The page can still be on its way when the first wait of a check ends, so that check goes on at once.
+function publicationFailure(row, family, now, leased = false, reason = null, waitEnded = false) {
+  const lastFailure = reason ? { lastFailure: { attempt: row.attempts, at: now, reason } } : {};
   // Before settle a leased candidate can answer the public read; that miss
   // retries each minute without spending the bounded budget.
   if (leased === true && ["post", "page", "home", "postProof"].includes(family))
@@ -73,13 +76,15 @@ function publicationFailure(row, family, now, leased = false) {
       attempts: row.attempts - 1,
       nextAttemptAt: now + 60_000,
       error: families[family].error,
+      ...lastFailure,
     };
   const exhausted = row.attempts >= 4;
   return {
     status: exhausted || ["background", "postProof"].includes(family) ? "failed" : "pending",
     claim: null,
-    nextAttemptAt: exhausted ? null : now + 60_000 * 2 ** (row.attempts - 1),
+    nextAttemptAt: exhausted ? null : waitEnded && row.attempts === 1 ? now : now + 60_000 * 2 ** (row.attempts - 1),
     error: families[family].error,
+    ...lastFailure,
   };
 }
 

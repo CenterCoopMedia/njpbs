@@ -48,7 +48,8 @@ const MAX_SCREENSHOT_DIMENSION = 1_600;
 const MAX_STORED_SCREENSHOT_BYTES = 700 * 1024;
 const EVIDENCE_RETENTION_MS = 90 * 24 * 60 * 60 * 1_000;
 const RATE_WINDOW_MS = 15 * 60 * 1_000;
-const RATE_MAX_REPORTS = 5;
+// The CMS gateway admits 30 reports, then one per 30 seconds: 60 in this window.
+const RATE_MAX_REPORTS = 60;
 
 class BugReportRequestError extends Error {
   constructor(message, status = 400) {

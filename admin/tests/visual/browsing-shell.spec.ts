@@ -1,4 +1,4 @@
-import { expect, test, type Request } from "./fixtures";
+import { expect, test, type Request, expectSamePlace } from "./fixtures";
 import { freezeClock, openSpecimen, waitForFonts } from "./capture";
 
 test.beforeEach(async ({ page }) => {
@@ -133,7 +133,7 @@ test("row menu holds only what the row does not show and returns focus", async (
   await expect(more).toBeFocused();
   await row.getByRole("button", { name: "Show details for Home", exact: true }).click();
   await expect(page.getByRole("region", { name: "Home details", exact: true })).toBeVisible();
-  expect((await row.boundingBox())!.height).toBe(before);
+  expectSamePlace((await row.boundingBox())!.height, before);
   await expect(row).not.toHaveAttribute("data-selected");
 });
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Clearer words when you delete or replace a file",
+  "body": "Image details now say that you can restore a deleted image from the recycle bin for 30 days, and that a deleted document cannot be restored. While a new video file is prepared, Boardwalk says that the current one stays available. The guide steps for deleting, restoring and saving media match the screen again.",
+  "prs": []
+}

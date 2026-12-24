@@ -404,8 +404,8 @@ describe("cloud publisher public health endpoint", () => {
 });
 
 it("accepts only the authenticated current-release wake without exposing it through public health", async () => {
-  const check = vi.fn(async () => undefined);
-  mocks.getContainer.mockReturnValue({ check });
+  const startCheck = vi.fn(async () => undefined);
+  mocks.getContainer.mockReturnValue({ startCheck });
   const env = { ...environment(), PUBLICATION_WAKE_TOKEN: "x".repeat(32) };
   const wake = (token: string, release = COMMIT_SHA, target = "production") =>
     new Request("https://publisher-health.njpbs.org/wake", {
@@ -416,10 +416,33 @@ it("accepts only the authenticated current-release wake without exposing it thro
   expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN, "b".repeat(40)), env)).status).toBe(409);
   expect((await fetchWorker(wake("wrong", "b".repeat(40)), env)).status).toBe(403);
   expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN, COMMIT_SHA, "development"), env)).status).toBe(403);
-  expect(check).not.toHaveBeenCalled();
+  expect(startCheck).not.toHaveBeenCalled();
   expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN), env)).status).toBe(204);
   expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN), env)).status).toBe(204);
-  expect(check).toHaveBeenCalledTimes(2);
+  expect(startCheck).toHaveBeenCalledTimes(2);
+});
+
+it("answers a wake while the container is still starting, and finishes that check", async () => {
+  const fixture = runtimeFixture();
+  const kept: Promise<unknown>[] = [];
+  Object.assign(fixture.runtime, {
+    ctx: { storage: fixture.storage, waitUntil: (task: Promise<unknown>) => kept.push(task) },
+  });
+  mocks.readPublicationWork.mockResolvedValue({ needsRuntime: true, healthy: true });
+  let started!: (response: Response) => void;
+  fixture.containerFetch.mockReturnValue(new Promise<Response>((resolve) => (started = resolve)));
+  PublicationRuntime.prototype.startCheck.call(fixture.runtime as never);
+  expect(mocks.publishWithdrawalCatalog).toHaveBeenCalledOnce();
+  expect(fixture.storage.put).not.toHaveBeenCalled();
+  started(
+    Response.json({
+      status: "ready",
+      commitSha: COMMIT_SHA,
+      serializerId: fixture.env.PUBLICATION_SERIALIZER_ID,
+    }),
+  );
+  await Promise.all(kept);
+  expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: true }));
 });
 
 it.each(["running", "healthy"])("extends an already-active busy operation in the SDK's %s state", async (status) => {

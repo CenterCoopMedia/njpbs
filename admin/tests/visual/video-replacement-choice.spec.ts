@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, expectSamePlace } from "./fixtures";
 import { openSpecimen } from "./capture";
 import { VIDEO_LIBRARY_RECORD } from "./video-library-fixtures";
 
@@ -84,8 +84,8 @@ for (const width of [390, 1440]) {
     await expect(use).toBeDisabled();
     await player.evaluate((video: HTMLVideoElement) => { video.muted = true; return video.play(); });
     await expect(use).toBeEnabled();
-    expect(await dialog.boundingBox()).toEqual(box);
-    expect(await use.boundingBox()).toEqual(usePlace);
+    expectSamePlace(await dialog.boundingBox(), box);
+    expectSamePlace(await use.boundingBox(), usePlace);
     expect(await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts)).toEqual([]);
 
     await use.click();

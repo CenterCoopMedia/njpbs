@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { homepageBannerWindow } from "../../packages/content-core/src/homepage-banner-window";
 import { renderHomepageAnnouncement } from "../../packages/content-core/src/homepage-announcement-render";
-import { PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, projectPublicHomepageBanner } from "../src/lib/public-homepage-banner";
+import {
+  PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+  projectPublicHomepageBanner,
+  publicHomepageBannerEntry,
+} from "../src/lib/public-homepage-banner";
 
 const published = {
   schemaVersion: 1,
@@ -171,6 +175,43 @@ describe("public homepage banner projection", () => {
       published: { ...published, schemaVersion: 4, values: { ...published.values, startsAt, endsAt } },
     });
     expect(legacy?.standardPresentation).toBeUndefined();
+  });
+
+  it("shows published artwork only on the standard banner and keeps the banner without an image", () => {
+    const image = {
+      url: "https://media.njpbs.org/cms-media/fixture/gala.png",
+      mimeType: "image/png",
+      width: 800,
+      height: 280,
+    };
+    const project = (njDecides: boolean, assets = new Map<string, unknown>([["gala", image]]), extra = {}) =>
+      projectPublicHomepageBanner(
+        {
+          id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+          version: 9,
+          published: {
+            ...published,
+            schemaVersion: 6,
+            values: {
+              njDecides,
+              standard: { ...published.values, artworkAssetId: "gala", artworkAlt: 'NJ PBS "Gala"', ...extra },
+              election: { enabled: true, message: "Election coverage" },
+            },
+          },
+        },
+        assets,
+      )!;
+    const data = project(false);
+    expect(data.artwork).toEqual({ assetId: "gala", url: image.url, width: 800, height: 280, alt: 'NJ PBS "Gala"' });
+    expect(publicHomepageBannerEntry.parse(data)).toEqual(data);
+    expect(renderHomepageAnnouncement({ message: data.message, artwork: data.artwork })).toContain(
+      `<img class="announcement__artwork" src="${image.url}" alt="NJ PBS &quot;Gala&quot;" width="160" height="56">`,
+    );
+    expect(project(false, undefined, { artworkAltDecorative: true }).artwork?.alt).toBe("");
+    expect(project(true).artwork).toBeUndefined();
+    const bare = project(false, new Map());
+    expect(bare.artwork).toBeUndefined();
+    expect(bare.message).toBe(published.values.message);
   });
 
   it("projects an empty NJ Decides band and its optional schedule fields", () => {

@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, expectSamePlace } from "./fixtures";
 import { openSpecimen } from "./capture";
 import { VIDEO_LIBRARY_RECORD } from "./video-library-fixtures";
 
@@ -19,7 +19,7 @@ for (const width of [1440, 390]) {
           [...document.querySelectorAll(".workspace-header, .workspace-tools button, #main-content h1, #main-content h2")].map(
             (element) => {
               const { x, y, width: wide } = element.getBoundingClientRect();
-              return [Math.round(x), Math.round(y), Math.round(wide)];
+              return [x, y, wide];
             },
           ),
         );
@@ -30,7 +30,7 @@ for (const width of [1440, 390]) {
 
       await send(true);
       await expect(line).toBeVisible();
-      expect(await places()).toEqual(before);
+      expectSamePlace(await places(), before);
       await expect(focused).toBeFocused();
       const box = (await line.boundingBox())!;
       const viewport = page.viewportSize()!;
@@ -46,7 +46,7 @@ for (const width of [1440, 390]) {
 
       await send(false);
       await expect(line).toHaveCount(0);
-      expect(await places()).toEqual(before);
+      expectSamePlace(await places(), before);
     });
   }
 }

@@ -17,9 +17,8 @@ function store(){
 const allowed=async()=>true;
 async function setup(){const db=store();const job=api.createJob(identity(),{uid:'agent'},1000);
  const owner=createHash('sha256').update(JSON.stringify('agent')).digest('hex');
- job.budgetReservation={day:'2026-09-15',audioSeconds:20,state:'reserved',requesterRecord:`user-${owner}-2026-09-15`,globalRecord:'global-2026-09-15',slotRecord:`slot-${owner}`};
+ job.budgetReservation={day:'2026-09-15',audioSeconds:20,state:'reserved',requesterRecord:`user-${owner}-2026-09-15`,globalRecord:'global-2026-09-15'};
  for(const id of [job.budgetReservation.requesterRecord,job.budgetReservation.globalRecord])db.rows.set(id,{reservedSubmissions:1,reservedAudioSeconds:20,consumedSubmissions:0,consumedAudioSeconds:0});
- db.rows.set(job.budgetReservation.slotRecord,{jobId:job.id});
  await api.requestJob({...db,job,validateCurrent:allowed});return {...db,job};}
 describe('ElevenLabs durable job boundaries',()=>{
  it('keeps audio variants separate from legacy MP4 variants',()=>{
@@ -116,21 +115,20 @@ describe('ElevenLabs durable job boundaries',()=>{
   await Promise.all([1,2].map(()=>api.recordIntent({...db,claim,now:3000,validateCurrent:allowed})));
   expect(db.rows.get(db.job.budgetReservation.globalRecord)).toMatchObject({reservedSubmissions:0,reservedAudioSeconds:0,consumedSubmissions:1,consumedAudioSeconds:20});
  });
- it('releases pre-intent cancellation only once and clears its owned slot',async()=>{
+ it('releases pre-intent cancellation only once',async()=>{
   const db=await setup();const claim=await api.claimJob({...db,id:db.job.id,now:2000,validateCurrent:allowed});
   expect(await api.cancelBeforeIntent({...db,claim,now:3000})).toBe(true);
   expect(await api.cancelBeforeIntent({...db,claim,now:3001})).toBe(false);
   expect(db.rows.get(db.job.budgetReservation.globalRecord)).toMatchObject({reservedSubmissions:0,consumedSubmissions:0});
-  expect(db.rows.get(db.job.budgetReservation.slotRecord)).toEqual({jobId:null});
  });
- it('never refunds an uncertain submission or clears another job slot',async()=>{
-  const db=await setup();const claim=await api.claimJob({...db,id:db.job.id,now:2000,validateCurrent:allowed});
+ it('never refunds an uncertain submission, also with the slot record of an older job',async()=>{
+  const db=await setup();const saved=db.rows.get(db.job.id);
+  db.rows.set(db.job.id,{...saved,budgetReservation:{...saved.budgetReservation,slotRecord:'slot-old'}});
+  const claim=await api.claimJob({...db,id:db.job.id,now:2000,validateCurrent:allowed});
   await api.recordIntent({...db,claim,now:3000,validateCurrent:allowed});
   expect(await api.cancelBeforeIntent({...db,claim,now:4000})).toBe(false);
-  db.rows.set(db.job.budgetReservation.slotRecord,{jobId:'another'});
   expect(await api.finishJob({...db,claim,result:{outcome:'needs_reconciliation'},now:4000})).toBe(true);
   expect(db.rows.get(db.job.budgetReservation.globalRecord).consumedSubmissions).toBe(1);
-  expect(db.rows.get(db.job.budgetReservation.slotRecord).jobId).toBe('another');
  });
  it('fails paid intent closed without a reservation',async()=>{
   const db=await setup();const claim=await api.claimJob({...db,id:db.job.id,now:2000,validateCurrent:allowed});

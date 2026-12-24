@@ -208,7 +208,7 @@ describe("BYOK admission and safe discovery", () => {
   it("keeps a quota-blocked station request pending without using Amazon", async () => {
     const { args } = fallbackSetup();
     const refs=api.budgetRefs(args.firestore,actor.uid,new Date(now).toISOString().slice(0,10));
-    args.rows.set(refs.global.path,{consumedSubmissions:api.LIMITS.global.submissions});
+    args.rows.set(refs.global.path,{consumedAudioSeconds:api.LIMITS.global.audioSeconds});
     expect(await route(args)).toBe(false);
     expect(args.rows.get(`mediaSourceTranscriptJobs/${args.fallbackParentId}`)).toMatchObject({
       active:true,phase:"pending",paidFallbackState:"pending",
@@ -311,20 +311,24 @@ describe("BYOK admission and safe discovery", () => {
       reservedSubmissions: 1,
       reservedAudioSeconds: 60,
       consumedSubmissions: 0,
-      outstanding: 1,
+      // An older open tab reads these two; they always allow another request.
+      outstanding: 0,
     });
+    expect(budget.limits.requester.outstanding).toBe(1);
     expect(budget.budget.global.reservedSubmissions).toBe(1);
   });
-  it("rejects a second distinct outstanding request, even across UTC days", async () => {
+  it("admits more unfinished requests from one person until the paid minutes are reserved", async () => {
     const args = setup();
     await api.admit(args);
+    const second = await api.admit({ ...args, request: { ...request, languageCode: "es-US" } });
+    expect(second).toMatchObject({ cached: false, job: { active: true } });
+    const { budget } = await api.optionsFor(args);
+    expect(budget.requester).toMatchObject({ reservedSubmissions: 2, reservedAudioSeconds: 120 });
+    const requester = `mediaTranscriptionBudgets/${second.job.budgetReservation.requesterRecord}`;
+    args.rows.set(requester, { ...args.rows.get(requester), reservedAudioSeconds: 4 * 3600 - 59 });
     await expect(
-      api.admit({
-        ...args,
-        now: now + 86400000,
-        request: { ...request, languageCode: "es-US" },
-      }),
-    ).rejects.toMatchObject({ status: 429 });
+      api.admit({ ...args, request: { ...request, maxSpeakers: request.maxSpeakers === 2 ? 3 : 2 } }),
+    ).rejects.toMatchObject({ status: 429, message: "Daily transcription budget is reserved or used" });
   });
   it.each(["key", "deleted", "billing"])(
     "blocks stale or denied %s before reservation",
@@ -349,12 +353,20 @@ describe("BYOK admission and safe discovery", () => {
       const args = setup();
       const refs = api.budgetRefs(args.firestore, actor.uid, "2026-09-15");
       args.rows.set(refs[scope].path, {
-        reservedSubmissions: 1,
-        consumedSubmissions: api.LIMITS[scope].submissions - 1,
+        reservedAudioSeconds: 60,
+        consumedAudioSeconds: api.LIMITS[scope].audioSeconds - 60,
       });
       await expect(api.admit(args)).rejects.toMatchObject({ status: 429 });
     },
   );
+  it("admits a person past the old counts of 5 and 20 while minutes remain", async () => {
+    const args = setup();
+    const refs = api.budgetRefs(args.firestore, actor.uid, "2026-09-15");
+    args.rows.set(refs.requester.path, { consumedSubmissions: 30, consumedAudioSeconds: 600 });
+    args.rows.set(refs.global.path, { consumedSubmissions: 90, consumedAudioSeconds: 1800 });
+    await expect(api.admit(args)).resolves.toMatchObject({ cached: false });
+    expect(args.rows.get(refs.requester.path)).toMatchObject({ consumedSubmissions: 30, reservedSubmissions: 1 });
+  });
   it("enforces rounded audio reservation budget", async () => {
     const args = setup();
     const refs = api.budgetRefs(args.firestore, actor.uid, "2026-09-15");
@@ -445,7 +457,6 @@ describe('explicit paid attempt admission', () => {
       budgetReservation: { ...reservation, state: 'consumed' } });
     for (const record of [reservation.requesterRecord, reservation.globalRecord]) args.rows.set(`mediaTranscriptionBudgets/${record}`,
       { reservedSubmissions: 0, reservedAudioSeconds: 0, consumedSubmissions: 1, consumedAudioSeconds: 60 });
-    args.rows.set(`mediaTranscriptionBudgets/${reservation.slotRecord}`, { jobId: null });
     const before = structuredClone(original), body = { ...request, newAttemptOf: id };
     const results = await Promise.all([call('request', args, body), call('request', args, body)]);
     expect(results.map(value => value.statusCode)).toEqual([200, 200]);

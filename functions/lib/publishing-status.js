@@ -14,10 +14,18 @@
 // - A page whose state cannot be read keeps its last check time. It then goes stale, and the line
 //   stops naming it.
 
+const { HOME_REFRESH_REASONS } = require("./home-refresh-health");
+
 const PUBLISHING_STATUS_PATH = "system/publishingStatus";
 const HEARTBEAT_MS = 5 * 60_000;
 const WATCHED_OUTPUTS = ["home", "listings"];
-const DOWN_REASONS = new Set(["withdrawal_unverified", "stale_expired", "output_blocked", "recovery_exhausted"]);
+const DOWN_REASONS = new Set([
+  "withdrawal_unverified",
+  "stale_expired",
+  "output_blocked",
+  "recovery_exhausted",
+  ...HOME_REFRESH_REASONS,
+]);
 
 function recovered(health, failedAt) {
   return Boolean(health.current) || health.good?.receipt?.verifiedAt > failedAt;

@@ -96,7 +96,7 @@ describe("video Replace file", () => {
     expect(localStorage.getItem(key)).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: "Replace file" })).toBeDisabled();
-    expect(screen.getByText(/^Preparing replacement/)).toBeVisible();
+    expect(screen.getByText(/^Preparing the new file/)).toBeVisible();
     await waitFor(() => expect(requests.filter(row => row.endpoint === "cmsGetSourceVideoReplacement")).toHaveLength(2));
     expect(requests.some(row => row.endpoint === "cmsStartSourceMediaUpload")).toBe(false);
   });

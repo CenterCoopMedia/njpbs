@@ -126,8 +126,6 @@ export interface HomePreviewFrameProps {
   html: string;
   title: string;
   styles?: string;
-  onSelectBlock?: (id: string) => void;
-  blockLabels?: Readonly<Record<string, string>>;
   onRender?: (root: HTMLElement) => void | (() => void);
   viewportHeight?: number;
   interactivePlayers?: boolean;
@@ -142,8 +140,6 @@ export function HomePreviewFrame({
   html,
   title,
   styles = "",
-  onSelectBlock,
-  blockLabels = {},
   onRender,
   viewportHeight,
   interactivePlayers = false,
@@ -153,10 +149,6 @@ export function HomePreviewFrame({
   const latestHtml = useRef(html);
   const fixedHeight = useRef(viewportHeight);
   fixedHeight.current = viewportHeight;
-  const selectBlock = useRef(onSelectBlock);
-  selectBlock.current = onSelectBlock;
-  const selectionLabels = useRef(blockLabels);
-  selectionLabels.current = blockLabels;
   const renderFrame = useRef(onRender);
   renderFrame.current = onRender;
   const replaceHtml = useRef<((nextHtml: string) => void) | null>(null);
@@ -256,15 +248,6 @@ export function HomePreviewFrame({
         document.querySelectorAll<HTMLAnchorElement>("a").forEach((anchor) => {
           if (!interactivePlayers || !anchor.matches('[data-home-newscast-play][role="button"]')) anchor.tabIndex = -1;
         });
-        if (selectBlock.current) {
-          main.querySelectorAll<HTMLElement>("[data-block-id]").forEach((element) => {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "service-canvas-select";
-            button.textContent = `Edit ${selectionLabels.current[element.dataset.blockId ?? ""] ?? "content section"}`;
-            element.prepend(button);
-          });
-        }
         tracks.forEach((track) => track.removeEventListener("scroll", updateLayout));
         tracks = Array.from(document.querySelectorAll<HTMLElement>(".rail__track"));
         tracks.forEach((track) => track.addEventListener("scroll", updateLayout, { passive: true }));
@@ -282,12 +265,6 @@ export function HomePreviewFrame({
       const handleClick = (event: MouseEvent) => {
         const target = eventElement(event);
         if (!target) return;
-        const block = target.closest<HTMLElement>("[data-block-id]");
-        if (block?.dataset.blockId && selectBlock.current) {
-          event.preventDefault();
-          selectBlock.current(block.dataset.blockId);
-          return;
-        }
         if (target.closest("a")) {
           event.preventDefault();
           return;
@@ -315,15 +292,7 @@ export function HomePreviewFrame({
         track.focus({ preventScroll: true });
       };
 
-      const handleKey = (event: KeyboardEvent) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        const block = eventElement(event)?.closest<HTMLElement>("[data-block-id]");
-        if (!block?.dataset.blockId || !selectBlock.current) return;
-        event.preventDefault();
-        selectBlock.current(block.dataset.blockId);
-      };
       document.addEventListener("click", handleClick);
-      document.addEventListener("keydown", handleKey);
       document.addEventListener("auxclick", preventLinkNavigation);
       document.addEventListener("load", updateLayout, true);
       frameWindow.addEventListener("resize", updateLayout);
@@ -348,7 +317,6 @@ export function HomePreviewFrame({
         resizeObserver?.disconnect();
         tracks.forEach((track) => track.removeEventListener("scroll", updateLayout));
         document.removeEventListener("click", handleClick);
-        document.removeEventListener("keydown", handleKey);
         document.removeEventListener("auxclick", preventLinkNavigation);
         document.removeEventListener("load", updateLayout, true);
         frameWindow.removeEventListener("resize", updateLayout);

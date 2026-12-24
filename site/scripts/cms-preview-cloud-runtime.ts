@@ -141,6 +141,8 @@ export async function serveCmsPreviewCloud({
         projectId,
         ...credentials,
         dependencies: cloudPreviewJobs({
+          stateDirectory,
+          deploymentEnvironment,
           firestore,
           storage,
           rendererSha,

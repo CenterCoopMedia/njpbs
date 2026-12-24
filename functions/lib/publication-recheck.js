@@ -13,8 +13,8 @@ const { preparePageConfirmation, assertPageQueue } = require("./no-build-page-re
 const {
   assertReadbackTarget,
   publicReadbackHeaders,
-  withinDeadline,
   readPublicPostReceipt,
+  untilProved,
   assertCurrentPostReceipt,
   postProofError,
 } = require("./no-build-post-recovery");
@@ -120,8 +120,10 @@ async function preparePostConfirmation({ firestore, state, target, headers = {},
   const readHeaders = publicReadbackHeaders(target, headers);
   const observed = {};
   try {
-    const receipt = await withinDeadline(10_000, (signal) =>
-      readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
+    const receipt = await untilProved(
+      10_000,
+      (signal) => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
+      { observed },
     );
     return {
       receipt,

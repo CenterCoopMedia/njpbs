@@ -285,9 +285,8 @@ describe("public launch copy", () => {
     expect(route).toContain('cmsEntry?.data.family === "service"');
     expect(route).toMatch(/<PublicSubpage\s+page\s*=\s*\{\s*cmsServicePage\s*\}/);
     expect(route).toContain("projectCmsServicePage");
-    expect(route).toMatch(
-      /<div\s+class="wrap"\s*>\s*<CmsBlocks\s+entry=\{cmsTailEntry\}\s+contained=\{false\}\s*\/>\s*<\/div>/,
-    );
+    // Added blocks keep their place inside the page body, so the route has no separate block tail.
+    expect(route).not.toContain("cmsTailEntry");
     expect(route).toMatch(
       /publicPageAliases\(\s*definition,\s*cmsEntry\.data\.path,\s*cmsEntry\.data\.previousSlugs\s*\)/,
     );

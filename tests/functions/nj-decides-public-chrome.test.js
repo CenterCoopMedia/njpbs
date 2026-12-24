@@ -112,6 +112,18 @@ describe("published NJ Decides chrome", () => {
     expect(result.settings).toMatchObject([{ id: "public-homepage-banner", version: 4, published }]);
     expect(JSON.stringify(result.settings)).not.toContain("ribbon");
   });
+  it("carries the artwork of the published standard banner, and the banner alone when the image is gone", async () => {
+    const published = { schemaVersion: 6, sourceVersion: 4, publishedAt: "2026-12-23T17:00:00.000Z",
+      values: { njDecides: false, standard: { enabled: true, message: "Join us", artworkAssetId: "brand-logo", artworkAlt: "Gala" },
+        election: { enabled: false, message: "" } } };
+    const records = new Map([["cmsSettings/public-homepage-banner", { version: 4, published }],
+      ["media_assets/brand-logo", image], ["media_assets_public/brand-logo", publicImage]]);
+    const { firestore, transaction } = store(records);
+    const read = async () => (await readPublishedChrome(firestore, transaction, new Date("2026-12-23T18:00:00Z"))).settings;
+    expect((await read())[0].assets["brand-logo"]).toMatchObject({ url: image.url, width: 800, height: 300 });
+    records.delete("media_assets_public/brand-logo");
+    expect(await read()).toEqual([{ id: "public-homepage-banner", version: 4, published, assets: {} }]);
+  });
   it("carries both frozen banner links through the build-free shared settings reader", async () => {
     const published = { schemaVersion: 4, sourceVersion: 7, publishedAt: "2026-11-03T19:00:00.000Z",
       values: { enabled: true, njDecides: true, message: "Election night", linkLabel: "Results", linkHref: "/results/",

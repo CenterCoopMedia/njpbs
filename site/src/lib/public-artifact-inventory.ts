@@ -116,6 +116,7 @@ const FALLBACK_SETTINGS_IDS: ReadonlySet<string> = new Set([
 // Settings whose images may be unavailable; the inventory lists only the resolved ones.
 const OPTIONAL_MEDIA_SETTINGS_IDS: ReadonlySet<string> = new Set([
   NJ_DECIDES_SETTINGS_ID,
+  PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   PUBLIC_UNDERWRITING_SETTINGS_ID,
 ]);
 type FallbackSettingsId =

@@ -98,7 +98,7 @@ describe("preview service RPC and Function HTTP boundary", () => {
     const instant = Date.now();
     deps.now = () => instant;
     expect(await validateStaffSiteAccess(environment(), bearer, "203.0.113.12", deps, target)).toBe(204);
-    await leaveOneRateToken("actor", "staffSite", decodeJwt(bearer).sub!, 239, instant);
+    await leaveOneRateToken("actor", "staffSite", decodeJwt(bearer).sub!, 2_399, instant);
     expect(await validateStaffSiteAccess(environment(), bearer, "203.0.113.12", deps, target)).toBe(204);
     expect(await validateStaffSiteAccess(environment(), bearer, "203.0.113.12", deps, target)).toBe(429);
     expect(h.network.mock.calls.filter(([url]) => url.endsWith("/cmsValidateSiteAccess"))).toHaveLength(2);

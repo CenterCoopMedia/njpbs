@@ -6,6 +6,7 @@ import {
   givingBlocksInDisplayOrder,
   givingDonationBlock,
   usesOrderedGivingBlocks,
+  usesOrderedServiceFrame,
 } from "../../../packages/content-core/src/service-composition";
 
 // Legacy Home documents expose only the optional manual shelf and preserve every other stored
@@ -39,7 +40,7 @@ export function editableBlocksForPublicPage(
   if (homeCompositionVersion !== undefined) {
     return completeHomeComposition(pageId, blocks, homeCompositionVersion);
   }
-  if (usesOrderedGivingBlocks(pageId)) {
+  if (usesOrderedGivingBlocks(pageId) || usesOrderedServiceFrame(pageId)) {
     const ordered = givingBlocksInDisplayOrder(pageId, blocks.slice());
     const donation = givingDonationBlock(pageId, ordered);
     return ordered.map((block) => {

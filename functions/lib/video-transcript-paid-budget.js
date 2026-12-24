@@ -4,9 +4,10 @@ const { createHash } = require("node:crypto");
 const { REQUESTER_DAILY_AUDIO_SECONDS, STATION_DAILY_AUDIO_SECONDS } = require("./video-transcript-fallback-policy");
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+// Minutes are the only limit, and each paid job reserves them before it runs. Submission counters stay as a record.
 const LIMITS = {
-  requester: { submissions: 5, audioSeconds: REQUESTER_DAILY_AUDIO_SECONDS, outstanding: 1 },
-  global: { submissions: 20, audioSeconds: STATION_DAILY_AUDIO_SECONDS },
+  requester: { audioSeconds: REQUESTER_DAILY_AUDIO_SECONDS },
+  global: { audioSeconds: STATION_DAILY_AUDIO_SECONDS },
 };
 
 function budgetRefs(firestore, uid, day) {
@@ -14,7 +15,6 @@ function budgetRefs(firestore, uid, day) {
   return {
     requester: collection.doc(`user-${hash(uid)}-${day}`),
     global: collection.doc(`global-${day}`),
-    slot: collection.doc(`slot-${hash(uid)}`),
   };
 }
 function counters(record = {}) {
@@ -27,10 +27,15 @@ function counters(record = {}) {
 }
 function budgetView(record, limits) {
   const value = counters(record);
+  const remainingAudioSeconds = Math.max(
+    0,
+    limits.audioSeconds - value.reservedAudioSeconds - value.consumedAudioSeconds,
+  );
   return {
     ...value,
-    remainingSubmissions: Math.max(0, limits.submissions - value.reservedSubmissions - value.consumedSubmissions),
-    remainingAudioSeconds: Math.max(0, limits.audioSeconds - value.reservedAudioSeconds - value.consumedAudioSeconds),
+    remainingAudioSeconds,
+    // A Boardwalk tab opened before #2044 still needs a request count above zero to allow a paid request.
+    remainingSubmissions: Math.ceil(remainingAudioSeconds / 60),
   };
 }
 
@@ -43,16 +48,12 @@ async function admitAmazon({ tx, firestore, job, now }) {
   if (job.startIntentAt && ["starting", "running"].includes(job.phase)) return { legacy: true };
   const day = new Date(now).toISOString().slice(0, 10);
   const refs = budgetRefs(firestore, job.requestedBy, day);
-  const [billing, personal, global, slot] = await Promise.all([
+  const [billing, personal, global] = await Promise.all([
     tx.get(firestore.doc("system/billing")),
     tx.get(refs.requester),
     tx.get(refs.global),
-    tx.get(refs.slot),
   ]);
   if (billing.data()?.disabled === true) return { blocked: "billing_unavailable" };
-  const heldId = slot.data()?.jobId;
-  const held = heldId ? await tx.get(firestore.collection("mediaSourceTranscriptJobs").doc(heldId)) : null;
-  if (heldId && (!held.exists || held.data().active === true)) return null;
   const seconds = Math.ceil(job.durationSeconds);
   if (!Number.isSafeInteger(seconds) || seconds <= 0) return null;
   const records = [
@@ -61,7 +62,7 @@ async function admitAmazon({ tx, firestore, job, now }) {
   ];
   for (const [, record, limits] of records) {
     const view = budgetView(record, limits);
-    if (view.remainingSubmissions < 1 || view.remainingAudioSeconds < seconds) return null;
+    if (view.remainingAudioSeconds < seconds) return null;
   }
   for (const [ref, record] of records) {
     const value = counters(record);
@@ -71,7 +72,6 @@ async function admitAmazon({ tx, firestore, job, now }) {
       consumedAudioSeconds: value.consumedAudioSeconds + seconds,
     });
   }
-  tx.set(refs.slot, { jobId: job.id });
   return { day, audioSeconds: seconds };
 }
 module.exports = { LIMITS, budgetRefs, counters, budgetView, admitAmazon };

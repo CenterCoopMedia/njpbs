@@ -295,6 +295,34 @@ describe("one Preview action", () => {
     expect(screen.queryByText("private service detail")).toBeNull();
     expect(popup.document.title).toBe("Preview unavailable | Boardwalk");
   });
+  it("waits for the time the gateway names, says so in the preview tab, then opens the preview", async () => {
+    vi.useFakeTimers();
+    const refused = Object.assign(new Error("Too many tries. Try again in 4 seconds."), {
+      status: 429, data: { rateLimited: true, retryAfterSeconds: 4 } });
+    const request = vi.fn().mockRejectedValueOnce(refused).mockResolvedValue(result());
+    render(<SavedPreview {...props({ requestPreview: request })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_900); });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(popup.document.querySelector("[role=status]")!.textContent).toContain(
+      "Too many tries. Try again in 4 seconds. Boardwalk will try again by itself.");
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(popup.document.querySelector("[role=status]")!.textContent).not.toContain("Too many tries");
+    expect(popup.location.replace).toHaveBeenCalledTimes(1);
+  });
+  it("names a long wait in both tabs instead of retrying", async () => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockRejectedValue(Object.assign(new Error("Too many tries."), {
+      status: 429, data: { rateLimited: true, retryAfterSeconds: 90 } }));
+    render(<SavedPreview {...props({ requestPreview: request })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Too many tries. Try again in 90 seconds. Your edits remain in the editor.");
+    expect(popup.document.querySelector("[role=status]")!.textContent).toContain("Try again in 90 seconds.");
+  });
   it("does not retry revoked access or silently choose other content",async()=>{
     vi.useFakeTimers();
     const request=vi.fn().mockRejectedValue(Object.assign(new Error("Denied"),{status:403}));

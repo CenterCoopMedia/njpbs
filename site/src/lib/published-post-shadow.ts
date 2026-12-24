@@ -179,7 +179,10 @@ export function projectChrome(input: Record<string, unknown>) {
     }
     if (document.id === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID) {
       try {
-        const banner = projectPublicHomepageBanner({ ...document, id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID });
+        const banner = projectPublicHomepageBanner(
+          { ...document, id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID },
+          new Map(Object.entries(object(document.assets) ? document.assets : {})),
+        );
         return banner ? [banner] : [];
       } catch {
         return [];
