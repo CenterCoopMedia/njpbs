@@ -88,7 +88,7 @@ it("saves, replaces and removes stories, so the search finds only the present te
 it("refuses a request without the server credential, and has no such address without the binding", async () => {
   expect((await post([], {})).status).toBe(403);
   expect((await post([], { "x-njpbs-cms-edge": "fixture-edge", origin: "https://admin.njpbs.org" })).status).toBe(403);
-  expect((await post([], undefined, false)).status).toBe(404);
+  expect((await post([], undefined, false)).status).toBe(410);
 });
 
 const reader = (changes = {}) =>
