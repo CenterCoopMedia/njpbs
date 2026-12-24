@@ -987,7 +987,7 @@ describe("LifecycleActionsPanel", () => {
     }
   });
 
-  it("opens scheduled content for editing on the first click", async () => {
+  it("asks before Edit cancels a scheduled publication", async () => {
     const transition = vi.fn(async () => ({
       success: true as const,
       collection: "cmsPages" as const,
@@ -1021,6 +1021,9 @@ describe("LifecycleActionsPanel", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(/^This content is scheduled\. Editing cancels the scheduled publication/)).toBeInTheDocument();
+    expect(transition).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel schedule and edit" }));
 
     await waitFor(() =>
       expect(transition).toHaveBeenCalledWith({
@@ -1031,7 +1034,7 @@ describe("LifecycleActionsPanel", () => {
       }),
     );
     expect(
-      screen.queryByRole("button", { name: "Confirm edit" }),
+      screen.queryByRole("button", { name: "Cancel schedule and edit" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Confirm cancellation" }),
