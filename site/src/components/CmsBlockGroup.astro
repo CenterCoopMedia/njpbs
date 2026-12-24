@@ -17,7 +17,13 @@ const widths =
 
 {group.columns ? (
   hasVisibleChild ? (
-    <div class="cms-block cms-block--row" id={group.id} data-block-id={group.block.id} data-block-type="row" {...hideAfterAttributes(group.block)}>
+    <div
+      class="cms-block cms-block--row"
+      id={group.id}
+      data-block-id={group.block.id}
+      data-block-type="row"
+      {...hideAfterAttributes(group.block)}
+    >
       <div class="cms-row" style={`--cms-columns: ${widths}`}>
         {group.columns.map((column) => (
           <div class="cms-row__column">
