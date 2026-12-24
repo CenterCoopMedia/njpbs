@@ -1,5 +1,6 @@
 import { fork } from "node:child_process";
 import { createRequire } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Firestore } from "firebase-admin/firestore";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
@@ -45,6 +46,8 @@ export interface ReleasePostRenderer {
   stop(): Promise<void>;
 }
 
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const rendererProgram = path.join(repoRoot, "scripts", "lib", "release-post-renderer.mjs");
 const RENDERS_TOGETHER = 8;
 const ASK_AGAIN_MS = 1_000;
 const REFUSED_ANSWERS = 3;
@@ -64,8 +67,7 @@ export async function forkReleasePostRenderer({
   commitSha: string;
   environment: string;
 }): Promise<ReleasePostRenderer> {
-  const program = fileURLToPath(new URL("../../scripts/lib/release-post-renderer.mjs", import.meta.url));
-  const child = fork(program, [rendererDirectory, commitSha, environment], {
+  const child = fork(rendererProgram, [rendererDirectory, commitSha, environment], {
     env: { PATH: process.env.PATH, HOME: process.env.HOME },
     execArgv: [],
     serialization: "advanced",
@@ -185,18 +187,18 @@ export async function checkReleasePosts({
   };
   const check = async ({ postId, slug }: PostOwner) => {
     const decision = await readDecision(slug);
-    let path = postRoutePath(slug, false);
+    let address = postRoutePath(slug, false);
     let reason: string | null;
     if (decision instanceof Error) reason = `The content service refuses this Post: ${message(decision)}`;
     // Another kind is a Post that staff withdrew or moved after the owners were read.
     else if (decision.kind !== "post") return;
     else {
-      path = postRoutePath(decision.receipt!.slug, decision.receipt!.spotlight === true);
+      address = postRoutePath(decision.receipt!.slug, decision.receipt!.spotlight === true);
       reason = await renderer.render(decision.published, decision.receipt!.slug);
     }
     if (reason === null) return;
-    const shown = await shownNow(`${target.origin}${path}`, headers, fetchPublic, wait);
-    (shown ? broken : alreadyBroken).push({ postId, path, reason, selected: reasons.get(postId)! });
+    const shown = await shownNow(`${target.origin}${address}`, headers, fetchPublic, wait);
+    (shown ? broken : alreadyBroken).push({ postId, path: address, reason, selected: reasons.get(postId)! });
   };
   try {
     let next = 0;
