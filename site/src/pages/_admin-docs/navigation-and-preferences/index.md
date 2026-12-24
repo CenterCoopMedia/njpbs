@@ -236,8 +236,8 @@ Boardwalk sends an email about your own work. Open **Account settings** and choo
 - **Only urgent** is a story that does not go live, or one that waits because publishing is down.
 - **None** stops all of this email. Home still shows what needs you.
 
-Urgent email comes at any hour. All other email waits from midnight to 7:00 AM ET and comes as one. Each email has a
-link to this choice. Email about your account, such as a password reset, always comes.
+No email comes from midnight to 7:00 AM ET. What still needs you then comes in one email. Each email has a link to this
+choice. Email about your account, such as a password reset, always comes.
 
 ## See what is new in Boardwalk
 
