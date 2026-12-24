@@ -43,7 +43,12 @@ function confirmationErrorCauses(error, { includeSource = true } = {}) {
     const header = `${current?.name}: ${current?.message}`,
       stack = includeSource ? current?.stack : null;
     const frames = typeof stack === "string" && stack.startsWith(`${header}\n`) ? stack.slice(header.length + 1) : "";
-    const source = frames.match(/\/(lib\/[a-z0-9-]+\.js|no-build-post-confirmation\.js):(\d+):(\d+)/);
+    // A shared refusal helper is the first frame of its error. The line that called it says what was refused.
+    const source = frames
+      .split("\n")
+      .filter((frame) => !/^\s+at (?:refuse|fail) \(/.test(frame))
+      .join("\n")
+      .match(/\/(lib\/[a-z0-9-]+\.js|no-build-post-confirmation\.js):(\d+):(\d+)/);
     causes.push({
       name: names.includes(current?.name) ? current.name : "Error",
       ...(codes.includes(current?.code) || (Number.isInteger(current?.code) && current.code >= 1 && current.code <= 599)
