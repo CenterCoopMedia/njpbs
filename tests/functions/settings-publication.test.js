@@ -407,6 +407,7 @@ describe("atomic public settings acceptance", () => {
     expect(retried.body.publication.queueId).not.toBe(original.body.publication.queueId);
     expect((await db.doc(`cmsPublishQueue/${retried.body.publication.queueId}`).get()).data()).toMatchObject({
       changes: [], settingsPublication: { id: "public-site-chrome", sourceVersion: 1 },
+      ...(await activity(original.body.publication.queueId)),
     });
     expect(retried.body.settings).toMatchObject({ version: 3, values: draft, published: original.body.settings.published });
     expect(await currentRevision()).toBe(3);
@@ -451,6 +452,7 @@ describe("atomic public settings acceptance", () => {
     expect(recovered.publication.queueId).not.toBe(waiting.queueId);
     expect(recovered.publication).not.toHaveProperty("waitingForNewerContext");
     const successor = db.doc(`cmsPublishQueue/${recovered.publication.queueId}`);
+    expect((await successor.get()).data()).toMatchObject(await activity(waiting.queueId));
     expect((await successor.collection("backgroundOutputs").get()).empty).toBe(true);
     expect(await aggregatePublication.settlePublicContext({ firestore: db, operationId: successor.id,
       runtime: { owner: "cloudflare", release: sha } })).toBe(true);
@@ -536,7 +538,7 @@ describe("atomic public settings acceptance", () => {
   it("refuses retry while a Post owns pending aggregate outputs without reporting a server failure", async () => {
     const original = await publish("public-site-chrome", 1);
     const ref = db.doc(`cmsPublishQueue/${original.body.publication.queueId}`);
-    await ref.update({ createdAt: Timestamp.fromMillis(Date.now() - publication.PUBLICATION_BUDGET_MS - 1) });
+    await ref.update({ triggeredAt: Timestamp.fromMillis(Date.now() - publication.PUBLICATION_BUDGET_MS - 1) });
     // A Post publication replaces a shared family with a non-context-only task.
     const output = db.doc("cmsBackgroundOutputs/listings");
     await output.update({ contextOnly: false, postId: "post-fixture", contextDigest: null, status: "pending",
@@ -561,7 +563,7 @@ describe("atomic public settings acceptance", () => {
       expect(original.code).toBe(200);
       const queueId = original.body.publication.queueId;
       await db.doc(`cmsPublishQueue/${queueId}`).update({
-        createdAt: Timestamp.fromMillis(Date.now() - publication.PUBLICATION_BUDGET_MS - 1),
+        triggeredAt: Timestamp.fromMillis(Date.now() - publication.PUBLICATION_BUDGET_MS - 1),
       });
       const output = db.doc("cmsBackgroundOutputs/listings");
       const state = (await output.get()).data();
@@ -620,7 +622,7 @@ describe("atomic public settings acceptance", () => {
     await preparation.set({ runtime: { owner: "cloudflare", release: sha }, status: "failed", attempts: 4,
       claim: null, nextAttemptAt: null, inputDigest: "c".repeat(64) });
     await aggregatePublication.settlePublicContext({ firestore: db, operationId: ownerRef.id, runtime: { owner: "cloudflare", release: sha } });
-    await db.doc(`cmsPublishQueue/${banner.body.publication.queueId}`).update({ createdAt: Timestamp.fromMillis(Date.now() - publication.PUBLICATION_BUDGET_MS - 1) });
+    await db.doc(`cmsPublishQueue/${banner.body.publication.queueId}`).update({ triggeredAt: Timestamp.fromMillis(Date.now() - publication.PUBLICATION_BUDGET_MS - 1) });
     const retry = await publish("public-homepage-banner", 1);
     expect(retry.code).toBe(200);
     expect(retry.body.publication).toMatchObject({ queueId: banner.body.publication.queueId, status: "pending" });
@@ -630,6 +632,13 @@ describe("atomic public settings acceptance", () => {
     expect((await queues()).size).toBe(3);
   });
 });
+
+/** The person and the date of an update, which its next queue record keeps. */
+async function activity(queueId) {
+  const { triggeredBy, triggeredByEmail, triggeredAt } = (await db.doc(`cmsPublishQueue/${queueId}`).get()).data();
+  expect(triggeredAt).toBeInstanceOf(Timestamp);
+  return { triggeredBy, triggeredByEmail, triggeredAt };
+}
 
 it("rechecks a failed settings update only after its exact route consumers prove it", async () => {
   const result = await publish("site-navigation", 1);
@@ -656,16 +665,31 @@ it("rechecks a failed settings update only after its exact route consumers prove
     lastPublicCheck: { outcome: "confirmed_late" } });
 });
 
-it("includes an untimestamped settings update before its confirmation deadline", async () => {
+it("gives a settings update a row in Publish activity, with its person and date", async () => {
   const result = await publish("site-navigation", 1);
   expect(result.code).toBe(200);
   const { queueId } = result.body.publication;
   const ref = db.doc(`cmsPublishQueue/${queueId}`);
-  expect((await ref.get()).data().triggeredAt).toBeUndefined();
+  expect((await ref.get()).data()).toMatchObject({ triggeredBy: actor.uid, triggeredAt: expect.any(Timestamp) });
+  // The query of the list: Firestore leaves a record without the sort field out.
+  expect((await db.collection("cmsPublishQueue").orderBy("triggeredAt", "desc").get()).docs.map(row => row.id)).toEqual([queueId]);
   await ref.update({ status: "success", createdAt: Timestamp.now() });
   const response = await call(listContent.createCmsListContentHandler(deps()), { view: "publish_activity", includePostProofRecovery: true });
   expect(response.code).toBe(200);
   expect(response.body.contextRecheckIds).toEqual([queueId]);
+});
+
+it("lists each counted update that has no date, before the settings updates with an open check", async () => {
+  const { queueId } = (await publish("site-navigation", 1)).body.publication;
+  await db.doc(`cmsPublishQueue/${queueId}`).update({ status: "success" });
+  const automatic = { transport: "public-context-no-build-v1", changes: [], createdAt: Timestamp.fromMillis(1_000) };
+  const [failed, checked, done] = ["F", "C", "D"].map(letter => letter.repeat(20));
+  await db.doc(`cmsPublishQueue/${failed}`).set({ ...automatic, status: "failed" });
+  await db.doc(`cmsPublishQueue/${checked}`).set({ ...automatic, status: "failed",
+    lastPublicCheck: { outcome: "superseded", queueStatus: "failed", alertEpoch: null } });
+  await db.doc(`cmsPublishQueue/${done}`).set({ ...automatic, status: "success" });
+  const response = await call(listContent.createCmsListContentHandler(deps()), { view: "publish_activity", includePostProofRecovery: true });
+  expect(response.body).toMatchObject({ recoveryCount: 1, contextRecheckIds: [failed, queueId] });
 });
 
 it("accepts public settings and a lost-response retry", async () => {

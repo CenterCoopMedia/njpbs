@@ -3,6 +3,7 @@ const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
+const { continuedActivity } = require("./publish-activity-record");
 const { readNoBuildRecordOwner } = require("./no-build-record-ownership");
 const { readRecordPublication, readRecordPublicationPrerequisites } = require("./no-build-record-publication");
 const {
@@ -81,6 +82,7 @@ async function prepareRecordPublicationRetry({ firestore, transaction, accepted,
           firestore.doc(`cmsPublishQueue/${identity.operationId}`),
           {
             recordPublication: identity,
+            ...continuedActivity(accepted.queue),
             recordRetryAt: FieldValue.serverTimestamp(),
             ...(tracked ? { recordRegeneration: "active" } : {}),
           },

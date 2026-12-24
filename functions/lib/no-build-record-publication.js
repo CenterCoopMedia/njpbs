@@ -3,6 +3,7 @@ const { operatorRefusal } = require("./operator-refusal");
 
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
+const { startedActivity } = require("./publish-activity-record");
 const { publiclyVisible } = require("./public-video-references");
 const { readNoBuildFamilyAdmission, selectsNoBuildRecord } = require("./no-build-family-admission");
 const { readRecordCapability } = require("./no-build-record-capability");
@@ -255,9 +256,7 @@ async function prepareNoBuildRecordPublication({
         {
           recordPublication: operation,
           recordConfirmationPendingAt: FieldValue.serverTimestamp(),
-          triggeredBy: actor.uid,
-          triggeredByEmail: actor.email ?? null,
-          triggeredAt: FieldValue.serverTimestamp(),
+          ...startedActivity(actor),
         },
         { merge: true },
       );

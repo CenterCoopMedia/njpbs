@@ -455,15 +455,20 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
   const contextRetry = includePostProofRecovery
     ? await require("./lib/generic-context-retry").genericContextRetry(firestore)
     : null;
-  // Rows without triggeredAt use the existing bounded recovery lookup.
+  // The activity list sorts by triggeredAt. This adds the updates that it can miss: each counted update without that
+  // date, so the count never names a row that staff cannot find (#2263), then setting and card updates with an open or
+  // finished check.
   const contextRechecks = includePostProofRecovery
     ? snapshot.docs
         .flatMap((row) => {
           const queue = row.data();
-          if (queue.triggeredAt) return [];
+          const time = queue.createdAt?.toMillis?.() ?? 0;
+          const failed = ["failed", "public_unconfirmed"].includes(queue.status);
+          const hasCheck = ["confirmed_late", "superseded"].includes(currentContextCheck(queue)?.outcome);
+          if (failed && !hasCheck && !queue.triggeredAt)
+            return /^[A-Za-z0-9]{20}$/.test(row.id) ? [{ id: row.id, time, counted: true }] : [];
           const identity = queue.settingsPublication ?? queue.libraryCardPublication;
           if (!identity || queue.transport !== "public-context-no-build-v1") return [];
-          const hasCheck = ["confirmed_late", "superseded"].includes(currentContextCheck(queue)?.outcome);
           const missing = ["pages", "home", "posts"].some((name) => {
             const proof = queue.consumerReceipts?.[name];
             return (
@@ -473,13 +478,14 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
               !(proof?.verifiedAt > 0)
             );
           });
-          return hasCheck ||
-            ["failed", "public_unconfirmed"].includes(queue.status) ||
-            (queue.status === "success" && missing)
-            ? [{ id: row.id, time: queue.createdAt?.toMillis?.() ?? 0 }]
+          return hasCheck || failed || (queue.status === "success" && missing)
+            ? [{ id: row.id, time, counted: false }]
             : [];
         })
-        .sort((left, right) => right.time - left.time || left.id.localeCompare(right.id))
+        .sort(
+          (left, right) =>
+            Number(right.counted) - Number(left.counted) || right.time - left.time || left.id.localeCompare(right.id),
+        )
         .slice(0, 100)
         .map((row) => row.id)
     : [];

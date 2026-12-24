@@ -131,9 +131,9 @@ function queueItemFromDoc(id: string, data: DocumentData, settingsAccess: boolea
     ),
     completedAt: valueToDate(data.completedAt),
     error:
-      automaticContext && data.status === "failed"
+      legacyContext && data.status === "failed"
         ? "The accepted site update did not complete."
-        : automaticContext && data.error === "public_context_superseded"
+        : legacyContext && ["public_context_superseded", "record_regeneration_superseded"].includes(data.error)
           ? "A newer site update took its place."
           : typeof data.error === "string"
             ? data.error
