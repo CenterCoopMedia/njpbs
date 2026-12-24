@@ -328,10 +328,13 @@ export function hubEscape(value: unknown): string {
 }
 export const hubCredit = (metric: { datasetRelease: HubPublished }) =>
   metric.datasetRelease.credit ? ` · ${hubEscape(metric.datasetRelease.credit)}` : "";
+export const hubLicense = (metric: { datasetRelease?: { license?: string } }) =>
+  metric.datasetRelease?.license ? ` · License: ${hubEscape(metric.datasetRelease.license.trim())}` : "";
+/** The end of a row in the table for readers without JavaScript: the files and their license. */
 export const hubDownloads = (metric: { datasetRelease: HubPublished }) =>
-  metric.datasetRelease.downloads
+  (metric.datasetRelease.downloads
     ? ` · Download the data: <a href="${hubEscape(metric.datasetRelease.downloads.csv)}" download>CSV</a> <a href="${hubEscape(metric.datasetRelease.downloads.json)}" download>JSON</a>`
-    : "";
+    : "") + hubLicense(metric);
 const hubDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 export const hubDateLabel = (value: string) => hubDate.format(new Date(`${value}T12:00:00Z`));
 const f = (value: number) => value.toFixed(1);

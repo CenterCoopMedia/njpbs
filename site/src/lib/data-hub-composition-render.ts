@@ -11,6 +11,7 @@ import {
   isDefaultDataHubComposition,
   type DataHubSectionData,
 } from "../../../packages/content-core/src/data-hub-composition.ts";
+import { hubLicense } from "../../../packages/content-core/src/data-hub-electricity.ts";
 import type { HubScheduledChange } from "../../../packages/content-core/src/data-hub-schedule.ts";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout.ts";
 
@@ -143,7 +144,7 @@ interface CompiledMetric {
   methodNote?: string;
   released?: string;
   checked?: string;
-  datasetRelease?: { credit: string };
+  datasetRelease?: { credit: string; license?: string };
   scheduled?: HubScheduledChange;
 }
 function compiledMetrics(html: string): CompiledMetric[] {
@@ -198,7 +199,7 @@ function fallbackRows(metric: CompiledMetric): string {
   return [metric, ...(metric.scheduled ? [{ ...metric, ...metric.scheduled.changes }] : [])]
     .map(
       (row) =>
-        `<tr><td>${escapeHtml(row.display)}</td><td>${escapeHtml(row.period)}</td><td><a href="${escapeHtml(row.sourceUrl)}">${escapeHtml(row.source)}</a>${credit}</td></tr>`,
+        `<tr><td>${escapeHtml(row.display)}</td><td>${escapeHtml(row.period)}</td><td><a href="${escapeHtml(row.sourceUrl)}">${escapeHtml(row.source)}</a>${credit}${hubLicense(metric)}</td></tr>`,
     )
     .join("");
 }

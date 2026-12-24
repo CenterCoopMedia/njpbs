@@ -516,6 +516,11 @@
 .data-hub .measure__footer a {
   font-weight: 680;
 }
+.data-hub .measure__footer .measure__license {
+  flex-basis: 100%;
+  max-width: 76ch;
+  overflow-wrap: anywhere;
+}
 .data-hub .measure__details {
   flex-basis: 100%;
   font-size: 0.9375rem;

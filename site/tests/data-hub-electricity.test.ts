@@ -9,6 +9,7 @@ import {
   hubElectricityProblem,
   readHubElectricity,
 } from "../../packages/content-core/src/data-hub-electricity";
+import { renderDataFigure } from "../../packages/content-core/src/data-figure-render";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
 import {
   defaultDataHubBlocks,
@@ -238,7 +239,7 @@ describe("Data Hub electricity price from an approved dataset release", () => {
     };
     expect(applyHubElectricity(reader, withLicense)).toContain(
       ` · Download the data: <a href="https://njpbs.org${datasetDownloadHref(figure, "csv")}" download>CSV</a> ` +
-        `<a href="https://njpbs.org${datasetDownloadHref(figure, "json")}" download>JSON</a></td></tr>`,
+        `<a href="https://njpbs.org${datasetDownloadHref(figure, "json")}" download>JSON</a> · License: Public domain</td></tr>`,
     );
     // A release without a license still has its files.
     const unlicensed = applyHubElectricity(reader, figure);
@@ -325,7 +326,7 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     const csv = `${publicOrigin}${datasetDownloadHref(figure, "csv")}`;
     const json = `${publicOrigin}${datasetDownloadHref(figure, "json")}`;
     expect(html.match(/Download the data: <a[^\n]+?(?=<\/td>)/)?.[0]).toBe(
-      `Download the data: <a href="${csv}" download>CSV</a> <a href="${json}" download>JSON</a>`,
+      `Download the data: <a href="${csv}" download>CSV</a> <a href="${json}" download>JSON</a> · License: Public domain`,
     );
     const window = mount(html, `${pageOrigin}/data-hub/`);
     try {
@@ -342,6 +343,36 @@ describe("Data Hub electricity credit, layout and refusals", () => {
       void window.happyDOM.close();
     }
   });
+  it("shows the license in the words of the figure block, on the card and without JavaScript, only when there is one", async () => {
+    const figure = projection();
+    const license = 'State "terms" <b> https://example.org/terms';
+    const licensed = {
+      ...figure,
+      release: { ...figure.release, reuse: { ...figure.release.reuse, license: ` ${license} ` } },
+    };
+    const html = applyHubElectricity(reader, licensed);
+    const block = renderDataFigure(
+      "price",
+      { datasetId: figure.datasetId, version: { mode: "latestApproved" }, display: "compact" },
+      licensed,
+    );
+    const words = block.match(/<span>(License: [^<]*)<\/span>/)![1];
+    expect(dataHubSectionHtml(html, { sectionId: "electricity", heading: "", introduction: "" }, 2)).toContain(words);
+    expect(html.match(/<noscript>[\s\S]*?<\/noscript>/)![0].split(` · ${words}</td>`)).toHaveLength(2);
+    for (const [page, expected] of [
+      [html, [`License: ${license}`]],
+      [applyHubElectricity(reader, figure), []],
+    ] as const) {
+      const window = mount(page);
+      try {
+        const lines = [...window.document.querySelectorAll(".measure__license")].map((line) => line.textContent);
+        expect(lines).toEqual(expected);
+      } finally {
+        await window.happyDOM.close();
+      }
+    }
+  });
+
   it("shows the release's credit on the card, without JavaScript and in every download", async () => {
     const figure = projection();
     const note = `Example <credit> ${"W".repeat(700)}`;
