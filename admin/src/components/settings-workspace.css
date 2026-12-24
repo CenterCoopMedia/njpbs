@@ -603,6 +603,9 @@
   border-radius: 0;
 }
 .settings-workspace .settings-section-fields.settings-card {
+  /* As high as its fields: a taller box would only hold empty space. */
+  align-self: start;
+  max-height: calc(100% - 2 * var(--cms-editor-content-padding));
   margin: var(--cms-editor-content-padding);
 }
 @container settings-section (max-width: 800px) {
