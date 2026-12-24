@@ -26,10 +26,11 @@ vi.mock("../src/lib/meaning-search", () => ({
 import { mountSiteSearch } from "../src/lib/site-search";
 import { SPOTLIGHT_ARCHIVE_LABEL } from "../src/lib/spotlight-archive";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
-function mount() {
+function mount(spotlightSearch?: string) {
   document.body.innerHTML =
     '<section><form><input /><fieldset data-search-filters><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><p data-meaning-status></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>';
   const root = document.querySelector("section")!;
+  if (spotlightSearch) root.dataset.spotlightSearch = spotlightSearch;
   mountSiteSearch(root);
   return {
     root,
@@ -60,6 +61,40 @@ beforeEach(() => {
 });
 afterEach(() => {
   document.body.innerHTML = "";
+});
+describe("NJ Spotlight stories in the site search", () => {
+  const search = async (address?: string, answer = new Response(null, { status: 503 })) => {
+    const fetch = vi.fn(async () => answer);
+    vi.stubGlobal("fetch", fetch);
+    mocks.meaning.mockResolvedValue([]);
+    const { root, input, form } = mount(address);
+    input.value = "river & sea";
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    return { root, input, fetch };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+  const page = '<ol class="search-results"><li>One</li><li>Two</li><li>Three</li><li>Four</li></ol>';
+
+  it("shows the first three in their own group, and takes them away with the next search", async () => {
+    const { root, input, fetch } = await search("/search/spotlight-archive/", new Response(page));
+    expect(fetch).toHaveBeenCalledWith("/search/spotlight-archive/?q=river+%26+sea", expect.anything());
+    const group = root.querySelector("button + section")!;
+    expect(group.querySelector("h2")!.textContent).toBe("More from NJ Spotlight News");
+    expect([...group.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["One", "Two", "Three"]);
+    expect(group.querySelector("a")!.getAttribute("href")).toBe("/search/spotlight-archive/?q=river+%26+sea");
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector("section")).toBeNull();
+  });
+
+  it("has no group when the archive does not answer, and never asks on a site without that search", async () => {
+    const failed = await search("/search/spotlight-archive/");
+    expect(failed.root.querySelector("section")).toBeNull();
+    expect(failed.root.querySelector("ol")!.textContent).toContain("Keyword river & sea");
+    const without = await search();
+    expect(without.fetch).not.toHaveBeenCalled();
+  });
 });
 describe("progressive public search", () => {
   const match = (id: number, state: "shown" | "withdrawn" | "failed" = "shown") => ({

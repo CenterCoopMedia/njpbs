@@ -25,12 +25,42 @@ export type SpotlightStoryRow = {
 /** Without a row, readers no longer see the story. */
 export type SpotlightStoryChange = { id: string; row: SpotlightStoryRow | null };
 
+export type SpotlightSearch = {
+  query: string;
+  topic: string;
+  /** Four digits, or empty. */
+  year: string;
+  sort: "best" | "newest";
+  page: number;
+};
+export type SpotlightSearchReply = {
+  total: number;
+  pages: number;
+  stories: Pick<SpotlightStoryRow, "slug" | "title" | "date" | "byline" | "summary">[];
+  /** The choices of the two filters. */
+  topics: string[];
+  years: string[];
+};
+
+const PAGE_SIZE = 20;
+
+/** Every word must be in the story. Words in quotation marks must follow each other. */
+function matchExpression(query: string): string {
+  const parts = query.match(/["“”][^"“”]*["“”]|[^\s"“”]+/g) ?? [];
+  return parts
+    .filter((part) => /[\p{L}\p{N}]/u.test(part))
+    .map((part) => `"${part.replace(/["“”]/g, "")}"`)
+    .join(" ");
+}
+
 /**
  * The published NJ Spotlight stories in one small database, for the search, the feed and the
  * sitemap. Firestore keeps the stories themselves: scripts/fill-spotlight-stories.mjs can fill an
  * empty database again. Development only until the move is approved (#1395).
  */
 export class SpotlightStories extends DurableObject<Env> {
+  #filters: Pick<SpotlightSearchReply, "topics" | "years"> | null = null;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ctx.storage.sql.exec(`
@@ -53,6 +83,7 @@ export class SpotlightStories extends DurableObject<Env> {
   /** Saves all changes or none, and returns the number of stories. */
   save(changes: SpotlightStoryChange[]): number {
     const { sql } = this.ctx.storage;
+    this.#filters = null;
     this.ctx.storage.transactionSync(() => {
       for (const { id, row } of changes) {
         const [old] = sql.exec<{ n: number }>("SELECT n FROM story WHERE id = ?", id);
@@ -94,6 +125,37 @@ export class SpotlightStories extends DurableObject<Env> {
       }
     });
     return sql.exec<{ total: number }>("SELECT count(*) AS total FROM story").one().total;
+  }
+
+  search({ query, topic, year, sort, page }: SpotlightSearch): SpotlightSearchReply {
+    const { sql } = this.ctx.storage;
+    this.#filters ??= {
+      topics: [...sql.exec<{ topic: string }>("SELECT DISTINCT topic FROM topic WHERE is_category ORDER BY topic")].map(
+        (row) => row.topic,
+      ),
+      years: [
+        ...sql.exec<{ year: string }>("SELECT DISTINCT substr(date, 1, 4) AS year FROM story ORDER BY year DESC"),
+      ].map((row) => row.year),
+    };
+    const words = matchExpression(query);
+    const tests = [
+      ...(query ? [["story_text MATCH ?", words || '""']] : []),
+      ...(topic ? [["story.n IN (SELECT n FROM topic WHERE topic = ?)", topic]] : []),
+      ...(year ? [["substr(date, 1, 4) = ?", year]] : []),
+    ];
+    const from = `FROM story ${query ? "JOIN story_text ON story_text.rowid = story.n" : ""}
+      WHERE ${["1", ...tests.map(([test]) => test)].join(" AND ")}`;
+    const values = tests.map(([, value]) => value);
+    const { total } = sql.exec<{ total: number }>(`SELECT count(*) AS total ${from}`, ...values).one();
+    // A word in the title counts most, then the byline and the summary.
+    const order = query && sort === "best" ? "bm25(story_text, 10, 5, 4, 1), " : "";
+    const stories = sql
+      .exec<SpotlightSearchReply["stories"][number]>(
+        `SELECT slug, story.title, date, story.byline, story.summary ${from} ORDER BY ${order}published_at DESC, id LIMIT ? OFFSET ?`,
+        ...[...values, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+      )
+      .toArray();
+    return { total, pages: Math.ceil(total / PAGE_SIZE), stories, ...this.#filters };
   }
 }
 
