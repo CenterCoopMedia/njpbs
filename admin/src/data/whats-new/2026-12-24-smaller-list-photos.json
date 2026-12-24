@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Posts list, author pages, and stories load faster",
+  "body": "The reader site now sends a small copy of each photo to lists, topic tiles, author pages, and staff cards. Before, these places loaded the full photo. The Posts page now loads at least 80 percent less photo data at first. The lead photo of a story stays sharp on every screen. You do not need to change how you upload photos.",
+  "prs": []
+}

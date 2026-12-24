@@ -1,4 +1,5 @@
 ---
+import { portraitImage } from "../lib/author-portrait-display";
 import AuthorSocialLinks from "./AuthorSocialLinks.astro";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
 import { staffProfileHref, type StaffDirectoryEntry } from "../lib/staff-directory";
@@ -15,6 +16,10 @@ interface Props {
   heroBackgroundPosition?: "center" | "top" | "bottom";
 }
 
+const portraitFrames = [
+  { media: "(max-width: 680px)", width: "calc(100vw - 2rem)", height: 440 },
+  { width: "23rem", height: 400 },
+];
 const { staff, title, description, heroBackgroundImage, heroBackgroundPosition } = Astro.props as Props;
 ---
 
@@ -52,9 +57,7 @@ const { staff, title, description, heroBackgroundImage, heroBackgroundPosition }
                   <span class="staff-card__portrait">
                     {person.photo ? (
                       <img
-                        src={person.photo.displayUrl}
-                        width={person.photo.width}
-                        height={person.photo.height}
+                        {...portraitImage(person.photo, portraitFrames)}
                         alt=""
                         loading="lazy"
                         decoding="async"

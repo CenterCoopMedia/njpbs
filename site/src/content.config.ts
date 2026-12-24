@@ -89,6 +89,9 @@ const cmsPages = defineCollection({
   schema: cmsPagesSchema,
 });
 
+const cmsImageFiles = z
+  .array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() }))
+  .optional();
 const cmsImage = z.object({
   assetId: z.string(),
   url: z.url(),
@@ -96,9 +99,7 @@ const cmsImage = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   credit: z.string().max(300).optional(),
-  thumbnails: z
-    .array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() }))
-    .optional(),
+  thumbnails: cmsImageFiles,
 });
 
 // Public Posts. The loader has already admitted only published snapshots and
@@ -243,6 +244,7 @@ const cmsAuthorsPublic = defineCollection({
       .object({
         url: z.url(),
         displayUrl: z.url(),
+        thumbnails: cmsImageFiles,
         mimeType: z.string(),
         width: z.number().int().positive(),
         height: z.number().int().positive(),

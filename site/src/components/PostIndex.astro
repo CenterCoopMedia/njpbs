@@ -1,4 +1,5 @@
 ---
+import { cardImage } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { postCardImage } from "../../../packages/content-core/src/post-card-image.ts";
 import { placedLeadImageStyle } from "../../../packages/content-core/src/lead-image-placement.ts";
 import "../styles/post-index-card.css";
@@ -61,6 +62,11 @@ const browseBylines = browseItems(
 const underwriting = await underwritingSettings(Astro.locals);
 const underwritingBanner = underwritingPlacements(underwriting, "banner", { site: "njpbs" });
 const underwritingRail = underwritingPlacements(underwriting, "rail", { site: "njpbs" });
+const cardFrames = [
+  { media: "(max-width: 640px)", width: "calc(100vw - 2rem)", height: 256 },
+  { media: "(max-width: 900px)", width: "10rem", height: 300 },
+  { width: "22rem", height: 560 },
+];
 const browseConfig = navigation && "postsBrowse" in navigation ? navigation.postsBrowse : undefined;
 const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT;
 ---
@@ -108,7 +114,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
               {posts.length} {posts.length === 1 ? "Post" : "Posts"}
             </p>
             <ol class="post-index__list">
-              {posts.map(({ entry, credits }) => {
+              {posts.map(({ entry, credits }, index) => {
                 const post = entry.data;
                 const selectedImage = postCardImage(post);
                 const categories = publicPostCategories(post.categories);
@@ -141,12 +147,10 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
                       >
                         {selectedImage ? (
                           <img
-                            src={selectedImage.image.url}
-                            width={selectedImage.image.width}
-                            height={selectedImage.image.height}
+                            {...cardImage(selectedImage.image, cardFrames)}
                             alt={selectedImage.decorative ? "" : selectedImage.alt}
                             style={placedLeadImageStyle(selectedImage.placement)}
-                            loading="lazy"
+                            loading={index < 2 ? "eager" : "lazy"}
                             decoding="async"
                           />
                         ) : (
