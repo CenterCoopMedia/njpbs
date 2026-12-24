@@ -436,6 +436,42 @@ describe("RevisionHistory", () => {
     expect(receipt.closest(".revision-restore-receipt")).toHaveFocus();
   });
 
+  it("says that a restore of published content starts a draft", async () => {
+    render(
+      <RevisionHistory
+        collection="cmsPages"
+        currentVersion={4}
+        documentId="home"
+        loadRevision={vi.fn(async () => detail)}
+        loadRevisions={vi.fn(async () => response([summary]))}
+        onRestored={vi.fn()}
+        restoreStartsDraft
+        restoreRevision={vi.fn(async () => ({
+          success: true as const,
+          collection: "cmsPages" as const,
+          id: "home",
+          revisionId: "revision-5",
+          sourceRevisionId: "revision-1",
+          sourceVersion: 2,
+          version: 5,
+          document: { status: "draft", version: 5 },
+        }))}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Inspect version 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore version 2" }));
+    expect(screen.getByText(
+      "This starts a draft with the content of version 2. The published version stays public until you publish the draft.",
+    )).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm restore of version 2" }));
+    expect(await screen.findByText("Version 2 restored.")).toBeInTheDocument();
+    expect(screen.getByText(
+      "The content is saved as a draft. The published version stays public until you publish the draft.",
+    )).toBeInTheDocument();
+  });
+
   it("keeps restore unavailable while the editor has unsaved work", async () => {
     render(
       <RevisionHistory

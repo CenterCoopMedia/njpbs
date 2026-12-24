@@ -30,7 +30,7 @@ type RestoreState =
   | { status: "idle" }
   | { status: "confirming"; id: string }
   | { status: "saving"; id: string }
-  | { status: "restored"; id: string; label: string }
+  | { status: "restored"; id: string; label: string; startedDraft: boolean }
   | { status: "conflict"; id: string; change: VersionChange | null }
   | { status: "reloaded" }
   | { status: "error"; id: string; message: string };
@@ -57,6 +57,8 @@ interface RevisionHistoryProps {
   receiptHolder?: RestoreReceiptHolder;
   onRestoringChange?: (restoring: boolean) => void;
   restoreDisabledReason?: string;
+  /** The saved status is published, so a restore starts a draft and the public version stays. */
+  restoreStartsDraft?: boolean;
   refreshKey?: number;
   headless?: boolean;
 }
@@ -315,6 +317,7 @@ export function RevisionHistory({
   receiptHolder,
   onRestoringChange,
   restoreDisabledReason,
+  restoreStartsDraft = false,
   refreshKey = 0,
   headless = false,
 }: RevisionHistoryProps) {
@@ -439,7 +442,12 @@ export function RevisionHistory({
     onRestoringChange?.(true);
     try {
       const response = await restoreRevision(collection, documentId, entry.id, currentVersion as number);
-      const receipt = holdReceipt({ status: "restored", id: entry.id, label: revisionVersion(entry) });
+      const receipt = holdReceipt({
+        status: "restored",
+        id: entry.id,
+        label: revisionVersion(entry),
+        startedDraft: restoreStartsDraft,
+      });
       await onRestored(response.document);
       // The restore is the one destructive action here, so it ends with a receipt: which
       // version came back, said where the confirm button stood, with focus moved onto it.
@@ -525,8 +533,9 @@ export function RevisionHistory({
           <div className="revision-restore-receipt" ref={receiptRef} tabIndex={-1}>
             <InlineMessage tone="success" title={`${restore.label} restored.`}>
               <p>
-                The working content now matches that version, saved as a new revision. Workflow status, schedule, and
-                the published version are unchanged.
+                {restore.startedDraft
+                  ? "The content is saved as a draft. The published version stays public until you publish the draft."
+                  : "The working content now matches that version, saved as a new revision. Workflow status, schedule, and the published version are unchanged."}
               </p>
             </InlineMessage>
           </div>
@@ -647,9 +656,9 @@ export function RevisionHistory({
                             {restore.status === "confirming" && restore.id === entry.id ? (
                               <InlineMessage tone="warning" title={`Restore ${revisionVersion(entry).toLowerCase()}?`}>
                                 <p>
-                                  This replaces the current working content with {revisionVersion(entry).toLowerCase()}.
-                                  It keeps the current workflow status, schedule, approval, routes, assignment, and
-                                  published version. The CMS saves the result as a new revision.
+                                  {restoreStartsDraft
+                                    ? `This starts a draft with the content of ${revisionVersion(entry).toLowerCase()}. The published version stays public until you publish the draft.`
+                                    : `This replaces the current working content with ${revisionVersion(entry).toLowerCase()}. It keeps the current workflow status, schedule, approval, routes, assignment, and published version. The CMS saves the result as a new revision.`}
                                 </p>
                                 <div className="revision-restore-actions">
                                   <Button onClick={() => setRestore({ status: "idle" })}>Cancel</Button>

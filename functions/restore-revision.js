@@ -297,10 +297,15 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           throw new RestoreRevisionRejection(404, RECORD_NOT_FOUND_MESSAGE);
         }
 
-        const authorizationStatus = typeof current.status === "string" ? current.status : "__invalid_status__";
+        // A restore to published content starts a draft revision, exactly as an ordinary
+        // save does. The public version stays until somebody publishes the draft.
+        const revisingPublished = current.status === "published";
+        const nextStatus = revisingPublished ? "draft" : current.status;
+        const authorizationStatus = typeof nextStatus === "string" ? nextStatus : "__invalid_status__";
         const writeDecision = authorizeContentWrite(currentPrincipal, {
           creating: false,
           publishing: false,
+          revisingPublished,
           storedStatus: current.status,
           nextStatus: authorizationStatus,
           resource,
@@ -340,9 +345,6 @@ function createCmsRestoreRevisionHandler(deps = {}) {
         }
         if (current.status === "scheduled") {
           throw new RestoreRevisionRejection(400, "Cancel scheduled publication before restoring a revision.");
-        }
-        if (current.status === "published") {
-          throw new RestoreRevisionRejection(400, "Start a revision before restoring an older version.");
         }
 
         const revisionSnapshot = await tx.get(sourceRevisionRef);
@@ -448,6 +450,12 @@ function createCmsRestoreRevisionHandler(deps = {}) {
         if (collection === "cmsPosts" && kind === "post") {
           delete candidate.author;
         }
+        if (revisingPublished) {
+          candidate.status = nextStatus;
+          candidate.publiclyVisible = current.publiclyVisible !== false;
+          delete candidate.publishAt;
+          delete candidate.scheduledPublishFailure;
+        }
         const timestamp = now();
         const nextVersion = baseVersion + 1;
         candidate = {
@@ -470,7 +478,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           section = "post";
         }
 
-        const incompleteDraftIsAllowed = current.status === "draft" && (collection === "cmsPages" || kind === "post");
+        const incompleteDraftIsAllowed = nextStatus === "draft" && (collection === "cmsPages" || kind === "post");
         const fieldError = validateContentFieldValues(collection, kind, candidate, {
           complete: !incompleteDraftIsAllowed,
           validateTypes: true,
@@ -495,7 +503,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           if (!parsed.ok) {
             throw new RestoreRevisionRejection(400, parsed.error);
           }
-          const contentError = blockContentError(parsed.blocks, { complete: current.status !== "draft" });
+          const contentError = blockContentError(parsed.blocks, { complete: nextStatus !== "draft" });
           if (contentError) throw new RestoreRevisionRejection(400, contentError);
           // Array position is authoritative in the editor. Canonicalize the persisted order too,
           // so the public loader, preview, scheduler, and next ordinary save render the same list.
@@ -514,9 +522,13 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           const serviceError = serviceCompositionError(id, candidate.serviceCompositionVersion);
           if (serviceError) throw new RestoreRevisionRejection(400, serviceError);
           const homeError = homeCompositionError(id, candidate.homeCompositionVersion, candidate.blocks ?? [], {
-            complete: current.status !== "draft",
+            complete: nextStatus !== "draft",
           });
           if (homeError) throw new RestoreRevisionRejection(400, homeError);
+        }
+
+        if (revisingPublished && !hasContentChanges(normalizedCurrent, candidate)) {
+          throw new RestoreRevisionRejection(400, "The published content already matches that version.");
         }
 
         const newRevisionRef = firestore.collection(REVISION_COLLECTION).doc();

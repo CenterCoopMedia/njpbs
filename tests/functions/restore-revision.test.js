@@ -732,7 +732,7 @@ describe("cmsRestoreRevision", () => {
     expect(await rows(db, "admin_logs")).toHaveLength(1);
   });
 
-  it.each(["approved", "scheduled", "published"])(
+  it.each(["approved", "scheduled"])(
     "refuses a revision restore while %s content is frozen",
     async (status) => {
       const current = currentPage({
@@ -749,9 +749,7 @@ describe("cmsRestoreRevision", () => {
       expect(res.body.error).toMatch(
         status === "approved"
           ? /^Select Edit before restoring a revision to approved content\.$/
-          : status === "scheduled"
-            ? /cancel scheduled/i
-            : /start a revision/i,
+          : /cancel scheduled/i,
       );
       expect((await db.collection("cmsPages").doc("home").get()).data())
         .toEqual(current);
@@ -759,6 +757,69 @@ describe("cmsRestoreRevision", () => {
       expect(await rows(db, "admin_logs")).toHaveLength(0);
     },
   );
+
+  it("starts a draft from published content and leaves the public version alone", async () => {
+    const current = currentPage({ status: "published", publishAt: "2026-08-01T12:00:00.000Z" });
+    await seedTarget(db, { current });
+
+    const res = await restore(db);
+
+    expect(res.statusCode).toBe(200);
+    const stored = (await db.collection("cmsPages").doc("home").get()).data();
+    expect(stored).toMatchObject({
+      title: "Historical working title",
+      status: "draft",
+      publiclyVisible: true,
+      published: current.published,
+      version: 9,
+    });
+    expect(stored).not.toHaveProperty("publishAt");
+    const restored = (await rows(db, "cmsVersionHistory")).find(({ action }) => action === "restore");
+    expect(restored.before.status).toBe("published");
+    expect(restored.after.status).toBe("draft");
+  });
+
+  it("keeps a published record private when its public copy was withdrawn", async () => {
+    await seedTarget(db, { current: currentPage({ status: "published", publiclyVisible: false }) });
+
+    expect((await restore(db)).statusCode).toBe(200);
+
+    expect((await db.collection("cmsPages").doc("home").get()).data())
+      .toMatchObject({ status: "draft", publiclyVisible: false });
+  });
+
+  it("refuses to restore published content for a person who may only edit their own drafts", async () => {
+    const current = currentPage({ status: "published", ownerId: "writer-1" });
+    await seedTarget(db, { current });
+
+    const res = await restore(db, {}, {
+      requirePrincipalFn: () => ({
+        uid: "writer-1",
+        email: "writer@example.com",
+        principal: { id: "writer-1", grants: [{ role: "contributor" }] },
+      }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect((await db.collection("cmsPages").doc("home").get()).data()).toEqual(current);
+    expect(await rows(db, "cmsVersionHistory")).toHaveLength(1);
+  });
+
+  it("starts no draft when the published content already matches the version", async () => {
+    await seedTarget(db, { current: currentPage({ status: "published" }) });
+    expect((await restore(db)).statusCode).toBe(200);
+    const published = {
+      ...(await db.collection("cmsPages").doc("home").get()).data(),
+      status: "published",
+    };
+    await db.collection("cmsPages").doc("home").set(published);
+
+    const res = await restore(db, { baseVersion: 9 });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toBe("The published content already matches that version.");
+    expect((await db.collection("cmsPages").doc("home").get()).data()).toEqual(published);
+  });
 
   it("rejects a historical snapshot that fails the current block schema without writing", async () => {
     const current = currentPage();
