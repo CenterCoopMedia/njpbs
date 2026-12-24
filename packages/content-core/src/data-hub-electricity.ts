@@ -1,6 +1,7 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
 import { datasetReleaseDownloadable, type DatasetBreakdown, type DatasetRelease } from "./datasets.ts";
 import { datasetDownloadHref } from "./dataset-downloads.ts";
+import { newJerseyDate } from "./data-hub-schedule.ts";
 import { PUBLIC_SITE_ORIGIN } from "./public-pages.ts";
 
 /** The electricity figure reads four matched prices from one approved dataset release. */
@@ -174,12 +175,7 @@ export function applyHubElectricity(
     return date > release.releasedOn ? [{ ...row, date }] : [];
   });
   const payload = JSON.stringify(seed).replace(/</g, "\\u003c");
-  const released = new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(`${release.releasedOn}T00:00:00Z`));
+  const released = hubDateLabel(release.releasedOn);
   const gap = side(pair[1].nj, pair[1].us);
   const finding = `<li data-latest-metric="electricity"><time datetime="${release.releasedOn}">Source released ${released}</time><h3><a href="#metric-electricity" data-go-figure="electricity">NJ electricity prices were ${gap} the U.S. average</a></h3><p>${hubEscape(metric.insight)} This is not an average bill.</p><p class="latest-findings__period">Data: ${metric.period}</p></li>`;
   const row = `<tr><th scope="row">${hubEscape(metric.title)}</th><td>${metric.display}</td><td>${metric.period}</td><td><a href="${hubEscape(metric.sourceUrl)}">${hubEscape(metric.source)}</a>${hubCredit(metric)}${hubDownloads(metric)}</td></tr>`;
@@ -207,12 +203,7 @@ export function hubPublished(
     releaseId: projection.releaseId,
     revision: projection.revision,
     credit: creditAfterSource(release.reuse.note.normalize("NFC"), release.source.publisher.normalize("NFC")),
-    approvedOn: new Intl.DateTimeFormat("en-CA", {
-      timeZone: "America/New_York",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date(projection.approvedAt)),
+    approvedOn: newJerseyDate(Date.parse(projection.approvedAt)),
     ...(release.nextReleaseOn ? { nextReleaseOn: release.nextReleaseOn } : {}),
     ...(release.reuse.license?.trim() ? { license: release.reuse.license.normalize("NFC") } : {}),
     ...(datasetReleaseDownloadable(release.reuse)
@@ -341,10 +332,8 @@ export const hubDownloads = (metric: { datasetRelease: HubPublished }) =>
   metric.datasetRelease.downloads
     ? ` · Download the data: <a href="${hubEscape(metric.datasetRelease.downloads.csv)}" download>CSV</a> <a href="${hubEscape(metric.datasetRelease.downloads.json)}" download>JSON</a>`
     : "";
-export const hubDateLabel = (value: string) =>
-  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
-    new Date(`${value}T12:00:00Z`),
-  );
+const hubDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+export const hubDateLabel = (value: string) => hubDate.format(new Date(`${value}T12:00:00Z`));
 const f = (value: number) => value.toFixed(1);
 
 type Palette = { ink: string; secondary: string; track: string; highlight: string; data: string; grid: string };

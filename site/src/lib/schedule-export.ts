@@ -43,25 +43,28 @@ export interface ScheduleExport {
   readonly notice: string;
 }
 
+const exportInstant = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: TVSS_TIME_ZONE,
+  timeZoneName: "short",
+});
+const exportDate = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 export function formatScheduleExportInstant(value: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: TVSS_TIME_ZONE,
-    timeZoneName: "short",
-  }).format(new Date(value));
+  return exportInstant.format(new Date(value));
 }
 
 export function formatScheduleExportDate(date: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date}T12:00:00Z`));
+  return exportDate.format(new Date(`${date}T12:00:00Z`));
 }
 
 function sourceState(days: readonly ScheduleFeedDay[], exportedAt: Date) {

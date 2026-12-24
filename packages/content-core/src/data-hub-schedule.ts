@@ -12,14 +12,16 @@ export interface HubScheduledChange {
  */
 export const HUB_SCHEDULED_FIGURES: Readonly<Record<string, string>> = { minimumwage: "2027-01-01" };
 
+const newJerseyDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 /** The date in New Jersey, as YYYY-MM-DD. */
 export function newJerseyDate(now: number): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(now));
+  return newJerseyDay.format(new Date(now));
 }
 
 /** The figure as it stands on one New Jersey day. The reader page repeats this rule in its own script. */
