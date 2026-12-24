@@ -126,7 +126,8 @@ async function updateVideoSearchWords({ firestore, source, config, storage, remo
         return false;
       tx.set(stateRef, next);
       rows
-        .filter((row, index) => row.data().wordsPending && row.data().generation === docs[index].data().generation)
+        // A shard that was written since it was read here, for example one that just finished, keeps its mark.
+        .filter((row, index) => row.data().wordsPending && row.updateTime.isEqual(docs[index].updateTime))
         .slice(0, MAX_CLEARED)
         .forEach((row) => tx.update(row.ref, { wordsPending: FieldValue.delete() }));
       return true;

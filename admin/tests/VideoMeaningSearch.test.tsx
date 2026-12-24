@@ -587,6 +587,41 @@ describe('words from the server', () => {
     expect(screen.getAllByRole('button', { name: 'Meeting at 12s' })).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent('Library scan finished. 1 video checked');
   });
+  // The library is loaded with this text; the long passage does not fit under the browser limit.
+  const load = (chunks: (typeof chunk)[]) => vi.mocked(postFunction).mockImplementation(async (...args) => {
+    if ((args[2] as { action?: string }).action === 'manifest') throw new HttpError(400, 'Old Function');
+    return batch([item({ chunks })]) as never;
+  });
+  const long = { ...chunk, id: 'video/transcript/2/1', segmentIndex: 1, text: 'x'.repeat(6 * 1024 * 1024) };
+  const last = { ...chunk, id: 'video/transcript/2/2', segmentIndex: 2, text: 'school buses', startSeconds: 30, endSeconds: 33 };
+  it('keeps found passages of a video that the browser limit cut off', async () => {
+    searchVideoWords.mockResolvedValue(found({ items: [{ ...found().items[0], matches: 2, passages: [chunk, last] }] }));
+    load([chunk, long, last]);
+    mount(); await flush(200);
+    expect(screen.getByRole('status')).toHaveTextContent('Browser search limit reached');
+    expect(screen.getAllByRole('button', { name: 'Meeting at 12s' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Meeting at 30s' })).toHaveTextContent('school buses');
+  });
+  it('does not mix two versions of a transcript', async () => {
+    const newer = { ...last, id: 'video/transcript/3/2', editRevision: 3 };
+    searchVideoWords.mockResolvedValue(found({ items: [{ ...found().items[0], passages: [newer] }] }));
+    load([chunk]);
+    mount(); await flush(200);
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Meeting at 30s' })).not.toBeInTheDocument();
+  });
+  it('does not show an answer that arrives after its access check ran out', async () => {
+    let answer: (value: unknown) => void = () => {};
+    searchVideoWords.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; })).mockImplementation(() => new Promise(() => {}));
+    mount(); await flush(200); await flush(60_000);
+    const late: string[] = [];
+    const watch = new MutationObserver(() => late.push(document.body.textContent ?? ''));
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await act(async () => { answer(found()); });
+    watch.disconnect();
+    expect(late.join(' ')).not.toContain('school funding');
+    expect(screen.queryByRole('button', { name: /Meeting at/ })).not.toBeInTheDocument();
+  });
   it('asks again while results are open and removes them when that is refused', async () => {
     searchVideoWords.mockResolvedValueOnce(found()).mockRejectedValue(new HttpError(403, 'No access'));
     mount(); await flush(200);

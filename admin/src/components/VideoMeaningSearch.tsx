@@ -60,18 +60,30 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // The list order of the loaded library, so a passage from the server stays in its place when the rest arrives.
 function libraryOrder(a: Entry, b: Entry) {
   if (a.asset.id !== b.asset.id) return a.asset.id < b.asset.id ? -1 : 1;
-  return (a.chunk?.segmentIndex ?? -1) - (b.chunk?.segmentIndex ?? -1);
+  return (
+    (a.chunk?.segmentIndex ?? -1) - (b.chunk?.segmentIndex ?? -1) ||
+    (a.chunk?.partIndex ?? 0) - (b.chunk?.partIndex ?? 0)
+  );
 }
 
-/** Text of a video the browser has not loaded yet. A loaded video keeps its own, complete text. */
+const transcriptOf = (chunk: Chunk) => `${chunk.assetId}/${chunk.transcriptId}/${chunk.editRevision}`;
+
+/**
+ * Text the browser has not loaded yet, also the rest of a video that the browser limit cut off.
+ * A video that is loaded with another version of its transcript keeps its own text.
+ */
 function withWords(loaded: Map<string, Entry>, words: VideoWordResult | undefined) {
-  const missing = words?.items.filter((item) => !loaded.has(`asset/${item.asset.id}`));
+  const missing = words?.items.filter(
+    ({ asset, passages }) => !loaded.has(`asset/${asset.id}`) || passages.some((chunk) => !loaded.has(chunk.id)),
+  );
   if (!missing?.length) return loaded;
   const all = [...loaded.values()];
+  const transcripts = new Map(all.flatMap(({ chunk }) => (chunk ? [[chunk.assetId, transcriptOf(chunk)]] : [])));
   for (const { asset, passages, reviewed, languageCode } of missing) {
-    all.push({ id: `asset/${asset.id}`, text: assetText(asset), asset });
+    if (!loaded.has(`asset/${asset.id}`)) all.push({ id: `asset/${asset.id}`, text: assetText(asset), asset });
     for (const chunk of passages)
-      all.push({ id: chunk.id, text: chunk.text, asset, chunk, reviewed, languageCode: languageCode ?? undefined });
+      if (!loaded.has(chunk.id) && (transcripts.get(asset.id) ?? transcriptOf(chunk)) === transcriptOf(chunk))
+        all.push({ id: chunk.id, text: chunk.text, asset, chunk, reviewed, languageCode: languageCode ?? undefined });
   }
   return new Map(all.sort(libraryOrder).map((entry) => [entry.id, entry]));
 }
@@ -569,7 +581,8 @@ export function VideoMeaningSearch({
       try {
         const result = await searchVideoWords(sourceId, text, getIdToken, controller.signal);
         if (controller.signal.aborted) return;
-        setWords({ query: text, result, validUntil: checkedAt + SEARCH_FRESHNESS_MS });
+        const validUntil = checkedAt + SEARCH_FRESHNESS_MS;
+        setWords(Date.now() < validUntil ? { query: text, result, validUntil } : { query: text });
       } catch {
         if (controller.signal.aborted) return;
         // Loading the library reports a refusal and finds the same words later.

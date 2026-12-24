@@ -102,6 +102,18 @@ describe("the file with the words of all videos", () => {
     await update();
     expect((await search("three")).items).toHaveLength(1);
   });
+  it("keeps the mark of a video that finished while the file was built without it", async () => {
+    await video("a", ["one"]); await video("b", ["two"]);
+    const finished = (await shardRef("b").get()).data();
+    await shardRef("b").update({ pending: true });
+    const put = storage.putWords.getMockImplementation();
+    storage.putWords.mockImplementationOnce(async content => { await shardRef("b").set(finished); return put(content); });
+    await update();
+    expect(Object.keys((await file()).videos)).toEqual(["a"]);
+    expect((await shardRef("b").get()).data().wordsPending).toBe(true);
+    await update();
+    expect((await search("two")).items).toHaveLength(1);
+  });
   it("does not bring back a video that was removed while its words were saved", async () => {
     await video("a", ["one"]); await update(); await video("b", ["two"]);
     const put = storage.putWords.getMockImplementation();
