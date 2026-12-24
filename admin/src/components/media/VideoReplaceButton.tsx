@@ -578,7 +578,7 @@ export function VideoReplaceButton({
             setProcessing(action === "use");
             setPolling(true);
             callbacks.current.onUpdated(updated);
-            focusAfterReply(() => heading.current?.focus());
+            focusAfterReply(() => heading.current);
           }}
         />
       ) : null}

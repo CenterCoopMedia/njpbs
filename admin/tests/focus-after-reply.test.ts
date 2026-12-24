@@ -16,14 +16,14 @@ afterEach(() => { document.dispatchEvent(new Event("pointerdown")); vi.restoreAl
 
 it("moves the focus in the next frame when the place is ready", async () => {
   get("edit").disabled = false;
-  focusAfterReply(() => get("edit").focus());
+  focusAfterReply(() => get("edit"));
   expect(get("save")).toBe(document.activeElement);
   await frame();
   expect(document.activeElement).toBe(get("edit"));
 });
 
 it("waits for a control that is still disabled", async () => {
-  focusAfterReply(() => get("edit").focus());
+  focusAfterReply(() => get("edit"));
   await settle();
   expect(document.activeElement).toBe(get("save"));
   get("edit").disabled = false;
@@ -32,7 +32,7 @@ it("waits for a control that is still disabled", async () => {
 });
 
 it("waits for a place that is not on the page yet", async () => {
-  focusAfterReply(() => document.getElementById("heading")?.focus());
+  focusAfterReply(() => document.getElementById("heading"));
   await settle();
   document.body.insertAdjacentHTML("beforeend", '<h2 id="heading" tabindex="-1">Rundown</h2>');
   await settle();
@@ -41,7 +41,7 @@ it("waits for a place that is not on the page yet", async () => {
 
 it("moves again when the render that follows takes the focus away", async () => {
   get("edit").disabled = false;
-  focusAfterReply(() => document.getElementById("edit")?.focus());
+  focusAfterReply(() => document.getElementById("edit"));
   await frame();
   get("edit").outerHTML = '<button id="edit" data-new>Edit</button>';
   await settle();
@@ -51,7 +51,7 @@ it("moves again when the render that follows takes the focus away", async () => 
 
 it("leaves the focus where other code puts it after the move", async () => {
   get("edit").disabled = false;
-  focusAfterReply(() => get("edit").focus());
+  focusAfterReply(() => get("edit"));
   await frame();
   get("other").focus();
   document.body.append(document.createElement("p"));
@@ -59,8 +59,17 @@ it("leaves the focus where other code puts it after the move", async () => {
   expect(document.activeElement).toBe(get("other"));
 });
 
+it("leaves the focus where other code puts it when the place already had the focus", async () => {
+  focusAfterReply(() => get("save"));
+  await settle();
+  get("other").focus();
+  document.body.append(document.createElement("p"));
+  await settle();
+  expect(document.activeElement).toBe(get("other"));
+});
+
 it.each(["pointerdown", "keydown", "click"])("stops at the first %s", async name => {
-  const move = vi.fn(() => get("edit").focus());
+  const move = vi.fn(() => get("edit"));
   focusAfterReply(move);
   await settle();
   get("other").dispatchEvent(new Event(name, { bubbles: true }));
@@ -71,9 +80,20 @@ it.each(["pointerdown", "keydown", "click"])("stops at the first %s", async name
   expect(document.activeElement).toBe(get("save"));
 });
 
+it("knows a move that the callback makes itself", async () => {
+  get("edit").disabled = false;
+  const move = vi.fn(() => { get("edit").focus(); });
+  focusAfterReply(move);
+  await frame();
+  document.body.append(document.createElement("p"));
+  await settle();
+  expect(document.activeElement).toBe(get("edit"));
+  expect(move).toHaveBeenCalledOnce();
+});
+
 it("replaces an earlier move", async () => {
-  focusAfterReply(() => get("edit").focus());
-  focusAfterReply(() => get("other").focus());
+  focusAfterReply(() => get("edit"));
+  focusAfterReply(() => get("other"));
   get("edit").disabled = false;
   await settle();
   expect(document.activeElement).toBe(get("other"));

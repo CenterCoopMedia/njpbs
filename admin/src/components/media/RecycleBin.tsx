@@ -706,9 +706,7 @@ export function RecycleBin({
 
   // A focused button that leaves with its row or confirmation hands focus to the bin heading.
   function focusHeadingIfLost() {
-    focusAfterReply(() => {
-      if (focusIsLost()) heading.current?.focus();
-    });
+    focusAfterReply(() => (focusIsLost() ? heading.current : null));
   }
 
   const categoryLabel = (id: string) => categories.find((category) => category.id === id)?.label ?? id;
