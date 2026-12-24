@@ -8,7 +8,7 @@ const { pagePublicationTarget } = require("./no-build-page-target");
 const { PUBLIC_CONTEXT_PATH, publicContextDigest } = require("./public-context-revision");
 const { refuse, digest, readNoBuildPageCapability, readServingPageRelease } = require("./no-build-page-ownership");
 const { readCachedPageSchedule } = require("./page-schedule-immutable-cache");
-const { withinDeadline } = require("./no-build-post-recovery");
+const { withinWakeDeadline } = require("./no-build-post-recovery");
 
 const JSON_PATH = "/_schedule-sources.json";
 const PDF_PATH = "/schedule/downloads/nj-pbs-schedule.pdf";
@@ -223,7 +223,7 @@ async function capturePageSchedule({
   const inputs = selection.context.externalInputs;
   // The two immutable parts have their own keys. A new packet reads only the packet, and a
   // publication that changes neither part reads nothing: the full context record is no key.
-  const { code, packet } = await withinDeadline(deadline - now(), async () => {
+  const { code, packet } = await withinWakeDeadline(deadline - now(), async () => {
     const code = await readCachedPageSchedule({
       firestore,
       identity: digest({ target: target.environment, reference }),
