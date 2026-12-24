@@ -15,6 +15,7 @@ import {
 } from "../../packages/content-core/src/plugin-embed";
 import { pluginResponseHeaders } from "../../packages/content-core/src/plugin-headers";
 import { escapeHtml } from "../../packages/content-core/src/safe-href";
+import { base64Bytes } from "./base64";
 import { edgeCopy } from "./edge-copy";
 import { ingressRateRefusal } from "./public-release-rate-control";
 import { withUnavailableReason } from "./public-unavailable-reason";
@@ -104,12 +105,7 @@ export function createPluginEmbedReader({
       if (reply.kind === "page") response = html(reply.html, 200, PLUGIN_EMBED_CACHE);
       else if (reply.kind === "figure") response = html(pluginEmbedFigure(reply.projection), 200, PLUGIN_EMBED_CACHE);
       else if (reply.kind === "file")
-        response = send(
-          Uint8Array.from(atob(reply.base64), (char) => char.charCodeAt(0)),
-          200,
-          pluginEmbedFileType(wanted.file!)!,
-          PLUGIN_EMBED_CACHE,
-        );
+        response = send(base64Bytes(reply.base64), 200, pluginEmbedFileType(wanted.file!)!, PLUGIN_EMBED_CACHE);
       else response = html(UNAVAILABLE, reply.kind === "gone" ? 410 : 404, PLUGIN_EMBED_CACHE);
     } catch {
       return head(withUnavailableReason(html(UNAVAILABLE, 503, "no-store"), "plugin-embed-failed"));
