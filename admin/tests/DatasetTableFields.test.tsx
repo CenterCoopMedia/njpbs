@@ -11,7 +11,7 @@ import { datasetTable, TOWN_CSV } from "../../tests/fixtures/dataset-table.js";
 import { DatasetTableFields } from "../src/components/DatasetTableFields";
 
 let latest: DatasetTableRelease;
-let reading: boolean[] = [];
+let reading: string[] = [];
 function Form({ start }: { start: DatasetTableRelease }) {
   const [release, setRelease] = useState(start);
   latest = release;
@@ -130,7 +130,7 @@ it("puts the figures for each group into the rows that were chosen just before t
   choose("Choose a CSV file for each County", county);
   await new Promise((resolve) => setTimeout(resolve));
   finish(TOWN_CSV.replace("6047.98", "7777"));
-  await waitFor(() => expect(reading).toEqual([true, false]));
+  await waitFor(() => expect(reading).toEqual(["reading", "done"]));
   expect(latest.rows[0].values[0]).toBe(7777);
   expect(latest.groups?.map((group) => group.values[0])).toEqual([5600, 8100]);
 });

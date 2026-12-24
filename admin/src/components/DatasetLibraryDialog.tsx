@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { useSearchParams } from "react-router";
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
@@ -30,7 +30,7 @@ import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { DatasetChangedValues } from "./DatasetChangedValues";
 import { DatasetDownloads } from "./DatasetDownloads";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
-import { DatasetTableChanges, DatasetTableFields } from "./DatasetTableFields";
+import { DatasetTableChanges, DatasetTableFields, type FileReading } from "./DatasetTableFields";
 import { SkeletonText } from "./ui/Skeleton";
 import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
@@ -97,7 +97,10 @@ export function DatasetLibraryDialog({
   const [dirty, setDirty] = useState(false);
   const [activity, setActivity] = useState<"reading" | "writing" | null>("reading");
   const busy = activity !== null;
-  const [readingFile, setReadingFile] = useState(false);
+  const [fileReading, setFileReading] = useState<FileReading>("done");
+  const readingFile = fileReading === "reading";
+  // A file that is being read is work that an exit would lose.
+  const unsaved = dirty || readingFile;
   // A read holds no work, so a person can leave while it runs.
   const writing = activity === "writing";
   // Each new page and each write starts a new turn. A read that answers after its turn changes nothing.
@@ -192,11 +195,25 @@ export function DatasetLibraryDialog({
           : null;
     if (target?.isConnected && focusIsLost()) target.focus();
   }, [busy, discard]);
+  // A save made to leave waits for the file, then saves the release that holds its rows.
+  const exitSaves = useRef<((read: boolean) => void)[]>([]);
+  const saveNow = useRef(save);
+  useLayoutEffect(() => {
+    saveNow.current = save;
+  });
+  useEffect(() => {
+    if (!readingFile) for (const resume of exitSaves.current.splice(0)) resume(fileReading === "done");
+  }, [readingFile, fileReading]);
   useRegisterContentQuickEditGuard({
     label: title || "Dataset",
-    dirty,
+    dirty: unsaved,
     saving: writing,
-    save: async () => ({ status: (await save(true)) ? "saved" : "failed" }),
+    save: async () => {
+      // A refused file keeps the person here, where its problems show.
+      if (readingFile && !(await new Promise<boolean>((resume) => exitSaves.current.push(resume))))
+        return { status: "failed" };
+      return { status: (await saveNow.current(true)) ? "saved" : "failed" };
+    },
   });
   useEffect(() => {
     for (const input of editorFields.current?.querySelectorAll<HTMLElement>("[data-dataset-invalid]") ?? []) {
@@ -349,14 +366,14 @@ export function DatasetLibraryDialog({
     };
   }, [api, selectedId, loadSample, sampleReads]);
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsaved) return;
     const prevent = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", prevent);
     return () => window.removeEventListener("beforeunload", prevent);
-  }, [dirty]);
+  }, [unsaved]);
   function requestDiscard(destination: "close" | "list") {
     if (discard) return;
     const element = document.activeElement;
@@ -369,7 +386,7 @@ export function DatasetLibraryDialog({
     setDiscard(destination);
   }
   function close() {
-    if (dirty && !guardNavigation) requestDiscard("close");
+    if (unsaved && !guardNavigation) requestDiscard("close");
     else onClose();
   }
   async function list() {
@@ -395,7 +412,7 @@ export function DatasetLibraryDialog({
   function back() {
     returnToRecord.current = record?.id ?? null;
     if (onBack) onBack();
-    else if (dirty) requestDiscard("list");
+    else if (unsaved) requestDiscard("list");
     else void list();
   }
   async function open(id: string) {
@@ -1119,7 +1136,7 @@ export function DatasetLibraryDialog({
                   key={uploadSession}
                   value={release}
                   comparison={canChange ? tableComparison : undefined}
-                  onReading={setReadingFile}
+                  onReading={setFileReading}
                   onChange={(next) => {
                     setRelease(next);
                     setDirty(true);

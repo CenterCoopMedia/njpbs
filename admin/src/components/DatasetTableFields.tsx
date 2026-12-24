@@ -278,30 +278,36 @@ function ColumnList({
   );
 }
 
+/** "refused" means that a file of this turn did not go into the table. */
+export type FileReading = "reading" | "done" | "refused";
 /** Reads files one after the other, so the figures for each group go into the rows that were chosen before them. */
-function useFileQueue(onReading: (reading: boolean) => void) {
-  const files = useRef({ waiting: 0, last: Promise.resolve(), closed: false });
+function useFileQueue(onReading: (state: FileReading) => void) {
+  const files = useRef({ waiting: 0, last: Promise.resolve(), refused: false, closed: false });
   useEffect(() => {
     const queue = files.current;
     queue.closed = false;
     return () => {
       // A file that finishes after this form closed belongs to no release.
       queue.closed = true;
-      if (queue.waiting) onReading(false);
+      if (queue.waiting) onReading("done");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form closes
   }, []);
   return function readNext(chosen: File, use: (source: TableFile) => void, refuse: (problems: string[]) => void) {
     const queue = files.current;
-    if (!queue.waiting++) onReading(true);
+    if (!queue.waiting++) {
+      queue.refused = false;
+      onReading("reading");
+    }
     queue.last = queue.last.then(async () => {
       try {
         const source = await openFile(chosen);
         if (!queue.closed) use(source);
       } catch (error) {
+        queue.refused = true;
         if (!queue.closed) refuse(problemsOf(error));
       }
-      if (!--queue.waiting && !queue.closed) onReading(false);
+      if (!--queue.waiting && !queue.closed) onReading(queue.refused ? "refused" : "done");
     });
   };
 }
@@ -318,7 +324,7 @@ export function DatasetTableFields({
   comparison?: { approved: AnyDatasetRelease | null; busy: boolean; onRetry: () => void };
   onChange: (value: DatasetTableRelease) => void;
   /** A file is being read. A save must wait, because its answer would replace the rows of the file. */
-  onReading: (reading: boolean) => void;
+  onReading: (state: FileReading) => void;
 }) {
   const [file, setFile] = useState<TableFile | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
@@ -351,12 +357,15 @@ export function DatasetTableFields({
     onChange(withoutRows({ ...value, ...next }));
   };
 
+  function fillFrom(source: TableFile) {
+    const { rows, total, notes } = fillTable(latest.current, source);
+    setProblems([]);
+    setNotes(notes);
+    put({ ...latest.current, rows, total, groups: undefined });
+  }
   function fill(source: TableFile) {
     try {
-      const { rows, total, notes } = fillTable(latest.current, source);
-      setProblems([]);
-      setNotes(notes);
-      put({ ...latest.current, rows, total, groups: undefined });
+      fillFrom(source);
     } catch (error) {
       setProblems(problemsOf(error));
     }
@@ -371,7 +380,7 @@ export function DatasetTableFields({
         setProblems([]);
         // A later file has the same columns, so it fills the table at once.
         const { upload, columns } = latest.current;
-        if (upload.id && upload.name && columns.length) fill(source);
+        if (upload.id && upload.name && columns.length) fillFrom(source);
       },
       setProblems,
     );

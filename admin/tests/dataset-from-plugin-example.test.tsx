@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 import ConnectedDatasetLibrary, { DatasetLibraryDialog } from "../src/components/DatasetLibraryDialog";
+import { ContentQuickActionsBoundary, useContentQuickEditGuard } from "../src/context/ContentQuickActionsContext";
 import { datasetApi } from "../src/lib/datasets";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import templateFeed from "../../tests/fixtures/plugins/electricity-feed.json";
@@ -455,4 +456,32 @@ it("lets a person who cannot edit a table try to read the approved release again
   expect(screen.getByLabelText("Table title")).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("The rows and columns are the same.")).toBeInTheDocument();
+});
+
+it.each([
+  ["saved", TOWN_CSV, "saved"],
+  ["kept open", TOWN_CSV.replace("Average Value", "Mean value"), "failed"],
+])("waits for a table file before a save made to leave (%s)", async (_name, csv, outcome) => {
+  const record = { id: "tax", title: "Tax", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined }, workingReleaseId: "r1", approvedReleaseId: null,
+    version: 1, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async () => ({ dataset: record, useCount: 0, affectedUseCount: 0, uses: [] }));
+  let guard!: ReturnType<typeof useContentQuickEditGuard>;
+  const Guard = () => ((guard = useContentQuickEditGuard()), null);
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: (
+    <ContentQuickActionsBoundary value={null}><Guard /><ConnectedDatasetLibrary principal={publisher} /></ContentQuickActionsBoundary>
+  ) }], { initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  await waitFor(() => expect(screen.getByLabelText("Table title")).toBeEnabled());
+  let finish: (text: string) => void = () => {};
+  const file = new File([""], "towns.csv");
+  Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
+  expect(guard.dirty).toBe(false);
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
+  expect(guard.dirty).toBe(true);
+  const left = guard.save();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(actions()).not.toContain("save");
+  finish(csv);
+  expect(await left).toEqual({ status: outcome });
+  const saves = mocks.post.mock.calls.filter(([, , body]) => body.action === "save");
+  expect(saves.map(([, , body]) => body.release.rows.length)).toEqual(outcome === "saved" ? [3] : []);
 });
