@@ -1,6 +1,3 @@
-import { doc, updateDoc } from "firebase/firestore";
-import { db } from "./firebase";
-
 /**
  * What one account's uploads start with, kept on the account so it follows the person to another
  * computer. The upload form shows these values in one line, and staff can change them for one
@@ -41,12 +38,4 @@ export function readUploadDefaults(preferences: unknown): UploadDefaults {
     collectionId: typeof collectionId === "string" && /^[0-9a-f]{64}$/.test(collectionId) ? collectionId : null,
     optimizeToWebp: optimizeToWebp !== false,
   };
-}
-
-export async function saveUploadDefaults(userId: string, value: UploadDefaults): Promise<void> {
-  try {
-    await updateDoc(doc(db, "users", userId), { "preferences.upload": value });
-  } catch {
-    throw new Error("Your upload defaults could not be saved. Try again.");
-  }
 }

@@ -57,6 +57,7 @@ const DIRECT_WRITE_OWNERS = new Set([
   "lib/control-presentation-store.ts",
   "lib/home-shortcuts-store.ts",
   "lib/media-collection-pins-store.ts",
+  "lib/media-preferences-store.ts",
   "lib/saved-content-view-store.ts",
   "lib/saved-media-view-store.ts",
 ]);
