@@ -2,12 +2,15 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-// The upload uses the Wrangler of the repository root. The runtime of that Wrangler renders here too.
-const requireFromRoot = createRequire(new URL("../../package.json", import.meta.url));
+// The upload uses the Wrangler of the repository root. The bundler and the runtime of that
+// Wrangler make and run this Worker too, so the check adds no package to a release.
+function wranglerRuntime() {
+  const require = createRequire(createRequire(path.join(root, "package.json")).resolve("wrangler/package.json"));
+  return { Miniflare: require("miniflare").Miniflare, build: require("esbuild").build };
+}
 
 /**
  * Starts the compiled Post renderer of a release in the local Workers runtime, before the
@@ -17,12 +20,12 @@ export async function startReleasePostRenderer({
   rendererDirectory,
   commitSha,
   environment,
-  Miniflare = requireFromRoot("miniflare").Miniflare,
+  runtime = wranglerRuntime(),
 }) {
   const seal = JSON.parse(await readFile(path.join(rendererDirectory, "renderer-release.json"), "utf8"));
   if (seal.rendererSha !== commitSha) throw new Error("The retained renderer belongs to another release");
   const entry = path.join(rendererDirectory, "server/entry.mjs");
-  const bundle = await build({
+  const bundle = await runtime.build({
     entryPoints: [path.join(root, "workers/src/release-post-check-entry.ts")],
     absWorkingDir: root,
     bundle: true,
@@ -45,7 +48,7 @@ export async function startReleasePostRenderer({
       },
     ],
   });
-  const runtime = new Miniflare({
+  const worker = new runtime.Miniflare({
     // Without this, Miniflare asks Cloudflare for example request data.
     cf: false,
     workers: [
@@ -62,15 +65,26 @@ export async function startReleasePostRenderer({
       },
     ],
   });
-  await runtime.ready;
+  await worker.ready;
   return {
     async render(published, slug) {
-      const response = await runtime.dispatchFetch("https://release-check.example.org/", {
+      const response = await worker.dispatchFetch("https://release-check.example.org/", {
         method: "POST",
         body: JSON.stringify({ published, slug }),
       });
       return (await response.json()).error;
     },
-    stop: () => runtime.dispose(),
+    stop: () => worker.dispose(),
   };
+}
+
+// The activation command starts this file as a child process and sends one message for each Post.
+if (process.send && process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [rendererDirectory, commitSha, environment] = process.argv.slice(2);
+  const renderer = await startReleasePostRenderer({ rendererDirectory, commitSha, environment });
+  process.on("message", async ({ id, published, slug }) => {
+    process.send({ id, error: await renderer.render(published, slug) });
+  });
+  process.once("disconnect", () => renderer.stop());
+  process.send({ ready: true });
 }

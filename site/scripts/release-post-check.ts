@@ -1,7 +1,8 @@
+import { fork } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import type { Firestore } from "firebase-admin/firestore";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
-import { startReleasePostRenderer } from "./release-post-renderer.mjs";
 
 const requireModule = createRequire(import.meta.url);
 const { listNoBuildPostOwners } = requireModule("../../functions/lib/no-build-post-ownership.js") as {
@@ -38,7 +39,11 @@ export interface UnshownPost {
   reason: string;
   selected: string[];
 }
-type Renderer = Awaited<ReturnType<typeof startReleasePostRenderer>>;
+export interface ReleasePostRenderer {
+  /** Null for a Post that can be served, or the reason why it cannot. */
+  render(published: unknown, slug: string): Promise<string | null>;
+  stop(): Promise<void>;
+}
 
 const RENDERS_TOGETHER = 8;
 const ASK_AGAIN_MS = 1_000;
@@ -48,6 +53,52 @@ const message = (error: unknown) => {
   const { readerCode } = (error ?? {}) as { readerCode?: unknown };
   return (error instanceof Error ? error.message : String(error)) + (readerCode ? ` (${readerCode})` : "");
 };
+
+/** Starts scripts/lib/release-post-renderer.mjs. The process gets no credential, descriptor or variable of the command. */
+export async function forkReleasePostRenderer({
+  rendererDirectory,
+  commitSha,
+  environment,
+}: {
+  rendererDirectory: string;
+  commitSha: string;
+  environment: string;
+}): Promise<ReleasePostRenderer> {
+  const program = fileURLToPath(new URL("../../scripts/lib/release-post-renderer.mjs", import.meta.url));
+  const child = fork(program, [rendererDirectory, commitSha, environment], {
+    env: { PATH: process.env.PATH, HOME: process.env.HOME },
+    execArgv: [],
+    serialization: "advanced",
+    stdio: ["ignore", 2, 2, "ipc"],
+  });
+  const waiting = new Map<number, (error: string | null) => void>();
+  let next = 0;
+  let ready = () => {};
+  const started = new Promise<void>((resolve) => (ready = resolve));
+  const ended = new Promise<never>((_resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code) => reject(new Error(`The release renderer ended with code ${code}`)));
+  });
+  ended.catch(() => {});
+  child.on("message", (answer: { ready?: true; id: number; error: string | null }) => {
+    if (answer.ready) return ready();
+    waiting.get(answer.id)?.(answer.error);
+    waiting.delete(answer.id);
+  });
+  await Promise.race([started, ended]);
+  return {
+    render(published, slug) {
+      const id = next++;
+      const answered = new Promise<string | null>((resolve) => waiting.set(id, resolve));
+      child.send({ id, published, slug });
+      return Promise.race([answered, ended]);
+    },
+    async stop() {
+      if (child.connected) child.disconnect();
+      await ended.catch(() => {});
+    },
+  };
+}
 
 /**
  * Whether the release that has the traffic shows this Post. A page or a custom link of the
@@ -93,7 +144,7 @@ export async function checkReleasePosts({
   activeCommitSha,
   rendererDirectory,
   fetchPublic = fetch,
-  startRenderer = startReleasePostRenderer,
+  startRenderer = forkReleasePostRenderer,
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }: {
   firestore: Firestore;
@@ -103,11 +154,7 @@ export async function checkReleasePosts({
   activeCommitSha: string;
   rendererDirectory: string;
   fetchPublic?: typeof fetch;
-  startRenderer?: (input: {
-    rendererDirectory: string;
-    commitSha: string;
-    environment: string;
-  }) => Promise<Pick<Renderer, "render" | "stop">>;
+  startRenderer?: typeof forkReleasePostRenderer;
   wait?: (ms: number) => Promise<unknown>;
 }): Promise<{ broken: UnshownPost[]; alreadyBroken: UnshownPost[]; summary: Record<string, unknown> }> {
   const started = Date.now();

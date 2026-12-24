@@ -1,8 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Timestamp } from "firebase-admin/firestore";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
-import { checkReleasePosts } from "../../site/scripts/release-post-check";
+import { checkReleasePosts, forkReleasePostRenderer } from "../../site/scripts/release-post-check";
 import { checkPostsBeforeLease } from "../../site/scripts/activate-public-worker-candidate";
 
 const require = createRequire(import.meta.url);
@@ -139,6 +142,31 @@ describe("the check before the lease", () => {
     const { result, render } = run(live({ "/posts/mismatch/": failed }), []);
     expect(await result).toMatchObject({ broken: [], alreadyBroken: [{ postId: "mismatch", reason: expect.stringContaining("The content service refuses") }] });
     expect(render).not.toHaveBeenCalled();
+  });
+});
+
+describe("the renderer process", () => {
+  it("renders with the program that a release keeps, in a process of its own", async () => {
+    await post("fine", { blocks: [] });
+    await post("lost", { blocks: [] });
+    const rendererDirectory = await mkdtemp(path.join(tmpdir(), "release-renderer-"));
+    try {
+      await mkdir(path.join(rendererDirectory, "server"));
+      await writeFile(path.join(rendererDirectory, "renderer-release.json"), JSON.stringify({ rendererSha: next }));
+      await writeFile(path.join(rendererDirectory, "server/entry.mjs"), `export const rendererSha = ${JSON.stringify(next)};
+        export async function renderPublishedPost(content) {
+          if (content.posts[0].slug === "lost") throw new Error("This template fails");
+          return "<!doctype html><html></html>";
+        }`);
+      const options = { firestore: db, target, commitSha: next, activeCommitSha: active, rendererDirectory, wait: async () => {},
+        fetchPublic: vi.fn(async () => new Response("page", { headers: { "x-njpbs-content-source": "cms-no-build" } })) as never };
+      expect(await checkReleasePosts(options)).toMatchObject({
+        broken: [{ postId: "lost", reason: "This template fails" }], alreadyBroken: [], summary: { rendered: 2 } });
+      await expect(forkReleasePostRenderer({ rendererDirectory, commitSha: active, environment: "production" }))
+        .rejects.toThrow("The release renderer ended with code 1");
+    } finally {
+      await rm(rendererDirectory, { recursive: true, force: true });
+    }
   });
 });
 
