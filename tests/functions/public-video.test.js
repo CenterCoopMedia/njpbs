@@ -195,7 +195,7 @@ function publishArgs(overrides) {
 }
 
 function storedMedia(overrides = {}) {
-  return { url: VIDEO_URL, posterUrl: POSTER_URL, width: 1280, height: 720, mimeType: "video/mp4", ...overrides };
+  return { url: VIDEO_URL, posterUrl: POSTER_URL, width: 1280, height: 720, mimeType: "video/mp4", durationSeconds: 93, ...overrides };
 }
 
 function videoBlock(id, assetId, extra = {}) {
@@ -319,6 +319,7 @@ describe("publishSourceVideo", () => {
         const rendition = readyRendition(value);
         delete rendition.web.width;
         delete rendition.web.height;
+        delete rendition.web.durationSeconds;
         return rendition;
       },
     }));
@@ -326,6 +327,8 @@ describe("publishSourceVideo", () => {
     const { firestore, docs } = memoryFirestore();
     const result = await publishSourceVideo({ firestore, asset, s3: stores.s3, r2: stores.r2, ...publishArgs() });
     expect(result.media).toMatchObject({ width: 1920, height: 1080 });
+    // No known run time: the public data states none (#1197).
+    expect(result.media).not.toHaveProperty("durationSeconds");
     expect(docs.get(`cmsPublicVideos/${ASSET_ID}`).media).toMatchObject({ width: 1920, height: 1080 });
   });
 

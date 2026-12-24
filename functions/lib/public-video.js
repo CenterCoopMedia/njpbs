@@ -220,6 +220,9 @@ async function publishSourceVideo({
     width: rendition.web.width ?? DEFAULT_WIDTH,
     height: rendition.web.height ?? DEFAULT_HEIGHT,
     mimeType: "video/mp4",
+    ...(rendition.web.durationSeconds
+      ? { durationSeconds: Math.max(1, Math.round(rendition.web.durationSeconds)) }
+      : {}),
   };
   if (!isPublicVideoData(media)) {
     throw new PublicVideoError("The public media origin is not configured for video.", 503);
