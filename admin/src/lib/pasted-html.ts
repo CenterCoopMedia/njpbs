@@ -95,10 +95,9 @@ function wordListMarker(paragraph: Element): Element | undefined {
 }
 
 function convertWordLists(body: HTMLElement): void {
-  // The lists open at the last item, outermost first. An item joins them only when it follows
-  // directly and belongs to the same Word list.
-  let open: { level: number; list: Element }[] = [];
-  let openName = "";
+  // The lists open at the last item, outermost first. An item joins the list of its own level only when
+  // it follows directly and both have the same Word list name. A sub-list can have a name of its own.
+  let open: { level: number; name: string; list: Element }[] = [];
   for (const paragraph of Array.from(body.querySelectorAll("p[style*='mso-list' i]"))) {
     const listItem = WORD_LIST_ITEM.exec(paragraph.getAttribute("style") ?? "");
     const marker = wordListMarker(paragraph);
@@ -107,18 +106,19 @@ function convertWordLists(body: HTMLElement): void {
     const name = `${listItem[1]} ${listItem[3]}`;
     const markerText = (marker.textContent ?? "").trim();
     marker.remove();
-    if (paragraph.previousElementSibling !== open[0]?.list || name !== openName) open = [];
-    openName = name;
+    if (paragraph.previousElementSibling !== open[0]?.list) open = [];
     const ordered = ORDERED_MARKER.exec(markerText);
     const tag = ordered ? "OL" : "UL";
-    open = open.filter((entry) => entry.level < level || (entry.level === level && entry.list.tagName === tag));
+    open = open.filter(
+      (entry) => entry.level < level || (entry.level === level && entry.name === name && entry.list.tagName === tag),
+    );
     if (open.at(-1)?.level !== level) {
       const list = body.ownerDocument.createElement(tag);
       if (ordered && Number(ordered[1]) > 1) list.setAttribute("start", ordered[1]);
       const parent = open.at(-1)?.list.lastElementChild;
       if (parent) parent.append(list);
       else paragraph.before(list);
-      open.push({ level, list });
+      open.push({ level, name, list });
     }
     const item = body.ownerDocument.createElement("li");
     open[open.length - 1].list.append(item);

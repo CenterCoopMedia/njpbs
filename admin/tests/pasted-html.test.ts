@@ -77,7 +77,7 @@ describe("pasting into a rich-text field", () => {
     pasted((e) =>
       e.view.pasteHTML(
         item(1, "·", "Schools") +
-          item(2, "o", "Lunch") +
+          item(2, "o", "Lunch", 3) +
           item(1, "·", "Roads") +
           "<p class=MsoNormal>Then<a href='#_ftn1'>[1]</a>:</p>" +
           item(1, "3.", "Vote") +
