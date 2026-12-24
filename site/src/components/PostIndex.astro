@@ -145,10 +145,8 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
                         aria-label={
                           contentLink(post, post.path).newTab
                             ? `${post.title} (opens in new tab)`
-                            : selectedImage
-                              ? selectedImage.decorative
-                                ? post.title
-                                : undefined
+                            : selectedImage && !selectedImage.decorative && selectedImage.alt.trim()
+                              ? undefined
                               : post.title
                         }
                       >
