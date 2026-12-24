@@ -645,8 +645,11 @@ async function readyPostList(
     return { behind: false };
   const key = new Request(`${dependencies.target.origin}/posts/?__live=${dependencies.rendererSha}`);
   const copy = await livePosts.cache.match(key).catch(() => undefined);
-  const current = Number(copy?.headers.get("x-njpbs-public-context-revision")) >= newest;
-  if (!current && livePosts.busy.until <= Date.now()) {
+  const revision = Number(copy?.headers.get("x-njpbs-public-context-revision"));
+  const current = revision >= newest;
+  // An author's name or the site menu can change without a Post change. The copy answers until the next one is ready.
+  const renewed = current && revision >= Number(reply.headers?.["x-njpbs-public-context-revision"]);
+  if (!renewed && livePosts.busy.until <= Date.now()) {
     // The platform can end a background task without a word, so the wait has an end.
     livePosts.busy.until = Date.now() + 30_000;
     livePosts.waitUntil(

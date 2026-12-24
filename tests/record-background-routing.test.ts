@@ -269,8 +269,12 @@ it("keeps the last ready list over the prepared list that it replaced, and drops
   const second = listReplies("5", "c", "Second Post"); h.setReply(second.behind); h.setLive(async () => second.live); h.purge();
   expect(await text()).toContain("New Post"); await h.drain(); h.expireEdge("/posts/");
   expect(await text()).toContain("Second Post");
+  // An author or menu change moves the public context and not the newest Post change. The copy answers and is renewed.
+  const renamed = listReplies("6", "c", "Renamed Post");
+  h.setReply({ ...renamed.behind, headers: { ...renamed.behind.headers, "x-njpbs-list-revision": "5" } }); h.setLive(async () => renamed.live); h.purge();
+  expect(await text()).toContain("Second Post"); await h.drain(); h.expireEdge("/posts/"); expect(await text()).toContain("Renamed Post");
   // A newer prepared list that is still behind can hold more than the copy.
-  const third = listReplies("6", "d"); h.setReply(third.behind); h.setLive(async () => { throw new Error("The read is slow"); }); h.purge();
+  const third = listReplies("7", "d"); h.setReply(third.behind); h.setLive(async () => { throw new Error("The read is slow"); }); h.purge();
   expect(await text()).toContain("Prepared list"); await h.drain();
   // The prepared list has the newest change.
   const headers = { ...third.behind.headers }; delete headers["x-njpbs-list-revision"]; h.setReply({ ...third.behind, headers }); h.purge();
