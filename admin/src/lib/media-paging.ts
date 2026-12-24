@@ -35,12 +35,33 @@ export function numberedPagingRules(page: number, pageCount: number): NumberedPa
   };
 }
 
+/** What a cursor page shows. `total` is known only for some lists. */
+export interface CursorItems {
+  /** The place of the first item in the whole list, from 1. */
+  start: number;
+  shown: number;
+  pageSize: number;
+  total?: number | null;
+}
+
+/** "31–60 of 744". The total is left out while it is unknown, or older than the items on screen. */
+export function itemRange({ start, shown, total }: Omit<CursorItems, "pageSize">): string {
+  const end = start + shown - 1;
+  const known = total !== null && total !== undefined && total >= end;
+  const items =
+    shown === 1 ? start.toLocaleString("en-US") : `${start.toLocaleString("en-US")}–${end.toLocaleString("en-US")}`;
+  return known ? `${items} of ${total.toLocaleString("en-US")}` : items;
+}
+
 /** Cursor pages know their history and whether the current response has a next cursor. */
-export function cursorPagingRules(page: number, isLastPage: boolean): CursorPagingRules {
+export function cursorPagingRules(page: number, isLastPage: boolean, items?: CursorItems): CursorPagingRules {
   const boundedPage = positiveInteger(page);
+  const pageCount = items?.total ? Math.ceil(items.total / items.pageSize) : 0;
+  // A count that does not agree with the page on screen is older than it.
+  const agrees = isLastPage ? pageCount === boundedPage : pageCount > boundedPage;
   const atFirst = boundedPage === 1;
   return {
-    announcement: `Page ${boundedPage}`,
+    announcement: `Page ${boundedPage}${agrees ? ` of ${pageCount}` : ""}`,
     first: { label: "First page", disabled: atFirst },
     previous: { label: "Previous page", disabled: atFirst },
     next: { label: "Next page", disabled: isLastPage },

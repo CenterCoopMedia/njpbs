@@ -166,6 +166,11 @@ async function prepareMediaAdmissionRelease(transaction, firestore) {
     : {};
 }
 
+/** Active files of every kind, from a state document already read, or null when it needs reconciliation. */
+function storedActiveMediaCount(state) {
+  return validAdmission(state) ? state.admission.activeCount : null;
+}
+
 // Canonical lifecycle checks and this shared document serialize admission with
 // upload, deletion, restore and reconciliation. Call before any writes.
 async function readMediaAdmission(transaction, firestore, { reconcile = false } = {}) {
@@ -241,6 +246,7 @@ module.exports = {
   withMediaDiscovery,
   bumpMediaDiscoveryRevision,
   prepareMediaAdmissionRelease,
+  storedActiveMediaCount,
   readMediaAdmission,
   writeMediaAdmission,
   reconcileMediaAdmission,

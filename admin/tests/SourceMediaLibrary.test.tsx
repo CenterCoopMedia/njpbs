@@ -2640,7 +2640,7 @@ describe("video library organization", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: card("Video 6") })).toHaveFocus());
       expect(screen.queryByRole("button", { name: card("Video 5") })).toBeNull();
       expect(screen.getByRole("button", { name: card("Video 7") })).toBeInTheDocument();
-      expect(screen.getByText("Page 2")).toBeInTheDocument();
+      expect(screen.getByText(/· Page 2( of 3)?$/)).toBeInTheDocument();
     });
 
     it("goes to the previous page when the page is now empty", async () => {
@@ -2651,7 +2651,7 @@ describe("video library organization", () => {
       fireEvent.click(screen.getByRole("button", { name: "Next page" }));
       await deleteFromCard("Video 7");
       await waitFor(() => expect(screen.getByRole("button", { name: card("Video 6") })).toHaveFocus());
-      expect(screen.getByText("Page 2")).toBeInTheDocument();
+      expect(screen.getByText(/· Page 2( of 3)?$/)).toBeInTheDocument();
     });
   });
 

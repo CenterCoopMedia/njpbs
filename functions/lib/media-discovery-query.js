@@ -20,6 +20,7 @@ const {
   INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT,
   discoveryTerm,
   isCurrentMediaDiscovery,
+  storedActiveMediaCount,
 } = require("./media-discovery");
 const { candidateGrams, matchesTerm, mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
 const {
@@ -345,11 +346,12 @@ async function readIndexedMedia(
   query,
   categoryLabels,
   summaryFields,
-  { includeContinuation = true } = {},
+  { includeContinuation = true, onActiveCount = null } = {},
 ) {
   if (user.approvedActive !== true) throw new MediaDiscoveryError(403, "You do not have permission to list media.");
   const stateRef = firestore.doc(MEDIA_DISCOVERY_STATE);
   const state = await readyDiscoveryState(firestore);
+  onActiveCount?.(storedActiveMediaCount(state));
   const pageSize = Math.min(query.pageSize ?? DEFAULT_DISCOVERY_PAGE_SIZE, MAX_DISCOVERY_PAGE_SIZE);
   const context = searchContext(user, query, categoryLabels, summaryFields, pageSize);
   const { owners, indexedKinds, usable } = context;

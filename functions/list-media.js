@@ -255,6 +255,7 @@ async function readTabCounts({
   firestore,
   user,
   imagesCount,
+  activeCount,
   computeTabCountsFn,
   registryFn,
   isApprovedActiveAccountFn,
@@ -271,6 +272,7 @@ async function readTabCounts({
       registry: registryFn(),
       approvedActive,
       imagesCount,
+      activeCount,
       log,
     });
   } catch (error) {
@@ -378,9 +380,14 @@ function createCmsListMediaHandler(deps = {}) {
       }
 
       let library;
+      let activeCount = null;
       if (query.paging === "cursor") {
         const labels = await readCategoryLabelsFn(firestore);
-        library = await readIndexedMediaFn(firestore, user, query, labels, SUMMARY_FIELDS);
+        library = await readIndexedMediaFn(firestore, user, query, labels, SUMMARY_FIELDS, {
+          onActiveCount: (count) => {
+            activeCount = count;
+          },
+        });
       } else {
         const readResult = query.assetIds
           ? readRecordsByIdsFn(firestore, query.assetIds)
@@ -416,6 +423,7 @@ function createCmsListMediaHandler(deps = {}) {
               firestore,
               user,
               imagesCount: query.kinds.includes("audio") ? null : library.allCount,
+              activeCount,
               computeTabCountsFn,
               registryFn,
               isApprovedActiveAccountFn,

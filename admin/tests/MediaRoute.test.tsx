@@ -3029,7 +3029,7 @@ describe("MediaRoute images toolbar", () => {
       cursor: cursorTokens[0], paging: "cursor", page: 2,
     }), undefined, expect.objectContaining({ favorites: true }));
     expect(params(router).get("page")).toBeNull();
-    expect(document.querySelector(".media-result-status")).toHaveTextContent("90 results");
+    expect(document.querySelector(".media-result-status")).toHaveTextContent("Images 2 of 90");
     expect(screen.getByText("Page 2")).toBeVisible();
     expect(within(pager).getByRole("button", { name: "Previous page" })).toBeEnabled();
     expect(screen.getByText(/, page 2$/)).toHaveFocus();
@@ -3221,6 +3221,30 @@ describe("MediaRoute images toolbar", () => {
     renderRoute("/media/images");
     expect(await screen.findByText("Page 1")).toBeVisible();
     expect(screen.queryByText("Media library could not be loaded")).toBeNull();
+  });
+
+  it("shows the place of the page and the known count, and no count for a filtered list", async () => {
+    const records = (first: number) => Array.from({ length: 30 }, (_, index) => ({ ...asset, id: `asset-${first + index}` }));
+    mocks.list.mockImplementation(async (_token: string, query: MediaListQuery, _signal: unknown, options?: { counts?: boolean }) => ({
+      ...cursorSelection({
+        records: records(query.page), page: query.page, nextCursor: cursorTokens[query.page - 1], total: null, allCount: null,
+      }),
+      ...(options?.counts ? { counts: { images: 744 } } : {}),
+    }));
+    const first = renderRoute("/media/images");
+    const status = () => document.querySelector(".media-result-status");
+    await waitFor(() => expect(status()).toHaveTextContent(/^Images 1–30 of 744$/));
+    expect(screen.getByText("Page 1 of 25")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Images 31–60 of 744$/));
+    expect(screen.getByText("Page 2 of 25")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Images 1–30 of 744$/));
+    first.unmount();
+
+    renderRoute("/media/images?category=news");
+    await waitFor(() => expect(status()).toHaveTextContent(/Images 1–30$/));
+    expect(screen.getByText("Page 1")).toBeVisible();
   });
 
   it("keeps cursor history in memory, clears the selection and leaves cursors out of the URL", async () => {

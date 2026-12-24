@@ -9,7 +9,7 @@ function List({ user, list }: { user: string; list: string }) {
   const paging = useCursorPaging(user, list);
   return <>
     <p>Page {paging.number}, {paging.cursor ?? "start"}</p>
-    <button onClick={() => paging.setPage(paging.nextPage(`c${paging.number}`))}>Next</button>
+    <button onClick={() => paging.setPage(paging.nextPage(`c${paging.number}`, 30))}>Next</button>
     <button onClick={() => paging.setPage(paging.previousPage)}>Previous</button>
     <button onClick={() => { lost = paging.leaveLostPage(new HttpError(410, "Expired")); }}>Fail</button>
     <button onClick={() => paging.leaveEmptyPage(1, null)}>Load</button>

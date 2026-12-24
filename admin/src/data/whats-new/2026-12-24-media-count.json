@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "See how many files the media library has",
+  "body": "Below each page of Images, Audio, Videos, and Favorites, Boardwalk now shows your place in the list, such as Images 31–60 of 744, and the number of pages. The total can be missing for a filtered list, and for Favorites until Boardwalk has counted them.",
+  "prs": []
+}

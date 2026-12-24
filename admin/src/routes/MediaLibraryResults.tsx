@@ -19,6 +19,11 @@ interface MediaLibraryResultsProps {
   clearFilters: () => void;
   grid: Omit<MediaGridProps<MediaAssetSummary>, "items" | "header">;
   rowHeader: MediaRowHeaderProps;
+  /** The place of the page's first item in the list, and the size of a full page. */
+  pageStart: number;
+  pageSize: number;
+  /** Every file in the list without a search or filter, when known. */
+  libraryTotal?: number;
   onFirstCursorPage: () => void;
   onPreviousCursorPage: () => void;
   onNextCursorPage: (cursor: string) => void;
@@ -34,6 +39,9 @@ export function MediaLibraryResults({
   clearFilters,
   grid,
   rowHeader,
+  pageStart,
+  pageSize,
+  libraryTotal,
   onFirstCursorPage,
   onPreviousCursorPage,
   onNextCursorPage,
@@ -81,9 +89,14 @@ export function MediaLibraryResults({
               paging="cursor"
               refreshing={requestPending}
               pageStartRef={pageStartRef}
-              total={result.total}
+              label={grid.label}
+              items={{
+                start: pageStart,
+                shown: result.records.length,
+                pageSize,
+                total: result.total ?? (resultKeyword || filterLabels.length > 0 ? null : libraryTotal),
+              }}
               isLastPage={!result.nextCursor}
-              recordsOnPage={result.records.length}
               onFirst={onFirstCursorPage}
               onPrevious={onPreviousCursorPage}
               onNext={() => {

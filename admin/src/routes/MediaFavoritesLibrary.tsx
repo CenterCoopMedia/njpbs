@@ -39,7 +39,9 @@ import {
   favoritesChangeRevisionValue,
   invalidatePoster,
   markMediaTabCountsStale,
+  mediaTabCounts,
   subscribeFavoritesChange,
+  subscribeMediaTabCounts,
 } from "../lib/media-session-cache";
 import { listMediaSources, type MediaSourceSummary, type SourceMediaAssetSummary } from "../lib/source-media";
 import { canManageMediaMetadata } from "../lib/access";
@@ -228,6 +230,7 @@ export function MediaFavoritesLibrary({
   }
   const paging = useCursorPaging(userId, "favorites");
   const [attempt, setAttempt] = useState(0);
+  const favoritesTotal = useSyncExternalStore(subscribeMediaTabCounts, mediaTabCounts).favorites;
   const favoritesLibraryRevision = useSyncExternalStore(subscribeFavoritesChange, favoritesChangeRevisionValue);
   const seenFavoritesRevision = useRef(favoritesLibraryRevision);
   useEffect(() => {
@@ -1480,9 +1483,16 @@ export function MediaFavoritesLibrary({
               label="Favorite pages"
               page={paging.number}
               isLastPage={!result.hasMore}
+              // The Type filter hides items of a loaded page, so its pages have no places to show.
+              items={
+                mediaLocation.kind === null
+                  ? { start: paging.start, shown: result.records.length, pageSize: 24, total: favoritesTotal }
+                  : undefined
+              }
+              itemsLabel="Favorites"
               onFirst={() => turnPage(paging.firstPage)}
               onPrevious={() => turnPage(paging.previousPage)}
-              onNext={() => turnPage(paging.nextPage(result.nextCursor ?? undefined))}
+              onNext={() => turnPage(paging.nextPage(result.nextCursor ?? undefined, result.records.length))}
             />
           ) : null}
         </>

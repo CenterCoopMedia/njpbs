@@ -267,6 +267,26 @@ describe("cmsListMedia handler", () => {
     expect(readCategoryLabelsFn).not.toHaveBeenCalled();
   });
 
+  it("gives the tab counts the stored count that an indexed list read, and keeps it out of the response", async () => {
+    const computeTabCountsFn = vi.fn(async () => ({ images: 744 }));
+    const handler = createCmsListMediaHandler({
+      requirePrincipalFn: vi.fn(async () => ({ ...principal([{ role: "super_admin" }]), approvedActive: true })),
+      readCategoryLabelsFn: vi.fn(async () => ({})),
+      readIndexedMediaFn: vi.fn(async (_firestore, _user, _query, _labels, _fields, { onActiveCount }) => {
+        onActiveCount(943);
+        return { records: [], paging: "cursor", nextCursor: "next", total: null, allCount: null, page: 1 };
+      }),
+      computeTabCountsFn,
+      registryFn: () => new Map(),
+    });
+    const res = makeRes();
+    await handler(makeReq({ body: { paging: "cursor", counts: true } }), res);
+    expect(res.statusCode).toBe(200);
+    expect(computeTabCountsFn).toHaveBeenCalledWith(expect.objectContaining({ imagesCount: null, activeCount: 943 }));
+    expect(res.body).not.toHaveProperty("activeCount");
+    expect(res.body.counts).toEqual({ images: 744 });
+  });
+
   it("admits verified active audio readers only to audio-only indexed requests", async () => {
     const readRecordsFn = vi.fn(async () => ({ records: [], overflow: false }));
     const readIndexedMediaFn = vi.fn(async () => ({
