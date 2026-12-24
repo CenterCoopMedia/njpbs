@@ -62,6 +62,15 @@ published Post has. It leaves out stories that are already Posts.
   `spotlightArchiveMedia`. The media library holds at most 5,000 active files, so these files
   stay outside it. Run the copy before the stories. A rerun continues where it stopped, and the
   copy stops at 50 GB. **Edit** adds the files of that story to the library.
+- `--changed` loads only the stories that a new export of the old site adds or changes. The file must have all
+  stories. The import builds each story and compares it with the archive, so a new caption, author name or photo
+  also counts. The preview names each story, and `late.new` and `late.changed` are 0 when nothing is missing.
+  - Use the same files for `--byline-map`, `--kept-photos`, `--gone-players` and `--tables` as in the full load.
+  - A story that staff have in Boardwalk is never written. `late.inBoardwalk` names it when it changed on the old site.
+  - `late.notOnOldSite` names a story that the old site no longer shows. The import does not remove it here.
+  - Copy the files first. A story that loads before its photo is here counts as changed after the photo arrives.
+  - The first use after a load by an older version of the script loads every story again.
+  - After `--apply`, also after a run that stopped, run the author lists and the story database again.
 - Some stories are on the site twice: from NJ Spotlight and as an NJ PBS Post. The `replace` action of
   `cmsSpotlightArchive` (`id` of the story, `post` and its `baseVersion`) saves the NJ Spotlight copy
   into the NJ PBS Post as a draft. After staff publish it, the Post keeps its address and version
