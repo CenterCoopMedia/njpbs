@@ -1116,12 +1116,23 @@ it("refuses repeated stale Page sweeps after a release before CODE or public rea
 it("waits past 10 seconds for a cold Schedule Page read in the page-consumers proof (#1097)", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const read = settingsPublicFetch(home);
-  let first = true;
+  let first = true, elapsed = Promise.resolve();
+  const others = new Set();
   // After a release the schedule Pages render cold; their first read used to exceed the 10-second limit.
   await withColdReads(async elapse => {
     const cold = async (url, options) => {
-      if (first && new URL(url).pathname === "/schedule/") { first = false; await elapse(); options?.signal?.throwIfAborted(); }
-      return read(url, options);
+      if (first && new URL(url).pathname === "/schedule/") {
+        first = false;
+        // The clock moves for this read only: the open ones end first, and the next ones start after it.
+        elapsed = Promise.allSettled([...others]).then(elapse);
+        await elapsed;
+        options?.signal?.throwIfAborted();
+        return read(url, options);
+      }
+      await elapsed;
+      const other = read(url, options);
+      others.add(other);
+      return other;
     };
     expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
       log: { warn: vi.fn(), error: vi.fn() }, currentCodeRequest: scheduleFixture.request, fetchPublic: cold })).toEqual({ confirmed: true });
@@ -1587,6 +1598,7 @@ it.each(["unchanged", "changed Post roster", "staff retry", "in-flight staff ret
   const publicFetch = settingsPublicFetch(home);
   const visited = new Set(), pagesRead = new Set();
   let time = Date.now(), firstWake = true;
+  const wakeOver = Promise.withResolvers();
   const options = { firestore, operationId: settingsOperationId, target, headers, now: () => time,
     currentCodeRequest: scheduleFixture.request, fetchPublic: async (url, options) => {
       const path = new URL(url).pathname;
@@ -1596,11 +1608,13 @@ it.each(["unchanged", "changed Post roster", "staff retry", "in-flight staff ret
         visited.add(path);
         if (firstPost && firstWake) {
           const response = await publicFetch(url, options);
-          // The first Post batch, already started, reaches this wake's deadline; the rest wait for the next wake.
+          // The eight Posts that are open reach this wake's deadline; the rest wait for the next wake.
           time += 45_000;
           if (change === "in-flight staff retry") await queueRef.update({ settingsRetryAt: Timestamp.now() });
+          wakeOver.resolve();
           return response;
         }
+        if (firstWake) await wakeOver.promise;
       }
       return publicFetch(url, options);
     } };
@@ -1880,6 +1894,56 @@ it.each([[20, 22_800], [52, 42_800]])("models CODE IO and shared public-readback
   } finally { vi.useRealTimers(); }
 });
 
+it("opens the next Posts while a slow one is still open, and never more than eight", async () => {
+  vi.useFakeTimers();
+  try {
+    let active = 0, maximum = 0;
+    const start = Date.now();
+    const proof = postSettingsConfirmation.readSettingsProofs(Array.from({ length: 57 }, (_, id) => id), id =>
+      new Promise(resolve => {
+        maximum = Math.max(maximum, ++active);
+        setTimeout(() => { active--; resolve(id); }, id % 8 ? 1_000 : 5_000);
+      }), { now: Date.now, deadline: start + 45_000 });
+    let elapsed;
+    const done = proof.then(() => { elapsed = Date.now() - start; });
+    await vi.advanceTimersByTimeAsync(45_000);
+    await done;
+    expect(await proof).toEqual(Array.from({ length: 57 }, (_, id) => id));
+    expect(maximum).toBe(8);
+    // Groups of eight take 40 seconds here, because each group has one slow Post.
+    expect(elapsed).toBeLessThan(20_000);
+  } finally { vi.useRealTimers(); }
+});
+
+it("saves each Post that ended, also behind one that the wake cut, and reads only the others next time", async () => {
+  const receipts = Array.from({ length: 12 }, (_, id) => ({ postId: `post-${id}`, receipt: { slug: `story-${id}`, rendererSha: sha,
+    contextDigest: "c".repeat(64), sourceVersion: 1, operationId: "o", admissionRevision: 1 } }));
+  const html = "<!doctype html><html><body>Story</body></html>";
+  const htmlDigest = require("node:crypto").createHash("sha256").update(html).digest("hex");
+  let time = 0, checkpoint, visited = [];
+  const run = async cut => {
+    visited = [];
+    const deadline = time + 200;
+    return postSettingsConfirmation.readPostSettingsProof({ coverage: { entries: receipts }, target, headers, deadline,
+      now: () => time, proof: { postCheckpoint: checkpoint, recordPostCheckpoint: value => { checkpoint = value; } },
+      fetchPublic: async (url, { signal }) => {
+        const id = Number(/story-(\d+)/.exec(url)[1]);
+        visited.push(id);
+        if (cut && id === 2) await new Promise((_, reject) => signal.addEventListener("abort", () => { time = deadline; reject(signal.reason); }));
+        return new Response(html, { status: id === 5 && cut ? 500 : 200,
+          headers: { "x-njpbs-html-sha256": htmlDigest, "content-type": "text/html", "cache-control": "no-store", "x-njpbs-content-source": "cms-no-build",
+            "x-njpbs-renderer-sha": sha, "x-njpbs-context-sha256": "c".repeat(64), "x-njpbs-source-version": "1",
+            "x-njpbs-publication-operation": "o", "x-njpbs-admission-revision": "1" } });
+      } });
+  };
+  expect(await run(true)).toEqual({ ready: false, advanced: true });
+  expect(checkpoint).toMatchObject({ verified: 12, unread: [2], open: [5] });
+  expect(await run(false)).toMatchObject({ ready: false, failed: ["post-5"] });
+  expect(visited).toEqual([2]);
+  expect(await run(false)).toEqual({ ready: true, advanced: true });
+  expect(visited).toEqual([5]);
+});
+
 it("refuses when the shared public readback reaches its deadline", async () => {
   vi.useFakeTimers();
   try {
@@ -1910,7 +1974,7 @@ it("reports a genuine Post read failure before a sibling read the deadline cut (
   } finally { vi.useRealTimers(); }
 });
 
-it("ends a pending Page read at the wake deadline and still reads the rest of its batch", async () => {
+it("ends a pending Page read at the wake deadline and still reads all the others", async () => {
   vi.useFakeTimers();
   try {
     const deadline = Date.now() + 45_000;
@@ -1930,10 +1994,9 @@ it("ends a pending Page read at the wake deadline and still reads the rest of it
     await vi.advanceTimersByTimeAsync(44_999);
     expect(failures).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(await proof).toEqual([{ kind: "missing" }, ...Array.from({ length: 7 }, () => ({ kind: "page" }))]);
+    expect(await proof).toEqual([{ kind: "missing" }, ...Array.from({ length: 8 }, () => ({ kind: "page" }))]);
     expect(failures).toEqual([{ pageId: "schedule", code: "public-read-timeout" }]);
-    expect(visited).toContain("page-7");
-    expect(visited).not.toContain("page-8");
+    expect(visited).toContain("page-8");
   } finally { vi.useRealTimers(); }
 });
 
