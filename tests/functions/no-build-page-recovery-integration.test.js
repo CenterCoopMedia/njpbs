@@ -1190,14 +1190,23 @@ it("spends no attempt and names no Page when the shared context moves during the
   expect(log.warn).not.toHaveBeenCalled();
 });
 
-it("reports the line that refused the schedule source (#2116)", async () => {
+it("reports the line that refused the schedule source, also when the shared state cannot be read again (#2116)", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const log = { warn: vi.fn(), error: vi.fn() };
+  const getAll = firestore.getAll.bind(firestore);
+  let failures = 0;
+  const again = vi.spyOn(firestore, "getAll").mockImplementation(async (...refs) => {
+    if (refs.map(({ path }) => path).join() !== `system/publicDeployment,${context.PUBLIC_CONTEXT_PATH}`) return getAll(...refs);
+    failures++;
+    throw new Error("Database read failed");
+  });
   expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
     currentCodeRequest: async () => Response.json({}), fetchPublic: settingsPublicFetch(home) }))
     .toMatchObject({ confirmed: false, missingPages: ["live", "schedule"] });
   const proof = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
   expect(proof).toMatchObject({ status: "failed", attempts: 1, failureReason: { code: "page_readback_failed" } });
+  again.mockRestore();
+  expect(failures).toBe(1);
   const [, entry] = log.warn.mock.calls.find(([message]) => message === "Page consumer confirmation is unavailable");
   expect(entry.failures.map(({ pageId }) => pageId)).toEqual(["schedule", "live"]);
   const [file, line] = entry.failures[0].causes[0].source.split(":");

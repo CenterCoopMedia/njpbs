@@ -109,10 +109,14 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
       postCheckpoint = checkpoint;
     },
     /** Another publication or a release wrote the shared state during this run. Its pages and captures can then
-     * disagree with each other although each of them is right. */
+     * disagree with each other although each of them is right. When this read fails, the run's own result stands. */
     async sourceMoved() {
-      const rows = await firestore.getAll(...sourceRefs);
-      return rows.some((row, index) => !row.isEqual(acquired.source[index]));
+      try {
+        const rows = await firestore.getAll(...sourceRefs);
+        return rows.some((row, index) => !row.isEqual(acquired.source[index]));
+      } catch {
+        return false;
+      }
     },
     async assertCurrent(transaction, queue) {
       const prior = (await transaction.get(ref)).data();
