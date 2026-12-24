@@ -173,6 +173,13 @@ it("lists the stories of a topic, and the topics with at least ten stories", asy
     ...Array.from({ length: 9 }, (_, n) => story(n + 10, ["Arts & Sound"], ["arts and sound", "Drums"])),
     story(19, [], ["arts and sound"]),
   ]);
+  // A new fill corrects an address that an earlier rule gave.
+  const stories = SPOTLIGHT_STORIES.getByName("published");
+  await runInDurableObject(stories, (_, { storage }) => {
+    storage.sql.exec("UPDATE topic_name SET slug = 'old-address' WHERE topic = 'Drums'");
+  });
+  await post([story(10, ["Arts & Sound"], ["arts and sound", "Drums"])]);
+  expect(await reader().getSpotlightTopic("old-address", 1, "192.0.2.7")).toMatchObject({ total: 0 });
   const topic = (slug: string, page = 1) => reader().getSpotlightTopic(slug, page, "192.0.2.7");
   expect(await topic("arts-and-sound")).toMatchObject({ name: "Arts & Sound", total: 10, pages: 1, listed: true });
   const drums = await topic("drums");

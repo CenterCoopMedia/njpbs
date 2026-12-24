@@ -103,8 +103,9 @@ export class SpotlightStories extends DurableObject<Env> {
         topic TEXT NOT NULL, is_category INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (topic, is_category, n)
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS topic_story ON topic (n);
-      -- The spellings of each topic address. A name can stay after its last story.
-      CREATE TABLE IF NOT EXISTS topic_name (slug TEXT NOT NULL, topic TEXT NOT NULL, PRIMARY KEY (slug, topic)) WITHOUT ROWID;
+      -- The address of each spelling. A name can stay after its last story.
+      CREATE TABLE IF NOT EXISTS topic_name (topic TEXT PRIMARY KEY, slug TEXT NOT NULL) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS topic_name_slug ON topic_name (slug);
       CREATE VIRTUAL TABLE IF NOT EXISTS story_text USING fts5(
         title, byline, summary, body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2'
       );
@@ -150,7 +151,7 @@ export class SpotlightStories extends DurableObject<Env> {
         ] as const)
           for (const topic of new Set(topics)) {
             sql.exec("INSERT INTO topic VALUES (?, ?, ?)", topic, isCategory, n);
-            sql.exec("INSERT OR IGNORE INTO topic_name VALUES (?, ?)", archiveTopicSlug(topic), topic);
+            sql.exec("INSERT OR REPLACE INTO topic_name VALUES (?, ?)", topic, archiveTopicSlug(topic));
           }
         sql.exec(
           "INSERT INTO story_text (rowid, title, byline, summary, body) VALUES (?, ?, ?, ?, ?)",
