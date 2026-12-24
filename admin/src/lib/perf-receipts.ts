@@ -230,6 +230,8 @@ export function operationCategoryForEndpoint(endpoint: string): OperationCategor
   )
     return "content-write";
   if (endpoint === "cmsAssignContent") return "content-write";
+  // The Admin only shows this address; a plugin's GitHub workflow calls it, and the CMS then stores the feed.
+  if (endpoint === "cmsPluginNudge") return "content-write";
   if (endpoint === "cmsListContent" || endpoint === "cmsListAudit" || endpoint === "cmsSpotlightArchive")
     return "content-list";
   // Classify the endpoint names sent by the transport. A drift test checks

@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause:
   checkInstall: null as null | ((link: string) => Promise<unknown>),
   getIdToken: async () => "staff-token", update: null as unknown, updateFailure: "", updateReview: null as unknown }));
 
-vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction }));
+vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction, pluginNoticeUrl: () => "https://api.example.org/cmsPluginNudge" }));
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: mocks.getIdToken }) }));
 vi.mock("../src/routes/ShellContext", () => ({ useShell: () => ({ principal: { id: "staff", grants: [{ role: "editor", tier: "publisher" }] } }) }));
 vi.mock("../src/routes/RequireCapability", () => ({
@@ -636,6 +636,46 @@ it("guides a publisher through dataset setup and the first feed", async () => {
   serve([status(true, [connection({ lastGoodAt: null, pendingCommit: null, pendingDigest: null, pendingPointCount: null })])]);
   renderAt("/plugins?plugin=data-hub");
   expect(await screen.findByText(/Ask the plugin owner to send the first feed/)).toBeVisible();
+});
+
+describe("the first feed", () => {
+  const none = { lastGoodAt: null, lastSourceSuccessAt: null, pendingCommit: null, pendingDigest: null, pendingPointCount: null, pendingGeneratedAt: null };
+  const missing = "Boardwalk cannot find the boardwalk-data branch in the plugin repository, so it has no feed to read.";
+
+  it("says that no feed has arrived, with the last check and the steps, instead of a hold", async () => {
+    serve([status(true, [connection({ ...none, lastHoldReason: missing, holdKind: "source" })])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).getByText("Waiting for first feed.")).toBeInTheDocument();
+    expect(within(detail).queryByText("Held")).toBeNull();
+    expect(within(detail).getByText(`No feed has arrived yet. ${missing}`)).toBeVisible();
+    expect(within(detail).getByText("https://api.example.org/cmsPluginNudge")).toBeInTheDocument();
+    expect(within(detail).getByRole("link", { name: /^repository's variables/, hidden: true })).toHaveAttribute("href", "https://github.com/owner/data-hub/settings/variables/actions");
+    expect(within(detail).getByRole("link", { name: /^data workflow/, hidden: true })).toHaveAttribute("href", "https://github.com/owner/data-hub/actions/workflows/data.yml");
+  });
+
+  it("keeps the reason of a first feed that failed beside the steps", async () => {
+    serve([status(true, [connection({ ...none, feedFailure: { reason: "The feed names another dataset.", commit: "b".repeat(40), at: "2026-12-03T12:00:00Z" } as never })])]);
+    renderAt("/plugins?plugin=data-hub");
+    expect(await screen.findByText(/The feed names another dataset\./)).toBeVisible();
+    expect(screen.getByText("Send the first feed")).toBeVisible();
+  });
+
+  it("drops the steps when a feed waits, has published, or the connection is paused", async () => {
+    for (const patch of [{}, { lastGoodAt: "2026-12-03T12:00:00Z", pendingDigest: null, pendingCommit: null }, { ...none, paused: true }]) {
+      serve([status(true, [connection(patch)])]);
+      const view = renderAt("/plugins?plugin=data-hub");
+      expect(await screen.findByRole("button", { name: /^(Pause|Resume)$/ })).toBeVisible();
+      expect(screen.queryByText("Send the first feed")).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("still holds a connection that had a feed before its source stopped answering", async () => {
+    serve([status(true, [connection({ pendingDigest: null, pendingCommit: null, lastHoldReason: "The feed could not be read at this commit.", holdKind: "source" })])]);
+    renderAt("/plugins?plugin=data-hub");
+    expect(await screen.findByText("Held", { selector: "strong, h2, h3, h4, p" })).toBeVisible();
+  });
 });
 
 it("links a connected dataset with an approved release to the page picker before the first feed", async () => {

@@ -60,11 +60,12 @@ export function newestNoticeDocuments(documents: readonly NoticeDocument[]): Not
   );
 }
 
+const addedDate = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "America/New_York",
+});
 export function noticeAddedDate(value: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "America/New_York",
-  }).format(new Date(value));
+  return addedDate.format(new Date(value));
 }

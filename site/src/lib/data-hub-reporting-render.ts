@@ -7,6 +7,7 @@ import {
   type DataHubReporting,
   type ReportingStory,
 } from "../../../packages/content-core/src/data-hub-reporting.ts";
+import { newJerseyDate } from "../../../packages/content-core/src/data-hub-schedule.ts";
 import {
   parseSpotlightReportingSnapshot,
   spotlightReportingFor,
@@ -34,12 +35,7 @@ export function dataHubReportingHtml(
         publication: story.source === "posts" ? "NJ PBS" : "NJ Spotlight News",
         title: story.title,
         href: story.href,
-        publishedDay: new Intl.DateTimeFormat("en-CA", {
-          timeZone: "America/New_York",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-        }).format(new Date(story.publishedAt)),
+        publishedDay: newJerseyDate(Date.parse(story.publishedAt)),
         ...(story.byline ? { byline: story.byline } : {}),
         ...(story.note ? { connection: story.note } : {}),
       }),

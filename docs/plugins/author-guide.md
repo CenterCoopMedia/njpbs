@@ -742,7 +742,8 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
 3. On GitHub, open your plugin repository. Go to **Settings**, then
    **Secrets and variables**, **Actions**, and **Variables**. Add a
    repository variable named `NUDGE_URL` with the address for the environment
-   where the plugin is on. Production uses
+   where the plugin is on. A publisher can copy it from the plugin's page in
+   Boardwalk, under **Send the first feed**. Production uses
    `https://cms-api.njpbs.org/cmsPluginNudge`. Development uses
    `https://dev-cms-api.njpbs.org/cmsPluginNudge`. The starter workflow
    supplies the audience `boardwalk-plugin-nudge`.
@@ -757,7 +758,9 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
    published** and the dataset's approved release show the new feed.
 
 If the run did not send a nudge, check `NUDGE_URL` and use the default branch
-when you run it. If GitHub reports a refused notice, open **Send the nudge**
+when you run it. Until a feed arrives, the plugin's page says **Waiting for
+first feed** and gives the result of the last check. If GitHub reports a refused
+notice, open **Send the nudge**
 and read the response. If GitHub reports HTTP 202 and no feed appears for approval,
 read the connection's message in Boardwalk. HTTP 202 confirms that Boardwalk
 received the notice. The connection shows the result of the feed check.
