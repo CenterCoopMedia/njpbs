@@ -284,7 +284,8 @@ const onNoBuildPostConfirmationRecovery = onSchedule(
             const client = productionAlerts.createTelegramClient({
               fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5_000) }),
             });
-            return client.sendMessage(productionAlerts.TELEGRAM_CHAT_ID.value(), message);
+            // The client sends HTML, and an alert is plain text that can hold a title.
+            return client.sendMessage(productionAlerts.TELEGRAM_CHAT_ID.value(), productionAlerts.escapeHtml(message));
           },
         });
     }

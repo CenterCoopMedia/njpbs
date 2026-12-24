@@ -258,6 +258,22 @@ describe("addressed settings receipt status", () => {
     expect(screen.queryByText("The site update is complete.")).not.toBeInTheDocument();
   });
 
+  it("shows that the update is complete when the open story passes after the warning", async () => {
+    vi.useFakeTimers();
+    const published = { values: values(), sourceVersion: 4, publishedAt: "2026-09-21T19:00:00.000Z" };
+    const loaded = documentResponse(values(), 5, published);
+    const open = settingsPublicationFixture(4, { missingConsumers: ["pages", "posts", "home"],
+      warning: "The site update is taking longer than expected. Retry publication.",
+      openPosts: { count: 1, posts: [{ id: "story-1", title: "River cleanup starts" }] } });
+    const load = vi.fn().mockResolvedValueOnce({ ...loaded, publication: open }).mockResolvedValueOnce({ ...loaded, publication: { ...open } })
+      .mockResolvedValue({ ...loaded, publication: settingsPublicationFixture(4, { status: "success", missingConsumers: [] }) });
+    await act(async () => { render(<MemoryRouter><PublicSiteChromeSettings {...transport({ load })} /></MemoryRouter>); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(screen.getByRole("link", { name: "River cleanup starts" })).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(screen.getByText("The site update is complete.")).toBeVisible();
+  });
+
   it("follows an automatic retry of the same version without replacing the draft", async () => {
     vi.useFakeTimers();
     const published = { values: values(), sourceVersion: 4, publishedAt: "2026-09-21T19:00:00.000Z" };
