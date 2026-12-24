@@ -30,6 +30,7 @@ const { previewProcessorConfig } = require("./video-previews");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
 const { cloudClientConfig } = require("./lib/cloud-client-limits");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
+const { WAIT_FOR_TURN } = require("./lib/wait-for-turn");
 const { executionName, executionArn } = require("./lib/video-preview-processor");
 const {
   CLIP_JOBS,
@@ -743,10 +744,13 @@ function clipHandler(action, deps = {}) {
       });
     } catch (error) {
       const status = Number.isInteger(error.status) ? error.status : 500;
-      if (action === "register" && status >= 500) logger.warn("Clip registration failed", safeStorageDiagnostic(error));
+      const wait = error?.details === WAIT_FOR_TURN;
+      if (action === "register" && status >= 500 && !wait)
+        logger.warn("Clip registration failed", safeStorageDiagnostic(error));
       res.status(status).json({
+        ...(wait ? WAIT_FOR_TURN : {}),
         error:
-          status < 500
+          status < 500 || wait
             ? error.message
             : action === "register"
               ? "The clip could not be saved to the video library. Try again."

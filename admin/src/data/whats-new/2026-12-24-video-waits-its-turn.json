@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Clips and viewing copies wait for their turn",
+  "body": "When you save a clip to the video library or make a new viewing copy while other videos are being processed, Boardwalk no longer shows an error. It waits and continues by itself when a place is free. Keep the tab open while it waits. You can also stop the wait.",
+  "prs": []
+}

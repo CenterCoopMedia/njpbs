@@ -65,7 +65,7 @@ function archiveRefusalMessage(error) {
     return "Publication control is unavailable. Try again later.";
   if (error instanceof CmsPublicationRuntimeControlError) {
     return error.message === "CMS publication is paused for a serializer handoff"
-      ? error.message
+      ? "Publishing is paused for a short update. Try again in a few minutes."
       : "Publishing is unavailable. Try again later or ask an administrator.";
   }
   if (
