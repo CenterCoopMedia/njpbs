@@ -90,8 +90,8 @@ async function verifyPublicHtml(response, maxBytes = 2 * 1024 * 1024, fullDocume
 const OWNED_ROUTE_ROLLOUT_NOTICE_MS = 60_000;
 const OWNED_ROUTE_ROLLOUT_INTERVAL_MS = 1_000;
 // A route can also answer wrong for a while after the switch, from the new
-// renderer: a failed or slow Post authority read answers the durable
-// withdrawal 410 (workers/src/transitional-post-read-worker.ts:437,462), and
+// renderer: a failed or slow Post authority read answers 503
+// (workers/src/transitional-post-read-worker.ts), and
 // Worker and Functions authority caches keep a decision for up to 60 s
 // (transitional-post-read-worker.ts:24, functions/lib/public-decision-cache.js:18).
 // On release 4fd60c9 (Nov. 30, 2026) one such read per pass sent the whole
