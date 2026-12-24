@@ -56,6 +56,7 @@ import {
 } from "../lib/live-production-state";
 import { RundownIntake } from "../components/live-production/RundownIntake";
 import { createRundownClient, type RundownClient } from "../lib/rundown-intake";
+import { focusAfterReply } from "../lib/focus-after-reply";
 
 function errorMessage(error: unknown, commandRefusal = false): string {
   if (error && typeof error === "object" && "status" in error && error.status === 409) {
@@ -567,7 +568,7 @@ function Workspace({
           "Studio session created as a draft. A technician must bind and verify it using the runbook before Take.",
         );
         if (savedSession === sessionRef.current || sessionRef.current === created.id)
-          requestAnimationFrame(() => sessionToolbar.current?.querySelector<HTMLSelectElement>("select")?.focus());
+          focusAfterReply(() => sessionToolbar.current?.querySelector<HTMLSelectElement>("select"));
       } else if (body.action === "save_banner") {
         const added = await client.save(body);
         if (savedSession === sessionRef.current) {
@@ -579,14 +580,14 @@ function Workspace({
               ? "Draft saved. Output has not changed."
               : "Banner added. Output has not changed. Take is a separate action.",
           );
-          if (!body.bannerId) requestAnimationFrame(() => editorHeading.current?.focus());
+          if (!body.bannerId) focusAfterReply(() => editorHeading.current);
         }
       } else if (body.action === "archive_banner") {
         const archived = await client.archive(body);
         if (savedSession === sessionRef.current) {
           dispatch({ type: "archived", row: archived });
           setNotice("Banner archived. An on-air graphic stays on air; Overlay 1 was not cleared.");
-          requestAnimationFrame(() => rundownHeading.current?.focus());
+          focusAfterReply(() => rundownHeading.current);
         }
       } else if (body.action === "import_csv") {
         const imported = await client.importCsv(body);
@@ -596,7 +597,7 @@ function Workspace({
           setNotice(
             `${imported.length} banners imported${body.archiveExisting ? "; previous banners archived" : ""}. Output has not changed.`,
           );
-          requestAnimationFrame(() => rundownHeading.current?.focus());
+          focusAfterReply(() => rundownHeading.current);
         }
       } else {
         const ended = await client.endSession(body);
@@ -606,7 +607,7 @@ function Workspace({
           setNotice(
             "Studio session ended permanently. Overlay 1 was not cleared; use native studio controls for any graphic still on air.",
           );
-          requestAnimationFrame(() => studioSetupSummary.current?.focus());
+          focusAfterReply(() => studioSetupSummary.current);
           setRefreshKey((key) => key + 1);
         }
       }

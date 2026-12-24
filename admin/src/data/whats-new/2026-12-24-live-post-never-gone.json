@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A Post that you publish again no longer shows as removed",
+  "body": "When a Post was unpublished and later published again, its page could say for a moment that the Post was gone for good. The page now asks the reader to try again in that case.",
+  "prs": []
+}

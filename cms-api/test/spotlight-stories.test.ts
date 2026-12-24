@@ -20,6 +20,7 @@ const row = (id: string, title: string, body = "") => ({
   image: null,
   categories: ["Education", "Education"],
   tags: ["Education", "Water"],
+  oldPaths: [] as string[],
   body,
 });
 const post = (changes: unknown, headers: HeadersInit = { "x-njpbs-cms-edge": "fixture-edge" }, binding = true) =>
@@ -68,9 +69,19 @@ it("saves, replaces and removes stories, so the search finds only the present te
   await expect(
     post([
       { id: "b", row: null },
-      { id: "c", row: { ...row("c", "C"), date: null } },
+      { id: "c", row: { ...row("c", "C"), title: null } },
     ]),
   ).rejects.toThrow();
+  for (const date of [null, "", "2020-02-30", "2020-13-01", "2020-1-2", "January 2, 2020", "2020-01-02T05:00:00Z"]) {
+    const refused = await post([
+      { id: "b", row: null },
+      { id: "c", row: { ...row("c", "C"), date } },
+    ]);
+    expect([refused.status, await refused.json()]).toEqual([
+      422,
+      { error: `The story c has no real date: ${JSON.stringify(date)}` },
+    ]);
+  }
   expect(await find("reed")).toEqual(["b"]);
 });
 
@@ -164,6 +175,30 @@ it("gives the sitemap each year with its last change, and the stories of one yea
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightSitemapYears("192.0.2.6")).toBeNull();
 });
 
+it("finds the topic page for a tag of the old site", async () => {
+  const names = ["N.J.", "Law & Order", "Chat Box", "Chatbox", "Title 9", "A & C", "AC"];
+  await post(
+    [...names, "Chatbox", "AC"].map((topic, n) => ({
+      id: `tag-${n}`,
+      row: { ...row(`tag-${n}`, `Tag ${n}`), tags: [topic] },
+    })),
+  );
+  const of = (tag: string) => reader().getSpotlightTopicOfOldTag(tag);
+  const tags = ["nj", "n-j", "n-j-2", "law-order", "chat-box", "chat-b-o-x", "title-9", "a-c", "never-there"];
+  expect(await Promise.all(tags.map(of))).toEqual([
+    "nj",
+    "nj",
+    "nj",
+    "law-and-order",
+    "chat-box",
+    "chatbox",
+    "title-9",
+    "a-and-c",
+    null,
+  ]);
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopicOfOldTag("nj")).toBeNull();
+});
+
 it("lists the stories of a topic, and the topics with at least ten stories", async () => {
   const story = (n: number, categories: string[], tags: string[] = []) => {
     const id = `topic-${n}`;
@@ -194,6 +229,73 @@ it("lists the stories of a topic, and the topics with at least ten stories", asy
   await post(Array.from({ length: 9 }, (_, n) => ({ id: `topic-${n + 10}`, row: null })));
   expect(await topic("drums")).toMatchObject({ total: 0, stories: [] });
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopic("drums", 1, "192.0.2.7")).toBeNull();
+});
+
+it("finds a story by each address of the old site", async () => {
+  const at = (path: string) => reader().getSpotlightStoryAtOldPath(path);
+  const oldPaths = ["/2012/06/12-0614-0121/", "/stories/12/0614/0121/", "/video/caf%c3%a9", "/", "/about/"];
+  await post([{ id: "moved", row: { ...row("moved", "Moved"), oldPaths } }]);
+  const paths = ["/2012/06/12-0614-0121/", "/stories/12/0614/0121/", "/video/caf%C3%A9/", "/", "/about/"];
+  expect(await Promise.all(paths.map(at))).toEqual(["moved", "moved", "moved", null, null]);
+  // The address follows the story to a new slug, and ends with it.
+  await post([{ id: "moved", row: { ...row("moved", "Moved"), slug: "new-slug", oldPaths: oldPaths.slice(0, 1) } }]);
+  expect(await Promise.all(paths.slice(0, 2).map(at))).toEqual(["new-slug", null]);
+  await post([{ id: "moved", row: null }]);
+  expect(await at(paths[0])).toBeNull();
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightStoryAtOldPath(paths[0])).toBeNull();
+});
+
+it("lists one of two equal stories, and names its address for the other one", async () => {
+  const story = (id: string, hour: number, title: string, changes = {}) => ({
+    id,
+    row: { ...row(id, title), date: "2034-01-02", publishedAt: `2034-01-02T0${hour}:00:00Z`, ...changes },
+  });
+  await post([
+    story("wp-1000", 6, "double – Story ", { categories: ["Only the second"] }),
+    story("wp-999", 7, "Double Story"),
+    story("post", 5, "Copied ", { date: "2034-01-03" }),
+    story("later-post", 5, "Copied", { date: "2034-01-04" }),
+    story("later-post-again", 5, "Copied", { date: "2034-01-04" }),
+    story("wp-copied", 9, "Copied"),
+    story("wp-other-day", 6, "Double Story", { date: "2034-01-03" }),
+    ...Array.from({ length: 6 }, (_, n) => story(`wp-single-${n}`, 1, `Single ${n}`)),
+  ]);
+  const listed = ["later-post", "wp-999", "wp-copied", "wp-other-day"];
+  const slugs = (found: unknown) =>
+    (found as { slug: string }[]).map(({ slug }) => slug).filter((slug) => !slug.startsWith("wp-single"));
+  const stories = (found: unknown) => slugs((found as { stories: { slug: string }[] }).stories).sort();
+  const address = "192.0.2.8";
+  expect(stories(await reader().searchSpotlight({ ...all, query: "double" }, address))).toEqual([
+    "wp-999",
+    "wp-other-day",
+  ]);
+  expect(stories(await reader().searchSpotlight({ ...all, year: "2034" }, address))).toEqual(listed);
+  expect(stories(await reader().getSpotlightTopic("water", 1, address))).toEqual(expect.arrayContaining(listed));
+  expect(stories(await reader().getSpotlightTopic("water", 1, address))).not.toContain("wp-1000");
+  expect(slugs(await reader().getSpotlightFeed(address))).not.toContain("wp-1000");
+  expect(slugs(await reader().getSpotlightSitemapStories("2034", address)).sort()).toEqual(listed);
+  expect(await reader().searchSpotlight(all, address)).toMatchObject({
+    topics: expect.not.arrayContaining(["Only the second"]),
+  });
+  const main = (slug: string) => reader().getSpotlightMainStory(slug);
+  expect(
+    await Promise.all(["wp-1000", "post", "later-post-again", "wp-999", "wp-other-day", "none"].map(main)),
+  ).toEqual(["wp-999", "wp-copied", "later-post", null, null, null]);
+  // One story with a wrong date, saved before the check, stays in the lists and does not stop them.
+  const setDate = (date: string) =>
+    runInDurableObject(SPOTLIGHT_STORIES.getByName("published"), (_: SpotlightStories, { storage }) => {
+      storage.sql.exec("UPDATE story SET date = ? WHERE id = 'post'", date);
+    });
+  await setDate("");
+  await post([{ id: "none", row: null }]);
+  expect(await Promise.all(["post", "wp-1000"].map(main))).toEqual([null, "wp-999"]);
+  expect(stories(await reader().searchSpotlight({ ...all, query: "copied" }, address))).toContain("post");
+  await setDate("2034-01-03");
+  // Without the first one, the lists show the other.
+  await post([{ id: "wp-999", row: null }]);
+  expect(await main("wp-1000")).toBeNull();
+  expect(slugs(await reader().getSpotlightSitemapStories("2034", address))).toContain("wp-1000");
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightMainStory("post")).toBeNull();
 });
 
 it("limits the searches of one connection, and has no answer outside development", async () => {

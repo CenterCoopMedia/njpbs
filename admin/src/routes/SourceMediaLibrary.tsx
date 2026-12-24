@@ -142,6 +142,7 @@ import { continuationRestartRequired } from "../lib/media-continuation";
 import {
   parseVideoMediaLocation,
   encodeVideoMediaLocation,
+  VIDEO_PAGE_SIZES,
   type VideoMediaLocationQuery,
   type VideoMediaSort,
 } from "../lib/media-query";
@@ -153,10 +154,10 @@ import {
   useFocusAfterReload,
   type ActionFocus,
 } from "../lib/use-cursor-paging";
-import { useMediaDisplay } from "../lib/use-media-display";
+import { useDisplayStore, VIDEO_PER_PAGE_KEY } from "../lib/account-display";
+import { useItemsPerPage, useMediaDisplay } from "../lib/use-media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
 import {
-  DEFAULT_VIDEO_MEDIA_DISPLAY,
   VIDEO_MEDIA_CARD_FIELD_ORDER,
   type VideoMediaCardField,
   type VideoMediaDisplayPreferences,
@@ -347,11 +348,12 @@ export function VideoViewerBody({
   const [splitPanesFit, setSplitPanesFit] = useState(true);
   const sideBySide = commentsBesidePlayer && splitPanesFit;
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const [contextWidth, setContextWidth] = useState<number | undefined>(readVideoContextWidth);
+  const displayStore = useDisplayStore();
+  const [contextWidth, setContextWidth] = useState<number | undefined>(() => readVideoContextWidth(displayStore));
   const contextWidthRef = useRef(contextWidth);
   const preferredContextWidthRef = useRef(contextWidth);
   const [measuredContextWidth, setMeasuredContextWidth] = useState(contextWidth ?? VIDEO_WIDE_VIDEO_PERCENT);
-  const [playerLayout, setPlayerLayout] = useState<VideoPlayerLayout>(readVideoPlayerLayout);
+  const [playerLayout, setPlayerLayout] = useState<VideoPlayerLayout>(() => readVideoPlayerLayout(displayStore));
   const [wideColumn, setWideColumn] = useState<VideoWideColumn>(() =>
     videoWideColumn(contextWidth ?? VIDEO_WIDE_VIDEO_PERCENT),
   );
@@ -661,14 +663,14 @@ export function VideoViewerBody({
     setMeasuredContextWidth(next);
     if (persist) {
       preferredContextWidthRef.current = next;
-      storeVideoContextWidth(next);
+      storeVideoContextWidth(displayStore, next);
     }
   }
 
   function changePlayerLayout(change: Partial<VideoPlayerLayout>) {
     setPlayerLayout((previous) => {
       const next = { ...previous, ...change };
-      storeVideoPlayerLayout(next);
+      storeVideoPlayerLayout(displayStore, next);
       return next;
     });
   }
@@ -1117,6 +1119,9 @@ export function VideoViewerBody({
                 )}
                 {commentTiming ? (
                   <div className="source-video-seek">
+                    <span className="source-video-seek-label" aria-hidden="true">
+                      Comments
+                    </span>
                     <VideoReviewSeek
                       currentSeconds={production.playbackSeconds}
                       durationMs={durationMs}
@@ -1575,7 +1580,8 @@ export function SourceMediaLibrary({
   const routeKey = useBaseLocationKey();
   const [routeParams, setRouteParams] = useSearchParams();
   const permalink = parseMediaPermalink(routeParams);
-  const videoLocation = parseVideoMediaLocation(routeParams.toString());
+  const [perPage, setPerPage] = useItemsPerPage(VIDEO_PER_PAGE_KEY, VIDEO_PAGE_SIZES);
+  const videoLocation = parseVideoMediaLocation(routeParams.toString(), perPage);
   const videoQuery = videoLocation.query;
   const videoQueryKey = `${userId}:${source.id}:${JSON.stringify(videoQuery)}`;
   const paging = useCursorPaging(videoQueryKey);
@@ -1621,7 +1627,7 @@ export function SourceMediaLibrary({
     }
     setSearchError("");
     const safeNext = !canFilterUploader && next.by !== userId ? { ...next, by: undefined } : next;
-    const params = encodeVideoMediaLocation({ ...safeNext, q: normalized }, videoLocation.selectedId);
+    const params = encodeVideoMediaLocation({ ...safeNext, q: normalized }, videoLocation.selectedId, null, perPage);
     const seconds = routeParams.get("t");
     if (seconds && videoLocation.selectedId) params.set("t", seconds);
     if (params.toString() === routeParams.toString()) return true;
@@ -1639,6 +1645,9 @@ export function SourceMediaLibrary({
   function applyDraftQuery(change: Partial<VideoMediaLocationQuery>, replace = false) {
     if (change.sort) setSizeSortFallback(false);
     return writeVideoQuery({ ...videoQuery, ...change, q: searchDraft.current }, replace);
+  }
+  function changePerPage(limit: typeof videoQuery.limit) {
+    if (applyDraftQuery({ limit })) setPerPage(limit);
   }
   function filterByTag(value: string) {
     if (
@@ -1671,7 +1680,7 @@ export function SourceMediaLibrary({
     searchDraft.current = restored.q;
   });
   function videoParams(next: VideoMediaLocationQuery, savedViewId?: string) {
-    const params = encodeVideoMediaLocation(next, videoLocation.selectedId, savedViewId);
+    const params = encodeVideoMediaLocation(next, videoLocation.selectedId, savedViewId, perPage);
     const seconds = routeParams.get("t");
     if (seconds && videoLocation.selectedId) params.set("t", seconds);
     return params;
@@ -1679,7 +1688,7 @@ export function SourceMediaLibrary({
   function applySavedView(view: SavedMediaView) {
     const saved = parseVideoMediaLocation(view.query).query;
     const allowed = !canFilterUploader && saved.by !== userId ? { ...saved, by: undefined } : saved;
-    const params = encodeVideoMediaLocation({ ...allowed, cursor: undefined }, null, view.id);
+    const params = encodeVideoMediaLocation({ ...allowed, cursor: undefined }, null, view.id, perPage);
     internalNavigation.current = params.toString() ? `?${params}` : "";
     setRouteParams(params);
     searchDraft.current = allowed.q;
@@ -2516,6 +2525,7 @@ export function SourceMediaLibrary({
     }
     if (uploader?.uid && uploader.name?.trim()) uploaderNames.set(uploader.uid, uploader.name);
   }
+  const pageSizeWaits = metadataDirty || metadataSaving || bulk.open;
   const toolbar: MediaToolbarSurfaceConfiguration = {
     surface: "video",
     ...videoToolbarControls({
@@ -2523,7 +2533,7 @@ export function SourceMediaLibrary({
       selectedId: videoLocation.selectedId,
       userId,
       syncKey: `${userId}:${source.id}`,
-      locked: metadataDirty || metadataSaving || bulk.open,
+      locked: pageSizeWaits,
       write: writeVideoQuery,
       applySort: (sort) => applyDraftQuery({ sort }),
       searchDraft,
@@ -2590,13 +2600,14 @@ export function SourceMediaLibrary({
           id: "per-page",
           label: "Per page",
           value: String(videoQuery.limit),
-          options: [24, 48, 96].map((value) => ({ value: String(value), label: String(value) })),
-          onChange: (value) => applyDraftQuery({ limit: Number(value) as typeof videoQuery.limit }),
+          options: VIDEO_PAGE_SIZES.map((value) => ({ value: String(value), label: String(value) })),
+          onChange: (value) => changePerPage(Number(value) as typeof videoQuery.limit),
+          waitsFor: pageSizeWaits ? "Save or discard details first." : undefined,
         },
       ],
       onReset: () => {
         resetDisplay();
-        applyDraftQuery({ limit: DEFAULT_VIDEO_MEDIA_DISPLAY.pageSize });
+        if (!pageSizeWaits) changePerPage(VIDEO_PAGE_SIZES[0]);
       },
     },
     upload: source.canUpload

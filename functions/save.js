@@ -105,6 +105,7 @@ const {
   mayReachContentWrite,
 } = require("./lib/content-authorization");
 const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
+const { versionConflictDetails } = require("./lib/version-conflict");
 const { parseBlocks } = require("./lib/content-blocks");
 const { isBoundedDocumentId } = require("./get-content");
 const { blockContentError } = require("./lib/block-content-validation");
@@ -223,6 +224,14 @@ function automationDetailsError(automation) {
 
 const STALE_VERSION_MESSAGE =
   "This document changed since you opened it. Reload to get the current version before saving.";
+
+/** The document has another saved version than the one that the person opened. */
+class StaleVersion extends SaveRejection {
+  constructor(collection, id, version) {
+    super(409, STALE_VERSION_MESSAGE);
+    this.saved = { collection, id, version };
+  }
+}
 
 /** Staff must pause an active source before publishing manual result edits. */
 async function withElectionResultsOrReject(fields) {
@@ -1353,8 +1362,7 @@ function createCmsSaveHandler(deps = {}) {
             }
             if (liveBlogUpdate === true) {
               // A stale form gets reload or discard recovery before any state refusal.
-              if (baseVersion !== stored?.version)
-                throw new SaveRejection(409, STALE_VERSION_MESSAGE, { versionConflict: true });
+              if (baseVersion !== stored?.version) throw new StaleVersion(collection, docId, stored?.version);
               const refusal = liveBlogUpdateRefusal(stored);
               if (refusal) throw new SaveRejection(409, refusal);
             }
@@ -1599,7 +1607,7 @@ function createCmsSaveHandler(deps = {}) {
               (creating || (baseVersion === 0 ? stored.version !== undefined : baseVersion !== stored.version))
             ) {
               // Lets an editor tell a stale version apart from other 409 refusals.
-              throw new SaveRejection(409, STALE_VERSION_MESSAGE, { versionConflict: true });
+              throw new StaleVersion(collection, docId, stored?.version);
             }
             if (collection === "cmsPages" && docId === "schedule") {
               let currentCopy;
@@ -2984,6 +2992,7 @@ function createCmsSaveHandler(deps = {}) {
       res.status(status).json({
         error: err?.message || "Failed to save content",
         ...(isPlainObject(err?.details) ? err.details : {}),
+        ...(err instanceof StaleVersion ? await versionConflictDetails({ firestore, ...err.saved, log }) : {}),
       });
     }
   };

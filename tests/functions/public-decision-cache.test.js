@@ -65,21 +65,22 @@ describe("public Page decisions", () => {
   let firestore;
   let packetFixture;
   let packetBoundary;
-  afterEach(async () => { vi.useRealTimers(); await packetFixture?.close(); packetFixture = undefined; });
+  afterEach(async () => { vi.useRealTimers(); await packetFixture?.close(); packetFixture = undefined; if (app) await deleteApp(app); app = undefined; });
   const page = (path = "/") => ({ mode: "no-build-page-v1", path, rendererSha, method: "GET" });
   beforeAll(async () => {
     if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) throw new Error("Use the local Firestore emulator");
-    app = initializeApp({ projectId: "njpbs-site-dev" }, "public-decision-cache");
-    firestore = getFirestore(app);
     packetBoundary = await backgroundStorageFixture("njpbs-dev-public-artifacts");
   });
   beforeEach(async () => {
+    // A new client keeps no Posts of an earlier test, so its first read is a fresh one.
+    app = initializeApp({ projectId: "njpbs-site-dev" }, "public-decision-cache");
+    firestore = getFirestore(app);
     packetBoundary.objects.clear();
     packetBoundary.reads.length = 0;
     await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/njpbs-site-dev/databases/(default)/documents`, { method: "DELETE" });
     await seedHomeDecisionFixture(firestore);
   });
-  afterAll(async () => { await packetBoundary?.close(); if (app) await deleteApp(app); });
+  afterAll(async () => { await packetBoundary?.close(); });
   const handlers = (options = {}) => ({
     fresh: content.createCmsGetPublicPageHandler({ firestore, log: { error() {} } }),
     cached: content.createCmsGetPublicPageHandler({ firestore, log: { error() {} },

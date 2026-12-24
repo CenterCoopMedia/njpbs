@@ -43,6 +43,10 @@ function mount(spotlightSearch?: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.ready = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 503 })),
+  );
   mocks.filters.mockResolvedValue({
     show: { "News: NJ, today": 1, "Arts NJ": 1 },
     genre: { News: 1, Arts: 1 },
@@ -64,8 +68,11 @@ afterEach(() => {
 });
 describe("NJ Spotlight stories in the site search", () => {
   const search = async (address?: string, answer = new Response(null, { status: 503 })) => {
-    const fetch = vi.fn(async () => answer);
-    vi.stubGlobal("fetch", fetch);
+    const fetch = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(async () => answer);
+    // Each search also asks if the search index changed. Only the archive counts here.
+    vi.stubGlobal("fetch", async (url: string, options?: RequestInit) =>
+      url.startsWith("/pagefind/") ? new Response(null, { status: 503 }) : fetch(url, options),
+    );
     mocks.meaning.mockResolvedValue([]);
     const { root, input, form } = mount(address);
     input.value = "river & sea";
@@ -204,6 +211,19 @@ describe("progressive public search", () => {
     }
   });
 
+  it("says whether a result is a program or one of its videos", async () => {
+    mocks.ready = false;
+    const urls = ["/watch/programs/", "/watch/programs/liberty/", "/watch/programs/liberty/liberty-a1/"];
+    mocks.keyword.mockResolvedValue({
+      results: urls.map((url) => ({ data: async () => ({ url, meta: { title: "Liberty" }, excerpt: "A film." }) })),
+    });
+    const { root, input, form } = mount();
+    input.value = "liberty";
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    const labels = [...root.querySelectorAll("li")].map((item) => item.querySelector("small")?.textContent);
+    expect(labels).toEqual([undefined, "Program", "Video"]);
+  });
   it("shows keyword results without waiting for meaning inference and rejects stale completion", async () => {
     let resolve!: (value: unknown[]) => void;
     mocks.meaning.mockImplementation(

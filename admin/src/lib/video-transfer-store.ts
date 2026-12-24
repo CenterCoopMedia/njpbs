@@ -50,10 +50,15 @@ export interface TransferDraft {
   metadataRequestOverridden?: boolean;
   nameOverridden?: boolean;
   descriptionOverridden?: boolean;
+  /** Staff gave this video its own credit or license, so a change for every file leaves it alone. */
+  creditOverridden?: boolean;
+  licenseOverridden?: boolean;
   shootLocationOverridden?: boolean;
   tagsOverridden?: boolean;
   rightsStatus: "pending" | "complete";
 }
+/** What the upload form gives a new video: its credit, license and collection for every file. */
+export type NewVideoDetails = Partial<Pick<TransferDraft, "credit" | "license" | "collection">>;
 export interface Transfer {
   id: string;
   name: string;
@@ -100,6 +105,8 @@ export function defaultDraft(fileName: string): TransferDraft {
     metadataUpdateRequested: false,
     nameOverridden: false,
     descriptionOverridden: false,
+    creditOverridden: false,
+    licenseOverridden: false,
     tagsOverridden: false,
     rightsStatus: "pending",
   };
@@ -142,6 +149,11 @@ function restoredDraft(value: unknown, fileName: string): TransferDraft {
     metadataRequestOverridden: candidate.metadataRequestOverridden === true,
     nameOverridden: candidate.nameOverridden !== false,
     descriptionOverridden: candidate.descriptionOverridden !== false,
+    // Drafts saved before these flags existed keep the credit and license they have.
+    creditOverridden:
+      typeof candidate.creditOverridden === "boolean" ? candidate.creditOverridden : Boolean(candidate.credit),
+    licenseOverridden:
+      typeof candidate.licenseOverridden === "boolean" ? candidate.licenseOverridden : Boolean(candidate.license),
     // Drafts saved before batch tags existed have no flag: their own nonempty tags stay theirs,
     // and empty tags can take the batch tags visibly.
     tagsOverridden:
@@ -916,7 +928,7 @@ export class VideoTransferQueue {
     this.requestStart(row, file);
   }
   /** Adds new files as rows that wait for staff to review their details. */
-  addFiles(selected: readonly File[], routed = false, collection?: UploadCollection) {
+  addFiles(selected: readonly File[], routed = false, starting: NewVideoDetails = {}) {
     if (!this.ownsQueue || this.clearing || !selected.length) return;
     const available = MAX_TRANSFERS - this.rows.length;
     if (selected.length > available) {
@@ -940,7 +952,7 @@ export class VideoTransferQueue {
           shootLocation: assignment.shootLocation,
           tags: assignment.tags,
           metadataUpdateRequested: assignment.metadataUpdateRequested,
-          ...(collection ? { collection } : {}),
+          ...starting,
         },
         startRequested: false,
       };
@@ -950,10 +962,10 @@ export class VideoTransferQueue {
     this.store([...this.rows, ...additions]);
   }
   /** Files from the upload router. Rows added here count toward the routed session. */
-  addRoutedFiles(picked: readonly File[], initialBatch: boolean, collection?: UploadCollection) {
+  addRoutedFiles(picked: readonly File[], initialBatch: boolean, starting?: NewVideoDetails) {
     const before = new Set(this.rows.map((item) => item.id));
     try {
-      this.addFiles(picked, initialBatch, collection);
+      this.addFiles(picked, initialBatch, starting);
     } finally {
       for (const item of this.rows) {
         if (!before.has(item.id)) this.routedIds.add(item.id);

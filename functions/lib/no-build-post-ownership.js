@@ -77,7 +77,7 @@ async function listNoBuildPostOwners({
     try {
       const state = validateState(value);
       if (!state || state.postId !== row.id) refuse();
-      return [{ ref: row.ref, state }];
+      return [{ ref: row.ref, state, updateTime: row.updateTime }];
     } catch (error) {
       // Ordinary aggregate readers can withhold this owner only if its route
       // scope still has a bounded, unambiguous identity.
@@ -100,7 +100,7 @@ async function listNoBuildPostOwners({
   });
   const legacy = validateState(legacyRow.data());
   if (legacy && (slug === undefined || legacy.ownedSlugs.includes(slug)))
-    owners.push({ ref: legacyRef, state: legacy });
+    owners.push({ ref: legacyRef, state: legacy, updateTime: legacyRow.updateTime });
   const ids = [...owners.map((owner) => owner.state.postId), ...malformed.map((owner) => owner.postId)];
   if (new Set(ids).size !== ids.length) refuse("Two documents claim the same instant Post.");
   if (onMalformedOwner) malformed.forEach(onMalformedOwner);

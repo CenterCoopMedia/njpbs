@@ -1,0 +1,52 @@
+import { archiveTopicSlug } from "./archive-topics";
+
+/** The sections of the old NJ Spotlight site whose topic page here has the same address name. */
+const SECTIONS = new Set(
+  `affordable-care-act after-sandy around-nj booker-beat budget budget-basics business business-report capital-perk
+  education elections elections-2013 elections-2014 elections-2015 elections-2016 elections-2017 elections-2018
+  elections-2019 explainer from-our-partners full-episodes governors-race-2017 gsx healthcare housing immigration
+  in-your-neighborhood katz-on-christie map-of-the-week maps media more-issues nj-decides-2020 nj-decides-2021
+  nj-decides-2022 nj-decides-2023 nj-decides-2024 nj-decides-2025 nj-decides-2026 number-of-the-day opinion people
+  personal-finance planning podcasts politics polling primary-2019 profiles religion roundtables sandy social-issues
+  sponsored-content sports the-booker-beat the-list transportation under-the-dome water webinars winter-2014
+  winter-2016 winter-2017 winter-2018 winter-2019 women`.split(/\s+/),
+);
+
+/** The other sections, with the address name of their topic page. */
+const RENAMED_SECTIONS = new Map([
+  ["arts-entertainment", "arts-and-entertainment"],
+  ["coronavirus-in-new-jersey", "coronavirus-in-nj"],
+  ["energy-environment", "energy-and-environment"],
+  ["espanol", "en-espanol"],
+  ["hazardnj", "hazard-nj"],
+  ["law-public-safety", "law-and-public-safety"],
+  ["science-technology", "science-and-technology"],
+  ["weather-category", "weather"],
+]);
+
+/** /politics/, /politics/elections/, /category/politics/, /tag/water/ or /author/name/, also with /page/2/. */
+const OLD_LIST_PATH = /^\/(?:(tag|author|category)\/)?((?:[^/]+\/)*?[^/]+)(?:\/page\/\d+)?\/?$/;
+
+const sectionTopic = (name: string) => (SECTIONS.has(name) ? name : RENAMED_SECTIONS.get(name));
+
+/**
+ * The list that an address of the old site showed: the topic of a section, a tag, or an author. The
+ * pages of a list hold other stories here, so each page number leads to the first page.
+ */
+export function oldListPath(path: string): { topic: string } | { tag: string } | { author: string } | null {
+  const [, kind, names] = OLD_LIST_PATH.exec(path) ?? [];
+  if (!names || path.length > 512) return null;
+  if (kind === "author") return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(names) ? { author: names } : null;
+  if (kind === "tag") {
+    try {
+      const tag = names.includes("/") ? "" : archiveTopicSlug(decodeURIComponent(names));
+      return tag ? { tag } : null;
+    } catch {
+      return null;
+    }
+  }
+  // Every part must be a section, so /about/education/ stays an unknown address.
+  const topics = names.split("/").map(sectionTopic);
+  const topic = topics.at(-1);
+  return topic && !topics.includes(undefined) ? { topic } : null;
+}

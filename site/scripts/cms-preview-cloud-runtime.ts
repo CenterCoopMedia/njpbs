@@ -147,6 +147,7 @@ export async function serveCmsPreviewCloud({
           storage,
           rendererSha,
           startup,
+          signal: contextWait.signal,
           backgroundBucket: publicationTarget(deploymentEnvironment).backgroundBucket,
           app,
         }),

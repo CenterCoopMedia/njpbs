@@ -1,3 +1,5 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { extractPassages } from "../src/search/build-corpus";
 const page = (body: string, ignore = "") =>
@@ -41,5 +43,17 @@ describe("meaning search corpus boundary", () => {
     expect(passages.every((p) => p.text.split(" ").length <= 180)).toBe(true);
     expect(passages.map((p) => p.text).join(" ")).toContain("word500");
     expect(new Set(passages.map((p) => p.id)).size).toBe(passages.length);
+  });
+  // The site removes each passage with no source from its stored index while any Post is withdrawn.
+  it("names a source only for pages that do not copy the text of a Post", () => {
+    const source = (file: string) => readFileSync(new URL(`../src/pages/${file}`, import.meta.url), "utf8");
+    expect(source("_external-content/api-reference.astro")).toContain('meaningSearchSource="/api/"');
+    // The Schedule is a Page: its own address lets a withdrawal of that Page remove it.
+    expect(source("schedule/[...schedule].astro")).toContain(
+      'meaningSearchSource={cmsSchedule?.data.path ?? "/schedule/"}',
+    );
+    // Home and author pages list Posts by title and summary, so a removed Post could stay in them.
+    for (const file of ["index.astro", "authors/[...slug].astro"])
+      expect(source(file), file).not.toContain("meaningSearchSource");
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Button } from "../ui/Primitives";
+import { AsyncActionButton, Button } from "../ui/Primitives";
 import { HttpError } from "../../lib/functions";
 import {
   cancelVideoUpload,
@@ -19,6 +19,7 @@ import type { SourceMediaAssetSummary } from "../../lib/source-media";
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
 import { videoVersionFailure } from "../../lib/video-version-text";
 import { videoFilePeriods } from "../../lib/file-history";
+import { focusAfterReply } from "../../lib/focus-after-reply";
 import { FileHistoryList } from "./FileHistoryList";
 import { VideoReplacementReview, type WaitingVideoVersion } from "./VideoReplacementReview";
 import "./MediaReplaceButton.css";
@@ -358,6 +359,8 @@ export function VideoReplaceButton({
   async function cancelSaved() {
     if (inFlight.current || disabled) return;
     inFlight.current = true;
+    // The button that has the focus leaves the page now.
+    heading.current?.focus();
     setBusy(true);
     callbacks.current.onBusyChange(true);
     statusGeneration.current += 1;
@@ -532,13 +535,21 @@ export function VideoReplaceButton({
             : `The video keeps its ID, metadata and placements. The current video stays live while the replacement processes.${watchFirst} One previous file is available for rollback for 14 days; replacing again removes that older rollback option. ${confirming === "rollback" ? "The previous file has its own transcript. Corrections to the current transcript do not move to it." : "If this video has a transcript, the new file gets a new one. Corrections to the current transcript do not move to it."}`}
         </p>
         <div className="media-form-actions">
-          <Button variant="primary" disabled={disabled || busy} aria-busy={busy} onClick={() => void run()}>
-            {confirming === "rollback"
-              ? "Confirm rollback"
-              : confirming
-                ? "Confirm new viewing copy"
-                : "Confirm replacement"}
-          </Button>
+          {/* This button keeps the focus until the reply. A disabled one loses it. */}
+          <AsyncActionButton
+            variant="primary"
+            disabled={disabled}
+            label={
+              confirming === "rollback"
+                ? "Confirm rollback"
+                : confirming
+                  ? "Confirm new viewing copy"
+                  : "Confirm replacement"
+            }
+            pending={busy}
+            pendingLabel="Sending…"
+            onClick={() => void run()}
+          />
           <Button ref={cancel} disabled={busy} onClick={finishDialog}>
             Cancel
           </Button>
@@ -577,7 +588,7 @@ export function VideoReplaceButton({
             setProcessing(action === "use");
             setPolling(true);
             callbacks.current.onUpdated(updated);
-            requestAnimationFrame(() => heading.current?.focus());
+            focusAfterReply(() => heading.current);
           }}
         />
       ) : null}

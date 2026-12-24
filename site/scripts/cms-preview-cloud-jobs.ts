@@ -63,6 +63,7 @@ export function cloudPreviewJobs({
   storage,
   rendererSha,
   startup,
+  signal,
   backgroundBucket,
   app,
   stateDirectory,
@@ -74,6 +75,7 @@ export function cloudPreviewJobs({
   storage: ReturnType<typeof createCmsPreviewCloudStorage>;
   rendererSha: string;
   startup?: () => PreviewStartup;
+  signal: AbortSignal;
   backgroundBucket: string;
   app: App;
 }): ServiceDependencies {
@@ -90,6 +92,7 @@ export function cloudPreviewJobs({
           ...options,
           inputStorage: storage,
           startup,
+          signal,
           dependencies: {
             assertSource,
             build: (environment, outputDirectory) => buildPrivatePreview(environment, outputDirectory, renderer.take),

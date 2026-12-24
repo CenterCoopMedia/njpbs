@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  DATA_FIGURE_PARTS,
   isDataFigureData,
+  MAX_FIGURE_HEADING,
+  MAX_FIGURE_INTRODUCTION,
+  withFigureOption,
   type DataFigureData,
+  type DataFigureOptions,
   type DatasetPublicProjection,
 } from "../../../packages/content-core/src/data-figure";
 import {
@@ -16,7 +21,7 @@ import { publicSiteOrigin } from "../lib/dev-origins";
 import { useOptionalShell } from "../routes/ShellContext";
 import { DatasetLibraryDialog } from "./DatasetLibraryDialog";
 import { DatasetPickerDialog, type DataFigureDatasetApi } from "./DatasetPickerDialog";
-import { Button } from "./ui/Primitives";
+import { Button, Select, Textarea, TextInput } from "./ui/Primitives";
 import "../../../packages/content-core/src/data-figure.css";
 import "../styles/dataset-figures.css";
 import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
@@ -24,6 +29,94 @@ import { focusIsLost } from "../lib/focus-lost";
 
 function supportsFigure(api: DatasetApi | null): api is DataFigureDatasetApi {
   return Boolean(api) && typeof (api as Partial<DataFigureDatasetApi>).figure === "function";
+}
+
+const PART_LABELS = { number: "Number only", chart: "Chart only", table: "Table only" };
+const SWITCH_LABELS = {
+  comparisons: "Comparisons",
+  breakdowns: "Categories",
+  method: "Method note",
+  downloads: "Download line",
+};
+
+/** The optional choices of one placed figure, closed until staff open them. */
+function FigureOptions({
+  id,
+  data,
+  label,
+  readOnly,
+  onChange,
+}: {
+  id: string;
+  data: DataFigureData;
+  label: string;
+  readOnly: boolean;
+  onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
+}) {
+  const [startsOpen] = useState(Boolean(data.options));
+  const options = data.options ?? {};
+  const set = <Key extends keyof DataFigureOptions>(
+    key: Key,
+    value: DataFigureOptions[Key] | "" | undefined,
+    discrete = true,
+  ) => onChange({ ...withFigureOption(data, key, value) }, discrete);
+  return (
+    <details className="dataset-figure-more" open={startsOpen || undefined}>
+      <summary>More options</summary>
+      <EditorReadOnlyBoundary readOnly={readOnly} className="dataset-figure-more__fields">
+        <label className="dataset-figure-more__field" htmlFor={`${id}-figure-only`}>
+          <span>Show</span>
+          <Select
+            id={`${id}-figure-only`}
+            value={options.only ?? ""}
+            onChange={(event) => set("only", event.currentTarget.value as DataFigureOptions["only"] | "")}
+          >
+            <option value="">Number, chart and table</option>
+            {DATA_FIGURE_PARTS.map((part) => (
+              <option key={part} value={part}>
+                {PART_LABELS[part]}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label className="dataset-figure-more__field" htmlFor={`${id}-figure-heading`}>
+          <span>Heading</span>
+          <TextInput
+            id={`${id}-figure-heading`}
+            maxLength={MAX_FIGURE_HEADING}
+            placeholder={label}
+            value={options.heading ?? ""}
+            onChange={(event) => set("heading", event.currentTarget.value, false)}
+          />
+        </label>
+        <label className="dataset-figure-more__field" htmlFor={`${id}-figure-introduction`}>
+          <span>Introduction</span>
+          <Textarea
+            id={`${id}-figure-introduction`}
+            rows={2}
+            maxLength={MAX_FIGURE_INTRODUCTION}
+            value={options.introduction ?? ""}
+            onChange={(event) => set("introduction", event.currentTarget.value, false)}
+          />
+        </label>
+        <div className="dataset-figure-more__switches" role="group" aria-label="Parts of the figure">
+          {(Object.keys(SWITCH_LABELS) as (keyof typeof SWITCH_LABELS)[]).map((key) => (
+            <label key={key}>
+              <input
+                type="checkbox"
+                checked={options[key] !== false}
+                onChange={(event) => set(key, event.currentTarget.checked ? undefined : false)}
+              />
+              <span>{SWITCH_LABELS[key]}</span>
+            </label>
+          ))}
+        </div>
+        <p className="field-hint">
+          The source and dates always show. The Data Hub draws its own figures and does not use these options for them.
+        </p>
+      </EditorReadOnlyBoundary>
+    </details>
+  );
 }
 
 export function InlineDataFigure({
@@ -165,6 +258,7 @@ export function InlineDataFigure({
         datasetId: next.datasetId,
         version,
         display: data?.display ?? "expanded",
+        ...(data?.options ? { options: data.options } : {}),
       },
       true,
     );
@@ -288,14 +382,7 @@ export function InlineDataFigure({
                   checked={data.version.mode === "pinned"}
                   onChange={() => {
                     focusAfterLoad.current = "pinned";
-                    onChange(
-                      {
-                        datasetId: data.datasetId,
-                        version: { mode: "pinned", releaseId: projection.releaseId },
-                        display: data.display,
-                      },
-                      true,
-                    );
+                    onChange({ ...data, version: { mode: "pinned", releaseId: projection.releaseId } }, true);
                   }}
                 />
                 <span>Keep this reporting release</span>
@@ -308,10 +395,7 @@ export function InlineDataFigure({
                   checked={data.version.mode === "latestApproved"}
                   onChange={() => {
                     focusAfterLoad.current = "latest";
-                    onChange(
-                      { datasetId: data.datasetId, version: { mode: "latestApproved" }, display: data.display },
-                      true,
-                    );
+                    onChange({ ...data, version: { mode: "latestApproved" } }, true);
                   }}
                 />
                 <span>Use the latest approved release</span>
@@ -323,10 +407,9 @@ export function InlineDataFigure({
                 <input
                   type="radio"
                   name={`data-figure-display-${block.id}`}
+                  disabled={Boolean(data.options?.only)}
                   checked={data.display === "compact"}
-                  onChange={() =>
-                    onChange({ datasetId: data.datasetId, version: data.version, display: "compact" }, true)
-                  }
+                  onChange={() => onChange({ ...data, display: "compact" }, true)}
                 />
                 <span>Compact</span>
               </label>
@@ -334,17 +417,28 @@ export function InlineDataFigure({
                 <input
                   type="radio"
                   name={`data-figure-display-${block.id}`}
+                  disabled={Boolean(data.options?.only)}
                   checked={data.display === "expanded"}
-                  onChange={() =>
-                    onChange({ datasetId: data.datasetId, version: data.version, display: "expanded" }, true)
-                  }
+                  onChange={() => onChange({ ...data, display: "expanded" }, true)}
                 />
                 <span>Expanded</span>
               </label>
+              {data.options?.only ? (
+                <p className="field-hint">This choice applies when the figure shows all its parts.</p>
+              ) : null}
             </EditorReadOnlyBoundary>
           </div>
+          <FigureOptions
+            // A figure with options opens them, so a hidden part has a visible cause.
+            key={block.id}
+            id={block.id}
+            data={data}
+            label={projection.release.label}
+            readOnly={readOnly}
+            onChange={onChange}
+          />
           <p className="dataset-figure-shared-note">
-            Shared values change in the dataset. This block keeps only the dataset, version and display choices.
+            Shared values change in the dataset. This block keeps only the dataset and the choices above.
           </p>
           <div
             className="dataset-figure-preview"

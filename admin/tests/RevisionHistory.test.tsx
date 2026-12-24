@@ -482,6 +482,39 @@ describe("RevisionHistory", () => {
     expect(onRestored).not.toHaveBeenCalled();
   });
 
+  it("keeps the current version closed while there is unsaved work", async () => {
+    const onReload = vi.fn();
+    const props = {
+      collection: "cmsPosts" as const, currentVersion: 4, documentId: "story", onReload, onRestored: vi.fn(),
+      loadRevision: vi.fn(async () => detail), loadRevisions: vi.fn(async () => response([summary])),
+      restoreRevision: vi.fn(async () => {
+        throw Object.assign(new Error("changed"), { status: 409,
+          data: { versionConflict: true, currentChange: { kind: "restored", by: "ann@example.org", restoredVersion: 1 } } });
+      }),
+    };
+    const { rerender } = render(<RevisionHistory {...props} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Inspect version 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore version 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm restore of version 2" }));
+    expect(await screen.findByText("ann@example.org restored version 1 of this record after you opened it")).toBeInTheDocument();
+    expect(props.onRestored).not.toHaveBeenCalled();
+
+    rerender(<RevisionHistory {...props} restoreDisabledReason="Save or revert your unsaved work before restoring a version." />);
+    expect(screen.getByRole("button", { name: "Open the current version" })).toBeDisabled();
+    rerender(<RevisionHistory {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open the current version" }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("The editor now shows the current version.")).toBeInTheDocument();
+  });
+
+  it("says which version a restore brought back", async () => {
+    render(
+      <RevisionHistory collection="cmsPages" documentId="home" loadRevision={vi.fn(async () => detail)}
+        loadRevisions={vi.fn(async () => response([{ ...summary, action: "restore", restoredVersion: 1 }]))} />,
+    );
+    expect(await screen.findByText(/Restored version 1/)).toBeInTheDocument();
+  });
+
   it("shows a version conflict without claiming that the restore succeeded", async () => {
     const restoreRevision = vi.fn(async () => {
       throw new Error("This document changed since you opened it. Reload it before restoring.");

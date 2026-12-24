@@ -99,7 +99,7 @@ player?.searchParams.set("autoplay", "false");
           {title}
         </h1>
         {program && (episode || program.genre) && (
-          <p class="video-page__meta">
+          <p class="video-page__meta" data-pagefind-ignore data-pagefind-meta={episode ? undefined : "genre"}>
             {episode ? (
               <span data-pagefind-meta="program" data-pagefind-filter="show">
                 {program.title}
@@ -109,7 +109,11 @@ player?.searchParams.set("autoplay", "false");
             )}
             {season && <span data-pagefind-meta="season">{season}</span>}
             {episodeInfo && <span data-pagefind-meta="episode_number">{episodeInfo}</span>}
-            {episode?.premieredOn && premiere && <time datetime={episode.premieredOn}>{premiere}</time>}
+            {episode?.premieredOn && premiere && (
+              <time datetime={episode.premieredOn} data-pagefind-meta="date">
+                {premiere}
+              </time>
+            )}
           </p>
         )}
         <p>{description}</p>
@@ -153,7 +157,7 @@ player?.searchParams.set("autoplay", "false");
           <a href={watchHref}>Watch on PBS</a>
         </p>
         {episode.hasCaptions && (
-          <p class="video-page__captions" data-pagefind-meta="captions">
+          <p class="video-page__captions" data-pagefind-ignore data-pagefind-meta="captions">
             Closed captions available
             {episode.captionLanguages.length > 0 && ` (${episode.captionLanguages.join(", ")})`}.
           </p>

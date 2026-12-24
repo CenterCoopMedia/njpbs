@@ -5,7 +5,13 @@ const logger = require("firebase-functions/logger");
 const { FieldValue } = require("firebase-admin/firestore");
 const { confirmationErrorCauses } = require("./confirmation-error-causes");
 const { PUBLIC_PAGE_DEFINITIONS, publicPageDefinition, publicPagePath } = require("./public-page-contract");
-const { listNoBuildPageOwners, readNoBuildPageCapability, digest, refuse } = require("./no-build-page-ownership");
+const {
+  listNoBuildPageOwners,
+  readNoBuildPageOwner,
+  readNoBuildPageCapability,
+  digest,
+  refuse,
+} = require("./no-build-page-ownership");
 const { pagePublicationTarget } = require("./no-build-page-target");
 const { createHash } = require("node:crypto");
 const { capturePageSchedule, assertPageScheduleCapture } = require("./no-build-page-schedule-reader");
@@ -25,7 +31,7 @@ const { projectPublishedCmsSettings } = require("./cms-settings-contract");
 const {
   assertReadbackTarget,
   publicReadbackHeaders,
-  withinDeadline,
+  withinWakeDeadline,
   endedByWake,
   verifyPublicHtml,
   readPublicPostAfterRefresh,
@@ -41,6 +47,7 @@ const {
   assertRecordSourceBinding,
   assertRenderedRecordSourceBinding,
 } = require("./no-build-page-source-binding");
+const { settingsProofScope } = require("./settings-proof-scope");
 const { claimPageConsumerProof, proofKey, publicationIdentity } = require("./page-consumer-proof");
 
 const { settingsProofTransaction, readSettingsInputs } = require("./settings-proof-transaction");
@@ -51,9 +58,9 @@ const {
 } = require("./public-context-revision");
 
 const MAX_PAGES = 500 + Object.keys(PUBLIC_PAGE_DEFINITIONS).length;
-function unavailablePageConsumers(failures, log) {
+function unavailablePageConsumers(failures, report) {
   const missingPages = [...new Set(failures.map((failure) => failure.pageId))].sort();
-  log.warn("Page consumer confirmation is unavailable", {
+  report({
     missingPages: missingPages.filter((id) => typeof id === "string" && publicPageDefinition(id)).slice(0, 8),
     missingPageCount: missingPages.length,
     failures: failures
@@ -70,23 +77,29 @@ function unavailablePageConsumers(failures, log) {
     },
   };
 }
-function requiredPages(rows, capability) {
+async function readPageRows({ firestore, transaction, homeOnly }) {
+  if (homeOnly) return [await transaction.get(firestore.doc("cmsPages/home"))].filter((row) => row.exists);
+  const rows = await transaction.get(firestore.collection("cmsPages").limit(MAX_PAGES + 1));
+  if (rows.size > MAX_PAGES) refuse("The Page settings proof exceeds its bound.");
+  return rows.docs;
+}
+function requiredPages(rows, capability, homeOnly) {
+  if (homeOnly) return new Set(["home"]);
   const required = new Set(Object.keys(PUBLIC_PAGE_DEFINITIONS));
-  for (const row of rows.docs) if (row.data().published) required.add(row.id);
+  for (const row of rows) if (row.data().published) required.add(row.id);
   // A gated, unowned route has no public settings consumer to prove. Retained
   // owners are still checked below; an owned route can never bypass its fence.
   if (capability?.dataHubReportingVersion !== 1) required.delete("data-hub");
   return required;
 }
-async function pageProofPrerequisites({ firestore, transaction, rendererSha }) {
+async function pageProofPrerequisites({ firestore, transaction, rendererSha, homeOnly }) {
   const [rows, deployment, context, capability] = await Promise.all([
-    transaction.get(firestore.collection("cmsPages").limit(MAX_PAGES + 1)),
+    readPageRows({ firestore, transaction, homeOnly }),
     transaction.get(firestore.doc("system/publicDeployment")),
     transaction.get(firestore.doc("system/publicDeployment/contexts/public")),
     readNoBuildPageCapability({ firestore, transaction }),
   ]);
-  if (rows.size > MAX_PAGES) refuse("The Page settings proof exceeds its bound.");
-  const required = requiredPages(rows, capability);
+  const required = requiredPages(rows, capability, homeOnly);
   const pointer = deployment.data();
   const publicContext = context.data();
   if (
@@ -106,7 +119,7 @@ async function pageProofPrerequisites({ firestore, transaction, rendererSha }) {
     missing.add("schedule");
     missing.add("live");
   }
-  for (const row of rows.docs) {
+  for (const row of rows) {
     const published = row.data().published;
     if (published && !Object.hasOwn(PUBLIC_PAGE_DEFINITIONS, row.id) && !publicPagePath(row.id, published.metadata))
       missing.add(row.id);
@@ -122,14 +135,16 @@ async function pageCoverage({
   scheduleCapture,
   readHomeSource,
   homeCodeCapture,
+  homeOnly,
 }) {
   const [rows, capability] = await Promise.all([
-    transaction.get(firestore.collection("cmsPages").limit(MAX_PAGES + 1)),
+    readPageRows({ firestore, transaction, homeOnly }),
     readNoBuildPageCapability({ firestore, transaction }),
   ]);
-  if (rows.size > MAX_PAGES) refuse("The Page settings proof exceeds its bound.");
-  const required = requiredPages(rows, capability);
-  const owners = await listNoBuildPageOwners({ firestore, transaction });
+  const required = requiredPages(rows, capability, homeOnly);
+  const owners = homeOnly
+    ? [await readNoBuildPageOwner({ firestore, transaction, pageId: "home" })].filter(({ state }) => state)
+    : await listNoBuildPageOwners({ firestore, transaction });
   if (owners.length > MAX_PAGES) refuse();
   const contexts = [];
   const missing = [];
@@ -165,7 +180,7 @@ async function pageCoverage({
       return { contexts };
     }
     const definition = PUBLIC_PAGE_DEFINITIONS[id];
-    const document = rows.docs.find((row) => row.id === id)?.data();
+    const document = rows.find((row) => row.id === id)?.data();
     const metadata = document?.published?.metadata;
     const paths = new Set(
       [
@@ -200,7 +215,7 @@ async function pageCoverage({
     if (group.missing) missing.push(group.missing);
   }
   const rosterDigest = digest(
-    rows.docs
+    rows
       .map((row) => ({
         id: row.id,
         published: row.data().published ?? null,
@@ -426,6 +441,7 @@ async function confirmNoBuildPageSettings({
     waitingForInputs = false,
     continuingPosts = false,
     wakeEnded = false;
+  const reports = [];
   try {
     const outcome = await provePageConsumers({
       firestore,
@@ -438,12 +454,17 @@ async function confirmNoBuildPageSettings({
       now,
       deadline,
       currentCodeRequest,
-      log,
+      report: (entry) => reports.push(entry),
       proof,
       fetchPurge,
       purgeConfig,
     });
     ({ waitingForInputs = false, continuingPosts = false, wakeEnded = false, failureReason, ...result } = outcome);
+    if (!result.confirmed && !continuingPosts && !wakeEnded && !waitingForInputs && (await proof.sourceMoved())) {
+      wakeEnded = true;
+      return { confirmed: false };
+    }
+    for (const entry of reports) log.warn("Page consumer confirmation is unavailable", entry);
     if (!result.confirmed && !continuingPosts && !wakeEnded) {
       const missingPageCount = result.missingPages?.length ?? 0;
       const missingPostCount = result.missingPosts?.length ?? 0;
@@ -453,11 +474,24 @@ async function confirmNoBuildPageSettings({
     }
     return result;
   } catch (error) {
+    // A database step that the wake's deadline cuts spends no attempt, like a public read (#1208). Nor does a run
+    // whose shared state moved under it (#2116).
+    if (endedByWake(error) || (await proof.sourceMoved())) {
+      wakeEnded = true;
+      return { confirmed: false };
+    }
+    for (const entry of reports) log.warn("Page consumer confirmation is unavailable", entry);
     log.warn("Page consumer confirmation refused", { operationId, causes: confirmationErrorCauses(error) });
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
   } finally {
-    await proof.finish(result?.confirmed === true, { waitingForInputs, continuingPosts, wakeEnded, failureReason });
+    await proof.finish(result?.confirmed === true, {
+      waitingForInputs,
+      continuingPosts,
+      wakeEnded,
+      failureReason,
+      missingPosts: result?.missingPosts,
+    });
   }
 }
 
@@ -472,11 +506,13 @@ async function provePageConsumers({
   now,
   deadline,
   currentCodeRequest,
-  log,
+  report,
   proof,
   fetchPurge,
   purgeConfig,
 }) {
+  const { homeOnly, showsPost } = settingsProofScope(queue);
+  const wakeIsOver = (error) => endedByWake(error) || now() >= deadline;
   // Known missing runtime, packet or roster inputs cannot be repaired by
   // repeatedly reading the full CODE object. Recheck cheap authority each tick.
   const prerequisites = await runReadOnlyTransaction(firestore, (transaction) =>
@@ -484,6 +520,7 @@ async function provePageConsumers({
       firestore,
       transaction,
       rendererSha: identity.rendererSha,
+      homeOnly,
     }),
   );
   if (!prerequisites.missingPages.length && now() < deadline) {
@@ -499,7 +536,7 @@ async function provePageConsumers({
     } catch (error) {
       if (endedByWake(error)) return { confirmed: false, wakeEnded: true };
       return {
-        ...unavailablePageConsumers([{ pageId: "home", error }], log),
+        ...unavailablePageConsumers([{ pageId: "home", error }], report),
         waitingForInputs: prerequisites.missingPages.length > 0,
       };
     }
@@ -509,7 +546,7 @@ async function provePageConsumers({
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   let codeCapture;
   const readPostCoverage = () =>
-    withinDeadline(deadline - now(), () =>
+    withinWakeDeadline(deadline - now(), () =>
       runReadOnlyTransaction(firestore, (transaction) =>
         postSettingsCoverage({
           firestore,
@@ -517,6 +554,7 @@ async function provePageConsumers({
           identity,
           target,
           codeCapture,
+          showsPost,
         }),
       ),
     );
@@ -532,7 +570,8 @@ async function provePageConsumers({
         deadline,
       });
       postCoverage = await readPostCoverage();
-    } catch {
+    } catch (error) {
+      if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
       return { confirmed: false, missingPosts: postCoverage.missingPosts };
     }
   }
@@ -548,8 +587,12 @@ async function provePageConsumers({
       now,
       deadline,
     });
-  } catch {
-    return { confirmed: false, missingPages: ["schedule", "live"] };
+  } catch (error) {
+    if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
+    return unavailablePageConsumers(
+      ["schedule", "live"].map((pageId) => ({ pageId, error })),
+      report,
+    );
   }
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   let homeCodeCapture;
@@ -562,11 +605,12 @@ async function provePageConsumers({
       now,
       deadline,
     });
-  } catch {
-    return { confirmed: false, missingPages: ["home"] };
+  } catch (error) {
+    if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
+    return unavailablePageConsumers([{ pageId: "home", error }], report);
   }
   const homeCapture = createHomeProviderCapture({ firestore, target, now, deadline });
-  const readCoverage = () =>
+  const readCoverage = (homeOnly) =>
     runReadOnlyTransaction(firestore, (transaction) =>
       pageCoverage({
         firestore,
@@ -576,14 +620,15 @@ async function provePageConsumers({
         scheduleCapture,
         readHomeSource: homeCapture.readHomeSource,
         homeCodeCapture,
+        homeOnly,
       }),
     );
-  // Capture provider bytes, then repeat all native Page dependencies in a
-  // fresh snapshot after IO with no live source fallback.
+  // Only Home reads provider bytes. Capture them, then read every native Page
+  // dependency in a fresh snapshot after IO with no live source fallback.
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
-  await withinDeadline(deadline - now(), () => readCoverage());
+  await withinWakeDeadline(deadline - now(), () => readCoverage(true));
   homeCapture.seal();
-  const coverage = await withinDeadline(deadline - now(), () => readCoverage());
+  const coverage = await withinWakeDeadline(deadline - now(), () => readCoverage(homeOnly));
   if (coverage.missing.length) return { confirmed: false, missingPages: coverage.missing };
   const proofs = [
     ...coverage.owners.map(({ state }) => ({
@@ -619,25 +664,42 @@ async function provePageConsumers({
     if (failures.some(({ error }) => endedByWake(error))) {
       return failures.every(({ error }) => endedByWake(error))
         ? { confirmed: false, wakeEnded: true }
-        : unavailablePageConsumers(failures, log);
+        : unavailablePageConsumers(failures, report);
     }
     // A prior-slug redirect has no settings frame. Check canonical Post details
     // after Pages so a Post refusal can still report any earlier Page failures.
     posts = await readPostSettingsProof({ coverage: postCoverage, target, headers, fetchPublic, now, deadline, proof });
   } catch (error) {
-    if (endedByWake(error) && failures.every(({ error }) => endedByWake(error))) {
-      return { confirmed: false, wakeEnded: true };
+    if (endedByWake(error)) {
+      return failures.every(({ error }) => endedByWake(error))
+        ? { confirmed: false, wakeEnded: true }
+        : unavailablePageConsumers(failures, report);
     }
-    if (failures.length) unavailablePageConsumers(failures, log);
+    if (failures.length) unavailablePageConsumers(failures, report);
     throw error;
   }
-  if (failures.length) return unavailablePageConsumers(failures, log);
+  if (posts.failed)
+    report({
+      missingPosts: posts.failed.slice(0, 8),
+      missingPostCount: posts.failed.length,
+      ...(posts.error ? { causes: confirmationErrorCauses(posts.error) } : {}),
+    });
+  if (failures.length) return unavailablePageConsumers(failures, report);
+  if (posts.failed)
+    return {
+      confirmed: false,
+      missingPosts: posts.failed,
+      failureReason: {
+        code: "post_readback_failed",
+        ...(posts.error ? { causes: confirmationErrorCauses(posts.error, { includeSource: false }) } : {}),
+      },
+    };
   if (!posts.ready) return { confirmed: false, continuingPosts: posts.advanced, wakeEnded: true };
   const receipts = results.filter((result) => result.kind === "page");
   const contextReceipts = results.filter((result) => result.kind === "context").map((result) => result.receipt);
   const { readSettingsPublication } = require("./settings-publication");
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
-  return withinDeadline(deadline - now(), () =>
+  return withinWakeDeadline(deadline - now(), () =>
     firestore.runTransaction(async (nativeTransaction) => {
       const transaction = settingsProofTransaction(nativeTransaction);
       let accepted;
@@ -672,7 +734,14 @@ async function provePageConsumers({
       const identity =
         accepted.queue.settingsPublication ?? accepted.queue.libraryCardPublication ?? accepted.queue.recordPublication;
       if (now() >= deadline) return { confirmed: false, wakeEnded: true };
-      const currentPosts = await postSettingsCoverage({ firestore, transaction, identity, target, codeCapture });
+      const currentPosts = await postSettingsCoverage({
+        firestore,
+        transaction,
+        identity,
+        target,
+        codeCapture,
+        showsPost,
+      });
       if (currentPosts.missingPosts.length || digest(currentPosts) !== digest(postCoverage)) {
         refuse("The published Post roster or its public dependencies changed during the settings proof.");
       }
@@ -684,6 +753,7 @@ async function provePageConsumers({
         scheduleCapture,
         readHomeSource: homeCapture.readHomeSource,
         homeCodeCapture,
+        homeOnly,
       });
       if (
         current.missing.length ||

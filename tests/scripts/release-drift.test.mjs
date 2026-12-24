@@ -74,7 +74,7 @@ function provider({ functions = recorded.functions, fixture = recorded.fixtureAr
   return { http, calls };
 }
 const run = (fake, options = {}) => checkReleaseDrift({ target: { environment: "production", projectId: "njpbs-site", publicOrigin: "https://njpbs.org" },
-  registry, source: source(options.snippetSha256, options.staleFunctions), env, http: fake.http, after: options.after ?? false,
+  registry, source: source(options.snippetSha256, options.staleFunctions), env: { ...env, ...options.env }, http: fake.http, after: options.after ?? false,
   seedFixture: options.seedFixture });
 const line = (lines, start) => lines.find(text => text.includes(start)) ?? "";
 
@@ -213,6 +213,24 @@ test("a target that equals the source passes, also after a release", async () =>
   const { lines, failed } = await run(fake, { after: true, snippetSha256: oct8 });
   assert.deepEqual(lines.filter(text => /^(FAIL|diff)/.test(text)), []);
   assert.equal(failed, false);
+});
+
+test("a private setting without its secret stops the release, and no line shows a value", async () => {
+  const name = "CMS_BUG_REPORT_EMAIL_BCC", value = "copy@example.test";
+  const functions = { functions: [...exported].map(fn => ({ name: `projects/njpbs-site/locations/us-central1/functions/${fn}`,
+    serviceConfig: { environmentVariables: { CMS_ADMIN_BUILD_REVISION: functionsCommit, [name]: JSON.stringify([value]) } } })) };
+  const read = async (environment, after) => {
+    const { lines } = await run(provider({ functions }), { env: environment, after });
+    assert.doesNotMatch(lines.join("\n"), /example\.test/);
+    return [line(lines, "check 6"), line(lines, "private settings: differs")];
+  };
+  const passed = "ok   check 6 private settings";
+  assert.deepEqual(await read({ [name]: "" }), [`FAIL check 6 private settings: ${name} is live and this environment has no secret for it`, ""]);
+  assert.deepEqual(await read({ [name]: value }), [passed, ""]);
+  assert.deepEqual(await read({ [name]: "other@example.test" }), [passed, `diff private settings: differs: ${name}`]);
+  assert.deepEqual(await read({ [name]: "other@example.test" }, true), [passed, `FAIL private settings: differs: ${name}`]);
+  const [refused] = await read({ [name]: value, CMS_DEPLOYMENT_VARIABLES_JSON: JSON.stringify({ [name]: value }) });
+  assert.match(refused, /^FAIL check 6 private settings: Private configuration found in repository variables: CMS_BUG_REPORT_EMAIL_BCC\./);
 });
 
 test("a Function counts as current when its code at the deploy commit equals the source's", async () => {

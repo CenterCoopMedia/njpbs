@@ -1,0 +1,79 @@
+import { expect, it, vi } from "vitest";
+import { oldStoryPath } from "../packages/content-core/src/spotlight-archive-paths";
+import { oldListPath } from "../packages/content-core/src/spotlight-old-lists";
+import { oldLinkResponse } from "../workers/src/public-archive-old-links";
+
+const missing = () => new Response("Not found", { status: 404 });
+const authors: Record<string, unknown> = {
+  "/authors/first-person/": { name: "First Person" },
+  "/authors/f-person/": { moved: "/authors/first-person/" },
+  "/authors/staff-person/": { moved: "/authors/staff-person/njspotlight/", temporary: true },
+};
+const lists = {
+  topicOfTag: async (tag: string) => (tag === "n-j" ? "nj" : null),
+  readAuthor: async (path: string) => authors[path] ?? null,
+};
+const get = (path: string, storyAt: (path: string) => Promise<string | null>, response = missing(), method = "GET") =>
+  oldLinkResponse(new Request(`https://example.org${path}`, { method }), response, { storyAt, ...lists });
+
+it("knows the address of each kind of story on the old site", () => {
+  const paths = ["/2012/06/12-0614-0121/", "/stories/11/1102/0028/", "/stories/15/06/18/state-board/", "/video/caf%c3%a9",
+    "/podcast/episode-5/", "/special-report/guide/", "/blog-post/note/"];
+  expect(paths.map(oldStoryPath)).toEqual([...paths.slice(0, 3), "/video/caf%C3%A9/", ...paths.slice(4)]);
+  const others = ["/", "/2012/06/", "/video/", "/video/a/b/", "/tag/water/", "/njspotlight/story/", "/video/a%2Fb/", undefined];
+  expect(others.map(oldStoryPath)).toEqual(others.map(() => null));
+});
+
+it("leads an old address that finds nothing to its story", async () => {
+  const storyAt = vi.fn(async () => "new-slug");
+  const response = await get("/2012/06/old-slug?a=1", storyAt);
+  expect(storyAt).toHaveBeenCalledWith("/2012/06/old-slug/");
+  expect([response!.status, response!.headers.get("location")]).toEqual([301, "/njspotlight/new-slug/?a=1"]);
+});
+
+it("leaves every other request alone", async () => {
+  const storyAt = vi.fn(async () => "new-slug");
+  expect(await get("/2012/06/old-slug/", storyAt, new Response("A page here"))).toBeNull();
+  expect(await get("/about/", storyAt)).toBeNull();
+  expect(await get("/2012/06/old-slug/", storyAt, missing(), "POST")).toBeNull();
+  expect(storyAt).not.toHaveBeenCalled();
+  expect(await get("/2012/06/never-there/", async () => null)).toBeNull();
+});
+
+it("does not say that a story is missing when the database gives no answer", async () => {
+  const response = await get("/2012/06/old-slug/", async () => { throw new Error("No answer"); });
+  expect([response!.status, response!.headers.get("cache-control")]).toEqual([503, "no-store"]);
+  expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("spotlight-archive-unavailable");
+});
+
+it("knows the address of each kind of list on the old site", () => {
+  const known = {
+    "/politics/": { topic: "politics" },
+    "/politics/elections": { topic: "elections" },
+    "/category/energy-environment/page/2/": { topic: "energy-and-environment" },
+    "/tag/Caf%c3%a9-life/page/3/": { tag: "cafe-life" },
+    "/author/first-person/page/2": { author: "first-person" },
+  };
+  expect(Object.keys(known).map(oldListPath)).toEqual(Object.values(known));
+  const others = ["/", "/about/", "/about/education/", "/politics/unknown/", "/page/2/", "/tag/", "/tag/water/feed/", "/tag/%/",
+    "/author/first-person/feed/", "/author/..%2F/"];
+  expect(others.map(oldListPath)).toEqual(others.map(() => null));
+});
+
+it("leads an old section, tag or author to its page here", async () => {
+  const leads = async (path: string) => (await get(path, async () => null))?.headers.get("location");
+  expect(await leads("/politics/?a=1")).toBe("/njspotlight/topics/politics/?a=1");
+  expect(await leads("/tag/n-j/")).toBe("/njspotlight/topics/nj/");
+  expect(await leads("/author/first-person/page/2/")).toBe("/authors/first-person/");
+  expect(await leads("/author/f-person/")).toBe("/authors/first-person/");
+  expect(await leads("/author/staff-person/")).toBe("/authors/staff-person/");
+  expect(await leads("/tag/never-there/")).toBeUndefined();
+  expect(await leads("/author/never-there/")).toBeUndefined();
+  expect(await get("/politics/", async () => null, new Response("A page here"))).toBeNull();
+});
+
+it("leads an address that the old site sent on to the story it named", async () => {
+  const storyAt = async (path: string) => (path === "/2020/08/gas-tax-50-cents-gallon-increase/" ? "gas-tax" : null);
+  const response = await get("/2020/08/nj-gas-tax-jumps-to-over-50-cents-a-gallon", storyAt);
+  expect(response!.headers.get("location")).toBe("/njspotlight/gas-tax/");
+});

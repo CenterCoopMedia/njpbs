@@ -65,6 +65,8 @@ it("forwards the real processor refreshing callback through the paired runtime t
     storage: expect.objectContaining({ get: expect.any(Function) }),
   });
   expect(mocks.process.mock.lastCall?.[0].dependencies.readReportingInput).toBeTypeOf("function");
+  // This runtime has ended, and the job gets that signal.
+  expect(mocks.process.mock.lastCall?.[0].signal.aborted).toBe(true);
   expect(mocks.close).toHaveBeenCalledOnce();
   expect(mocks.removeApp).toHaveBeenCalledOnce();
 });

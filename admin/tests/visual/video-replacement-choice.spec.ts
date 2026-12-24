@@ -88,7 +88,16 @@ for (const width of [390, 1440]) {
     expectSamePlace(await use.boundingBox(), usePlace);
     expect(await page.evaluate(() => (window as unknown as { shifts: number[] }).shifts)).toEqual([]);
 
+    // React schedules the render after a reply with a message. On a busy page a frame comes before it, as here.
+    await page.evaluate(() => {
+      const post = MessagePort.prototype.postMessage;
+      MessagePort.prototype.postMessage = function (this: MessagePort, ...message: unknown[]) {
+        setTimeout(() => Reflect.apply(post, this, message), 100);
+      } as typeof post;
+    });
     await use.click();
+    await expect(use).toHaveAttribute("aria-disabled", "true");
+    await expect(use, "the button keeps the focus while the choice is sent").toBeFocused();
     await expect(dialog).toBeHidden();
     await expect(versions.getByRole("heading", { name: "File versions" })).toBeFocused();
     expect(choices).toEqual([{ sourceId: "video-library", assetId: current.id, replacementId: "waiting-1", action: "use" }]);

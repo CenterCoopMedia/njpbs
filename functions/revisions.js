@@ -232,6 +232,7 @@ function revisionSummaryFromDoc(doc) {
     beforeVersion: positiveVersion(before?.version),
     version: positiveVersion(after?.version),
     contentVersion: positiveVersion(after?.contentVersion ?? after?.version),
+    restoredVersion: positiveVersion(data.sourceContentVersion),
     beforeStatus: statusValue(before?.status),
     status: statusValue(after?.status),
     beforeBlockCount: blockCount(before),

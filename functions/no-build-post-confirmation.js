@@ -7,7 +7,7 @@ const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { db } = require("./lib/firebase");
 const { TRANSPORT } = require("./lib/no-build-post-publication");
-const { recoverNoBuildPostDetail } = require("./lib/no-build-post-recovery");
+const { recoverNoBuildPostDetail, purgePublicHome } = require("./lib/no-build-post-recovery");
 const { postProofDue } = require("./lib/no-build-post-proof-state");
 const { confirmationErrorCauses } = require("./lib/confirmation-error-causes");
 const {
@@ -97,6 +97,16 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       });
     }
     if (queue?.transport === "public-context-no-build-v1") {
+      // A list at the edge can name a Program that was just withdrawn, also while a pause holds the full build.
+      if (queue.recordPublication && !before?.recordPublication) {
+        try {
+          /** @type {any} */
+          const options = { ...network, target: readback().target, purgeConfig: config() };
+          await purgePublicHome(options);
+        } catch (error) {
+          logger.warn("Public list purge failed after a record change", { causes: confirmationErrorCauses(error) });
+        }
+      }
       if (queue.recordPublication && queue.recordRegeneration) {
         const work = await require("./lib/no-build-record-retry").resumeDeferredRecordPublication({
           firestore,
@@ -274,7 +284,8 @@ const onNoBuildPostConfirmationRecovery = onSchedule(
             const client = productionAlerts.createTelegramClient({
               fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5_000) }),
             });
-            return client.sendMessage(productionAlerts.TELEGRAM_CHAT_ID.value(), message);
+            // The client sends HTML, and an alert is plain text that can hold a title.
+            return client.sendMessage(productionAlerts.TELEGRAM_CHAT_ID.value(), productionAlerts.escapeHtml(message));
           },
         });
     }

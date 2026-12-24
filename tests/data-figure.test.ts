@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   isDataFigureData,
+  withFigureOption,
   type DataFigureData,
+  type DataFigureOptions,
   type DatasetPublicProjection,
 } from "../packages/content-core/src/data-figure";
 import { formatDatasetMargin, formatDatasetValue, renderDataFigure } from "../packages/content-core/src/data-figure-render";
@@ -397,5 +399,54 @@ describe("a data figure with margins of error", () => {
   it("uses the unit of the value", () => {
     expect(formatDatasetMargin(1374, "usd")).toBe("$1,374");
     expect(formatDatasetMargin(0.3, "percent_change")).toBe("0.3 percentage points");
+  });
+
+  it("accepts only known options and keeps no empty ones", () => {
+    const options = { only: "chart", heading: "Own", introduction: "Text", comparisons: false, breakdowns: false, method: false, downloads: false };
+    expect(isDataFigureData({ ...data, options }, true)).toBe(true);
+    for (const wrong of [{}, null, [], { only: "map" }, { heading: "" }, { heading: "x".repeat(301) }, { introduction: "x".repeat(1001) },
+      { method: true }, { source: false }, { extra: 1 }])
+      expect(isDataFigureData({ ...data, options: wrong }, true)).toBe(false);
+    const one = withFigureOption(data, "method", false);
+    expect(one).toEqual({ ...data, options: { method: false } });
+    expect(withFigureOption(one, "method", undefined)).toEqual(data);
+    expect(withFigureOption(withFigureOption(data, "heading", "Own"), "heading", "")).not.toHaveProperty("options");
+  });
+
+  it("shows the chosen parts, and always the measure, its source and its dates", () => {
+    const full = projection();
+    full.release.breakdowns = [{ title: "By county", rows: [{ label: "Essex", value: 2 }] }];
+    full.release.comparators = [{ label: "U.S. rate", unit: "percent", value: 3.9, adjustment: full.release.adjustment, period: full.release.period,
+      geography: { level: "nation", code: "US", label: "United States" }, source: full.release.source, comparisonNote: "Same table." }];
+    full.release.reuse.exports = "allowed";
+    const parts = { number: 'class="cms-data-figure__value"', chart: "<svg", table: "<caption>Source values", comparisons: "Comparison context",
+      breakdowns: "<caption>By county", method: full.release.methodNote, downloads: "Download the data" };
+    const shown = (options?: DataFigureOptions, display: "compact" | "expanded" = "expanded") => {
+      const html = renderDataFigure("figure-a", { ...data, display, ...(options ? { options } : {}) }, full);
+      for (const fixed of [full.release.label, full.release.source.title, "Released ", "Headline coverage"]) expect(html).toContain(fixed);
+      return Object.entries(parts).filter(([, text]) => html.includes(text)).map(([name]) => name);
+    };
+    const notes = ["comparisons", "method", "downloads"];
+    for (const display of ["compact", "expanded"] as const) {
+      expect(shown(undefined, display)).toEqual(Object.keys(parts));
+      expect(shown({ only: "number" }, display)).toEqual(["number", ...notes]);
+      expect(shown({ only: "chart" }, display)).toEqual(["chart", ...notes]);
+      expect(shown({ only: "table" }, display)).toEqual(["table", "comparisons", "breakdowns", "method", "downloads"]);
+      for (const name of ["comparisons", "breakdowns", "method", "downloads"] as const)
+        expect(shown({ [name]: false }, display)).toEqual(Object.keys(parts).filter((part) => part !== name));
+      expect(shown({ only: "number", comparisons: false, method: false, downloads: false }, display)).toEqual(["number"]);
+    }
+    const plain = renderDataFigure("figure-a", { ...data, options: { only: "table", method: false, comparisons: false } }, full);
+    expect(plain).not.toContain("<details");
+    expect(renderDataFigure("figure-a", { ...data, display: "compact", options: { method: false } }, full)).toContain("<summary>View chart, source values and comparisons</summary>");
+  });
+
+  it("puts the own heading and introduction in place and keeps the name of the measure", () => {
+    const html = renderDataFigure("figure-a", { ...data, options: { heading: "Rent <up>", introduction: "First.\nSecond & third." } }, projection(), 3);
+    const { label, period } = projection().release;
+    expect(html).toContain(`<h3>Rent &lt;up&gt;</h3><p class="cms-data-figure__introduction">First.\nSecond &amp; third.</p>`);
+    expect(html).toContain(`<p class="cms-data-figure__context"><span>${label}</span><span>${period.label}</span>`);
+    // Spaces alone change nothing.
+    expect(renderDataFigure("figure-a", { ...data, options: { heading: " ", introduction: " " } }, projection())).toBe(renderDataFigure("figure-a", data, projection()));
   });
 });

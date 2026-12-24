@@ -186,6 +186,12 @@ export type NoBuildPostReadOptions =
       withdrawnAddresses?: true;
       meaningWithdrawalSources?: true;
       retainedAggregate?: true;
+      /** The Worker removes a withdrawn Program or Event by its address. */
+      withdrawnRecords?: true;
+      /** The Worker removes the links to the outside address of a withdrawn Page. */
+      withdrawnLinks?: true;
+      /** The Worker can render this list from the accepted Programs or Posts. */
+      liveRecords?: true;
       /** The Worker renews an answer that it already holds. Only the timing log uses this. */
       background?: true;
       /** The SHA-256 of a large file that the Worker keeps, or "" when it has none (#2098). */
@@ -239,7 +245,7 @@ export interface NoBuildPostReply {
   headers?: Record<string, string>;
   bytes?: string;
   /** Every withdrawal since these background bytes were verified. The Worker removes them. */
-  withdrawn?: { revision: number; posts: { postId: string; slugs: string[] }[]; pages: string[] };
+  withdrawn?: { revision: number; posts: { postId: string; slugs: string[] }[]; pages: string[]; links?: string[] };
   /** Only for a request with `held`: the large file of this answer. With `held: true`, `bytes` is empty. */
   file?: { digest: string; held: boolean };
 }
@@ -572,6 +578,24 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return this.#readSpotlight(address, (stories) => stories.topicSlugs());
   }
 
+  /** The slug that the lists show in place of this story, or null. Each story page asks, so no limit counts it. */
+  async getSpotlightMainStory(slug: string): Promise<string | null> {
+    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").mainStory(slug);
+  }
+
+  /** The slug of the story that had this path on the old site, or null. */
+  async getSpotlightStoryAtOldPath(path: string): Promise<string | null> {
+    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").storyAtOldPath(path);
+  }
+
+  /** The address name of the topic page for a tag of the old site, or null. */
+  async getSpotlightTopicOfOldTag(tag: string): Promise<string | null> {
+    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").topicOfOldTag(tag);
+  }
+
   async #readSpotlight<T>(
     address: string,
     read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,
@@ -754,6 +778,9 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     const meaningWithdrawalSources =
       options && "meaningWithdrawalSources" in options ? options.meaningWithdrawalSources : undefined;
     const retainedAggregate = options && "retainedAggregate" in options ? options.retainedAggregate : undefined;
+    const liveRecords = options && "liveRecords" in options ? options.liveRecords : undefined;
+    const withdrawnRecords = options && "withdrawnRecords" in options ? options.withdrawnRecords : undefined;
+    const withdrawnLinks = options && "withdrawnLinks" in options ? options.withdrawnLinks : undefined;
     const background = options && "background" in options ? options.background : undefined;
     const held = options && "held" in options ? options.held : undefined;
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
@@ -769,6 +796,9 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         withdrawnAddresses,
         meaningWithdrawalSources,
         retainedAggregate,
+        liveRecords,
+        withdrawnRecords,
+        withdrawnLinks,
         background,
         held,
       }),

@@ -32,7 +32,11 @@ const {
 } = require("./media-discovery-cursor");
 
 const MAX_DISCOVERY_CANDIDATES = 120;
-const MAX_DISCOVERY_PAGE_SIZE = 30;
+// A filtered or merged list drops some candidates, so a longer page reads more of them.
+const DISCOVERY_CANDIDATES_PER_ROW = 4;
+const DEFAULT_DISCOVERY_PAGE_SIZE = 30;
+// Favorite states for a page come with it, and one read answers up to 100 items.
+const MAX_DISCOVERY_PAGE_SIZE = 100;
 const OWNER_CHUNK_SIZE = 6;
 // A keyword search drops the summaries that cannot reach the first page after this many
 // candidates, so the summaries it holds stay bounded as the library grows.
@@ -346,7 +350,7 @@ async function readIndexedMedia(
   if (user.approvedActive !== true) throw new MediaDiscoveryError(403, "You do not have permission to list media.");
   const stateRef = firestore.doc(MEDIA_DISCOVERY_STATE);
   const state = await readyDiscoveryState(firestore);
-  const pageSize = Math.min(query.pageSize ?? MAX_DISCOVERY_PAGE_SIZE, MAX_DISCOVERY_PAGE_SIZE);
+  const pageSize = Math.min(query.pageSize ?? DEFAULT_DISCOVERY_PAGE_SIZE, MAX_DISCOVERY_PAGE_SIZE);
   const context = searchContext(user, query, categoryLabels, summaryFields, pageSize);
   const { owners, indexedKinds, usable } = context;
   const binding = discoveryDigest({
@@ -380,7 +384,7 @@ async function readIndexedMedia(
   // Descriptive filters and merging owner branches need a larger bounded slice.
   const candidateBudget =
     query.categories.length || query.metadataUpdateRequested || hasMetadataBounds(query) || branches > 1
-      ? MAX_DISCOVERY_CANDIDATES
+      ? Math.max(MAX_DISCOVERY_CANDIDATES, pageSize * DISCOVERY_CANDIDATES_PER_ROW)
       : pageSize;
   const branchLimit = Math.max(1, Math.floor(candidateBudget / Math.max(branches, 1)));
   const snapshots = await Promise.all(

@@ -1,0 +1,12 @@
+.staff-email-choices {
+  display: grid;
+  gap: var(--group-gap);
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.staff-email-choices .control-presentation-option {
+  min-height: 0;
+}

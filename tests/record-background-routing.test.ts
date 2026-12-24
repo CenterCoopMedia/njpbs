@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createTransitionalPostReadWorker } from "../workers/src/transitional-post-read-worker";
+import { withoutWithdrawnPosts } from "../workers/src/withdrawn-post-lists";
 import type { NoBuildPostReply } from "../cms-api/src/index";
 import { recordAsset, recordRead } from "../site/tests/fixtures/published-records/fixtures";
 import type { RecordRouteAuthority, RecordWithdrawal } from "../workers/src/durable-record-withdrawals";
@@ -7,7 +8,7 @@ import type { RecordRouteAuthority, RecordWithdrawal } from "../workers/src/dura
 const sha = "a".repeat(40), contextDigest = "b".repeat(64), origin = "https://njpbs.org";
 const marker: RecordWithdrawal = { recordId: "program-one", family: "programs", operationId: "B".repeat(20),
   sourceVersion: 7, revision: 2, ownedPaths: ["/programs/example/", "/programs/former/", "/shows/example/"], verifiedAt: 1234 };
-function harness(ready = true) {
+function harness(ready = true, lists = false) {
   const entries = new Map<string, Response>(), responses = new Set<Response>();
   const pending: Promise<unknown>[] = [];
   let authority: RecordRouteAuthority | null = { owned: true, withdrawal: null }, failed = false, unknown = false, calls = 0, authorityReads = 0;
@@ -17,9 +18,16 @@ function harness(ready = true) {
   let asset = () => new Response("Retained static Assets", { headers: { "content-type": "text/html" } });
   let afterDecision: (() => void) | undefined;
   let reply: NoBuildPostReply | undefined;
-  let rendered = 0;
+  let rendered = 0, listFails = false, liveReads = 0;
+  let live: () => Promise<NoBuildPostReply> = async () => { throw new Error("No live list"); };
+  let list = (titles: string) => `<!doctype html><html><main>${titles}</main></html>`;
+  const asked = new Map<string, unknown>();
+  // The last prepared list, whatever its age.
+  let retained: NoBuildPostReply = { kind: "background", status: 200, bytes: btoa("<!doctype html><html><main>Last prepared list</main></html>"),
+    headers: { "content-type": "text/html; charset=utf-8", "x-njpbs-public-context-revision": "4",
+      "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-renderer-sha": sha, "x-njpbs-background-purge-tag": "njpbs-post-background" } };
   const body = '<!doctype html><html><main>Frozen Program output</main></html>';
-  const worker = createTransitionalPostReadWorker({ rendererSha: sha, rendererReady: true, recordRendererReady: ready,
+  const worker = createTransitionalPostReadWorker({ rendererSha: sha, rendererReady: true, recordRendererReady: ready, authorityScope: {},
     cache: { async match(key) { const value = entries.get(String(key instanceof Request ? key.url : key));
       if (!value) return; const copy = value.clone(); responses.add(copy); return copy; },
     async put(key, value) { entries.set(String(key instanceof Request ? key.url : key), value); responses.add(value); } },
@@ -29,8 +37,10 @@ function harness(ready = true) {
       if (unknown) throw new Error("Durable withdrawal manifest is invalid");
       return authority && ({ ...authority, withdrawal: marker.ownedPaths.includes(path) ? authority.withdrawal : null });
     },
-    async getDecision(): Promise<NoBuildPostReply> {
-      calls++; if (failed) throw new Error("Authority unavailable"); afterDecision?.();
+    async getDecision(path, _method, options): Promise<NoBuildPostReply> {
+      if (path === "/posts/" && options && "retainedAggregate" in options) return retained;
+      if (path === "/posts/" && options && "liveRecords" in options) { liveReads++; return live(); }
+      asked.set(path, options); calls++; if (failed) throw new Error("Authority unavailable"); afterDecision?.();
       if (reply) return reply;
       return { kind: "background", status: 200, bytes: btoa(body), headers: {
         "content-type": "text/html; charset=utf-8", "x-njpbs-public-context-revision": "1",
@@ -41,13 +51,21 @@ function harness(ready = true) {
     },
     waitUntil: task => { pending.push(task); }, render: async () => { throw new Error("Record bytes need no Post render"); },
     renderRecord: async content => { rendered++; return `<!doctype html><html><main>${content.programs[0].title}</main></html>`; },
+    renderPostIndex: async content => { rendered++; if (listFails) throw new Error("The list did not render");
+      return list(content.posts.map(post => post.title).join()); },
+    ...(lists ? { readWithdrawnSlugs: async () => ({ withdrawalRevision: 0, slugs: [], postSlugsById: [] }) } : {}),
     fetchAsset: async () => asset(),
   });
-  return { worker, body, get rendered() { return rendered; }, get calls() { return calls; }, get authorityReads() { return authorityReads; },
+  return { worker, body, options: (path: string) => asked.get(path), get rendered() { return rendered; }, get calls() { return calls; }, get authorityReads() { return authorityReads; },
     missingAsset() { asset = () => new Response("Page not found", { status: 404 }); }, setAuthority(value: typeof authority) { authority = value; },
     setReply(value: NoBuildPostReply) { reply = value; }, gateAuthority() { gated = true; }, openAuthority() { gated = false; started.splice(0).forEach(release => release()); },
     nextRead: () => new Promise<() => void>(resolve => { const release = started.shift(); if (release) resolve(release); else waiting.push(resolve); }),
-    fail() { failed = true; }, unknown() { unknown = true; }, duringDecision(fn: typeof afterDecision) { afterDecision = fn; },
+    get liveReads() { return liveReads; }, setLive(value: typeof live) { live = value; }, renderList(value: typeof list) { list = value; },
+    // The edge copy of a page ends; the CMS answer stays.
+    expireEdge(path: string) { for (const key of entries.keys()) if (key.startsWith(`${origin}${path}?__background=`)) entries.delete(key); },
+    // A publication removes each tagged entry.
+    purge() { for (const [key, value] of entries) if (value.headers.has("cache-tag")) entries.delete(key); },
+    failList() { listFails = true; }, setRetained(value: NoBuildPostReply) { retained = value; }, fail() { failed = true; }, unknown() { unknown = true; }, duringDecision(fn: typeof afterDecision) { afterDecision = fn; },
     request: (path = "/programs/example/", method = "GET") => worker.fetch(new Request(origin + path, { method })),
     async drain() { while (pending.length) await Promise.all(pending.splice(0)); } };
 }
@@ -195,6 +213,114 @@ it("renders an accepted Program that is newer than its prepared output, and cach
   expect(first!.headers.get("x-njpbs-background-state")).toBeNull();
   expect((await h.request(livePath))!.headers.get("x-njpbs-background-cache")).toBe("HIT"); expect(h.rendered).toBe(1);
 });
+it("renders the list of accepted Programs that is newer than its prepared output", async () => {
+  const { programKeyArt, ...read } = liveProgram({ title: "Edited title" }).published as { programKeyArt: unknown };
+  const reply: NoBuildPostReply = { kind: "record", status: 200, published: { ...read, kind: "published-program-index", programGridArt: [programKeyArt] },
+    headers: { "x-njpbs-public-context-revision": "4", "x-njpbs-background-purge-tag": "njpbs-post-background" } };
+  const h = harness(); h.setReply(reply);
+  const first = await h.request("/programs/"); expect(first?.status).toBe(200); expect(await first!.text()).toContain("Edited title"); await h.drain();
+  expect(first!.headers.get("x-njpbs-background-state")).toBeNull();
+  expect((await h.request("/programs/"))!.headers.get("x-njpbs-background-cache")).toBe("HIT"); expect(h.rendered).toBe(1);
+  expect(h.options("/programs/")).toMatchObject({ liveRecords: true });
+  // One Program's page never takes a list, and the other lists do not ask for one.
+  const detail = harness(); detail.setReply({ ...reply, headers: { ...liveProgram().headers } });
+  expect(await (await detail.request(livePath))!.text()).toBe("Retained static Assets"); expect(detail.rendered).toBe(0);
+  const events = harness(); await events.request("/events/"); expect(events.options("/events/")).not.toHaveProperty("liveRecords");
+});
+const listDigest = (letter: string) => letter.repeat(64);
+/** A prepared list that is older than the newest Post change, and the accepted Posts of that change. */
+function listReplies(revision = "4", prepared = "c", title = "New Post") {
+  const document = { id: "new-post", status: "published", publiclyVisible: true, deleted: false, publishAt: "2026-10-15T12:00:00.000Z",
+    published: { sourceVersion: 1, publishedAt: "2026-10-15T12:00:00.000Z", metadata: { type: "post", slug: "new-post", previousSlugs: [],
+      title, date: "2026-10-15", tags: [], locale: "en" }, blocks: [] } };
+  const headers = { "x-njpbs-public-context-revision": revision, "x-njpbs-list-revision": revision, "x-njpbs-background-purge-tag": "njpbs-post-background" };
+  const live: NoBuildPostReply = { kind: "record", status: 200, headers, published: { kind: "published-post-index", complete: true, documents: [document],
+    assets: [], authors: [], settings: [], navigationPages: [], sourceSeal: recordRead("programs", sha).sourceSeal } };
+  const behind: NoBuildPostReply = { kind: "background", status: 200, bytes: btoa("<!doctype html><html><main>Prepared list</main></html>"),
+    headers: { ...headers, "content-type": "text/html; charset=utf-8", "x-njpbs-background-context-sha256": listDigest(prepared),
+      "x-njpbs-background-renderer-sha": sha, "x-njpbs-background-state": "stale" } };
+  return { live, behind };
+}
+it("answers with the prepared list at once, and with the newer list when its background copy is ready (#1022)", async () => {
+  const { live, behind } = listReplies(); const h = harness(true, true); h.setReply(behind);
+  let release = () => {}; h.setLive(() => new Promise(resolve => { release = () => resolve(live); }));
+  // The live read does not end, and the reader has the prepared list.
+  for (const cache of ["MISS", "HIT"]) {
+    const first = await h.request("/posts/"); expect(first?.status).toBe(200); expect(await first!.text()).toContain("Prepared list");
+    expect(first!.headers.get("x-njpbs-background-cache")).toBe(cache); expect(first!.headers.get("x-njpbs-list-revision")).toBeNull();
+  }
+  expect(h.liveReads).toBe(1); expect(h.options("/posts/")).not.toHaveProperty("liveRecords");
+  h.setLive(async () => live); release(); await h.drain(); expect(h.rendered).toBe(1);
+  // The short edge copy of the prepared list ends, and the ready copy answers without another render.
+  h.expireEdge("/posts/");
+  for (const cache of ["MISS", "HIT"]) {
+    const next = await h.request("/posts/"); expect(next?.status).toBe(200); expect(await next!.text()).toContain("New Post");
+    expect(next!.headers.get("x-njpbs-background-cache")).toBe(cache);
+    // The publication proof still waits for the prepared bytes.
+    expect(next!.headers.get("x-njpbs-background-state")).toBeNull();
+  }
+  const head = await h.request("/posts/", "HEAD"); expect(head?.status).toBe(200); expect(await head!.text()).toBe("");
+  await h.drain(); expect(h.rendered).toBe(1);
+});
+it("keeps the last ready list over the prepared list that it replaced, and drops it for a newer prepared list", async () => {
+  const h = harness(true, true), first = listReplies(), text = async () => (await h.request("/posts/"))!.text();
+  h.setReply(first.behind); h.setLive(async () => first.live); await text(); await h.drain();
+  // A second Post change: the first ready copy answers until the second one is made.
+  const second = listReplies("5", "c", "Second Post"); h.setReply(second.behind); h.setLive(async () => second.live); h.purge();
+  expect(await text()).toContain("New Post"); await h.drain(); h.expireEdge("/posts/");
+  expect(await text()).toContain("Second Post");
+  // An author or menu change moves the public context and not the newest Post change. The copy answers and is renewed.
+  const renamed = listReplies("6", "c", "Renamed Post");
+  h.setReply({ ...renamed.behind, headers: { ...renamed.behind.headers, "x-njpbs-list-revision": "5" } }); h.setLive(async () => renamed.live); h.purge();
+  expect(await text()).toContain("Second Post"); await h.drain(); h.expireEdge("/posts/"); expect(await text()).toContain("Renamed Post");
+  // A newer prepared list that is still behind can hold more than the copy.
+  const third = listReplies("7", "d"); h.setReply(third.behind); h.setLive(async () => { throw new Error("The read is slow"); }); h.purge();
+  expect(await text()).toContain("Prepared list"); await h.drain();
+  // The prepared list has the newest change.
+  const headers = { ...third.behind.headers }; delete headers["x-njpbs-list-revision"]; h.setReply({ ...third.behind, headers }); h.purge();
+  const reads = h.liveReads; expect(await text()).toContain("Prepared list"); await h.drain(); expect(h.liveReads).toBe(reads);
+});
+it("keeps the prepared list when the newer one cannot be made, and does not try again at once", async () => {
+  const { live, behind } = listReplies();
+  const broken = harness(true, true); broken.failList(); broken.setLive(async () => live);
+  const damaged = harness(true, true); damaged.setLive(async () => ({ ...live, published: { ...(live.published as object), complete: false } }));
+  const down = harness(true, true); down.setLive(async () => { throw new Error("Authority unavailable"); });
+  const prepared = harness(true, true); prepared.setLive(async () => behind);
+  for (const h of [broken, damaged, down, prepared]) {
+    h.setReply(behind);
+    for (let count = 0; count < 3; count++) {
+      const response = await h.request("/posts/"); expect(response?.status).toBe(200); expect(await response!.text()).toContain("Prepared list");
+      await h.drain(); h.expireEdge("/posts/");
+    }
+    expect(h.liveReads).toBe(1);
+  }
+});
+it("removes a withdrawn Post from a ready list that is older than the withdrawal", async () => {
+  const { live, behind } = listReplies(); const h = harness(true, true); h.setReply(behind); h.setLive(async () => live);
+  h.renderList(() => '<!doctype html><html><body><ol><li><article><a href="/posts/new-post/">New</a></article></li><li><article><a href="/posts/kept/">Kept</a></article></li></ol></body></html>');
+  await h.request("/posts/"); await h.drain();
+  const later = listReplies("5").behind;
+  h.setReply({ ...later, withdrawn: { revision: 5, posts: [{ postId: "new-post", slugs: ["new-post"] }], pages: [] },
+    headers: { ...later.headers, "x-njpbs-background-withdrawal-revision": "5" } });
+  h.setLive(async () => { throw new Error("The read is slow"); }); h.purge();
+  const response = await h.request("/posts/"); expect(response?.status).toBe(200);
+  const text = await response!.text(); expect(text).toContain("/posts/kept/"); expect(text).not.toContain("/posts/new-post/");
+});
+it("removes a Post card that links to a withdrawn Program from each prepared list (#1022, #1097)", async () => {
+  const item = (slug: string, link = "") => `<li><article><a href="/posts/${slug}/">Entry</a>${link}</article></li>`;
+  const prepared: NoBuildPostReply = { kind: "background", status: 200, bytes: btoa(`<ol>${item("names-it", '<a href="/programs/gone/">Gone</a>')}${item("kept")}</ol>`),
+    withdrawn: { revision: 4, posts: [], pages: ["/programs/gone/"] }, headers: { "content-type": "text/html; charset=utf-8",
+      "x-njpbs-public-context-revision": "4", "x-njpbs-background-withdrawal-revision": "4", "x-njpbs-background-context-sha256": contextDigest,
+      "x-njpbs-background-renderer-sha": sha, "x-njpbs-background-purge-tag": "njpbs-post-background" } };
+  const direct = harness(true, true); direct.setReply(prepared);
+  const retained = harness(true, true); retained.setRetained(prepared); retained.failList();
+  retained.setReply({ kind: "background", status: 503, headers: { "x-njpbs-unavailable-reason": "background-withdrawal-unverified" } });
+  for (const h of [direct, retained]) {
+    const response = await h.request("/posts/"); expect(response?.status).toBe(200);
+    expect(await response!.text()).toBe(`<ol>${item("kept")}</ol>`);
+    expect(h.options("/posts/")).toMatchObject({ withdrawnAddresses: true, withdrawnRecords: true });
+  }
+});
 it("keeps a withdrawal ahead of a live Program until a newer generation", async () => {
   const reply = liveProgram({ slug: "example", previousSlugs: [] });
   const h = harness(); h.setReply(reply); h.setAuthority({ owned: true, withdrawal: marker });
@@ -208,14 +334,39 @@ it("stops a live Program at the deadline of the output that holds its key art", 
   const h = harness(); h.setReply(reply);
   expect(await (await h.request(livePath))!.text()).toBe("Retained static Assets");
 });
-it("keeps the older copy when the key art is not the described art or the reply names another Program", async () => {
+it("keeps the older copy when the reply names another Program, and never waits for prepared key art", async () => {
   const other = liveProgram(); other.headers!["x-njpbs-record-id"] = "program-two";
+  const wrong = harness(); wrong.setReply(other);
+  expect(await (await wrong.request(livePath))!.text()).toBe("Retained static Assets"); expect(wrong.rendered).toBe(0);
   const art = liveProgram(); (art.published as LiveRead).programKeyArt!.original.assetId = "other";
   const missing = liveProgram(); delete (missing.published as LiveRead).programKeyArt;
-  for (const reply of [other, art, missing]) {
+  for (const reply of [art, missing]) {
     const h = harness(); h.setReply(reply);
-    const response = await h.request(livePath); expect(await response!.text()).toBe("Retained static Assets"); expect(h.rendered).toBe(0);
+    expect((await h.request(livePath))?.status).toBe(200); expect(h.rendered).toBe(1);
   }
+});
+
+it.each([
+  ["/programs/", '<li> <a href="/programs/gone/"><h2>Gone</h2></a> </li>', '<li> <a href="/programs/kept/"><h2>Kept</h2></a> </li>'],
+  ["/events/", '<li data-start="2026-01-01"><h3><a href="/programs/gone/">Gone</a></h3></li>', '<li data-start="2026-01-02"><h3><a href="/events/kept/">Kept</a></h3></li>'],
+  ["/sitemap-0.xml", "<url><loc>https://njpbs.org/programs/gone/</loc></url>", "<url><loc>https://njpbs.org/programs/kept/</loc></url>"],
+  ["/feeds/news.xml", "<item><guid>urn:njpbs:content:program:gone</guid><link>https://njpbs.org/programs/gone/</link></item>",
+    "<item><guid>urn:njpbs:content:program:kept</guid><link>https://njpbs.org/programs/kept/</link></item>"],
+  ["/feeds/news.xml", '<item><guid>urn:njpbs:content:post:a</guid><link>https://njpbs.org/posts/a/</link><content:encoded><![CDATA[<a href="https://njpbs.org/programs/gone/">Gone</a>]]></content:encoded></item>',
+    '<item><guid>urn:njpbs:content:post:b</guid><link>https://njpbs.org/posts/b/</link><content:encoded><![CDATA[<a href="https://njpbs.org/programs/kept/">Kept</a>]]></content:encoded></item>'],
+])("removes a withdrawn Program or Event from %s by its address (#1097)", async (path, gone, kept) => {
+  const nav = '<ul><li><a href="/about/">About</a><ul><li><a href="/watch/">Watch</a></li></ul></li></ul>';
+  const response = await withoutWithdrawnPosts(path, new Response(`${nav}<ul>${gone}${kept}</ul>`),
+    async () => ({ withdrawalRevision: 4, slugs: new Set(), postSlugsById: new Map() }), undefined, 4, ["/programs/gone/"]);
+  expect(await response!.text()).toBe(`${nav}<ul>${kept}</ul>`);
+});
+
+it("removes a Post that embeds the card of a withdrawn Program from the content API (#1097)", async () => {
+  const item = (id: string, program: string) => ({ type: "post", id: `urn:njpbs:content:post:${id}`, url: `https://njpbs.org/posts/${id}/`,
+    contentHtml: `<p><a href="https://njpbs.org/programs/${program}/">${program}</a></p>` });
+  const response = await withoutWithdrawnPosts("/api/v1/content/1.json", Response.json({ items: [item("a", "gone"), item("b", "kept")] }),
+    async () => ({ withdrawalRevision: 4, slugs: new Set(), postSlugsById: new Map() }), undefined, 4, ["/programs/gone/"]);
+  expect(await response!.json()).toEqual({ items: [item("b", "kept")] });
 });
 
 it.each([["names no withdrawn Post", "", 200], ["links to the withdrawn Post", '<a href="/posts/withdrawn-story/">Earlier</a>', 503]])(

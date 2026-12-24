@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Approve the next dataset version sooner",
+  "body": "After you approve a dataset, Boardwalk now confirms the update when each page and story with the figure shows the new number. Before, it also waited some minutes for search, lists and feeds, and you could not approve the next version until then.",
+  "prs": []
+}

@@ -23,8 +23,10 @@ const {
   TRANSPORT,
 } = require("./public-context-publication");
 const {
+  PUBLIC_CONTEXT_PATH,
   bumpPublicContextRevision,
   publicContextDigest,
+  readPublicBackgroundContextInTransaction,
   readPublicContextRevisionInTransaction,
 } = require("./public-context-revision");
 const { contextOutputs, readRecordNamespace } = require("./no-build-record-namespace");
@@ -198,6 +200,10 @@ async function prepareNoBuildRecordPublication({
         reason: "context",
         contextRevision: operation.contextRevision,
       });
+  const removalContext =
+    withdrawal && !regenerationPaused
+      ? await readPublicBackgroundContextInTransaction(transaction, firestore)
+      : undefined;
   const state = {
     schemaVersion: 1,
     family,
@@ -256,7 +262,12 @@ async function prepareNoBuildRecordPublication({
         { merge: true },
       );
       if (!regenerationPaused)
-        bumpPublicContextRevision(transaction, firestore, { withdrawal, recordWithdrawal: true });
+        bumpPublicContextRevision(transaction, firestore, {
+          withdrawal,
+          recordWithdrawal: removalContext,
+          withdrawnAddresses: { recordPaths: plan.ownedPaths },
+          recordPublication: operation,
+        });
     },
   };
 }
@@ -295,6 +306,12 @@ async function prepareDeferredRecordRemoval({ firestore, transaction, operation,
         createdAt: FieldValue.serverTimestamp(),
         aggregateReceipt: null,
       });
+      // The context revision waits for the resume. This count lets a live list see the removal at once.
+      transaction.set(
+        firestore.doc(PUBLIC_CONTEXT_PATH),
+        { deferredRecordRemovals: { [operation.family]: FieldValue.increment(1) } },
+        { merge: true },
+      );
     },
   };
 }

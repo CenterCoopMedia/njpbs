@@ -2252,6 +2252,7 @@ function ShellSpecimen({
   savePageMetadata = saveMetadataOk,
   navigation,
   navigationShares,
+  staffEmailChoice,
   editorLockClient,
   loadRecord,
   loadMedia,
@@ -2266,6 +2267,7 @@ function ShellSpecimen({
   surface,
 }: {
   adminSettingsPanel?: ReactNode;
+  staffEmailChoice?: boolean;
   getIdToken?: ShellData["getIdToken"];
   reportingTransport?: ComponentProps<typeof EditorWorkspace>["reportingTransport"];
   loadRevisions?: ComponentProps<typeof EditorWorkspace>["loadRevisions"];
@@ -2503,6 +2505,7 @@ function ShellSpecimen({
           : {}),
       displayName: guideCapture ? "Sample editor" : "Jordan Avery",
       email: guideCapture ? "editor@example.org" : "account-3@example.org",
+      ...(staffEmailChoice ? { staffEmailChoice } : {}),
       preferences: navigation === undefined ? undefined : { navigation },
     },
     signOut: () => {},
@@ -2828,7 +2831,9 @@ function LoadingUsersGallery() {
   return loaded ? (
     <StaffLevelsTable users={USERS} canManage onSetLevel={async () => {}} onDeactivate={() => {}} />
   ) : (
-    <UsersTableSkeleton canManage />
+    <section className="users-surface" aria-label="Staff directory">
+      <UsersTableSkeleton canManage />
+    </section>
   );
 }
 
@@ -5756,65 +5761,79 @@ export const SHOTS: Shot[] = [
     title: "Settings — site update recovery",
     note: "Pending, failed, changed and completed public settings updates.",
     render: () => (
-      <Panel>
-        <h2>Public settings site update</h2>
-        <SettingsPublicationStatus
-          publication={{ ...gallerySettingsReceipt(4), missingConsumers: ["listings", "search"] }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh={false}
-        />
-        <SettingsPublicationStatus
-          publication={{ ...gallerySettingsReceipt(4), status: "failed", missingConsumers: ["search"] }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh={false}
-        />
-        <SettingsPublicationStatus
-          publication={{
-            ...gallerySettingsReceipt(4),
-            warning:
-              "This publication changed. Refresh the site update to check its status. Your draft will stay as it is.",
-          }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh
-        />
-        <SettingsPublicationStatus
-          publication={{ ...gallerySettingsReceipt(4), status: "success", missingConsumers: [] }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh={false}
-        />
-        <h2>Publish activity</h2>
-        <QueueList
-          items={[
-            {
-              id: "site-update-pending",
-              status: "pending",
-              changes: ["Site-wide update"],
-              triggeredBy: "Automatic site update",
-              automaticSiteUpdate: true,
-            },
-            {
-              id: "site-update-failed",
-              status: "failed",
-              changes: ["Site-wide update"],
-              triggeredBy: "Automatic site update",
-              automaticSiteUpdate: true,
-              error: "The accepted site update did not complete.",
-            },
-          ]}
-        />
-      </Panel>
+      <MemoryRouter>
+        <Panel>
+          <h2>Public settings site update</h2>
+          <SettingsPublicationStatus
+            publication={{ ...gallerySettingsReceipt(4), missingConsumers: ["listings", "search"] }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh={false}
+          />
+          <SettingsPublicationStatus
+            publication={{
+              ...gallerySettingsReceipt(4),
+              missingConsumers: ["pages", "posts", "home"],
+              openPosts: { count: 2, posts: [{ id: "river-cleanup", title: "River cleanup starts in Trenton" }] },
+            }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh={false}
+          />
+          <SettingsPublicationStatus
+            publication={{ ...gallerySettingsReceipt(4), status: "failed", missingConsumers: ["search"] }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh={false}
+          />
+          <SettingsPublicationStatus
+            publication={{
+              ...gallerySettingsReceipt(4),
+              warning:
+                "This publication changed. Refresh the site update to check its status. Your draft will stay as it is.",
+            }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh
+          />
+          <SettingsPublicationStatus
+            publication={{ ...gallerySettingsReceipt(4), status: "success", missingConsumers: [] }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh={false}
+          />
+          <h2>Publish activity</h2>
+          <QueueList
+            items={[
+              {
+                id: "site-update-pending",
+                status: "pending",
+                changes: ["Site-wide update"],
+                triggeredBy: "Automatic site update",
+                automaticSiteUpdate: true,
+              },
+              {
+                id: "site-update-failed",
+                status: "failed",
+                changes: ["Site-wide update"],
+                triggeredBy: "Automatic site update",
+                automaticSiteUpdate: true,
+                error: "The accepted site update did not complete.",
+              },
+            ]}
+          />
+        </Panel>
+      </MemoryRouter>
     ),
   },
   {
@@ -5893,6 +5912,12 @@ export const SHOTS: Shot[] = [
     title: "Your rail — account settings",
     note: "The real account settings route inside the Boardwalk shell, including Control presentation and the full-width navigation panel. Synthetic profile only; do not save the display preference from this fixture.",
     render: () => <ShellSpecimen initialEntry="/account/settings" />,
+  },
+  {
+    id: "account-settings-email",
+    title: "Email choice — account settings",
+    note: "The account settings of a person who can choose what comes by email. Synthetic profile only; a choice is not stored from this fixture.",
+    render: () => <ShellSpecimen initialEntry="/account/settings" staffEmailChoice />,
   },
   {
     id: "navigation-preferences-account-custom",

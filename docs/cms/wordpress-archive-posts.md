@@ -3,19 +3,22 @@
 `scripts/import-wordpress-archive-posts.mjs` reads a version 2 interchange file
 from the [extractor](wordpress-archive-interchange.md) and creates one draft
 Post for each published article, special report, video and podcast episode. It
-publishes nothing.
+publishes nothing. `--apply` works on a local emulator only, because thousands
+of archive stories in `cmsPosts` slow down the site (#2068). Load an archive with
+`scripts/import-spotlight-archive.mjs`, which has its own collection.
 
 The run counts and leaves out these stories:
 
 - WordPress drafts, private items and other statuses (`status:<status>`). Staff
   decide them when the site moves (#1414).
 - Stories whose WordPress address sends readers to another page (`redirect`).
-- Videos with no player (`no-playable-video`).
+- Videos with no player and no text (`no-player-or-text`). A video with text but no
+  player imports as an article.
 - Stories outside a `--post` selection (`not-selected`).
 
 ```sh
 node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev 3<&0
-node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev --apply 3<&0
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/import-wordpress-archive-posts.mjs archive.ndjson --project demo-archive --apply
 ```
 
 Add `--post <WordPress post id>` once for each story to import only those
@@ -125,12 +128,12 @@ changed slugs. `leadMediaAttached` counts drafts with a lead. `totals.balanced` 
 add up to every story in the file; the command exits with status 1 when it is
 false. If a run stops, repeat it with the same file.
 
-After applying an import on dev or the emulator, run the read-only verifier to
+After applying an import, run the read-only verifier to
 check corpus counts, stored original permalinks, mapped categories and tags on
 every imported Post, and a random sample field comparison (default 100 posts):
 
 ```sh
-node scripts/verify-wordpress-archive-posts.mjs archive.ndjson --project njpbs-site-dev 3<&0
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/verify-wordpress-archive-posts.mjs archive.ndjson --project demo-archive
 ```
 
 Optional verifier flags: `--byline-map bylines.json` and `--post` (the same

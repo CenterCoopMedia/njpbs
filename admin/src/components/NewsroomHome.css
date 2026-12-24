@@ -543,7 +543,6 @@
   .newsroom-work-heading {
     align-items: stretch;
     flex-direction: column;
-    padding-block: var(--cms-space-2);
   }
 
   .newsroom-work-heading .newsroom-banner-module,

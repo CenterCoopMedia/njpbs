@@ -6,7 +6,14 @@ const title = "Get NJ PBS data and stories";
 const description = "Open the numbers behind NJ PBS figures in a spreadsheet, and read our stories, programs and feeds as JSON or RSS.";
 ---
 
-<PublicSiteLayout {title} {description} canonicalPath="/api/" preview={false} noindex={false}>
+<PublicSiteLayout
+  {title}
+  {description}
+  canonicalPath="/api/"
+  meaningSearchSource="/api/"
+  preview={false}
+  noindex={false}
+>
   <article class="wrap prose api-reference">
     <Content />
   </article>

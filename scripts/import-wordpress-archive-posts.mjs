@@ -319,7 +319,11 @@ const increment = (counts, key) => {
   counts[key] = (counts[key] ?? 0) + 1;
 };
 
-/** Import every published story, or only the selected ones; count everything else. */
+/**
+ * Import every published story, or only the selected ones; count everything else. An apply works
+ * on a local emulator only: thousands of archive stories in cmsPosts slow down Home, the Post
+ * lists and each removal (#2068). import-spotlight-archive.mjs loads the archive.
+ */
 export async function importArchivePosts({
   firestore,
   file,
@@ -328,6 +332,11 @@ export async function importArchivePosts({
   only = null,
   report = async () => {},
 }) {
+  if (apply && !process.env.FIRESTORE_EMULATOR_HOST) {
+    throw new ArchiveInputError(
+      "This command does not write archive stories to cmsPosts. Load them with scripts/import-spotlight-archive.mjs.",
+    );
+  }
   const context = {
     ...(await archiveContext({ firestore, file, extraBylines, only })),
     planned: new Map(),

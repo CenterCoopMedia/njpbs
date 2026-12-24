@@ -6,6 +6,7 @@ import type {
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { renderRssChannel, rssXmlText } from "../../packages/content-core/src/rss-feed-packet";
 import { RSS_CONTENT_TYPE } from "../../packages/content-core/src/rss-feed-paths";
+import { edgeCopy } from "./edge-copy";
 import { TOPICS_PATH } from "./public-archive-topic";
 
 const FEED_PATH = "/njspotlight/feed/";
@@ -56,7 +57,7 @@ export interface ArchiveListReaders {
 
 /** Google allows 50,000 addresses in one sitemap. A year has at most about 4,400 stories. */
 const YEAR_PATH = /^\/njspotlight\/sitemap-(\d{4})\.xml$/;
-const DAY_SECONDS = 86_400;
+const AUTHORS_CACHE = "public, max-age=86400";
 
 /** Reads one list and writes it as XML, or null for an address that is not a list. */
 function listAt(origin: string, pathname: string, readers: ArchiveListReaders, address: string) {
@@ -119,7 +120,10 @@ export async function archiveListResponse(
   // The author list costs a database read for each author, and it changes little.
   const kept = pathname === AUTHORS_PATH ? new Request(`${origin}${AUTHORS_PATH}`) : null;
   const copy = kept && (await cache.match(kept).catch(() => undefined));
-  if (copy) return request.method === "HEAD" ? new Response(null, copy) : copy;
+  if (copy) {
+    const response = edgeCopy(copy, AUTHORS_CACHE);
+    return request.method === "HEAD" ? new Response(null, response) : response;
+  }
   const reading = listAt(origin, pathname, readers, request.headers.get("cf-connecting-ip") ?? "missing");
   if (!reading) return null;
   const list = await reading.catch(() => null);
@@ -134,7 +138,7 @@ export async function archiveListResponse(
     headers: {
       ...SECURITY_HEADER_BASELINE,
       "content-type": `${pathname === FEED_PATH ? RSS_CONTENT_TYPE : "application/xml"}; charset=utf-8`,
-      "cache-control": `public, max-age=${kept ? DAY_SECONDS : 300}`,
+      "cache-control": kept ? AUTHORS_CACHE : "public, max-age=300",
     },
   });
   // The list does not need the copy, so a failed write must not hide it.

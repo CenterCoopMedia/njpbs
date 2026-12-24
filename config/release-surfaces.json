@@ -741,6 +741,10 @@
           "module": "functions/staff-access-notification.js"
         },
         {
+          "name": "onStaffNoticeTick",
+          "module": "functions/staff-notices.js"
+        },
+        {
           "name": "onTranscriptAudioOwnerWrite",
           "module": "functions/video-transcripts.js"
         },

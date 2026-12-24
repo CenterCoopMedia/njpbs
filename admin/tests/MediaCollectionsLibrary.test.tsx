@@ -357,10 +357,19 @@ describe("MediaCollectionsLibrary", () => {
     expect(await screen.findByText("Connection lost")).toBeVisible();
     mocks.mutate.mockResolvedValueOnce({ success: true, changed: true, replayed: false,
       collection: { ...detail(2).collection, name: "Primary package" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
-    expect(await screen.findByRole("heading", { name: "Primary package" })).toBeVisible();
-    expect(screen.queryByRole("form")).toBeNull();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus());
+    // On a busy page the next frame can come before React renders the reply. Edit is still disabled then.
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(run => {
+      run(0);
+      return 0;
+    });
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
+      expect(await screen.findByRole("heading", { name: "Primary package" })).toBeVisible();
+      expect(screen.queryByRole("form")).toBeNull();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus());
+    } finally {
+      frame.mockRestore();
+    }
   });
 
   it("offers only Restore on an archived collection", async () => {

@@ -235,3 +235,12 @@ export const uploadedAuthors = [registeredAuthor, withdrawnAuthor].map((author) 
   },
   authors: author.authors,
 }));
+/** The Posts of the list page. The archive story and the noindex Post have a page and no place in the list. */
+export const listedPosts = [
+  prose,
+  { ...spotlight[1], document: { ...spotlight[1].document, id: "shadow-spotlight-on" } },
+  registeredAuthor,
+  uploadedCurrent,
+  spotlightArchivePost,
+  unlistedArchivePost,
+];

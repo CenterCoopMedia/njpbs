@@ -39,6 +39,8 @@ const dev = environment === "development";
 
 // Variables arrive as one JSON object (toJSON(vars)); a name set in the environment wins.
 const variables = JSON.parse(process.env.CMS_DEPLOYMENT_VARIABLES_JSON || "{}");
+const { refusePrivateVariables, requirePrivateInputs } = await import("./lib/functions-configuration.mjs");
+refusePrivateVariables(variables);
 // config-input: CMS_DEPLOYMENT_VARIABLES_JSON
 for (const [name, value] of Object.entries(variables)) process.env[name] ??= value;
 const env = process.env;
@@ -167,6 +169,10 @@ async function selectFunctions(client, codebase, exported) {
     page = list.nextPageToken || undefined;
   }
   const active = live.filter((fn) => fn.state === "ACTIVE" && exported.includes(fn.name.split("/").at(-1)));
+  requirePrivateInputs(
+    active.map((fn) => fn.serviceConfig?.environmentVariables),
+    env,
+  );
   const secretChanges = active.length
     ? await boundSecretVersionChanges(
         active,
@@ -280,6 +286,9 @@ const steps = {
     const { describeSelection, mergeSelections, selectionRecord } =
       await import("./lib/functions-deploy-selection.mjs");
     const selection = await selectFunctions(client, codebase, exported).catch((error) => {
+      // A wrong configuration stops here; only a failed read deploys every Function.
+      if (error.name === "FunctionsConfigurationError") throw error;
+      if (!dev) requirePrivateInputs(null, env);
       console.log(`The Functions selection was not read, so every Function deploys: ${error.message.slice(0, 300)}`);
       return {
         all: "selection_unavailable",

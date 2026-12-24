@@ -289,7 +289,9 @@ it.each(["before", "during"])("keeps durable withdrawal ahead of stored HTML (%s
   const get = store.get;
   store.get = async key => { const object = await get(key); withdrawn = true; return object; };
   const worker = outageWorker(lastGood, async () => withdrawn ? marker : null);
-  expect((await worker.fetch(request()))!.status).toBe(410);
+  const result = await worker.fetch(request());
+  expect(result!.status).toBe(503);
+  expect(await result!.text()).toBe("Page unavailable");
 });
 
 it("refuses static copies when withdrawal state is unknown and keeps Assets when only last-good storage fails", async () => {
@@ -562,8 +564,9 @@ it.each(["before", "during"])("keeps a durable Post withdrawal ahead of R2 (%s s
   store.get = async key => { const object = await get(key); marker = postMarker; return object; };
   const { worker } = postWorker(lastGood, { readWithdrawal: async () => marker });
   const result = await worker.fetch(new Request(target.origin + postPath));
-  expect(result!.status).toBe(410);
-  expect(result!.headers.get("x-njpbs-content-source")).toBe("durable-post-withdrawal");
+  expect(result!.status).toBe(503);
+  expect(result!.headers.get("x-njpbs-content-source")).toBeNull();
+  expect(await result!.text()).toBe("Content is being updated.");
 });
 
 it.each(["new artifact", "HEAD", "query", "credential"])("keeps the Post fallback boundary: %s", async mode => {

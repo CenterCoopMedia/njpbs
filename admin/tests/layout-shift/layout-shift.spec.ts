@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { errors } from "playwright";
 import { freezeGallery, GALLERY_PATH, routeGalleryFixtures } from "../visual/capture";
 import { routeVideoLibraryFixture } from "../visual/video-library-fixtures";
@@ -27,6 +27,7 @@ type ClickTarget = { role: "button" | "tab" | "link" | "combobox" | "radio"; nam
  * takes the first actionable tab, button or form control in the content area.
  */
 const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
+  "account-settings-email": { role: "radio", name: "Everything" },
   "analytics": { role: "tab", name: "Content performance" },
   // The row "..." menu opens over the list; the rows below must not move.
   "content-library": { role: "button", name: "Transit funding explained actions" },
@@ -85,6 +86,35 @@ test("the specimen list matches the gallery registry", async ({ page }) => {
   expect(Object.keys(baseline).filter((id) => !registry.includes(id)), "Remove baselines for retired specimens").toEqual([]);
 });
 
+test("a move that the first code makes still counts", async ({ page, context, baseURL }) => {
+  // Text in the page before the code, which the code then moves. Without the paint before the code, nobody sees the move.
+  await page.route((url) => url.pathname === GALLERY_PATH, async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace('<div id="gallery-root">', '<p id="shell" style="height:200px;margin:0">Before the code</p>$&');
+    await route.fulfill({ response, body: html });
+  });
+  await page.addInitScript(() => {
+    const state = { entries: [] as ShiftEntry[], last: 0 };
+    window.__boardwalkLayoutShift = state;
+    new PerformanceObserver((list) => {
+      for (const { startTime, value, hadRecentInput } of list.getEntries() as unknown as ShiftRecord[])
+        state.entries.push({ startTime, value, hadRecentInput, moved: [] });
+    }).observe({ type: "layout-shift", buffered: true });
+    // The gallery's first code sets this when it runs.
+    Object.defineProperty(window, "__ADMIN_GALLERY_SPECIMENS__", {
+      set: () => { document.querySelector<HTMLElement>("#shell")!.style.marginTop = "80px"; },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", NETWORK);
+  await sendFirstCodeAfterPaint(page, baseURL!);
+  await page.goto(`${GALLERY_PATH}?embed=${ids[0]}`, { waitUntil: "load" });
+  await expect(page.locator("#shell")).toHaveCSS("margin-top", "80px");
+  await expect.poll(async () => (await score(page, 0)).cls).toBeGreaterThan(0.01);
+});
+
 type ShiftEntry = { startTime: number; value: number; hadRecentInput: boolean; moved: string[] };
 type ShiftRecord = Omit<ShiftEntry, "moved"> & {
   sources: { node: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[];
@@ -140,6 +170,7 @@ for (const id of ids) {
       await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
       await cdp.send("Network.emulateNetworkConditions", NETWORK);
 
+      await sendFirstCodeAfterPaint(page, baseURL!);
       const query = new URLSearchParams({ embed: id, delay: String(DATA_DELAY_MS) });
       if (pageStatusFixture) query.set("pageStatusFixture", "1");
       await page.goto(`${GALLERY_PATH}?${query}`, { waitUntil: "load" });
@@ -205,6 +236,29 @@ async function score(page: Page, phaseStart: number): Promise<Score> {
     for (const element of moved) lines += `\n  ${Math.round(startTime)} ms, ${value.toFixed(4)}: ${element}`;
   }
   return { cls: max, moved: lines };
+}
+
+/**
+ * The first code of the gallery is the same 2 MB for each specimen, and on the slow network it was most of the time of
+ * a test. It comes from the disk instead. It waits until the styles are in and the page has had two frames after that,
+ * so a page still paints before its code, and a move that the code makes still counts. All else stays slow.
+ */
+async function sendFirstCodeAfterPaint(page: Page, baseURL: string): Promise<void> {
+  const html = readFileSync("dist-gallery/gallery.html", "utf8");
+  const first = new Set([...html.matchAll(/(?:src|href)="([^"]+\.js)"/g)].map((match) => match[1]));
+  expect(first.size, "gallery.html names its first code").toBeGreaterThan(0);
+  await page.route((url) => url.origin === baseURL && first.has(url.pathname), async (route) => {
+    await page.evaluate(() => new Promise<void>((done) => {
+      const styled = () => document.readyState !== "loading" &&
+        [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].every((link) => link.sheet);
+      const check = () => {
+        if (styled()) requestAnimationFrame(() => requestAnimationFrame(() => done()));
+        else requestAnimationFrame(check);
+      };
+      check();
+    }));
+    await route.fulfill({ path: `dist-gallery${new URL(route.request().url()).pathname}` });
+  });
 }
 
 async function settle(page: Page, net: { open: number; last: number }): Promise<void> {

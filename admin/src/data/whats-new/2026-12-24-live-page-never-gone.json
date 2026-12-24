@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A Page that you publish again no longer shows as removed",
+  "body": "When a Page was unpublished and later published again, its address could say for a moment that the Page was gone for good, for example during a website release. It now asks the reader to try again in that case.",
+  "prs": []
+}

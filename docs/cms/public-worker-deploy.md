@@ -28,6 +28,43 @@ content-family inclusion, public media readiness and withdrawal cutoff before
 changing traffic. Recheck predecessor/actual active provider identity at the
 late mutation/settlement boundary, not only initial planning.
 
+Before the lease, the activation command reads a selection of Posts from the
+full public Worker of the new release
+([public-no-build-entry.ts](../../workers/src/public-no-build-entry.ts)), with
+its retained renderer, in the local Workers runtime
+([release-post-check.ts](../../site/scripts/release-post-check.ts)). The Worker
+gets the replies of the real content service. Each answer must pass the checks of
+the readback after the switch: status, headers, old addresses, and bytes that
+agree with `x-njpbs-html-sha256`. A step after the renderer that changes the bytes
+of a Post fails here. The selection is each Post that changed since the active release was reserved, and
+the newest Post that shows each block type, photo host and Post kind (Spanish, live
+blog, NJ Spotlight News, custom link). The kinds come from the newest 500
+Posts. The line `release_posts_rendered` gives the counts, and `notChecked`
+names each kind that those 500 Posts do not have. For a Post that fails,
+the command reads its address on the live site:
+
+- Readers see it now: the command stops and names the address and the reason.
+  Nothing is leased, and the next release supersedes the candidate.
+- Readers do not see it now either: the command names it and goes on.
+
+The command keeps the list in `release-posts.json` beside the prepared
+artifact.
+
+After the switch the same selection is read on the public site, and no longer
+the address of every visible instant Post. Every withdrawn Post is still read,
+because a release must not bring one back. The traffic is on the new release by then, so
+a Post with an error answer, or with bytes that differ from their digest and no
+other fault, does not hold the lease: the record settles, and the
+command names the Post and ends well, because the publisher of the new release
+must be deployed next. [check-release-posts.sh](../../scripts/check-release-posts.sh)
+reads the list again at the end of the release run, with the Posts that staff
+changed since then. It fails and names each Post with a wrong answer.
+Withdrawn Posts that are public again have their own list at the end. A
+Post that readers did not see before the release does not fail it. A newer
+publication of that Post is read like any other. The receipt,
+provider version, privacy and lease checks still hold the record open, and so do
+a withdrawn Post that is still served and an answer that a cache may keep.
+
 Read public receipt and provider active version before and after ordinary-route
 proof. Matching source alone cannot establish exact generation/context/body.
 Reconciliation uses the original operation and lease; it never clears an

@@ -1,3 +1,4 @@
+import { assetsInlineLimit } from "./scripts/script-files.mjs";
 import productionConfig from "./astro.config.mjs";
 import { defineConfig } from "astro/config";
 import { spotlightArchiveRedirectRoutes } from "./src/lib/spotlight-archive-redirect-routes.ts";
@@ -11,4 +12,5 @@ export default defineConfig({
   image: productionConfig.image,
   integrations: [spotlightArchiveRedirectRoutes],
   build: { format: "directory" },
+  vite: { build: { assetsInlineLimit } },
 });

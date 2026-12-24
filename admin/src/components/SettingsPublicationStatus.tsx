@@ -1,4 +1,6 @@
+import { Link } from "react-router";
 import type { SettingsPublicationReceipt } from "../lib/functions";
+import { editRecordPath } from "../lib/routes";
 import { AsyncActionButton, InlineMessage } from "./ui/Primitives";
 
 const PUBLIC_CHECK_LABELS = {
@@ -37,6 +39,21 @@ export function SettingsPublicationStatus({
     !needsRefresh && !publication.waitingForNewerContext && missing.length > 0
       ? `Public checks remain for ${checkList.format(missing)}.`
       : null;
+  const openPosts = needsRefresh ? undefined : publication.openPosts;
+  if (openPosts) {
+    // Boardwalk checks these stories again by itself, so a retry of the whole update does not help.
+    const [first] = openPosts.posts;
+    return (
+      <InlineMessage tone="warning" className="settings-publication-warning">
+        <p>
+          The site update is not complete, because {openPosts.count === 1 ? "one story" : `${openPosts.count} stories`}{" "}
+          could not be checked
+          {openPosts.count === 1 ? ": " : ", for example "}
+          <Link to={editRecordPath("post", first.id)}>{first.title}</Link>.
+        </p>
+      </InlineMessage>
+    );
+  }
   if (publication.warning || publication.status === "failed")
     return (
       <InlineMessage tone="warning" className="settings-publication-warning">

@@ -110,6 +110,7 @@ export const FUNCTION_SCHEDULES = Object.freeze([
   { name: "onPublicVideoWithdrawalRecovery", schedules: ["*/15 * * * *", "every 15 minutes"], timeZone: "UTC" },
   { name: "onCostLedgerRefresh", schedules: ["0 8 * * 1"], timeZone: "America/New_York" },
   { name: "onStaffAccessEmailRetry", schedules: ["every 60 minutes"], timeZone: "UTC", retryCount: 0 },
+  { name: "onStaffNoticeTick", schedules: ["*/10 * * * *"], timeZone: "America/New_York", retryCount: 0 },
   { name: "onBugReportDelivery", schedules: ["every 10 minutes"], timeZone: "UTC", retryCount: 0 },
   { name: "onBugReportGithubSync", schedules: ["every 60 minutes"], timeZone: "America/New_York", retryCount: 0 },
   { name: "onElectionResultsSourcePoll", schedules: ["0 8,20 * * *"], timeZone: "America/New_York" },

@@ -37,19 +37,19 @@ const get = id => call(settings.createCmsGetSettingsHandler(deps()), { id });
 const queues = () => db.collection("cmsPublishQueue").get();
 const currentRevision = async () => (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data().revision;
 
-async function verifyAggregate(receipt) {
-  const runtime = { owner: "cloudflare", release: sha };
+async function verifyAggregate(receipt, release = sha) {
+  const runtime = { owner: "cloudflare", release };
   const ref = db.doc(`cmsPublishQueue/${receipt.queueId}`);
   const batch = db.batch();
   for (const output of aggregatePublication.OUTPUTS) {
     const stateRef = db.doc(`cmsBackgroundOutputs/${output}`);
     const state = (await stateRef.get()).data();
-    batch.update(stateRef, { status: "verified", receipt: { rendererSha: sha, revision: state.revision,
+    batch.update(stateRef, { status: "verified", receipt: { rendererSha: release, revision: state.revision,
       contextDigest: receipt.contextDigest, verifiedAt: Date.now(), digest: "d".repeat(64), routeSetDigest: "e".repeat(64) } });
   }
   batch.set(ref.collection("backgroundPreparation").doc(receipt.contextDigest), { schemaVersion: 1, runtime,
     contextDigest: receipt.contextDigest, status: "verified", preparedDigest: "f".repeat(64), admissionRevision: null,
-    reservation: { commitSha: sha, buildBatchId: "fixture", generation: 1, cutoffAt: Timestamp.now() } });
+    reservation: { commitSha: release, buildBatchId: "fixture", generation: 1, cutoffAt: Timestamp.now() } });
   await batch.commit();
   expect(await aggregatePublication.settlePublicContext({ firestore: db, operationId: receipt.queueId, runtime })).toBe(true);
 }
@@ -247,6 +247,25 @@ describe("atomic public settings acceptance", () => {
     expect((await get("public-site-chrome")).body.publication.status).toBe("pending");
   });
 
+  it("names the Posts that keep an update open only when nothing else does", async () => {
+    const id = "public-site-chrome";
+    const { publication } = (await publish(id, 1)).body;
+    const ref = db.doc(`cmsPublishQueue/${publication.queueId}`);
+    const { proofKey } = await import("../../functions/lib/page-consumer-proof.js");
+    await db.doc("cmsPosts/open-story").set({ published: { metadata: { title: "Public title" } }, title: "Private draft title" });
+    const proofRef = ref.collection("confirmation").doc("page-consumers");
+    await proofRef.set({ key: proofKey((await ref.get()).data()), openPosts: { ids: ["open-story"], count: 3 } });
+    const answer = async () => (await get(id)).body.publication;
+    // The search files and lists are not ready either, so staff keep the usual message and its retry.
+    expect(await answer()).not.toHaveProperty("openPosts");
+    await verifyAggregate(publication);
+    expect(await answer()).toMatchObject({ status: "pending", missingConsumers: ["pages", "posts", "home"],
+      openPosts: { count: 3, posts: [{ id: "open-story", title: "Public title" }] } });
+    // A retry starts a new check, so the names of the old one end.
+    await ref.update({ settingsRetryAt: Timestamp.now() });
+    expect(await answer()).not.toHaveProperty("openPosts");
+  });
+
   it("surfaces an overdue receipt without changing the accepted snapshot", async () => {
     const accepted = await publish("public-site-chrome", 1);
     expect(accepted.code).toBe(200);
@@ -291,6 +310,87 @@ describe("atomic public settings acceptance", () => {
     expect(replay.code).toBe(409);
     expect(await currentRevision()).toBe(3);
     expect((await queues()).size).toBe(2);
+  });
+
+  it("proves every Page while the NJ Decides banner is or was on them", async () => {
+    const id = "public-homepage-banner";
+    const { separateHomepageBannerContent } = await import("../../packages/content-core/src/cms-settings");
+    const { currentCmsSettingsSchemaFor } = await import("../../functions/lib/cms-settings-contract.js");
+    const ref = db.doc(`cmsSettings/${id}`), content = separateHomepageBannerContent(fixtures[id]);
+    await ref.set({ schemaVersion: currentCmsSettingsSchemaFor(id).schemaVersion, version: 1, values: content });
+    const publishMode = async (njDecides, message) => {
+      const { version } = (await ref.get()).data();
+      await ref.update({ version: version + 1, values: { njDecides, standard: { ...content.standard, message },
+        election: { ...content.election, message } } });
+      const result = await publish(id, version + 1);
+      expect(result.code, JSON.stringify(result.body)).toBe(200);
+      const queue = db.doc(`cmsPublishQueue/${result.body.publication.queueId}`);
+      return { queue, everyPage: (await queue.get()).data().settingsPublication.bannerOnEveryPage };
+    };
+    expect((await publishMode(false, "One")).everyPage).toBe(false);
+    expect((await publishMode(true, "Two")).everyPage).toBe(true);
+    // Turning the mode off removes the banner from every Page.
+    expect((await publishMode(false, "Three")).everyPage).toBe(true);
+    // That proof did not finish, so the next publish takes it over.
+    const next = await publishMode(false, "Four");
+    expect(next.everyPage).toBe(true);
+    await next.queue.update({ "consumerReceipts.pages": { verifiedAt: 1 } });
+    expect((await publishMode(false, "Five")).everyPage).toBe(false);
+    // A retry after a newer site update proves the banner on a row of its own.
+    expect((await publishMode(true, "Six")).everyPage).toBe(true);
+    const retried = await publishMode(false, "Seven");
+    expect((await publish("public-site-chrome", 1)).code).toBe(200);
+    const { published } = (await ref.get()).data();
+    const { publication } = (await publish(id, published.sourceVersion)).body;
+    expect(publication.queueId).not.toBe(retried.queue.id);
+    await db.doc(`cmsPublishQueue/${publication.queueId}`).update({ "consumerReceipts.pages": { verifiedAt: 1 } });
+    expect((await publishMode(false, "Eight")).everyPage).toBe(false);
+  });
+
+  it("waits only for the outputs that the changed banner fields can change (#2178)", async () => {
+    const id = "public-homepage-banner";
+    const { separateHomepageBannerContent } = await import("../../packages/content-core/src/cms-settings");
+    const { currentCmsSettingsSchemaFor } = await import("../../functions/lib/cms-settings-contract.js");
+    const ref = db.doc(`cmsSettings/${id}`), content = separateHomepageBannerContent(fixtures[id]);
+    await ref.set({ schemaVersion: currentCmsSettingsSchemaFor(id).schemaVersion, version: 1, values: content });
+    const change = async (standard, election = {}) => {
+      const { version, values } = (await ref.get()).data();
+      await ref.update({ version: version + 1, values: { ...values, standard: { ...values.standard, ...standard },
+        election: { ...values.election, ...election } } });
+      const result = await publish(id, version + 1);
+      expect(result.code, JSON.stringify(result.body)).toBe(200);
+      return result.body.publication;
+    };
+    const prove = async ({ queueId, contextRevision, contextDigest }) => {
+      const route = { rendererSha: sha, contextRevision, contextDigest, verifiedAt: Date.now() };
+      await db.doc(`cmsPublishQueue/${queueId}`).update({ consumerReceipts: { pages: route, posts: route, home: route } });
+    };
+    const status = async () => (await get(id)).body.publication;
+    const routes = ["pages", "posts", "home"], all = publication.REQUIRED_CONSUMERS;
+
+    const first = await change({ message: "One" });
+    expect(first.missingConsumers).toEqual(all);
+    await prove(first);
+    // The lists of the first one are open, so the next one still waits for them.
+    const second = await change({ message: "Two" });
+    expect(second.missingConsumers).toEqual(all);
+    await prove(second);
+    await verifyAggregate(second);
+    const third = await change({ message: "Three", linkLabel: "Read more" });
+    expect(third.missingConsumers).toEqual(routes);
+    await prove(third);
+    expect(await status()).toMatchObject({ queueId: third.queueId, status: "success", missingConsumers: [] });
+    // Neither a newer site update nor a failed render of the lists opens it again.
+    const newer = (await publish("site-navigation", 1)).body.publication;
+    expect(await status()).toMatchObject({ queueId: third.queueId, status: "success" });
+    expect((await status())).not.toHaveProperty("waitingForNewerContext");
+    await verifyAggregate(newer);
+    await publication.resumeSupersededSettingsAfterContext({ firestore: db, operationId: newer.queueId });
+    expect((await publish(id, (await ref.get()).data().published.sourceVersion)).body.publication.queueId).toBe(third.queueId);
+    await db.doc(`cmsPublishQueue/${third.queueId}`).update({ status: "failed" });
+    expect(await status()).toMatchObject({ status: "success" });
+    // A field without a row in the table waits for everything.
+    expect((await change({}, { message: "Election" })).missingConsumers).toEqual(all);
   });
 
   it("retries a superseded context with the frozen snapshot and leaves a newer private draft alone", async () => {
@@ -361,6 +461,33 @@ describe("atomic public settings acceptance", () => {
     expect((await get(id)).body.publication).toMatchObject({ status: "success", missingConsumers: [] });
     expect((await queues()).size).toBe(3);
     expect(await currentRevision()).toBe(newer.contextRevision);
+  });
+
+  it("starts an open update again after a release, and leaves a complete one alone", async () => {
+    const open = (await publish("public-site-chrome", 1)).body.publication;
+    await verifyAggregate(open);
+    const complete = (await publish("site-navigation", 1)).body.publication;
+    await verifyAggregate(complete);
+    const route = { rendererSha: sha, contextRevision: complete.contextRevision, contextDigest: complete.contextDigest, verifiedAt: Date.now() };
+    await db.doc(`cmsPublishQueue/${complete.queueId}`).update({ consumerReceipts: { pages: route, posts: route, home: route } });
+    // Without a release, a newer settled context leaves the open proof to its own checks.
+    await publication.resumeSupersededSettingsAfterContext({ firestore: db, operationId: complete.queueId });
+    expect((await queues()).size).toBe(2);
+
+    const release = "b".repeat(40);
+    await db.doc("system/publicDeployment").update({ activeCommitSha: release });
+    await db.doc("system/cmsPublicationRuntime").update({ commitSha: release, "cloud.commitSha": release });
+    const newer = (await publish("public-homepage-banner", 1)).body.publication;
+    await verifyAggregate(newer, release);
+    const resume = () => publication.resumeSupersededSettingsAfterContext({ firestore: db, operationId: newer.queueId });
+    await resume();
+    const again = (await get("public-site-chrome")).body.publication;
+    expect(again).toMatchObject({ status: "pending", originalOperationId: open.queueId, rendererSha: release,
+      contextRevision: newer.contextRevision });
+    expect(again.queueId).not.toBe(open.queueId);
+    expect((await get("site-navigation")).body.publication).toMatchObject({ queueId: complete.queueId, status: "success" });
+    await resume();
+    expect((await queues()).size).toBe(4);
   });
 
   it("does not retry an older snapshot after a new version of the same settings is published", async () => {

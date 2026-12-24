@@ -231,7 +231,7 @@ async function existingPreviewInput(file: string): Promise<Buffer | null> {
  * Upload is supplied by the operator and never enters the renderer environment.
  */
 export async function processCmsPreview({ firestore, claim, stateDirectory, publisherStateDirectory,
-  upload, retain, removeRetained, inputStorage, startup, newJob = false, deploymentEnvironment = "production", projectId = "njpbs-site", dependencies = {} }: {
+  upload, retain, removeRetained, inputStorage, startup, signal, newJob = false, deploymentEnvironment = "production", projectId = "njpbs-site", dependencies = {} }: {
   firestore: Firestore;
   claim: PreviewClaim;
   stateDirectory: string;
@@ -244,6 +244,8 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     freeze(queueId: string, payload: Buffer): Promise<Buffer>;
   };
   startup?: () => import("./preview-diagnostics.ts").PreviewStartup;
+  /** Ends when this renderer must stop. */
+  signal?: AbortSignal;
   /** This process just reserved the pending queue row. No earlier attempt can
    * have frozen an input, so the public context may load beside the claim and
    * the input may freeze beside the render. */
@@ -446,6 +448,9 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
   } catch (error) {
     // Cleanup removes the durable input, so its write must end first.
     await freezing?.catch(() => undefined);
+    // A stop interrupts the work and does not judge the preview. The queue keeps
+    // its claim and the journal its token, so the next renderer completes the job.
+    if (signal?.aborted) throw error;
     // Finalizer errors propagate. The retained token then permits an exact
     // retry after uncertain writeback; build logs never become CMS error text.
     return settleSavedExport(await measure("finish", () => operations.finish({

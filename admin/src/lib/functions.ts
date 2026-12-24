@@ -1109,6 +1109,8 @@ export interface RevisionSummary {
   contentVersion?: number | null;
   beforeVersion: number | null;
   version: number | null;
+  /** The version that this restore brought back. */
+  restoredVersion?: number | null;
   beforeStatus: string | null;
   status: string | null;
   beforeBlockCount: number | null;
@@ -1569,6 +1571,10 @@ export type StoryWorkRow = WorkRow & {
   /** An earlier version is on the site while this one waits. */
   update?: boolean;
   path?: string;
+  /** The scheduler could not publish this story and made it a draft again. The next save clears this. */
+  scheduleFailedAt?: string;
+  /** The time that staff chose. Failures from before this was stored do not have it. */
+  schedulePlannedFor?: string;
 };
 /** The signed-in person's own work. A group is null when it could not be read. */
 export interface YourWorkResponse {
@@ -2312,6 +2318,8 @@ export interface SettingsPublicationReceipt {
   missingConsumers: string[];
   waitingForNewerContext?: true;
   warning?: string;
+  /** The published stories whose check fails, when nothing else keeps the update open. Holds at most 10 of `count`. */
+  openPosts?: { count: number; posts: { id: string; title: string }[] };
 }
 
 export type GetSettingsResponse<TValues = unknown> =

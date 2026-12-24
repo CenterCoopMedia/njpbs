@@ -82,7 +82,7 @@ function HomeShortcutDialog({
   const titleId = useId();
   const eligible = eligibleHomeShortcuts(principal);
   const [draft, setDraft] = useState<unknown>(stored);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"reset" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const actions = resolveHomeShortcuts(draft, eligible);
   useEffect(() => {
@@ -98,7 +98,7 @@ function HomeShortcutDialog({
 
   async function save(reset: boolean) {
     if (pending) return;
-    setPending(true);
+    setPending(reset ? "reset" : "save");
     setError(null);
     try {
       await onSave(reset ? null : actions.map((action) => action.id));
@@ -106,7 +106,7 @@ function HomeShortcutDialog({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Your Home shortcuts could not be saved. Try again.");
     } finally {
-      setPending(false);
+      setPending(null);
     }
   }
 
@@ -128,7 +128,7 @@ function HomeShortcutDialog({
           void save(false);
         }}
       >
-        <fieldset disabled={pending}>
+        <fieldset disabled={pending !== null}>
           <legend className="sr-only">Shortcut choices</legend>
           {actions.map((action, index) => (
             <label key={index}>
@@ -168,17 +168,22 @@ function HomeShortcutDialog({
           </InlineMessage>
         ) : null}
         <Toolbar>
-          <Button disabled={pending} onClick={() => void save(true)}>
-            Reset to defaults
-          </Button>
-          <Button disabled={pending} onClick={onClose}>
+          <AsyncActionButton
+            label="Reset to defaults"
+            pending={pending === "reset"}
+            disabled={pending !== null}
+            pendingLabel="Saving shortcuts…"
+            onClick={() => void save(true)}
+          />
+          <Button disabled={pending !== null} onClick={onClose}>
             Cancel
           </Button>
           <AsyncActionButton
             type="submit"
             variant="primary"
             label="Save shortcuts"
-            pending={pending}
+            pending={pending === "save"}
+            disabled={pending !== null}
             pendingLabel="Saving shortcuts…"
           />
         </Toolbar>

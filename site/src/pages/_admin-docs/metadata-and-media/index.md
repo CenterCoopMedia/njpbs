@@ -322,10 +322,12 @@ row while the details body scrolls.
 Closing details or leaving the page with unsaved changes opens the same leave
 warning on desktop and phone.
 
-**Display** changes how results look in this browser only: a grid of cards or
-a list of rows, thumbnail size, spacing, and which facts each card or list
-column shows. It does not change what anyone else sees. **Reset to default**
-puts these choices back and keeps your filters. **More actions**, after
+**Display** changes how results look for you: a grid of cards or a list of
+rows, thumbnail size, spacing, and which facts each card or list column shows.
+In Images and Audio, **Per page** sets 30, 60, or 90 items for each page. Your
+choices are saved with your account, so they are the same on another computer
+the next time you open Boardwalk there. They do not change what anyone else
+sees. **Reset to default** puts these choices back and keeps your filters. **More actions**, after
 **Display**, offers **Select this page** and **Keyboard shortcuts**, a list of
 the keys this page uses, including Command+Y on a Mac or Ctrl+Y on Windows for
 Quick Look. Staff who can manage images also find **Recycle bin** in More
@@ -715,10 +717,21 @@ management.
 
 Select **Upload** in the toolbar, or drag files over the results. The **Upload
 media** dialog is the same on every Media library tab. It takes videos, images,
-PDFs and WAV audio, and each file goes to its own tab. To add every file to one
-collection, choose it under **Collection for every file**. Each row then says
-where the file will go. See [Audio](/guide/voiceover-library/) for the WAV
+PDFs and WAV audio, and each file goes to its own tab. Each row says where the
+file will go. See [Audio](/guide/voiceover-library/) for the WAV
 formats that Boardwalk supports and the 10 MiB limit.
+
+**Every file starts with** shows the collection, credit, license and WebP choice
+that each file gets. To use other values for this upload, select **Change**. A
+credit or license that you gave to one file stays as you typed it. To start each
+new upload with the values on screen, select **Save as my defaults**. Your
+defaults are saved with your account, so they are there on every computer. To
+remove a default, clear its field and save again. Credit and license can stay
+empty. If you upload from an open collection, files go to that collection and
+not to your default one.
+
+If a picture you upload for a Post is already in the library, a default never
+replaces the credit or license it already has.
 
 Select **Start upload** when the details are ready. The dialog closes, and the
 upload tray shows the progress. Use the tray's **Stop** action to stop an active

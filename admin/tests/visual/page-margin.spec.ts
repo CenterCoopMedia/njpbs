@@ -53,3 +53,60 @@ for (const [width, margin] of [[390, 16], [1920, 24]]) {
     });
   }
 }
+
+// A title or its tools stand 16 px above the list they belong to. The gap comes from the shared
+// standard, so a page that sets its own number fails here.
+const LISTS = [
+  ["browsing-family-shell&family=directory", ".content-studio-layout"],
+  ["browsing-family-shell&family=record-list", ".content-studio-layout"],
+  ["browsing-family-shell&family=library", ".content-studio-layout"],
+  ["queue", ".queue-surface"],
+  ["activity-populated", ".activity-surface"],
+  ["shell-plugins", ".plugins-library"],
+  ["reports-page", ".reports-route"],
+] as const;
+
+for (const width of [390, 1440]) {
+  for (const [id, root] of LISTS) {
+    test(`${id} keeps one gap between the title and the list at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/gallery.html?embed=${id}&frame=shell`);
+      const parts = page.locator(root).first();
+      await expect(parts).toBeVisible();
+      const gaps = () =>
+        parts.evaluate((element) => {
+          const boxes = [...element.children]
+            .filter((child) => child.checkVisibility() && getComputedStyle(child).position !== "absolute")
+            .map((child) => child.getBoundingClientRect());
+          return boxes.slice(1).map((box, index) => Math.round(box.top - boxes[index].bottom));
+        });
+      await expect.poll(async () => (await gaps()).length).toBeGreaterThan(0);
+      expect(new Set(await gaps())).toEqual(new Set([16]));
+    });
+  }
+}
+
+// A box in a box costs a frame and a margin twice (#1731). Messages, choices and pictures keep their
+// own box. The settings frame is a set of panes, so only what stands inside a card counts.
+const BOXES = [
+  ["admin-settings-public-banner", ".settings-section-inspector .public-banner-status > div"],
+  ["account-settings-email", ".control-presentation-preview-panel"],
+  ["transcription-keys", ".transcription-credential-form"],
+  ["loading-users", ".users-surface .table-frame"],
+] as const;
+
+for (const [id, inner] of BOXES) {
+  test(`${id} puts no box in its panel`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/gallery.html?embed=${id}&frame=shell`);
+    if (id === "transcription-keys") await page.locator(".transcription-credentials > summary").first().click();
+    await expect(page.locator(inner).first()).toBeVisible();
+    const sides = await page.locator(inner).evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return [style.borderLeftWidth, style.borderRightWidth, style.borderBottomWidth];
+      }),
+    );
+    for (const side of sides) expect(side).toEqual(["0px", "0px", "0px"]);
+  });
+}

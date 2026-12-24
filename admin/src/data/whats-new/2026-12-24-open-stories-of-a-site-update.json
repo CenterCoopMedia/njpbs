@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "A site update names the story that holds it up",
+  "body": "After you publish a site setting, Boardwalk checks each story that shows it. A story that failed this check gave only the message that the update takes longer than expected. Now the settings page names the story and links to it. All other stories are still checked, and Boardwalk checks the open story again by itself.",
+  "prs": []
+}

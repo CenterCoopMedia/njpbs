@@ -13,15 +13,15 @@ import {
 } from "../../packages/content-core/src/dataset-downloads";
 import type { DatasetDownloadRequest, DatasetListEntry } from "../../packages/content-core/src/datasets";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { edgeCopy } from "./edge-copy";
 import { ingressRateRefusal } from "./public-release-rate-control";
 import { withUnavailableReason } from "./public-unavailable-reason";
 
 /**
- * A file named by revision never changes, but archiving the dataset or a correction that denies export rights
- * withdraws it, and nothing purges the edge. One hour bounds how long any copy outlives a withdrawal.
- * Latest and the current revision of a release follow approvals and corrections within a minute.
+ * An approval, a correction or an archive shows in every file within a minute. A file named by revision never changes,
+ * but an archive or a correction that denies export rights withdraws it, also from the browser of a reader, which a
+ * purge of the edge does not reach (#2104).
  */
-export const DATASET_DOWNLOAD_IMMUTABLE = "public, max-age=3600, immutable";
 export const DATASET_DOWNLOAD_CURRENT = "public, max-age=60";
 /** One read of the list costs three documents for each dataset, so it is kept longer than one file. */
 export const DATASET_LIST_CACHE = "public, max-age=300";
@@ -62,7 +62,7 @@ export function createDatasetDownloadReader({
       return head(new Response(null, { status: 404, headers: { ...base, "Cache-Control": DATASET_DOWNLOAD_CURRENT } }));
     const key = new Request(`${origin}/__dataset-download/v1${url.pathname}${url.search}`);
     const cached = await cache.match(key).catch(() => undefined);
-    if (cached) return head(cached);
+    if (cached) return head(edgeCopy(cached, listed ? DATASET_LIST_CACHE : DATASET_DOWNLOAD_CURRENT));
     try {
       await admit(request);
     } catch (error) {
@@ -90,7 +90,6 @@ export function createDatasetDownloadReader({
         "dataset-download-failed",
       );
     }
-    const control = wanted.revision === null ? DATASET_DOWNLOAD_CURRENT : DATASET_DOWNLOAD_IMMUTABLE;
     let response: Response;
     if (reply.kind === "download") {
       const { projection } = reply;
@@ -102,7 +101,7 @@ export function createDatasetDownloadReader({
             ...base,
             "Content-Type": wanted.format === "json" ? "application/json; charset=utf-8" : "text/csv; charset=utf-8",
             "Content-Disposition": `attachment; filename="${name}"`,
-            "Cache-Control": control,
+            "Cache-Control": DATASET_DOWNLOAD_CURRENT,
           },
         },
       );

@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { interruptConfirmation } from "../helpers/interrupt-confirmation.js";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import ownership from "../../functions/lib/no-build-page-ownership.js";
 import recovery from "../../functions/lib/no-build-page-recovery.js";
 import recheckEndpoint from "../../functions/recheck-publication.js";
@@ -24,6 +25,7 @@ import postOwnership from "../../functions/lib/no-build-post-ownership.js";
 import { retainedHomeSources, pageDocument } from "../../site/tests/fixtures/published-pages/fixtures";
 import settingsConfirmation from "../../functions/lib/no-build-page-settings-confirmation.js";
 import pageProof from "../../functions/lib/page-consumer-proof.js";
+import alerts from "../../functions/lib/post-background-alerts.js";
 import postSettingsConfirmation from "../../functions/lib/no-build-post-settings-confirmation.js";
 import postRecovery from "../../functions/lib/no-build-post-recovery.js";
 import postPublication from "../../functions/lib/no-build-post-publication.js";
@@ -263,12 +265,12 @@ it.each(["deploying", "mismatch", "missing claim", "timeout"])("a confirmed Page
   for (const path of state.ownedPaths) for (const method of ["GET", "HEAD"]) {
     expect(await absence.readPublicAbsence({ firestore, path })).toBe(true);
     const response = await instance.fetch(new Request(`${target.origin}${path}`, { method }));
-    expect(response.status).toBe(410);
-    expect(await response.text()).toBe("");
-    expect(response.headers.get("x-njpbs-content-source")).toBe("durable-page-withdrawal");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe(method === "HEAD" ? "" : "Page unavailable");
   }
 });
-it("serves a newer Page republish without deleting the durable withdrawal and refuses its subsequent outage", async () => {
+it("serves a newer Page republish without deleting the durable withdrawal and never says gone in a later outage", async () => {
   await seed(false);
   const marker = { pageId, operationId, sourceVersion: 7, revision: 2, ownedPaths: state.ownedPaths, verifiedAt: 1234 };
   const published = { ...document.published, sourceVersion: 9 };
@@ -280,7 +282,7 @@ it("serves a newer Page republish without deleting the durable withdrawal and re
   expect((await instance.fetch(new Request(`${target.origin}/proof-page/`))).status).toBe(200);
   expect((await instance.fetch(new Request(`${target.origin}/old-proof/`))).status).toBe(308);
   await firestore.doc("system/publicDeployment").update({ state: "deploying" });
-  expect((await instance.fetch(new Request(`${target.origin}/proof-page/`))).status).toBe(410);
+  expect((await instance.fetch(new Request(`${target.origin}/proof-page/`))).status).toBe(503);
   expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().title).toBe("Private later draft");
 });
 it("bounds failed attempts, and an authorized retry resumes only the exact original operation", async () => {
@@ -963,6 +965,86 @@ it.each(["owner", "context"].flatMap(lane => [false, true].map(stale => ({ lane,
   else expect(queue.consumerReceipts.pages).toMatchObject({ contextRevision: 4, contextDigest: nextIdentity.contextDigest });
 });
 
+// The database reads of one check, without those of the public site that answers it. A query costs one read for each row.
+async function countTransactionReads(run) {
+  const { Transaction } = await import("firebase-admin/firestore");
+  const publicSite = new (require("node:async_hooks").AsyncLocalStorage)();
+  let reads = 0;
+  const { get, getAll } = Transaction.prototype;
+  Transaction.prototype.get = async function (...args) {
+    const result = await get.apply(this, args);
+    if (!publicSite.getStore()) reads += result.docs ? Math.max(1, result.docs.length) : 1;
+    return result;
+  };
+  Transaction.prototype.getAll = async function (...args) {
+    const result = await getAll.apply(this, args);
+    if (!publicSite.getStore()) reads += result.length;
+    return result;
+  };
+  try {
+    return { result: await run(answer => publicSite.run(true, answer)), reads };
+  } finally {
+    Object.assign(Transaction.prototype, { get, getAll });
+  }
+}
+
+it.each([
+  { id: "public-site-chrome", pages: "every", posts: ["settings-story-0", "settings-story-1"], maxReads: 350 },
+  { id: "public-homepage-banner", bannerOnEveryPage: true, pages: "every", posts: ["settings-story-0", "settings-story-1"], maxReads: 350 },
+  { id: "public-homepage-banner", bannerOnEveryPage: false, pages: "home", posts: [], maxReads: 110 },
+  { id: "story-ctas", pages: "home", posts: ["settings-story-0"], maxReads: 160 },
+  { id: "coverage-labels", pages: "home", posts: ["settings-story-1"], maxReads: 160 },
+  { id: "public-underwriting", pages: "home", posts: ["settings-story-0", "settings-story-1"], maxReads: 160 },
+])("reads only the Pages and Posts that show $id (every Page: $bannerOnEveryPage)", async ({ id, bannerOnEveryPage, pages, posts, maxReads }) => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  await seedSettingsPosts(2);
+  await firestore.doc("cmsPosts/settings-post-1").update({ "published.metadata.disableStoryCtas": true,
+    "published.metadata.coverageLabelId": "climate" });
+  const settingsOwner = require("../../functions/lib/settings-publication.js");
+  const settingsContract = require("../../functions/lib/cms-settings-contract.js");
+  const { DEFAULT_PUBLIC_HOMEPAGE_BANNER_SETTINGS, separateHomepageBannerContent } = await import("../../packages/content-core/src/cms-settings");
+  const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`), queue = (await queueRef.get()).data();
+  let operationId = settingsOperationId;
+  if (id !== "public-site-chrome") {
+    const values = { "public-homepage-banner": separateHomepageBannerContent(DEFAULT_PUBLIC_HOMEPAGE_BANNER_SETTINGS),
+      "story-ctas": { rules: [] }, "coverage-labels": { labels: [] }, "public-underwriting": { label: "Support provided by", items: [] } }[id];
+    const schema = settingsContract.currentCmsSettingsSchemaFor(id);
+    const published = settingsContract.createCmsSettingsPublishedSnapshot({ schema, values, sourceVersion: 1, publishedAt: "2026-10-12T10:00:00.000Z" });
+    await firestore.doc(`cmsSettings/${id}`).set({ version: 1, schemaVersion: schema.schemaVersion, values, published });
+    operationId = settingsOwner.settingsOperationId(id, 1);
+    await queueRef.delete();
+    await firestore.doc(`cmsPublishQueue/${operationId}`).set({ ...queue, publicContext: { ...queue.publicContext, operationId },
+      settingsPublication: { ...queue.settingsPublication, id, operationId, originalOperationId: operationId,
+        snapshotDigest: require("node:crypto").createHash("sha256").update(JSON.stringify(published)).digest("hex"),
+        ...(bannerOnEveryPage === undefined ? {} : { bannerOnEveryPage }) } });
+  }
+  const publicFetch = settingsPublicFetch(home), paths = new Set();
+  const { result, reads } = await countTransactionReads(asPublicSite => settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId, target, headers,
+    currentCodeRequest: scheduleFixture.request, fetchPublic: (url, options) => {
+      paths.add(new URL(url).pathname);
+      return asPublicSite(() => publicFetch(url, options));
+    } }));
+  expect(result).toEqual({ confirmed: true });
+  expect([...paths].filter(path => path.startsWith("/posts/")).sort()).toEqual(posts.map(slug => `/posts/${slug}/`));
+  const otherPages = [...paths].filter(path => !path.startsWith("/posts/") && !["/", "/_home-sources.json"].includes(path));
+  if (pages === "home") expect(otherPages).toEqual([]);
+  else expect(otherPages).toEqual(expect.arrayContaining(["/about/", "/schedule/", "/live/"]));
+  expect(paths.has("/")).toBe(true);
+  expect(reads).toBeLessThan(maxReads);
+  const receipts = (await firestore.doc(`cmsPublishQueue/${operationId}`).get()).data().consumerReceipts;
+  expect(Object.keys(receipts).sort()).toEqual(["home", "pages", "posts"]);
+});
+
+it.each([
+  [{ coverageLabelId: "climate" }, true],
+  [{ liveBlog: { branding: "nj-decides-2026" } }, true],
+  [{ liveBlog: {} }, false],
+  [{}, false],
+])("checks a Post with %j after a coverage label publish: %s", (metadata, expected) => {
+  const { settingsProofScope } = require("../../functions/lib/settings-proof-scope.js");
+  expect(settingsProofScope({ settingsPublication: { id: "coverage-labels" } }).showsPost(metadata)).toBe(expected);
+});
+
 it.each(["context", "provider-refresh"])("confirms every settings alias behind an anonymous %s follow-up", async reason => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   await seedSettingsPosts(2);
@@ -1087,6 +1169,74 @@ it("leaves the page-consumers proof pending when the wake deadline ends a Page r
     currentCodeRequest: scheduleFixture.request, fetchPublic: read })).toEqual({ confirmed: true });
 });
 
+it("spends no page-consumers attempt when the wake deadline cuts any one step of the proof (#2116)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const proofRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`);
+  const log = { warn: vi.fn(), error: vi.fn() };
+  const now = Date.now(), wakeBudget = 31_000, setTimer = globalThis.setTimeout;
+  let cut = 0, confirmed = false;
+  // Every step of the proof arms one guard with the wake's remaining budget. Cut the first guard, then the second,
+  // and so on, until a run has no further guard to cut.
+  while (!confirmed) {
+    let guards = 0;
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) =>
+      setTimer(callback, delay === wakeBudget && guards++ === cut ? 0 : delay, ...args));
+    try {
+      ({ confirmed } = await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
+        target, headers, log, now: () => now, deadline: now + wakeBudget, currentCodeRequest: scheduleFixture.request,
+        fetchPublic: settingsPublicFetch(home) }));
+    } finally { timers.mockRestore(); }
+    if (!confirmed) {
+      expect((await proofRef.get()).data(), `guard ${cut}`).toMatchObject({ status: "waiting", attempts: 0, claim: null });
+      await proofRef.update({ nextAttemptAt: null, budgetEnds: 0 });
+    }
+    cut++;
+  }
+  expect(cut).toBeGreaterThan(5);
+  expect(log.warn).not.toHaveBeenCalled();
+});
+
+it("waits longer after each run without time left and sends one alert until a staff retry (#2116)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const proofRef = queueRef.collection("confirmation").doc("page-consumers");
+  await queueRef.update({ consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
+  const log = { warn: vi.fn(), error: vi.fn() }, send = vi.fn(async () => {});
+  let time = Date.now(), reads = 0;
+  const wakeBudget = 31_000, setTimer = globalThis.setTimeout;
+  const run = async (endsEarly) => {
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) =>
+      setTimer(callback, endsEarly && delay === wakeBudget ? 0 : delay, ...args));
+    try {
+      return await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+        now: () => time, deadline: time + wakeBudget, currentCodeRequest: scheduleFixture.request,
+        fetchPublic: (...args) => { reads++; return settingsPublicFetch(home)(...args); } });
+    } finally { timers.mockRestore(); }
+  };
+  const alert = () => alerts.checkConsumerProofAlerts({ firestore, send, now: () => time, log });
+  for (const [index, minutes] of [0, 2, 4, 8, 16, 30, 30].entries()) {
+    expect(await run(true)).toEqual({ confirmed: false });
+    const proof = (await proofRef.get()).data();
+    expect(proof).toMatchObject({ status: "waiting", attempts: 0, budgetEnds: index + 1,
+      nextAttemptAt: minutes ? time + minutes * 60_000 : null });
+    await alert();
+    await alert();
+    expect(send).toHaveBeenCalledTimes(index < 3 ? 0 : 1);
+    if (minutes) {
+      // Not due yet: the run stops before any read.
+      const before = reads;
+      expect(await run(false)).toEqual({ confirmed: false });
+      expect(reads).toBe(before);
+    }
+    time += minutes * 60_000 + 1;
+  }
+  expect(send.mock.calls[0][0]).toContain(settingsOperationId);
+  // A staff retry is a new proof: it starts at once.
+  await run(true);
+  await queueRef.update({ settingsRetryAt: FieldValue.serverTimestamp() });
+  expect(await run(false)).toEqual({ confirmed: true });
+});
+
 it("still fails the page-consumers attempt when a Page fails beside a read the wake deadline cut (#1208)", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const read = settingsPublicFetch(home);
@@ -1098,6 +1248,50 @@ it("still fails the page-consumers attempt when a Page fails beside a read the w
   expect(proof).toMatchObject({ status: "failed", attempts: 1, failureReason: { code: "page_readback_failed" } });
   expect(log.warn).toHaveBeenCalledWith("Page consumer confirmation is unavailable", expect.objectContaining({
     missingPages: expect.arrayContaining(["live", "schedule"]) }));
+});
+
+it("spends no attempt and names no Page when the shared context moves during the proof (#2116)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const log = { warn: vi.fn(), error: vi.fn() };
+  const contextRef = firestore.doc(context.PUBLIC_CONTEXT_PATH);
+  const proofRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`);
+  const options = { firestore, operationId: settingsOperationId, target, headers, log, fetchPublic: settingsPublicFetch(home) };
+  // The schedule source refuses the first run. A Page that answers for the earlier context refuses the second one.
+  const move = () => contextRef.update({ revision: FieldValue.increment(1) });
+  const runs = [
+    { currentCodeRequest: async (...args) => { await move(); return scheduleFixture.request(...args); } },
+    { currentCodeRequest: scheduleFixture.request, fetchPublic: async () => { await move(); return new Response("Old", { status: 200 }); } },
+  ];
+  for (const [index, run] of runs.entries()) {
+    expect(await settingsConfirmation.confirmNoBuildPageSettings({ ...options, ...run })).toEqual({ confirmed: false });
+    expect((await proofRef.get()).data()).toMatchObject({ status: "waiting", attempts: 0, budgetEnds: index + 1 });
+    await proofRef.update({ nextAttemptAt: null });
+  }
+  expect(log.warn).not.toHaveBeenCalled();
+});
+
+it("reports the line that refused the schedule source, also when the shared state cannot be read again (#2116)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const log = { warn: vi.fn(), error: vi.fn() };
+  const getAll = firestore.getAll.bind(firestore);
+  let failures = 0;
+  const again = vi.spyOn(firestore, "getAll").mockImplementation(async (...refs) => {
+    if (refs.map(({ path }) => path).join() !== `system/publicDeployment,${context.PUBLIC_CONTEXT_PATH}`) return getAll(...refs);
+    failures++;
+    throw new Error("Database read failed");
+  });
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+    currentCodeRequest: async () => Response.json({}), fetchPublic: settingsPublicFetch(home) }))
+    .toMatchObject({ confirmed: false, missingPages: ["live", "schedule"] });
+  const proof = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
+  expect(proof).toMatchObject({ status: "failed", attempts: 1, failureReason: { code: "page_readback_failed" } });
+  again.mockRestore();
+  expect(failures).toBe(1);
+  const [, entry] = log.warn.mock.calls.find(([message]) => message === "Page consumer confirmation is unavailable");
+  expect(entry.failures.map(({ pageId }) => pageId)).toEqual(["schedule", "live"]);
+  const [file, line] = entry.failures[0].causes[0].source.split(":");
+  const refused = readFileSync(new URL(`../../functions/${file}`, import.meta.url), "utf8").split("\n")[line - 1];
+  expect(refused).toMatch(/\b(?:refuse|fail)\(/);
 });
 
 it("shares a durable Page proof lease, backs off four failures and stops until staff retry", async () => {
@@ -1175,12 +1369,15 @@ it("retains the delay after a crashed Page proof and fences its late receipt", a
     expect(crashed).not.toBeNull();
     if (attempt === 3) await crashed.finish(false);
   }
+  await proofRef.update({ openPosts: { ids: ["story"], count: 1 } });
   time = (await proofRef.get()).data().leaseUntil;
   expect(await claim()).toBeNull();
   expect(await claim()).toBeNull();
   expect(log.error).toHaveBeenCalledTimes(1);
   expect((await proofRef.get()).data()).toMatchObject({ attempts: 4, status: "failed", nextAttemptAt: null,
     failureReason: { code: "lease_expired" } });
+  // Nothing checks the stories again, so staff get the retry back.
+  expect((await proofRef.get()).data()).not.toHaveProperty("openPosts");
 
   // A later shared context still serves this publication; a new renderer does not.
   await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: identity.contextRevision + 1 });
@@ -1483,8 +1680,8 @@ it("waits through production Post authority refresh before confirming the comple
 it.each(["renderer", "context", "redirect", "bytes", "static"])("refuses a %s Post response without writing any consumer receipt", async change => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   await seedSettingsPosts();
-  const publicFetch = settingsPublicFetch(home);
-  await expect(settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
+  const publicFetch = settingsPublicFetch(home), log = { warn: vi.fn(), error: vi.fn() };
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, log,
     target, headers, currentCodeRequest: scheduleFixture.request, fetchPublic: async (url, options) => {
       const observed = await publicFetch(url, options);
       if (!new URL(url).pathname.endsWith("settings-story-1/")) return observed;
@@ -1497,9 +1694,87 @@ it.each(["renderer", "context", "redirect", "bytes", "static"])("refuses a %s Po
       if (change === "bytes" && response.status === 200) response.headers.set("x-njpbs-html-sha256", "f".repeat(64));
       if (change === "static") response.headers.delete("x-njpbs-content-source");
       return response;
-    } })).rejects.toThrow(change === "bytes" ? "Public Post bytes changed" : "has an unavailable public receipt");
-  expect((await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data().consumerReceipts).toBeUndefined();
+    } })).toEqual({ confirmed: false, missingPosts: ["settings-post-1"] });
+  const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  expect((await queueRef.get()).data().consumerReceipts).toBeUndefined();
+  expect((await queueRef.collection("confirmation").doc("page-consumers").get()).data()).toMatchObject({
+    failureReason: { code: "post_readback_failed", causes: [{ name: "Error" }] }, openPosts: { ids: ["settings-post-1"], count: 1 } });
+  // The log names the Post and the line that refused it.
+  expect(log.warn).toHaveBeenCalledWith("Page consumer confirmation is unavailable", { missingPosts: ["settings-post-1"], missingPostCount: 1,
+    causes: [expect.objectContaining({ source: expect.stringContaining(change === "bytes" ? "post-route-readback.js" : "no-build-post-settings-confirmation.js") })] });
 });
+
+it("reads every Post beside a faulty one, then only the faulty ones, and names them until they pass (#2164)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  await seedSettingsPosts(20);
+  const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const proofRef = queueRef.collection("confirmation").doc("page-consumers");
+  await queueRef.update({ consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
+  const publicFetch = settingsPublicFetch(home), log = { warn: vi.fn(), error: vi.fn() }, send = vi.fn(async () => {});
+  const faulty = new Set(Array.from({ length: 12 }, (_, index) => `/posts/settings-story-${index}/`));
+  let time = Date.now(), visited = new Set();
+  const run = () => {
+    visited = new Set();
+    return settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+      now: () => time, currentCodeRequest: scheduleFixture.request, fetchPublic: async (url, options) => {
+        const { pathname } = new URL(url);
+        if (pathname.startsWith("/posts/")) visited.add(pathname);
+        return faulty.has(pathname) ? new Response("Old", { status: 200 }) : publicFetch(url, options);
+      } });
+  };
+  const openPosts = async () => {
+    const [queue, proof] = (await firestore.getAll(queueRef, proofRef)).map((row) => row.data());
+    return pageProof.readOpenPosts({ firestore, queue, proof });
+  };
+  const alert = () => alerts.checkConsumerProofAlerts({ firestore, send, now: () => time, log });
+  expect((await run()).missingPosts).toHaveLength(12);
+  expect(visited.size).toBe(20);
+  const open = await openPosts();
+  // The count stays true when the list is cut.
+  expect(open.count).toBe(12);
+  expect(open.posts).toHaveLength(10);
+  expect(open.posts[0]).toMatchObject({ id: expect.stringMatching(/^settings-post-/), title: expect.any(String) });
+  // Ten Posts are mended. The next run reads the twelve open ones, and no other.
+  for (const path of [...faulty].slice(2)) faulty.delete(path);
+  time = (await proofRef.get()).data().nextAttemptAt + 1;
+  expect(await run()).toEqual({ confirmed: false, missingPosts: ["settings-post-0", "settings-post-1"] });
+  expect(visited.size).toBe(12);
+  expect((await openPosts()).count).toBe(2);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    time = (await proofRef.get()).data().nextAttemptAt + 1;
+    expect((await run()).confirmed).toBe(false);
+    expect([...visited].sort()).toEqual([...faulty].sort());
+    await alert();
+  }
+  // It continues past the four attempts of other failures, and the one alert names the Posts.
+  expect((await proofRef.get()).data()).toMatchObject({ status: "waiting", attempts: 0, budgetEnds: 6 });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][0]).toContain("2 Posts fail their public check");
+  expect(send.mock.calls[0][0]).toContain("(settings-post-1)");
+  expect((await queueRef.get()).data().consumerReceipts).toBeUndefined();
+  // When a Page input is missing, the update no longer waits for the Posts alone.
+  const contextRef = firestore.doc("system/publicDeployment/contexts/public"), { externalInputs } = (await contextRef.get()).data();
+  await contextRef.update({ externalInputs: FieldValue.delete() });
+  time = (await proofRef.get()).data().nextAttemptAt + 1;
+  expect((await run()).missingPages).toEqual(["live", "schedule"]);
+  expect(await openPosts()).toBeNull();
+  await contextRef.update({ externalInputs });
+  faulty.clear();
+  time = ((await proofRef.get()).data().nextAttemptAt ?? time) + 1;
+  expect(await run()).toEqual({ confirmed: true });
+  expect(visited.size).toBe(2);
+  expect(await openPosts()).toBeNull();
+
+  // Ten long titles still fit in one message.
+  await Promise.all(open.posts.map(({ id }) => firestore.doc(`cmsPosts/${id}`).update({ "published.metadata.title": "T".repeat(500) })));
+  const queue = (await queueRef.get()).data();
+  await proofRef.set({ key: pageProof.proofKey(queue), budgetEnds: 4, openPosts: { ids: open.posts.map(({ id }) => id), count: 12 } });
+  await queueRef.collection("alerts").doc("consumer-proof").delete();
+  await queueRef.update({ consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
+  await alert();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1][0].length).toBeLessThan(4_096);
+}, 90_000);
 
 it.each(["new Post", "withdrawal", "snapshot", "owner"])("refuses %s movement after public reads without acknowledging a subset", async change => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
@@ -1630,7 +1905,6 @@ it.each(["missing", "disabled", "another renderer"])("keeps settings pending bef
 
 it("repairs the owned Home picker while a missing Schedule packet leaves settings pending without CODE reads", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
-  const { FieldValue } = await import("firebase-admin/firestore");
   await firestore.doc("system/publicDeployment/contexts/public").update({ "externalInputs.schedulePacket": FieldValue.delete() });
   const queueBefore = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data();
   const result = await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
@@ -1644,7 +1918,6 @@ it("repairs the owned Home picker while a missing Schedule packet leaves setting
 
 it("keeps cheap missing-input waits outside the Page proof budget and confirms when the packet arrives", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
-  const { FieldValue } = await import("firebase-admin/firestore");
   const contextRef = firestore.doc(context.PUBLIC_CONTEXT_PATH);
   const packet = (await contextRef.get()).data().externalInputs.schedulePacket;
   await contextRef.update({ "externalInputs.schedulePacket": FieldValue.delete() });
@@ -1718,12 +1991,12 @@ it("confirms full Page/Home settings through the actual settings owner reader", 
   const expectedReads = ownerRows.docs.reduce((count, row) => count + row.data().ownedPaths.length, 0) + 2;
   let reads = 0;
   const publicFetch = fetchPublic(worker({ fetchAsset: home.fetchAsset }));
-  await expect(settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
     target, headers, currentCodeRequest: scheduleFixture.request, fetchPublic: async (url, options) => {
       const response = await publicFetch(url, options);
       if (++reads === expectedReads) await firestore.doc("system/publicDeployment/contexts/public").update({ revision: 4 });
       return response;
-    } })).rejects.toThrow();
+    } })).toEqual({ confirmed: false });
   expect(reads).toBe(expectedReads);
   expect((await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data().consumerReceipts).toEqual({});
 });
@@ -1847,14 +2120,14 @@ it("confirms settings consumers in a custom-link CODE Post frame", async () => {
 
 it("rejects a mismatched CODE card input seal without partial consumer receipts", async () => {
   const { operationId, read } = await seedCodeCardConsumerProof();
-  await expect(settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId,
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId,
     target, headers, currentCodeRequest: scheduleFixture.request, fetchPublic: async (url, options) => {
       const response = await read(url, options);
       if (new URL(url).pathname !== "/posts/settings-story-0/") return response;
       const changed = new Headers(response.headers);
       changed.set("x-njpbs-input-source-sha256", "f".repeat(64));
       return new Response(response.body, { status: response.status, headers: changed });
-    } })).rejects.toThrow("CODE receipt");
+    } })).toEqual({ confirmed: false, missingPosts: ["settings-post-0"] });
   expect((await firestore.doc(`cmsPublishQueue/${operationId}`).get()).data().consumerReceipts).toBeUndefined();
 }, 45_000);
 
@@ -2038,7 +2311,7 @@ it("reports the refusing Schedule owner and continues later Page proofs in a pro
   // A later Post failure must retain the earlier bounded Schedule diagnosis.
   await seedSettingsPosts(1);
   warnings.length = 0;
-  await expect(settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
     target, headers, currentCodeRequest: scheduleFixture.request, now: () => Date.now() + 60_001,
     log: { warn(message, fields) { warnings.push({ message, ...fields }); } },
     fetchPublic: (url, options) => {
@@ -2046,12 +2319,14 @@ it("reports the refusing Schedule owner and continues later Page proofs in a pro
         code: "unavailable", status: 503,
       });
       return fetchObserved(url, options);
-    } })).rejects.toThrow("Unreported private network detail");
-  expect(warnings).toHaveLength(2);
-  expect(warnings[0]).toMatchObject({ missingPages: ["schedule"], failures: [{ pageId: "schedule", causes: [{ name: "Error" }] }] });
+    } })).toEqual({ confirmed: false, missingPages: ["schedule"] });
+  expect(warnings).toHaveLength(3);
+  expect(warnings[0]).toMatchObject({ missingPosts: ["settings-post-0"], causes: [{ name: "Error", code: "unavailable", status: 503 }] });
+  expect(warnings[1]).toMatchObject({ missingPages: ["schedule"], failures: [{ pageId: "schedule", causes: [{ name: "Error" }] }] });
   expect(JSON.stringify(warnings)).not.toContain("Unreported private network detail");
-  expect((await proofRef.get()).data().failureReason).toEqual({ code: "confirmation_error",
-    causes: [{ name: "Error", code: "unavailable", status: 503 }] });
+  // A Page is open too, so the stories alone do not explain the wait.
+  expect((await proofRef.get()).data()).toMatchObject({ status: "failed", failureReason: { code: "page_readback_failed" } });
+  expect((await proofRef.get()).data()).not.toHaveProperty("openPosts");
   expect((await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data().consumerReceipts).toBeUndefined();
 });
 

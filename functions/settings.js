@@ -14,6 +14,7 @@ const { bumpPublicContextRevision } = require("./lib/public-context-revision");
 const {
   PUBLIC_SETTINGS_IDS,
   readSettingsPublication,
+  readSettingsOpenPosts,
   prepareSettingsPublication,
   prepareSettingsRetry,
 } = require("./lib/settings-publication");
@@ -466,12 +467,13 @@ function createCmsGetSettingsHandler(deps = {}) {
             settings,
           })
         : null;
+      const openPosts = accepted && (await readSettingsOpenPosts({ firestore, accepted }));
       res.status(200).json({
         success: true,
         found: true,
         id: req.body.id,
         settings,
-        ...(accepted ? { publication: accepted.publication } : {}),
+        ...(accepted ? { publication: { ...accepted.publication, ...(openPosts ? { openPosts } : {}) } } : {}),
       });
     } catch (error) {
       sendFailure({ error, res, log, operation: "cmsGetSettings" });
@@ -821,7 +823,14 @@ function createCmsPublishSettingsHandler(deps = {}) {
               version: nextVersion(before.version),
               published,
             };
-        const prepared = await prepareSettingsPublication({ firestore, transaction, id, published, actor: user });
+        const prepared = await prepareSettingsPublication({
+          firestore,
+          transaction,
+          id,
+          published,
+          previous: before.published,
+          actor: user,
+        });
         ensureDocumentFits(next, id, firestoreDocumentBytesFn);
         const historyRef = firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc();
         const historyEntry = versionHistoryEntryFn({

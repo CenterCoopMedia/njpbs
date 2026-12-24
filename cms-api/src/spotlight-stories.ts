@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
+import { archiveTitleKey } from "../../packages/content-core/src/archive-authors";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
+import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
 import { hasServerCredential } from "./record-code";
 
 /** One published NJ Spotlight story or video. `body` is its plain text, for the search. */
@@ -21,6 +23,8 @@ export type SpotlightStoryRow = {
   image: { url: string; mimeType: string; width: number; height: number } | null;
   categories: string[];
   tags: string[];
+  /** The paths that the story had on the old site. */
+  oldPaths: string[];
   body: string;
 };
 /** Without a row, readers no longer see the story. */
@@ -82,6 +86,9 @@ function matchExpression(query: string): string {
     .join(" ");
 }
 
+/** The address name of a topic without hyphens and "and". */
+const LETTERS = "replace(replace(slug, '-and-', '-'), '-', '')";
+
 /**
  * The published NJ Spotlight stories in one small database, for the search, the feed and the
  * sitemap. Firestore keeps the stories themselves: scripts/fill-spotlight-stories.mjs can fill an
@@ -89,6 +96,7 @@ function matchExpression(query: string): string {
  */
 export class SpotlightStories extends DurableObject<Env> {
   #filters: Pick<SpotlightSearchReply, "topics" | "years"> | null = null;
+  #doubles: { listed: string; main: Map<string, string> } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -106,6 +114,9 @@ export class SpotlightStories extends DurableObject<Env> {
       -- The address of each spelling. A name can stay after its last story.
       CREATE TABLE IF NOT EXISTS topic_name (topic TEXT PRIMARY KEY, slug TEXT NOT NULL) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS topic_name_slug ON topic_name (slug);
+      CREATE INDEX IF NOT EXISTS topic_name_letters ON topic_name (${LETTERS});
+      CREATE TABLE IF NOT EXISTS old_path (path TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS old_path_story ON old_path (n);
       CREATE VIRTUAL TABLE IF NOT EXISTS story_text USING fts5(
         title, byline, summary, body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2'
       );
@@ -116,16 +127,19 @@ export class SpotlightStories extends DurableObject<Env> {
   save(changes: SpotlightStoryChange[]): number {
     const { sql } = this.ctx.storage;
     this.#filters = null;
+    this.#doubles = null;
     this.ctx.storage.transactionSync(() => {
       for (const { id, row } of changes) {
         const [old] = sql.exec<{ n: number }>("SELECT n FROM story WHERE id = ?", id);
         if (old) {
           sql.exec("DELETE FROM story_text WHERE rowid = ?", old.n);
           sql.exec("DELETE FROM topic WHERE n = ?", old.n);
+          sql.exec("DELETE FROM old_path WHERE n = ?", old.n);
           sql.exec("DELETE FROM story WHERE n = ?", old.n);
         }
         if (!row) continue;
         const { slug, title, date, byline, summary, publishedAt, modifiedAt, video, guid, image, body } = row;
+        const oldPaths = new Set(row.oldPaths.map(oldStoryPath).filter((path) => path !== null));
         const { n } = sql
           .exec<{ n: number }>(
             "INSERT INTO story VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING n",
@@ -153,6 +167,7 @@ export class SpotlightStories extends DurableObject<Env> {
             sql.exec("INSERT INTO topic VALUES (?, ?, ?)", topic, isCategory, n);
             sql.exec("INSERT OR REPLACE INTO topic_name VALUES (?, ?)", topic, archiveTopicSlug(topic));
           }
+        for (const path of oldPaths) sql.exec("INSERT OR REPLACE INTO old_path VALUES (?, ?)", path, n);
         sql.exec(
           "INSERT INTO story_text (rowid, title, byline, summary, body) VALUES (?, ?, ?, ?, ?)",
           ...[n, title, byline, summary, body],
@@ -162,12 +177,75 @@ export class SpotlightStories extends DurableObject<Env> {
     return sql.exec<{ total: number }>("SELECT count(*) AS total FROM story").one().total;
   }
 
+  /**
+   * Some stories are in the archive two times: with one title on one day, or as a Post that staff
+   * published within a day of the copy from the old site. Both keep their address, and the lists show
+   * one: the copy from the old site with the lowest number, which is the full story, or the first Post.
+   * A story without a real date has no copy, so it cannot stop a list.
+   */
+  #double() {
+    if (this.#doubles) return this.#doubles;
+    const first = new Map<string, string>();
+    const nextDay = new Map<string, string>();
+    const main = new Map<string, string>();
+    const others: number[] = [];
+    const rows = this.ctx.storage.sql.exec<{ n: number; old: number; slug: string; title: string; date: string }>(
+      "SELECT n, id LIKE 'wp-%' AS old, slug, title, date FROM story WHERE date(date) = date ORDER BY old DESC, length(id), id",
+    );
+    for (const { n, old, slug, title, date } of rows) {
+      const key = (shift = 0) =>
+        `${new Date(Date.parse(date) + shift * 86_400_000).toISOString().slice(0, 10)} ${archiveTitleKey(title)}`;
+      const copy = first.get(key()) ?? (old ? undefined : nextDay.get(key()));
+      if (copy) {
+        others.push(n);
+        main.set(slug, copy);
+        continue;
+      }
+      first.set(key(), slug);
+      if (old) for (const shift of [-1, 1]) nextDay.set(key(shift), slug);
+    }
+    return (this.#doubles = { listed: `n NOT IN (${others.join(",")})`, main });
+  }
+
+  /** The address that the lists show for this story, when they show another one. */
+  mainStory(slug: string): string | null {
+    return this.#double().main.get(slug) ?? null;
+  }
+
+  /** The story that had this path on the old site. */
+  storyAtOldPath(path: string): string | null {
+    const [story] = this.ctx.storage.sql.exec<{ slug: string }>(
+      "SELECT slug FROM old_path JOIN story USING (n) WHERE path = ?",
+      path,
+    );
+    return story?.slug ?? null;
+  }
+
+  /**
+   * The topic page for a tag of the old site. WordPress made "n-j" from "N.J.", left "&" out, and put
+   * a number behind a name that it had already.
+   */
+  topicOfOldTag(tag: string): string | null {
+    for (const name of new Set([tag, tag.replace(/-\d$/, "")])) {
+      const [found] = this.ctx.storage.sql.exec<{ slug: string }>(
+        `SELECT slug FROM topic_name JOIN topic USING (topic)
+          WHERE ${LETTERS} = replace(replace(?, '-and-', '-'), '-', '') AND ${this.#double().listed}
+          GROUP BY slug ORDER BY slug = ? DESC, replace(slug, '-and-', '-') = ? DESC, count(*) DESC, slug LIMIT 1`,
+        ...[name, name, name],
+      );
+      if (found) return found.slug;
+    }
+    return null;
+  }
+
   search({ query, topic, year, sort, page }: SpotlightSearch): SpotlightSearchReply {
     const { sql } = this.ctx.storage;
     this.#filters ??= {
-      topics: [...sql.exec<{ topic: string }>("SELECT DISTINCT topic FROM topic WHERE is_category ORDER BY topic")].map(
-        (row) => row.topic,
-      ),
+      topics: [
+        ...sql.exec<{ topic: string }>(
+          `SELECT DISTINCT topic FROM topic WHERE is_category AND ${this.#double().listed} ORDER BY topic`,
+        ),
+      ].map((row) => row.topic),
       years: [
         ...sql.exec<{ year: string }>("SELECT DISTINCT substr(date, 1, 4) AS year FROM story ORDER BY year DESC"),
       ].map((row) => row.year),
@@ -179,7 +257,7 @@ export class SpotlightStories extends DurableObject<Env> {
       ...(year ? [["substr(date, 1, 4) = ?", year]] : []),
     ];
     const from = `FROM story ${query ? "JOIN story_text ON story_text.rowid = story.n" : ""}
-      WHERE ${["1", ...tests.map(([test]) => test)].join(" AND ")}`;
+      WHERE ${[this.#double().listed, ...tests.map(([test]) => test)].join(" AND ")}`;
     const values = tests.map(([, value]) => value);
     const { total } = sql.exec<{ total: number }>(`SELECT count(*) AS total ${from}`, ...values).one();
     // A word in the title counts most, then the byline and the summary.
@@ -198,7 +276,7 @@ export class SpotlightStories extends DurableObject<Env> {
     const { sql } = this.ctx.storage;
     const rows = sql.exec<Omit<SpotlightFeedStory, "topics" | "image"> & { n: number; image: string | null }>(
       `SELECT n, guid, slug, title, byline, summary, published_at AS publishedAt, modified_at AS modifiedAt, image
-        FROM story WHERE NOT video ORDER BY published_at DESC, id LIMIT ?`,
+        FROM story WHERE NOT video AND ${this.#double().listed} ORDER BY published_at DESC, id LIMIT ?`,
       FEED_SIZE,
     );
     return [...rows].map(({ n, image, ...story }) => {
@@ -213,7 +291,8 @@ export class SpotlightStories extends DurableObject<Env> {
   /** A section and a tag with the same name are one topic. */
   topic(slug: string, page: number): SpotlightTopicPage {
     const { sql } = this.ctx.storage;
-    const from = "FROM story WHERE n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)";
+    const from = `FROM story WHERE ${this.#double().listed}
+      AND n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)`;
     const { total } = sql.exec<{ total: number }>(`SELECT count(*) AS total ${from}`, slug).one();
     const stories = sql
       .exec<SpotlightTopicPage["stories"][number]>(
@@ -251,7 +330,7 @@ export class SpotlightStories extends DurableObject<Env> {
   #listedTopics() {
     return this.ctx.storage.sql.exec<{ slug: string; total: number; section: number }>(
       `SELECT slug, count(DISTINCT n) AS total, max(is_category) AS section FROM topic JOIN topic_name USING (topic)
-        WHERE slug != '' GROUP BY slug HAVING total >= ? ORDER BY slug`,
+        WHERE slug != '' AND ${this.#double().listed} GROUP BY slug HAVING total >= ? ORDER BY slug`,
       LISTED_TOPIC,
     );
   }
@@ -267,7 +346,8 @@ export class SpotlightStories extends DurableObject<Env> {
   sitemapStories(year: string): SpotlightSitemapStories {
     return this.ctx.storage.sql
       .exec<SpotlightSitemapStories[number]>(
-        "SELECT slug, modified_at AS modifiedAt FROM story WHERE substr(date, 1, 4) = ? ORDER BY published_at DESC, id",
+        `SELECT slug, modified_at AS modifiedAt FROM story WHERE substr(date, 1, 4) = ? AND ${this.#double().listed}
+          ORDER BY published_at DESC, id`,
         year,
       )
       .toArray();
@@ -275,12 +355,26 @@ export class SpotlightStories extends DurableObject<Env> {
 }
 
 /** Our own servers save the published stories here. */
+/** True for a day of the calendar, such as 2020-02-29. */
+function isDay(date: unknown): boolean {
+  const time = typeof date === "string" ? Date.parse(`${date}T00:00:00Z`) : NaN;
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === date;
+}
+
 export async function handleSpotlightStories(
   request: Request,
   secret: string,
   stories: DurableObjectNamespace<SpotlightStories>,
 ): Promise<Response> {
   if (request.method !== "POST" || !hasServerCredential(request, secret)) return new Response(null, { status: 403 });
-  const total = await stories.getByName("published").save((await request.json()) as SpotlightStoryChange[]);
+  const changes = (await request.json()) as SpotlightStoryChange[];
+  // The search, the sitemap and the pairs of equal stories count on a real day.
+  const wrong = changes.find(({ row }) => row && !isDay(row.date));
+  if (wrong)
+    return Response.json(
+      { error: `The story ${wrong.id} has no real date: ${JSON.stringify(wrong.row?.date)}` },
+      { status: 422, headers: { "cache-control": "no-store" } },
+    );
+  const total = await stories.getByName("published").save(changes);
   return Response.json({ total }, { headers: { "cache-control": "no-store" } });
 }

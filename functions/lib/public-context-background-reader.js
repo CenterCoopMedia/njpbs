@@ -23,7 +23,7 @@ const { outputWithdrawalDelta } = require("./listed-withdrawal");
 
 /** The registered aggregate namespaces keep their own cloud authority. Detail Post
  * ownership and new-operation admission do not govern their public readers.
- * @returns {Promise<{ kind: string, record?: any, context?: any, aggregateAuthority?: any, backgroundBucket?: string } | null>} */
+ * @returns {Promise<{ kind: string, record?: any, recordIndex?: any, context?: any, aggregateAuthority?: any, backgroundBucket?: string } | null>} */
 async function readPublicContextBackgroundInTransaction({ firestore, transaction, path, rendererSha }) {
   const output = outputForPath(path);
   const videoCatalog = output === VIDEO_CATALOG_OUTPUT;
@@ -148,9 +148,21 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
       };
     }
   }
+  // An Event's own page waits for the full build, so a newer list would link to a missing page.
+  const indexFamily = { "/programs/": "programs", "/posts/": "posts" }[path];
+  const indexRevision = indexFamily && context.data()?.recordRevisions?.[indexFamily];
   return {
     kind: "background",
     ...(record ? { record } : {}),
+    ...(Number.isSafeInteger(indexRevision)
+      ? {
+          recordIndex: {
+            family: indexFamily,
+            contextRevision: indexRevision,
+            deferredRemovals: context.data()?.deferredRecordRemovals?.[indexFamily] ?? 0,
+          },
+        }
+      : {}),
     context: { contextRevision: revision, contextDigest: digest, rendererSha },
     aggregateAuthority: {
       runtime: current.runtime,

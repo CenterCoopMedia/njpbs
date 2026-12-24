@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Keyboard focus stays after a save",
+  "body": "On a busy computer, the keyboard focus could jump to the top of the page after a save. It now moves to the right place. This applies to the new file of a video, collections, favorites, the recycle bin, Costs, and Live production.",
+  "prs": []
+}

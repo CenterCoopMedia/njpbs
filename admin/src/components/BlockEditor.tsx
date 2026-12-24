@@ -62,6 +62,7 @@ import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-
 import { scrollStoryMediaError } from "../../../packages/content-core/src/scroll-story";
 import { contradictedBlockContent, missingBlockContent } from "../lib/field-validation";
 import { isConflictError, type MediaCategoryDefinition } from "../lib/functions";
+import { versionChange, type VersionChange } from "../lib/version-conflict";
 import { parseBlocks, type BlockType, type CoverageEntry } from "../../../packages/content-core/src/content-model";
 import { generatedHeadingLevels } from "../../../packages/content-core/src/heading-outline";
 import {
@@ -546,6 +547,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
   // deliberately survives further editing -- the stored page is still ahead no matter what
   // they type next, and clearing it on an edit would quietly re-arm a save that overwrites.
   const [conflict, setConflict] = useState(false);
+  const [conflictChange, setConflictChange] = useState<VersionChange | null>(null);
   // Long-page view state stays deliberately outside the content reducer: navigating the
   // outline or opening a component changes how the page is viewed, not the page that will be
   // saved. The active id follows keyboard focus and outline jumps.
@@ -1293,6 +1295,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
           // stay exactly as they are so no resolution is taken by default. A stale version may
           // allow an explicit overwrite; a create-only conflict safely allows reload only.
           if (isConflictError(err)) {
+            setConflictChange(versionChange(err));
             setConflict(true);
           } else {
             setSaveError(err instanceof Error ? err.message : "The save could not be completed.");
@@ -1891,6 +1894,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
                   editorError={editor.error}
                   onClearEditorError={editor.clearError}
                   conflict={conflict}
+                  conflictChange={conflictChange}
                   conflictCopy={conflictCopy}
                   hasHomeComposition={homeCompositionVersion !== undefined}
                   allowConflictOverwrite={allowConflictOverwrite}

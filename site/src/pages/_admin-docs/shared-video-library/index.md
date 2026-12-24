@@ -147,10 +147,12 @@ inspector and opening review make no additional request.
    **Use app setting**, Compact, Comfortable, or Loose density, and the facts
    shown on cards and in list columns: Type, Size, Duration, Rights, Updated,
    Tags, Where it was shot, and Uploader. Uploader is unavailable without staff-directory access.
-   These choices stay in this browser. Changing layout, thumbnails, density,
+   These choices, the player size, and the column widths in the video window
+   are saved with your account and follow you to another computer. Changing layout, thumbnails, density,
    or fields reuses the loaded page and keeps your selection.
 6. In **Display**, set **Per page** to 24, 48, or 96. This choice loads the first
-   page at the new size. Use **Previous page**, **Next page**, and **First page**
+   page at the new size and is saved with your account. A link that names
+   another number uses that number. Use **Previous page**, **Next page**, and **First page**
    to move through results. A List row keeps the same configured facts and
    actions as its Grid card. At smaller widths, facts move under the title.
 7. Read the title and preview state, then select the card to
@@ -310,8 +312,10 @@ dialog for videos, images, PDFs and WAV audio. Each file goes to its own tab.
 
 Upload a file only when the shared library does not already contain the video.
 
-1. To put every file in one collection, choose it under **Collection for every
-   file**. You can change the collection for a single file in its details.
+1. Look at **Every file starts with**. It shows the collection, credit and
+   license that each file gets. Select **Change** to use other values for this
+   upload, or to save them as your defaults. You can change a single file in its
+   details.
 2. Drop your files in the dialog, or select **Choose files**. Each row says
    where the file will go, such as "goes to Videos and Budget week".
 3. Select a row to review its title, description, rights review, credit,

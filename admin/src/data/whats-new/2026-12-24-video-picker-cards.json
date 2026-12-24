@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Video cards stay correct in the open video window",
+  "body": "When you choose a video and a web copy becomes ready, its card keeps the line that shows where your search words were found. A video with a new file no longer shows the picture of the old one. A new search also brings back a picture that stopped loading because the window was open for a long time. Screen readers now say each time that a video becomes ready.",
+  "prs": []
+}

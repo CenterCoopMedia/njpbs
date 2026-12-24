@@ -93,7 +93,10 @@ function figure(attachment, caption = recordedCaption(attachment), size = "") {
  * Articles before 2020 show no photo or illustration. Videos and their stills stay as they are.
  */
 const PHOTOS_FROM = "2020-01-01";
-export const hidesPhotos = ({ postType, postDate }) => postType !== "njt_video" && postDate < PHOTOS_FROM;
+export const hidesPhotos = (story) => !isVideo(story) && story.postDate < PHOTOS_FROM;
+
+/** A video entry whose player is gone is an article: the page shows its text. */
+const isVideo = (story) => story.postType === "njt_video" && Boolean(storyVideoUrl(story));
 
 /** The player a WordPress video entry shows: the public YouTube copy first, then PBS. */
 export function storyVideoUrl({ meta }) {

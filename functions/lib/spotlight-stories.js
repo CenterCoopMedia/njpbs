@@ -89,7 +89,7 @@ async function storyChanges(firestore, ids) {
     const { published, source, record } = stories[index];
     if (!published) return { id, row: null };
     const { slug, title, date, credits, summary, leadMedia, categories = [], tags = [] } = published.metadata;
-    const { postDateUtc, postType } = record;
+    const { postDateUtc, postType, permalink, legacyPath } = record;
     const image = images.get(leadAssetId(published.metadata));
     const publishedAt = postDateUtc ?? source?.firstPublishedAt ?? published.publishedAt;
     return {
@@ -104,10 +104,12 @@ async function storyChanges(firestore, ids) {
         summary: summary ?? "",
         publishedAt,
         modifiedAt: source?.published.publishedAt ?? publishedAt,
-        video: postType ? postType === "njt_video" : Boolean(leadMedia && leadMedia.kind !== "image"),
+        // A video entry of the old site whose player is gone is an article here.
+        video: Boolean(leadMedia && leadMedia.kind !== "image") && (!postType || postType === "njt_video"),
         image: image ? { url: image.url, mimeType: image.mimeType, width: image.width, height: image.height } : null,
         categories,
         tags,
+        oldPaths: [permalink && new URL(permalink).pathname, legacyPath].filter(Boolean),
         body: storyText(published.blocks),
       },
     };
@@ -123,7 +125,10 @@ async function saveStories(changes, { secret, origin = API_ORIGIN, fetchImpl = f
     headers: { "content-type": "application/json", [CMS_EDGE_HEADER]: secret },
     body: JSON.stringify(changes),
   });
-  if (!response.ok) throw new Error(`The NJ Spotlight story database answered ${response.status}`);
+  if (!response.ok) {
+    const { error } = response.status === 422 ? await response.json() : {};
+    throw new Error(error ?? `The NJ Spotlight story database answered ${response.status}`);
+  }
   return (await response.json()).total;
 }
 

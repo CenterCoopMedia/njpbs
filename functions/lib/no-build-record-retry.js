@@ -12,7 +12,11 @@ const {
   CURRENT_PATH,
   TRANSPORT,
 } = require("./public-context-publication");
-const { publicContextDigest, bumpPublicContextRevision } = require("./public-context-revision");
+const {
+  publicContextDigest,
+  bumpPublicContextRevision,
+  readPublicBackgroundContextInTransaction,
+} = require("./public-context-revision");
 const { contextOutputs } = require("./no-build-record-namespace");
 const { ownsPublication } = require("./publication-runtime-owner");
 const successorId = (identity) =>
@@ -64,6 +68,9 @@ async function prepareRecordPublicationRetry({ firestore, transaction, accepted,
       reason: "context",
       contextRevision,
     });
+    const removalContext = deferred
+      ? await readPublicBackgroundContextInTransaction(transaction, firestore)
+      : undefined;
     return {
       queueId: identity.operationId,
       resumed: true,
@@ -93,7 +100,13 @@ async function prepareRecordPublicationRetry({ firestore, transaction, accepted,
         transaction.update(firestore.doc(`cmsPublishQueue/${identity.originalOperationId}`), {
           successorOperationId: identity.operationId,
         });
-        if (deferred) bumpPublicContextRevision(transaction, firestore, { withdrawal: true, recordWithdrawal: true });
+        if (deferred)
+          bumpPublicContextRevision(transaction, firestore, {
+            withdrawal: true,
+            recordWithdrawal: removalContext,
+            withdrawnAddresses: { recordPaths: identity.ownedPaths },
+            recordPublication: identity,
+          });
       },
     };
   }

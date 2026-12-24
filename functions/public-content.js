@@ -10,7 +10,11 @@ const { readSelectedNoBuildPageProjection } = require("./lib/no-build-page-sourc
 const { createPostBackgroundOutputs } = require("./lib/post-background-outputs");
 const { createPostBackgroundStorage } = require("./lib/post-background-storage");
 const { createPostListMemory } = require("./lib/post-list-memory");
-const { readPublicBackgroundContextInTransaction, publicContextDigest } = require("./lib/public-context-revision");
+const {
+  readPublicBackgroundContextInTransaction,
+  publicContextDigest,
+  publicContextDigestInRange,
+} = require("./lib/public-context-revision");
 const { deploymentPublicationTarget, publicationPostCacheTag } = require("./lib/publication-target");
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
@@ -38,6 +42,7 @@ const { pageReuseUntil, keepPageReuse } = require("./lib/public-page-reuse");
 const { timePublicRead, timeStage, noteReadSource } = require("./lib/public-read-timing");
 
 const SHARED_REBUILD_MS = 5_000;
+const BACKGROUND_READ_ATTEMPTS = 3;
 
 async function readPublicPageProjection({ firestore, pageId, now = new Date() }) {
   const selected = await readSelectedNoBuildPageProjection({ firestore, pageId, now });
@@ -191,7 +196,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
     return result;
   };
 
-  const serve = async (req, res) => {
+  const serve = async (req, res, attempt = 1) => {
     res.set("Cache-Control", "private, no-store");
     if (req.method !== "POST") {
       res.status(405).json({ error: "Method not allowed" });
@@ -356,6 +361,9 @@ function createCmsGetPublicPageHandler(deps = {}) {
           meaningWithdrawalSources = false,
           retainedAggregate = false,
           held,
+          liveRecords = false,
+          withdrawnRecords = false,
+          withdrawnLinks = false,
         } = req.body;
         if (
           typeof path !== "string" ||
@@ -450,6 +458,10 @@ function createCmsGetPublicPageHandler(deps = {}) {
                     withdrawnAddresses: withdrawnAddresses === true,
                     meaningWithdrawalSources: meaningWithdrawalSources === true,
                     retainedAggregate: retainedAggregate === true,
+                    withdrawalReader: {
+                      ...(withdrawnRecords === true ? { recordReaderSha: rendererSha } : {}),
+                      removesLinks: withdrawnLinks === true,
+                    },
                     recordAuthority,
                     ...(keeps ? { held } : {}),
                     takeBytes: (value, { digest, size }) => {
@@ -461,10 +473,12 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
           let live = null;
+          let liveUntil = null;
           if (result.record?.visible) {
             // A fenced owner (release rebuild, expired withdrawal) answers 503. That is not an
             // ordering fault; report it as itself (#1095: 23 owner 503s logged as "predates").
-            if (response.status !== 200)
+            // The prepared output has no page for a Program that is newer than it.
+            if (response.status !== 200 && response.status !== 404)
               throw new Error(`Record output is unavailable (owner status ${response.status})`);
             const preparedRevision = Number(response.headers.get("x-njpbs-background-context-revision"));
             if (
@@ -473,15 +487,33 @@ function createCmsGetPublicPageHandler(deps = {}) {
               publicContextDigest(preparedRevision) !== response.headers.get("x-njpbs-background-context-sha256")
             ) {
               // The accepted Program can be rendered from its own snapshot until the full build catches up (#1097).
-              live = await require("./lib/no-build-record-live").readLiveProgram({
+              const detail = await require("./lib/no-build-record-live").readLiveProgram({
                 firestore,
                 owner,
                 record: result.record,
                 rendererSha,
                 log,
               });
-              if (!live) throw new Error("Record output predates its accepted source");
+              if (!detail) throw new Error("Record output predates its accepted source");
+              ({ published: live, expiresAt: liveUntil } = detail);
             }
+          }
+          // A list that predates the newest change of a Program or Post, or waits for a withdrawal, is rendered from the
+          // accepted ones (#1097, #1022). A Worker that cannot render it gets the prepared reply.
+          const listBehind = (contextRevision) =>
+            Boolean(result.recordIndex) &&
+            (response.status !== 200 ||
+              !publicContextDigestInRange(response.headers.get("x-njpbs-background-context-sha256"), contextRevision, {
+                floorRevision: result.recordIndex.contextRevision,
+              }));
+          if (liveRecords === true && listBehind(identity.contextRevision)) {
+            const index = await timeStage("live", () =>
+              result.recordIndex.family === "posts"
+                ? require("./published-post-reader").readLivePostIndex({ firestore, rendererSha, log })
+                : require("./lib/no-build-record-live").readLiveProgramIndex({ firestore, owner, rendererSha, log }),
+            );
+            if (index && contentLinkReadFits(index.published, 2 * 1024 * 1024))
+              ({ published: live, expiresAt: liveUntil } = index);
           }
           const bytes = taken ?? Buffer.from(await response.arrayBuffer());
           if (bytes.length > 16 * 1024 * 1024) throw new Error("Background output is too large");
@@ -511,9 +543,13 @@ function createCmsGetPublicPageHandler(deps = {}) {
             !sameAuthority ||
             Boolean(current.context) !== Boolean(result.context) ||
             current.backgroundBucket !== result.backgroundBucket ||
-            JSON.stringify(current.record ?? null) !== JSON.stringify(result.record ?? null)
-          )
+            JSON.stringify(current.record ?? null) !== JSON.stringify(result.record ?? null) ||
+            JSON.stringify(current.recordIndex ?? null) !== JSON.stringify(result.recordIndex ?? null)
+          ) {
+            // A publish or a withdrawal came during this read. The next read starts from the new state (#2154).
+            if (attempt < BACKGROUND_READ_ATTEMPTS) return await serve(req, res, attempt + 1);
             throw new Error("Background admission changed");
+          }
           // A manifest reference is only an asset candidate. After every eligible
           // family declines the path, retain the original static asset route.
           if (isBackgroundAssetPath(path) && response.status === 404) return reply(req, res, { kind: "pass" });
@@ -532,12 +568,12 @@ function createCmsGetPublicPageHandler(deps = {}) {
                   ...(withdrawn ? { withdrawn: JSON.parse(withdrawn) } : {}),
                   ...(file ? { file } : {}),
                 }),
-            status: response.status,
-            // The key-art files stop with the prepared output, so a live reply keeps its deadline.
+            status: live ? 200 : response.status,
+            // The key-art files stop with the prepared output, so a live reply that names them has their deadline.
             headers: {
-              ...Object.fromEntries(
-                [...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at"),
-              ),
+              ...(live
+                ? liveUntil && { "x-njpbs-background-expires-at": liveUntil }
+                : Object.fromEntries([...response.headers])),
               ...(result.record
                 ? {
                     "x-njpbs-record-id": result.record.documentId,
@@ -555,13 +591,19 @@ function createCmsGetPublicPageHandler(deps = {}) {
                     "x-njpbs-admission-revision": String(identity.contextRevision),
                   }
                 : { "x-njpbs-admission-revision": String(identity.admissionRevision) }),
+              // The Worker makes a newer list in the background, and keeps it until the prepared one has this revision.
+              // A prepared list that was completed during this read can be newer than `identity`, but not than `current`.
+              ...(result.recordIndex?.family === "posts" && listBehind(currentIdentity.contextRevision)
+                ? { "x-njpbs-list-revision": String(result.recordIndex.contextRevision) }
+                : {}),
               "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background"),
             },
           });
           // The files in memory (fileDigest) keep their packed reply. Any other large file goes out in parts.
           if (!live && !fileDigest && bytes.length >= LARGE_FILE_BYTES)
             return await timeStage("send", () => sendLargeFile(req, res, answer(""), bytes));
-          if (!fileDigest || file?.held || !acceptsGzip(req)) return reply(req, res, answer(bytes.toString("base64")));
+          if (live || !fileDigest || file?.held || !acceptsGzip(req))
+            return reply(req, res, answer(bytes.toString("base64")));
           // The digest stands for the bytes, so the key names the whole reply.
           const key = JSON.stringify([method, answer(fileDigest)]);
           const packed = await timeStage("pack", () =>

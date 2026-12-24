@@ -20,6 +20,8 @@ interface SearchResult {
   };
 }
 interface SearchIndex {
+  /** Forgets the index. The next call loads the present one. */
+  destroy(): Promise<void>;
   filters(): Promise<Record<string, Record<string, number>>>;
   search(
     term: string | null,
@@ -36,7 +38,36 @@ function loadIndex(): Promise<SearchIndex> {
   }));
 }
 
+let indexEntry: string | undefined;
+/**
+ * A publish replaces the search index and removes the files of the one before. Pagefind reads the entry
+ * file only once, and it shows fewer results without an error when an old file is gone. So a page that
+ * stays open starts Pagefind again when the entry file changed.
+ */
+async function loadPresentIndex(): Promise<SearchIndex> {
+  const entry = await fetch("/pagefind/pagefind-entry.json", { signal: AbortSignal.timeout(ENTRY_LIMIT_MS) })
+    .then((response) => (response.ok ? response.text() : undefined))
+    .catch(() => undefined);
+  if (entry && entry !== indexEntry) {
+    indexEntry = entry;
+    // The next search waits for this too, so none starts in the index that goes away.
+    const loaded = indexPromise;
+    indexPromise = loaded
+      ?.then(async (index) => {
+        await index.destroy();
+        return index;
+      })
+      .catch((error) => {
+        indexPromise = undefined;
+        throw error;
+      });
+  }
+  return loadIndex();
+}
+
 const SEARCH_LIMIT_MS = 10_000;
+/** The search goes on with the index that it has when the entry file is late. */
+const ENTRY_LIMIT_MS = 2_000;
 /** Result files stop here, so the page can still show the files that are ready. */
 const RESULT_FILES_LIMIT_MS = 8_000;
 
@@ -47,7 +78,7 @@ async function loadResults(term: string, limit: number, filters: Record<string, 
   });
   expired.catch(() => {});
   try {
-    const index = await loadIndex();
+    const index = await loadPresentIndex();
     const search = Object.keys(filters).length
       ? await index.search(term || null, { filters })
       : await index.search(term);
@@ -113,8 +144,15 @@ function resultItem(result: SearchResult): HTMLLIElement {
   }
   heading.append(link);
   const excerpt = document.createElement("p");
-  excerpt.append(pagefindExcerpt(result.excerpt, result.content));
+  excerpt.append(pagefindExcerpt(result.excerpt, result.content, result.meta.title));
   item.append(heading);
+  // A special has the same title as its program, so the result says which of the two it is.
+  const program = /^\/watch\/programs\/[^/]+\/([^/]+\/)?$/.exec(url.pathname);
+  if (program) {
+    const label = document.createElement("small");
+    label.textContent = program[1] ? "Video" : "Program";
+    item.append(label);
+  }
   if (result.meta.archive === SPOTLIGHT_ARCHIVE_LABEL) {
     const label = document.createElement("small");
     label.textContent = SPOTLIGHT_ARCHIVE_LABEL;
@@ -399,7 +437,7 @@ export function mountSiteSearch(root: HTMLElement): void {
   // The form is visible before this script runs; this marks its controls as wired.
   root.dataset.searchReady = "";
   if (filterGroup) {
-    void loadIndex()
+    void loadPresentIndex()
       .then((index) => index.filters())
       .then((filters) => {
         if (archiveLink) archiveLink.hidden = !spotlightSearch && !filters.archive?.[SPOTLIGHT_ARCHIVE_LABEL];

@@ -20,7 +20,8 @@ import {
   type ActionFocus,
   type CursorPage,
 } from "../lib/use-cursor-paging";
-import { useMediaDisplay } from "../lib/use-media-display";
+import { IMAGES_PER_PAGE_KEY } from "../lib/account-display";
+import { useItemsPerPage, useMediaDisplay } from "../lib/use-media-display";
 import { MediaToolbar, MediaToolbarShape, type MediaToolbarHandle } from "../components/media/MediaToolbar";
 import { RecycleBinToolbarShape } from "../components/media/RecycleBinToolbarShape";
 import type { MediaDisplayPreferences } from "../lib/media-display";
@@ -131,6 +132,7 @@ import {
 import {
   DEFAULT_MEDIA_QUERY,
   encodeMediaLocation,
+  IMAGE_PAGE_SIZES,
   mediaAssetLookupQuery,
   parseMediaLocation,
   type MediaLocationState,
@@ -182,6 +184,7 @@ import { lazyPage, PageFileBoundary, PageFileMessage } from "../components/PageF
 import { pageReload } from "../lib/page-file-load";
 import { useMediaLibraryList, type MediaLibraryListState } from "../lib/use-media-library-list";
 import { focusIsLost } from "../lib/focus-lost";
+import { focusAfterReply } from "../lib/focus-after-reply";
 
 const loadMediaSecondaryModule: MediaSecondaryLoader = () => import("./MediaSecondaryRoutes");
 const reloadMediaDocument = () => pageReload.now();
@@ -262,7 +265,8 @@ export function MediaLibrarySurface({
   const [permalinkError, setPermalinkError] = useState("");
   const mediaIdentity = JSON.stringify(principal);
   const browseQuery = useMemo(() => ({ ...location.query, page: 1 }), [location.query]);
-  const queryKey = JSON.stringify([userId, mediaIdentity, audioLibrary, browseQuery, location.view ?? null]);
+  const [perPage, setPerPage] = useItemsPerPage(IMAGES_PER_PAGE_KEY, IMAGE_PAGE_SIZES);
+  const queryKey = JSON.stringify([userId, mediaIdentity, audioLibrary, browseQuery, location.view ?? null, perPage]);
   const paging = useCursorPaging(queryKey);
   const { cursor, number: pageNumber, keepPage } = paging;
   const [pendingCursorPaging, setPendingCursorPaging] = useState<CursorPage | null>(null);
@@ -272,9 +276,11 @@ export function MediaLibrarySurface({
       ...(audioLibrary ? { kinds: ["audio" as const] } : {}),
       paging: "cursor",
       page: pageNumber,
+      // The server's own page is the default size, so only another size is sent.
+      ...(perPage === IMAGE_PAGE_SIZES[0] ? {} : { pageSize: perPage }),
       ...(cursor ? { cursor } : {}),
     }),
-    [browseQuery, cursor, pageNumber, audioLibrary],
+    [browseQuery, cursor, pageNumber, audioLibrary, perPage],
   );
   const requestKey = JSON.stringify(requestQuery);
   const { display, setDisplay, resetDisplay } = useMediaDisplay();
@@ -964,6 +970,8 @@ export function MediaLibrarySurface({
     viewerNavigationKeep.current?.focus();
     viewerNavigationKeep.current?.scrollIntoView?.({ block: "nearest" });
   }, [blocker.state, viewerOpen]);
+  // Another page size loads page 1, which would take the open item away from unsaved details.
+  const pageSizeWaits = inspectorDirty || metadataSaving || replaceBusy || bulkSession !== null;
   const favoriteRefs: MediaFavoriteRef[] = [
     ...(result?.records.map((asset) => ({ backend: "r2" as const, id: asset.id })) ?? []),
     ...(selectedAsset ? [{ backend: "r2" as const, id: selectedAsset.id }] : []),
@@ -1321,7 +1329,7 @@ export function MediaLibrarySurface({
           [`${verb} ${changedCount} ${direction} favorites.`, already, missed].filter(Boolean).join(" "),
         );
       }
-      if (remaining.length === 0) requestAnimationFrame(returnFocus);
+      if (remaining.length === 0) focusAfterReply(returnFocus);
     } catch (error) {
       markMediaTabCountsStale();
       setFavoritesError(error instanceof Error ? error.message : "Favorites could not be saved. Try again.");
@@ -1577,7 +1585,16 @@ export function MediaLibrarySurface({
         handleRef={toolbarRef}
         mayUpload={mayUpload && !metadataSaving && !replaceBusy && bulkSession === null}
         onDisplayChange={setDisplay}
-        onDisplayReset={resetDisplay}
+        onDisplayReset={() => {
+          resetDisplay();
+          if (!pageSizeWaits) setPerPage(IMAGE_PAGE_SIZES[0]);
+        }}
+        perPage={{
+          value: perPage,
+          choices: IMAGE_PAGE_SIZES,
+          onChange: (value) => setPerPage(value as typeof perPage),
+          waitsFor: pageSizeWaits ? "Save or discard details first." : undefined,
+        }}
         onClearAll={clearFilters}
         // More's Select this page, the same change as Cmd+A in the grid.
         onSelectPage={

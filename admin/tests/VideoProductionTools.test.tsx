@@ -97,7 +97,7 @@ it("saves, reopens, and collects a subclip without requesting a video export", a
 describe("review seek position", () => {
   it("keeps consecutive requested positions before the media clock reports its seek", () => {
     render(<Harness seek />);
-    const slider = screen.getByRole("slider", { name: "Review video position" });
+    const slider = screen.getByRole("slider", { name: "Comments bar, video position" });
     fireEvent.change(slider, { target: { value: "8.13" } });
     expect(slider).toHaveValue("8.13");
     fireEvent.change(slider, { target: { value: "8.14" } });

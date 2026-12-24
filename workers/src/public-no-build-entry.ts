@@ -6,6 +6,7 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "./transitional-post-read-worker";
 import {
   renderPublishedPost,
+  renderPublishedPostIndex,
   renderPublishedPage,
   renderPublicPageContext,
   renderPublishedRecordFamily,
@@ -19,7 +20,9 @@ import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { archiveAuthorResponse } from "./public-archive-author";
 import { archiveListResponse, withArchiveSitemap } from "./public-archive-lists";
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
+import { oldLinkResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
+import { withMainStory } from "./public-archive-double";
 import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { holdLargeFiles } from "./held-large-files";
@@ -27,6 +30,7 @@ import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } fro
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { createDatasetDownloadReader } from "./public-dataset-download";
 import { admitReleaseAuthority, admitReleaseIngress } from "./public-release-rate-control";
+import { storyUnavailableResponse } from "./public-story-unavailable";
 import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
 
 type PublicEnv = Omit<Env, "CMS_API"> & {
@@ -180,6 +184,7 @@ async function serve(
     target,
     rendererSha,
     render: renderPublishedPost,
+    renderPostIndex: renderPublishedPostIndex,
     renderRecord: renderPublishedRecordFamily,
     cache: caches.default,
     rendererReady: !env.NO_BUILD_POST_RENDERER_SHA || env.NO_BUILD_POST_RENDERER_SHA === rendererSha,
@@ -240,10 +245,21 @@ async function serve(
       ? (search, address) => env.CMS_API.searchSpotlight(search, address)
       : undefined,
   );
-  const page = await pendingAuthorResponse(request, response, {
+  const author = await pendingAuthorResponse(request, response, {
     rendererSha,
     fetchAsset,
     readStaff: (path) => env.CMS_API.getNoBuildPage(path, rendererSha, "HEAD"),
   });
-  return target.environment === "development" ? withArchiveSitemap(request, withTopicLinks(request, page)) : page;
+  const page = await storyUnavailableResponse(request, author, fetchAsset);
+  if (target.environment !== "development") return page;
+  const moved = await oldLinkResponse(request, page, {
+    storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
+    topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
+    readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
+  });
+  if (moved) return moved;
+  const mapped = await withArchiveSitemap(request, page);
+  // The header of a Post proves its exact bytes, so only a story from the archive can change here.
+  if (mapped.headers.has("x-njpbs-html-sha256")) return mapped;
+  return withMainStory(request, withTopicLinks(request, mapped), (slug) => env.CMS_API.getSpotlightMainStory(slug));
 }

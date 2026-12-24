@@ -31,7 +31,7 @@ export function VideoViewerLayoutControls({
   const anchor = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <Button aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)} ref={anchor} variant="ghost">
+      <Button aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)} ref={anchor}>
         View
       </Button>
       <Popover anchorRef={anchor} label="Viewer layout" onOpenChange={setOpen} open={open} placement="bottom-end">

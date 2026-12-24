@@ -762,12 +762,23 @@ it.each(["unrelated context", "same-revision enqueue", "new-revision enqueue", "
     const response = { statusCode: null, body: null, headersSent: false,
       set() { return this; }, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
     await handler({ method: "POST", body: { mode: "no-build-post-v1", path: "/posts/", rendererSha: runtime.release } }, response);
-    expect(reads).toBe(2);
     if (["unrelated context", "same-revision enqueue", "new-revision enqueue"].includes(change)) {
       expect(response.statusCode).toBe(200);
       expect(response.body).toMatchObject({ kind: "background", status: 200,
         headers: { "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-state": "current" } });
       expect(Buffer.from(response.body.bytes, "base64").toString()).toBe(`Exact context: ${contextDigest}`);
+      expect(reads).toBe(2);
+    } else if (change === "Home publication") {
+      // The second read accepts the new state and gives the last good file.
+      expect(response.body).toMatchObject({ kind: "background", status: 200,
+        headers: { "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-state": "stale" } });
+      expect(reads).toBe(4);
+    } else if (change === "withdrawal") {
+      // The second read finds the withdrawal, so the old bytes stay unused.
+      expect(response.body).toMatchObject({ kind: "background", status: 503,
+        headers: { "x-njpbs-unavailable-reason": "background-withdrawal-unverified" } });
+      expect(Buffer.from(response.body.bytes, "base64").toString()).toBe("Content is being updated.");
+      expect(reads).toBe(4);
     } else {
       expect(response.statusCode).toBe(503);
       expect(response.body.bytes).toBeUndefined();

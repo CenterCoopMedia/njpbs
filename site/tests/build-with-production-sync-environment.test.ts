@@ -50,7 +50,7 @@ vi.mock("pagefind", () => ({
     index: {
       addHTMLFile: async () => ({ errors: [] }),
       addCustomRecord: vi.fn(async () => ({ errors: [] })),
-      writeFiles: async () => ({}),
+      getFiles: async () => ({ errors: [], files: [] }),
     },
   })),
   close: vi.fn(),
@@ -215,6 +215,7 @@ describe("production-sync build environment", () => {
     vi.stubEnv("PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH", path.join(directory, "input.json"));
     vi.stubEnv("CMS_PREVIEW_INPUT_PATH", undefined);
     vi.stubEnv("PUBLIC_ONLY", undefined);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       await writePages(previous);
       const index = JSON.parse(await render());
@@ -222,17 +223,28 @@ describe("production-sync build environment", () => {
       const matched = await configure();
       await writeFile(indexPath, JSON.stringify({ ...index, revision: "another-revision" }));
       const mismatched = await configure();
+      await writeFile(indexPath, JSON.stringify({ ...index, model: "another-model" }));
+      const otherModel = await configure();
+      const counts = () => {
+        const { reused, encoded } = JSON.parse(log.mock.calls.at(-1)![0]);
+        return { reused, encoded };
+      };
       await rm(directory, { recursive: true });
       await writePages(current);
       encode.mockClear();
       const warm = await render(matched);
       expect(encode.mock.calls.map(([input]) => input)).toEqual(["Title\nReplacement text"]);
+      expect(counts()).toEqual({ reused: 1, encoded: 1 });
       expect(JSON.parse(warm).passages.map((passage: { url: string }) => passage.url)).toEqual(["/edit/", "/moved/"]);
       encode.mockClear();
       const cold = await render(mismatched);
       expect(encode.mock.calls.map(([input]) => input)).toEqual(["Title\nReplacement text", "Title\nStill searchable"]);
       expect(warm).toEqual(cold);
+      expect(counts()).toEqual({ reused: 0, encoded: 2 });
+      expect(await render(otherModel)).toEqual(cold);
+      expect(counts()).toEqual({ reused: 0, encoded: 2 });
     } finally {
+      log.mockRestore();
       encode.mockImplementation(async () => ({ data: [0.25, 0.75] }));
       await rm(directory, { recursive: true, force: true });
     }

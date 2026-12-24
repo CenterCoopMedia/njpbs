@@ -5,12 +5,14 @@ import { canAccessMediaWorkspace, canBrowseContentPages, canUseContentStudio } f
 import type { SearchNavigationContent } from "../components/CustomNavigationEditor";
 import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MediaAlertPreference } from "../components/MediaAlertPreference";
+import { StaffEmailPreference } from "../components/StaffEmailPreference";
 import { TranscriptionCredentials } from "../components/TranscriptionCredentials";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { Icon } from "../components/ui/Icon";
 import { AsyncActionButton, InlineMessage, Panel } from "../components/ui/Primitives";
 import { readControlPresentation, type ControlPresentation } from "../lib/control-presentation";
 import { saveControlPresentation } from "../lib/control-presentation-store";
+import { hasStaffEmailChoice } from "../lib/staff-email-store";
 import { eligibleNavDestinations } from "../lib/nav-destinations";
 import { PluginMenuContext, pluginNavDestinations } from "../lib/plugin-navigation";
 import {
@@ -278,7 +280,9 @@ export function AccountSettingsRoute() {
         </form>
       </Panel>
 
-      {getIdToken && canAccessMediaWorkspace(principal) ? (
+      {hasStaffEmailChoice(userDoc) ? (
+        <StaffEmailPreference profile={userDoc} userId={user.uid} />
+      ) : getIdToken && canAccessMediaWorkspace(principal) ? (
         <MediaAlertPreference getIdToken={getIdToken} profile={userDoc} />
       ) : null}
       {getIdToken && hasCapability(principal, "media.video.read") ? (

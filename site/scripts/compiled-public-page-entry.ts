@@ -8,11 +8,15 @@ import {
 import { projectPageScheduleInputs } from "../src/lib/published-page-render";
 import type { PublishedPageContent } from "../src/lib/published-page-render";
 import type { PublishedPostContent } from "../src/lib/published-post-shadow";
+import type { PublishedPostIndexContent } from "../src/lib/published-post-index";
 import type { PublicPageContextContent } from "../src/lib/public-page-context-render";
 import type { HomeSourceSnapshot } from "../src/lib/home-sources";
 import { isPublicPagePath, publicPage } from "../../packages/content-core/src/public-pages";
 import { assertPublishedResources } from "../src/lib/published-resource-check";
-import { renderPublishedPost as renderPostContent } from "./compiled-post-shadow-entry";
+import {
+  renderPublishedPost as renderPostContent,
+  renderPublishedPostIndex as renderPostIndexContent,
+} from "./compiled-post-shadow-entry";
 
 declare const __CMS_RENDERER_SHA__: string;
 declare const __CMS_DATA_HUB_PUBLIC__: boolean;
@@ -65,6 +69,12 @@ async function renderPageContent(
 /** The public entry checks completed Post HTML; the staff shadow stays inspectable. */
 export async function renderPublishedPost(content: PublishedPostContent): Promise<string> {
   const html = await renderPostContent(content);
+  return admitPublicHtml(html, content.target.pagePath);
+}
+
+/** The list of accepted Posts has the same check of the completed HTML. */
+export async function renderPublishedPostIndex(content: PublishedPostIndexContent): Promise<string> {
+  const html = await renderPostIndexContent(content);
   return admitPublicHtml(html, content.target.pagePath);
 }
 
@@ -180,8 +190,12 @@ export async function renderPublishedRecordFamily(content: PublishedRecordConten
   if (content.programKeyArt !== undefined && (target.family !== "programs" || index || content.programs.length !== 1)) {
     throw new ProgramImagePreparationError("program_image_contract");
   }
+  if (content.programGridArt !== undefined && target.pagePath !== "/programs/") {
+    throw new ProgramImagePreparationError("program_image_contract");
+  }
   if (
     content.programKeyArt === undefined &&
+    content.programGridArt === undefined &&
     content.programs.some((program) => program.keyArt && program.keyArt.mimeType !== "image/gif") &&
     !content.programImageDescriptors
   ) {

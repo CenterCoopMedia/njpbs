@@ -62,7 +62,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
 ---
 
 <article class="interactive-data" data-post-presentation="interactive">
-  <div class="interactive-data__brand">
+  <div class="interactive-data__brand" data-pagefind-ignore data-pagefind-meta="section">
     <strong>NJ PBS Interactive</strong>
     <span>Data Lab</span>
   </div>
@@ -124,11 +124,11 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
               </ul>
             </nav>
           ) : (
-            <div class="interactive-data__rail-section">
+            <div class="interactive-data__rail-section" data-pagefind-ignore>
               {categories.length > 0 && (
                 <>
                   <h2>Categories</h2>
-                  <ul class="interactive-data__topics">
+                  <ul data-pagefind-meta="categories" class="interactive-data__topics">
                     {categories.map((category) => (
                       <li>
                         <a href={postIndexFilterHref("category", category)}>{category}</a>
@@ -140,7 +140,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
               {topics.length > 0 && (
                 <>
                   <h2>Tags</h2>
-                  <ul class="interactive-data__topics">
+                  <ul data-pagefind-meta="tags" class="interactive-data__topics">
                     {topics.map((topic) => (
                       <li>
                         <a href={postIndexFilterHref("tag", topic)}>{topic}</a>

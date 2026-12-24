@@ -51,7 +51,7 @@ import {
   newRecordDraftKey,
 } from "../lib/new-record-recovery";
 import { useEditorWorkspaceLoads } from "../hooks/useEditorWorkspaceLoads";
-import { RevisionHistory } from "./RevisionHistory";
+import { RevisionHistory, type RestoreReceiptHolder } from "./RevisionHistory";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { LivePostAction } from "./LivePostAction";
 import { LifecycleActionsPanel } from "./LifecycleActionsPanel";
@@ -1178,6 +1178,7 @@ function EditorWorkspaceContent({
     throw new Error("Another editing session reserved this content before the save began.");
   }
 
+  const restoreReceipt: RestoreReceiptHolder = useRef(null);
   async function restoreFromHistory(
     collection: SaveCollection,
     id: string,
@@ -2581,13 +2582,12 @@ function EditorWorkspaceContent({
         : translationSourceStatus === "unavailable"
           ? "Boardwalk could not check the original Post. Verify the source before approving the translation."
           : null;
-    const approval = initial?.translationApproval as { contentVersion?: number; reviewedVersion?: number } | undefined;
+    // The server applies the same rule (functions/lib/spanish-edition.js): an assignment keeps the approval.
+    const approval = initial?.translationApproval as { contentVersion?: number } | undefined;
     const translationApproved =
       recordStatus === "approved" &&
       Number.isSafeInteger(approval?.contentVersion) &&
-      approval?.contentVersion === (initial?.contentVersion ?? recordVersion) &&
-      typeof approval?.reviewedVersion === "number" &&
-      approval.reviewedVersion + 1 === recordVersion;
+      approval?.contentVersion === (initial?.contentVersion ?? recordVersion);
     const publicationSupported =
       recordKindHasPublicRoute(recordSurface.record) &&
       (editionOf === null || translationApproved || recordStatus === "published" || recordStatus === "scheduled");
@@ -3129,6 +3129,8 @@ function EditorWorkspaceContent({
             loadRevisions={loadRevisions}
             loadRevision={loadRevision}
             onRestored={reloadRecord}
+            onReload={reloadRecord}
+            receiptHolder={restoreReceipt}
             onRestoringChange={onRevisionRestoringChange}
             refreshKey={recordHistoryRevision}
             restoreDisabledReason={historyRestoreDisabledReason}
@@ -3609,6 +3611,7 @@ function EditorWorkspaceContent({
             loadRevisions,
             loadRevision,
             onRestoringChange: onRevisionRestoringChange,
+            receiptHolder: restoreReceipt,
             refreshKey: pageSaveRevision,
             restoreDisabledReason: historyRestoreDisabledReason,
             restoreRevision: restoreRevision ? restoreFromHistory : undefined,

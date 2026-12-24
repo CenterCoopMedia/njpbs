@@ -55,7 +55,7 @@ const DATA_FIELDS = Object.freeze({
   link_card: ["title", "url", "source", "date", "summary"],
   topic_shelf: ["title", "topic", "source", "itemLimit", "sort", "pinned"],
   promotion_playlist: ["title", "placement", "presentation", "columns", "cards"],
-  data_figure: ["datasetId", "version", "display"],
+  data_figure: ["datasetId", "version", "display", "options"],
   election_results: ["races"],
   data_table: ["title", "csv", "source", "sourceHref"],
   divider: [],

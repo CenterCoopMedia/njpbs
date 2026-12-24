@@ -9,7 +9,13 @@ const origin = "https://njpbs.org";
 function harness(reply: () => Promise<DatasetDownloadReply>, admission: (request: Request) => Promise<void> = async () => {},
   datasets: () => Promise<DatasetListEntry[]> = async () => []) {
   const stored = new Map<string, Response>();
-  const cache = { match: async (key: Request) => stored.get(key.url)?.clone(), put: async (key: Request, value: Response) => { stored.set(key.url, value); } };
+  // On the real site a copy comes back with the zone's Browser Cache TTL, one day (#2104).
+  const match = async (key: Request) => {
+    const copy = stored.get(key.url)?.clone();
+    copy?.headers.set("cache-control", "public, max-age=86400");
+    return copy;
+  };
+  const cache = { match, put: async (key: Request, value: Response) => { stored.set(key.url, value); } };
   const tasks: Promise<unknown>[] = [];
   const admit = vi.fn(admission);
   const read = vi.fn(reply);
@@ -24,13 +30,13 @@ function harness(reply: () => Promise<DatasetDownloadReply>, admission: (request
 }
 
 describe("public dataset downloads", () => {
-  it("serves a revision's files from the edge cache after one read, as immutable", async () => {
+  it("serves a revision's files from the edge cache after one read, for a minute", async () => {
     const { admit, get, read } = harness(async () => ({ kind: "download", projection: downloadableProjection() }));
     const csv = await get("/api/v1/datasets/synthetic-rate/september-2026.csv?revision=2");
     expect(csv!.status).toBe(200);
     expect(await csv!.text()).toBe(datasetDownloadCsv(downloadableProjection()));
-    // One hour bounds how long a withdrawn file stays in any cache.
-    expect(csv!.headers.get("cache-control")).toBe("public, max-age=3600, immutable");
+    // An archive or a correction can withdraw a revision too, so no cache keeps it longer than the latest file.
+    expect(csv!.headers.get("cache-control")).toBe("public, max-age=60");
     expect(csv!.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(csv!.headers.get("content-disposition")).toBe('attachment; filename="synthetic-rate-september-2026-revision-2.csv"');
     expect(csv!.headers.get("access-control-allow-origin")).toBe("*");
@@ -46,6 +52,19 @@ describe("public dataset downloads", () => {
     expect(await latest!.text()).toBe(datasetDownloadJson(downloadableProjection()));
     expect(latest!.headers.get("cache-control")).toBe(DATASET_DOWNLOAD_CURRENT);
     expect((await get("/api/v1/datasets/synthetic-rate/september-2026.json"))!.headers.get("cache-control")).toBe(DATASET_DOWNLOAD_CURRENT);
+  });
+  it.each([
+    ["/api/v1/datasets/synthetic-rate/september-2026.csv?revision=2", "public, max-age=60"],
+    ["/api/v1/datasets/synthetic-rate/latest.csv", "public, max-age=60"],
+    ["/api/v1/datasets.json", "public, max-age=300"],
+  ])("gives a browser the same time for %s from the edge copy as from the first read (#2104)", async (path, time) => {
+    const { admit, get } = harness(async () => ({ kind: "download", projection: downloadableProjection() }));
+    for (const method of ["GET", "GET", "HEAD"]) {
+      const response = await get(path, method);
+      expect(response!.status).toBe(200);
+      expect(response!.headers.get("cache-control")).toBe(time);
+    }
+    expect(admit).toHaveBeenCalledTimes(1);
   });
   it("answers 404 and 410 briefly cached, and an unknown address with no read", async () => {
     const missing = harness(async () => ({ kind: "missing" }));

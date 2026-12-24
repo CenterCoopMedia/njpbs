@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "Website search ignores the share buttons",
+  "body": "The website search used to read the labels of the share buttons as part of every story. A search for LinkedIn or Facebook listed almost every story, and the labels showed in the short text under a result. Search now reads only the story.",
+  "prs": []
+}

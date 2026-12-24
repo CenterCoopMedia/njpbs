@@ -259,6 +259,7 @@ const BACKGROUND_FUNCTION_NAMES = Object.freeze([
   "onPublicVideoWithdrawalRecovery",
   "onScheduledPublish",
   "onStaffAccessEmailRetry",
+  "onStaffNoticeTick",
   "onVideoSearchAssetWrite",
   "onVideoSearchShardWrite",
   "onVideoPreviewTick",

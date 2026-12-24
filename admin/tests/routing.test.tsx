@@ -2897,6 +2897,22 @@ describe("editor Back action and the primary rail", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/content/post/post-1/edit"));
   });
 
+  it.each([
+    ["keeps the approval of a Spanish edition that was assigned", 2, "Translation approved for this saved version."],
+    ["asks for a new approval when the Spanish content changed", 3,
+      "Select Edit to change this version, then approve the saved Spanish version again."],
+  ])("%s", async (_name, contentVersion, line) => {
+    const edition = {
+      id: "edition-es", type: "post", title: "Noticias", tags: [], blocks: [], status: "approved", section: "watch",
+      createdBy: "user", locale: "es", editionOf: "post-1", assignee: "colleague", version: 6, contentVersion,
+      translationApproval: { reviewedVersion: 3, contentVersion: 2, approvedBy: "editor-1", approvedAt: "2026-07-14T12:00:00.000Z" },
+    };
+    functionMocks.cmsGetContent.mockResolvedValue({ success: true, found: true, document: edition });
+    const router = createMemoryRouter(buildRoutes(), { initialEntries: ["/content/post/edition-es/edit"] });
+    render(<ShellProvider value={shellFor(adminPrincipal)}><RouterProvider router={router} /></ShellProvider>);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+  });
+
   it("mints a new Post duplicate request after an advanced replay conflict", async () => {
     const source = {
       id: "post-1",

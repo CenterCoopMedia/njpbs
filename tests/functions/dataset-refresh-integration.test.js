@@ -400,13 +400,15 @@ afterAll(async () => {
 });
 
 describe("durable dataset correction refresh", () => {
-  async function capturedCorrection({ runWorker = true, customLinks = false } = {}) {
+  async function capturedCorrection({ runWorker = true, customLinks = false, archive = false } = {}) {
     let record = await approveFreshDataset();
     const selected = await call({ action: "figure", id: record.id, version: { mode: "pinned", releaseId: record.approvedReleaseId } });
     await seedPublishedOwners(record.id, record.approvedReleaseId, selected.body.figure, undefined, false, customLinks);
-    record = await saveDataset({ ...datasetRelease(), value: 4.3, changeKind: "correction", changeNote: "Corrected terminal-state measure." }, record);
-    record = (await transition(record, "review")).body.dataset;
-    const approved = await transition(record, "approve", { expectedUseCount: 3 });
+    if (!archive) {
+      record = await saveDataset({ ...datasetRelease(), value: 4.3, changeKind: "correction", changeNote: "Corrected terminal-state measure." }, record);
+      record = (await transition(record, "review")).body.dataset;
+    }
+    const approved = await transition(record, archive ? "archive" : "approve", { expectedUseCount: 3 });
     expect(approved.status, approved.body.error).toBe(200);
     if (runWorker) await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: approved.body.dataset.refreshJobId });
     return approved.body.dataset;
@@ -513,8 +515,8 @@ describe("durable dataset correction refresh", () => {
       .toMatchObject({ status: "success", verifiedOwnerCount: 3, failedOwnerCount: 0 });
   });
 
-  it.each([undefined, "programs"])("completes a Page whose aggregate was superseded by a later context operation (%s)", async recordFamily => {
-    const record = await capturedCorrection();
+  it.each([undefined, "programs"])("completes an archived figure on a Page whose aggregate was superseded by a later context operation (%s)", async recordFamily => {
+    const record = await capturedCorrection({ archive: true });
     const tasks = await ownerTasks(record.refreshJobId);
     const pageTask = tasks.get(`cmsPages/${ownerIds.page}`);
     const pageQueue = (await firestore.doc(`cmsPublishQueue/${pageTask.operationId}`).get()).data();
@@ -540,7 +542,7 @@ describe("durable dataset correction refresh", () => {
     expect((await originalContextRef.get()).data().status).toBe("cancelled");
   });
 
-  it.each([false, true])("waits for a superseding Page aggregate behind a frozen cohort (live advanced: %s)", async liveAdvanced => {
+  it.each([false, true])("keeps an archive waiting for a superseding Page aggregate behind a frozen cohort (live advanced: %s)", async liveAdvanced => {
     const frozenId = "F".repeat(20), replacementId = "R".repeat(20);
     await firestore.runTransaction(async transaction => {
       const accepted = await publicContext.enqueuePublicContextInTransaction({ firestore, transaction,
@@ -550,7 +552,7 @@ describe("durable dataset correction refresh", () => {
     await firestore.doc(`cmsPublishQueue/${frozenId}/backgroundPreparation/${context.publicContextDigest(1)}`).set({
       runtime, contextDigest: context.publicContextDigest(1), status: "building",
       frozenContext: { revision: 1, withdrawalRevision: 0, homeRevision: 0 } });
-    const record = await capturedCorrection();
+    const record = await capturedCorrection({ archive: true });
     const tasks = await ownerTasks(record.refreshJobId);
     const pageTask = tasks.get(`cmsPages/${ownerIds.page}`);
     const pageQueue = (await firestore.doc(`cmsPublishQueue/${pageTask.operationId}`).get()).data();
@@ -580,6 +582,36 @@ describe("durable dataset correction refresh", () => {
     await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: record.refreshJobId });
     expect((await firestore.doc(`cmsDatasetRefreshJobs/${record.refreshJobId}`).get()).data())
       .toMatchObject({ status: "success", verifiedOwnerCount: 3, failedOwnerCount: 0 });
+  });
+
+  it("completes a correction from its public Pages and Posts, and keeps an archive waiting for the site-wide update", async () => {
+    const record = await capturedCorrection();
+    const tasks = await ownerTasks(record.refreshJobId);
+    await seedPersistedReceipts(tasks, { detailOnly: true });
+    // Another publish raises the context first. It must not hold the correction.
+    const { revision } = (await firestore.doc(context.PUBLIC_CONTEXT_PATH).get()).data();
+    await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: revision + 1 });
+    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: record.refreshJobId });
+    expect((await firestore.doc(`cmsDatasetRefreshJobs/${record.refreshJobId}`).get()).data())
+      .toMatchObject({ status: "success", verifiedOwnerCount: 3, failedOwnerCount: 0 });
+    // Staff see that search, lists and feeds still follow, until each one carries the new number.
+    const siteWide = async () => (await call({ action: "refresh", id: record.id })).body.refresh.siteWideRunning;
+    expect(await siteWide()).toBe(true);
+    await seedPersistedReceipts(tasks);
+    expect(await siteWide()).toBe(false);
+    const search = firestore.doc("cmsBackgroundOutputs/search");
+    const before = context.publicContextDigest(revision - 1);
+    await search.update({ contextDigest: before, "receipt.contextDigest": before });
+    expect(await siteWide()).toBe(true);
+    const archived = await transition(record, "archive", { expectedUseCount: 3 });
+    expect(archived.status, archived.body.error).toBe(200);
+    const jobId = archived.body.dataset.refreshJobId;
+    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId });
+    await seedPersistedReceipts(await ownerTasks(jobId), { detailOnly: true });
+    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId });
+    expect((await firestore.doc(`cmsDatasetRefreshJobs/${jobId}`).get()).data())
+      .toMatchObject({ status: "pending", verifiedOwnerCount: 0, failedOwnerCount: 0 });
+    expect((await firestore.collection("cmsDatasetUses").where("datasetId", "==", record.id).get()).size).toBe(3);
   });
 
   it("completes a superseded Post withdrawal without a visible Post proof", async () => {

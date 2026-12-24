@@ -1,6 +1,7 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetDisplayChoices, VIDEO_PER_PAGE_KEY } from "../src/lib/account-display";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { SourceMediaLibrary, VideoPoster } from "../src/routes/SourceMediaLibrary";
 import { reportClientError } from "../src/lib/client-error-reports";
@@ -274,6 +275,7 @@ beforeEach(() => {
   installMediaFeedbackFetch();
   getIdToken.mockResolvedValue("staff-token");
   localStorage.clear();
+  forgetDisplayChoices();
   resetUploadRouter();
   closeUploadDialog();
   transferStore.reset();
@@ -2436,6 +2438,24 @@ describe("video library organization", () => {
     expect(deleteSourceMedia).not.toHaveBeenCalled();
   });
 
+  it("opens with the items per page chosen before, and a link's own number wins", async () => {
+    localStorage.setItem(VIDEO_PER_PAGE_KEY, "96");
+    renderLibrary();
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
+      sourceId: "video-library", q: "", limit: 96, posters: true,
+    }));
+    cleanup();
+    renderLibrary(source, "/media?limit=48");
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
+      sourceId: "video-library", q: "", limit: 48, posters: true,
+    }));
+    // 24 is the number a link leaves out, so the choice itself must be kept.
+    fireEvent.change(within(openVideoDisplay()).getByRole("combobox", { name: "Per page" }), { target: { value: "24" } });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
+      sourceId: "video-library", q: "", limit: 24, posters: true,
+    }));
+  });
+
   it("changes Display locally and requests only the new page limit", async () => {
     renderLibrary();
     await screen.findByRole("button", { name: card("News update") });
@@ -3490,6 +3510,20 @@ describe("video personal saved views", () => {
 
     await waitFor(() => expect(router.state.location.search).toBe("?q=News&rights=pending&sort=updated_asc&limit=48&view=news-video"));
     expect(loadSavedViews).toHaveBeenCalledOnce();
+  });
+
+  it("shows 24 items for a view saved with 24, also when the account's choice is 96", async () => {
+    localStorage.setItem(VIDEO_PER_PAGE_KEY, "96");
+    // A stored view leaves out 24.
+    const saved = { id: "news-24", name: "News 24", surface: "video:video-library" as const, query: "q=News" };
+    loadSavedViews.mockResolvedValueOnce([saved]);
+    const savedUser = "saved-24-user";
+    const router = renderLibrary(source, "/media", { ...usersViewer, id: savedUser }, savedUser);
+    await screen.findByRole("button", { name: card("News update") });
+    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+    fireEvent.click(await screen.findByRole("button", { name: saved.name }));
+    await waitFor(() => expect(router.state.location.search).toBe("?q=News&limit=24&view=news-24"));
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", expect.objectContaining({ q: "News", limit: 24 })));
   });
 
   it("removes only a missing video view reference after the first popover load", async () => {

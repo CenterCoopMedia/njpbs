@@ -18,7 +18,12 @@ import {
   type DatasetSource,
   type DatasetUnit,
 } from "./datasets.ts";
-import { isDataFigureData, type DataFigureData, type DatasetPublicProjection } from "./data-figure.ts";
+import {
+  isDataFigureData,
+  type DataFigureData,
+  type DataFigureOptions,
+  type DatasetPublicProjection,
+} from "./data-figure.ts";
 import { datasetDownloadHref } from "./dataset-downloads.ts";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
 import { escapeHtml } from "./safe-href.ts";
@@ -578,17 +583,48 @@ function figureIds(blockId: string): FigureIds {
   };
 }
 
-function renderDisclosure(ids: FigureIds, release: PublicDatasetRelease, chart: string, compact: boolean): string {
-  const categories = (release.breakdowns ?? []).map((breakdown) => renderBreakdown(breakdown, release.unit));
-  const table = renderTable(release) + categories.join("");
-  const method = `<section class="cms-data-figure__method" aria-label="Method and source notes"><p class="cms-data-figure__subheading">Method and source notes</p><p>${escapeHtml(release.methodNote)}</p>${renderComparators(release)}</section>`;
-  if (compact) {
-    return `<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View chart, source values and method</summary>${chart}${table}${method}</details>`;
+function renderNotes(release: PublicDatasetRelease, options: DataFigureOptions): { html: string; summary: string } {
+  const comparisons = options.comparisons === false ? "" : renderComparators(release);
+  if (options.method === false)
+    return {
+      html: comparisons && `<div class="cms-data-figure__method">${comparisons}</div>`,
+      summary: "View comparisons",
+    };
+  return {
+    html: `<section class="cms-data-figure__method" aria-label="Method and source notes"><p class="cms-data-figure__subheading">Method and source notes</p><p>${escapeHtml(release.methodNote)}</p>${comparisons}</section>`,
+    summary: "View method and source notes",
+  };
+}
+
+/** The chart, the source values and the notes: all of them, or the one part that the options name with its notes. */
+function renderDetails(
+  ids: FigureIds,
+  release: PublicDatasetRelease,
+  display: DataFigureData["display"],
+  options: DataFigureOptions,
+): string {
+  const { only } = options;
+  const chart = only && only !== "chart" ? "" : renderChart(ids, release);
+  const categories = options.breakdowns === false ? [] : (release.breakdowns ?? []);
+  const table =
+    only && only !== "table"
+      ? ""
+      : renderTable(release) + categories.map((breakdown) => renderBreakdown(breakdown, release.unit)).join("");
+  const notes = renderNotes(release, options);
+  const noteDetails =
+    notes.html &&
+    `<details class="cms-data-figure__details"><summary>${notes.summary}</summary>${notes.html}</details>`;
+  // One chosen part is always open, so the compact form has nothing left to fold.
+  if (only) return chart + table + noteDetails;
+  if (display === "compact") {
+    const parts = !notes.html
+      ? "chart and source values"
+      : options.method === false
+        ? "chart, source values and comparisons"
+        : "chart, source values and method";
+    return `<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View ${parts}</summary>${chart}${table}${notes.html}</details>`;
   }
-  return (
-    `<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View source values</summary>${table}</details>` +
-    `<details class="cms-data-figure__details"><summary>View method and source notes</summary>${method}</details>`
-  );
+  return `${chart}<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View source values</summary>${table}</details>${noteDetails}`;
 }
 
 /** Render one admitted public projection. Invalid or mismatched input emits no dataset fields. */
@@ -611,8 +647,10 @@ export function renderDataFigure(
   const release = projection.release;
   const ids = figureIds(blockId);
   const heading = Number.isInteger(headingLevel) && headingLevel >= 2 && headingLevel <= 6 ? headingLevel : 2;
-  const chart = renderChart(ids, release);
-  const compact = data.display === "compact";
+  const options = data.options ?? {};
+  const ownHeading = options.heading?.trim();
+  const introduction = options.introduction?.trim();
+  const showNumber = !options.only || options.only === "number";
   const correction =
     release.changeKind === "correction"
       ? `<span>Corrected ${escapeHtml(formatDatasetDate(projection.approvedAt))}: ${escapeHtml(release.changeNote)}</span>`
@@ -621,7 +659,7 @@ export function renderDataFigure(
     ? `<span>Next release expected ${escapeHtml(formatDatasetDate(release.nextReleaseOn))}</span>`
     : "";
   const margin =
-    release.marginOfError === undefined
+    release.marginOfError === undefined || !showNumber
       ? ""
       : `<p class="cms-data-figure__context">Margin of error: plus or minus ${escapeHtml(formatDatasetMargin(release.marginOfError, release.unit))}, at the 90% confidence level.</p>`;
   const creditNote = release.reuse.note.trim();
@@ -629,19 +667,22 @@ export function renderDataFigure(
   const credit = creditNote ? `<p class="cms-data-figure__credit">${creditLabel}${escapeHtml(creditNote)}</p>` : "";
   // The files of the revision this figure shows, so the download matches it byte for byte.
   const license = release.reuse.license?.trim();
-  const downloads = datasetReleaseDownloadable(release.reuse)
-    ? `<p class="cms-data-figure__downloads"><strong>Download the data:</strong> ` +
-      `<span class="cms-data-figure__download-links"><a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "csv"))}" download>CSV</a> ` +
-      `<a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "json"))}" download>JSON</a></span>` +
-      `${license ? ` <span>License: ${escapeHtml(license)}</span>` : ""}</p>`
-    : "";
+  const downloads =
+    options.downloads !== false && datasetReleaseDownloadable(release.reuse)
+      ? `<p class="cms-data-figure__downloads"><strong>Download the data:</strong> ` +
+        `<span class="cms-data-figure__download-links"><a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "csv"))}" download>CSV</a> ` +
+        `<a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "json"))}" download>JSON</a></span>` +
+        `${license ? ` <span>License: ${escapeHtml(license)}</span>` : ""}</p>`
+      : "";
 
   return (
     `<figure class="cms-data-figure cms-data-figure--${data.display}" data-dataset-id="${escapeHtml(projection.datasetId)}" data-release-id="${escapeHtml(projection.releaseId)}">` +
-    `<h${heading}>${escapeHtml(release.label)}</h${heading}>` +
-    `<p class="cms-data-figure__value">${escapeHtml(formatDatasetValue(release.value, release.unit))}</p>${margin}` +
-    `<p class="cms-data-figure__context"><span>${escapeHtml(release.period.label)}</span><span>${escapeHtml(release.geography.label)}</span><span>${escapeHtml(adjustmentLabel(release.adjustment))}</span></p>` +
-    `${compact ? "" : chart}${renderDisclosure(ids, release, chart, compact)}` +
+    `<h${heading}>${escapeHtml(ownHeading || release.label)}</h${heading}>` +
+    `${introduction ? `<p class="cms-data-figure__introduction">${escapeHtml(introduction)}</p>` : ""}` +
+    `${showNumber ? `<p class="cms-data-figure__value">${escapeHtml(formatDatasetValue(release.value, release.unit))}</p>` : ""}${margin}` +
+    // An own heading does not replace the name of the measure.
+    `<p class="cms-data-figure__context">${ownHeading ? `<span>${escapeHtml(release.label)}</span>` : ""}<span>${escapeHtml(release.period.label)}</span><span>${escapeHtml(release.geography.label)}</span><span>${escapeHtml(adjustmentLabel(release.adjustment))}</span></p>` +
+    `${renderDetails(ids, release, data.display, options)}` +
     `<figcaption><p class="cms-data-figure__source"><strong>Source:</strong> ${renderSource(release.source)}</p>` +
     `<p><strong>Headline coverage:</strong> ${escapeHtml(formatDatasetCoverage(release.period))}</p>` +
     `<p class="cms-data-figure__dates"><span>Released ${escapeHtml(formatDatasetDate(release.releasedOn))}</span>` +

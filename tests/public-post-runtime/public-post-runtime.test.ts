@@ -188,7 +188,7 @@ it("defers public YouTube frames only when their loader is emitted", async () =>
     const player = html.match(/<iframe\b[^>]*title="YouTube video player"[^>]*>/)?.[0];
     expect(player, `childDirected=${childDirected}`).toBeDefined();
     expect(player).toContain(` ${childDirected ? "src" : "data-deferred-youtube-src"}="${src}"`);
-    expect(html.includes("IntersectionObserver")).toBe(!childDirected);
+    expect(/<script\b[^>]*\bsrc="[^"]*DeferredYoutubeEmbeds[^"]*\.js"/.test(html)).toBe(!childDirected);
   }
 });
 
@@ -254,7 +254,7 @@ it("retains actual Astro Home, About and Post HTML with AP controls in Worker R2
       expect(response.status, path).toBe(200);
       expect(response.headers.get("x-njpbs-content-source"), path).toBe(source);
       const html = await response.text();
-      expect(html, path).toContain("embed-size-query");
+      expect(html, path).toMatch(/<script\b[^>]*\bsrc="[^"]*ApEmbedControls[^"]*\.js"/);
       const key = `public-content-last-good/v1/${target.workerName}/${rendererSha}/5/${encodeURIComponent(path)}.html`;
       await expect.poll(async () => (await bucket.head(key))?.customMetadata?.bodyDigest, { message: path })
         .toBe(response.headers.get("x-njpbs-html-sha256"));

@@ -24,7 +24,13 @@ export function yourWorkFixture(): YourWorkResponse {
     drafts: [
       { ...post("draft-1", "Shore towns prepare for a winter of higher tides"), state: "draft", at: ago(1) },
       { ...post("draft-2", "Why the reservoir is low after a wet fall"), state: "scheduled", at: ago(-64) },
-      { ...post("draft-3", "The last oyster crew on the bay"), state: "draft", at: ago(26) },
+      {
+        ...post("draft-3", "The last oyster crew on the bay"),
+        state: "draft",
+        at: ago(26),
+        scheduleFailedAt: ago(26),
+        schedulePlannedFor: ago(26),
+      },
       { ...post("draft-4", "What a colder winter means for heating bills"), state: "approved", at: ago(52) },
     ],
     published: [

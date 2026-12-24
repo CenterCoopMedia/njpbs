@@ -97,6 +97,23 @@ fieldset.dataset-fields {
   padding: var(--space-2);
   text-align: left;
 }
+.dataset-changes {
+  margin-bottom: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+.dataset-changes :is(h3, p) {
+  margin: 0;
+}
+.dataset-changes .dataset-table-scroll {
+  width: 100%;
+}
+.dataset-changes :is(th, td) {
+  vertical-align: top;
+  overflow-wrap: break-word;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
 .dataset-table-scroll input {
   min-width: 10rem;
 }
@@ -124,6 +141,10 @@ fieldset.dataset-fields {
   flex: 1;
   overflow-wrap: anywhere;
   min-width: 0;
+}
+/* Two buttons take their own line on a phone, so the release keeps a readable width. */
+.dataset-library-list.dataset-release-list li > span {
+  flex-basis: 14rem;
 }
 .dataset-library-list li > .dataset-discarded-draft {
   display: grid;

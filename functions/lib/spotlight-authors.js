@@ -6,7 +6,7 @@
 //
 // Development only until management approves the move (#1395).
 
-const { archiveAuthorSlug } = require("./archive-authors-contract");
+const { archiveAuthorSlug, archiveTitleKey } = require("./archive-authors-contract");
 const { IMPORT_RECORDS, STORIES, STORY_ID, takenOver } = require("./spotlight-archive");
 
 const AUTHORS = "spotlightArchiveAuthors";
@@ -75,6 +75,13 @@ function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
   return [...[...authors.values()].map(authorDocument), ...moved];
 }
 
+/** Some stories are in the archive two times, with one title on one day. The page shows the lowest number. */
+function withoutDoubles(stories) {
+  const number = ({ id }) => Number(id.split("-").at(-1));
+  const same = (a, b) => a.date === b.date && archiveTitleKey(a.title) === archiveTitleKey(b.title);
+  return stories.filter((story) => !stories.some((other) => same(story, other) && number(other) < number(story)));
+}
+
 /** The first page of each author with more than one story, for the sitemap. */
 async function archiveAuthorPaths(firestore) {
   const found = await firestore.collection(AUTHORS).where("total", ">", 1).select("slug", "staff").get();
@@ -117,9 +124,16 @@ async function readArchiveAuthor(firestore, path) {
   const stories = rows.flatMap(([id, title, date, storySlug]) => {
     const owner = owners.get(id);
     const post = takenOver(posts.get(id), owner === id ? undefined : posts.get(owner));
-    return post === null ? [] : [{ title: post?.title ?? title, date, slug: post?.slug ?? storySlug }];
+    return post === null ? [] : [{ id, title: post?.title ?? title, date, slug: post?.slug ?? storySlug }];
   });
-  return { name: author.name, path: authorPath(author), total: author.total, page, pages, stories };
+  return {
+    name: author.name,
+    path: authorPath(author),
+    total: author.total,
+    page,
+    pages,
+    stories: withoutDoubles(stories).map(({ title, date, slug }) => ({ title, date, slug })),
+  };
 }
 
 /**

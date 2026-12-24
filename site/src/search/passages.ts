@@ -1,5 +1,6 @@
 import { parse } from "parse5";
 import { createHash } from "node:crypto";
+import { searchableHtml } from "./searchable-html";
 
 export interface SearchPassage {
   id: string;
@@ -43,7 +44,7 @@ function text(node: Node | undefined): string {
   return textContent(node).replace(/\s+/g, " ").trim();
 }
 export function extractPassages(html: string, url: string, scope: "public" | "guide"): SearchPassage[] {
-  const document = parse(html) as Node;
+  const document = parse(searchableHtml(html)) as Node;
   const root = find(document, (n) => n.tagName === "html");
   if (
     scope === "public" &&

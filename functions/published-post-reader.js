@@ -23,7 +23,9 @@ const { assertPublishedAssetProjection } = require("./lib/published-media-safety
 const { assertPublishedMediaReadiness } = require("./lib/public-deployment");
 const chrome = require("./lib/published-chrome-projection");
 const { readForPublicRevision } = require("./lib/public-revision-cache");
+const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./lib/public-context-revision");
 const { noteRecordClock } = require("./lib/public-page-reuse");
+const { readFieldsInTransaction } = require("./lib/transaction-field-read");
 const { selectedBlock, selectedAssets } = require("./lib/public-content-projection");
 const {
   instantBlockAllowed,
@@ -628,27 +630,67 @@ function opensWithVideo(blocks) {
   return parsed.ok && homeHeroPostIsVideo({ tags: [], blocks: parsed.blocks });
 }
 
-/** Home cards share one fresh authority transaction. Batch their document
- * dependencies without retaining any value for the next request. */
+const CARD_FIELDS = [
+  "deleted",
+  "publiclyVisible",
+  "status",
+  "version",
+  "publicSourceVersion",
+  "published.sourceVersion",
+  "published.publishedAt",
+  "published.metadata",
+  "published.blocks",
+];
+function deepFreeze(value) {
+  if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const field of Object.values(value)) deepFreeze(field);
+  return value;
+}
+
+/** Each Firestore client keeps the Posts of its last Home read. A Post is the same while its record has the
+ * same update time, so the body, which only decides opensWithVideo, is read once per change (#1771).
+ * Rows of a first read hold all card fields, so no Post is read twice. */
+const homeCardOwners = new WeakMap();
+async function readHomeCardOwners({ firestore, transaction, rows, known }) {
+  const timeOf = (row) => row.updateTime?.valueOf();
+  const changed = rows.filter((row) => !timeOf(row) || known.get(row.id)?.updateTime !== timeOf(row));
+  const read =
+    known.size && changed.length
+      ? await readFieldsInTransaction(
+          transaction,
+          changed.map((row) => row.ref),
+          CARD_FIELDS,
+        )
+      : changed;
+  const fresh = new Map(
+    read.map((row) => {
+      const document = row.data();
+      const { blocks, ...published } = document.published;
+      const value = deepFreeze({ ...document, published });
+      return [
+        row.id,
+        { id: row.id, updateTime: timeOf(row), data: () => value, opensWithVideo: opensWithVideo(blocks), card: null },
+      ];
+    }),
+  );
+  const owners = new Map(rows.map((row) => [row.id, fresh.get(row.id) ?? known.get(row.id)]));
+  homeCardOwners.set(firestore, owners);
+  return owners;
+}
+
+/** Home cards share one fresh authority transaction and batch their document
+ * dependencies. Only the Posts themselves are kept for the next request. */
 async function readPublishedHomePostCards({ firestore, transaction, slugs, now }) {
   const uniqueSlugs = [...new Set(slugs)];
   const chunks = [];
   for (let offset = 0; offset < uniqueSlugs.length; offset += 30) chunks.push(uniqueSlugs.slice(offset, offset + 30));
-  // Cards validate the frozen metadata and version. The body only decides opensWithVideo.
+  const known = homeCardOwners.get(firestore) ?? new Map();
+  // These queries find each Post that has one of the addresses. With kept Posts, only a changed Post is read after them.
   const posts = firestore
     .collection("cmsPosts")
     .where("published.metadata.type", "==", "post")
-    .select(
-      "deleted",
-      "publiclyVisible",
-      "status",
-      "version",
-      "publicSourceVersion",
-      "published.sourceVersion",
-      "published.publishedAt",
-      "published.metadata",
-      "published.blocks",
-    );
+    .select(...(known.size ? ["published.metadata.slug", "published.metadata.previousSlugs"] : CARD_FIELDS));
   const matches = await Promise.all(
     chunks.map(async (chunk) => {
       const limit = 2 * chunk.length + 1;
@@ -663,20 +705,37 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
     }),
   );
   const owners = new Map(uniqueSlugs.map((slug) => [slug, new Map()]));
-  for (const row of new Map(matches.flat().map((row) => [row.id, row])).values()) {
+  const found = [...new Map(matches.flat().map((row) => [row.id, row])).values()];
+  const records = await readHomeCardOwners({ firestore, transaction, rows: found, known });
+  for (const row of found) {
     const metadata = row.data().published.metadata;
     for (const slug of [metadata.slug, ...(metadata.previousSlugs ?? [])]) {
-      owners.get(slug)?.set(row.id, row);
+      owners.get(slug)?.set(row.id, records.get(row.id));
     }
   }
   const selected = slugs.map((slug) => projectPublishedPostSnapshot(owners.get(slug), slug, now, true));
+  const replies = await readPostCardReplies({ firestore, transaction, selected });
+  return selected.map((result) => (result.kind === "snapshot" ? replies.get(result.owner.id) : result));
+}
+
+/** The authors and media of the selected Posts, under the same fences as one Post, by Post id. */
+async function readPostCardReplies({
+  firestore,
+  transaction,
+  selected,
+  readRefs = (refs) => transaction.getAll(...refs),
+}) {
   const cards = selected
     .filter((result) => result.kind === "snapshot")
     .map((result) => {
-      const authorIds = registeredAuthorIds(result.published.metadata.credits ?? []);
-      const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: result.published });
-      if (assetIds.length > 100) throw readerFailure("reader_invalid_snapshot");
-      return { ...result, authorIds, assetIds };
+      const { owner, published } = result;
+      if (!owner.card) {
+        const authorIds = registeredAuthorIds(published.metadata.credits ?? []);
+        const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: published });
+        if (assetIds.length > 100) throw readerFailure("reader_invalid_snapshot");
+        owner.card = { authorIds, assetIds, optional: optionalLeadAssetIds(published) };
+      }
+      return { ...result, ...owner.card };
     });
   const { mediaReplacementRef } = require("./lib/media-replacement");
   const refs = cards.flatMap((card) => [
@@ -688,13 +747,13 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
     ]),
   ]);
   const uniqueRefs = [...new Map(refs.map((ref) => [ref.path, ref])).values()];
-  const snapshots = uniqueRefs.length ? await transaction.getAll(...uniqueRefs) : [];
+  const snapshots = uniqueRefs.length ? await readRefs(uniqueRefs) : [];
   const rows = new Map(snapshots.map((snapshot) => [snapshot.ref.path, snapshot]));
   const uploadedMedia = cards.some((card) =>
     card.assetIds.some((id) => rows.get(`media_assets/${id}`).data()?.source === "upload"),
   );
   const pointer = uploadedMedia ? (await transaction.get(firestore.doc("system/publicDeployment"))).data() : null;
-  const replies = new Map(
+  return new Map(
     cards.map((card) => {
       const authors = projectPublishedAuthors(
         card.authorIds,
@@ -704,7 +763,6 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
         rows.get(`media_assets/${id}`),
         rows.get(`media_assets_public/${id}`),
       ]);
-      const optional = optionalLeadAssetIds(card.published);
       let uploadedMediaReady = false;
       if (media.some((snapshot, index) => index % 2 === 0 && snapshot.data()?.source === "upload")) {
         try {
@@ -714,7 +772,7 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
           throw readerFailure("reader_media_fence");
         }
       }
-      const assets = projectPublishedPostAssets(card.assetIds, media, uploadedMediaReady, optional);
+      const assets = projectPublishedPostAssets(card.assetIds, media, uploadedMediaReady, card.optional);
       if (card.assetIds.some((id) => rows.get(mediaReplacementRef(firestore, id).path).exists)) {
         throw Object.assign(new Error("Build-free Page context: Home Post media replacement is pending"), {
           status: 409,
@@ -733,18 +791,112 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
         assets: card.assetIds.filter((id) => assets[id]).map((id) => ({ id, ...assets[id] })),
         joinedRecords: [],
         authors,
-        ...(opensWithVideo(card.owner.data().published.blocks) ? { opensWithVideo: true } : {}),
+        ...(card.owner.opensWithVideo ? { opensWithVideo: true } : {}),
       };
       if (Buffer.byteLength(JSON.stringify(reply)) > 2 * 1024 * 1024) throw readerFailure("reader_invalid_snapshot");
       return [card.owner.id, reply];
     }),
   );
-  return selected.map((result) => (result.kind === "snapshot" ? replies.get(result.owner.id) : result));
+}
+
+const POST_INDEX_LIMIT = 1000;
+// The Worker asks in the background and stops after 10 seconds. No reader waits for this read.
+const POST_INDEX_WAIT_MS = 8000;
+/** Metadata that a Post's own page shows and the list does not. */
+const NOT_LISTED = [
+  "heroBackgroundImage",
+  "heroBackgroundPosition",
+  "postSidebar",
+  "publishedLayout",
+  "relatedPostIds",
+  "seo",
+  "social",
+];
+
+/** Every Post of the public list, without its body, for the Worker's list renderer. It is used while the prepared
+ * list is older than the newest Post change. One instance reads the documents once for each public context revision.
+ * Null keeps the prepared list. */
+async function readLivePostIndex({
+  firestore,
+  rendererSha,
+  now = new Date(),
+  log = logger,
+  waitMs = POST_INDEX_WAIT_MS,
+}) {
+  let timer;
+  try {
+    const read = runReadOnlyTransaction(firestore, async (transaction) => {
+      const contextRevision = await readPublicContextRevisionInTransaction(transaction, firestore);
+      const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
+      if (pointer?.activeCommitSha !== rendererSha) throw new Error("The code release changed");
+      const rows = await readForPublicRevision(transaction, "post-index", async () => {
+        const { docs } = await transaction.get(
+          firestore
+            .collection("cmsPosts")
+            .where("published.metadata.type", "==", "post")
+            .limit(POST_INDEX_LIMIT + 1)
+            .select(
+              "deleted",
+              "publiclyVisible",
+              "status",
+              "version",
+              "publicSourceVersion",
+              "published.sourceVersion",
+              "published.publishedAt",
+              "published.metadata",
+            ),
+        );
+        return docs;
+      });
+      if (rows.length > POST_INDEX_LIMIT) throw new Error("The Post list exceeds its limit");
+      const selected = rows.flatMap((row) => {
+        const stored = row.data().published.metadata;
+        const result = projectPublishedPostSnapshot(new Map([[row.id, row]]), stored.slug, now, true);
+        if (result.kind !== "snapshot" || stored.seo?.noindex === true || stored.spotlightArchive === true) return [];
+        for (const field of NOT_LISTED) delete result.published.metadata[field];
+        return [result];
+      });
+      const cards = await readPostCardReplies({
+        firestore,
+        transaction,
+        selected,
+        readRefs: (refs) => readForPublicRevision(transaction, "post-index-records", () => transaction.getAll(...refs)),
+      });
+      const chrome = await readPublishedChrome(firestore, transaction, now);
+      const unique = (field) => [
+        ...new Map([...cards.values()].flatMap((card) => card[field]).map((value) => [value.id, value])).values(),
+      ];
+      return {
+        published: {
+          kind: "published-post-index",
+          complete: true,
+          documents: [...cards.values()].map((card) => card.document),
+          assets: unique("assets"),
+          authors: unique("authors"),
+          ...chrome,
+          sourceSeal: { rendererSha, contextRevision, contextDigest: publicContextDigest(contextRevision) },
+        },
+        expiresAt: null,
+      };
+    });
+    const limit = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("The Post list read is slow")), waitMs);
+    });
+    return await Promise.race([read, limit]);
+  } catch (error) {
+    log.warn?.("live Post list read unavailable", {
+      reason: error instanceof Error ? error.message.slice(0, 200) : "unknown",
+    });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 module.exports = {
   readPublishedPost,
   readPublishedHomePostCards,
+  readLivePostIndex,
   readPublishedChrome,
   publicAuthorSnapshot,
   publicRichText,

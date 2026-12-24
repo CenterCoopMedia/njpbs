@@ -1,17 +1,12 @@
-.media-workspace {
-  display: grid;
-  gap: var(--cms-space-6);
-  min-width: 0;
-}
 .source-media-library {
   display: grid;
-  gap: var(--cms-space-5);
+  gap: var(--group-gap);
   min-width: 0;
 }
 .source-media-library-layout,
 .source-media-library-main {
   display: grid;
-  gap: var(--cms-space-5);
+  gap: var(--group-gap);
   min-width: 0;
 }
 @media (min-width: 1201px) {

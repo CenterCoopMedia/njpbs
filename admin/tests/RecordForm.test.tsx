@@ -1853,6 +1853,15 @@ describe("RecordForm version and conflict handling (#566)", () => {
     expect(screen.queryByText(/Someone else saved this record/)).toBeNull();
   });
 
+  it("says who restored which version, and that their version stays in the history", async () => {
+    const onSave = vi.fn().mockRejectedValue(new HttpError(409, "This record changed since you opened it.",
+      { versionConflict: true, currentChange: { kind: "restored", by: "ann@example.org", restoredVersion: 1 } }));
+    render(<RecordForm kind="sponsor" initial={storedSponsor} initialIsClean onSave={onSave} onReload={vi.fn()} canSave />);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("ann@example.org restored version 1 of this record while you were editing it")).toBeInTheDocument();
+    expect(screen.getByText(/have not been saved.*Their version stays in the version history\./)).toBeInTheDocument();
+  });
+
   it("offers reload for an advanced create replay when the host cannot open the saved record", async () => {
     const onSave = vi.fn().mockRejectedValue(new HttpError(
       409,

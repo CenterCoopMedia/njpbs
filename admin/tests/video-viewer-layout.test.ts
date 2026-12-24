@@ -22,18 +22,18 @@ describe("video viewer layout", () => {
   });
 
   it("remembers the player size and the mini offset, and falls back to Large for unreadable values", () => {
-    expect(readVideoPlayerLayout()).toEqual({ size: "large", miniOffset: { x: 24, y: 24 } });
-    storeVideoPlayerLayout({ size: "mini", miniOffset: { x: 100, y: 60 } });
-    expect(readVideoPlayerLayout()).toEqual({ size: "mini", miniOffset: { x: 100, y: 60 } });
+    expect(readVideoPlayerLayout(localStorage)).toEqual({ size: "large", miniOffset: { x: 24, y: 24 } });
+    storeVideoPlayerLayout(localStorage, { size: "mini", miniOffset: { x: 100, y: 60 } });
+    expect(readVideoPlayerLayout(localStorage)).toEqual({ size: "mini", miniOffset: { x: 100, y: 60 } });
     localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "huge", miniOffset: { x: "1", y: null } }));
-    expect(readVideoPlayerLayout()).toEqual({ size: "large", miniOffset: { x: 24, y: 24 } });
+    expect(readVideoPlayerLayout(localStorage)).toEqual({ size: "large", miniOffset: { x: 24, y: 24 } });
     localStorage.setItem("cms.video-viewer.player", "{not json");
-    expect(readVideoPlayerLayout().size).toBe("large");
+    expect(readVideoPlayerLayout(localStorage).size).toBe("large");
   });
 
   it("keeps a stored mini offset inside the window", () => {
-    storeVideoPlayerLayout({ size: "mini", miniOffset: { x: 99999, y: -40 } });
-    expect(readVideoPlayerLayout().miniOffset).toEqual({ x: innerWidth - 120, y: 0 });
+    storeVideoPlayerLayout(localStorage, { size: "mini", miniOffset: { x: 99999, y: -40 } });
+    expect(readVideoPlayerLayout(localStorage).miniOffset).toEqual({ x: innerWidth - 120, y: 0 });
   });
 
   it("moves the mini player with the arrow keys and returns it to the corner with Home", () => {

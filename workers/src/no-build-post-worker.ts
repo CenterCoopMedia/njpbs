@@ -19,7 +19,12 @@ import {
   postRoutePaths,
   postSlugForPath,
 } from "../../site/src/lib/public-content-routes";
-import { projectPublishedProgramRead, type PublishedRecordContent } from "../../site/src/lib/published-record-render";
+import {
+  projectPublishedProgramIndexRead,
+  projectPublishedProgramRead,
+  type PublishedRecordContent,
+} from "../../site/src/lib/published-record-render";
+import { projectPublishedPostIndexRead, type PublishedPostIndexContent } from "../../site/src/lib/published-post-index";
 import {
   projectPublishedPostRead,
   type PublishedPostContent,
@@ -66,6 +71,7 @@ export function createNoBuildPostWorker(
     reader?: PublishedPostReader;
     render(content: PublishedPostContent): Promise<string>;
     renderRecord?(content: PublishedRecordContent): Promise<string>;
+    renderPostIndex?(content: PublishedPostIndexContent): Promise<string>;
     rendererSha: string;
     cache: Pick<Cache, "match" | "put">;
     now?: () => Date;
@@ -75,6 +81,7 @@ export function createNoBuildPostWorker(
       probe?: { buildBatchId: string; versionId: string },
     ): Promise<NoBuildPostReply>;
     fetchAsset?(request: Request): Promise<Response>;
+    livePosts?: LivePostList;
   },
   config: NoBuildPostConfig = NO_BUILD_POST_DEFAULTS,
 ) {
@@ -164,12 +171,23 @@ export function createNoBuildPostWorker(
   };
 }
 
+/** Makes the list of Posts while the prepared one is older than the newest Post change (#1022). */
+export type LivePostList = {
+  read(): Promise<NoBuildPostReply>;
+  cache: Pick<Cache, "match" | "put">;
+  /** The time until which this isolate starts no other list. */
+  busy: { until: number };
+  waitUntil(task: Promise<unknown>): void;
+};
+
 type AuthoritativeDependencies = {
+  livePosts?: LivePostList;
   target: PublicationTarget;
   rendererSha: string;
   cache: Pick<Cache, "match" | "put">;
   render(content: PublishedPostContent): Promise<string>;
   renderRecord?(content: PublishedRecordContent): Promise<string>;
+  renderPostIndex?(content: PublishedPostIndexContent): Promise<string>;
   getDecision(
     path: string,
     method: string,
@@ -184,6 +202,17 @@ async function sha256(value: string | Uint8Array<ArrayBuffer>): Promise<string> 
     typeof value === "string" ? new TextEncoder().encode(value) : value,
   );
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** The bytes of one Post page, or an error that says why the page cannot be served. */
+export async function renderPostHtml(
+  content: PublishedPostContent,
+  render: (content: PublishedPostContent) => Promise<string>,
+): Promise<string> {
+  const html = await render(content);
+  if (!/^\s*<!doctype html>/i.test(html) || !/<\/html>/i.test(html)) throw new Error("Incomplete Post render");
+  if (new TextEncoder().encode(html).length > 2 * 1024 * 1024) throw new Error("Post render exceeds its bound");
+  return html;
 }
 
 async function serveRenderedPost(
@@ -225,9 +254,7 @@ async function serveRenderedPost(
   let cached = cacheable ? await dependencies.cache.match(key).catch(() => undefined) : undefined;
   const hit = Boolean(cached);
   if (!cached) {
-    const html = await dependencies.render(content);
-    if (!/^\s*<!doctype html>/i.test(html) || !/<\/html>/i.test(html)) throw new Error("Incomplete Post render");
-    if (new TextEncoder().encode(html).length > 2 * 1024 * 1024) throw new Error("Post render exceeds its bound");
+    const html = await renderPostHtml(content, dependencies.render);
     const headers = receiptHeaders(reply, dependencies.target);
     headers.set("Content-Type", "text/html; charset=utf-8");
     headers.set("x-njpbs-input-sha256", inputDigest);
@@ -547,27 +574,38 @@ export function isIndependentPostBackgroundPath(path: string): boolean {
   return (isBackgroundPath(path) && !isHomePath(path)) || path.startsWith("/_astro/");
 }
 
-/** An accepted Program that is newer than its prepared output. The result has no background state header, so the
- * publication proof still waits for the prepared bytes. */
+/** An accepted Program, or the list of all Programs or Posts, that is newer than its prepared output. The result has no
+ * background state header, so the publication proof still waits for the prepared bytes. */
 async function renderRecordReply(
   path: string,
   reply: NoBuildPostReply,
   dependencies: AuthoritativeDependencies,
 ): Promise<{ reply: NoBuildPostReply; bytes?: Uint8Array<ArrayBuffer> }> {
+  const posts = path === "/posts/";
+  const index = posts || path === "/programs/";
   if (
-    !dependencies.renderRecord ||
-    publicRecordFamily(path) !== "programs" ||
+    !(posts ? dependencies.renderPostIndex : dependencies.renderRecord) ||
+    (!posts && publicRecordFamily(path) !== "programs") ||
     reply.status !== 200 ||
-    reply.headers?.["x-njpbs-record-visible"] !== "true"
+    (!index && reply.headers?.["x-njpbs-record-visible"] !== "true")
   )
     throw new Error("Invalid record reply");
-  const content = await projectPublishedProgramRead(reply.published, path, dependencies.rendererSha, new Date());
+  const read = [reply.published, dependencies.rendererSha, new Date()] as const;
+  const { content, render } = posts
+    ? await projectPublishedPostIndexRead(...read).then((list) => ({
+        content: list,
+        render: () => dependencies.renderPostIndex!(list),
+      }))
+    : await (
+        index ? projectPublishedProgramIndexRead(...read) : projectPublishedProgramRead(read[0], path, read[1], read[2])
+      ).then((record) => ({ content: record, render: () => dependencies.renderRecord!(record) }));
   if (
-    content.target.documentId !== reply.headers["x-njpbs-record-id"] ||
-    String(content.target.sourceVersion) !== reply.headers["x-njpbs-source-version"]
+    !index &&
+    (content.target.documentId !== reply.headers?.["x-njpbs-record-id"] ||
+      String(content.target.sourceVersion) !== reply.headers["x-njpbs-source-version"])
   )
     throw new Error("Record identity changed");
-  const html = await dependencies.renderRecord(content);
+  const html = await render();
   if (!/^\s*<!doctype html>/i.test(html) || !/<\/html>/i.test(html)) throw new Error("Incomplete record render");
   const bytes = new TextEncoder().encode(html);
   if (bytes.length > 2 * 1024 * 1024) throw new Error("Record render exceeds its bound");
@@ -598,6 +636,68 @@ async function renderRecordReply(
       },
     },
   };
+}
+
+const LIVE_LIST_SECONDS = 3600;
+const LIVE_LIST_RETRY_MS = 5_000;
+/** The list that this Worker made after a Post change, if one is ready. A reader never waits for it: without a ready
+ * copy the prepared list answers, and a new copy is made after the reply. The copy has no purge tag. It answers only
+ * with a current reply of the CMS, and the caller removes withdrawn addresses from it as from the prepared list. */
+async function readyPostList(
+  reply: NoBuildPostReply,
+  dependencies: AuthoritativeDependencies,
+): Promise<{ behind: boolean; copy?: Response }> {
+  const { livePosts } = dependencies;
+  const newest = Number(reply.headers?.["x-njpbs-list-revision"]);
+  const prepared = reply.headers?.["x-njpbs-background-context-sha256"];
+  if (!livePosts || !dependencies.renderPostIndex || reply.status !== 200 || !Number.isSafeInteger(newest) || !prepared)
+    return { behind: false };
+  const key = new Request(`${dependencies.target.origin}/posts/?__live=${dependencies.rendererSha}`);
+  const copy = await livePosts.cache.match(key).catch(() => undefined);
+  const revision = Number(copy?.headers.get("x-njpbs-public-context-revision"));
+  const current = revision >= newest;
+  // An author's name or the site menu can change without a Post change. The copy answers until the next one is ready.
+  const renewed = current && revision >= Number(reply.headers?.["x-njpbs-public-context-revision"]);
+  if (!renewed && livePosts.busy.until <= Date.now()) {
+    // The platform can end a background task without a word, so the wait has an end.
+    livePosts.busy.until = Date.now() + 30_000;
+    livePosts.waitUntil(
+      makePostList(key, prepared, livePosts, dependencies)
+        .catch(() => false)
+        .then((made) => {
+          livePosts.busy.until = made ? 0 : Date.now() + LIVE_LIST_RETRY_MS;
+        }),
+    );
+  }
+  // An older copy is still newer than the prepared list that it replaced.
+  return {
+    behind: true,
+    copy: current || copy?.headers.get("x-njpbs-prepared-sha256") === prepared ? copy : undefined,
+  };
+}
+
+async function makePostList(
+  key: Request,
+  prepared: string,
+  livePosts: LivePostList,
+  dependencies: AuthoritativeDependencies,
+): Promise<boolean> {
+  const record = await livePosts.read();
+  if (record.kind !== "record") return false;
+  const { reply, bytes } = await renderRecordReply("/posts/", record, { ...dependencies, getDecision: livePosts.read });
+  if (!bytes) return false;
+  await livePosts.cache.put(
+    key,
+    new Response(bytes, {
+      headers: {
+        "cache-control": `public, max-age=${LIVE_LIST_SECONDS}`,
+        "x-njpbs-prepared-sha256": prepared,
+        "x-njpbs-public-context-revision": reply.headers!["x-njpbs-public-context-revision"],
+        "x-njpbs-background-context-sha256": reply.headers!["x-njpbs-background-context-sha256"],
+      },
+    }),
+  );
+  return true;
 }
 
 async function serveBackground(
@@ -642,6 +742,20 @@ async function serveBackground(
   if (reply.kind === "static") return serveStaticPost(path, reply, dependencies, request.method === "HEAD");
   let rendered: Uint8Array<ArrayBuffer> | undefined;
   if (reply.kind === "record") ({ reply, bytes: rendered } = await renderRecordReply(path, reply, dependencies));
+  const list = path === "/posts/" ? await readyPostList(reply, dependencies) : undefined;
+  const listBytes = await list?.copy?.arrayBuffer().catch(() => undefined);
+  if (listBytes) {
+    rendered = new Uint8Array(listBytes);
+    const headers: Record<string, string> = {
+      ...reply.headers,
+      "x-njpbs-content-source": "cms-no-build",
+      "x-njpbs-background-renderer-sha": dependencies.rendererSha,
+      "x-njpbs-background-context-sha256": list!.copy!.headers.get("x-njpbs-background-context-sha256")!,
+    };
+    // Without the background state, the publication proof still waits for the prepared bytes.
+    delete headers["x-njpbs-background-state"];
+    reply = { ...reply, headers };
+  }
   if (
     reply.kind !== "background" ||
     ![200, 404, 405, 410, 503].includes(reply.status!) ||
@@ -682,7 +796,8 @@ async function serveBackground(
   const staleDeadline = headers.has("x-njpbs-background-expires-at")
     ? Number(headers.get("x-njpbs-background-expires-at"))
     : Infinity;
-  const expiresAt = Math.min(started + 15_000, staleDeadline);
+  // A prepared list that a newer one replaces soon stays a short time.
+  const expiresAt = Math.min(started + (list?.behind && !listBytes ? 3_000 : 15_000), staleDeadline);
   if (staleDeadline <= Date.now() || Number.isNaN(staleDeadline)) throw new Error("Background reply expired");
   const tag = headers.get("x-njpbs-background-purge-tag");
   if (
@@ -721,6 +836,7 @@ function backgroundResponse(response: Response, head: boolean, cache: string): R
   headers.delete("Cache-Tag");
   headers.delete("x-njpbs-edge-expires-at");
   headers.delete("x-njpbs-background-purge-tag");
+  headers.delete("x-njpbs-list-revision");
   return new Response(head ? null : response.body, { status: response.status, headers });
 }
 

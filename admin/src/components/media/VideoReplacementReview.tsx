@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Button } from "../ui/Primitives";
+import { AsyncActionButton, Button } from "../ui/Primitives";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { createSourceMediaRead, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { chooseVideoReplacement, type VideoReplacementCandidate } from "../../lib/source-video-replacement";
@@ -150,26 +150,31 @@ export function VideoReplacementReview({
         </p>
       </div>
       <div className="media-form-actions">
+        {/* A sent choice keeps the focus until the reply. A disabled button loses it. */}
         {discarding ? (
           <>
-            <Button variant="danger" disabled={busy} aria-busy={busy} onClick={() => void choose("discard")}>
-              Discard new {version}
-            </Button>
+            <AsyncActionButton
+              variant="danger"
+              label={`Discard new ${version}`}
+              pending={busy}
+              pendingLabel="Sending…"
+              onClick={() => void choose("discard")}
+            />
             <Button ref={keep} disabled={busy} onClick={() => setDiscarding(false)}>
               Go back
             </Button>
           </>
         ) : (
           <>
-            <Button
+            <AsyncActionButton
               variant="primary"
-              disabled={busy || !watched}
-              aria-busy={busy}
+              disabled={!watched}
               aria-describedby={descriptionId}
+              label={`Use this ${version}`}
+              pending={busy}
+              pendingLabel="Sending…"
               onClick={() => void choose("use")}
-            >
-              Use this {version}
-            </Button>
+            />
             <Button disabled={busy} onClick={() => setDiscarding(true)}>
               Discard
             </Button>

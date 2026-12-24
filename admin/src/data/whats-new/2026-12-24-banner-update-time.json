@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "A change of the homepage banner is complete much sooner",
+  "body": "After you published new text for the homepage banner, Boardwalk said that the site update was complete only after about two minutes. It waited for story lists, feeds and search, which this banner is not on. Now it waits only for the pages and stories. A change of the NJ Decides mode still waits for everything, because that banner is on every page.",
+  "prs": []
+}

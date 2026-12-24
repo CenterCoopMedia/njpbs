@@ -161,7 +161,7 @@ const sidebarGroups = groupLinkCardDirectories(
     <div class="post-masthead__inner">
       <div class="post-head">
         {eyebrow && (
-          <p class="post-head__eyebrow">
+          <p class="post-head__eyebrow" data-pagefind-ignore data-pagefind-meta="section">
             <span>{eyebrow.category}</span>{" "}
             {eyebrow.tag && (
               <>
@@ -330,12 +330,12 @@ const sidebarGroups = groupLinkCardDirectories(
     )}
 
     {(categories.length > 0 || tags.length > 0) && (
-      <footer class="post-topics">
+      <footer class="post-topics" data-pagefind-ignore>
         <p class="post-topics__kicker">Filed under</p>
         {categories.length > 0 && (
           <>
             <h2>Categories</h2>
-            <ul>
+            <ul data-pagefind-meta="categories">
               {categories.map((category) => (
                 <li data-pagefind-filter={archive ? "archive-topic" : undefined}>
                   <a href={archive ? archiveTopicHref(category) : postIndexFilterHref("category", category)}>
@@ -349,7 +349,7 @@ const sidebarGroups = groupLinkCardDirectories(
         {tags.length > 0 && (
           <>
             <h2>Tags</h2>
-            <ul>
+            <ul data-pagefind-meta="tags">
               {tags.map((tag) => (
                 <li data-pagefind-filter={archive ? "archive-topic" : undefined}>
                   <a href={archive ? archiveTopicHref(tag) : postIndexFilterHref("tag", tag)}>{tag}</a>

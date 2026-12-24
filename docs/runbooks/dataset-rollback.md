@@ -2,8 +2,8 @@
 
 Use this when an approved dataset release has wrong numbers and the public site must show the earlier ones.
 
-Boardwalk has no button that makes an earlier release the latest one again. Correct the latest release and type the
-earlier numbers. A correction of an older release does not change the figures and downloads that follow the latest one.
+**Put this version back** fills a correction of the latest release with an earlier version. Nobody types numbers. A
+correction of an older release does not change the figures and downloads that follow the latest one.
 
 ## Who can do it
 
@@ -12,17 +12,31 @@ A person who may edit the dataset and has the publisher right.
 ## Steps
 
 1. In Boardwalk, open **Library**, then **Datasets**, and open the dataset.
-2. Get the earlier numbers. Open the CSV of the earlier revision:
-   `https://njpbs.org/api/v1/datasets/<dataset id>/<release id>.csv?revision=<n>`. The download links under a figure
-   that showed those numbers have this address.
-3. Select **Correct a reporting release**. In the row marked **Latest release**, select **Correct this release**.
-4. Type the earlier numbers: the headline value, the observations and, if they changed, the periods, comparisons,
-   categories, dates and source. Write in **Change note** why the numbers go back. The change note is public.
-5. Select **Save draft**, then **Approve correction and update … uses**.
-6. Open each page that uses the dataset and read the text around the figure.
+2. Select **Correct a reporting release**.
+3. Choose the version:
+   - The numbers of an earlier release: select **Put this version back** in its row.
+   - The numbers from before the last correction of the latest release: select **Put revision … back** in the row marked
+     **Latest release**.
+4. Read **Changed values**. It lists each field with the approved text and the text after approval.
+5. Read **Change note** and add why the numbers go back. The change note is public.
+6. Select **Save draft**, then **Approve correction and update … uses**. A person who may not approve selects
+   **Request review**, and the approver sees the same **Changed values**.
+7. Open each page that uses the dataset and read the text around the figure.
+
+The correction takes everything that readers see from the earlier version: values, period, dates, comparisons,
+categories, source and texts. The next review date and the next release date stay. Reuse permission and license also stay
+when both versions have the same source address, so an earlier version cannot open a download that staff closed later.
+
+To undo it, select **Put revision … back** in the row marked **Latest release**.
+
+An older revision of a release has no button. Its numbers are in
+`https://njpbs.org/api/v1/datasets/<dataset id>/<release id>.csv?revision=<n>`. Select **Correct this release** and type
+them.
 
 If the approve button is off, the public update of the previous approval is not verified yet. Wait, then select
-**Check public update**.
+**Check public update**. This usually takes less than a minute: the button opens when each page and story
+with the figure shows the new number. Search, lists and feeds follow a few minutes later. After an archive, the check
+also waits for them.
 
 If the numbers are wrong and there are no good ones, use **Archive dataset**. It removes the public figures and answers
 410 for the downloads. An approved dataset cannot come back from the archive.

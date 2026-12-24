@@ -21,6 +21,10 @@
   gap: var(--cms-space-1);
   margin-block-start: var(--cms-space-1);
 }
+.source-video-seek-label {
+  color: var(--cms-ink-secondary);
+  font-size: var(--cms-font-sm);
+}
 .video-review-seek {
   position: relative;
   flex: 1;

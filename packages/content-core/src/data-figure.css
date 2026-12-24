@@ -21,6 +21,10 @@
   line-height: 1;
 }
 
+.cms-data-figure__introduction {
+  white-space: pre-line;
+}
+
 .cms-data-figure__context,
 .cms-data-figure__dates {
   display: flex;

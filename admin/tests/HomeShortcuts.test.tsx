@@ -68,6 +68,21 @@ describe("Home shortcuts", () => {
     expect(shortcuts().getAllByRole("link").every(link => link.getAttribute("href")?.startsWith("/"))).toBe(true);
   });
 
+  it("keeps the focus on Reset to defaults while it is sent, and sends it once", async () => {
+    let reject!: (cause: Error) => void;
+    const persist = vi.fn(() => new Promise<void>((_, fail) => { reject = fail; }));
+    render(<MemoryRouter><HomeShortcuts principal={editor} stored={["media", "guide"]} onSave={persist} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Customize Home shortcuts" }));
+    const reset = screen.getByRole("button", { name: "Reset to defaults" });
+    reset.focus(); fireEvent.click(reset); fireEvent.click(reset);
+    expect(reset).toHaveAttribute("aria-disabled", "true");
+    expect(reset).not.toBeDisabled();
+    expect(persist).toHaveBeenCalledExactlyOnceWith(null);
+    await act(async () => reject(new Error("Try again.")));
+    expect(reset).not.toHaveAttribute("aria-disabled");
+    expect(reset).toHaveFocus();
+  });
+
   it("keeps choices on failure and blocks edits while saving, then allows retry", async () => {
     let reject!: (cause: Error) => void;
     let succeed = false;

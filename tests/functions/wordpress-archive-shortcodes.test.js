@@ -108,13 +108,19 @@ it("shows a photo that opens the body once, as the lead with its body caption", 
   expect(blocks.map(block => [block.type, block.order])).toEqual([["prose", 0]]);
 });
 
-it("uses the public YouTube copy of a video, then the PBS player, and leaves out a video with neither", () => {
+it("uses the public YouTube copy of a video, then the PBS player, and leaves out a video with no player or text", () => {
   const video = meta => story("1", { postType: "njt_video", meta });
   expect(storyVideoUrl(video({ _coveam_youtube_id: "AbC123xYz_0", _coveam_cove_player_id: "300" })))
     .toBe("https://www.youtube.com/watch?v=AbC123xYz_0");
   expect(storyVideoUrl(video({ _coveam_youtube_id: "AbC123xYz_0", _coveam_youtubestatus: "private", _coveam_cove_player_id: "300" })))
     .toBe("https://player.pbs.org/widget/partnerplayer/300/");
-  expect(importExclusion(video({}))).toBe("no-playable-video");
+  const withText = html => importExclusion({ ...video({}), html });
+  expect(withText("<p>The council voted.</p>")).toBeNull();
+  expect(withText('<p><a href="https://example.org/transcript">Transcript</a></p>')).toBeNull();
+  expect(withText("<p>&nbsp;[video_player id=1]</p> https://example.org/v")).toBe("no-player-or-text");
+  // Only an address in this field sends readers to another page.
+  const redirect = _redirect => importExclusion(story("1", { postType: "post", meta: { _redirect } }));
+  expect([redirect("https://example.org/watch/"), redirect("A sentence.")]).toEqual(["redirect", null]);
 });
 
 it("reads the first row of a table head as its column names", () => {

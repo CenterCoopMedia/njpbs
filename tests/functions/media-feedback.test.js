@@ -7,6 +7,7 @@ import contract from "../../functions/lib/media-feedback.js";
 import mediaAlerts from "../../functions/media-alerts.js";
 import alertStore from "../../functions/lib/media-alerts.js";
 import staffEmail from "../../functions/staff-access-email.js";
+import staffNotices from "../../functions/staff-notices.js";
 import rendition from "../../functions/lib/source-media-rendition.js";
 import sourceMedia from "../../functions/lib/source-media-contract.js";
 import mediaSources from "../../functions/lib/media-sources.js";
@@ -1840,6 +1841,64 @@ describe("media feedback API", () => {
             expect((await db.doc(`staffAccessEmailOutbox/${id}`).get()).data()).toMatchObject({ state: "pending", attemptCount: 0 });
             expect(await staffEmail.deliverStaffAccessEmail(id, {
               firestore: db, sendEmail, registryFn: () => registry, authorizeFn: async () => true })).toEqual({ state: "sent" });
+          });
+
+          it("puts the alert of a named account in the next staff notice", async () => {
+            vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-3");
+            try {
+              // A mention is part of the default choice.
+              const [alert] = await alertsOf("staff-3");
+              expect(await mediaAlerts.emailMediaAlert({ uid: "staff-3", alertId: alert.id, kind: alert.kind }, { firestore: db })).toEqual({ state: "waiting" });
+              expect(sendEmail).not.toHaveBeenCalled();
+              const run = (hour) => staffNotices.sendStaffNotices({
+                firestore: db, now: () => new Date(`2026-12-23T${hour}:00:00.000Z`), sendEmail,
+                adminOrigin: "https://admin.example.org", registryFn: () => registry, authorizeFn: async () => true });
+              expect(await run("08")).toEqual({ "staff-3": { state: "nothing" } });
+              expect(await run("12")).toEqual({ "staff-3": { state: "sent", notices: 1 } });
+              expect(await run("13")).toEqual({ "staff-3": { state: "nothing" } });
+              const [message] = sendEmail.mock.calls[0];
+              expect(message.subject).toBe("Taylor Staff mentioned you in a comment: Feedback video");
+              expect(message.text).toContain("https://admin.example.org/media/videos/video-library?asset=video-1&comment=");
+              expect(message.text + message.html).not.toContain("Private words");
+            } finally {
+              vi.unstubAllEnvs();
+            }
+          });
+
+          it("leaves out of a held email what was solved before it went", async () => {
+            vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-3");
+            try {
+              const resolve = (comment) => change("staff-2", comment, { action: "resolve" });
+              // The mention that beforeEach made stays open. A mention in a thread that was over before waits too.
+              const over = (await create("staff-2", { text: "Over" }));
+              await resolve(over);
+              await create("staff-2", { text: "One more thing", parentId: over.id, mentions: ["staff-3"] });
+              // Solved: a mention, a mention in a reply, and assignments that ended, moved or were taken back.
+              await resolve(await create("staff-2", { text: "Mention", mentions: ["staff-3"] }));
+              const thread = await create("staff-2", { text: "Thread" });
+              await create("staff-2", { text: "Reply", parentId: thread.id, mentions: ["staff-3"] });
+              await resolve({ ...thread, version: (await storedComment(thread.id)).version });
+              const assigned = async (text) => (await assign(await create("staff-2", { text }), "staff-3")).body.comment;
+              await resolve(await assigned("Ended"));
+              await db.doc("users/staff-1").update({ accessTier: "editor" });
+              expect((await assign(await assigned("Moved"), "staff-1")).statusCode).toBe(200);
+              expect((await assign(await assigned("Taken back"), null)).statusCode).toBe(200);
+              await assigned("Still open");
+              const alerts = await alertsOf("staff-3");
+              expect(alerts.map(({ kind }) => kind).sort()).toEqual([
+                ...Array(4).fill("assignment"), ...Array(4).fill("mention"), "resolved"]);
+              for (const { id, kind } of alerts)
+                await mediaAlerts.emailMediaAlert({ uid: "staff-3", alertId: id, kind }, { firestore: db });
+              expect(await staffNotices.sendStaffNotices({
+                firestore: db, now: () => new Date("2026-12-23T12:00:00.000Z"), sendEmail,
+                adminOrigin: "https://admin.example.org", registryFn: () => registry, authorizeFn: async () => true,
+              })).toEqual({ "staff-3": { state: "sent", notices: 3 } });
+              const { text } = sendEmail.mock.calls[0][0];
+              expect(text.match(/assigned you a comment: /g)).toHaveLength(1);
+              expect(text.match(/mentioned you in a comment: /g)).toHaveLength(2);
+            } finally {
+              vi.unstubAllEnvs();
+            }
           });
 
           it.each([

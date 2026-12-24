@@ -44,7 +44,10 @@ const VIDEO_SORTS = new Set<NonNullable<SourceMediaQuery["sort"]>>([
   "size_desc",
   "size_asc",
 ]);
-const VIDEO_LIMITS = new Set<VideoPageSize>([24, 48, 96]);
+/** Items per page for images, documents and audio. The first is the server's own page. */
+export const IMAGE_PAGE_SIZES = [30, 60, 90] as const;
+export const VIDEO_PAGE_SIZES = [24, 48, 96] as const;
+const VIDEO_LIMITS = new Set<VideoPageSize>(VIDEO_PAGE_SIZES);
 const FAVORITE_KINDS = new Set<FavoriteMediaKind>(["image", "document", "audio", "video"]);
 const COLLECTION_SCOPES = new Set<MediaCollectionListScope>(["private", "shared", "all_staff"]);
 
@@ -210,7 +213,11 @@ function viewParam(params: URLSearchParams): { view?: string } {
 }
 
 /** Parse video URL state without accepting the opaque, query-bound server cursor. */
-export function parseVideoMediaLocation(search: string): VideoMediaLocationState {
+export function parseVideoMediaLocation(
+  search: string,
+  /** Items per page when the link names none. */
+  defaultLimit: VideoPageSize = DEFAULT_VIDEO_MEDIA_QUERY.limit,
+): VideoMediaLocationState {
   const params = new URLSearchParams(search);
   let q = (oneParam(params, "q") ?? "").normalize("NFKC").trim().slice(0, 160);
   // The server lowercases before checking length; some characters expand there.
@@ -235,9 +242,7 @@ export function parseVideoMediaLocation(search: string): VideoMediaLocationState
     q,
     ...(structured.length === 1 ? structured[0] : {}),
     sort: sortCandidate && VIDEO_SORTS.has(sortCandidate) ? sortCandidate : DEFAULT_VIDEO_MEDIA_QUERY.sort,
-    limit: VIDEO_LIMITS.has(limitCandidate as VideoPageSize)
-      ? (limitCandidate as VideoPageSize)
-      : DEFAULT_VIDEO_MEDIA_QUERY.limit,
+    limit: VIDEO_LIMITS.has(limitCandidate as VideoPageSize) ? (limitCandidate as VideoPageSize) : defaultLimit,
   };
   return {
     query,
@@ -250,6 +255,8 @@ export function encodeVideoMediaLocation(
   query: VideoMediaLocationQuery,
   selectedId: string | null,
   view?: string | null,
+  /** Items per page the reader of this address uses when it names none. */
+  defaultLimit: VideoPageSize = DEFAULT_VIDEO_MEDIA_QUERY.limit,
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (query.q) params.set("q", query.q);
@@ -259,7 +266,8 @@ export function encodeVideoMediaLocation(
   else if (query.metadata) params.set("metadata", query.metadata);
   else encodeMetadataBounds(params, query);
   if (query.sort !== DEFAULT_VIDEO_MEDIA_QUERY.sort) params.set("sort", query.sort);
-  if (query.limit !== DEFAULT_VIDEO_MEDIA_QUERY.limit) params.set("limit", String(query.limit));
+  if (query.limit !== DEFAULT_VIDEO_MEDIA_QUERY.limit || query.limit !== defaultLimit)
+    params.set("limit", String(query.limit));
   if (selectedId && isBoundedId(selectedId)) params.set("asset", selectedId);
   if (view && isBoundedId(view)) params.set("view", view);
   return params;

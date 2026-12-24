@@ -1,0 +1,72 @@
+import { withUnavailableReason } from "./public-unavailable-reason";
+import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
+import { oldListPath } from "../../packages/content-core/src/spotlight-old-lists";
+
+interface OldLinkReaders {
+  /** The slug of the story that had this path. */
+  storyAt(path: string): Promise<string | null>;
+  /** The address name of the topic page for an old tag. */
+  topicOfTag(tag: string): Promise<string | null>;
+  /** The author page at this path, or the address that it moved to. */
+  readAuthor(path: string): Promise<unknown>;
+}
+
+/** Addresses that the old site sent to another of its stories, with the address of that story. */
+const SENT_ON = new Map([
+  [
+    "/2020/08/court-rules-on-murphy-borrowing-plan/",
+    "/2020/08/nj-supreme-court-oks-murphy-administration-to-borrow-billions-without-voter-approval-some-limitations/",
+  ],
+  ["/2020/08/nj-gas-tax-jumps-to-over-50-cents-a-gallon/", "/2020/08/gas-tax-50-cents-gallon-increase/"],
+  [
+    "/2020/09/the-forging-of-ras-baraka-how-he-was-made-for-this-fight/",
+    "/2020/08/newark-mayor-ras-baraka-poet-amiri-cops-arrests-protests-street-activist/",
+  ],
+  ["/2020/09/tracking-the-coronavirus-in-new-jersey/", "/2023/06/live-updates-tracking-the-coronavirus-in-new-jersey/"],
+]);
+
+async function newPath(pathname: string, { storyAt, topicOfTag, readAuthor }: OldLinkReaders): Promise<string | null> {
+  const storyPath = oldStoryPath(pathname);
+  if (storyPath) {
+    const slug = await storyAt(SENT_ON.get(storyPath) ?? storyPath);
+    return slug && `/njspotlight/${slug}/`;
+  }
+  const list = oldListPath(pathname);
+  if (!list) return null;
+  if ("author" in list) {
+    const path = `/authors/${list.author}/`;
+    const author = (await readAuthor(path)) as { moved?: string; temporary?: true } | null;
+    // A temporary move belongs to a staff page, which answers at its own address.
+    return author && (author.temporary ? path : (author.moved ?? path));
+  }
+  const topic = "topic" in list ? list.topic : await topicOfTag(list.tag);
+  return topic && `/njspotlight/topics/${topic}/`;
+}
+
+/**
+ * An address of the old NJ Spotlight site that finds no page here leads to the same story, topic or
+ * author on this site. Development only until management approves the move (#1395).
+ */
+export async function oldLinkResponse(
+  request: Request,
+  response: Response,
+  readers: OldLinkReaders,
+): Promise<Response | null> {
+  if (response.status !== 404 || !["GET", "HEAD"].includes(request.method)) return null;
+  const { pathname, search } = new URL(request.url);
+  const headers = new Headers({ ...SECURITY_HEADER_BASELINE, "cache-control": "public, max-age=0, must-revalidate" });
+  try {
+    const path = await newPath(pathname, readers);
+    if (!path) return null;
+    headers.set("location", `${path}${search}`);
+    return new Response(null, { status: 301, headers });
+  } catch {
+    // The page may exist, so a "not found" answer would be wrong.
+    headers.set("cache-control", "no-store");
+    headers.set("retry-after", "30");
+    headers.set("content-type", "text/plain; charset=utf-8");
+    const text = request.method === "HEAD" ? null : "This page cannot be shown right now. Please try again later.";
+    return withUnavailableReason(new Response(text, { status: 503, headers }), "spotlight-archive-unavailable");
+  }
+}

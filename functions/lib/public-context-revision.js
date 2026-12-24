@@ -20,20 +20,26 @@ function bumpPublicContextRevision(
   {
     withdrawal = false,
     postWithdrawal = undefined,
-    recordWithdrawal = false,
+    recordWithdrawal = undefined,
+    recordPublication = undefined,
     pageWithdrawal = undefined,
+    linkWithdrawal = undefined,
     unlistedWithdrawal = undefined,
     homePublication = false,
     withdrawnAddresses = undefined,
   } = {},
 ) {
-  const removal = postWithdrawal ?? pageWithdrawal;
+  const removal = postWithdrawal ?? pageWithdrawal ?? recordWithdrawal ?? linkWithdrawal;
   transaction.set(
     firestore.doc(PUBLIC_CONTEXT_PATH),
     {
       schemaVersion: 1,
       revision: FieldValue.increment(1),
       changedAt: FieldValue.serverTimestamp(),
+      // The context that holds the newest change of each record family, and of the Posts.
+      ...(recordPublication
+        ? { recordRevisions: { [recordPublication.family]: recordPublication.contextRevision } }
+        : {}),
       ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
       ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
       ...(withdrawal && postWithdrawal

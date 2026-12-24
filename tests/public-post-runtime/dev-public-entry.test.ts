@@ -1,8 +1,10 @@
 import { build } from "esbuild";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { prose } from "../../site/tests/fixtures/shadow-posts/fixtures";
 
 // The production entry, run for the development target, and its compiled graph use service/Assets boundary fixtures.
 // The real Firestore suite separately proves the exact candidate lease gate.
@@ -12,10 +14,23 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
   const bundle = await build({ entryPoints: [fileURLToPath(new URL("../../workers/src/public-no-build-entry.ts", import.meta.url))],
     absWorkingDir: repo, bundle: true, write: false, platform: "browser", format: "esm" });
   const body = JSON.stringify({ buildBatchId: "cms-fixture", generation: 7, commitSha: rendererSha });
+  const read = (slug: string) => ({ ...prose, document: { ...prose.document, id: slug, published: { ...prose.document.published,
+    metadata: { ...prose.document.published.metadata, slug, spotlightNews: true, categories: ["Water"], tags: ["Clean Rivers"] } } } });
+  const published = read("post-2");
+  const post = { kind: "post", published, receipt: { schemaVersion: 1, postId: "post-2", operationId: "00000000000000000001",
+    sourceVersion: published.document.published.sourceVersion, rendererSha, generation: 5, admissionRevision: 1, slug: "post-2", spotlight: true,
+    ownedSlugs: ["post-2"], visible: true, contextDigest: "b".repeat(64) } };
   const authority = `import { WorkerEntrypoint } from 'cloudflare:workers';
     const calls = [];
     export class PublicContentEntrypoint extends WorkerEntrypoint {
+      getSpotlightMainStory(slug) { return slug.endsWith('-2') ? slug.slice(0, -2) : null; }
+      getSpotlightStoryAtOldPath(path) { return path === '/2012/06/old-rail/' ? 'rail-2' : null; }
+      getSpotlightTopicOfOldTag(tag) { return tag === 'n-j' ? 'nj' : null; }
+      getArchiveAuthor(path) { return path === '/authors/first-person/' ? { name: 'First Person' } : null; }
+      getArchiveStory(path) { return path === '/njspotlight/rail-2/' ? ${JSON.stringify(read("rail-2"))} : null; }
       getNoBuildPost(path, sha, method, probe) {
+        if (path === '/njspotlight/post-2/') return ${JSON.stringify(post)};
+        if (path.startsWith('/njspotlight/')) return { kind: 'pass' };
         calls.push({ path, sha, method, candidate: probe?.buildBatchId, version: probe?.versionId });
         if (path !== '/_publication.json' || sha !== ${JSON.stringify(rendererSha)} ||
             probe?.buildBatchId !== 'cms-fixture' || probe?.versionId !== 'fixture-version') throw new Error('Unknown candidate');
@@ -28,7 +43,9 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
       env: { NO_BUILD_POST_RENDERER_SHA: { type: "text", value: rendererSha }, PUBLICATION_ENVIRONMENT: { type: "text", value: "development" },
         CMS_API: { type: "worker", worker: "authority", exportName: "PublicContentEntrypoint" },
-        ASSETS: { type: "fetcher", handler: () => new WorkerResponse(body, { headers: { "content-type": "application/json" } }) } } } },
+        ASSETS: { type: "fetcher", handler: (request: { url: string }) => new URL(request.url).pathname.match(/^\/(njspotlight|2012|tag|author|politics)\//)
+          ? new WorkerResponse(null, { status: 404 })
+          : new WorkerResponse(body, { headers: { "content-type": "application/json" } }) } } } },
     { config: { name: "authority", type: "worker", compatibilityDate: "2026-07-09",
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: authority } } } } },
   ] });
@@ -50,5 +67,26 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
       { path: "/_publication.json", sha: rendererSha, method: "GET", candidate: "cms-fixture", version: "fixture-version" },
       { path: "/_publication.json", sha: rendererSha, method: "GET", candidate: "foreign", version: "fixture-version" },
     ]);
+    // A story from the archive opens its topic pages, and its second address names the first one.
+    const story = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/rail-2/");
+    const html = await story.text();
+    expect([story.status, story.headers.has("x-njpbs-html-sha256")]).toEqual([200, false]);
+    expect(html).toMatch(/<link rel="canonical" href="[^"]*\/njspotlight\/rail\/"/);
+    expect(html).toContain('href="/njspotlight/topics/water/"');
+    expect(html).toContain('href="/njspotlight/topics/clean-rivers/"');
+    // An address of the old site opens the story here, and an unknown one finds nothing.
+    const old = await runtime.dispatchFetch("https://dev-public.example.org/2012/06/old-rail?from=mail", { redirect: "manual" });
+    expect([old.status, old.headers.get("location")]).toEqual([301, "/njspotlight/rail-2/?from=mail"]);
+    expect((await runtime.dispatchFetch("https://dev-public.example.org/2012/06/never-there/")).status).toBe(404);
+    for (const [path, target] of [["politics", "njspotlight/topics/politics"], ["tag/n-j", "njspotlight/topics/nj"], ["author/first-person", "authors/first-person"]]) {
+      const list = await runtime.dispatchFetch(`https://dev-public.example.org/${path}/`, { redirect: "manual" });
+      expect([list.status, list.headers.get("location")]).toEqual([301, `/${target}/`]);
+    }
+    // A Post keeps the exact bytes that its header proves, or its release stops.
+    const own = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/post-2/");
+    const bytes = Buffer.from(await own.arrayBuffer());
+    expect(own.status).toBe(200);
+    expect(bytes.toString()).toContain("post-topics");
+    expect(own.headers.get("x-njpbs-html-sha256")).toBe(createHash("sha256").update(bytes).digest("hex"));
   } finally { await runtime.dispose(); }
 });

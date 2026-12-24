@@ -220,13 +220,33 @@ export async function checkSignedInPreview(
           : "unlisted";
         throw new PreviewSmokeFailure("no_preview_control");
       });
-    const locked = page
+    // The fixture record belongs to the smoke, so a session that still holds it does not stop a release: on
+    // Dec. 23, 2026 one did, and the whole run was repeated. The smoke uses the editor's own takeover, once
+    // and only while the editor opens. The person keeps their unsaved work, and a take-back ends the smoke.
+    // When firestore.rules refuses the takeover, the person keeps the record and Admin opens the editor
+    // without the lease (useEditorLock.ts); the smoke only previews the saved version, so it goes on.
+    const lockMessage = page
       .locator(".editor-lock-message-readonly, .editor-lock-message-displaced, .editor-lock-message-requested")
-      .first()
-      .waitFor({ state: "visible" })
-      .then(() => {
-        throw new PreviewSmokeFailure("editor_locked");
-      });
+      .first();
+    const watchLock = async () => {
+      await lockMessage.waitFor({ state: "visible" });
+      const takeOver = page
+        .locator(".editor-lock-message-readonly")
+        .getByRole("button", { name: "Take over editing", exact: true });
+      if (phase === "editor_unavailable" && !saw.takeover && (await takeOver.count())) {
+        saw.takeover = true;
+        note("Another session holds the smoke record; taking it over");
+        // The limit covers a claim that never settles. A lock that ended by itself has no button left to click.
+        await takeOver.click({ timeout: TAKEOVER_LIMIT_MS }).catch(() => {});
+        const freed = await lockMessage.waitFor({ state: "hidden", timeout: TAKEOVER_LIMIT_MS }).then(
+          () => true,
+          () => false,
+        );
+        if (freed) return watchLock();
+      }
+      throw new PreviewSmokeFailure("editor_locked");
+    };
+    const locked = watchLock();
     for (const end of [noPreview, locked]) end.catch(() => {});
     await hang.over(
       Promise.race([stoppedEditor, unavailable, noPreview, locked, button.waitFor({ state: "visible" })]),
@@ -381,7 +401,7 @@ export async function checkSignedInPreview(
     });
     absent.catch(() => {});
     await hang.over(Promise.race([stopped, found.first().waitFor({ state: "visible" }), absent]));
-    return { ok: true, code: "signed_in_private_preview" };
+    return { ok: true, code: "signed_in_private_preview", ...(saw.takeover ? { takeover: true } : {}) };
   } catch (error) {
     const code = error instanceof PreviewSmokeFailure ? error.message : phase;
     if (phase === "staff_sign_in_failed") {
@@ -399,6 +419,7 @@ export async function checkSignedInPreview(
       return {
         ok: false,
         code,
+        ...(saw.takeover ? { takeover: true } : {}),
         ...(saw.reason ? { reason: saw.reason } : {}),
         ...(saw.request ? { request: saw.request } : {}),
         ...(saw.screen ? { screen: saw.screen } : {}),
@@ -669,6 +690,9 @@ export async function retryPreviewRefresh(
     await sleep(pauseMs);
   }
 }
+
+// Each half of one takeover: the click, and the lock message that then goes away.
+export const TAKEOVER_LIMIT_MS = 30_000;
 
 // Hang backstops only; they end a smoke that no reported state ends. Both start at their stage.
 // Sign-in and editor, and the opened document's heading: the whole smoke measured 25 s

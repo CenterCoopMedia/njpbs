@@ -38,6 +38,7 @@ import { MAX_PUBLIC_ARTIFACT_CUTOFF_AGE_MILLIS } from "../src/lib/public-artifac
 import { assertPreparedPublicWorkerArtifact, preparePublicWorkerArtifact } from "../src/lib/public-worker-artifact";
 import pageReaderContract from "../../functions/lib/page-reader-contract.js";
 import { readRetainedVideoCatalog } from "./cloud-external-refresh";
+import { seedSearchVectors } from "./seed-search-vectors";
 import { publicationTarget } from "../../functions/lib/publication-target.js";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { publicWorkerCandidateRendererSeal } from "./public-post-renderer-release";
@@ -698,6 +699,8 @@ type StageReleaseInput = {
   buildEnvironment: Record<string, string | undefined>;
   mediaManagerCredential?: { key: string; secret: string };
   readRetainedVideoCatalog?: () => Promise<unknown>;
+  /** Puts the last verified search index where the build reuses its vectors. */
+  seedVectors?: (distDirectory: string) => Promise<void>;
   now?: () => number;
   interrupted?: () => boolean;
   dependencies?: Partial<StageDependencies>;
@@ -788,6 +791,7 @@ async function produceCloudRelease(
     mediaManagerCredential,
     prepareAgainstCommitSha,
     readRetainedVideoCatalog: readCatalog,
+    seedVectors,
     now = Date.now,
     interrupted = () => false,
     dependencies: overrides,
@@ -933,6 +937,7 @@ async function produceCloudRelease(
     setStage("build");
     // A stale compiled graph from another source must never be staged.
     await rm(rendererDirectory, { recursive: true, force: true });
+    await seedVectors?.(distDirectory);
     // The build script names its offline retained-input mode "background". The
     // reservation and the identity stay those of this release.
     // Detached preparation reports a controlled error instead of child logs.
@@ -1165,6 +1170,8 @@ export async function main(args = process.argv.slice(2), environment: NodeJS.Pro
         const input = (await firestore.doc(PUBLIC_CONTEXT_PATH).get()).data()?.externalInputs;
         return readRetainedVideoCatalog(input, createPostBackgroundStorage(target.backgroundBucket, app));
       },
+      seedVectors: (distDirectory) =>
+        seedSearchVectors({ firestore, bucket: target.backgroundBucket, app, distDirectory }),
       ...(parsed.action === "prepare" ? { prepareAgainstCommitSha: parsed.oldCommitSha } : {}),
       interrupted: installInterruptGuard(),
     });
