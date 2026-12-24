@@ -2,8 +2,8 @@
 /* eslint-disable no-control-regex -- reject control characters at the remote boundary. */
 const { parseReportingMapping, reportingStoryUrl } = require("./data-hub-reporting");
 const ORIGIN = "https://www.njspotlightnews.org/wp-json/wp/v2/";
-const { spotlightArchiveEnabled } = require("./spotlight-archive");
 const boardwalk = require("./spotlight-story-reader");
+const { spotlightArchiveEnabled } = boardwalk;
 const termCache = new Map();
 const {
   reportingQueryKey,

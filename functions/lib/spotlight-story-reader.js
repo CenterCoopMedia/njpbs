@@ -6,6 +6,7 @@
 // Development only until the move is approved (#1395). The site build loads this file without the packages of Functions.
 
 const API_ORIGIN = "https://dev-api.example.org";
+const spotlightArchiveEnabled = () => process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
 
 async function read(path, params, { fetchImpl = fetch, signal = undefined }) {
   const url = new URL(`/spotlight/${path}`, API_ORIGIN);
@@ -60,4 +61,4 @@ async function readTerms(search, options) {
 /** The newest stories for the home shelf. */
 const readNewest = (options = {}) => read("newest", [], options);
 
-module.exports = { API_ORIGIN, readNewest, readStories, readTerms };
+module.exports = { API_ORIGIN, readNewest, readStories, readTerms, spotlightArchiveEnabled };

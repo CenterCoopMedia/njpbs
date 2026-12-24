@@ -10,6 +10,7 @@ const { readPublishedPost } = require("../published-post-reader");
 const { collectWorkingMediaUsage, prepareMediaUsageWrite } = require("./media-usage");
 const { hasCapability } = require("./rbac");
 const { addToLibrary, readArchiveMedia } = require("./spotlight-archive-media");
+const { spotlightArchiveEnabled } = require("./spotlight-story-reader");
 const { readFieldsInTransaction } = require("./transaction-field-read");
 
 const STORIES = "spotlightArchiveStories";
@@ -19,8 +20,6 @@ const INDEX_BYTES = 900_000;
 const PAGE_SIZE = 50;
 const LIBRARY_FULL = "The media library is full. Delete files that nobody uses, then try again.";
 const STORY_ID = /^wp-[a-z0-9][a-z0-9._-]{0,63}-\d{1,20}$/;
-
-const spotlightArchiveEnabled = () => process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
 
 const maySearchArchive = (principal) =>
   hasCapability(principal, "content.view") || hasCapability(principal, "content.create");
