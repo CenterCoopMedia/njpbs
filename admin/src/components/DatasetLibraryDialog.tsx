@@ -1106,7 +1106,7 @@ export function DatasetLibraryDialog({
                       ref={discardTrigger}
                       disabled={busy}
                       onClick={() => {
-                        if (decision !== "discard") setDiscardReason("");
+                        setDiscardReason("");
                         setDecision("discard");
                       }}
                     >
@@ -1133,6 +1133,7 @@ export function DatasetLibraryDialog({
                         ? `${discardArchives ? "Discard dataset" : "Discard draft"} confirmation`
                         : "Archive dataset confirmation"
                     }
+                    className="dataset-decision"
                   >
                     <InlineMessage tone="warning">
                       <p>
@@ -1142,37 +1143,37 @@ export function DatasetLibraryDialog({
                             ? "Discard this draft? The dataset goes back to its approved release, and public figures do not change. You can still read the draft under Discarded drafts, but you cannot get it back. The dataset's title stays as it is now."
                             : `Archive this dataset and remove its ${totalUseCount} public figures? Its approved history stays private and available to staff.`}
                       </p>
-                      {decision === "discard" && !discardArchives ? (
-                        <label className="dataset-field">
-                          Reason
-                          <Textarea
-                            rows={2}
-                            maxLength={500}
-                            required
-                            // The message around it is announced when its text changes, and a set value counts as text.
-                            defaultValue=""
-                            onChange={(event) => setDiscardReason(event.target.value)}
-                          />
-                        </label>
-                      ) : null}
-                      <div className="button-row">
-                        <Button
-                          variant="danger"
-                          disabled={busy || (decision === "discard" && !discardArchives && !discardReason.trim())}
-                          onClick={() => void transition(decision)}
-                        >
-                          {decision === "discard" ? "Confirm discard" : "Confirm archive"}
-                        </Button>
-                        <Button
-                          onClick={() => {
-                            setDecision(null);
-                            (decision === "discard" ? discardTrigger : archiveTrigger).current?.focus();
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
                     </InlineMessage>
+                    {/* Outside the message, because staff hear its text again when that text changes. */}
+                    {decision === "discard" && !discardArchives ? (
+                      <label className="dataset-field">
+                        Reason
+                        <Textarea
+                          rows={2}
+                          maxLength={500}
+                          required
+                          value={discardReason}
+                          onChange={(event) => setDiscardReason(event.target.value)}
+                        />
+                      </label>
+                    ) : null}
+                    <div className="button-row">
+                      <Button
+                        variant="danger"
+                        disabled={busy || (decision === "discard" && !discardArchives && !discardReason.trim())}
+                        onClick={() => void transition(decision)}
+                      >
+                        {decision === "discard" ? "Confirm discard" : "Confirm archive"}
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          setDecision(null);
+                          (decision === "discard" ? discardTrigger : archiveTrigger).current?.focus();
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
                   </section>
                 ) : null}
               </div>

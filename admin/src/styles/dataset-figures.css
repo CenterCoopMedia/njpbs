@@ -314,3 +314,8 @@
   margin-top: var(--space-4);
   overflow-y: auto;
 }
+
+.dataset-decision {
+  display: grid;
+  gap: var(--space-3);
+}
