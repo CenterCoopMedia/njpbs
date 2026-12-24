@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "An open search page keeps finding everything",
+  "body": "When a reader had the website search open while something was published, later searches could miss results or say that some results could not load. The page now switches to the new search index by itself.",
+  "prs": []
+}
