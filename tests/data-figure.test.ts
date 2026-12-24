@@ -259,11 +259,11 @@ describe("data figure renderer", () => {
   });
 
   it("shows two observations as numbers with the change in words", () => {
-    const show = (unit: DatasetUnit, values: number[], margins: number[] = [], [start, end, label] = ["2025-01-01", "2025-12-31", "Calendar year 2025"]) => {
+    const show = (unit: DatasetUnit, values: number[], margins: (number | undefined)[] = [], [start, end, label] = ["2025-01-01", "2025-12-31", "Calendar year 2025"]) => {
       const item = projection();
       const first = `${Number(start.slice(0, 4)) - 1}${start.slice(4)}`;
       Object.assign(item.release, { unit, value: values[1], period: { start, end, label } });
-      item.release.points = [first, start].map((period, index) => ({ period, value: values[index], ...(margins.length ? { marginOfError: margins[index] } : {}) }));
+      item.release.points = [first, start].map((period, index) => ({ period, value: values[index], ...(margins[index] === undefined ? {} : { marginOfError: margins[index] }) }));
       const markup = renderDataFigure("two", data, item);
       expect(markup).not.toContain("<svg");
       return /<dl>(.*?)<\/dl><p class="cms-data-figure__change">(.*?)<\/p>/.exec(markup)!.slice(1).map((part) => part.replace(/<[^>]+>/g, " ").replace(/ +/g, " ").trim());
@@ -278,6 +278,23 @@ describe("data figure renderer", () => {
     expect(show("usd", [1, 2], [], ["2026-07-01", "2027-06-30", "Fiscal year 2027"])[0]).toBe("2026 $1 2027 $2");
     // A survey difference inside its margins is not a change.
     expect(show("usd", [107112, 107797], [1023, 1374])).toEqual(["2024 $107,112 ± $1,023 2025 $107,797 ± $1,374", "The difference of $685 between 2024 and 2025 is within the margins of error."]);
+    // With one margin only, the sentence does not call the difference a change.
+    expect(show("usd", [100, 110], [undefined, 1])).toEqual(["2024 $100 2025 $110 ± $1", "The difference between 2024 and 2025 is $10. The margin of error for 2024 is not given, so this may not be a real change."]);
+    expect(show("usd", [100, 110], [1, undefined])[1]).toContain("The margin of error for 2025 is not given");
+    expect(show("usd", [100, 110], [undefined, 12])[1]).toBe("The difference of $10 between 2024 and 2025 is within the margins of error.");
+    expect(show("usd", [100, 110], [0, 1])[1]).toBe("Up $10 (10%) from 2024 to 2025.");
+  });
+
+  it("names the day of observations that share one month", () => {
+    const item = projection();
+    item.release.points = ["2026-09-01", "2026-09-30"].map((period, index) => ({ period, value: 4 + index }));
+    const two = renderDataFigure("days", data, item);
+    expect(two).toContain("<dt>Sep 1, 2026</dt><dd>4%</dd>");
+    expect(two).toContain("Up 1 percentage point from Sep 1, 2026 to Sep 30, 2026.");
+    item.release.points.splice(1, 0, { period: "2026-09-15", value: 6 });
+    expect(renderDataFigure("days", data, item)).toContain('axis-start">Sep 1, 2026</span><span class="cms-data-figure__axis-end">Sep 30, 2026</span>');
+    item.release.points[0].period = "2026-08-31";
+    expect(renderDataFigure("days", data, item)).toContain('axis-start">Aug 2026</span><span class="cms-data-figure__axis-end">Sep 2026</span>');
   });
 
   it("names the year of an observation the way the release writes its own period", () => {

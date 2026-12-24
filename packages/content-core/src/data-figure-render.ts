@@ -311,6 +311,7 @@ const largeNumber = new Intl.NumberFormat("en-US", {
 });
 const longDate = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 const shortMonth = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", timeZone: "UTC" });
+const shortDay = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 
 function formatNumber(value: number): string {
   return (value !== 0 && Math.abs(value) < 0.000001 ? scientificNumber : standardNumber).format(value);
@@ -416,7 +417,10 @@ function formatYear(value: string, { start, end, label }: DatasetPeriod): string
 
 function formatChartPeriod(value: string, release: PublicDatasetRelease): string {
   if (hasAnnualChartPeriods(release)) return formatYear(value, release.period);
-  return shortMonth.format(new Date(`${value}T00:00:00Z`));
+  // Observations are in date order. The month cannot tell them apart when they all fall in one.
+  const { 0: first, length, [length - 1]: last } = release.points;
+  const oneMonth = length > 1 && first.period.slice(0, 7) === last.period.slice(0, 7);
+  return (oneMonth ? shortDay : shortMonth).format(new Date(`${value}T00:00:00Z`));
 }
 
 function chartUnitLabel(unit: DatasetUnit): string {
@@ -525,7 +529,8 @@ function renderChart(ids: FigureIds, release: PublicDatasetRelease): string {
 
 const round = (value: number) => Number(value.toPrecision(12));
 
-/** The change between two observations as a sentence. A survey difference inside its margins of error is not a change. */
+/** The change between two observations as a sentence. A survey difference is a change only when it is outside both margins
+ * of error. */
 function changeSentence(
   first: DatasetPoint & { value: number },
   last: DatasetPoint & { value: number },
@@ -545,6 +550,9 @@ function changeSentence(
   const margins = [first, last].map(({ value, marginOfError = 0 }) => ({ value, moe: marginOfError }));
   if ((margins[0].moe || margins[1].moe) && !censusDiffers(margins[0], margins[1]))
     return `The difference of ${amount} between ${from} and ${to} is within the margins of error.`;
+  // Without one of the two margins, nobody can say that the difference is outside them.
+  if ((first.marginOfError === undefined) !== (last.marginOfError === undefined))
+    return `The difference between ${from} and ${to} is ${amount}. The margin of error for ${first.marginOfError === undefined ? from : to} is not given, so this may not be a real change.`;
   // A share of a rate, of a signed change or of a temperature says nothing.
   const share = (size / first.value) * 100;
   const relative =
