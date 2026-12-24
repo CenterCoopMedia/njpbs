@@ -245,6 +245,7 @@ function postVideo(post: PostVideoSource): ExternalContentVideo | undefined {
       mimeType: media.mimeType,
       width: media.width,
       height: media.height,
+      durationSeconds: media.durationSeconds,
       thumbnailUrl: media.posterUrl,
     };
   }
@@ -263,6 +264,7 @@ function postVideo(post: PostVideoSource): ExternalContentVideo | undefined {
         mimeType: media.mimeType,
         width: media.width,
         height: media.height,
+        durationSeconds: media.durationSeconds,
         thumbnailUrl: media.posterUrl,
       };
     }

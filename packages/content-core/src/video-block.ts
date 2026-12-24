@@ -22,6 +22,8 @@ export interface PublicVideoData {
   width: number;
   height: number;
   mimeType: "video/mp4";
+  /** Whole seconds. Absent when the viewing copy states no run time, and in older snapshots (#1197). */
+  durationSeconds?: number;
 }
 
 export interface VideoBlockData {
@@ -34,7 +36,8 @@ export interface VideoBlockData {
 }
 
 const DATA_FIELDS = new Set(["sourceId", "assetId", "title", "caption", "public"]);
-const PUBLIC_FIELDS = new Set(["url", "posterUrl", "width", "height", "mimeType"]);
+export const PUBLIC_VIDEO_FIELDS = ["url", "posterUrl", "width", "height", "mimeType", "durationSeconds"] as const;
+const PUBLIC_FIELDS: ReadonlySet<string> = new Set(PUBLIC_VIDEO_FIELDS);
 
 function plainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -70,7 +73,9 @@ export function isPublicVideoData(value: unknown): value is PublicVideoData {
     (value.width as number) > 0 &&
     Number.isSafeInteger(value.height) &&
     (value.height as number) > 0 &&
-    value.mimeType === "video/mp4"
+    value.mimeType === "video/mp4" &&
+    (value.durationSeconds === undefined ||
+      (Number.isSafeInteger(value.durationSeconds) && (value.durationSeconds as number) > 0))
   );
 }
 

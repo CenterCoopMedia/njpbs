@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   containsVideo,
+  isPublicVideoData,
   isPublicVideoUrl,
   renderVideoBlock,
   withoutPublicVideoData,
@@ -53,6 +54,15 @@ describe("video block rendering", () => {
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");
     expect(html).toContain("&quot;");
+  });
+});
+
+describe("public video run time (#1197)", () => {
+  it("is optional and a whole number of seconds", () => {
+    expect(isPublicVideoData(published.public)).toBe(true);
+    expect(isPublicVideoData({ ...published.public, durationSeconds: 95 })).toBe(true);
+    for (const durationSeconds of [0, -1, 95.4, "95", null])
+      expect(isPublicVideoData({ ...published.public, durationSeconds })).toBe(false);
   });
 });
 
