@@ -169,6 +169,7 @@ export class SpotlightStories extends DurableObject<Env> {
    * Some stories are in the archive two times: with one title on one day, or as a Post that staff
    * published within a day of the copy from the old site. Both keep their address, and the lists show
    * one: the copy from the old site with the lowest number, which is the full story, or the first Post.
+   * A story without a real date has no copy, so it cannot stop a list.
    */
   #double() {
     if (this.#doubles) return this.#doubles;
@@ -177,7 +178,7 @@ export class SpotlightStories extends DurableObject<Env> {
     const main = new Map<string, string>();
     const others: number[] = [];
     const rows = this.ctx.storage.sql.exec<{ n: number; old: number; slug: string; title: string; date: string }>(
-      "SELECT n, id LIKE 'wp-%' AS old, slug, title, date FROM story ORDER BY old DESC, length(id), id",
+      "SELECT n, id LIKE 'wp-%' AS old, slug, title, date FROM story WHERE date(date) = date ORDER BY old DESC, length(id), id",
     );
     for (const { n, old, slug, title, date } of rows) {
       const key = (shift = 0) =>
@@ -316,12 +317,26 @@ export class SpotlightStories extends DurableObject<Env> {
 }
 
 /** Our own servers save the published stories here. */
+/** True for a day of the calendar, such as 2020-02-29. */
+function isDay(date: unknown): boolean {
+  const time = typeof date === "string" ? Date.parse(`${date}T00:00:00Z`) : NaN;
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === date;
+}
+
 export async function handleSpotlightStories(
   request: Request,
   secret: string,
   stories: DurableObjectNamespace<SpotlightStories>,
 ): Promise<Response> {
   if (request.method !== "POST" || !hasServerCredential(request, secret)) return new Response(null, { status: 403 });
-  const total = await stories.getByName("published").save((await request.json()) as SpotlightStoryChange[]);
+  const changes = (await request.json()) as SpotlightStoryChange[];
+  // The search, the sitemap and the pairs of equal stories count on a real day.
+  const wrong = changes.find(({ row }) => row && !isDay(row.date));
+  if (wrong)
+    return Response.json(
+      { error: `The story ${wrong.id} has no real date: ${JSON.stringify(wrong.row?.date)}` },
+      { status: 422, headers: { "cache-control": "no-store" } },
+    );
+  const total = await stories.getByName("published").save(changes);
   return Response.json({ total }, { headers: { "cache-control": "no-store" } });
 }

@@ -123,7 +123,10 @@ async function saveStories(changes, { secret, origin = API_ORIGIN, fetchImpl = f
     headers: { "content-type": "application/json", [CMS_EDGE_HEADER]: secret },
     body: JSON.stringify(changes),
   });
-  if (!response.ok) throw new Error(`The NJ Spotlight story database answered ${response.status}`);
+  if (!response.ok) {
+    const { error } = response.status === 422 ? await response.json() : {};
+    throw new Error(error ?? `The NJ Spotlight story database answered ${response.status}`);
+  }
   return (await response.json()).total;
 }
 
