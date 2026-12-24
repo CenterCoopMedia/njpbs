@@ -10,6 +10,7 @@ import {
   type UploadMediaResponse,
 } from "./functions";
 import { uploadUnanswered } from "./upload-failure";
+import { OFFLINE_MESSAGE, RECONNECTING_MESSAGE } from "./upload-wait";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -281,10 +282,13 @@ export function markUploadUnanswered(file: File) {
   unanswered.add(file);
 }
 
-const RESEND_AFTER_SECONDS = [2, 6];
+/** A server that stopped on this file can stop on it again, so the rest of a batch soon goes on. */
+const SERVER_RESEND_SECONDS = [2, 6];
+/** A lost connection fails every file, so the batch stays at this one for two minutes. */
+const CONNECTION_RESEND_SECONDS = [2, 6, 15, 15, 15, 15, 15, 15, 15];
 
 /**
- * Sends again after a lost connection or a server that stopped, twice at most. While the browser is
+ * Sends again after a lost connection or a server that stopped. While the browser is
  * offline it waits for the connection to come back, so one outage does not fail the rest of a batch.
  * The server stores one copy of a file however often it arrives.
  */
@@ -301,14 +305,16 @@ export async function uploadThroughOutages<T>(
       const tooSlow = error instanceof HttpError && error.status === 408;
       if (signal.aborted || tooSlow || !uploadUnanswered(error)) throw error;
       if (navigator.onLine === false) {
-        onWait?.("No internet connection. This upload continues when the connection returns.");
+        onWait?.(OFFLINE_MESSAGE);
         await waitUntilOnline(signal);
         resends = -1;
         continue;
       }
-      if (resends >= RESEND_AFTER_SECONDS.length) throw error;
-      onWait?.("The upload was interrupted. Trying again.");
-      await waitSeconds(RESEND_AFTER_SECONDS[resends], signal);
+      const serverStopped = error instanceof HttpError;
+      const delays = serverStopped ? SERVER_RESEND_SECONDS : CONNECTION_RESEND_SECONDS;
+      if (resends >= delays.length) throw error;
+      onWait?.(serverStopped ? "The upload was interrupted. Trying again." : RECONNECTING_MESSAGE);
+      await waitSeconds(delays[resends], signal);
     }
   }
 }

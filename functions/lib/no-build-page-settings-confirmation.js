@@ -50,7 +50,7 @@ const {
 const { settingsProofScope } = require("./settings-proof-scope");
 const { claimPageConsumerProof, proofKey, publicationIdentity } = require("./page-consumer-proof");
 
-const { settingsProofTransaction, readSettingsInputs } = require("./settings-proof-transaction");
+const { settingsProofTransaction, currentProofs, readSettingsInputs } = require("./settings-proof-transaction");
 const {
   publicContextDigest,
   publicContextDigestInRange,
@@ -474,6 +474,8 @@ async function confirmNoBuildPageSettings({
     }
     return result;
   } catch (error) {
+    // The last check refused, so a saved Page can be the reason: the next run reads each Page again.
+    if (!endedByWake(error)) proof.recordPageCheckpoint(null);
     // A database step that the wake's deadline cuts spends no attempt, like a public read (#1208). Nor does a run
     // whose shared state moved under it (#2116).
     if (endedByWake(error) || (await proof.sourceMoved())) {
@@ -545,18 +547,21 @@ async function provePageConsumers({
     return { confirmed: false, missingPages: prerequisites.missingPages, waitingForInputs: true };
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   let codeCapture;
+  let postProofs = [];
   const readPostCoverage = () =>
     withinWakeDeadline(deadline - now(), () =>
-      runReadOnlyTransaction(firestore, (transaction) =>
-        postSettingsCoverage({
+      runReadOnlyTransaction(firestore, (transaction) => {
+        postProofs = [];
+        return postSettingsCoverage({
           firestore,
           transaction: settingsProofTransaction(transaction),
           identity,
           target,
           codeCapture,
           showsPost,
-        }),
-      ),
+          onProof: (postProof) => postProofs.push(postProof),
+        });
+      }),
     );
   let postCoverage = await readPostCoverage();
   if (postCoverage.missingPosts.length) {
@@ -632,35 +637,50 @@ async function provePageConsumers({
   if (coverage.missing.length) return { confirmed: false, missingPages: coverage.missing };
   const proofs = [
     ...coverage.owners.map(({ state }) => ({
+      key: `page ${state.pageId}`,
       pageId: state.pageId,
-      read: async (signal) => ({
-        kind: "page",
-        state,
-        receipt: await readPublicPageReceipt({ state, target, headers, fetchPublic, signal }),
-      }),
+      result: { kind: "page", state },
+      read: (signal) => readPublicPageReceipt({ state, target, headers, fetchPublic, signal }),
     })),
     ...coverage.contexts.map((context) => ({
+      key: `context ${context.path}`,
       pageId: context.pageId,
-      read: async (signal) => ({
-        kind: "context",
-        receipt: await readContextReceipt({ ...context, target, headers, fetchPublic, signal }),
-      }),
+      result: { kind: "context" },
+      read: (signal) => readContextReceipt({ ...context, target, headers, fetchPublic, signal }),
     })),
   ];
+  // A run can end before the last Page or Post. The next one reads only the Pages that this one did not verify, as
+  // long as no published source changed (#2220). Home is always read again: its receipt holds the whole Home catalog.
+  const coverageDigest = digest([target.origin, { ...coverage, owners: coverage.owners.map(({ state }) => state) }]);
+  const saved = proof.pageCheckpoint?.coverageDigest === coverageDigest ? proof.pageCheckpoint.receipts : {};
+  const verified = { ...saved };
   // Keep probing other owners, but never acknowledge a partial family. Failures
   // expose only bounded owner IDs, with no response bodies, URLs or errors.
   const failures = [];
   let results, posts;
   try {
     // A Page may render cold after a release (#1097); its read ends on its answer or on the wake deadline (#1208).
-    results = await readSettingsProofs(proofs, (proof, signal) => proof.read(signal), {
-      deadline,
-      now,
-      onFailure(proof, error) {
-        failures.push({ pageId: proof.pageId, error });
-        return { kind: "missing" };
-      },
-    });
+    try {
+      results = await readSettingsProofs(
+        proofs,
+        async ({ key, pageId, result, read }, signal) => {
+          const receipt = saved[key] ?? (await read(signal));
+          if (pageId !== "home") verified[key] = receipt;
+          return { ...result, receipt };
+        },
+        {
+          deadline,
+          now,
+          onFailure({ pageId }, error) {
+            failures.push({ pageId, error });
+            return { kind: "missing" };
+          },
+        },
+      );
+    } finally {
+      // Plain JSON: Firestore refuses the undefined fields that a receipt can hold.
+      proof.recordPageCheckpoint({ coverageDigest, receipts: JSON.parse(JSON.stringify(verified)) });
+    }
     if (failures.some(({ error }) => endedByWake(error))) {
       return failures.every(({ error }) => endedByWake(error))
         ? { confirmed: false, wakeEnded: true }
@@ -741,6 +761,7 @@ async function provePageConsumers({
         target,
         codeCapture,
         showsPost,
+        proved: await currentProofs(nativeTransaction, postProofs),
       });
       if (currentPosts.missingPosts.length || digest(currentPosts) !== digest(postCoverage)) {
         refuse("The published Post roster or its public dependencies changed during the settings proof.");

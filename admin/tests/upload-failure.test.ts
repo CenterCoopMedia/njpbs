@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONNECTION_FAILED_MESSAGE, HttpError, RequestNotDispatchedError } from "../src/lib/functions";
 import { uploadThroughOutages } from "../src/lib/media-upload";
 import { uploadFailureMessage, uploadNeedsChanges } from "../src/lib/upload-failure";
+import { waitsForConnection } from "../src/lib/upload-wait";
 
 const lost = () => new TypeError(CONNECTION_FAILED_MESSAGE);
 
@@ -45,7 +46,7 @@ describe("upload failure text", () => {
 });
 
 describe("an upload through an outage", () => {
-  it("sends again after a server that stopped, and gives up after two more tries", async () => {
+  it("sends again after a server that stopped, and gives up on the file after two more tries", async () => {
     vi.useFakeTimers();
     const send = vi.fn().mockRejectedValueOnce(new HttpError(500, "Stopped")).mockResolvedValueOnce("uploaded");
     const waits: string[] = [];
@@ -54,11 +55,35 @@ describe("an upload through an outage", () => {
     await expect(first).resolves.toBe("uploaded");
     expect(waits).toEqual(["The upload was interrupted. Trying again."]);
 
-    const down = vi.fn().mockRejectedValue(lost());
-    const second = expect(uploadThroughOutages(down, new AbortController().signal)).rejects.toThrow(CONNECTION_FAILED_MESSAGE);
+    const down = vi.fn().mockRejectedValue(new HttpError(500, "Stopped"));
+    const second = expect(uploadThroughOutages(down, new AbortController().signal)).rejects.toThrow("Stopped");
     await vi.runAllTimersAsync();
     await second;
     expect(down).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps trying for two minutes when the connection fails and the browser reports that it is online", async () => {
+    vi.useFakeTimers();
+    const started = Date.now();
+    const back = started + 110_000;
+    const send = vi.fn(async () => {
+      if (Date.now() < back) throw lost();
+      return "uploaded";
+    });
+    const waits: string[] = [];
+    const result = uploadThroughOutages(send, new AbortController().signal, (message) => waits.push(message));
+    await vi.runAllTimersAsync();
+    await expect(result).resolves.toBe("uploaded");
+    expect(waits.every(waitsForConnection)).toBe(true);
+    // Staff wait at most 15 seconds after the connection returns.
+    expect(Date.now() - back).toBeLessThanOrEqual(15_000);
+
+    const down = vi.fn().mockRejectedValue(lost());
+    const gaveUp = expect(uploadThroughOutages(down, new AbortController().signal)).rejects.toThrow(CONNECTION_FAILED_MESSAGE);
+    const from = Date.now();
+    await vi.runAllTimersAsync();
+    await gaveUp;
+    expect(Date.now() - from).toBeGreaterThanOrEqual(110_000);
   });
 
   it("does not send again a file the server refused", async () => {

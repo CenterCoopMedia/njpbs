@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Uploads continue after a weak connection",
+  "body": "When the connection fails during an upload, Boardwalk now keeps trying the same file for about two minutes, then goes on with the rest. Before, it gave up on a file after a few seconds and you had to send it again. The upload list also says when it waits for the connection.",
+  "prs": []
+}

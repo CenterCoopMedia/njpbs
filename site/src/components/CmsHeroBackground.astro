@@ -1,9 +1,11 @@
 ---
 import { createPageImageLoading, type PageImageLoading } from "../../../packages/content-core/src/image-loading";
+import { cardImage, type CmsImageThumbnail } from "../../../packages/content-core/src/cms-image-variants.ts";
 interface HeroBackgroundImage {
   url: string;
   width: number;
   height: number;
+  thumbnails?: readonly CmsImageThumbnail[];
 }
 
 interface Props {
@@ -22,6 +24,10 @@ const {
   runtimePageId,
   imageLoading = createPageImageLoading(),
 } = Astro.props as Props;
+const frames = [
+  { media: "(max-width: 900px)", width: "100vw", height: 840 },
+  { width: "100vw", height: 640 },
+];
 const loading = imageLoading(image, "lcp");
 ---
 
@@ -35,9 +41,7 @@ const loading = imageLoading(image, "lcp");
       <>
         <img
           class="cms-hero-background__image"
-          src={image.url}
-          width={image.width}
-          height={image.height}
+          {...cardImage(image, frames)}
           alt=""
           {...loading}
           style={`object-position: ${position};`}

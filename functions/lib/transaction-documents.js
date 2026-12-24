@@ -47,4 +47,15 @@ async function readTogether(transaction, refs) {
   if (readers.has(transaction)) await transaction.getAll(...refs);
 }
 
-module.exports = { oncePerDocument, readTogether };
+/** Waits for reads that run at the same time. A failure is the one that the same reads give one after another,
+ * and no read is still open when the transaction ends.
+ * @param {readonly unknown[]} reads
+ * @returns {Promise<any[]>}
+ */
+async function allInOrder(reads) {
+  const results = await Promise.allSettled(reads);
+  for (const result of results) if (result.status === "rejected") throw result.reason;
+  return results.map((result) => /** @type {PromiseFulfilledResult<unknown>} */ (result).value);
+}
+
+module.exports = { oncePerDocument, readTogether, allInOrder };

@@ -398,6 +398,29 @@ describe("frozen data figure admission", () => {
       datasetId: data.datasetId, releaseId: release.releaseId, revision: release.revision, digest: release.digest })), releases: [release] } };
     expect(() => validateFrozenDatasetFigures(snapshot)).toThrow("rendered data figures exceed 256 KiB");
   });
+
+  it("names a Page for the site menus without writing its figures, and still measures them when the Page is served", async () => {
+    const { projectPublicPageDocument, publicPageNavigationIdentity } = await import("../functions/lib/public-content-projection.js");
+    const { pageDocument } = await import("../site/tests/fixtures/published-pages/fixtures");
+    const release = projection(), document = pageDocument("about");
+    release.release.points = Array.from({ length: 120 }, (_, index) => ({
+      period: new Date(Date.UTC(2016, index + 10, 0)).toISOString().slice(0, 10), value: 4 }));
+    release.release.value = 4;
+    const blocks = Array.from({ length: 40 }, (_, index) => ({ id: `figure-${String(index).padStart(3, "0")}`,
+      type: "data_figure", visible: true, order: index, data }));
+    const pageId = `page-${"1".repeat(32)}`;
+    document.publiclyVisible = true;
+    document.template = "genericPage";
+    document.published.metadata.slug = "figures";
+    document.published.blocks = blocks;
+    document.published.datasetFigures = { figures: blocks.map(block => ({ blockId: block.id,
+      datasetId: data.datasetId, releaseId: release.releaseId, revision: release.revision, digest: release.digest })), releases: [release] };
+    const input = { pageId, document, now: new Date("2026-12-24T12:00:00.000Z") };
+    expect(publicPageNavigationIdentity(input)).toEqual({ pageId, path: "/figures/" });
+    expect(() => projectPublicPageDocument({ ...input, assets: new Map() })).toThrow("rendered data figures exceed 256 KiB");
+    document.published.datasetFigures.releases = [];
+    expect(() => publicPageNavigationIdentity(input)).toThrow("The frozen data figures are invalid.");
+  });
 });
 
 describe("a data figure with margins of error", () => {

@@ -41,6 +41,7 @@ import ownership from "../../functions/lib/no-build-post-ownership.js";
 import recovery from "../../functions/lib/no-build-post-recovery.js";
 import postAlerts from "../../functions/lib/post-background-alerts.js";
 import confirmation from "../../functions/no-build-post-confirmation.js";
+import consumerProof from "../../functions/lib/page-consumer-proof.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import save from "../../functions/save.js";
 import scheduledPublish from "../../functions/scheduled-publish.js";
@@ -859,6 +860,25 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       data: { after: await queueRef.get() } });
     await confirmation.onNoBuildPostConfirmationRecovery.run({});
     expect((await queueRef.get()).data()).toEqual(before);
+  });
+  it("leaves each publishing alert for the fleet coordinator and has no Telegram secret", async () => {
+    const secrets = confirmation.onNoBuildPostConfirmationRecovery.__endpoint.secretEnvironmentVariables.map(({ key }) => key);
+    expect(secrets).toEqual(["CMS_MEDIA_CACHE_PURGE_TOKEN", "CMS_EDGE_ORIGIN_SECRET"]);
+    const queueRef = db.doc("cmsPublishQueue/SlowSiteUpdate000001");
+    await queueRef.set({ transport: "public-context-no-build-v1", status: "success", consumerConfirmationPendingAt: Timestamp.now() });
+    await queueRef.collection("confirmation").doc("page-consumers").set({
+      key: consumerProof.proofKey((await queueRef.get()).data()), budgetEnds: consumerProof.BUDGET_END_ALERT });
+    vi.stubEnv("FUNCTIONS_EMULATOR", "");
+    const fetched = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No network in this test"));
+    const outbox = async () => (await db.collection("staffAccessNotificationOutbox").get()).docs.map(row => row.data())
+      .filter(({ message }) => message.includes(queueRef.id));
+    try {
+      // The alert goes out also when the recovery itself fails.
+      for (let run = 0; run < 2; run++) await confirmation.onNoBuildPostConfirmationRecovery.run({}).catch(() => {});
+      expect(await outbox()).toEqual([expect.objectContaining({ eventType: "publishing", state: "for_coordinator",
+        message: expect.stringContaining("ran out of time 4 times") })]);
+      expect(fetched.mock.calls.filter(([url]) => String(url).includes("telegram"))).toEqual([]);
+    } finally { fetched.mockRestore(); }
   });
   it.each([["without appearance", undefined], ["with appearance", { playful: true }]])(
     "seals a short-pause v3 candidate %s before startup and refuses missing or downgraded markers", async (_label, presentation) => {

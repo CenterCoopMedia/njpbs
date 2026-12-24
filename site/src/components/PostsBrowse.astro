@@ -1,9 +1,15 @@
 ---
+import { cardImage } from "../../../packages/content-core/src/cms-image-variants.ts";
 import type { PostsBrowseConfig } from "../../../packages/content-core/src/posts-browse";
 import { postsBrowseCollections, type BrowsePost } from "../lib/posts-browse";
 import PostsBrowseIcon from "./PostsBrowseIcon.astro";
 interface Props { posts: readonly BrowsePost[]; configured?: PostsBrowseConfig }
 const { collections, subjects } = postsBrowseCollections(Astro.props.posts, Astro.props.configured);
+const tileFrames = [
+  { media: "(max-width: 600px)", width: "50vw", height: 170 },
+  { media: "(max-width: 1100px)", width: "34vw", height: 170 },
+  { width: "28rem", height: 170 },
+];
 const tiles = collections.filter(group => group.id !== "unassigned-subjects");
 const categoryCount = subjects.filter(term => term.filter === "category").length;
 const topicCount = subjects.length - categoryCount;
@@ -19,7 +25,7 @@ const topicCount = subjects.length - categoryCount;
     </form>
   </div>
   {tiles.length > 0 && <div class="posts-browse__tiles">{tiles.map(group => <a class="posts-browse__tile" href={`#posts-topic-${group.id}`} data-browse-group={group.id}>
-    {group.image && <img src={group.image.url} width={group.image.width} height={group.image.height} alt="" loading="lazy" decoding="async" />}
+    {group.image && <img {...cardImage(group.image, tileFrames)} alt="" loading="lazy" decoding="async" />}
     <span class="posts-browse__shade" aria-hidden="true"></span>
     <span class="posts-browse__tile-label"><PostsBrowseIcon icon={group.icon} />{group.label}</span>
     <span class="posts-browse__expand" aria-hidden="true">+</span>

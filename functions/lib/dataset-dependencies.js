@@ -28,7 +28,8 @@ function figureBlocks(snapshot) {
   if (!Array.isArray(blocks)) fail("Data figure blocks must use an array.");
   return visibleLayoutBlocks(blocks).flatMap(figureSelections);
 }
-function validateFrozenDatasetFigures(snapshot, { complete = true } = {}) {
+/** `measure: false` leaves out the size of the written figures, which takes most of the time (#2220). */
+function validateFrozenDatasetFigures(snapshot, { complete = true, measure = true } = {}) {
   const blocks = figureBlocks(snapshot).filter((block) => complete || isDataFigureData(block.data, true));
   const figures = snapshot?.datasetFigures;
   if (figures === undefined && !blocks.length) return;
@@ -56,6 +57,7 @@ function validateFrozenDatasetFigures(snapshot, { complete = true } = {}) {
     );
     if (!binding || (!binding.withdrawn && !resolve(block.id, block.data)))
       fail("The frozen data figure does not match its block.");
+    if (!measure) continue;
     htmlBytes += Buffer.byteLength(renderDataFigure(block.id, block.data, resolve(block.id, block.data)));
     if (htmlBytes > 256 * 1024)
       fail("The rendered data figures exceed 256 KiB. Use fewer figures or shorter source notes.");
