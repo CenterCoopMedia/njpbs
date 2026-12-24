@@ -251,6 +251,8 @@ async function serve(
   });
   const page = await storyUnavailableResponse(request, author, fetchAsset);
   if (target.environment !== "development") return page;
-  const linked = await withArchiveSitemap(request, withTopicLinks(request, page));
-  return withMainStory(request, linked, (slug) => env.CMS_API.getSpotlightMainStory(slug));
+  const mapped = await withArchiveSitemap(request, page);
+  // The header of a Post proves its exact bytes, so only a story from the archive can change here.
+  if (mapped.headers.has("x-njpbs-html-sha256")) return mapped;
+  return withMainStory(request, withTopicLinks(request, mapped), (slug) => env.CMS_API.getSpotlightMainStory(slug));
 }
