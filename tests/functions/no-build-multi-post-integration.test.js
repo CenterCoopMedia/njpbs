@@ -490,7 +490,7 @@ describe("independent public routes, catalog and confirmation", () => {
     let proofAvailable = false;
     let purges = 0;
     let reads = 0;
-    const input = { firestore: db, now: () => time,
+    const input = { firestore: db, now: () => time, proofWaitMs: 900,
       purgeConfig: { zoneId: "f".repeat(32), token: "fixture-token" },
       fetchPurge: async () => { purges++; return Response.json({ success: true }); },
       fetchPublic: request => {
@@ -498,11 +498,16 @@ describe("independent public routes, catalog and confirmation", () => {
         if (!proofAvailable) throw new Error("Synthetic public proof outage");
         return site.fetch(new Request(request));
       } };
+    // The first wait ends on its limit, so the second check is due at once. The third one has to wait.
+    await recovery.recoverNoBuildPostDetail(input);
+    for (const state of accepted)
+      expect((await db.doc(`cmsPublishQueue/${state.operationId}`).get()).data().postProof)
+        .toMatchObject({ status: "failed", attempts: 1, claim: null, nextAttemptAt: time });
     await recovery.recoverNoBuildPostDetail(input);
     for (const state of accepted) {
       const queue = (await db.doc(`cmsPublishQueue/${state.operationId}`).get()).data();
       expect(queue).toMatchObject({ status: "success", attempts: 1,
-        postProof: { status: "failed", attempts: 1, claim: null, nextAttemptAt: time + 60_000 } });
+        postProof: { status: "failed", attempts: 2, claim: null, nextAttemptAt: time + 120_000 } });
       expect(queue.publicReceipt).toBeUndefined();
       expect((await db.doc(`cmsPosts/${state.postId}`).get()).data()).toMatchObject({
         publishBuildPending: false, publicSourceVersion: state.sourceVersion,
@@ -510,10 +515,10 @@ describe("independent public routes, catalog and confirmation", () => {
     }
     const beforeDue = await snapshot();
     proofAvailable = true;
-    time += 59_999;
+    time += 119_999;
     await recovery.recoverNoBuildPostDetail(input);
     expect(await snapshot()).toEqual(beforeDue);
-    expect([purges, reads]).toEqual([2, 2]);
+    expect([purges, reads]).toEqual([2, 4]);
     // Older superseded proofs can fill the indexed lookup ahead of current work.
     const oldProofs = Array.from({ length: 32 }, () => db.collection("cmsPublishQueue").doc());
     const historical = db.batch();
@@ -525,7 +530,7 @@ describe("independent public routes, catalog and confirmation", () => {
     for (const state of accepted) {
       const queue = (await db.doc(`cmsPublishQueue/${state.operationId}`).get()).data();
       expect(queue).toMatchObject({ status: "success", attempts: 1,
-        postProof: { status: "verified", attempts: 2, claim: null, nextAttemptAt: null, error: null } });
+        postProof: { status: "verified", attempts: 3, claim: null, nextAttemptAt: null, error: null } });
       expect(queue.publicReceipt).toMatchObject({ operationId: state.operationId,
         sourceVersion: state.sourceVersion, visible: true,
         htmlDigest: createHash("sha256").update(`<!doctype html><html><body>${state.postId} title</body></html>`).digest("hex") });
@@ -547,7 +552,7 @@ describe("independent public routes, catalog and confirmation", () => {
     } finally {
       batchReads.mockRestore();
     }
-    expect([purges, reads]).toEqual([2, 4]);
+    expect([purges, reads]).toEqual([2, 6]);
   });
   it("closes a replaced Post proof as superseded and still proves the current publication", async () => {
     await publish("first");

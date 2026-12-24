@@ -232,7 +232,11 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
 /** The one wait of every public proof. A page answers in steps: 503 while its CMS read is slow, then an earlier
  * publication, then its own. Only that last answer is the proof, so every other one is read again until the limit.
  * A newer publication ends the wait, because its own check proves the page. */
-async function untilProved(milliseconds, read, { observed = {}, isCurrent = async () => true } = {}) {
+async function untilProved(
+  milliseconds,
+  read,
+  { observed = /** @type {{ refusal?: unknown }} */ ({}), isCurrent = async () => true } = {},
+) {
   return withinDeadline(milliseconds, async (signal) => {
     for (;;) {
       try {
@@ -390,7 +394,10 @@ async function settleServedPost({ firestore, state, claim, purgeReceipt, now }) 
 }
 
 async function postOperationIsCurrent(firestore, state) {
-  return (await readNoBuildPostOwner({ firestore, postId: state.postId })).state?.operationId === state.operationId;
+  return (
+    (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state?.operationId ===
+    state.operationId
+  );
 }
 
 async function verifyServedPost({ firestore, state, claim, fetchPublic, target, readHeaders, now, proofWaitMs }) {

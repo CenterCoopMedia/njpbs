@@ -402,7 +402,7 @@ async function capturePageRenderContext({
 }
 
 async function pageOperationIsCurrent(firestore, state) {
-  const current = (await readNoBuildPageOwner({ firestore, pageId: state.pageId })).state;
+  const current = (await readNoBuildPageOwner({ firestore, transaction: undefined, pageId: state.pageId })).state;
   return (
     current?.operationId === state.operationId &&
     (current.homeRefresh?.revision ?? 0) === (state.homeRefresh?.revision ?? 0)
