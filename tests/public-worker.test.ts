@@ -301,6 +301,11 @@ const WITHDRAWN = {
   pageId: "contact",
 } satisfies PublicPageProjection;
 
+function breadcrumbNames(html: string): string[] {
+  const [, data] = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/) ?? [];
+  return JSON.parse(data).itemListElement.map((item: { name: string }) => item.name);
+}
+
 async function expectCommittedFallback(response: Response): Promise<void> {
   const html = await response.text();
   expect(html).toContain("Contact NJ PBS");
@@ -308,7 +313,7 @@ async function expectCommittedFallback(response: Response): Promise<void> {
   expect(html).toContain("Call 800-882-6622");
   expect(html).not.toContain("Withdrawn CMS");
   expect(html).not.toContain("Withdrawn CMS private detail");
-  expect(html).not.toContain('type="application/ld+json"');
+  expect(breadcrumbNames(html)).toEqual(["Home", "Contact NJ PBS"]);
   expect(html).not.toContain('name="robots"');
   expect(response.headers.get("cache-control")).toBe("no-cache");
   expect(response.headers.get("x-njpbs-content-source")).toBe(
@@ -970,6 +975,16 @@ describe("public Contact runtime projection", () => {
       'name="twitter:image" content="https://njpbs.org/og-default.png"',
     );
     expectContactBoundaryHeaders(response);
+  });
+
+  it("names the live title in the breadcrumb of an older build", async () => {
+    const page = { ...LIVE, page: { ...LIVE.page, title: "Reach </script> us", noindex: false } };
+    const response = await servePublicRequest(new Request("https://njpbs.org/contact/"), {
+      fetchAsset: vi.fn(async () => asset(STALE_CMS_CONTACT)),
+      getPublishedPage: vi.fn(async () => page),
+    });
+
+    expect(breadcrumbNames(await response.text())).toEqual(["Home", "Reach </script> us"]);
   });
 
   it.each(["unpublish", "archive"])(

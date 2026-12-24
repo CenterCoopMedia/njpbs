@@ -10,6 +10,7 @@ import { generatedHeadingLevelAt, renderBlock } from "../../packages/content-cor
 import { contentBlockHtml, renderContentGroups } from "../../packages/content-core/src/content-row-render";
 import { createReadingSections } from "../../packages/content-core/src/reading-sections";
 import { contactPageFallback } from "../../packages/content-core/src/contact-page-fallback";
+import { breadcrumbJsonLd, jsonLdHtml } from "../../site/src/lib/structured-data";
 import {
   groupLinkCardDirectories,
   renderLinkCardDirectory,
@@ -402,8 +403,12 @@ function transformedContact(response: Response, page: ContactRenderPage, source:
     })
     .on('script[type="application/ld+json"]', {
       element(element) {
-        // The fallback replaces a page whose stored search data can name withdrawn text.
-        if (page.noindex || source.kind !== "cms") element.remove();
+        if (page.noindex) element.remove();
+        // The built breadcrumb can name an older or withdrawn title.
+        else
+          element.setInnerContent(jsonLdHtml(breadcrumbJsonLd(page.title, "/contact/", "https://njpbs.org")), {
+            html: true,
+          });
       },
     })
     .on('[data-cms-runtime-hero="contact"]', {
