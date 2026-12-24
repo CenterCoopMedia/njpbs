@@ -1846,13 +1846,14 @@ describe("media feedback API", () => {
           it("puts the alert of a named account in the next staff notice", async () => {
             vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-3");
             try {
-              await setEmail(true);
-              expect(await send()).toEqual({ state: "waiting" });
+              // A mention is part of the default choice.
+              const [alert] = await alertsOf("staff-3");
+              expect(await mediaAlerts.emailMediaAlert({ uid: "staff-3", alertId: alert.id, kind: alert.kind }, { firestore: db })).toEqual({ state: "waiting" });
               expect(sendEmail).not.toHaveBeenCalled();
               const run = (hour) => staffNotices.sendStaffNotices({
                 firestore: db, now: () => new Date(`2026-12-23T${hour}:00:00.000Z`), sendEmail,
                 adminOrigin: "https://admin.example.org", registryFn: () => registry, authorizeFn: async () => true });
-              expect(await run("08")).toEqual({});
+              expect(await run("08")).toEqual({ "staff-3": { state: "nothing" } });
               expect(await run("12")).toEqual({ "staff-3": { state: "sent", notices: 1 } });
               expect(await run("13")).toEqual({ "staff-3": { state: "nothing" } });
               const [message] = sendEmail.mock.calls[0];

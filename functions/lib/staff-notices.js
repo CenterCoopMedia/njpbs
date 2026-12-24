@@ -5,7 +5,7 @@
 // - `key` names the problem and not the attempt, so a retry that fails again is the same problem.
 // - `solved` lists the problems that are over. The next failure of that story is a new problem.
 
-const { emailsKind } = require("./staff-email-choice");
+const { ANY_HOUR, emailsKind } = require("./staff-email-choice");
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -18,6 +18,8 @@ const UPLOAD_GRACE_MS = 10 * MINUTE_MS;
 const STORY_LATE_MS = 30 * MINUTE_MS;
 // The same limit as the line on every screen (admin/src/lib/publishing-status.ts).
 const STATUS_STALE_MS = 12 * MINUTE_MS;
+
+const SEE_WHY = "Open the story to see why, and publish it again.";
 
 const clock = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",
@@ -41,15 +43,13 @@ const videoPath = (row) => `${videosPath(row)}?asset=${encodeURIComponent(row.id
 function storyNotice(row, nowMs) {
   const key = `story-${row.id}`;
   const what = row.update ? "update" : "story";
-  const item = { key, title: row.title, path: storyPath(row), at: row.at, needsMe: true };
+  const item = { key, storyId: row.id, title: row.title, path: storyPath(row), at: row.at, needsMe: true };
   if (row.fault) {
     return {
       ...item,
       kind: "story_failed",
       heading: `Your ${what} did not go live`,
-      note: row.update
-        ? "The site still shows the earlier version. Open the story to see why, and publish it again."
-        : "Open the story to see why, and publish it again.",
+      note: `${row.update ? "The site still shows the earlier version. " : ""}${SEE_WHY}`,
     };
   }
   if (nowMs - Date.parse(row.at) < STORY_LATE_MS) return null;
@@ -77,7 +77,9 @@ function storyNotices({ drafts, published, status, nowMs }) {
       kind: "schedule_failed",
       heading: "Your scheduled story did not go live",
       title: row.title,
-      note: "It is a draft again. Open it to see why. Then publish it or choose a new time.",
+      note: row.scheduleFailedReason
+        ? `${row.scheduleFailedReason} It is a draft again. Open it, then publish it or choose a new time.`
+        : "It is a draft again. Open it to see why. Then publish it or choose a new time.",
       path: storyPath(row),
       at: row.scheduleFailedAt,
       needsMe: true,
@@ -159,19 +161,27 @@ function fileNotices({ files, nowMs }) {
   return { due, solved };
 }
 
+/** Puts the reason in place of "see why" when the page check has it in plain words. */
+function withReason(notice, reason) {
+  if (!reason) return notice;
+  return { ...notice, note: notice.note.replace(SEE_WHY, `${reason} Then publish it again.`) };
+}
+
 /** What this person may get an email about now, and which problems are over. */
 function workNotices({ work, status, profile, now }) {
   const nowMs = now.getTime();
+  const quiet = inQuietHours(now);
   const stories = storyNotices({ ...work, status, nowMs });
   const files = fileNotices({ files: work.files, nowMs });
   return {
     due: [...stories.due, ...files.due].filter(
       (notice) =>
         emailsKind(profile, notice.kind) &&
+        (!quiet || ANY_HOUR.has(notice.kind)) &&
         nowMs - Date.parse(notice.at) < (notice.needsMe ? PROBLEM_WINDOW_MS : NEWS_WINDOW_MS),
     ),
     solved: [...stories.solved, ...files.solved],
   };
 }
 
-module.exports = { inQuietHours, workNotices };
+module.exports = { inQuietHours, withReason, workNotices };

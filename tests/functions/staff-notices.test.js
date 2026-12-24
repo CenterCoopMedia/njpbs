@@ -248,50 +248,103 @@ describe("quiet hours", () => {
       "2026-07-15T03:59:00.000Z",
     ],
   ])("holds email from midnight to 7:00 AM ET in %s", async (_season, midnight, last, seven, evening) => {
-    work.published = [story({ at: before(midnight, 60) })];
-    expect(await run(midnight)).toEqual({});
-    expect(await run(last)).toEqual({});
+    work.files = [video("transcript_failed", { at: before(midnight, 60) })];
+    expect(await run(midnight)).toEqual({ "staff-1": { state: "nothing" } });
+    expect(await run(last)).toEqual({ "staff-1": { state: "nothing" } });
     expect(sendEmail).not.toHaveBeenCalled();
     expect(await run(seven)).toMatchObject({ "staff-1": { state: "sent" } });
-    work.published = [story({ id: "story-3", at: before(evening, 40) })];
+    work.files = [video("transcript_failed", { id: "video-3", at: before(evening, 40) })];
     expect(await run(evening)).toMatchObject({ "staff-1": { state: "sent" } });
   });
 
-  it("sends one email at 7:00 AM, without what was solved in the night", async () => {
-    const night = "2026-12-23T08:00:00.000Z";
-    const seven = "2026-12-23T12:00:00.000Z";
-    work.published = [
-      story({ at: before(night, 10) }),
-      story({ id: "story-2", title: "Solved story", at: before(night, 10) }),
+  const night = "2026-12-23T08:00:00.000Z";
+  const seven = "2026-12-23T12:00:00.000Z";
+
+  it("tells at any hour that a story did not go live, and does not repeat it at 7:00 AM", async () => {
+    await setLevel("urgent");
+    work.published = [story({ at: before(night, 10) })];
+    work.drafts = [
+      { id: "story-2", kind: "post", title: "Planned", state: "draft", scheduleFailedAt: before(night, 5) },
     ];
+    expect(await run(night)).toEqual({ "staff-1": { state: "sent", notices: 2 } });
+    expect(await run(seven)).toEqual({ "staff-1": { state: "nothing" } });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the rest in one email at 7:00 AM, without what was solved in the night", async () => {
+    const late = { at: before(night, 30) };
+    const upload = { id: "up-1", kind: "upload", sourceId: "library", title: "Stopped one", state: "upload_stopped" };
+    work.published = [story({ at: before(night, 10) })];
     work.files = [
-      video("transcript_failed", { at: before(night, 30) }),
-      video("transcript_failed", { id: "video-2", title: "Solved video", at: before(night, 30) }),
+      video("transcript_failed", late),
+      video("transcript_failed", { ...late, id: "video-2", title: "Solved video" }),
+      { ...upload, ...late },
     ];
     await run(night);
-    work.published[1] = { ...work.published[1], state: "live", fault: undefined };
+    expect(subjects()).toEqual(["Your story did not go live: Harbor story"]);
     work.files[1] = { ...work.files[1], state: "transcript_ready" };
     await run(seven);
-    expect(subjects()).toEqual(["2 things need you"]);
-    const { text, html } = sendEmail.mock.calls[0][0];
-    expect(text).toContain("https://admin.example.org/content/post/story-1/edit");
+    expect(subjects().slice(1)).toEqual(["2 things need you"]);
+    const { text, html } = sendEmail.mock.calls[1][0];
     expect(text).toContain("https://admin.example.org/media/videos/library?asset=video-1");
+    expect(text).toContain("Stopped one");
     expect(text + html).not.toContain("Solved");
+    expect(text).not.toContain("Harbor story");
+  });
+});
+
+describe("the reason", () => {
+  it("comes from the scheduler and from the page check, and is left out when it is technical", async () => {
+    work.drafts = [
+      {
+        id: "story-2",
+        kind: "post",
+        title: "Planned",
+        state: "draft",
+        scheduleFailedAt: before(NOON, 5),
+        scheduleFailedReason: "A media file is missing or is not ready to publish.",
+      },
+    ];
+    work.published = [story(), story({ id: "story-3", title: "Technical" })];
+    await firestore.doc("cmsPosts/story-1").set({
+      published: {
+        blocks: [
+          {
+            id: "b1",
+            type: "html",
+            visible: true,
+            data: { html: '<script src="https://bad.example.org/x.js"></script>' },
+          },
+        ],
+      },
+    });
+    await firestore
+      .doc("cmsPosts/story-3")
+      .set({ publicPostProof: { error: "HTTP 503 from edge" }, published: { blocks: [] } });
+    await run();
+    const { text } = sendEmail.mock.calls[0][0];
+    expect(text).toContain("A media file is missing or is not ready to publish. It is a draft again.");
+    expect(text).toMatch(/Custom HTML plank 1: .+ Then publish it again\./);
+    expect(text).toContain("Technical\nOpen the story to see why, and publish it again.");
+    expect(text).not.toContain("503");
   });
 });
 
 describe("colleague alerts of a named account", () => {
-  const event = () =>
+  const event = (kind = "mention") =>
     mediaAlerts.emailMediaAlert(
-      { uid: "staff-1", alertId: "alert-1", kind: "mention" },
+      { uid: "staff-1", alertId: "alert-1", kind },
       { firestore, sendEmail, now: () => at(NOON) },
     );
   const waiting = async () => (await firestore.collection("staffNotices").get()).docs.map((row) => row.data());
 
   it("waits for the next run instead of going alone", async () => {
     vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-1");
+    await setLevel("urgent");
     expect(await event()).toEqual({ state: "not_wanted" });
-    await setLevel("everything");
+    // A mention waits for the person, and a reply does not.
+    await setLevel("needs_me");
+    expect(await event("reply")).toEqual({ state: "not_wanted" });
     expect(await event()).toEqual({ state: "waiting" });
     expect(await event()).toEqual({ state: "waiting" });
     expect(await waiting()).toMatchObject([{ uid: "staff-1", alertId: "alert-1", state: "waiting" }]);

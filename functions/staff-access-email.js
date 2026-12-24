@@ -150,7 +150,6 @@ function renderEmailHtml({
           ${renderNjpbsEmailHeader(serviceLabel)}
           <tr>
             <td style="padding:30px 28px 10px;">
-              <div style="margin:0 0 8px;color:#2638c4;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.08em;line-height:18px;text-transform:uppercase;">NJ PBS</div>
               <h1 style="margin:0 0 22px;color:#090f2f;font-family:Arial,Helvetica,sans-serif;font-size:28px;font-weight:700;line-height:35px;">${escapeHtml(heading)}</h1>
               ${renderParagraphs(paragraphs)}
               ${renderDetails(details, detailsTitle)}

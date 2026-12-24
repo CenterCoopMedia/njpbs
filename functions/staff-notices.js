@@ -2,8 +2,9 @@
 
 // Emails a person about their own work, and about what colleagues did (#2107).
 //
-// - One job runs every ten minutes from 7:00 AM to midnight ET. What happens at night waits for the
-//   7:00 AM run. That run reads the state again, so a problem that was solved by then sends nothing.
+// - One job runs every ten minutes. From midnight to 7:00 AM ET it sends only the news that a story
+//   did not go live. The rest waits for the 7:00 AM run. That run reads the state again, so a problem
+//   that was solved by then sends nothing.
 // - Everything that is due for a person goes in one email.
 // - The rules read the same rows as "Your work" on Home, so the email and Home say the same.
 // - `staffNotices` holds one record for each problem. A record is written before the email goes, so a
@@ -19,7 +20,8 @@ const { njpbsEmailLogoAttachment } = require("./lib/njpbs-email-brand");
 const { principalFromStoredUserDoc } = require("./lib/principal");
 const { PUBLISHING_STATUS_PATH } = require("./lib/publishing-status");
 const { emailsKind, namedStaffAccounts } = require("./lib/staff-email-choice");
-const { inQuietHours, workNotices } = require("./lib/staff-notices");
+const { publishedBlockResourceError } = require("./lib/published-resource-check");
+const { inQuietHours, withReason, workNotices } = require("./lib/staff-notices");
 const {
   MEDIA_ALERT_HEADINGS,
   STAFF_EMAIL_API_TOKEN,
@@ -92,15 +94,15 @@ async function alertNotices({ firestore, uid, profile, waiting, registryFn, auth
   const notices = [];
   for (const record of waiting) {
     const { alertId } = record.data();
-    const alert = emailsKind(profile, "colleague")
-      ? await readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn })
-      : null;
+    const alert = await readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn });
     // Turned off, cleared, or no longer open to this person.
-    if (!alert) await record.ref.delete();
+    if (!alert || !emailsKind(profile, alert.kind)) await record.ref.delete();
     else
       notices.push({
         key: `alert-${alertId}`,
-        kind: "colleague",
+        kind: alert.kind,
+        alertId,
+        needsMe: alert.kind === "assignment" || alert.kind === "mention",
         heading: MEDIA_ALERT_HEADINGS[alert.kind](alert.byName),
         title: alert.itemName,
         titleLabel: alert.kind === "collection_shared" ? "Collection" : "File",
@@ -108,6 +110,19 @@ async function alertNotices({ firestore, uid, profile, waiting, registryFn, auth
       });
   }
   return notices;
+}
+
+/** The page check names a refused embed in plain words. All other failures stay technical. */
+async function explain(firestore, notice) {
+  if (notice.kind !== "story_failed") return notice;
+  try {
+    const story = await firestore.collection("cmsPosts").doc(notice.storyId).get();
+    return withReason(notice, publishedBlockResourceError(story.get("published.blocks") ?? [], "/posts/"));
+  } catch (error) {
+    // The email matters more than its reason.
+    logger.warn("The reason of a failed story could not be read", { error: error?.message });
+    return notice;
+  }
 }
 
 /** Marks what goes into this email, in one step with the end of the problems that are over. */
@@ -146,12 +161,12 @@ async function notifyPerson({ firestore, uid, waiting, status, now, sendEmail, a
     ...(deps.registryFn ? { registryFn: deps.registryFn } : {}),
   });
   const { due, solved } = workNotices({ work, status, profile, now });
-  due.push(...(await alertNotices({ firestore, uid, profile, waiting, ...deps })));
+  if (!inQuietHours(now)) due.push(...(await alertNotices({ firestore, uid, profile, waiting, ...deps })));
   const claimed = await claimNotices({ firestore, uid, due, solved, now });
   if (!claimed.length) return { state: "nothing" };
   const message = renderStaffNoticeEmail({
     displayName: profile.displayName,
-    notices: claimed.map(({ notice }) => notice),
+    notices: await Promise.all(claimed.map(({ notice }) => explain(firestore, notice))),
     adminOrigin,
   });
   try {
@@ -164,7 +179,7 @@ async function notifyPerson({ firestore, uid, waiting, status, now, sendEmail, a
     for (const { notice, record, attempts } of claimed) {
       batch.update(record.ref, {
         state: attempts < MAX_ATTEMPTS ? "waiting" : "failed",
-        ...(notice.kind === "colleague" ? { alertId: notice.key.slice("alert-".length) } : {}),
+        ...(notice.alertId ? { alertId: notice.alertId } : {}),
       });
     }
     await batch.commit();
@@ -195,7 +210,7 @@ async function sendStaffNotices(deps = {}) {
   const now = (deps.now ?? (() => new Date()))();
   const named = deps.named ?? namedStaffAccounts();
   await shareNamedAccounts(firestore, named);
-  if (!named.size || inQuietHours(now)) return {};
+  if (!named.size) return {};
   const [status, waiting] = await Promise.all([
     firestore.doc(PUBLISHING_STATUS_PATH).get(),
     firestore.collection(NOTICES_COLLECTION).where("state", "==", "waiting").limit(MAX_WAITING_ALERTS).get(),
@@ -226,7 +241,7 @@ async function sendStaffNotices(deps = {}) {
 
 const onStaffNoticeTick = onSchedule(
   {
-    schedule: "*/10 7-23 * * *",
+    schedule: "*/10 * * * *",
     timeZone: "America/New_York",
     timeoutSeconds: 300,
     memory: "512MiB",

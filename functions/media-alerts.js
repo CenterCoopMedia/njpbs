@@ -25,7 +25,7 @@ async function emailMediaAlert({ uid, alertId, kind }, deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
   const profile = (await firestore.collection("users").doc(uid).get()).data();
-  if (!wantsAlertEmail(uid, profile) || !profile.email) return { state: "not_wanted" };
+  if (!wantsAlertEmail(uid, profile, kind) || !profile.email) return { state: "not_wanted" };
   // These accounts get one email for all their news, and none at night.
   if (namedStaffAccounts().has(uid)) return holdAlertNotice({ firestore, uid, alertId, now: now() });
   const id = `${uid}--${alertId}--${MEDIA_ALERT_EVENT}`;

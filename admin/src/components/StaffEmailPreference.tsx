@@ -8,14 +8,14 @@ const CHOICES: ReadonlyArray<{ level: StaffEmailLevel; label: string; descriptio
   {
     level: "needs_me",
     label: "Only what needs me",
-    description: "Your story did not go live, or your upload or transcript failed.",
+    description: "A colleague waits for you, your story did not go live, or your upload or transcript failed.",
   },
   {
     level: "everything",
     label: "Everything",
-    description: "Also finished uploads and transcripts, assigned comments, mentions, replies and shared collections.",
+    description: "Also finished uploads and transcripts, replies, resolved comments and shared collections.",
   },
-  { level: "urgent", label: "Only urgent", description: "Only when your story did not go live." },
+  { level: "urgent", label: "Only urgent", description: "Publishing is down, or your story did not go live." },
 ];
 
 /** What comes by email. A choice is saved at once, and the live profile shows it after that. */
@@ -51,7 +51,8 @@ export function StaffEmailPreference({ profile, userId }: { profile: unknown; us
         <div>
           <h2 id="staff-email-heading">Email me about</h2>
           <p id="staff-email-times">
-            Email waits from midnight to 7:00 AM ET. At 7:00 AM you get one email about what is still open.
+            The news that your story did not go live comes at any hour, and all other email waits from midnight to 7:00
+            AM ET and comes as one email.
           </p>
         </div>
       </div>

@@ -233,10 +233,10 @@ async function clearMediaAlerts({ firestore, actor, alertIds }) {
 }
 
 /** Email about media alerts is off until the person turns it on in account settings. */
-function wantsAlertEmail(uid, userDoc) {
+function wantsAlertEmail(uid, userDoc, kind) {
   if (!userDoc || userDoc.active === false) return false;
   // The new choice replaces the switch for the accounts that have it (#2107).
-  if (namedStaffAccounts().has(uid)) return emailsKind(userDoc, "colleague");
+  if (namedStaffAccounts().has(uid)) return emailsKind(userDoc, kind);
   return userDoc.preferences?.mediaAlerts?.email === true;
 }
 
@@ -250,7 +250,7 @@ async function readAlertForEmail({ firestore, uid, alertId, registryFn, authoriz
     mediaAlerts(firestore, uid).doc(alertId),
   );
   const profile = user.data();
-  if (!stored.exists || !wantsAlertEmail(uid, profile)) return null;
+  if (!stored.exists || !wantsAlertEmail(uid, profile, stored.get("kind"))) return null;
   // Staff sign in with a verified address, so a colleague's audio access follows their level.
   const actor = {
     uid,

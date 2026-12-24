@@ -83,6 +83,7 @@ const STORY_FIELDS = [
   "published.metadata.spotlightNews",
   "published.metadata.spotlightArchive",
   "scheduledPublishFailure.failedAt",
+  "scheduledPublishFailure.reason",
 ];
 const TRANSCRIPT_FIELDS = [
   "assetId",
@@ -98,6 +99,7 @@ const TRANSCRIPT_FIELDS = [
 
 const isoString = (value) => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null);
 const time = (value) => (value ? Date.parse(value) : 0);
+const plainReason = (value) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 300) : undefined);
 const newestFirst = (left, right) => time(right.at) - time(left.at) || left.id.localeCompare(right.id);
 
 // Faults come first. After `firstForMs` a fault gives its place back to newer work, and no more
@@ -406,7 +408,11 @@ async function readStories({ firestore, user, hiddenPostId, now, limit }) {
         at: isScheduled ? summary.publishAt : (summary.updatedAt ?? null),
         // The scheduler made it a draft again. The next save clears this.
         ...(isoString(stored.scheduledPublishFailure?.failedAt)
-          ? { scheduleFailedAt: stored.scheduledPublishFailure.failedAt }
+          ? {
+              scheduleFailedAt: stored.scheduledPublishFailure.failedAt,
+              // A sentence for the editor, which the editor screen shows too.
+              scheduleFailedReason: plainReason(stored.scheduledPublishFailure.reason),
+            }
           : {}),
       };
     });

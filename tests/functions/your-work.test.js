@@ -360,9 +360,9 @@ describe("stories in Your work", () => {
     const failed = { updatedBy: "system:scheduler", scheduledPublishFailure: { failedAt: ago(1), reason: "No section" } };
     await put("cmsPosts", { mine: story(failed), other: story({ ...failed, createdBy: "staff-2" }), plain: story({ updatedAt: ago(3) }) });
     const { drafts } = await read();
-    expect(drafts.map((row) => [row.id, row.scheduleFailedAt])).toEqual([
-      ["mine", ago(1)],
-      ["plain", undefined],
+    expect(drafts.map((row) => [row.id, row.scheduleFailedAt, row.scheduleFailedReason])).toEqual([
+      ["mine", ago(1), "No section"],
+      ["plain", undefined, undefined],
     ]);
   });
 
