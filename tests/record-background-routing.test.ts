@@ -223,13 +223,15 @@ it("stops a live Program at the deadline of the output that holds its key art", 
   const h = harness(); h.setReply(reply);
   expect(await (await h.request(livePath))!.text()).toBe("Retained static Assets");
 });
-it("keeps the older copy when the key art is not the described art or the reply names another Program", async () => {
+it("keeps the older copy when the reply names another Program, and never waits for prepared key art", async () => {
   const other = liveProgram(); other.headers!["x-njpbs-record-id"] = "program-two";
+  const wrong = harness(); wrong.setReply(other);
+  expect(await (await wrong.request(livePath))!.text()).toBe("Retained static Assets"); expect(wrong.rendered).toBe(0);
   const art = liveProgram(); (art.published as LiveRead).programKeyArt!.original.assetId = "other";
   const missing = liveProgram(); delete (missing.published as LiveRead).programKeyArt;
-  for (const reply of [other, art, missing]) {
+  for (const reply of [art, missing]) {
     const h = harness(); h.setReply(reply);
-    const response = await h.request(livePath); expect(await response!.text()).toBe("Retained static Assets"); expect(h.rendered).toBe(0);
+    expect((await h.request(livePath))?.status).toBe(200); expect(h.rendered).toBe(1);
   }
 });
 

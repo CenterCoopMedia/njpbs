@@ -99,7 +99,7 @@ describe("compiled Program/Event immutable inputs", () => {
     events.assets[0].url = "javascript:alert(1)";
     await expect(projectPublishedRecordRead(events, "/events/", rendererSha, now)).rejects.toThrow();
   });
-  it("renders one edited Program only with key art the build described exactly", async () => {
+  it("renders one edited Program with the prepared key art only when the build described it exactly", async () => {
     const { id: assetId, ...art } = recordAsset("jpeg");
     const file = (format: string) => `/_astro/art.${format}`;
     const keyArt = {
@@ -133,12 +133,11 @@ describe("compiled Program/Event immutable inputs", () => {
       { height: 541 },
       { credit: "New" },
     ]) {
-      await expect(
-        project({ ...read, programKeyArt: { ...keyArt, original: { ...keyArt.original, ...original } } }),
-      ).rejects.toThrow();
+      const other = { ...keyArt, original: { ...keyArt.original, ...original } };
+      expect((await project({ ...read, programKeyArt: other })).programKeyArt).toEqual(art);
     }
-    await expect(project({ ...read, programKeyArt: { ...keyArt, sourceVersion: 8 } })).rejects.toThrow();
-    await expect(project({ ...read, programKeyArt: undefined })).rejects.toThrow();
+    expect((await project({ ...read, programKeyArt: { ...keyArt, sourceVersion: 8 } })).programKeyArt).toEqual(art);
+    expect((await project({ ...read, programKeyArt: undefined })).programKeyArt).toEqual(art);
     await expect(project(read, "/programs/")).rejects.toThrow();
     // The build suppresses this logo on this page, so it lists no art for it.
     const logo = "8ba39d8d-adc2-47d9-af5f-c07dcdf3f10b",

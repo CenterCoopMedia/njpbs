@@ -275,7 +275,10 @@ it("keeps sibling routes and cached assets while fencing the changed record's so
   const verified = (await db.doc("cmsBackgroundOutputs/programs").get()).data()!.receipt;
   await accept(document("program", 11), { operationId: "C".repeat(20) });
   expect((await db.doc("cmsBackgroundOutputs/programs").get()).data()?.lastGood.receipt.digest).toBe(verified.digest);
-  expect((await request(first.canonicalPath)).statusCode).toBe(503);
+  // The prepared page is older, so the accepted source answers and never the old bytes.
+  const newer = await request(first.canonicalPath);
+  expect(newer.body).toMatchObject({ kind: "record", status: 200, headers: { "x-njpbs-source-version": "11" } });
+  expect(newer.body).not.toHaveProperty("bytes");
   const unchanged = await request(sibling.canonicalPath);
   expect(unchanged.body.status).toBe(200); expect(unchanged.body.headers["x-njpbs-source-version"]).toBe("10");
   expect(Buffer.from(unchanged.body.bytes, "base64").toString()).toContain(`first ${sibling.canonicalPath}`);

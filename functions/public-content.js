@@ -465,7 +465,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
           if (result.record?.visible) {
             // A fenced owner (release rebuild, expired withdrawal) answers 503. That is not an
             // ordering fault; report it as itself (#1095: 23 owner 503s logged as "predates").
-            if (response.status !== 200)
+            // The prepared output has no page for a Program that is newer than it.
+            if (response.status !== 200 && response.status !== 404)
               throw new Error(`Record output is unavailable (owner status ${response.status})`);
             const preparedRevision = Number(response.headers.get("x-njpbs-background-context-revision"));
             if (
@@ -549,7 +550,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
                   ...(withdrawn ? { withdrawn: JSON.parse(withdrawn) } : {}),
                   ...(file ? { file } : {}),
                 }),
-            status: index ? 200 : response.status,
+            status: live ? 200 : response.status,
             // The key-art files stop with the prepared output, so a live reply keeps its deadline.
             headers: {
               ...(index

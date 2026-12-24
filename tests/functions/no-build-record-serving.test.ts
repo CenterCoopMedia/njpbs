@@ -237,13 +237,37 @@ it("answers an edited Program from its snapshot while the prepared output is old
   expect(JSON.stringify(result.body)).not.toContain("PRIVATE");
   expect(result.body.headers).not.toHaveProperty("x-njpbs-background-state");
 });
+// A Program that staff publish after the last full build.
+async function prepareNew() {
+  await admit(); await prepareWithArt();
+  const { document, state } = fixture(), id = "program-new", ownedPaths = ["/programs/new-program/", "/shows/new-program/"];
+  const published = snapshots.createPublishedSnapshot({ collection: "cmsPosts", document: { ...document.published.metadata,
+    title: "New program", slug: "new-program", previousSlugs: [], version: 8 }, publishedAt: "2026-10-11T12:00:00.000Z", publishedBy: "editor" });
+  await db.doc(`cmsPosts/${id}`).set({ ...document, id, version: 8, published });
+  await db.runTransaction(async transaction => {
+    const claims = await ownership.prepareRecordRouteClaimsInTransaction({ firestore, transaction, family: "programs", documentId: id, ownedPaths });
+    claims(); transaction.set(db.doc(`${ownership.RECORD_OWNER_COLLECTION}/${id}`), { ...state, documentId: id, sourceVersion: 8, ownedPaths,
+      canonicalPath: ownedPaths[0], snapshotDigest: contract.recordSnapshotDigest(published), contextRevision: 5, contextDigest: context.publicContextDigest(5) });
+  });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 5 });
+}
 async function saveArt() {
   const art = { lifecycle: "active", source: "site_seed", url: artwork.url, mimeType: artwork.mimeType, width: artwork.width, height: artwork.height, altText: "Public art" };
   await db.doc("media_assets/record-art").set(art); await db.doc("media_assets_public/record-art").set(media.mediaProjection(art));
 }
-it("keeps the wait for the full build when the verified output has no key-art file", async () => {
+it("answers an edited Program without prepared art when the verified output has no key-art file", async () => {
   const state = await admit(); await prepare(); await saveArt(); await edit();
-  expect((await request(state.canonicalPath)).statusCode).toBe(503);
+  const { body } = await request(state.canonicalPath);
+  expect(body, JSON.stringify(body)).toMatchObject({ kind: "record", status: 200, published: { assets: [{ id: "record-art" }] } });
+  expect(body.published).not.toHaveProperty("programKeyArt");
+});
+it("answers a new Program that the prepared output does not have", async () => {
+  await prepareNew(); await saveArt();
+  const { body } = await request("/programs/new-program/");
+  expect(body, JSON.stringify(body)).toMatchObject({ kind: "record", status: 200, published: { kind: "published-program", documents: [{ id: "program-new" }] },
+    headers: { "x-njpbs-record-id": "program-new", "x-njpbs-record-visible": "true" } });
+  // An address that no Program owns stays missing.
+  expect((await request("/programs/no-program/")).body).toMatchObject({ kind: "background", status: 404 });
 });
 it("uses the key art of the last verified output and keeps its files through a release switch", async () => {
   const state = await admit(); await prepareWithArt(); await saveArt(); await edit();

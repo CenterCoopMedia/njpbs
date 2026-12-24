@@ -198,8 +198,21 @@ export async function projectPublishedRecordRead(
   });
 }
 
+/** The image of an accepted Program: the one that the build prepared when its description names exactly this art,
+ * else the original, so new art never holds back an edit. Null when the Program shows no art. */
+function acceptedProgramArt(program: CmsProgramBuildData, entry: unknown): PreparedProgramImage | null {
+  const art = program.keyArt;
+  if (!art || isIncorrectProgramArtwork(program.path, art)) return null;
+  try {
+    return assertProgramKeyArt(entry, program);
+  } catch {
+    const { url, mimeType, width, height, credit } = art;
+    return { url, mimeType, width, height, credit };
+  }
+}
+
 /** One accepted Program, read while the prepared family output is older. The caller owns the family query, the
- * record identity and after-render revalidation. Key art that the build did not describe exactly refuses. */
+ * record identity and after-render revalidation. */
 export async function projectPublishedProgramRead(
   input: unknown,
   path: string,
@@ -218,8 +231,7 @@ export async function projectPublishedProgramRead(
   const route = projectPublishedRecordRoute({ ...read, kind: "published-record-family" }, path, now);
   const program = route?.programs[0];
   if (!program) throw new Error("Published Program route differs");
-  const artwork = program.keyArt && !isIncorrectProgramArtwork(program.path, program.keyArt) ? program.keyArt : null;
-  const programKeyArt = artwork ? assertProgramKeyArt(keyArt, { ...program, keyArt: artwork }) : null;
+  const programKeyArt = acceptedProgramArt(program, keyArt);
   // The family projection keeps every other check. Its image catalog does not apply to one Program.
   const content = await projectPublishedRecordRead(
     { ...read, kind: "published-record-family" },
@@ -232,8 +244,7 @@ export async function projectPublishedProgramRead(
   return content;
 }
 
-/** Every accepted Program, read while the prepared list is older. The list needs no exact art: a Program without
- * its prepared art shows the original image, so one new image never holds back the list. */
+/** Every accepted Program, read while the prepared list is older. */
 export async function projectPublishedProgramIndexRead(
   input: unknown,
   rendererSha: string,
@@ -245,19 +256,9 @@ export async function projectPublishedProgramIndexRead(
   const family = { ...read, kind: "published-record-family" };
   const route = projectPublishedRecordRoute(family, "/programs/", now);
   const programGridArt = (route?.programs ?? []).flatMap((program) => {
-    const art = program.keyArt;
-    if (!art || isIncorrectProgramArtwork(program.path, art)) return [];
-    const { url, mimeType, width, height, credit } = art;
-    let image: PreparedProgramImage = { url, mimeType, width, height, credit };
-    try {
-      image = assertProgramKeyArt(
-        entries.find((entry) => object(entry) && entry.programId === program.programId),
-        program,
-      );
-    } catch {
-      /* The build has not prepared this image yet. */
-    }
-    return [{ programId: program.programId, image }];
+    const entry = entries.find((value) => object(value) && value.programId === program.programId);
+    const image = acceptedProgramArt(program, entry);
+    return image ? [{ programId: program.programId, image }] : [];
   });
   const content = await projectPublishedRecordRead(family, "/programs/", rendererSha, now, { programGridArt });
   if (!content) throw new Error("Published Program list differs");
