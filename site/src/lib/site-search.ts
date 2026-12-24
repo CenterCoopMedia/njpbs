@@ -115,6 +115,13 @@ function resultItem(result: SearchResult): HTMLLIElement {
   const excerpt = document.createElement("p");
   excerpt.append(pagefindExcerpt(result.excerpt, result.content));
   item.append(heading);
+  // A special has the same title as its program, so the result says which of the two it is.
+  const program = /^\/watch\/programs\/[^/]+\/([^/]+\/)?$/.exec(url.pathname);
+  if (program) {
+    const label = document.createElement("small");
+    label.textContent = program[1] ? "Video" : "Program";
+    item.append(label);
+  }
   if (result.meta.archive === SPOTLIGHT_ARCHIVE_LABEL) {
     const label = document.createElement("small");
     label.textContent = SPOTLIGHT_ARCHIVE_LABEL;

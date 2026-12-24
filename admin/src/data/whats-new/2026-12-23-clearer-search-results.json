@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Search results on the website are easier to read",
+  "body": "In the website search, a result for a program now says Program and a result for one of its videos says Video, so two results with the same title are easy to tell apart. The short text under each result no longer runs words together.",
+  "prs": []
+}
