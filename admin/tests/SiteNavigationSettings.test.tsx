@@ -223,6 +223,50 @@ describe("Site navigation settings", () => {
     expect(options.some((text) => text?.startsWith("Draft only"))).toBe(false);
   });
 
+  it("keeps a new link out of a save until it has a label and a page", async () => {
+    const { save } = await renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add header link" }));
+    const label = linkInspector().getByRole("textbox", { name: "Label" });
+    const page = linkInspector().getByRole("combobox", { name: "Page" });
+    expect(label).toHaveValue("");
+    expect(page).toHaveValue("");
+    expect(page).toHaveAccessibleDescription("Choose a page.");
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+
+    fireEvent.change(label, { target: { value: "Weather" } });
+    expect(within(headerArea()).getByText("Choose a page. Correct this link in Link settings.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+
+    fireEvent.change(page, { target: { value: "contact" } });
+    expect(page).not.toHaveAttribute("aria-invalid");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not pick a page for staff when a link changes to the Page type", async () => {
+    await renderPanel();
+
+    fireEvent.click(within(headerArea()).getAllByRole("button", { name: /^Edit / })[0]);
+    const type = linkInspector().getByRole("combobox", { name: "Links to" });
+    fireEvent.change(type, { target: { value: "href" } });
+    fireEvent.change(type, { target: { value: "page" } });
+
+    expect(linkInspector().getByRole("combobox", { name: "Page" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  });
+
+  it("starts a new footer column without a heading, and blocks a save until it has one", async () => {
+    await renderPanel();
+
+    fireEvent.click(within(footerArea()).getByRole("button", { name: "Add footer column" }));
+
+    const heading = within(footerArea()).getAllByRole("textbox", { name: "Column heading" }).at(-1);
+    expect(heading).toHaveValue("");
+    expect(heading).toHaveAccessibleDescription(/Enter a heading\./);
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  });
+
   it("moves a header link with focus on the moved item and announces the move", async () => {
     await renderPanel();
     expect(headerLabels().slice(0, 3)).toEqual(["Live", "On demand", "Schedule"]);
@@ -339,6 +383,9 @@ describe("Site navigation settings", () => {
       fireEvent.change(target, { target: { value: choice } });
       expect(checkbox).not.toBeChecked();
       expect(checkbox).toBeDisabled();
+      if (choice === "page") {
+        fireEvent.change(linkInspector().getByRole("combobox", { name: "Page" }), { target: { value: "about" } });
+      }
       fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
       await waitFor(() => expect(props.save).toHaveBeenCalledTimes(1));
       expect(vi.mocked(props.save).mock.calls[0][0].values.header[1].external).toBe(false);
