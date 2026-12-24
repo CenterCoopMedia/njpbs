@@ -51,7 +51,15 @@ describe("hide time rules", () => {
     const parse = (block: PageBlock, ...rest: PageBlock[]) => parseBlocks(placed(block, ...rest)).ok;
     expect(parse(text("a", { hideAfter: END }))).toBe(true);
     expect(parse(row("r", { hideAfter: END }), text("a", { layout: { rowId: "r", column: 0 } }))).toBe(true);
-    for (const hideAfter of ["2026-12-31", "2027-01-01T04:59:00Z", "", null, 1, "tomorrow"])
+    for (const hideAfter of [
+      "2026-12-31",
+      "2027-01-01T04:59:00Z",
+      "",
+      null,
+      1,
+      "tomorrow",
+      "+010000-01-01T00:00:00.000Z",
+    ])
       expect(parse(text("a", { hideAfter }))).toBe(false);
     expect(parse(row("r"), text("a", { hideAfter: END, layout: { rowId: "r", column: 0 } }))).toBe(false);
     expect(parse(text("a", { hideAfter: END, section: "home-passport-copy" }))).toBe(false);

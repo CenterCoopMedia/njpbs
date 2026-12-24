@@ -17,9 +17,9 @@ interface HideTimeOwner {
   hideAfter?: string;
 }
 
-/** The one stored form: `toISOString` output, so two copies of a time compare as text. */
+/** The one stored form: `toISOString` output with a four-digit year, so text order is time order. */
 export function hideAfterInstant(value: unknown): number | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string" || !/^\d{4}-/.test(value)) return null;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : null;
 }

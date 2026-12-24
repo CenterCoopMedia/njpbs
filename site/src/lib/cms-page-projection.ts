@@ -25,7 +25,7 @@ import {
 import { validateSection, type SectionId } from "../../../packages/content-core/src/editor-admin.ts";
 import { publicPagePath, isAvailablePageSlug, publicPage } from "../../../packages/content-core/src/public-pages.ts";
 import { isPublishable } from "./publish-gate.ts";
-import { projectDatasetFigures } from "./dataset-figures-projection.ts";
+import { datasetFiguresFor, projectDatasetFigures } from "./dataset-figures-projection.ts";
 import type { CmsPageDoc, CmsPageBuildData, CmsPublicAsset, CmsContentSelection } from "./cms-loader.ts";
 
 type ProjectOptions = CmsContentSelection & { now: Date; assets?: ReadonlyMap<string, CmsPublicAsset> };
@@ -384,6 +384,7 @@ export function projectCmsPage(doc: CmsPageDoc, options: ProjectOptions): CmsPag
 
   // After the frozen figures are checked: they cover every saved section, also one that has ended.
   blocks = blocksAt(blocks, options.now);
+  datasetFigures = datasetFiguresFor(datasetFigures, blocks);
 
   const hubError = dataHubPageError(doc.id, metadata.dataHubCompositionVersion, blocks);
   if (hubError) throw new Error(hubError);
