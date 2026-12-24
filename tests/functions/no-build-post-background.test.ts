@@ -414,3 +414,62 @@ it("persists and logs the same sanitized renderer diagnostic without altering th
     expect(build).toHaveBeenCalledOnce();
   } finally { log.mockRestore(); transactions.mockRestore(); }
 });
+
+// A publish waits for the pass before its job, so the pass must not take longer with each Post.
+async function withdrawnOwners(from: number, to: number) {
+  const state = (await firestore.doc(publication.STATE_PATH).get()).data()!;
+  const batch = firestore.batch();
+  for (let index = from; index < to; index += 1) {
+    const postId = `gone-${index}`, id = `gone${String(index).padStart(16, "0")}`;
+    batch.set(firestore.doc(`system/publicDeployment/noBuildPostOwners/${postId}`), { ...state, postId, operationId: id,
+      slug: postId, ownedSlugs: [postId], visible: false });
+    batch.set(firestore.doc(`cmsPublishQueue/${id}`), { transport: "post-no-build-v1", homeAffected: true,
+      noBuildPost: { postId, operationId: id, sourceVersion: 3, visible: false } });
+  }
+  await batch.commit();
+}
+async function passReads() {
+  const maintain = noBuildPostMaintenance({ firestore, commitSha, stateDirectory: path.join(directory, "reads"),
+    distDirectory: path.join(directory, "dist"), buildEnvironment: { NO_BUILD_POST_ID: "pilot-post" } })!;
+  const reads = vi.spyOn(Object.getPrototypeOf(firestore.doc("a/b")), "get");
+  const transactions = vi.spyOn(firestore, "runTransaction");
+  try {
+    await maintain();
+    return { reads: reads.mock.calls.length, transactions: transactions.mock.calls.length };
+  } finally {
+    reads.mockRestore();
+    transactions.mockRestore();
+  }
+}
+
+it("makes the same number of Firestore calls with 2 and with 40 withdrawn Posts", async () => {
+  await firestore.doc("cmsBackgroundOutputs/listings").update({ status: "verified",
+    contextDigest: context.publicContextDigest(1), receipt: { rendererSha: commitSha } });
+  await withdrawnOwners(0, 2);
+  const few = await passReads();
+  await withdrawnOwners(2, 40);
+  expect(await passReads()).toEqual(few);
+});
+
+it("still starts a reserved withdrawal build and records the first Home failure", async () => {
+  await withdrawnOwners(0, 3);
+  const [reserved, failedHome, plain] = [0, 1, 2].map((index) => firestore.doc(`cmsPublishQueue/gone${String(index).padStart(16, "0")}`));
+  const build = (queueId: string, status: string) => ({ homeFullBuild: { schemaVersion: 1, queueId, status } });
+  await reserved.update(build("r".repeat(20), "reserved"));
+  await failedHome.update(build("q".repeat(20), "queued"));
+  await firestore.doc(`cmsPublishQueue/${"q".repeat(20)}`).set({ status: "pending" });
+  await firestore.doc("cmsBackgroundOutputs/home").set({ status: "failed" });
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await passReads();
+  } finally {
+    errors.mockRestore();
+  }
+  // The fixture has no deployment, so the start is refused and that refusal is recorded.
+  expect((await reserved.get()).data()).toMatchObject({ homeFullBuildError: "home_withdrawal_full_build_enqueue_failed" });
+  expect((await failedHome.get()).data()?.homeFallback).toMatchObject({ reason: "first_home_generation_failed" });
+  expect((await firestore.doc(`cmsPublishQueue/${"q".repeat(20)}`).get()).data()?.homeFallback).toBeDefined();
+  const unchanged = (await plain.get()).data();
+  expect(unchanged).not.toHaveProperty("homeFallback");
+  expect(unchanged).not.toHaveProperty("homeFullBuildError");
+});
