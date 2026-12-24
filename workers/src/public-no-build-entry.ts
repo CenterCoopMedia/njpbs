@@ -1,4 +1,4 @@
-import { spotlightMoved } from "../../packages/content-core/src/spotlight-move";
+import { spotlightMoved, spotlightPages } from "../../packages/content-core/src/spotlight-move";
 import { publicRecordFamily, readDurableRecordAuthority } from "./durable-record-withdrawals";
 import { servePublicRequest } from "./public-worker";
 import { createNoBuildPageWorker, isPageScheduleExportPath } from "./no-build-page-worker";
@@ -23,7 +23,7 @@ import { archiveListResponse, withArchiveSitemap } from "./public-archive-lists"
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
 import { oldLinkResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
-import { withMainStory } from "./public-archive-double";
+import { spotlightMainAddress, withMainStory } from "./public-archive-double";
 import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { holdLargeFiles } from "./held-large-files";
@@ -86,6 +86,21 @@ export default {
   },
 } satisfies ExportedHandler<PublicEnv>;
 
+/** The sitemap line and the main address of a story, for the section before and after the move. */
+async function withSpotlightAddresses(
+  request: Request,
+  page: Response,
+  moved: boolean,
+  env: PublicEnv,
+): Promise<Response> {
+  const mapped = moved ? await withArchiveSitemap(request, page) : page;
+  // The header of a Post proves its exact bytes, so only a story from the archive can change here.
+  if (mapped.headers.has("x-njpbs-html-sha256")) return mapped;
+  return withMainStory(request, withTopicLinks(request, mapped), (slug) =>
+    spotlightMainAddress(slug, moved, env.CMS_API),
+  );
+}
+
 async function serve(
   request: Request,
   env: PublicEnv,
@@ -125,7 +140,7 @@ async function serve(
     waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (feedImage) return feedImage;
-  const spotlight = spotlightMoved(target.environment);
+  const spotlight = spotlightPages(target.environment);
   if (spotlight) {
     const list = await archiveListResponse(
       request,
@@ -274,15 +289,12 @@ async function serve(
   });
   const page = await storyUnavailableResponse(request, author, fetchAsset);
   if (!spotlight) return page;
-  const moved = await oldLinkResponse(request, page, {
+  const oldLink = await oldLinkResponse(request, page, {
     storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
     topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
     readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
     readPage: (path) => serve(new Request(new URL(path, request.url), { method: "HEAD" }), env, ctx, target, false),
   });
-  if (moved) return moved;
-  const mapped = await withArchiveSitemap(request, page);
-  // The header of a Post proves its exact bytes, so only a story from the archive can change here.
-  if (mapped.headers.has("x-njpbs-html-sha256")) return mapped;
-  return withMainStory(request, withTopicLinks(request, mapped), (slug) => env.CMS_API.getSpotlightMainStory(slug));
+  if (oldLink) return oldLink;
+  return withSpotlightAddresses(request, page, spotlightMoved(target.environment), env);
 }

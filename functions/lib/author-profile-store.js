@@ -327,7 +327,7 @@ async function readTakenSlugs(transaction, firestore) {
 
 /** The list of old NJ Spotlight stories at this address, or null. */
 async function archiveList(transaction, firestore, slug) {
-  if (!require("./spotlight-move").spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT)) return null;
+  if (!require("./spotlight-move").spotlightPages(process.env.CMS_DEPLOYMENT_ENVIRONMENT)) return null;
   const { AUTHORS } = require("./spotlight-authors");
   const found = await transaction.get(firestore.doc(`${AUTHORS}/${slug}`));
   return found.exists ? found : null;

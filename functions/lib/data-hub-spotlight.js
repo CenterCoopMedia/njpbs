@@ -3,7 +3,7 @@
 const { parseReportingMapping, reportingStoryUrl } = require("./data-hub-reporting");
 const ORIGIN = "https://www.njspotlightnews.org/wp-json/wp/v2/";
 const boardwalk = require("./spotlight-story-reader");
-const { spotlightArchiveEnabled } = boardwalk;
+const { storiesFromBoardwalk } = boardwalk;
 const termCache = new Map();
 const {
   reportingQueryKey,
@@ -127,7 +127,7 @@ function projectStories(rows, now) {
 async function readSpotlightTerms(
   taxonomy,
   search,
-  { fetchImpl = fetch, clock = Date.now, signal, fromBoardwalk = spotlightArchiveEnabled() } = {},
+  { fetchImpl = fetch, clock = Date.now, signal, fromBoardwalk = storiesFromBoardwalk() } = {},
 ) {
   if (
     !["tags", "categories"].includes(taxonomy) ||
@@ -208,7 +208,7 @@ async function readBoardwalkStories(query, options) {
 async function refreshSpotlightReporting(
   mappings,
   previous,
-  { fetchImpl = fetch, clock = Date.now, signal, fromBoardwalk = spotlightArchiveEnabled() } = {},
+  { fetchImpl = fetch, clock = Date.now, signal, fromBoardwalk = storiesFromBoardwalk() } = {},
 ) {
   if (!Array.isArray(mappings) || mappings.length > 19) throw new Error("Reporting mappings exceed their bound.");
   mappings.forEach(parseReportingMapping);

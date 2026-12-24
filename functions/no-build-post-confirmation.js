@@ -19,7 +19,7 @@ const {
 
 const { publicationTarget } = require("./lib/publication-target");
 const { CMS_EDGE_ORIGIN_SECRET } = require("./lib/cms-edge");
-const SPOTLIGHT_MOVED = require("./lib/spotlight-move").spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
+const SPOTLIGHT_PAGES = require("./lib/spotlight-move").spotlightPages(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
 const DEVELOPMENT = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
 
 const PURGE_TOKEN = defineSecret("CMS_MEDIA_CACHE_PURGE_TOKEN");
@@ -48,8 +48,8 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
     firestore = db,
     config = purgeConfigFn,
     readback = readbackOptions,
-    archiveAuthors = SPOTLIGHT_MOVED,
-    saveStories = SPOTLIGHT_MOVED
+    archiveAuthors = SPOTLIGHT_PAGES,
+    saveStories = SPOTLIGHT_PAGES
       ? (changes) => require("./lib/spotlight-stories").saveStories(changes, { secret: CMS_EDGE_ORIGIN_SECRET.value() })
       : null,
     ...network

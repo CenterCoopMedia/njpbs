@@ -5,7 +5,7 @@ import {
   hasCapability,
   type Principal,
 } from "../../../packages/content-core/src/rbac";
-import { spotlightMoved } from "../../../packages/content-core/src/spotlight-move";
+import { spotlightPages } from "../../../packages/content-core/src/spotlight-move";
 
 // #380 placeholder: draft/lifecycle status gating is not modeled yet. It composes
 // beside the capability check, never inside rbac. Always passes for now.
@@ -123,7 +123,7 @@ export function canUseEditorLocks(principal: Principal): boolean {
 // decisions.
 /** The NJ Spotlight archive shows where NJ Spotlight News is a part of this site (#1395). */
 export function spotlightArchiveEnabled(): boolean {
-  return spotlightMoved(import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT);
+  return spotlightPages(import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT);
 }
 
 export function canUseContentStudio(principal: Principal): boolean {
