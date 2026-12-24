@@ -1,4 +1,7 @@
-/** Stories that another newsroom published first, and whose text names the page there as the original. */
+/**
+ * Stories that another newsroom published first. The text names the page there as the original, or
+ * editors set that page as the main address in WordPress.
+ */
 const ORIGINAL_PAGES = new Map([
   [
     "14-06-12-medicare-taken-for-a-ride-by-ambulance-companies-in-new-jersey",
@@ -8,6 +11,18 @@ const ORIGINAL_PAGES = new Map([
   [
     "hoboken-other-cities-now-use-laws-that-took-down-mobster-against-big-oil",
     "https://grist.org/accountability/hoboken-rico-lawsuit-oil-companies/",
+  ],
+  [
+    "segregated-why-these-nj-schools-are-so-diverse-while-many-are-segregated-afforda",
+    "https://gothamist.com/news/why-these-nj-schools-are-so-diverse-while-many-are-segregated-affordable-housing-has-been-key",
+  ],
+  [
+    "scholar-seeks-to-correct-record-16-years-after-tyler-clementi-death",
+    "https://newjerseymonitor.com/2026/09/22/tyler-clementi-death-rutgers/",
+  ],
+  [
+    "gun-owners-challenge-nj-law-on-knives-slingshots-and-more",
+    "https://newjerseymonitor.com/2026/09/22/gun-owners-lawsuit-nj-weapons-ban/",
   ],
 ]);
 

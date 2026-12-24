@@ -379,8 +379,16 @@ function bylineLine(story, names) {
     .replace(/, ([^,]*)$/, " and $1");
 }
 
+/** Whether a block is the player of a video, recording or chart that no longer exists. */
+function playsGone({ type, data }, gonePlayers) {
+  const url =
+    type === "embed" ? data.url : type === "html" && /^<iframe src="([^"]+)"[^>]*><\/iframe>$/.exec(data.html)?.[1];
+  const ids = url ? url.replace(/%[\da-f]{2}/gi, " ").split(/[^\w-]+/) : [];
+  return ids.some((id) => gonePlayers.has(id));
+}
+
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
-function convertWithPhotos(story, { source, lookup, media, links, names, hidesPhoto }) {
+function convertWithPhotos(story, { source, lookup, media, links, names, hidesPhoto, gonePlayers = new Set() }) {
   const options = {
     hidesPhoto,
     permalink: story.permalink,
@@ -409,7 +417,9 @@ function convertWithPhotos(story, { source, lookup, media, links, names, hidesPh
     }),
   });
   const ordered = (list) => list.map((block, order) => ({ ...block, order }));
-  const blocks = ordered(withoutRepeatedLine(converted, [storyTitle(story), bylineLine(story, names)].filter(letters)));
+  // A player with nothing to play is an empty box.
+  const shown = converted.filter((block) => !playsGone(block, gonePlayers));
+  const blocks = ordered(withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters)));
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
   const featured = attachment ? media.find(attachment.attachmentUrl) : null;
   const image = featured?.kind === "image" ? featured : null;
