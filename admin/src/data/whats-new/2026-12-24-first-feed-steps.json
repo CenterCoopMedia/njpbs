@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Steps for a plugin's first feed",
+  "body": "A plugin that has not sent numbers yet now shows Waiting for first feed instead of Held. Open Send the first feed on its page for the steps, the address to copy, and links to the plugin's GitHub pages.",
+  "prs": []
+}

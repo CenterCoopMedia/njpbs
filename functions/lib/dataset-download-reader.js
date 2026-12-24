@@ -10,6 +10,36 @@ const {
 const { readApprovedDatasetProjection, approvedRevisionProjection } = require("./dataset-dependencies");
 
 /**
+ * True when readers may see this approved revision: its license opens it at approval, or a published figure shows it.
+ * `record` is the dataset's document.
+ */
+async function revisionIsPublic({ firestore, transaction, record, projection }) {
+  const { datasetId, releaseId, revision, release } = projection;
+  if (datasetDownloadBeforeUse(release.reuse)) return true;
+  if (!(record.publishedUseCount > 0)) return false;
+  // An approval that updates published figures marks the revision, before the pages have it.
+  const stored = (
+    await transaction.get(
+      firestore
+        .doc(`cmsDatasets/${datasetId}`)
+        .collection("releases")
+        .doc(releaseId)
+        .collection("revisions")
+        .doc(String(revision)),
+    )
+  ).data();
+  if (stored?.shownPublicly === true) return true;
+  const uses = await firestore
+    .collection("cmsDatasetUses")
+    .where("datasetId", "==", datasetId)
+    .where("releaseId", "==", releaseId)
+    .where("revision", "==", revision)
+    .limit(1)
+    .get();
+  return !uses.empty;
+}
+
+/**
  * The approved projection a public download serves (#1179), or why it serves none.
  * - "missing" (404): no such dataset, release or approved revision.
  * - "gone" (410): the dataset is archived, or the release's current revision or the named one has denied export
@@ -47,22 +77,9 @@ async function readDatasetDownload({ firestore, request }) {
     datasetId: request.datasetId,
     version: { mode: "pinned", releaseId },
   });
-  const open = async ({ release, revision }) => {
-    if (!datasetReleaseDownloadable(release.reuse)) return false;
-    if (datasetDownloadBeforeUse(release.reuse)) return true;
-    if (!(record.publishedUseCount > 0)) return false;
-    // An approval that updates published figures marks the revision, before the pages have it.
-    const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data();
-    if (stored?.shownPublicly === true) return true;
-    const uses = await firestore
-      .collection("cmsDatasetUses")
-      .where("datasetId", "==", request.datasetId)
-      .where("releaseId", "==", releaseId)
-      .where("revision", "==", revision)
-      .limit(1)
-      .get();
-    return !uses.empty;
-  };
+  const open = async (projection) =>
+    datasetReleaseDownloadable(projection.release.reuse) &&
+    revisionIsPublic({ firestore, transaction, record, projection });
   if (request.revision === null || request.revision === current.revision)
     return (await open(current)) ? { kind: "download", projection: current } : { kind: "gone" };
   // A correction that denies export rights withdraws every revision. Otherwise each revision has its own rights.
@@ -108,4 +125,4 @@ async function readDatasetList({ firestore, log = console }) {
   return { datasets: datasets.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)) };
 }
 
-module.exports = { readDatasetDownload, readDatasetList };
+module.exports = { revisionIsPublic, readDatasetDownload, readDatasetList };

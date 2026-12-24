@@ -8,7 +8,7 @@
 import { pluginResponseHeaders } from "../../packages/content-core/src/plugin-headers";
 
 export const PLUGIN_FILE_PREFIX = "/plugin-files/";
-const PLUGIN_FILE_FUNCTION = "cmsPluginFile";
+export const PLUGIN_FILE_FUNCTION = "cmsPluginFile";
 
 const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
   ["html", "text/html; charset=utf-8"],

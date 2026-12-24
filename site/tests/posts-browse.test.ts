@@ -29,7 +29,11 @@ const config: PostsBrowseConfig = {
   ],
 };
 const posts: BrowsePost[] = [
-  { categories: ["Education"], tags: ["schools & families", "new subject"], image: { url: "/first.webp" } },
+  {
+    categories: ["Education"],
+    tags: ["schools & families", "new subject"],
+    image: { url: "/first.webp", width: 1200, height: 800 },
+  },
   { categories: ["education", "Education"], tags: ["schools & families"] },
 ];
 describe("Posts browsing", () => {
@@ -95,8 +99,10 @@ describe("Posts browsing", () => {
     expect(validatePostsBrowse({ groups: [] })).toBeNull();
     expect(postsBrowseCollections(posts, { groups: [] }).collections.map((g) => g.id)).toEqual(["unassigned-subjects"]);
     expect(
-      postsBrowseCollections([{ categories: ["Education"], tags: [], image: { url: "/unrelated.webp" } }], config)
-        .collections[0].image,
+      postsBrowseCollections(
+        [{ categories: ["Education"], tags: [], image: { url: "/unrelated.webp", width: 1200, height: 800 } }],
+        config,
+      ).collections[0].image,
     ).toBeUndefined();
   });
   it("uses the published arrangement while working values differ and reads historical v1", () => {

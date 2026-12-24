@@ -1,4 +1,4 @@
-import { archiveTopicSlug } from "./archive-topics";
+import { archiveTopicSlug } from "./archive-topics.ts";
 
 /** The sections of the old NJ Spotlight site whose topic page here has the same address name. */
 const SECTIONS = new Set(

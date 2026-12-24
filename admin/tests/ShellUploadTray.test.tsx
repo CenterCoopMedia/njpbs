@@ -15,6 +15,7 @@ import {
   retryDetailsFor,
   updateUploadRow,
 } from "../src/lib/upload-batch-store";
+import { RECONNECTING_MESSAGE } from "../src/lib/upload-wait";
 import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
 import type { MediaAssetSummary } from "../src/lib/functions";
 
@@ -67,6 +68,26 @@ function renderShell(onExit = vi.fn(), editor = false, canOpenRecycleBin = false
 }
 
 describe("ShellUploadTray", () => {
+  it("says at the top of the list that the upload waits for the connection", async () => {
+    renderShell(vi.fn());
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    act(() => {
+      publishUploadQueue(owner, [
+        { id: "a", name: "harbor.jpg", status: "succeeded", asset },
+        { id: "c", name: "pier.jpg", status: "uploading", asset: null },
+        { id: "b", name: "dock.jpg", status: "uploading", asset: null },
+      ]);
+      setUploadBatchRunning(owner, true);
+      detach();
+    });
+    expect((await screen.findAllByText("1 of 3 done")).length).toBeGreaterThan(0);
+    act(() => updateUploadRow(owner, "b", { message: RECONNECTING_MESSAGE }));
+    expect(screen.getByText("Waiting for the connection, 1 of 3 done", { selector: "header span" })).toBeVisible();
+    act(() => updateUploadRow(owner, "b", { status: "succeeded", message: undefined }));
+    expect(screen.getByText("2 of 3 done", { selector: "header span" })).toBeVisible();
+  });
+
   it("shows a closed form's batch in any workspace and asks before sign-out ends it", async () => {
     const onExit = vi.fn();
     const router = renderShell(onExit);
@@ -249,7 +270,7 @@ describe("sending a failed upload again from the tray", () => {
       keepFailedUpload(owner, "c", file, {}, send);
     });
     // The collapsed tray shows only this line, so it names the file.
-    expect(await screen.findByText("dock.jpg not uploaded", { selector: "header span" })).toBeVisible();
+    expect(await screen.findByText("1 of 2 done, not uploaded: dock.jpg", { selector: "header span" })).toBeVisible();
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("dock.jpg");
     expect(screen.queryByRole("button", { name: "Try all again" })).not.toBeInTheDocument();
 
@@ -287,7 +308,7 @@ describe("sending a failed upload again from the tray", () => {
         });
       }
     });
-    expect(await screen.findByText("3 files not uploaded", { selector: "header span" })).toBeVisible();
+    expect(await screen.findByText("0 of 3 done, 3 files not uploaded", { selector: "header span" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Try all again" }));
     await waitFor(() => expect(sent).toEqual(["a.jpg"]));
     fireEvent.click(screen.getByRole("button", { name: "Stop b.jpg" }));

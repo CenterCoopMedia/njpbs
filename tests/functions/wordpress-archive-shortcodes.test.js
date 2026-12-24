@@ -297,6 +297,11 @@ it("points a link to an old address of an imported story at its Post, and only t
   const links = linkIndex({ stories: [others[3]], archive: others, slugs: new Map([["5", "the-budget"]]), media: mediaIndex([]) });
   expect(links.get(`${old}/news/video/the-budget/`)).toBeUndefined();
   expect(links.get(`${old}/video/the-budget/`)).toBe("/njspotlight/the-budget/");
+  // Our site leads the path of a section, tag or author to its page. It does not know the others.
+  for (const path of ["/nj-decides-2023/", "/category/coronavirus-in-new-jersey/", "/tag/water/", "/author/ann-reed/"])
+    expect(links.get(`http://www.njspotlight.com${path}#top`)).toBe(path);
+  for (const url of [`${old}/`, `${old}/member-benefits/`, "https://example.org/politics/", "not an address"])
+    expect(links.get(url)).toBeUndefined();
 });
 
 it("drops a first line that only repeats the byline", () => {

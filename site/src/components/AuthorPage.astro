@@ -1,9 +1,12 @@
 ---
+import { cardImage } from "../../../packages/content-core/src/cms-image-variants.ts";
+import type { CmsImageThumbnail } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { contentLink } from "../../../packages/content-core/src/content-link.ts";
 import { placedLeadImageStyle } from "../../../packages/content-core/src/lead-image-placement.ts";
 import PostPublication from "./PostPublication.astro";
 import AuthorSocialLinks from "./AuthorSocialLinks.astro";
 import { formatEditorialDate } from "../lib/editorial-date-format";
+import { portraitImage } from "../lib/author-portrait-display";
 import { staffInitials } from "../lib/staff-directory";
 import type { AuthorPostListing } from "../lib/author-pages";
 
@@ -14,6 +17,7 @@ interface Author {
   photo: {
     url: string;
     displayUrl: string;
+    thumbnails?: readonly CmsImageThumbnail[];
     width: number;
     height: number;
     focalX: number;
@@ -29,6 +33,15 @@ interface Props {
 }
 
 const { author, listings } = Astro.props as Props;
+const portraitFrames = [{ width: "20rem", height: 380 }];
+const featuredFrames = [
+  { media: "(max-width: 900px)", width: "calc(100vw - 2rem)", height: 320 },
+  { width: "46rem", height: 440 },
+];
+const cardFrames = [
+  { media: "(max-width: 680px)", width: "calc(100vw - 2rem)" },
+  { width: "23rem", height: 207 },
+];
 const initials = staffInitials(author.displayName);
 const featured = listings.find((item) => item.pinned) ?? null;
 const recent = featured ? listings.filter((item) => item.postId !== featured.postId) : listings;
@@ -46,9 +59,7 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
           <div class="author-portrait__media">
             {author.photo ? (
               <img
-                src={author.photo.displayUrl}
-                width={author.photo.width}
-                height={author.photo.height}
+                {...portraitImage(author.photo, portraitFrames)}
                 alt=""
                 decoding="async"
                 style={`object-position: ${author.photo.focalX}% ${author.photo.focalY}%`}
@@ -103,9 +114,7 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
               <span class="featured-post__media">
                 {featured.thumbnail ? (
                   <img
-                    src={featured.thumbnail.url}
-                    width={featured.thumbnail.width}
-                    height={featured.thumbnail.height}
+                    {...cardImage(featured.thumbnail, featuredFrames)}
                     alt={featured.thumbnail.alt}
                     style={placedLeadImageStyle(featured.thumbnail.placement)}
                     loading="lazy"
@@ -155,9 +164,7 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
                     <span class="post-card__media">
                       {item.thumbnail ? (
                         <img
-                          src={item.thumbnail.url}
-                          width={item.thumbnail.width}
-                          height={item.thumbnail.height}
+                          {...cardImage(item.thumbnail, cardFrames)}
                           alt={item.thumbnail.alt}
                           style={placedLeadImageStyle(item.thumbnail.placement)}
                           loading="lazy"

@@ -367,9 +367,18 @@ export function pluginState(status: PluginStatus): "Off" | "Held" | "Needs appro
   return "On";
 }
 
+/** Whether no feed has ever arrived. A failed look for one, a source hold, then holds nothing back. */
+const awaitsFirstFeed = (connection: PluginConnection) =>
+  !connection.lastGoodAt &&
+  !connection.lastSourceSuccessAt &&
+  !connection.pendingDigest &&
+  !connection.feedFailure &&
+  (!connection.lastHoldReason || connection.holdKind === "source");
+
 /** The plain-words state of one connection, never told by color alone. */
 export function connectionState(connection: PluginConnection): string {
   if (connection.paused) return "Paused";
+  if (awaitsFirstFeed(connection)) return "No feed yet";
   if (connection.lastHoldReason) return "Held";
   if (awaitsApproval(connection)) return "Waiting for approval";
   if (connection.feedFailure) return "Last feed failed";

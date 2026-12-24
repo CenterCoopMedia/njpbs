@@ -20,7 +20,6 @@ const {
 const { publicationTarget } = require("./lib/publication-target");
 const { CMS_EDGE_ORIGIN_SECRET } = require("./lib/cms-edge");
 const DEVELOPMENT = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
-const productionAlerts = DEVELOPMENT ? null : require("./bug-report-delivery");
 
 const PURGE_TOKEN = defineSecret("CMS_MEDIA_CACHE_PURGE_TOKEN");
 const ZONE_ID = defineString("CMS_MEDIA_CLOUDFLARE_ZONE_ID", { default: "" });
@@ -268,9 +267,7 @@ const onNoBuildPostConfirmationRecovery = onSchedule(
     concurrency: 1,
     memory: CONFIRMATION_MEMORY,
     retryCount: 0,
-    secrets: DEVELOPMENT
-      ? confirmationSecrets
-      : [PURGE_TOKEN, CMS_EDGE_ORIGIN_SECRET, productionAlerts.TELEGRAM_BOT_TOKEN],
+    secrets: confirmationSecrets,
   },
   async () => {
     if (process.env.FUNCTIONS_EMULATOR === "true") return;
@@ -281,13 +278,8 @@ const onNoBuildPostConfirmationRecovery = onSchedule(
       if (!DEVELOPMENT)
         await require("./lib/post-background-alerts").checkPostBackgroundAlerts({
           firestore: db,
-          send: (message) => {
-            const client = productionAlerts.createTelegramClient({
-              fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5_000) }),
-            });
-            // The client sends HTML, and an alert is plain text that can hold a title.
-            return client.sendMessage(productionAlerts.TELEGRAM_CHAT_ID.value(), productionAlerts.escapeHtml(message));
-          },
+          // The fleet coordinator reads these. They need repair work and no decision of a person.
+          send: (message) => require("./lib/staff-access-notification").queuePublishingAlert(db, message),
         });
     }
   },

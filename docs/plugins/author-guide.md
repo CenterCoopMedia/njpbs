@@ -631,7 +631,9 @@ Your schema must be as strict as Boardwalk's rules or stricter. Use JSON Schema 
 
 Boardwalk serves your embed file from its own copy of your build and inserts the approved data before it sends the page. An embed makes no network request. Boardwalk serves only public datasets that the embed lists in the manifest.
 
-Embed addresses are on the host's embed origin. `/<plugin id>/<embed id>/` shows the latest approved data. `/<plugin id>/<embed id>/<YYYY-MM-DD>/` shows the data approved on that date.
+The address `/plugin-embeds/<plugin id>/<embed id>/<dataset id>/` on the public site shows the latest approved data. Boardwalk serves an embed that has no scripts and names one dataset. It draws other embeds' data itself until it supports them.
+
+Keep the styles, images and fonts of an embed in the folder of its HTML file, or in a folder inside it, and link them with relative addresses. The HTML file and each file it loads can be 1 MB or less. Use letters, digits, hyphens, underscores and dots in their names. Do not add links: the frame cannot open them, and Boardwalk shows the source link next to the embed. If a release has no value for one of your tokens, readers get Boardwalk's own chart, so use only fields that every release has.
 
 **Unscripted embed (`scripted: false`).** Write tokens in the HTML: `{{<dataset key>:<path>}}`. The path uses dots into `data`, with numbers for list positions. Boardwalk replaces each token with the value as escaped text. The value must be a string or a number. Two built-in paths exist: `$approvedOn` and `$revision`. This example is `embeds/number.html`:
 
@@ -740,7 +742,8 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
 3. On GitHub, open your plugin repository. Go to **Settings**, then
    **Secrets and variables**, **Actions**, and **Variables**. Add a
    repository variable named `NUDGE_URL` with the address for the environment
-   where the plugin is on. Production uses
+   where the plugin is on. A publisher can copy it from the plugin's page in
+   Boardwalk, under **Send the first feed**. Production uses
    `https://cms-api.njpbs.org/cmsPluginNudge`. Development uses
    `https://dev-cms-api.njpbs.org/cmsPluginNudge`. The starter workflow
    supplies the audience `boardwalk-plugin-nudge`.
@@ -755,7 +758,9 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
    published** and the dataset's approved release show the new feed.
 
 If the run did not send a nudge, check `NUDGE_URL` and use the default branch
-when you run it. If GitHub reports a refused notice, open **Send the nudge**
+when you run it. Until a feed arrives, the plugin's page says **Waiting for
+first feed** and gives the result of the last check. If GitHub reports a refused
+notice, open **Send the nudge**
 and read the response. If GitHub reports HTTP 202 and no feed appears for approval,
 read the connection's message in Boardwalk. HTTP 202 confirms that Boardwalk
 received the notice. The connection shows the result of the feed check.

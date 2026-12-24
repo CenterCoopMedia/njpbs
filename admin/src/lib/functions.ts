@@ -116,6 +116,9 @@ export function pluginFileUrl(pluginId: string, digest: string, path: string, no
   return `${origin}/plugin-files/${pluginId}/${digest}/${file}?nonce=${nonce}`;
 }
 
+/** The address a plugin's GitHub workflow notifies after it publishes a feed; it belongs to this environment. */
+export const pluginNoticeUrl = () => `${baseUrl}/cmsPluginNudge`;
+
 // A function call that came back non-2xx. It carries the status alongside the server's
 // message because callers have to branch on *which* failure this was: a save conflict
 // (409) offers the editor a choice, while every other failure is just an error to show.

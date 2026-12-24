@@ -7,12 +7,15 @@ import firebase from "../../functions/lib/firebase.js";
 import plugins from "../../functions/plugins.js";
 import pluginIntake from "../../functions/plugin-intake.js";
 import pluginFiles from "../../functions/plugin-files.js";
+import pluginConnections from "../../functions/lib/plugin-connections.js";
+import releaseApproval from "../../functions/lib/dataset-release-approval.js";
 import { withCmsEdge } from "../../functions/lib/cms-edge.js";
 import { publicationTarget } from "../../functions/lib/publication-target.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
 
 // Synthetic identities only: the host and plugin repositories, ids and accounts are examples.
 const { db, admin } = firebase;
+const { fingerprint } = releaseApproval;
 const HOST = "example-org/boardwalk-host";
 const REPOSITORY = "example-org/intake-demo-plugin";
 const PLUGIN = "intake-demo";
@@ -446,6 +449,88 @@ describe("plugin screens", () => {
     expect(await ask()).toBe(503);
     expect(await Promise.all([ask(), ask(), ask(), ask()])).toEqual([200, 200, 200, 200]);
     expect(read).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("plugin embeds", () => {
+  const id = "embed-demo";
+  const datasetId = "embed-demo-data";
+  const html = "<!doctype html><title>Price</title><link rel=stylesheet href=number.css><p>{{electricity:value}} on {{electricity:$approvedOn}}</p>";
+  const embeds = [{ id: "price", title: "Price", entry: "embeds/number.html", datasets: ["electricity"], scripted: false },
+    { id: "live", title: "Live", entry: "embeds/number.html", datasets: ["electricity"], scripted: true },
+    { id: "large", title: "Large", entry: "embeds/large.html", datasets: ["electricity"], scripted: false },
+    { id: "grows", title: "Grows", entry: "embeds/grows.html", datasets: ["electricity"], scripted: false },
+    { id: "two", title: "Two", entry: "embeds/number.html", datasets: ["electricity", "gas"], scripted: false }];
+  const bytes = gzipSync(tar({ "./embeds/number.html": html, "./embeds/number.css": "p{}", "./embeds/sub/a.svg": "<svg/>", "./screens/secret.css": "x{}",
+    "./embeds/big.css": "a".repeat(1024 * 1024 + 1), "./embeds/large.html": "a".repeat(1024 * 1024 + 1),
+    "./embeds/grows.html": "{{electricity:chartText}}".repeat(30_000) }));
+  const digest = sha256(bytes);
+  const pluginRef = db.doc(`cmsPlugins/${id}`);
+  const versionRef = db.doc(`cmsPluginVersions/${id}-${BASE}`);
+  const connection = pluginConnections.connectionRef(db, id, "electricity");
+  const dataset = db.doc(`cmsDatasets/${datasetId}`);
+  const revision = dataset.collection("releases").doc("r1").collection("revisions").doc("1");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  let embedOrigin;
+  const ask = async (change = {}, edge = "synthetic-edge") => {
+    const response = await fetch(embedOrigin, { method: "POST", headers: { "Content-Type": "application/json", "x-njpbs-cms-edge": edge },
+      body: JSON.stringify({ mode: "plugin-embed-v1", request: { plugin: id, embed: "price", datasetId, file: null, ...change } }) });
+    return { status: response.status, ...(response.status === 200 ? await response.json() : {}) };
+  };
+  /** Runs one check with a changed record, then restores the record. */
+  const changed = async (ref, patch, check) => {
+    const before = (await ref.get()).data();
+    await ref.update(patch);
+    try { await check(); } finally { await ref.set(before); }
+  };
+  beforeAll(async () => {
+    embedOrigin = await serve(pluginFiles.createPluginFileHandler({ store }));
+    stored.set(`plugins/${id}/${digest}.tgz`, bytes);
+    await versionRef.set({ pluginId: id, commit: BASE, manifest: { ...manifest(["datasets:connect", "embeds"]), id, embeds }, build: { digest, passed: true } });
+    await pluginRef.set({ id, name: "Embed demo", activeVersionId: `${id}-${BASE}`, enabled: true, version: 1 });
+    await connection.set({ pluginId: id, datasetKey: "electricity", config: { datasetId }, configRevision: 2, authorizedConfigRevision: 2 });
+    const release = datasetRelease();
+    const approved = fingerprint(release);
+    await dataset.set({ title: "Embed data", archived: false, approvedReleaseId: "r1", publishedUseCount: 1, version: 1 });
+    await dataset.collection("releases").doc("r1").set({ approvedRevision: 1, approvedDigest: approved });
+    await revision.set({ release, datasetId, releaseId: "r1", revision: 1, digest: approved, shownPublicly: true, approvedBy: "staff-1", approvedAt: "2026-10-20T14:00:00.000Z" });
+  });
+  afterAll(async () => { log.mockRestore(); await Promise.all([pluginRef.delete(), versionRef.delete(), connection.delete(), db.recursiveDelete(dataset)]); });
+
+  it("puts the approved values into the active build's page, for the edge only", async () => {
+    expect(await ask()).toEqual({ status: 200, kind: "page", html: html.replace("{{electricity:value}}", "4.2").replace("{{electricity:$approvedOn}}", "2026-10-20") });
+    expect((await ask({}, "wrong")).status).toBe(403);
+    expect((await ask({ file: "../screens/secret.css" })).status).toBe(400);
+    expect((await ask({ plugin: "../x" })).status).toBe(400);
+  });
+  it("serves the files in the page's own folder only", async () => {
+    expect(await ask({ file: "number.css" })).toEqual({ status: 200, kind: "file", base64: Buffer.from("p{}").toString("base64") });
+    expect((await ask({ file: "sub/a.svg" })).kind).toBe("file");
+    for (const file of ["secret.css", "screens/secret.css", "big.css"]) expect((await ask({ file })).kind).toBe("missing");
+    await changed(pluginRef, { enabled: false }, async () => expect((await ask({ file: "number.css" })).kind).toBe("missing"));
+  });
+  it("gives only the public approved data when the plugin may not draw it", async () => {
+    const figure = async (change) => {
+      const reply = await ask(change);
+      expect(reply.kind).toBe("figure");
+      expect(reply.projection).toMatchObject({ datasetId, releaseId: "r1", revision: 1 });
+      expect(JSON.stringify(reply)).not.toMatch(/Synthetic rights fixture|staff-1|<p>/);
+    };
+    await changed(pluginRef, { enabled: false }, figure);
+    await changed(pluginRef, { activeVersionId: "none" }, figure);
+    await changed(versionRef, { build: admin.firestore.FieldValue.delete() }, figure);
+    await changed(versionRef, { "build.digest": "0".repeat(64) }, figure);
+    await changed(connection, { authorizedConfigRevision: 1 }, figure);
+    await changed(connection, { "config.datasetId": "another" }, figure);
+    for (const embed of ["live", "two", "large", "grows", "removed"]) await figure({ embed });
+    await figure({ plugin: "never-installed" });
+  });
+  it("shows nothing of a dataset that readers may not see", async () => {
+    await changed(revision, { shownPublicly: false }, async () => expect(await ask()).toEqual({ status: 200, kind: "missing" }));
+    await changed(dataset, { publishedUseCount: 0 }, async () => expect(await ask()).toEqual({ status: 200, kind: "missing" }));
+    await changed(dataset, { approvedReleaseId: null }, async () => expect(await ask()).toEqual({ status: 200, kind: "missing" }));
+    await changed(dataset, { archived: true }, async () => expect(await ask()).toEqual({ status: 200, kind: "gone" }));
+    expect(await ask({ datasetId: "unknown" })).toEqual({ status: 200, kind: "missing" });
   });
 });
 

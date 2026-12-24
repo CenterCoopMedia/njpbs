@@ -529,19 +529,28 @@ Later valid feeds publish while the connection remains on.
   for the first figure you add and uses its latest approved release. Save and
   publish the page through its usual controls. Plugin embeds will use their
   own placement flow when embed delivery ships.
-- **Framed embeds.** The plugin Worker serves the active version's embed file
-  with approved data inserted (the delivery rules are in the author guide,
-  section 8). Data for a scripted embed is written with JSON serialization and
-  every `<` as the six characters `\u003c` (one backslash, then `u003c`), which JSON parsing turns back into `<`, so a string in the data cannot end the element; the
-  author's local fixture uses the same rule. Before it serves, the resolver
-  checks each dataset the embed names: it belongs to that plugin, its
-  connection is approved, and its visibility is public. Embeds get the
-  screen policy with `frame-ancestors *`
-  (`packages/content-core/src/plugin-headers.ts`). An unscripted embed has no
-  `script-src` or `worker-src`, so no script runs. Scripted embeds keep
-  `script-src 'self'` and `worker-src 'self'` and are framed with
-  `sandbox="allow-scripts"`.
-- **Content security policy changes, one release.** Add the embed origin to
+- **Framed embeds.** `/plugin-embeds/<plugin id>/<embed id>/<dataset id>/` on
+  the public site serves the active version's embed file with approved data
+  inserted (the delivery rules are in the author guide, section 8).
+  `workers/src/public-plugin-embed.ts` answers from the edge cache for up to 60
+  seconds. A miss takes the same path as a [dataset
+  download](dataset-downloads.md): rate limits, the CMS API Worker, then
+  `cmsPluginFile`. `functions/lib/plugin-embed-reader.js` serves the plugin's
+  page only when all of these are true: the plugin is on; its active version has
+  a host build and lists the embed; the embed has no scripts and names one
+  dataset; that dataset's connection is approved for the dataset in the address;
+  and every token in the page has a value. In any other case Boardwalk draws the
+  approved data itself. Data that readers may not see yet, an archived dataset
+  and an unknown address get a short notice.
+- **Embed seal.** Every response under the address, a refusal included, has the
+  embed policy (`packages/content-core/src/plugin-headers.ts`): no scripts, no
+  network, no forms, and `sandbox` with no permissions. The document has an
+  empty origin, so it cannot read the cookies or storage of njpbs.org, also when
+  someone opens the address outside a frame. Only styles, images and fonts next
+  to the embed's page are served with it.
+- **Scripted embeds** are not served. They need a separate registered domain
+  first (D1).
+- **Content security policy changes, one release.** Add the embed address to
   `frame-src` in both definitions:
   `packages/content-core/src/public-security-headers.ts:7` and
   `site/public/_headers:51`. The public policy is report-only today
@@ -575,8 +584,8 @@ once:
   drawing them.
 - Every embed address serves a view that Boardwalk draws with no script and no
   plugin file: the last approved data and its date. A `dataset-release` uses
-  the core figure renderer
-  (`packages/content-core/src/data-figure-render.ts:364`). A `record` uses its
+  the chart of the core figure renderer (`renderDatasetChart` in
+  `packages/content-core/src/data-figure-render.ts`). A `record` will use its
   `summary` block.
 - Switching on does not replay missed feeds. The next valid feed publishes.
 
@@ -806,7 +815,9 @@ the plugin supplies data only, so no plugin code runs anywhere.
   under `/plugin-files/`, with the sandbox above. A name under `njpbs.org` would
   still share that domain's cookies, so it adds no protection. A separate
   registered domain does, and it must hold the plugin files before outside
-  partners build plugins. The address for embeds is still open.
+  partners build plugins. Decided for embeds without scripts, Dec. 24, 2026:
+  `/plugin-embeds/` on the public site, sealed as above. Scripted embeds wait
+  for the separate domain.
 - **D3. Old embeds: frozen bytes or frozen data.** #213 says dated embeds keep
   their original bytes. #879 asks how a reader fix reaches old embeds.
   Recommended: freeze the data revision and draw it with the active plugin

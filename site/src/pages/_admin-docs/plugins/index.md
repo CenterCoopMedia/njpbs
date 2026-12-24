@@ -59,7 +59,7 @@ under **Held** when one dataset is held and new numbers wait for another.
 | Status | What it means | What to do |
 | --- | --- | --- |
 | Off | Boardwalk takes no updates from the plugin, and its screens are closed. Published numbers stay on the site. | Ask an admin to turn it on if you need it. |
-| Waiting for first feed | The plugin is connected to a dataset and has not sent any numbers yet. | Ask the plugin's owner to send the first feed. |
+| Waiting for first feed | The plugin is connected to a dataset and has not sent any numbers yet. | Ask the plugin's owner to send the first feed. The steps are on the plugin's page, under **Send the first feed**. |
 | Needs approval | New numbers have arrived and are not public yet. | A publisher checks them and selects **Approve**. |
 | Not connected | The plugin is on, but no dataset takes its numbers. | A publisher opens the plugin and connects a dataset. |
 | On | The plugin is on, and nothing needs your attention. | Nothing. |

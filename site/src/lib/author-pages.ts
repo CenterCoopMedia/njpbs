@@ -1,3 +1,4 @@
+import type { CmsImageThumbnail } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { postCardImage } from "../../../packages/content-core/src/post-card-image.ts";
 import { contentLink } from "../../../packages/content-core/src/content-link.ts";
 import type { LeadImagePlacement } from "../../../packages/content-core/src/lead-image-placement.ts";
@@ -38,7 +39,14 @@ export interface AuthorPostListing {
   coverageLabelId?: string;
   summary: string;
   displayDate: string | null;
-  thumbnail: { url: string; width: number; height: number; alt: string; placement?: LeadImagePlacement } | null;
+  thumbnail: {
+    url: string;
+    width: number;
+    height: number;
+    thumbnails?: readonly CmsImageThumbnail[];
+    alt: string;
+    placement?: LeadImagePlacement;
+  } | null;
   /** True for the single pinned row, which renders first and says so. */
   pinned: boolean;
 }
@@ -99,6 +107,7 @@ function listingFor(post: CmsPostBuildData, pinned: boolean): AuthorPostListing 
           url: hero.url,
           width: hero.width,
           height: hero.height,
+          ...(hero.thumbnails ? { thumbnails: hero.thumbnails } : {}),
           // A decorative lead image carries no information, and repeating the
           // headline as alt text on a card whose own link text is that headline
           // is noise for a screen reader. Both cases render alt="".
