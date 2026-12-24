@@ -10,7 +10,7 @@ vi.mock("firebase/firestore", async (original) => ({
 }));
 
 import { ACCOUNT_FIELDS, forgetDisplayChoices, IMAGES_PER_PAGE_KEY, useDisplayStore, VIDEO_PER_PAGE_KEY } from "../src/lib/account-display";
-import { DEFAULT_MEDIA_DISPLAY, MEDIA_DISPLAY_STORAGE_KEY, mediaDisplayStorageKey } from "../src/lib/media-display";
+import { DEFAULT_MEDIA_DISPLAY, DEFAULT_VIDEO_MEDIA_DISPLAY, MEDIA_DISPLAY_STORAGE_KEY, mediaDisplayStorageKey } from "../src/lib/media-display";
 import { useItemsPerPage, useMediaDisplay } from "../src/lib/use-media-display";
 import { readVideoPlayerLayout, storeVideoPlayerLayout, VIDEO_CONTEXT_WIDTH_KEY, VIDEO_PLAYER_KEY } from "../src/lib/video-viewer-layout";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
@@ -108,6 +108,33 @@ describe("display choices with the account", () => {
     await act(() => vi.runAllTimersAsync());
     expect(result.current.display.layout).toBe("list");
     expect(JSON.parse(localStorage.getItem(MEDIA_DISPLAY_STORAGE_KEY) ?? "{}").layout).toBe("list");
+  });
+
+  it("keeps a choice or a reset the account refused after a reload, and saves it then", async () => {
+    updateDoc.mockRejectedValue(new Error("unavailable"));
+    const wrapper = signedIn("alex", { images: { layout: "grid" }, video: { layout: "list" } });
+    const images = renderHook(() => useMediaDisplay(), { wrapper });
+    act(() => images.result.current.setDisplay({ ...images.result.current.display, layout: "list" }));
+    const videos = renderHook(() => useMediaDisplay("video"), { wrapper });
+    act(() => videos.result.current.resetDisplay());
+    await act(() => vi.runAllTimersAsync());
+    images.unmount();
+    videos.unmount();
+    forgetDisplayChoices();
+    updateDoc.mockReset();
+    updateDoc.mockResolvedValue(undefined);
+    expect(renderHook(() => useMediaDisplay("video"), { wrapper }).result.current.display).toEqual(DEFAULT_VIDEO_MEDIA_DISPLAY);
+    expect(renderHook(() => useMediaDisplay(), { wrapper }).result.current.display.layout).toBe("list");
+    await act(() => vi.runAllTimersAsync());
+    expect(updateDoc).toHaveBeenCalledTimes(1);
+    expect(updateDoc).toHaveBeenCalledWith("users/alex", {
+      "preferences.mediaDisplay.images": { ...DEFAULT_MEDIA_DISPLAY, layout: "list" },
+      "preferences.mediaDisplay.video": null,
+    });
+    // The account has them now, so a later choice from another computer shows here.
+    forgetDisplayChoices();
+    const later = renderHook(() => useMediaDisplay(), { wrapper: signedIn("alex", { images: { layout: "grid" } }) });
+    expect(later.result.current.display.layout).toBe("grid");
   });
 
   it("does not show one person's choice to another who signs in on the same page", () => {

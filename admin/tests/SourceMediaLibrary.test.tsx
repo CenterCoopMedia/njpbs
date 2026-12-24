@@ -3512,6 +3512,20 @@ describe("video personal saved views", () => {
     expect(loadSavedViews).toHaveBeenCalledOnce();
   });
 
+  it("shows 24 items for a view saved with 24, also when the account's choice is 96", async () => {
+    localStorage.setItem(VIDEO_PER_PAGE_KEY, "96");
+    // A stored view leaves out 24.
+    const saved = { id: "news-24", name: "News 24", surface: "video:video-library" as const, query: "q=News" };
+    loadSavedViews.mockResolvedValueOnce([saved]);
+    const savedUser = "saved-24-user";
+    const router = renderLibrary(source, "/media", { ...usersViewer, id: savedUser }, savedUser);
+    await screen.findByRole("button", { name: card("News update") });
+    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+    fireEvent.click(await screen.findByRole("button", { name: saved.name }));
+    await waitFor(() => expect(router.state.location.search).toBe("?q=News&limit=24&view=news-24"));
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", expect.objectContaining({ q: "News", limit: 24 })));
+  });
+
   it("removes only a missing video view reference after the first popover load", async () => {
     const savedUser = "missing-video-view-user";
     const principal = { ...usersViewer, id: savedUser };

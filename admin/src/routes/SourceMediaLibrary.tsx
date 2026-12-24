@@ -1627,7 +1627,7 @@ export function SourceMediaLibrary({
     }
     setSearchError("");
     const safeNext = !canFilterUploader && next.by !== userId ? { ...next, by: undefined } : next;
-    const params = encodeVideoMediaLocation({ ...safeNext, q: normalized }, videoLocation.selectedId);
+    const params = encodeVideoMediaLocation({ ...safeNext, q: normalized }, videoLocation.selectedId, null, perPage);
     const seconds = routeParams.get("t");
     if (seconds && videoLocation.selectedId) params.set("t", seconds);
     if (params.toString() === routeParams.toString()) return true;
@@ -1680,7 +1680,7 @@ export function SourceMediaLibrary({
     searchDraft.current = restored.q;
   });
   function videoParams(next: VideoMediaLocationQuery, savedViewId?: string) {
-    const params = encodeVideoMediaLocation(next, videoLocation.selectedId, savedViewId);
+    const params = encodeVideoMediaLocation(next, videoLocation.selectedId, savedViewId, perPage);
     const seconds = routeParams.get("t");
     if (seconds && videoLocation.selectedId) params.set("t", seconds);
     return params;
@@ -1688,7 +1688,7 @@ export function SourceMediaLibrary({
   function applySavedView(view: SavedMediaView) {
     const saved = parseVideoMediaLocation(view.query).query;
     const allowed = !canFilterUploader && saved.by !== userId ? { ...saved, by: undefined } : saved;
-    const params = encodeVideoMediaLocation({ ...allowed, cursor: undefined }, null, view.id);
+    const params = encodeVideoMediaLocation({ ...allowed, cursor: undefined }, null, view.id, perPage);
     internalNavigation.current = params.toString() ? `?${params}` : "";
     setRouteParams(params);
     searchDraft.current = allowed.q;

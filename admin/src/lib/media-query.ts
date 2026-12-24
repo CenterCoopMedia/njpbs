@@ -255,6 +255,8 @@ export function encodeVideoMediaLocation(
   query: VideoMediaLocationQuery,
   selectedId: string | null,
   view?: string | null,
+  /** Items per page the reader of this address uses when it names none. */
+  defaultLimit: VideoPageSize = DEFAULT_VIDEO_MEDIA_QUERY.limit,
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (query.q) params.set("q", query.q);
@@ -264,7 +266,8 @@ export function encodeVideoMediaLocation(
   else if (query.metadata) params.set("metadata", query.metadata);
   else encodeMetadataBounds(params, query);
   if (query.sort !== DEFAULT_VIDEO_MEDIA_QUERY.sort) params.set("sort", query.sort);
-  if (query.limit !== DEFAULT_VIDEO_MEDIA_QUERY.limit) params.set("limit", String(query.limit));
+  if (query.limit !== DEFAULT_VIDEO_MEDIA_QUERY.limit || query.limit !== defaultLimit)
+    params.set("limit", String(query.limit));
   if (selectedId && isBoundedId(selectedId)) params.set("asset", selectedId);
   if (view && isBoundedId(view)) params.set("view", view);
   return params;
