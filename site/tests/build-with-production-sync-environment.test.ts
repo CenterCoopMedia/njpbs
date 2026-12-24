@@ -128,7 +128,7 @@ describe("production-sync build environment", () => {
             text: record.text,
             contentLinkUrl: record.contentLinkUrl,
             contentLinkNewTab: record.contentLinkNewTab,
-            vector: [0.25, 0.75],
+            vector: Buffer.from([42, 127]).toString("base64"),
           })),
         );
         const filtered = await withoutWithdrawnPosts(
@@ -225,6 +225,15 @@ describe("production-sync build environment", () => {
       const mismatched = await configure();
       await writeFile(indexPath, JSON.stringify({ ...index, model: "another-model" }));
       const otherModel = await configure();
+      // The first build after an earlier release finds lists of numbers in the last index.
+      const numbers = index.passages.map((passage: { title: string; text: string }) => ({
+        ...passage,
+        vector: Array(DIMENSIONS).fill(`${passage.title}\n${passage.text}`.length / 100),
+      }));
+      await writeFile(indexPath, JSON.stringify({ ...index, passages: numbers }));
+      const earlierForm = await configure();
+      await writeFile(indexPath, JSON.stringify({ ...index, passages: [{ ...index.passages[0], vector: "AAAA" }] }));
+      const damaged = await configure();
       const counts = () => {
         const { reused, encoded } = JSON.parse(log.mock.calls.at(-1)![0]);
         return { reused, encoded };
@@ -243,6 +252,18 @@ describe("production-sync build environment", () => {
       expect(counts()).toEqual({ reused: 0, encoded: 2 });
       expect(await render(otherModel)).toEqual(cold);
       expect(counts()).toEqual({ reused: 0, encoded: 2 });
+      expect(await render(earlierForm)).toEqual(cold);
+      expect(counts()).toEqual({ reused: 1, encoded: 1 });
+      expect(await render(damaged)).toEqual(cold);
+      expect(counts()).toEqual({ reused: 0, encoded: 2 });
+      expect(JSON.parse(cold).passages.every(({ vector }: { vector: unknown }) => typeof vector === "string")).toBe(
+        true,
+      );
+      // Guide pages from an earlier release still need the numbers.
+      await writePages({ "admin/docs/media": "Guide text" });
+      await render();
+      const guide = JSON.parse(await readFile(path.join(directory, "admin/docs/meaning-index.json"), "utf8"));
+      expect(guide.passages.map(({ vector }: { vector: unknown[] }) => vector.length)).toEqual([DIMENSIONS]);
     } finally {
       log.mockRestore();
       encode.mockImplementation(async () => ({ data: [0.25, 0.75] }));

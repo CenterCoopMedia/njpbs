@@ -126,6 +126,21 @@ describe("automatic local page search", () => {
     expect(search.passages.map((p) => p.url)).toEqual(["/about/"]);
     search.dispose();
   });
+  it("takes packed text and lists of numbers, and leaves out passages in another form", async () => {
+    const corpus = index(["/numbers/", "/packed/", "/other/"]);
+    const passages = corpus.passages.map((entry, position) => ({
+      ...entry,
+      vector: [[1], "fw==", { bits: 4 }][position],
+    }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...corpus, passages }) }));
+    const status = vi.fn();
+    const search = createPageMeaningSearch("public", status, vi.fn());
+    await settle();
+    expect(engine.prepare.mock.calls[0][0].map(({ vector }: { vector: unknown }) => vector)).toEqual([[1], "fw=="]);
+    expect(search.ready).toBe(true);
+    expect(status).toHaveBeenLastCalledWith("Search by words or meaning. Runs on this device.");
+    search.dispose();
+  });
   it("aborts index loading and suppresses late readiness after disposal", async () => {
     let resolve!: (value: unknown) => void;
     const fetch = vi.fn().mockReturnValue(

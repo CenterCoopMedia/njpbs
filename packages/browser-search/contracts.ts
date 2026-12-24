@@ -12,7 +12,8 @@ export const CHUNK_OVERLAP = 200;
 export interface MeaningDocument {
   id: string;
   text: string;
-  vector?: number[];
+  /** The numbers, or the shorter text that packVector makes of them. */
+  vector?: number[] | string;
 }
 export interface MeaningMatch {
   id: string;
