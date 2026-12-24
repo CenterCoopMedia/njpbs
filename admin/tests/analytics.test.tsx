@@ -271,9 +271,11 @@ it("opens the sponsor report on the newest complete month, filters it, and expor
   expect(screen.getByRole("combobox", { name: "Underwriting month" })).toHaveValue("2026-08");
   expect(screen.getByText("Aug 2026 is complete. Download the file to send to a sponsor.")).toBeInTheDocument();
   expect(within(table).getAllByRole("row")).toHaveLength(2);
+  expect(within(table).getByRole("rowheader")).toHaveTextContent("Example SponsorStandard right rail · NJ PBS · sponsor-2026");
 
   fireEvent.change(screen.getByRole("combobox", { name: "Underwriting month" }), { target: { value: "" } });
   expect(within(table).getAllByRole("row")).toHaveLength(4);
+  expect(within(table).getAllByRole("rowheader")[2]).toHaveTextContent("Aug 2026 · Standard right rail");
 
   fireEvent.change(screen.getByRole("combobox", { name: "Underwriting month" }), { target: { value: "2026-09" } });
   expect(within(table).getAllByRole("row")).toHaveLength(3);

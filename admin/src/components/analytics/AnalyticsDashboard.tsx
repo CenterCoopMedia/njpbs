@@ -1176,17 +1176,26 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
           </div>
           <RowsTable
             title="Sponsor views and clicks by month and booking"
-            headings={["Month", "Booking", "Site", "Spot", "Views", "Clicks", "Click rate"]}
+            headings={["Booking", "Views", "Clicks", "Click rate"]}
             empty={
               allRows.length
                 ? "No booking matches this filter."
                 : "No views or clicks yet. Counts appear the day after a reader who allows analytics sees a sponsor spot."
             }
             rows={filtered.map((row) => [
-              row.month,
-              row.advertiser ? `${row.advertiser} (${row.bookingId})` : row.bookingId,
-              underwritingSiteLabel(row.site),
-              underwritingSpotLabel(row.spot),
+              <>
+                {row.advertiser ?? row.bookingId}
+                <small>
+                  {[
+                    activeMonth ? "" : dateLabel(row.month, true),
+                    underwritingSpotLabel(row.spot),
+                    underwritingSiteLabel(row.site),
+                    row.advertiser ? row.bookingId : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </>,
               count(row.impressions),
               count(row.clicks),
               row.clickThroughRate === null ? "—" : `${(row.clickThroughRate * 100).toFixed(2)}%`,
