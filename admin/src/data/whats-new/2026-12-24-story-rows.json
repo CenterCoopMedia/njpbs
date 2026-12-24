@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "improved",
   "title": "Stories keep each photo with its text",
-  "body": "In a story, a line now separates two rows that each hold a photo and text, so a portrait no longer stands directly above the name of the next person. On a tablet the columns of a row share the width. Live updates use the full page width, buttons in a story no longer touch, and Share, categories and tags stand closer to the end of the text.",
+  "body": "In a story, a line now separates two rows that each hold a photo and text, so a portrait no longer stands directly above the name of the next person. When a row holds several photos and texts in two columns, each photo stays level with its own text, and on a phone it stands next to that text. On a tablet the columns of a row share the width. Live updates use the full page width, buttons in a story no longer touch, and Share, categories and tags stand closer to the end of the text.",
   "prs": []
 }

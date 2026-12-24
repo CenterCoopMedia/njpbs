@@ -33,6 +33,12 @@
   border-top: 1px solid var(--line-strong);
 }
 
+.cms-row + .cms-row {
+  margin-top: clamp(1.15rem, 2.6vw, 1.75rem);
+  padding-top: clamp(1.15rem, 2.6vw, 1.75rem);
+  border-top: 1px solid var(--line-strong);
+}
+
 /* A tablet is too narrow for one third of a row, so the columns share its width. */
 @media (min-width: 48rem) and (max-width: 63.99rem) {
   .cms-row {
