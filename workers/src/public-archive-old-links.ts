@@ -37,8 +37,10 @@ async function newPath(
     const slug = await storyAt(SENT_ON.get(storyPath) ?? storyPath);
     return slug && `/njspotlight/${slug}/`;
   }
-  const list = oldListPath(pathname);
-  if (!list) return null;
+  // Each section and tag of the old site had a feed below its own address.
+  const [, listed] = /^(.+)\/feed\/?$/.exec(pathname) ?? [];
+  const list = oldListPath(listed ?? pathname);
+  if (!list || (listed && !("topic" in list || "tag" in list))) return null;
   if ("page" in list) {
     // A redirect that leads to "not found" is worse than none, so the page must answer first.
     // A page that staff renamed answers with its new address.
@@ -58,7 +60,7 @@ async function newPath(
     return author && (author.temporary ? path : (author.moved ?? path));
   }
   const topic = "topic" in list ? list.topic : await topicOfTag(list.tag);
-  return topic && `/njspotlight/topics/${topic}/`;
+  return topic && `/njspotlight/topics/${topic}/${listed ? "feed/" : ""}`;
 }
 
 /**
