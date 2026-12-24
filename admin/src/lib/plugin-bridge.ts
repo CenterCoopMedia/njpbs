@@ -227,7 +227,8 @@ export function pluginCalls(input: {
           paused: connection.paused === true,
           lastGoodAt: connection.lastGoodAt,
           pendingApproval:
-            Boolean(connection.pendingCommit) && connection.authorizedConfigRevision !== connection.configRevision,
+            Boolean(connection.pendingCommit) &&
+            (connection.reviewFeeds || connection.authorizedConfigRevision !== connection.configRevision),
           holdReason: connection.lastHoldReason,
         };
       },

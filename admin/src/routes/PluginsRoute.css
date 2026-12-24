@@ -749,6 +749,18 @@
   min-block-size: 1lh;
 }
 
+.plugins-decline {
+  display: grid;
+  gap: var(--cms-space-2);
+}
+
+.plugins-review-feeds {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-2);
+  min-block-size: 2.75rem;
+}
+
 .plugins-build {
   display: grid;
   gap: var(--cms-space-3);

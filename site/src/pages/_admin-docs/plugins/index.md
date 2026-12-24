@@ -150,11 +150,13 @@ can approve the dataset.
 2. Under **Data connections**, select **Approve**. Boardwalk shows the waiting numbers
    beside the published ones, with a link to the source.
 3. Compare the numbers with the source. If they are right, select **Approve and
-   publish**. If they are wrong, select **Cancel** and tell the plugin's owner.
+   publish**. If they are wrong, select **Cancel**, then **Decline**. Give the reason and
+   tell the plugin's owner. The published numbers stay as they are.
 
 After you approve a plugin's first feed, its later feeds publish without another
-approval. If someone connects the plugin to a dataset again, the next feed waits for
-approval.
+approval. To check every feed first, select **Approve each feed before it publishes**
+under **Data connections**. If someone connects the plugin to a dataset again, the next
+feed waits for approval.
 
 <figure class="admin-docs-screenshot">
   <a href="/images/admin-guide/plugins-detail.webp"><img src="/images/admin-guide/plugins-detail.webp" alt="A plugin's page says Needs approval. Under Data connections, one dataset has the buttons Approve and Pause, and the other has Place on a page and Pause." width="1330" height="1167" loading="lazy" decoding="async"></a>

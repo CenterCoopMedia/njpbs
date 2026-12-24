@@ -190,6 +190,10 @@ export interface PluginConnection {
   /** When the plugin made the waiting feed, and how many data points it carries. */
   pendingGeneratedAt: string | null;
   pendingPointCount: number | null;
+  /** Every feed waits for approval, not only the first. */
+  reviewFeeds: boolean;
+  /** The last feed that staff declined. Only a feed the plugin made later can wait or publish. */
+  declined: { reason: string; at: string; byName: string } | null;
   /** Sent only with one plugin's own status while a feed waits; currentRelease is null before the first release. */
   pendingRelease?: PluginFeedFigures;
   currentRelease?: PluginFeedFigures | null;
@@ -244,6 +248,7 @@ export interface PluginDatasetSample {
 }
 
 export type ConnectionAction = "approve" | "pause" | "resume";
+type ConnectionTarget = { pluginId: string; datasetKey: string; baseVersion: number };
 
 export interface PluginApi {
   list(cursor: string | null): Promise<{ plugins: PluginStatus[]; nextCursor: string | null }>;
@@ -289,6 +294,8 @@ export interface PluginApi {
     baseVersion: number;
     pendingDigest?: string;
   }): Promise<PluginConnection>;
+  decline(input: ConnectionTarget & { pendingDigest: string; reason: string }): Promise<PluginConnection>;
+  reviewFeeds(input: ConnectionTarget & { reviewFeeds: boolean }): Promise<PluginConnection>;
 }
 
 export function pluginApi(getToken: () => Promise<string>): PluginApi {
@@ -341,6 +348,14 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
         (result) => result.connection,
       ),
     connection: (input) => request<{ connection: PluginConnection }>(input, true).then((result) => result.connection),
+    decline: (input) =>
+      request<{ connection: PluginConnection }>({ action: "decline", ...input }, true).then(
+        (result) => result.connection,
+      ),
+    reviewFeeds: (input) =>
+      request<{ connection: PluginConnection }>({ action: "reviewFeeds", ...input }, true).then(
+        (result) => result.connection,
+      ),
   };
 }
 
@@ -350,7 +365,7 @@ export function awaitsApproval(connection: PluginConnection): boolean {
     Boolean(connection.pendingCommit) &&
     !connection.paused &&
     !connection.lastHoldReason &&
-    connection.authorizedConfigRevision !== connection.configRevision
+    (connection.reviewFeeds || connection.authorizedConfigRevision !== connection.configRevision)
   );
 }
 
