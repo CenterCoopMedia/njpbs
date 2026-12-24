@@ -42,7 +42,8 @@ const UPLOAD_GONE_MESSAGE =
   "The saved upload is no longer available. Choose Replace file to start again. The current file is unchanged.";
 /** A failed file upload names the button that continues it. Another failed action keeps its own reason. */
 function replacementFailure(cause: unknown, uploading: boolean, saved: boolean): string {
-  if (uploading && cause instanceof HttpError && [404, 410].includes(cause.status)) return UPLOAD_GONE_MESSAGE;
+  // Before the upload started, these answers are about the video itself, and the server says what is wrong.
+  if (uploading && saved && cause instanceof HttpError && [404, 410].includes(cause.status)) return UPLOAD_GONE_MESSAGE;
   const stopped =
     cause instanceof VideoPartRequestError ||
     (!(cause instanceof HttpError) && !(cause instanceof RequestNotDispatchedError) && uploadUnanswered(cause));

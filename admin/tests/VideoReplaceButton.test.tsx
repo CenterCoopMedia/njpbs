@@ -263,6 +263,12 @@ describe("video Replace file", () => {
       expect(fresh?.body.requestId).not.toBe("old-request");
       expect(onUpdated).not.toHaveBeenCalled();
     });
+  it("says that the video is gone when it was removed before the replacement started", async () => {
+    answer = () => Response.json({ error: "This video is no longer in the library." }, { status: 404 });
+    show(); choose(); fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This video is no longer in the library.");
+    expect(screen.queryByText(/saved upload is no longer available/)).toBeNull();
+  });
   it("shows the button only for permitted shared-library videos and respects dirty/busy guards", () => {
     const view = show({ canReplace: false }); expect(screen.queryByRole("button", { name: "Replace file" })).toBeNull();
     view.rerender(<VideoReplaceButton asset={asset} userId="editor" canReplace disabled getIdToken={async () => "fixture-token"} onUpdated={onUpdated} onBusyChange={onBusyChange} />);
