@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Export as many clips as you need, one after another",
+  "body": "Boardwalk no longer refuses your sixth video export while five are unfinished. It saves each request and starts them in order, up to five at a time. You can close the tab. The limits for each day stay the same.",
+  "prs": []
+}

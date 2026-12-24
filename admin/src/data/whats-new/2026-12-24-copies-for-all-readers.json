@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "More readers get a story when the site has a problem",
+  "body": "When the content service does not answer for a moment, the site shows the last good copy of a page. Readers who had answered the privacy question, or who came from a newsletter link, saw an error page instead. They now get the same copy as everyone else, and story pages open faster for them.",
+  "prs": []
+}

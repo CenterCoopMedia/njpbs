@@ -4,6 +4,8 @@ import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-
 import { oldListPath, oldPageStandIn } from "../../packages/content-core/src/spotlight-old-lists";
 
 interface OldLinkReaders {
+  /** The origin of the Boardwalk that belongs to this site. */
+  boardwalk: string;
   /** The slug of the story that had this path. */
   storyAt(path: string): Promise<string | null>;
   /** The address name of the topic page for an old tag. */
@@ -13,6 +15,9 @@ interface OldLinkReaders {
   /** What this site answers for the page at this path. */
   readPage(path: string): Promise<Response>;
 }
+
+/** The sign-in and admin screens of the old site, and not what its pages load in the background. */
+const OLD_STAFF_PATH = /^\/(?:wp-login\.php|wp-admin(?:\/(?:(?!admin-(?:ajax|post)\.php$)[a-z0-9-]+\.php)?)?)$/;
 
 /** Addresses that the old site sent to another of its stories, with the address of that story. */
 const SENT_ON = new Map([
@@ -47,7 +52,8 @@ async function newPath(
       // While the CMS gives no answer, a page that is newer than the build shows as a pending 404.
       if (status >= 500 || (status === 404 && headers.get("x-njpbs-publication-refresh") === "pending"))
         throw new Error("The page gives no answer");
-      if (status < 400) return page;
+      // A page that is too busy for this visitor exists.
+      if (status < 400 || status === 429) return page;
     }
     return null;
   }
@@ -63,7 +69,7 @@ async function newPath(
 
 /**
  * An address of the old NJ Spotlight site that finds no page here leads to the same story, topic or
- * author on this site. Development only until management approves the move (#1395).
+ * author on this site, and an old staff address leads to Boardwalk. Development only until management approves the move (#1395).
  */
 export async function oldLinkResponse(
   request: Request,
@@ -73,6 +79,13 @@ export async function oldLinkResponse(
   if (response.status !== 404 || !["GET", "HEAD"].includes(request.method)) return null;
   const { pathname, search } = new URL(request.url);
   const headers = new Headers({ ...SECURITY_HEADER_BASELINE, "cache-control": "public, max-age=0, must-revalidate" });
+  if (OLD_STAFF_PATH.test(pathname)) {
+    // The old query can hold a sign-in token or an address to return to, so it stays behind.
+    headers.set("cache-control", "no-store");
+    // Boardwalk shows a line about the move on its sign-in screen for this marker.
+    headers.set("location", `${readers.boardwalk}/?from=njspotlight`);
+    return new Response(null, { status: 302, headers });
+  }
   try {
     const path = await newPath(pathname, readers);
     if (!path) return null;

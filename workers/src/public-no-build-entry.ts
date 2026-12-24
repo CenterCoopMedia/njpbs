@@ -275,10 +275,17 @@ async function serve(
   const page = await storyUnavailableResponse(request, author, fetchAsset);
   if (target.environment !== "development") return page;
   const moved = await oldLinkResponse(request, page, {
+    // The move changes this together with the check above: https://admin.njpbs.org on production.
+    boardwalk: "https://dev-admin.example.org",
     storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
     topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
     readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
-    readPage: (path) => serve(new Request(new URL(path, request.url), { method: "HEAD" }), env, ctx, target, false),
+    readPage: (path) => {
+      // Some pages count their reads for each visitor. Without the address, all visitors share one count.
+      const address = request.headers.get("cf-connecting-ip");
+      const headers = new Headers(address ? { "cf-connecting-ip": address } : undefined);
+      return serve(new Request(new URL(path, request.url), { method: "HEAD", headers }), env, ctx, target, false);
+    },
   });
   if (moved) return moved;
   const mapped = await withArchiveSitemap(request, page);

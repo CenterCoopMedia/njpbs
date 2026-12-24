@@ -46,6 +46,8 @@ published Post has. It leaves out stories that are already Posts.
 - `--gone-players gone.json` is a JSON list of video, recording and chart ids that their services no
   longer have. The story shows its other player or its text, and no empty box. A story that has
   nothing else says in one line that the video, recording or chart is no longer available.
+- `--linked-videos linked.json` is a JSON object with the ids and titles of Vimeo videos that play only
+  on vimeo.com. The story shows the title and a link "Watch on Vimeo" in place of the player.
 - `--tables tables.json` puts small data tables into their stories. The search tables of the old site
   are not in the WordPress export: a story has only the code `[datatable slug="hospice"]`. The file is a
   JSON list of `{ "slug", "title", "csv" }`, with the old name of the table and CSV text with a header
@@ -65,7 +67,8 @@ published Post has. It leaves out stories that are already Posts.
 - `--changed` loads only the stories that a new export of the old site adds or changes. The file must have all
   stories. The import builds each story and compares it with the archive, so a new caption, author name or photo
   also counts. The preview names each story, and `late.new` and `late.changed` are 0 when nothing is missing.
-  - Use the same files for `--byline-map`, `--kept-photos`, `--gone-players` and `--tables` as in the full load.
+  - Use the same files for `--byline-map`, `--kept-photos`, `--gone-players`, `--linked-videos` and `--tables` as in
+    the full load.
   - A story that staff have in Boardwalk is never written. `late.inBoardwalk` names it when it changed on the old site.
   - `late.notOnOldSite` names a story that the old site no longer shows. The import does not remove it here.
   - Copy the files first. A story that loads before its photo is here counts as changed after the photo arrives.
