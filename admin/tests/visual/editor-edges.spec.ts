@@ -36,3 +36,11 @@ test("the card of a short setting ends with its last field", async ({ page }) =>
   const [outer, inner] = [(await card.boundingBox())!, (await last.boundingBox())!];
   expect(outer.y + outer.height - (inner.y + inner.height)).toBeLessThan(40);
 });
+
+test("a short window does not cut the settings card", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 390 });
+  await page.goto("/settings-workspace.html?section=public-site-chrome");
+  const card = page.locator(".settings-section-fields.settings-card").locator("visible=true").first();
+  await expect(card).toBeVisible();
+  expect(await card.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+});

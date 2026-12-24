@@ -624,6 +624,10 @@
   .settings-workspace .settings-section-fields {
     overflow: visible;
   }
+  /* The form scrolls here, so the card is as high as its fields. */
+  .settings-workspace .settings-section-fields.settings-card {
+    max-height: none;
+  }
   /* Below the form the panel is a part of the page. Its preview keeps its own box, so the panel has none. */
   .settings-workspace .settings-section-inspector {
     border: 0;
