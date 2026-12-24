@@ -68,8 +68,8 @@ const prepareIntakeDispatch = ({ plugin, commit, request, fetchImpl = fetch }) =
   });
 
 /**
- * Ends the GitHub run of a stopped request early. The stop event joins the plugin's concurrency group,
- * where it cancels the run in progress, so the App needs no Actions permission. A lost event is harmless:
+ * Ends the GitHub run of a stopped request early. The stop event joins the request's concurrency group,
+ * where it cancels only that run, so the App needs no Actions permission. A lost event is harmless:
  * the run then ends by itself and Boardwalk refuses its build, because the request is stopped.
  */
 async function cancelIntakeRun({ plugin, request, fetchImpl = fetch }) {

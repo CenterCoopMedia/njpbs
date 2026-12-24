@@ -33,8 +33,8 @@ on:
 permissions: {}
 
 concurrency:
-  group: plugin-intake-${{ inputs.target || github.event.client_payload.target }}-${{ inputs.plugin || github.event.client_payload.plugin }}
-  # A stop from Boardwalk runs no job. It joins the group only to cancel the plugin's build in progress.
+  group: plugin-intake-${{ inputs.target || github.event.client_payload.target }}-${{ inputs.plugin || github.event.client_payload.plugin }}-${{ github.event.client_payload.request }}
+  # A stop from Boardwalk runs no job. It joins the group of its own request only to cancel that build.
   cancel-in-progress: ${{ github.event.action == 'plugin-intake-stop' }}
 
 jobs:

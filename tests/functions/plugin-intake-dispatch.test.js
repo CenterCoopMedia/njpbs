@@ -46,11 +46,13 @@ it("starts and stops a build with events the intake workflow listens for", async
   expect(sent).toEqual([
     [url, { event_type: "plugin-intake", client_payload: { target: "development", plugin: PLUGIN.id, repository: PLUGIN.repository,
       commit: "a".repeat(40), request: "one" } }],
-    // The concurrency group of the workflow needs the target and the plugin.
+    // The concurrency group of the workflow needs the target, the plugin and the request.
     [url, { event_type: "plugin-intake-stop", client_payload: { target: "development", plugin: PLUGIN.id, request: "one" } }],
   ]);
   const workflow = readFileSync(new URL("../../.github/workflows/plugin-intake.yml", import.meta.url), "utf8");
   expect(workflow).toContain(`types: [${sent.map(([, body]) => body.event_type).join(", ")}]`);
+  // The request keeps a late stop away from a build that started after it.
+  expect(workflow).toMatch(/^  group: plugin-intake-.*-\$\{\{ github\.event\.client_payload\.request \}\}$/m);
 });
 
 it("does not fail a stop when GitHub cannot take the event", async () => {

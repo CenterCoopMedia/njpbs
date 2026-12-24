@@ -134,10 +134,10 @@ The builder does not control the build or the review that Boardwalk trusts.
   latest request.
 - **Stop build** marks the request stopped, and Boardwalk refuses a build that
   still arrives for it. Boardwalk then sends a `plugin-intake-stop` event to the
-  same workflow. That run joins the plugin's concurrency group, cancels the
-  build in progress and runs no job, so the App needs no Actions permission.
-  The group holds one plugin in one environment, so a build of the same plugin
-  that somebody started by hand also stops. Boardwalk refuses a stop after the
+  same workflow. That run joins the concurrency group of the same request, cancels
+  its build and runs no job, so the App needs no Actions permission. A late stop
+  cannot cancel a build that started after it. Builds that somebody starts by hand
+  share one group for each plugin and environment. Boardwalk refuses a stop after the
   build arrived.
 - The workflow's `build` job checks out that exact commit and runs
   `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
