@@ -5759,77 +5759,79 @@ export const SHOTS: Shot[] = [
     title: "Settings — site update recovery",
     note: "Pending, failed, changed and completed public settings updates.",
     render: () => (
-      <Panel>
-        <h2>Public settings site update</h2>
-        <SettingsPublicationStatus
-          publication={{ ...gallerySettingsReceipt(4), missingConsumers: ["listings", "search"] }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh={false}
-        />
-        <SettingsPublicationStatus
-          publication={{
-            ...gallerySettingsReceipt(4),
-            missingConsumers: ["pages", "posts", "home"],
-            openPosts: { count: 2, posts: [{ id: "river-cleanup", title: "River cleanup starts in Trenton" }] },
-          }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh={false}
-        />
-        <SettingsPublicationStatus
-          publication={{ ...gallerySettingsReceipt(4), status: "failed", missingConsumers: ["search"] }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh={false}
-        />
-        <SettingsPublicationStatus
-          publication={{
-            ...gallerySettingsReceipt(4),
-            warning:
-              "This publication changed. Refresh the site update to check its status. Your draft will stay as it is.",
-          }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh
-        />
-        <SettingsPublicationStatus
-          publication={{ ...gallerySettingsReceipt(4), status: "success", missingConsumers: [] }}
-          retry={async () => {}}
-          retrying={false}
-          disabled={false}
-          refresh={async () => {}}
-          needsRefresh={false}
-        />
-        <h2>Publish activity</h2>
-        <QueueList
-          items={[
-            {
-              id: "site-update-pending",
-              status: "pending",
-              changes: ["Site-wide update"],
-              triggeredBy: "Automatic site update",
-              automaticSiteUpdate: true,
-            },
-            {
-              id: "site-update-failed",
-              status: "failed",
-              changes: ["Site-wide update"],
-              triggeredBy: "Automatic site update",
-              automaticSiteUpdate: true,
-              error: "The accepted site update did not complete.",
-            },
-          ]}
-        />
-      </Panel>
+      <MemoryRouter>
+        <Panel>
+          <h2>Public settings site update</h2>
+          <SettingsPublicationStatus
+            publication={{ ...gallerySettingsReceipt(4), missingConsumers: ["listings", "search"] }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh={false}
+          />
+          <SettingsPublicationStatus
+            publication={{
+              ...gallerySettingsReceipt(4),
+              missingConsumers: ["pages", "posts", "home"],
+              openPosts: { count: 2, posts: [{ id: "river-cleanup", title: "River cleanup starts in Trenton" }] },
+            }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh={false}
+          />
+          <SettingsPublicationStatus
+            publication={{ ...gallerySettingsReceipt(4), status: "failed", missingConsumers: ["search"] }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh={false}
+          />
+          <SettingsPublicationStatus
+            publication={{
+              ...gallerySettingsReceipt(4),
+              warning:
+                "This publication changed. Refresh the site update to check its status. Your draft will stay as it is.",
+            }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh
+          />
+          <SettingsPublicationStatus
+            publication={{ ...gallerySettingsReceipt(4), status: "success", missingConsumers: [] }}
+            retry={async () => {}}
+            retrying={false}
+            disabled={false}
+            refresh={async () => {}}
+            needsRefresh={false}
+          />
+          <h2>Publish activity</h2>
+          <QueueList
+            items={[
+              {
+                id: "site-update-pending",
+                status: "pending",
+                changes: ["Site-wide update"],
+                triggeredBy: "Automatic site update",
+                automaticSiteUpdate: true,
+              },
+              {
+                id: "site-update-failed",
+                status: "failed",
+                changes: ["Site-wide update"],
+                triggeredBy: "Automatic site update",
+                automaticSiteUpdate: true,
+                error: "The accepted site update did not complete.",
+              },
+            ]}
+          />
+        </Panel>
+      </MemoryRouter>
     ),
   },
   {
