@@ -11,6 +11,7 @@ import { configurationInputs, runtimeParameters, runtimeDotenv, validateDeployme
   CMS_RELEASE_SECRET_NAMES, FUNCTION_SECRETS, NATIVE_CONFIGURATION, validateConfigurationTable, desiredSecret, privateInputDrift, requirePrivateInputs } from "../../scripts/lib/functions-configuration.mjs";
 import { configurationRequirements, verifyOrProvision, verifyMediaLifecycle, mediaCanary, verifyMediaBindings, verifyNativeResources, nativeConfigurationProvider,
   provisionDiscoverySecrets, resolveDiscovery } from "../../scripts/configure-cms-functions.mjs";
+import { cmsTarget } from "../../scripts/lib/cms-target.mjs";
 import { prepareCloudPublicationWake } from "../../scripts/prepare-cloud-publication-wake.mjs";
 
 const deploy = "deployer@example.iam.gserviceaccount.com", runtime = "runtime@example.iam.gserviceaccount.com";
@@ -82,6 +83,18 @@ describe("Functions configuration contract", () => {
     expect(() => validateConfigurationTable(table)).toThrow(/Invalid private input/);
   });
 
+  it("lets a private setting for development alone end, because without it no email goes out", () => {
+    const name = "CMS_STAFF_EMAIL_ONLY_TO_SHA256", live = [{ [name]: "a".repeat(64) }];
+    expect(privateInputDrift(live, {})).toEqual({ absent: [], differs: [name] });
+    expect(privateInputDrift(live, { [name]: "a".repeat(64) })).toEqual({ absent: [], differs: [] });
+    expect(() => requirePrivateInputs(live, {})).not.toThrow();
+    // Production has no such secret, also when its live Functions were not read.
+    expect(() => requirePrivateInputs(null, { CMS_BUG_REPORT_EMAIL_BCC: "first@example.test" })).not.toThrow();
+    const table = JSON.parse(readFileSync(new URL("../../config/functions-configuration.json", import.meta.url), "utf8"));
+    table.inputs[name].private = "production";
+    expect(() => validateConfigurationTable(table)).toThrow(/Invalid private input/);
+  });
+
   it("names a live private setting without a secret, and one that differs, but shows no value", () => {
     const name = "CMS_BUG_REPORT_EMAIL_BCC", none = { absent: [], differs: [] };
     const live = [{ [name]: '["first@example.test","second@example.test"]' }, { [name]: '["first@example.test","second@example.test"]' }];
@@ -145,6 +158,31 @@ describe("Functions configuration contract", () => {
     const table = JSON.parse(readFileSync(new URL("../../config/functions-configuration.json", import.meta.url), "utf8"));
     table.inputs.CMS_MEDIA_ORIGINAL_BUCKETS.requiredWhen = ["CMS_MEDIA_AWS_VIDEO_BUCKET"];
     expect(() => validateConfigurationTable(table)).toThrow("Invalid requiredWhen flag");
+  });
+  it("refuses named staff email accounts without a sender or a reply-to address, and a list of recipients in production", () => {
+    const list = `${"a".repeat(64)},${"b".repeat(64)}`;
+    const named = { ...input(), CMS_STAFF_EMAIL_ACCOUNTS: "fixture-user", CMS_STAFF_EMAIL_FROM: "sender@example.org",
+      CMS_STAFF_EMAIL_REPLY_TO: "reply@example.org" };
+    const dev = { ...named, CMS_PUBLISH_TRANSPORT: "github", CMS_STAFF_EMAIL_ONLY_TO_SHA256: list };
+    const build = (values, environment) => runtimeParameters(values, discovery(), { ...cmsTarget(), environment });
+    // Production sends to all staff. A list that it ignores would look like a limit that works.
+    expect(build(named, "production").CMS_STAFF_EMAIL_ONLY_TO_SHA256).toBe("");
+    expect(() => build({ ...named, CMS_STAFF_EMAIL_ONLY_TO_SHA256: list }, "production"))
+      .toThrow(/CMS_STAFF_EMAIL_ONLY_TO_SHA256 is for development only$/);
+    // Without the list, development sends nothing, so its deploy goes on.
+    expect(build({ ...dev, CMS_STAFF_EMAIL_ONLY_TO_SHA256: "" }, "development").CMS_STAFF_EMAIL_ONLY_TO_SHA256).toBe("");
+    expect(build(dev, "development").CMS_STAFF_EMAIL_ONLY_TO_SHA256).toBe(list);
+    for (const key of ["CMS_STAFF_EMAIL_FROM", "CMS_STAFF_EMAIL_REPLY_TO"]) {
+      expect(() => build({ ...named, [key]: "" }, "production")).toThrow(`${key} is required when staff email accounts are named`);
+    }
+    for (const key of ["CMS_STAFF_EMAIL_FROM", "CMS_STAFF_EMAIL_REPLY_TO"]) {
+      expect(() => build({ ...dev, [key]: "" }, "development"))
+        .toThrow(`${key.replace("CMS_", "CMS_DEV_")} is required when staff email accounts are named`);
+      expect(() => build({ ...dev, [key]: "", CMS_STAFF_EMAIL_ACCOUNTS: "" }, "development")).not.toThrow();
+    }
+    // A plain address in the list is refused, and the refusal does not repeat it.
+    expect(() => build({ ...dev, CMS_STAFF_EMAIL_ONLY_TO_SHA256: "agent@example.org" }, "development"))
+      .toThrow(/^(?!.*agent@).*CMS_STAFF_EMAIL_ONLY_TO_SHA256/);
   });
   it("turns replacement on by its own switch, and deletes old copies only when both settings allow it", () => {
     const module = fileURLToPath(new URL("../../functions/lib/media-source-runtime.js", import.meta.url));

@@ -103,6 +103,7 @@ jobs:
           CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP: ${{ secrets.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP }}
           # Private: the workflow log shows variables. The deploy stops when the live Functions have it and it is absent here.
           CMS_BUG_REPORT_EMAIL_BCC: ${{ secrets.CMS_BUG_REPORT_EMAIL_BCC }}
+          CMS_STAFF_EMAIL_ONLY_TO_SHA256: ${{ inputs.target == 'development' && secrets.CMS_STAFF_EMAIL_ONLY_TO_SHA256 || '' }}
           CLOUDFLARE_DEV_PAGES_TOKEN: ${{ inputs.target == 'development' && secrets.CLOUDFLARE_DEV_PAGES_TOKEN || '' }}
           CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN: ${{ inputs.target == 'development' && secrets.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN || '' }}
           CLOUDFLARE_DEV_WORKER_TOKEN: ${{ inputs.target == 'development' && secrets.CLOUDFLARE_DEV_WORKER_TOKEN || '' }}

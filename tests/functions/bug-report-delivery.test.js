@@ -857,6 +857,9 @@ describe("durable delivery", () => {
 
   it("sends a blank configured BCC list to the provider without a bcc field", async () => {
     vi.stubEnv("CMS_BUG_REPORT_EMAIL_BCC", '[""]');
+    vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "production");
+    vi.stubEnv("GCLOUD_PROJECT", "njpbs-site");
+    vi.stubEnv("GOOGLE_CLOUD_PROJECT", undefined);
     const stored = report();
     await db.collection("bug_reports").doc(stored.id).set(stored);
     await db.collection("bugReportDeliveryOutbox").doc("email").set({
@@ -894,6 +897,37 @@ describe("durable delivery", () => {
     expect(body.to).toBe("editor@example.org");
     expect(body.subject).toBe("We received your problem report: Publish the evening story");
     expect(body).not.toHaveProperty("bcc");
+  });
+
+  it("sends no report email on development to a reporter or a hidden copy that is not on the list", async () => {
+    vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
+    const list = (...addresses) => vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256",
+      addresses.map((address) => createHash("sha256").update(address).digest("hex")).join(","));
+    list("agent@example.org");
+    vi.stubEnv("CMS_BUG_REPORT_EMAIL_BCC", '["desk@example.org"]');
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({
+      success: true, errors: [], result: { delivered: ["editor@example.org"], queued: [] },
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    const deliver = async (id) => {
+      const stored = report();
+      await db.collection("bug_reports").doc(stored.id).set(stored);
+      await db.collection("bugReportDeliveryOutbox").doc(id).set({
+        reportId: stored.id, eventType: "report_received", reportVersion: 1, channel: "email", state: "pending",
+        attemptCount: 0, nextAttemptAt: NOW, leaseUntil: null, createdAt: NOW, updatedAt: NOW,
+      });
+      return delivery.deliverOutboxRow(id, {
+        firestore: db, now: () => new Date(NOW), fetchFn, accountId: "fixture-account", emailApiToken: "fixture-token",
+        emailFrom: "reports@example.org", emailReplyTo: "support@example.org", adminOrigin: "https://admin.example.org",
+      });
+    };
+
+    await expect(deliver("refused")).resolves.toEqual({ state: "terminal_failed" });
+    // The reporter is on the list now, and the hidden copy is not.
+    list("editor@example.org");
+    await expect(deliver("refused-copy")).resolves.toEqual({ state: "terminal_failed" });
+    expect(fetchFn).not.toHaveBeenCalled();
+    list("editor@example.org", "desk@example.org");
+    await expect(deliver("allowed")).resolves.toEqual({ state: "delivered" });
   });
 
   it("renders a status email from the status stored with that event", async () => {

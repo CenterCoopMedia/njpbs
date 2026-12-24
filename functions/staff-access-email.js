@@ -6,6 +6,7 @@
 // be safe to retry. Network failures stay "unknown" so an ambiguous provider
 // result cannot cause an automatic duplicate.
 
+const { createHash } = require("node:crypto");
 const logger = require("firebase-functions/logger");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
@@ -13,6 +14,7 @@ const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
 const { readAlertForEmail } = require("./lib/media-alerts");
 const { namedStaffAccounts } = require("./lib/staff-email-choice");
+const { publicationTarget } = require("./lib/publication-target");
 const { inQuietHours, quietHoursEnd } = require("./lib/staff-notices");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
@@ -24,6 +26,11 @@ const STAFF_EMAIL_FROM = defineString("CMS_STAFF_EMAIL_FROM", {
   default: "",
 });
 const STAFF_EMAIL_REPLY_TO = defineString("CMS_STAFF_EMAIL_REPLY_TO", {
+  default: "",
+});
+// Outside production, only the addresses in this list get email, and an empty list sends nothing. The list
+// holds the SHA-256 value of each address in lower case, with commas between them.
+const STAFF_EMAIL_ONLY_TO_SHA256 = defineString("CMS_STAFF_EMAIL_ONLY_TO_SHA256", {
   default: "",
 });
 const STAFF_EMAIL_ADMIN_ORIGIN = defineString("CMS_STAFF_EMAIL_ADMIN_ORIGIN", {
@@ -58,7 +65,7 @@ function outboxId(uid, requestVersion, eventType) {
 }
 
 function configuredValue(param, envName) {
-  // config-input: CMS_STAFF_EMAIL_ACCOUNT_ID, CMS_STAFF_EMAIL_ADMIN_ORIGIN, CMS_STAFF_EMAIL_FROM, CMS_STAFF_EMAIL_REPLY_TO
+  // config-input: CMS_STAFF_EMAIL_ACCOUNT_ID, CMS_STAFF_EMAIL_ADMIN_ORIGIN, CMS_STAFF_EMAIL_FROM, CMS_STAFF_EMAIL_ONLY_TO_SHA256, CMS_STAFF_EMAIL_REPLY_TO
   const local = process.env[envName]?.trim();
   if (local) return local;
   return param.value().trim();
@@ -359,6 +366,33 @@ function staffEmailIdentity(deps = {}) {
   };
 }
 
+/** Both must say production. The setting falls back to "production", so it cannot decide alone. */
+function isProductionDeployment() {
+  const projects = [process.env.GCLOUD_PROJECT, process.env.GOOGLE_CLOUD_PROJECT].filter(Boolean);
+  const { environment, projectId } = publicationTarget("production");
+  return (
+    process.env.CMS_DEPLOYMENT_ENVIRONMENT === environment &&
+    projects.length > 0 &&
+    projects.every((project) => project === projectId)
+  );
+}
+
+/**
+ * Outside production, refuses a message when any recipient is not on the list. All email routes send through
+ * createCloudflareEmailSender, so this one check covers access email, bug report email and staff notices.
+ */
+function assertAllowedRecipients(recipients) {
+  if (isProductionDeployment()) return;
+  const allowed = new Set(
+    configuredValue(STAFF_EMAIL_ONLY_TO_SHA256, "CMS_STAFF_EMAIL_ONLY_TO_SHA256").split(",").filter(Boolean),
+  );
+  const isAllowed = (address) => allowed.has(createHash("sha256").update(normalizeEmail(address)).digest("hex"));
+  if (recipients.every(isAllowed)) return;
+  const message = "Outside production, email goes only to the addresses in CMS_STAFF_EMAIL_ONLY_TO_SHA256";
+  logger.warn(message, { recipients: recipients.length });
+  throw new EmailDeliveryError(message, { kind: "terminal" });
+}
+
 function createCloudflareEmailSender(deps = {}) {
   const fetchFn = deps.fetchFn ?? fetch;
   const accountId = deps.accountId ?? configuredValue(STAFF_EMAIL_ACCOUNT_ID, "CMS_STAFF_EMAIL_ACCOUNT_ID");
@@ -367,6 +401,7 @@ function createCloudflareEmailSender(deps = {}) {
   const { fromAddress, fromName, replyTo } = staffEmailIdentity(deps);
 
   return async ({ to, bcc, subject, html, text, attachments }) => {
+    assertAllowedRecipients([to, bcc ?? []].flat());
     if (
       !accountId ||
       !apiToken ||

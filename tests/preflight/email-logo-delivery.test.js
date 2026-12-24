@@ -42,6 +42,9 @@ describe("email logo delivery without public publication", () => {
         },
       });
     });
+    vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "production");
+    vi.stubEnv("GCLOUD_PROJECT", "njpbs-site");
+    vi.stubEnv("GOOGLE_CLOUD_PROJECT", undefined);
     const send = staffEmail.createCloudflareEmailSender({
       accountId: "test-account",
       apiToken: "test-token",

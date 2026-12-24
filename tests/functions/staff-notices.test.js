@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import choice from "../../functions/lib/staff-email-choice.js";
@@ -446,6 +447,22 @@ describe("colleague alerts of a named account", () => {
     await holdAlertNotice({ firestore, uid: "staff-1", alertId: "alert-1", now: at(NOON) });
     expect(await run()).toEqual({ "staff-1": { state: "nothing" } });
     expect(await waiting()).toEqual([]);
+  });
+});
+
+describe("on development", () => {
+  it("sends only to the accounts whose address is on the list", async () => {
+    vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
+    vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", createHash("sha256").update("staff-1@example.org").digest("hex"));
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ success: true, result: { delivered: [] } })));
+    const results = await run(NOON, {
+      named: new Set(["staff-1", "staff-2"]), sendEmail: undefined, fetchFn, accountId: "account-id",
+      apiToken: "synthetic-token", from: "sender@example.org", replyTo: "reply@example.org",
+      readYourWorkFn: async () => ({ files: [], drafts: [], published: [story()] }),
+    });
+    expect(results["staff-1"]).toMatchObject({ state: "sent" });
+    expect(results["staff-2"].state).not.toBe("sent");
+    expect(fetchFn.mock.calls.map(([, request]) => JSON.parse(request.body).to)).toEqual(["staff-1@example.org"]);
   });
 });
 

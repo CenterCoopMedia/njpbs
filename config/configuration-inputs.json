@@ -148,7 +148,8 @@
       "names": [
         "CMS_BUG_REPORT_EMAIL_BCC",
         "CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP",
-        "CMS_BUG_REPORT_TELEGRAM_CHAT_ID"
+        "CMS_BUG_REPORT_TELEGRAM_CHAT_ID",
+        "CMS_STAFF_EMAIL_ONLY_TO_SHA256"
       ]
     },
     {
