@@ -50,7 +50,7 @@ vi.mock("pagefind", () => ({
     index: {
       addHTMLFile: async () => ({ errors: [] }),
       addCustomRecord: vi.fn(async () => ({ errors: [] })),
-      writeFiles: async () => ({}),
+      getFiles: async () => ({ files: [] }),
     },
   })),
   close: vi.fn(),

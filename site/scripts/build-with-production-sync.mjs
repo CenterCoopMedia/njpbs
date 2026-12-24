@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { build } from "astro";
-import { readFile, readdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -176,11 +176,16 @@ export async function buildSearchIndex(directory = distDir) {
     });
     if (errors.length) throw new Error("The linked content search record is invalid");
   }
-  const { errors: writeErrors } = await index.writeFiles({
-    outputPath: path.join(directory, "pagefind"),
-  });
-  if (writeErrors?.length) {
-    throw new Error(`pagefind: could not write the index: ${writeErrors.join("; ")}`);
+  // Pagefind's own writeFiles can answer before the last bytes are on the disk, and close() then ends
+  // its process (#2142). So the files are written here, and each write is awaited.
+  const { errors: fileErrors, files } = await index.getFiles();
+  if (fileErrors?.length) {
+    throw new Error(`pagefind: could not give the index files: ${fileErrors.join("; ")}`);
+  }
+  for (const { path: name, content } of files) {
+    const file = path.join(directory, "pagefind", name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, content);
   }
 
   await pagefind.close();

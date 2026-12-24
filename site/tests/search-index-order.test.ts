@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -44,7 +45,16 @@ it("gives equal search files for equal pages, whatever order the disk holds them
   const stable = (files: Map<string, Buffer>) =>
     [...files].filter(([name]) => !/^filter\/|\.pf_meta$|^pagefind-entry\.json$/.test(name)).sort();
   expect(stable(first).some(([name]) => name.startsWith("index/"))).toBe(true);
-  expect(stable(second)).toEqual(stable(first));
+  // A digest for each name, so a failure names the file that differs.
+  const digests = (files: Map<string, Buffer>) =>
+    Object.fromEntries(
+      stable(files).map(([name, bytes]) => [
+        name,
+        `${bytes.length} ${createHash("sha256").update(bytes).digest("hex")}`,
+      ]),
+    );
+  expect(digests(second)).toEqual(digests(first));
+  expect(stable(first).filter(([, bytes]) => bytes.length === 0)).toEqual([]);
 
   // The page numbers follow the addresses, so they do not depend on the disk.
   const meta = gunzipSync([...first].find(([name]) => name.endsWith(".pf_meta"))![1]);
