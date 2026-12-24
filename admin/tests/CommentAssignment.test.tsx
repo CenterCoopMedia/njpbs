@@ -119,17 +119,18 @@ describe("comment file and assignment", () => {
   });
 
   it("moves focus to the thread when an assignee hands on a thread they did not write", async () => {
-    install([comment(1, { assignee: JODY, assignedBy: WALTER })], () => json({
+    // Their own reply keeps its menu, and does not take the focus.
+    install([comment(1, { assignee: JODY, assignedBy: WALTER }), comment(2, { parentId: id(1), canEdit: true })], () => json({
       success: true, comment: comment(1, { version: 2, assignee: WALTER, assignedBy: JODY, canResolve: false }),
     }));
     render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: /^More actions for the comment by/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /^More actions for the/ }))[0]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Change assignee" }));
     await screen.findByRole("option", { name: "Walter Casey" });
     fireEvent.change(screen.getByLabelText("Assign to"), { target: { value: WALTER.uid } });
     fireEvent.click(screen.getByRole("button", { name: "Save assignee" }));
     await waitFor(() => expect(row(1)).toHaveFocus());
-    expect(screen.queryByRole("button", { name: /^More actions for the comment by/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^More actions for the/ })).toHaveLength(1);
   });
 
   it("asks for the staff list once and offers a retry when it fails", async () => {

@@ -406,7 +406,7 @@ export function MediaFeedbackSections({
     }
     if (focusRequest.kind === "assign") {
       // An assignee who hands on a thread they did not write can no longer assign it.
-      (item?.querySelector<HTMLButtonElement>(`.${COMMENT_MENU}`) ?? item)?.focus();
+      (item?.querySelector<HTMLButtonElement>(`:scope > .media-feedback-actions .${COMMENT_MENU}`) ?? item)?.focus();
       return;
     }
     const stateButton = item?.querySelector<HTMLButtonElement>(

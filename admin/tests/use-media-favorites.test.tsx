@@ -92,8 +92,12 @@ describe("useMediaFavorites", () => {
     expect(result.current.allFavorites([r2])).toBe(false);
     act(() => result.current.reconcile());
     expect(result.current.allFavorites([r2])).toBeUndefined();
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
-    expect(result.current.allFavorites([s3])).toBe(false);
+    // This page's own state counts again only after the server gives it, not from the old answer.
+    await waitFor(() => expect(result.current.allFavorites([s3])).toBe(false));
+    mocks.list.mockRejectedValue(new Error("offline"));
+    act(() => result.current.reconcile());
+    await waitFor(() => expect(result.current.loadError).not.toBe(""));
+    expect(result.current.allFavorites([s3])).toBeUndefined();
   });
 
   it("loads one source-aware projection for a visible page", async () => {
