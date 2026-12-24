@@ -3223,6 +3223,20 @@ describe("MediaRoute images toolbar", () => {
     expect(screen.queryByText("Media library could not be loaded")).toBeNull();
   });
 
+  it("shows the known count of the Audio library, whose fixed type is not a filter", async () => {
+    const records = Array.from({ length: 30 }, (_, index) => ({
+      ...asset, id: `interview-${index}`, mimeType: "audio/wav" as const, kind: "audio" as const,
+    }));
+    mocks.list.mockResolvedValue({
+      ...cursorSelection({ records, page: 1, nextCursor: cursorTokens[0], total: null, allCount: null }),
+      counts: { images: 744, audio: 196 },
+    });
+    renderRoute("/media/voiceovers");
+    await waitFor(() =>
+      expect(document.querySelector(".media-result-status")).toHaveTextContent(/^Audio 1–30 of 196$/));
+    expect(screen.getByText("Page 1 of 7")).toBeVisible();
+  });
+
   it("shows the place of the page and the known count, and no count for a filtered list", async () => {
     const records = (first: number) => Array.from({ length: 30 }, (_, index) => ({ ...asset, id: `asset-${first + index}` }));
     mocks.list.mockImplementation(async (_token: string, query: MediaListQuery, _signal: unknown, options?: { counts?: boolean }) => ({

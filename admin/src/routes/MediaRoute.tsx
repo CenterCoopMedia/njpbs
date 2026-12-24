@@ -1741,7 +1741,14 @@ export function MediaLibrarySurface({
               loading={state.status === "loading"}
               requestPending={requestPending}
               resultQuery={resultQuery.q}
-              filterLabels={result ? filterChips(resultQuery, categoryLabel).map((chip) => chip.label) : []}
+              // Audio always asks for one type. Staff did not choose it, so it is not a filter.
+              filterLabels={
+                result
+                  ? filterChips(audioLibrary ? { ...resultQuery, kinds: [] } : resultQuery, categoryLabel).map(
+                      (chip) => chip.label,
+                    )
+                  : []
+              }
               clearFilters={clearFilters}
               grid={{
                 handleRef: gridRef,
