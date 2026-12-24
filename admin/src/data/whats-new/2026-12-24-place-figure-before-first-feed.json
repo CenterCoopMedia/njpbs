@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Place a plugin's figure before its first feed",
+  "body": "On the Plugins page, Place on a page now shows as soon as the connected dataset has an approved release. You do not have to wait for the plugin to send its first feed.",
+  "prs": []
+}

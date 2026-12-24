@@ -1565,7 +1565,16 @@ function ConnectionRow({
     setDatasetId(connected ? "" : id);
     if (connection && !connected) setChanging(true);
   }
-  const figureDatasetId = dataFigure && connection?.lastGoodAt ? connection.config?.datasetId : undefined;
+  // A figure needs an approved release: a published feed is one, and staff can approve one before any feed.
+  // While the approved datasets load, the link shows. Staff connect approved datasets, so it nearly always stays,
+  // and a later start would push the buttons beside it. A first feed that waits comes before placing.
+  const connectedId = connection?.config?.datasetId;
+  const approved =
+    Boolean(connection?.lastGoodAt) ||
+    datasets.status === "loading" ||
+    datasets.items.some((dataset) => dataset.id === connectedId);
+  const firstFeedWaits = Boolean(connection && !connection.lastGoodAt && awaitsApproval(connection));
+  const figureDatasetId = dataFigure && approved && !firstFeedWaits ? connectedId : undefined;
   return (
     <li className="plugins-connection" id={connectionRowId(datasetKey)} tabIndex={-1}>
       <div className="plugins-connection-head">
