@@ -18,9 +18,16 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
       const answers: Record<string, object> = {
         get: { dataset, useCount: 0, uses: [] },
         discardedDrafts: { drafts: [
-          { version: 5, label: "Average residential rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00Z", discardedByName: "Sample Editor" },
-          { version: 3, label: "Average residential rate", period: "October 2026", discardedAt: "2026-12-02T15:00:00Z", discardedByName: "Sample Editor" },
+          { version: 5, label: "Average residential rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00Z", discardedByName: "Sample Editor",
+            reason: "The source table listed October. The agency moved the November figures to a new page, so this draft starts again." },
+          { version: 3, label: "Average residential rate", period: "October 2026", discardedAt: "2026-12-02T15:00:00Z", discardedByName: "Sample Editor", reason: "" },
         ], nextBefore: null },
+        releases: { hasMore: false, nextCursor: null, releases: [
+          { id: "r1", label: "Average residential rate", period: { label: "September 2026" }, releasedOn: "2026-10-15", approvedRevision: 2,
+            approvedAt: "2026-10-16T15:00:00Z", approvedByName: "Sample Publisher", changeNote: "The agency revised September." },
+          { id: "r0", label: "Average residential rate", period: { label: "August 2026" }, releasedOn: "2026-09-15", approvedRevision: 1,
+            approvedAt: "2026-09-16T15:00:00Z", approvedByName: "the example plugin", changeNote: "" },
+        ] },
         discardedDraft: { title: "New Jersey electricity", release: { ...release("Public domain"), label: "November rates, started by mistake" } },
       };
       return route.fulfill({ json: { success: true, ...(answers[action] ?? { nextCursor: null, datasets: [dataset] }) } });
@@ -47,6 +54,12 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await expect(page.getByLabel("Measure label")).toHaveValue("November rates, started by mistake");
     shifts.draft = await measureShift(page);
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-draft-${width}.png` });
+    await page.getByRole("button", { name: "Back to the current version" }).click();
+    await page.getByRole("button", { name: "Correct a reporting release" }).click();
+    const approval = page.getByText("Approved Oct 16, 2026 by Sample Publisher", { exact: false });
+    await expect(approval).toBeVisible();
+    await expect(approval).toContainText("The agency revised September.");
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-releases-${width}.png` });
     console.log(`LAYOUT_SHIFT discarded drafts ${width} ${JSON.stringify(shifts)}`);
     await expect(page.getByRole("button", { name: "Save draft" })).toHaveCount(0);
     expect(calls).not.toContain("save");

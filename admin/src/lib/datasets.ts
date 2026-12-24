@@ -28,6 +28,9 @@ export interface DatasetReleaseHead {
   period: DatasetRelease["period"];
   releasedOn: string;
   approvedRevision: number;
+  approvedAt: string | null;
+  approvedByName: string;
+  changeNote: string;
 }
 /** The release that figures and latest downloads use comes first, then the newest release dates. */
 export function latestReleaseFirst(releases: DatasetReleaseHead[], latestId?: string | null): DatasetReleaseHead[] {
@@ -41,6 +44,8 @@ export interface DiscardedDatasetDraft {
   period: string;
   discardedAt: string;
   discardedByName: string;
+  /** Empty for a draft discarded before Boardwalk asked for a reason. */
+  reason: string;
 }
 export interface DatasetApi {
   refresh(id: string): Promise<{ refresh: DatasetRefreshSummary | null }>;
@@ -83,6 +88,7 @@ export interface DatasetApi {
     baseVersion: number;
     requestId: string;
     expectedUseCount?: number;
+    reason?: string;
   }): Promise<{ dataset: DatasetRecord }>;
 }
 export function datasetApi(getToken: () => Promise<string>): DatasetApi {

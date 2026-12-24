@@ -295,3 +295,15 @@
     outline-offset: -2px;
   }
 }
+
+/* One line, as in the loading rows. The full reason shows with the draft. */
+.dataset-discard-reason {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dataset-release-approval {
+  display: block;
+  color: var(--cms-ink-secondary);
+}

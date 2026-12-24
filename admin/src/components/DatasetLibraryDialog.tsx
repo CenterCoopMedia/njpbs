@@ -28,7 +28,7 @@ import { DatasetChangedValues } from "./DatasetChangedValues";
 import { DatasetDownloads } from "./DatasetDownloads";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
 import { SkeletonText } from "./ui/Skeleton";
-import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, TextInput } from "./ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { useRegisterContentQuickEditGuard } from "../context/ContentQuickActionsContext";
 import { focusIsLost } from "../lib/focus-lost";
@@ -90,6 +90,8 @@ export function DatasetLibraryDialog({
   const [discard, setDiscard] = useState<"close" | "list" | null>(null);
   const [draftStarted, setDraftStarted] = useState(false);
   const [decision, setDecision] = useState<"discard" | "archive" | null>(null);
+  const [discardReason, setDiscardReason] = useState("");
+  const [viewedReason, setViewedReason] = useState("");
   const [owners, setOwners] = useState<{ uid: string; name: string }[] | null>(null);
   const [ownerCursor, setOwnerCursor] = useState<string | null>(null);
   const [ownerChoice, setOwnerChoice] = useState("");
@@ -427,11 +429,12 @@ export function DatasetLibraryDialog({
     );
   }
   /** Shows a discarded draft in the locked form. The dataset itself does not change. */
-  async function viewDiscardedDraft(draftVersion: number) {
+  async function viewDiscardedDraft({ version, reason }: DiscardedDatasetDraft) {
     if (!record) return;
     setDiscardedDrafts("viewing");
+    setViewedReason(reason);
     await read(
-      () => api.discardedDraft(record.id, draftVersion),
+      () => api.discardedDraft(record.id, version),
       (draft) => {
         setTitle(draft.title);
         setRelease(draft.release);
@@ -468,6 +471,7 @@ export function DatasetLibraryDialog({
         ...(["approve", "archive"].includes(action)
           ? { expectedUseCount: action === "archive" ? totalUseCount : useCount }
           : {}),
+        ...(action === "discard" && !discardArchives ? { reason: discardReason.trim() } : {}),
       };
       const result = await api.transition({ ...body, requestId: key(body) });
       accept(result.dataset);
@@ -909,6 +913,7 @@ export function DatasetLibraryDialog({
               <div ref={discardedNotice} tabIndex={-1} className="dataset-discarded-notice">
                 <InlineMessage tone="info">
                   <p>The fields below show a discarded draft. You can read it, but not change it.</p>
+                  {viewedReason ? <p>Reason: {viewedReason}</p> : null}
                   <div className="button-row">
                     <Button disabled={busy} onClick={leaveDiscardedDraft}>
                       Back to the current version
@@ -926,6 +931,9 @@ export function DatasetLibraryDialog({
                           <small>
                             <SkeletonText width="14rem" />
                           </small>
+                          <small>
+                            <SkeletonText width="10rem" />
+                          </small>
                         </span>
                         <Button disabled>View this draft</Button>
                       </li>
@@ -938,8 +946,11 @@ export function DatasetLibraryDialog({
                             Discarded {new Date(draft.discardedAt).toLocaleDateString("en-US", { dateStyle: "medium" })}{" "}
                             by {draft.discardedByName}
                           </small>
+                          <small className="dataset-discard-reason">
+                            {draft.reason ? `Reason: ${draft.reason}` : "No reason recorded"}
+                          </small>
                         </span>
-                        <Button disabled={busy} onClick={() => void viewDiscardedDraft(draft.version)}>
+                        <Button disabled={busy} onClick={() => void viewDiscardedDraft(draft)}>
                           View this draft
                         </Button>
                       </li>
@@ -970,6 +981,12 @@ export function DatasetLibraryDialog({
                     <span id={`${errorId}-release-${item.id}`}>
                       {item.id === record?.approvedReleaseId ? <strong>Latest release · </strong> : null}
                       {item.label} · {item.period.label} · Released {item.releasedOn} · Revision {item.approvedRevision}
+                      <small className="dataset-release-approval">
+                        {item.approvedAt
+                          ? `Approved ${new Date(item.approvedAt).toLocaleDateString("en-US", { dateStyle: "medium" })} by ${item.approvedByName}`
+                          : "Approval date not recorded"}
+                        {item.changeNote ? ` · ${item.changeNote}` : null}
+                      </small>
                     </span>
                     <div className="button-row">
                       <Button
@@ -1074,7 +1091,14 @@ export function DatasetLibraryDialog({
               <div className="dataset-archive-action">
                 <div className="button-row">
                   {canDiscard ? (
-                    <Button ref={discardTrigger} disabled={busy} onClick={() => setDecision("discard")}>
+                    <Button
+                      ref={discardTrigger}
+                      disabled={busy}
+                      onClick={() => {
+                        setDiscardReason("");
+                        setDecision("discard");
+                      }}
+                    >
                       {discardArchives ? "Discard dataset" : "Discard draft"}
                     </Button>
                   ) : null}
@@ -1107,8 +1131,24 @@ export function DatasetLibraryDialog({
                             ? "Discard this draft? The dataset goes back to its approved release, and public figures do not change. You can still read the draft under Discarded drafts, but you cannot get it back. The dataset's title stays as it is now."
                             : `Archive this dataset and remove its ${totalUseCount} public figures? Its approved history stays private and available to staff.`}
                       </p>
+                      {decision === "discard" && !discardArchives ? (
+                        <label className="dataset-field">
+                          Reason
+                          <Textarea
+                            rows={2}
+                            maxLength={500}
+                            required
+                            value={discardReason}
+                            onChange={(event) => setDiscardReason(event.target.value)}
+                          />
+                        </label>
+                      ) : null}
                       <div className="button-row">
-                        <Button variant="danger" disabled={busy} onClick={() => void transition(decision)}>
+                        <Button
+                          variant="danger"
+                          disabled={busy || (decision === "discard" && !discardArchives && !discardReason.trim())}
+                          onClick={() => void transition(decision)}
+                        >
                           {decision === "discard" ? "Confirm discard" : "Confirm archive"}
                         </Button>
                         <Button

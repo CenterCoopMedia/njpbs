@@ -24,6 +24,9 @@ const {
 
 const MUTATION_ACTIONS = Object.freeze(["assign", "save", "discard", "restore", "review", "approve", "archive"]);
 const DISCARDED_DRAFTS_PAGE = 20;
+const MAX_DISCARD_REASON = 500;
+/** The approver that plugin publication records (functions/lib/plugin-connections.js). */
+const PLUGIN_ACTOR = "system:plugin:";
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (message, status = 400) => {
   throw new DatasetError(message, status);
@@ -111,7 +114,7 @@ function parseRequest(body) {
     owners: ["action", "cursor"],
     assign: ["action", "id", "baseVersion", "requestId", "ownerUid"],
     save: ["action", "id", "baseVersion", "requestId", "title", "release", "releaseId"],
-    discard: ["action", "id", "baseVersion", "requestId"],
+    discard: ["action", "id", "baseVersion", "requestId", "reason"],
     restore: ["action", "id", "baseVersion", "requestId"],
     review: ["action", "id", "baseVersion", "requestId"],
     approve: ["action", "id", "baseVersion", "requestId", "expectedUseCount"],
@@ -168,8 +171,54 @@ function parseRequest(body) {
   )
     fail("Review the affected use count before approval.");
   if (body.action === "assign" && !validDatasetId(body.ownerUid)) fail("Choose a staff owner.");
+  if (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > MAX_DISCARD_REASON))
+    fail(`Give the reason in ${MAX_DISCARD_REASON} characters or fewer.`);
   return body;
 }
+const discardedView = ({ version, release, discardedAt, discardedByName, reason = "" }) => ({
+  version,
+  label: release.label,
+  period: release.period.label,
+  discardedAt,
+  discardedByName,
+  reason,
+});
+
+/**
+ * Who approved the current revision of each release, when, and the note they approved. The revisions hold
+ * these facts. A plugin's feed names the plugin, because no staff member approved that release by hand.
+ */
+async function withApprovals(firestore, transaction, datasetRef, releases) {
+  if (!releases.length) return releases;
+  const revisions = await transaction.getAll(
+    ...releases.map(({ id, approvedRevision }) =>
+      datasetRef.collection("releases").doc(id).collection("revisions").doc(String(approvedRevision)),
+    ),
+    { fieldMask: ["approvedBy", "approvedAt", "release.changeNote"] },
+  );
+  const approvals = revisions.map((row) => row.data() ?? {});
+  const staff = [...new Set(approvals.map(({ approvedBy }) => approvedBy).filter(validDatasetId))];
+  const profiles = staff.length
+    ? await transaction.getAll(...staff.map((uid) => firestore.doc(`users/${uid}`)), { fieldMask: ["displayName"] })
+    : [];
+  const names = new Map(profiles.map((row) => [row.id, row.data()?.displayName]));
+  return releases.map((item, index) => {
+    const { approvedBy = "", approvedAt = null, release } = approvals[index];
+    const name = names.get(approvedBy);
+    const plugin = approvedBy.startsWith(PLUGIN_ACTOR) ? approvedBy.slice(PLUGIN_ACTOR.length) : null;
+    return {
+      ...item,
+      approvedAt,
+      approvedByName: plugin
+        ? `the ${plugin} plugin`
+        : typeof name === "string" && name
+          ? name.slice(0, 120)
+          : "a staff member",
+      changeNote: release?.changeNote ?? "",
+    };
+  });
+}
+
 /** Approval never reads a working Page/Post or publishes its newer edits. */
 async function mutateDataset(firestore, actor, request) {
   if (!MUTATION_ACTIONS.includes(request.action)) fail("Choose a dataset action.");
@@ -275,6 +324,7 @@ async function mutateDataset(firestore, actor, request) {
       after.archived = true;
     } else if (request.action === "discard") {
       if (!["draft", "review"].includes(before.state)) fail("This dataset has no draft to discard.", 409);
+      if (!request.reason?.trim()) fail("Say why you discard this draft.");
       // The working copy goes back to the approved release. Releases, figures and refresh jobs do not change.
       const releaseRef = ref.collection("releases").doc(before.approvedReleaseId);
       const revision = (await transaction.get(releaseRef)).data()?.approvedRevision;
@@ -292,6 +342,7 @@ async function mutateDataset(firestore, actor, request) {
         discardedBy: actor.uid,
         discardedByName: principal.displayName,
         discardedAt: after.updatedAt,
+        reason: request.reason.trim(),
       });
       after = {
         ...after,
@@ -351,7 +402,12 @@ async function mutateDataset(firestore, actor, request) {
         action: `dataset.${request.action}`,
         target: ref.path,
         before: before ? { version: before.version, state: before.state } : null,
-        after: { version: after.version, state: after.state, archived: after.archived },
+        after: {
+          version: after.version,
+          state: after.state,
+          archived: after.archived,
+          ...(request.reason?.trim() ? { reason: request.reason.trim() } : {}),
+        },
       }),
     );
     return { dataset: { ...after, ...summary(id, after, principal), canApprove }, replayed: false };
@@ -477,14 +533,11 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
             let query = ref
               .collection("discardedDrafts")
               .orderBy("version", "desc")
-              .select("version", "release.label", "release.period.label", "discardedAt", "discardedByName")
+              .select("version", "release.label", "release.period.label", "discardedAt", "discardedByName", "reason")
               .limit(DISCARDED_DRAFTS_PAGE + 1);
             if (request.before) query = query.startAfter(request.before);
             const rows = await transaction.get(query);
-            const drafts = rows.docs.slice(0, DISCARDED_DRAFTS_PAGE).map((row) => {
-              const { version, release, discardedAt, discardedByName } = row.data();
-              return { version, label: release.label, period: release.period.label, discardedAt, discardedByName };
-            });
+            const drafts = rows.docs.slice(0, DISCARDED_DRAFTS_PAGE).map((row) => discardedView(row.data()));
             return { drafts, nextBefore: rows.size > DISCARDED_DRAFTS_PAGE ? drafts.at(-1).version : null };
           }
           if (request.action === "discardedDraft") {
@@ -499,7 +552,12 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
             if (request.cursor) query = query.startAfter(request.cursor);
             const releases = await transaction.get(query);
             return {
-              releases: releases.docs.slice(0, 100).map((row) => ({ id: row.id, ...row.data() })),
+              releases: await withApprovals(
+                firestore,
+                transaction,
+                ref,
+                releases.docs.slice(0, 100).map((row) => ({ id: row.id, ...row.data() })),
+              ),
               hasMore: releases.size > 100,
               nextCursor: releases.size > 100 ? releases.docs[99].id : null,
             };

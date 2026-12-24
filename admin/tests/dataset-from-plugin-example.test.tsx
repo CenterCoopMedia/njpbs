@@ -64,10 +64,13 @@ it("discards a draft after a confirmation and returns to the approved release", 
   expect(discard).toHaveFocus();
   expect(actions()).not.toContain("discard");
   fireEvent.click(discard);
-  fireEvent.click(screen.getByRole("button", { name: "Confirm discard" }));
+  const confirm = screen.getByRole("button", { name: "Confirm discard" });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "Reason" }), { target: { value: " Wrong month. " } });
+  fireEvent.click(confirm);
   expect(await screen.findByText("Draft discarded. The dataset shows its approved release again.")).toBeVisible();
   expect(mocks.post.mock.calls.find(([, , body]) => body.action === "discard")![2])
-    .toMatchObject({ id: "rates", baseVersion: 5, requestId: expect.any(String) });
+    .toMatchObject({ id: "rates", baseVersion: 5, requestId: expect.any(String), reason: "Wrong month." });
   expect(screen.queryByRole("button", { name: "Discard draft" })).toBeNull();
 });
 
@@ -75,7 +78,7 @@ it.each(["approved", "draft"])("shows a discarded draft to read only while the d
   const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
     approvedReleaseId: "release-1", discardedDraftCount: 1, version: 6, state, archived: false, canEdit: true, canApprove: false };
   mocks.post.mockImplementation(async (_name, _token, body) => body.action === "discardedDrafts"
-    ? { drafts: [{ version: 5, label: "Residential rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00.000Z", discardedByName: "Sam Editor" }], nextBefore: null }
+    ? { drafts: [{ version: 5, label: "Residential rate", period: "November 2026", discardedAt: "2026-12-22T15:00:00.000Z", discardedByName: "Sam Editor", reason: "Wrong month." }], nextBefore: null }
     : body.action === "discardedDraft"
       ? { title: "Old title", release: { ...templateFeed.data, label: "Started by mistake" } }
       : { dataset, useCount: 0, affectedUseCount: 0, uses: [] });
@@ -83,6 +86,7 @@ it.each(["approved", "draft"])("shows a discarded draft to read only while the d
     initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
   fireEvent.click(await screen.findByRole("button", { name: "Discarded drafts" }));
   expect(await screen.findByText("Discarded Dec 22, 2026 by Sam Editor")).toBeVisible();
+  expect(screen.getByText("Reason: Wrong month.")).toBeVisible();
   expect(screen.getByText("November 2026")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "View this draft" }));
   expect(await screen.findByDisplayValue("Started by mistake")).toBeDisabled();
@@ -90,6 +94,7 @@ it.each(["approved", "draft"])("shows a discarded draft to read only while the d
   const back = await screen.findByRole("button", { name: "Back to the current version" });
   expect(document.activeElement).toContainElement(back);
   expect(mocks.post.mock.calls.find(([, , body]) => body.action === "discardedDraft")![2]).toEqual({ action: "discardedDraft", id: "rates", draftVersion: 5 });
+  expect(screen.getByText("Reason: Wrong month.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
   fireEvent.click(back);
   expect(screen.queryByDisplayValue("Started by mistake")).toBeNull();
