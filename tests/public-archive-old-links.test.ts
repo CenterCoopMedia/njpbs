@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { oldStoryPath } from "../packages/content-core/src/spotlight-archive-paths";
-import { oldListPath } from "../packages/content-core/src/spotlight-old-lists";
+import { OLD_PAGES, oldListPath } from "../packages/content-core/src/spotlight-old-lists";
+import { PUBLIC_PAGES } from "../packages/content-core/src/public-pages";
+import { SPOTLIGHT_ARCHIVE_SEARCH_PATH } from "../site/src/lib/spotlight-archive";
 import { oldLinkResponse } from "../workers/src/public-archive-old-links";
 
 const missing = () => new Response("Not found", { status: 404 });
@@ -12,6 +14,7 @@ const authors: Record<string, unknown> = {
 const lists = {
   topicOfTag: async (tag: string) => (tag === "n-j" ? "nj" : null),
   readAuthor: async (path: string) => authors[path] ?? null,
+  statusOf: async () => 200,
 };
 const get = (path: string, storyAt: (path: string) => Promise<string | null>, response = missing(), method = "GET") =>
   oldLinkResponse(new Request(`https://example.org${path}`, { method }), response, { storyAt, ...lists });
@@ -81,4 +84,24 @@ it("leads an address that the old site sent on to the story it named", async () 
   const storyAt = async (path: string) => (path === "/2020/08/gas-tax-50-cents-gallon-increase/" ? "gas-tax" : null);
   const response = await get("/2020/08/nj-gas-tax-jumps-to-over-50-cents-a-gallon", storyAt);
   expect(response!.headers.get("location")).toBe("/njspotlight/gas-tax/");
+});
+
+it("leads a standing page only to a page that exists", async () => {
+  // The pages in the code. Staff make the others, or they are on development first.
+  const built = new Set<string>([...PUBLIC_PAGES.map((page) => page.path), SPOTLIGHT_ARCHIVE_SEARCH_PATH]);
+  const lead = async (path: string, status: (path: string) => number) => {
+    const readers = { storyAt: async () => null, ...lists, statusOf: async (to: string) => status(to) };
+    return oldLinkResponse(new Request(`https://example.org/${path}/`), missing(), readers);
+  };
+  expect(OLD_PAGES.size).toBeGreaterThan(0);
+  for (const [path, page] of OLD_PAGES) {
+    expect((await lead(path, () => 200))!.headers.get("location"), path).toBe(page);
+    const location = (await lead(path, (to) => (built.has(to) ? 200 : 404)))!.headers.get("location")!;
+    expect(built.has(location), `/${path}/ leads to ${location}`).toBe(true);
+  }
+  const weather = await lead("weather", (to) => (built.has(to) ? 200 : 404));
+  expect(weather!.headers.get("location")).toBe("/search/spotlight-archive/");
+  // No answer is not "not found".
+  const unsure = await lead("weather", () => 503);
+  expect([unsure!.status, unsure!.headers.get("location"), unsure!.headers.get("cache-control")]).toEqual([503, null, "no-store"]);
 });

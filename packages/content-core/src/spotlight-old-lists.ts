@@ -27,7 +27,7 @@ const RENAMED_SECTIONS = new Map([
 ]);
 
 /** The standing pages and other lists of the old site, with the page here that serves their readers. */
-const PAGES = new Map([
+export const OLD_PAGES: ReadonlyMap<string, string> = new Map([
   ["about/about-press-releases", "/about/"],
   ["about/business-and-advertising", "/sponsorship/"],
   ["about/contact", "/contact/"],
@@ -55,6 +55,13 @@ const PAGES = new Map([
   ["weather", "/njspotlight/"],
 ]);
 
+/**
+ * The page that takes the readers when the page above does not exist on this site. Staff can remove
+ * a page, and a new one is on development first. These two are in the code, so they always exist.
+ */
+export const oldPageStandIn = (page: string): string =>
+  page.startsWith("/njspotlight/") ? "/search/spotlight-archive/" : "/contact/";
+
 /** /politics/, /politics/elections/, /category/politics/, /tag/water/ or /author/name/, also with /page/2/. */
 const OLD_LIST_PATH = /^\/(?:(tag|author|category)\/)?((?:[^/]+\/)*?[^/]+)(?:\/page\/\d+)?\/?$/;
 
@@ -78,7 +85,7 @@ export function oldListPath(
       return null;
     }
   }
-  const page = kind ? undefined : PAGES.get(names);
+  const page = kind ? undefined : OLD_PAGES.get(names);
   if (page) return { page };
   // Every part must be a section, so /about/education/ stays an unknown address.
   const topics = names.split("/").map(sectionTopic);
