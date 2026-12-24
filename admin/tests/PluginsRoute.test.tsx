@@ -305,6 +305,15 @@ describe("plugin library", () => {
       datasetKey: "electricity", baseVersion: 3, reviewFeeds: true }]));
   });
 
+  it("lets a publisher decline a waiting feed while its source is held", async () => {
+    serve([status(true, [connection({ authorizedConfigRevision: 1, lastHoldReason: "The source is not answering.", holdKind: "source" })])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).queryByRole("button", { name: "Approve" })).toBeNull();
+    fireEvent.click(within(detail).getByRole("button", { name: "Decline" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("The next feed publishes on its own.");
+  });
+
   it("lets a publisher approve, pause a held connection and change a connection's dataset at its version", async () => {
     mocks.admin = false;
     mocks.failPause = true;

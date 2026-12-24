@@ -1726,6 +1726,11 @@ function ConnectionRow({
         refresh();
       },
     });
+  // A feed can also wait behind a dataset refresh. The next one then publishes without a decision.
+  const nextFeed =
+    connection?.reviewFeeds || connection?.authorizedConfigRevision !== connection?.configRevision
+      ? "The next feed waits for approval."
+      : "The next feed publishes on its own.";
   const laterFeeds = connection?.reviewFeeds
     ? "The next feed waits for approval too."
     : "Later feeds publish on their own until someone pauses the connection.";
@@ -1866,13 +1871,13 @@ function ConnectionRow({
                   Approve
                 </Button>
               ) : null}
-              {awaitsApproval(connection) && !removed ? (
+              {connection.pendingDigest && !removed ? (
                 <Button
                   onClick={() => {
                     declineReason.current = "";
                     ask({
                       title: `Decline the waiting feed for ${title}?`,
-                      body: ["The published numbers stay as they are. The next feed waits for approval."],
+                      body: [`The published numbers stay as they are. ${nextFeed}`],
                       content: (
                         <label className="plugins-decline">
                           Reason
