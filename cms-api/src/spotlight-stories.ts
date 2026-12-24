@@ -86,6 +86,9 @@ function matchExpression(query: string): string {
     .join(" ");
 }
 
+/** The address name of a topic without hyphens and "and". */
+const LETTERS = "replace(replace(slug, '-and-', '-'), '-', '')";
+
 /**
  * The published NJ Spotlight stories in one small database, for the search, the feed and the
  * sitemap. Firestore keeps the stories themselves: scripts/fill-spotlight-stories.mjs can fill an
@@ -111,6 +114,7 @@ export class SpotlightStories extends DurableObject<Env> {
       -- The address of each spelling. A name can stay after its last story.
       CREATE TABLE IF NOT EXISTS topic_name (topic TEXT PRIMARY KEY, slug TEXT NOT NULL) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS topic_name_slug ON topic_name (slug);
+      CREATE INDEX IF NOT EXISTS topic_name_letters ON topic_name (${LETTERS});
       CREATE TABLE IF NOT EXISTS old_path (path TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS old_path_story ON old_path (n);
       CREATE VIRTUAL TABLE IF NOT EXISTS story_text USING fts5(
@@ -215,6 +219,23 @@ export class SpotlightStories extends DurableObject<Env> {
       path,
     );
     return story?.slug ?? null;
+  }
+
+  /**
+   * The topic page for a tag of the old site. WordPress made "n-j" from "N.J.", left "&" out, and put
+   * a number behind a name that it had already.
+   */
+  topicOfOldTag(tag: string): string | null {
+    for (const name of new Set([tag, tag.replace(/-\d$/, "")])) {
+      const [found] = this.ctx.storage.sql.exec<{ slug: string }>(
+        `SELECT slug FROM topic_name JOIN topic USING (topic)
+          WHERE ${LETTERS} = replace(replace(?, '-and-', '-'), '-', '') AND ${this.#double().listed}
+          GROUP BY slug ORDER BY slug = ? DESC, replace(slug, '-and-', '-') = ? DESC, count(*) DESC, slug LIMIT 1`,
+        ...[name, name, name],
+      );
+      if (found) return found.slug;
+    }
+    return null;
   }
 
   search({ query, topic, year, sort, page }: SpotlightSearch): SpotlightSearchReply {
