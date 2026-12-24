@@ -144,7 +144,8 @@ function entryFromBlock(node: RichTextNode): CoverageEntry | null {
 function mergeMeta(entry: CoverageEntry, node: RichTextNode): boolean {
   if (firstHref(node) || linkedText(node).trim()) return false;
   const meta = looksLikeCoverageMeta(nodeText(node));
-  if (!meta) return false;
+  // A second outlet or date has no place in the entry, so its text counts as left over.
+  if (!meta || (entry.outlet && meta.outlet) || (entry.date && meta.date)) return false;
   if (!entry.outlet) entry.outlet = meta.outlet;
   if (!entry.date) entry.date = meta.date;
   return true;
