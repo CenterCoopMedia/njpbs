@@ -37,7 +37,8 @@ export function HideAfterMenu({
   name: string;
   onHideAfter?: (id: string, hideAfter: string | undefined) => void;
 }) {
-  const anchor = useRef<HTMLSpanElement>(null);
+  // The panel gives focus back to its anchor, so the anchor is the menu button itself.
+  const anchor = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const available = onHideAfter !== undefined && canSetHideAfter(block);
   const duplicate = items.findIndex((item) => item.key === "duplicate");
@@ -50,7 +51,11 @@ export function HideAfterMenu({
       onSelect: () => setOpen(true),
     });
   return (
-    <span ref={anchor}>
+    <span
+      ref={(node) => {
+        anchor.current = node?.querySelector("button") ?? null;
+      }}
+    >
       <Menu {...menu} variant="ghost" items={withTime} />
       {available ? (
         <Popover
@@ -65,7 +70,7 @@ export function HideAfterMenu({
             onChange={(value) => {
               onHideAfter(block.id, value);
               setOpen(false);
-              anchor.current?.querySelector("button")?.focus();
+              anchor.current?.focus();
             }}
           />
         </Popover>

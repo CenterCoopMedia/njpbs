@@ -440,7 +440,7 @@ export function ContentRowCanvas({
                         <HideAfterMenu
                           block={row}
                           name={`row ${rowNumber}`}
-                          onHideAfter={onHideAfter}
+                          onHideAfter={!canEditCustomHtml && hasCustomHtml ? undefined : onHideAfter}
                           label={`Row ${rowNumber} actions`}
                           disabled={readOnly}
                           items={[

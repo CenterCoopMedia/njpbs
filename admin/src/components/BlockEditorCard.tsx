@@ -538,7 +538,7 @@ export const BlockCard = memo(function BlockCard({
               <HideAfterMenu
                 block={block}
                 name={actionName}
-                onHideAfter={onHideAfter}
+                onHideAfter={customHtmlLocked ? undefined : onHideAfter}
                 label={`${actionName} actions`}
                 items={menuItems}
                 disabled={readOnly}

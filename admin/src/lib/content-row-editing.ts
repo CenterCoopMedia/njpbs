@@ -1,3 +1,4 @@
+import { TIMED_SECTION_IN_ROW } from "./hide-after";
 import { sectionHasEnded } from "../../../packages/content-core/src/section-hide";
 import { LIVE_BLOG_SIDEBAR } from "../../../packages/content-core/src/live-blog-layout";
 import { contentLayoutError, isRowData, type BlockLayout } from "../../../packages/content-core/src/content-layout";
@@ -382,6 +383,8 @@ export function editContentRows(
     if (edit.destination.beforeId && ids.has(edit.destination.beforeId))
       throw new Error("Choose a different position.");
     if (target.type === "row" && edit.destination.layout) throw new Error("Rows cannot go inside other rows.");
+    // Dropping the time here could bring an ended notice back, so staff decide.
+    if (target.hideAfter !== undefined && edit.destination.layout) throw new Error(TIMED_SECTION_IN_ROW);
     const index = destinationIndex(next, edit.destination);
     next.splice(
       index,

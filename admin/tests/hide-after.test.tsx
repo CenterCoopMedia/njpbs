@@ -88,6 +88,17 @@ describe("hide time in the editor state", () => {
     expect(post.error).toMatch(/only on Pages/);
   });
 
+  it("refuses to move a section with a time into a row, and moves it at page level", () => {
+    const blocks = place([createBlock("row", "r"), { ...createBlock("prose", "p"), hideAfter: END }]);
+    const start = initialBlockEditorState(blocks);
+    const move = (destination: object) =>
+      run(start, { kind: "editRows", edit: { kind: "move", id: "p", destination } });
+    const refused = move({ layout: { rowId: "r", column: 0 } });
+    expect(refused.error).toMatch(/Remove the hide time before you move/);
+    expect(refused.blocks).toEqual(start.blocks);
+    expect(move({ beforeId: "r" }).blocks[0]).toMatchObject({ id: "p", hideAfter: END });
+  });
+
   it("copies the time only while it is in the future", () => {
     const copy = (hideAfter: string) =>
       editContentRows("genericPage", [{ ...createBlock("prose", "h"), hideAfter }], {
@@ -130,6 +141,15 @@ describe("the menu and the label", () => {
     await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Hide after…" })));
     fireEvent.click(screen.getByRole("button", { name: "Remove time" }));
     expect(onHideAfter).toHaveBeenLastCalledWith("h", undefined);
+  });
+
+  it("gives focus back to the menu button when Escape closes the panel", async () => {
+    render(<HideAfterMenu {...base} name="Heading" block={createBlock("headline", "h")} onHideAfter={vi.fn()} />);
+    openMenu();
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Hide after…" })));
+    fireEvent.keyDown(screen.getByLabelText("Hide after (Eastern time)"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Heading actions" })).toHaveFocus();
   });
 
   it("is not offered in a Post, inside a row or on a fixed section", () => {

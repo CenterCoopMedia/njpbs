@@ -5,6 +5,7 @@ import { contentPlacementReason, type ContentDestination } from "../lib/content-
 import { Button, Select } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import { CustomHtmlEditing } from "./InlineBlockSurface";
+import { TIMED_SECTION_IN_ROW } from "../lib/hide-after";
 import "./content-picker.css";
 
 const MoveTrigger = memo(ActionControl);
@@ -44,15 +45,20 @@ export function MoveContentDialog({
     : pageLevelIds.map((id) => blocks.find((candidate) => candidate.id === id)!).filter(Boolean);
   const sourceRow = rows.find((row) => row.id === block.layout?.rowId);
   const destinationRow = rows.find((row) => row.id === layout?.rowId);
+  const sourceTime = block.hideAfter ?? sourceRow?.hideAfter;
+  const destinationTime = block.hideAfter ?? destinationRow?.hideAfter;
+  const shownLonger = sourceTime !== undefined && (destinationTime === undefined || destinationTime > sourceTime);
   const revealsCustomHtml =
     !canEditCustomHtml &&
     block.type === "html" &&
     block.visible &&
-    sourceRow?.visible === false &&
+    (sourceRow?.visible === false || shownLonger) &&
     destinationRow?.visible !== false;
   const invalid = revealsCustomHtml
     ? "Only editors, managers and site owners can show hidden custom HTML."
-    : contentPlacementReason(blocks, block.type, { layout });
+    : block.hideAfter !== undefined && layout
+      ? TIMED_SECTION_IN_ROW
+      : contentPlacementReason(blocks, block.type, { layout });
   const unchangedLegacyPlacement = layout?.rowId === block.layout?.rowId && layout?.column === block.layout?.column;
   const position =
     block.type === "row"
