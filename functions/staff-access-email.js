@@ -118,9 +118,18 @@ function renderDetails(details, title) {
   return `
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin:4px 0 24px;border:1px solid #dfe3f2;border-collapse:separate;border-radius:8px;background:#f7f8fc;">
       <tr>
-        <td style="padding:14px 16px;background:#eef0ff;color:#18277f;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;line-height:22px;">${escapeHtml(title)}</td>
+        <td style="padding:14px 16px;background:#eef0ff;border-radius:7px 7px 0 0;color:#18277f;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;line-height:22px;">${escapeHtml(title)}</td>
       </tr>${rows}
     </table>`;
+}
+
+/** The last line: a sentence, or a link with its own words. */
+function renderClosing(closing) {
+  if (!closing) return "";
+  const line = closing.url
+    ? `<a href="${escapeHtml(closing.url)}" style="color:#2638c4;">${escapeHtml(closing.label)}</a>`
+    : escapeHtml(closing);
+  return `<p style="margin:0 0 18px;color:#29304a;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:23px;">${line}</p>`;
 }
 
 function renderEmailHtml({
@@ -163,7 +172,7 @@ function renderEmailHtml({
                 </tr>
               </table>
               <p style="margin:0 0 20px;color:#59617a;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;overflow-wrap:anywhere;word-break:break-word;">If the button does not work, copy this address into your browser:<br>${safeCtaUrl}</p>
-              ${closing ? `<p style="margin:0 0 18px;color:#29304a;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:23px;">${escapeHtml(closing)}</p>` : ""}
+              ${renderClosing(closing)}
             </td>
           </tr>
           <tr>
@@ -197,7 +206,11 @@ function renderEmailText({
       `${detailsTitle}\n${details.map(({ label, value, note, url }) => [`${label}: ${value}`, note, url].filter(Boolean).join("\n")).join(details.some(({ url }) => url) ? "\n\n" : "\n")}`,
     );
   }
-  blocks.push(`${ctaLabel}: ${ctaUrl}`, closing, "NJ PBS\nMontclair State University");
+  blocks.push(
+    `${ctaLabel}: ${ctaUrl}`,
+    closing?.url ? `${closing.label}: ${closing.url}` : closing,
+    "NJ PBS\nMontclair State University",
+  );
   return `${blocks.filter(Boolean).join("\n\n")}\n`;
 }
 
@@ -316,7 +329,7 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
         details: [{ label: shared ? "Collection" : "File", value: plainText(itemName) }],
         ctaLabel: shared ? "Open the collection" : "Open the comment",
         ctaUrl: `${origin}${path}`,
-        closing: `You turned on email for media alerts. To turn it off, open ${origin}/account/settings.`,
+        closing: { label: "Choose if media alerts come by email", url: `${origin}/account/settings` },
       };
       break;
     }

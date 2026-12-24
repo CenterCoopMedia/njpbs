@@ -20,7 +20,7 @@ const { readAlertForEmail } = require("./lib/media-alerts");
 const { njpbsEmailLogoAttachment } = require("./lib/njpbs-email-brand");
 const { principalFromStoredUserDoc } = require("./lib/principal");
 const { PUBLISHING_STATUS_PATH } = require("./lib/publishing-status");
-const { emailsKind, namedStaffAccounts } = require("./lib/staff-email-choice");
+const { emailsKind, isUrgent, namedStaffAccounts } = require("./lib/staff-email-choice");
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
 const { inQuietHours, withReason, workNotices } = require("./lib/staff-notices");
 const {
@@ -57,6 +57,12 @@ async function holdAlertNotice({ firestore, uid, alertId, now }) {
   return { state: "waiting" };
 }
 
+/** The email header already says "Your work", so the card says what the title below it names. */
+function cardTitle({ kind, titleLabel }) {
+  if (isUrgent(kind)) return "Your story";
+  return titleLabel === "Collection" ? "The collection" : "The file";
+}
+
 function renderStaffNoticeEmail({ displayName, notices, adminOrigin }) {
   const origin = adminOrigin.replace(/\/$/, "");
   const [first] = notices;
@@ -80,10 +86,10 @@ function renderStaffNoticeEmail({ displayName, notices, adminOrigin }) {
           note: notice.note,
           url: `${origin}${notice.path}`,
         })),
-    detailsTitle: single ? "Your work" : "What happened",
+    detailsTitle: single ? cardTitle(first) : "What happened",
     ctaLabel: single ? "Open it in Boardwalk" : "Open Home",
     ctaUrl: single ? `${origin}${first.path}` : `${origin}/`,
-    closing: `To choose what comes by email, open ${origin}/account/settings.`,
+    closing: { label: "Choose what comes by email", url: `${origin}/account/settings` },
   };
   return {
     subject: single ? `${heading}: ${first.title}` : heading,
