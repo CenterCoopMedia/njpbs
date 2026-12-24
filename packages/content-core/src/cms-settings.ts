@@ -1904,6 +1904,8 @@ export function readPublishedCmsSettings(input: {
     return projectPublishedCmsSettings(input);
   } catch (error) {
     const { documentId, schemas = CMS_SETTINGS_SCHEMAS, document } = input;
+    // Nobody has saved this setting yet, so nothing is wrong. The caller uses the defaults.
+    if (document === undefined || document === null) throw error;
     const { version, published } = plainObject(document) ? document : {};
     const known = knownPublishedSnapshot(documentId, schemas, published);
     try {
