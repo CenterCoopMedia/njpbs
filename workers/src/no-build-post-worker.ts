@@ -1,4 +1,5 @@
 import { contentLinkRedirect } from "../../packages/content-core/src/content-link.ts";
+import { authorPublicPath } from "../../packages/content-core/src/author-profiles";
 import { publicPostReceiptIdentity } from "../../packages/content-core/src/public-post-receipt-identity";
 import { isVideoCatalogPath } from "../../packages/content-core/src/video-catalog-path";
 import { publicRecordFamily } from "./durable-record-withdrawals";
@@ -580,7 +581,7 @@ async function renderRecordReply(
   path: string,
   reply: NoBuildPostReply,
   dependencies: AuthoritativeDependencies,
-): Promise<{ reply: NoBuildPostReply; bytes?: Uint8Array<ArrayBuffer> }> {
+): Promise<{ reply: NoBuildPostReply; bytes?: Uint8Array<ArrayBuffer>; list?: PublishedPostIndexContent }> {
   const posts = path === "/posts/";
   const index = posts || path === "/programs/";
   if (
@@ -624,6 +625,7 @@ async function renderRecordReply(
   if (source(current) !== source(reply)) throw new Error("Public context changed");
   return {
     bytes,
+    ...(content.kind === "public-post-index" ? { list: content } : {}),
     reply: {
       ...reply,
       kind: "background",
@@ -640,10 +642,14 @@ async function renderRecordReply(
 
 const LIVE_LIST_SECONDS = 3600;
 const LIVE_LIST_RETRY_MS = 5_000;
-/** The list that this Worker made after a Post change, if one is ready. A reader never waits for it: without a ready
- * copy the prepared list answers, and a new copy is made after the reply. The copy has no purge tag. It answers only
- * with a current reply of the CMS, and the caller removes withdrawn addresses from it as from the prepared list. */
+const livePostsKey = (path: string, { target, rendererSha }: AuthoritativeDependencies) =>
+  new Request(`${target.origin}${path}?__live=${rendererSha}`);
+/** The list, or the author page, that this Worker made after a Post change, if one is ready. A reader never waits for
+ * it: without a ready copy the prepared one answers, and a new copy is made after the reply. The copy has no purge tag.
+ * It answers only with a current reply of the CMS, and the caller removes withdrawn addresses from it as from the
+ * prepared list. */
 async function readyPostList(
+  path: string,
   reply: NoBuildPostReply,
   dependencies: AuthoritativeDependencies,
 ): Promise<{ behind: boolean; copy?: Response }> {
@@ -652,17 +658,20 @@ async function readyPostList(
   const prepared = reply.headers?.["x-njpbs-background-context-sha256"];
   if (!livePosts || !dependencies.renderPostIndex || reply.status !== 200 || !Number.isSafeInteger(newest) || !prepared)
     return { behind: false };
-  const key = new Request(`${dependencies.target.origin}/posts/?__live=${dependencies.rendererSha}`);
-  const copy = await livePosts.cache.match(key).catch(() => undefined);
-  const revision = Number(copy?.headers.get("x-njpbs-public-context-revision"));
-  const current = revision >= newest;
+  const stored = (wanted: string) => livePosts.cache.match(livePostsKey(wanted, dependencies)).catch(() => undefined);
+  const list = await stored("/posts/");
+  const copy = path === "/posts/" ? list : await stored(path);
+  const revisionOf = (value?: Response) => Number(value?.headers.get("x-njpbs-public-context-revision"));
+  const current = revisionOf(copy) >= newest;
   // An author's name or the site menu can change without a Post change. The copy answers until the next one is ready.
-  const renewed = current && revision >= Number(reply.headers?.["x-njpbs-public-context-revision"]);
+  // The list is made first, and the author pages with it. An author page without a copy does not start it again.
+  const renewed =
+    revisionOf(list) >= newest && revisionOf(list) >= Number(reply.headers?.["x-njpbs-public-context-revision"]);
   if (!renewed && livePosts.busy.until <= Date.now()) {
     // The platform can end a background task without a word, so the wait has an end.
     livePosts.busy.until = Date.now() + 30_000;
     livePosts.waitUntil(
-      makePostList(key, prepared, livePosts, dependencies)
+      makePostList(prepared, livePosts, dependencies)
         .catch(() => false)
         .then((made) => {
           livePosts.busy.until = made ? 0 : Date.now() + LIVE_LIST_RETRY_MS;
@@ -677,26 +686,39 @@ async function readyPostList(
 }
 
 async function makePostList(
-  key: Request,
   prepared: string,
   livePosts: LivePostList,
   dependencies: AuthoritativeDependencies,
 ): Promise<boolean> {
   const record = await livePosts.read();
   if (record.kind !== "record") return false;
-  const { reply, bytes } = await renderRecordReply("/posts/", record, { ...dependencies, getDecision: livePosts.read });
-  if (!bytes) return false;
-  await livePosts.cache.put(
-    key,
-    new Response(bytes, {
-      headers: {
-        "cache-control": `public, max-age=${LIVE_LIST_SECONDS}`,
-        "x-njpbs-prepared-sha256": prepared,
-        "x-njpbs-public-context-revision": reply.headers!["x-njpbs-public-context-revision"],
-        "x-njpbs-background-context-sha256": reply.headers!["x-njpbs-background-context-sha256"],
-      },
-    }),
-  );
+  const { reply, bytes, list } = await renderRecordReply("/posts/", record, {
+    ...dependencies,
+    getDecision: livePosts.read,
+  });
+  if (!bytes || !list) return false;
+  const keep = (path: string, body: Uint8Array<ArrayBuffer> | string) =>
+    livePosts.cache.put(
+      livePostsKey(path, dependencies),
+      new Response(body, {
+        headers: {
+          "cache-control": `public, max-age=${LIVE_LIST_SECONDS}`,
+          "x-njpbs-prepared-sha256": prepared,
+          "x-njpbs-public-context-revision": reply.headers!["x-njpbs-public-context-revision"],
+          "x-njpbs-background-context-sha256": reply.headers!["x-njpbs-background-context-sha256"],
+        },
+      }),
+    );
+  await keep("/posts/", bytes);
+  for (const author of list.authors) {
+    if (list.partialAuthorIds.includes(author.authorId)) continue;
+    const pagePath = authorPublicPath(author.slug);
+    try {
+      await keep(pagePath, await dependencies.renderPostIndex!({ ...list, target: { ...list.target, pagePath } }));
+    } catch {
+      // This author keeps the prepared page. The list and the other authors are ready.
+    }
+  }
   return true;
 }
 
@@ -742,7 +764,7 @@ async function serveBackground(
   if (reply.kind === "static") return serveStaticPost(path, reply, dependencies, request.method === "HEAD");
   let rendered: Uint8Array<ArrayBuffer> | undefined;
   if (reply.kind === "record") ({ reply, bytes: rendered } = await renderRecordReply(path, reply, dependencies));
-  const list = path === "/posts/" ? await readyPostList(reply, dependencies) : undefined;
+  const list = /^\/(?:posts|authors\/[^/]+)\/$/.test(path) ? await readyPostList(path, reply, dependencies) : undefined;
   const listBytes = await list?.copy?.arrayBuffer().catch(() => undefined);
   if (listBytes) {
     rendered = new Uint8Array(listBytes);

@@ -149,7 +149,10 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
     }
   }
   // An Event's own page waits for the full build, so a newer list would link to a missing page.
-  const indexFamily = { "/programs/": "programs", "/posts/": "posts" }[path];
+  // An author page lists Posts too, so it is as old as the list of Posts.
+  const indexFamily = /^\/authors\/[^/]+\/$/.test(path)
+    ? "posts"
+    : { "/programs/": "programs", "/posts/": "posts" }[path];
   const indexRevision = indexFamily && context.data()?.recordRevisions?.[indexFamily];
   return {
     kind: "background",

@@ -12,6 +12,7 @@ import AuthorPage from "../../components/AuthorPage.astro";
 import PermanentRedirect from "../../components/PermanentRedirect.astro";
 import { cmsRoutedContentEnabled } from "../../lib/build-target";
 import { authorPageContent } from "../../lib/author-pages";
+import { renderAuthors } from "../../lib/cms-render-context";
 import { jsonLdHtml, profilePageJsonLd } from "../../lib/structured-data";
 import { authorPublicPath } from "../../../../packages/content-core/src/author-profiles";
 
@@ -37,7 +38,11 @@ export async function getStaticPaths() {
   ]);
 }
 
-const { entry, redirectFrom } = Astro.props as Props;
+// The Worker renders the accepted Posts while the built page is older.
+const context = Astro.locals.cmsRender;
+const live = context && renderAuthors(context).find(({ data }) => authorPublicPath(data.slug) === Astro.url.pathname);
+if (context && !live) throw new Error("Compiled renderer author is missing");
+const { entry, redirectFrom }: Props = live ? { entry: live } : (Astro.props as Props);
 const author = entry.data;
 const canonicalPath = authorPublicPath(author.slug);
 
@@ -47,7 +52,7 @@ const listings = redirectFrom
   ? []
   : authorPageContent(
       author,
-      (await getCollection("cmsPosts")).map((post) => post.data),
+      context ? context.content.posts : (await getCollection("cmsPosts")).map((post) => post.data),
     ).listings;
 
 // The page description is what a search result and a social card show. The job

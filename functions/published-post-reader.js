@@ -856,8 +856,12 @@ async function readLivePostIndex({
         return docs;
       });
       if (rows.length > POST_INDEX_LIMIT) throw new Error("The Post list exceeds its limit");
+      // An author page also lists Spotlight archive Posts, which are not in this list.
+      const partialAuthorIds = new Set();
       const selected = rows.flatMap((row) => {
         const stored = row.data().published.metadata;
+        if (stored.spotlightArchive === true)
+          for (const id of registeredAuthorIds(stored.credits ?? [])) partialAuthorIds.add(id);
         const result = projectPublishedPostSnapshot(new Map([[row.id, row]]), stored.slug, now, true);
         if (result.kind !== "snapshot" || stored.seo?.noindex === true || stored.spotlightArchive === true) return [];
         for (const field of NOT_LISTED) delete result.published.metadata[field];
@@ -880,6 +884,7 @@ async function readLivePostIndex({
           documents: [...cards.values()].map((card) => card.document),
           assets: unique("assets"),
           authors: unique("authors"),
+          partialAuthorIds: [...partialAuthorIds],
           ...chrome,
           sourceSeal: { rendererSha, contextRevision, contextDigest: publicContextDigest(contextRevision) },
         },
