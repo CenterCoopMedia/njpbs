@@ -35,6 +35,7 @@ const heroBackgroundImage = cmsSchedule?.data.heroBackgroundImage
   socialImage={socialImage}
   preview={cmsSchedule?.data.contentMode === "draft"}
   canonicalPath={cmsSchedule?.data.path ?? "/schedule/"}
+  meaningSearchSource={cmsSchedule?.data.path ?? "/schedule/"}
   metaRefreshTo={cmsSchedule && cmsSchedule.data.path !== "/schedule/" ? cmsSchedule.data.path : undefined}
   noindex={Boolean(cmsSchedule && cmsSchedule.data.path !== "/schedule/") || (cmsSchedule?.data.noindex ?? false)}
   noAnalytics={containsVideo(cmsSchedule?.data.blocks)}
