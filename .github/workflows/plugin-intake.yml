@@ -33,8 +33,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: plugin-intake-${{ inputs.target || github.event.client_payload.target }}-${{ inputs.plugin || github.event.client_payload.plugin }}-${{ github.event.client_payload.request }}
+  group: plugin-intake-${{ inputs.target || github.event.client_payload.target }}-${{ inputs.plugin || github.event.client_payload.plugin }}-${{ github.event_name == 'repository_dispatch' && format('{0}-{1}', github.event.client_payload.request, github.actor) || 'by hand' }}
   # A stop from Boardwalk runs no job. It joins the group of its own request only to cancel that build.
+  # The group names the sender, so an event from another actor cannot reach a build Boardwalk started.
   cancel-in-progress: ${{ github.event.action == 'plugin-intake-stop' }}
 
 jobs:

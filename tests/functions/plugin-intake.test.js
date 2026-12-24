@@ -689,7 +689,7 @@ describe("plugin updates from releases", () => {
     github[`https://raw.githubusercontent.com/${REPOSITORY}/${next}/schemas/electricity.json`] = schema;
     const runsUrl = `https://api.github.com/repos/${HOST}/actions/workflows/plugin-intake.yml/runs?branch=main&event=repository_dispatch&per_page=30`;
     const release121 = { pluginId: PLUGIN, tag: "v1.2.1", commit: next };
-    const stop = { action: "stopUpdateBuild", pluginId: PLUGIN, commit: next };
+    const stop = { action: "stopUpdateBuild", pluginId: PLUGIN, commit: next, buildRequest: "00000000-0000-4000-8000-000000000000" };
     const review = async () => (await call({ ...release121, action: "reviewUpdate" })).body.review;
     const request = async () => (await db.doc(`cmsPlugins/${PLUGIN}/intakeRequests/${next}`).get()).data();
     const token = intakeToken({ event_name: "repository_dispatch" });
@@ -701,10 +701,14 @@ describe("plugin updates from releases", () => {
     github[runsUrl] = { workflow_runs: [{ display_title: `Boardwalk intake ${first}`, id: 9101, status: "in_progress" }] };
     expect(await review()).toMatchObject({ canStartBuild: false, canStopBuild: true, run: { state: "running" } });
 
+    const changed = { status: 409, body: { error: "This build changed. Check its status." } };
+    expect(await call(stop)).toMatchObject(changed);
+    stop.buildRequest = (await review()).run.request;
+    expect(stop.buildRequest).toBe(first);
     expect((await call(stop, contributor)).status).toBe(403);
     expect((await request()).state).toBe("requested");
     const outcomes = await Promise.all([call(stop), call(stop), call(stop)]);
-    expect(outcomes.map(outcome => [outcome.status, outcome.body.run])).toEqual(Array(3).fill([200, { state: "stopped", url: null }]));
+    expect(outcomes.map(outcome => [outcome.status, outcome.body.run])).toEqual(Array(3).fill([200, { state: "stopped", url: null, request: first }]));
     expect(stops).toEqual([{ plugin: PLUGIN, request: first }]);
     expect(await stopRows()).toHaveLength(1);
     // The run may end after the stop. Its archive leaves no version behind.
@@ -717,6 +721,10 @@ describe("plugin updates from releases", () => {
     const second = dispatches.at(-1).request;
     expect(second).not.toBe(first);
     expect((await send(next, archive(), { token, request: first })).status).toBe(403);
+    // A slow stop of the first build leaves the second one alone.
+    expect(await call(stop)).toMatchObject(changed);
+    expect(await request()).toMatchObject({ id: second, state: "requested" });
+    stop.buildRequest = second;
     expect((await send(next, archive({ value: 99 }), { token, request: second })).body.passed).toBe(false);
     expect(await call(stop)).toMatchObject({ status: 409, body: { error: "Boardwalk already received this build. Check its status." } });
     expect(await review()).toMatchObject({ canStartBuild: true, canStopBuild: false, build: { state: "failed" },
@@ -728,6 +736,10 @@ describe("plugin updates from releases", () => {
     expect(finished.body, finished.body.error).toMatchObject({ passed: true });
     expect(await review()).toMatchObject({ build: { state: "reviewing" }, run: null, canStartBuild: false, canStopBuild: false, problems: [] });
     expect(stops).toHaveLength(1);
+
+    // Another version became active after this build passed: staff see a new build that has not started.
+    await db.doc(`cmsPluginVersions/${PLUGIN}-${next}`).update({ review: { verdict: "pass" }, "build.baseVersionId": "older" });
+    expect(await review()).toMatchObject({ build: { state: "stale" }, run: null, canStartBuild: true, canStopBuild: false });
   });
 
   it("lets a reinstall from another repository start its build at a commit the removed install built", async () => {

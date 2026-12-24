@@ -60,6 +60,7 @@ function installReview(link: string) {
   releases: empty ? [] : RELEASES };
 }
 const NEXT = "7".repeat(40);
+const BUILD_REQUEST = "11111111-1111-4111-8111-111111111111";
 const available = { state: "available", release: { tag: "v1.3.0", name: null, publishedAt: "2026-12-01T00:00:00Z", prerelease: false }, commit: NEXT };
 function updateReview(source: "build" | "github") {
   const { manifest, manifestDigest, schemaDigests } = status(true, []).activeVersion;
@@ -97,8 +98,8 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
       return { update: mocks.update ?? { state: "current", release: RELEASES[1], commit: COMMIT } };
     }
     if (body.action === "reviewUpdate") return mocks.updateReview ?? updateReview("build");
-    if (body.action === "startUpdateBuild") return { run: { state: "requested", url: null } };
-    if (body.action === "stopUpdateBuild") return { run: { state: "stopped", url: null } };
+    if (body.action === "startUpdateBuild") return { run: { state: "requested", url: null, request: BUILD_REQUEST } };
+    if (body.action === "stopUpdateBuild") return { run: { state: "stopped", url: null, request: BUILD_REQUEST } };
     if (body.action === "applyUpdate") return { plugin: { ...status(true, []).plugin, version: 5 } };
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "requests") {
@@ -871,7 +872,7 @@ describe("plugin updates", () => {
     fireEvent.click(stop);
     fireEvent.click(stop);
     expect(await within(dialog).findByText(/Boardwalk will not use the stopped one/)).toBeVisible();
-    expect(calls("stopUpdateBuild").map((call) => call[2])).toEqual([{ action: "stopUpdateBuild", pluginId: "data-hub", commit: NEXT }]);
+    expect(calls("stopUpdateBuild").map((call) => call[2])).toEqual([{ action: "stopUpdateBuild", pluginId: "data-hub", commit: NEXT, buildRequest: BUILD_REQUEST }]);
     expect(steps()).toEqual(["Done", "Stopped", "Not started", "Not started"]);
     expect(start).toBeEnabled();
     expect(stop).toBeDisabled();

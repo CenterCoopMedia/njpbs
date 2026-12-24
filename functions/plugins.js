@@ -85,7 +85,7 @@ const REQUEST_FIELDS = Object.freeze({
   checkUpdate: ["pluginId"],
   reviewUpdate: ["pluginId", "tag", "commit"],
   startUpdateBuild: ["pluginId", "tag", "commit"],
-  stopUpdateBuild: ["pluginId", "commit"],
+  stopUpdateBuild: ["pluginId", "commit", "buildRequest"],
   applyUpdate: ["pluginId", "versionId", "digest", "baseVersion"],
   request: ["subject", "note"],
   requests: [],
@@ -116,6 +116,7 @@ const FIELD_CHECKS = Object.freeze({
   baseVersion: [validBase, "Reload the plugin before changing it."],
   repository: [matches(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/), "Use a GitHub repository as owner/name."],
   commit: [matches(/^[a-f0-9]{40}$/), "Use a full 40-character commit SHA."],
+  buildRequest: [matches(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/), "Check the build status before you stop it."],
   versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
   jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
   screenAudience: [isAccessTier, "Choose who sees the plugin's screens."],
@@ -815,21 +816,23 @@ async function startUpdateBuild(context) {
       const current = (await transaction.get(ref)).data();
       if (current?.id === id && current.state === "requested") transaction.update(ref, { state });
     });
-  return { run: { state, url: null } };
+  return { run: { state, url: null, request: id } };
 }
 
 /**
  * Stops the build an admin requested. The stored request decides: Boardwalk refuses every build that
  * arrives for a stopped request, also when GitHub never gets the stop event. It reads nothing from
- * GitHub first, so an admin can stop a build while GitHub is slow or a newer release is out.
+ * GitHub first, so an admin can stop a build while GitHub is slow or a newer release is out. The request
+ * names the build the admin saw, so a slow stop cannot end a build that started after it.
  */
 async function stopUpdateBuild({ firestore, actor, request, fetchImpl, intakeDispatch }) {
   const ref = firestore.doc(intakeRequestPath(request.pluginId, request.commit));
   const stopped = await firestore.runTransaction(async (transaction) => {
     await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
     const row = (await transaction.get(ref)).data();
-    if (row?.state === "stopped") return null;
     if (!row || row.state === "refused") fail("No build of this release is running.", 409);
+    if (row.id !== request.buildRequest) fail("This build changed. Check its status.", 409);
+    if (row.state === "stopped") return null;
     if (row.runId) fail("Boardwalk already received this build. Check its status.", 409);
     transaction.update(ref, { state: "stopped" });
     transaction.create(
@@ -845,7 +848,7 @@ async function stopUpdateBuild({ firestore, actor, request, fetchImpl, intakeDis
   });
   // A second click finds the request stopped and sends nothing.
   if (stopped) await intakeDispatch.cancel({ plugin: request.pluginId, request: stopped, fetchImpl });
-  return { run: { state: "stopped", url: null } };
+  return { run: { state: "stopped", url: null, request: request.buildRequest } };
 }
 
 async function reviewUpdate(context) {
@@ -877,9 +880,14 @@ async function reviewUpdate(context) {
       ? stored.version
       : null;
   const build = latest.state === "current" ? { state: "active", reason: null } : buildState(version, current);
-  const run = ["none", "failed", "stale"].includes(build.state)
+  const read = ["none", "failed", "stale"].includes(build.state)
     ? await readIntakeRun(stored.dispatchRequest, fetchImpl)
     : null;
+  // The request of a stale build is over: staff see the replacement, which has not started.
+  const run =
+    read && !(build.state === "stale" && read.state === "sent")
+      ? { ...read, request: stored.dispatchRequest.id }
+      : null;
   const canStartBuild =
     intakeDispatch.available() &&
     ["none", "failed", "stale"].includes(build.state) &&

@@ -130,6 +130,8 @@ export interface PluginBuildState {
 export interface PluginIntakeRun {
   state: "requested" | "running" | "sent" | "failed" | "refused" | "stopped" | "unknown" | "notFound";
   url: string | null;
+  /** Names the one build a stop may end. */
+  request: string;
 }
 
 export interface PluginUpdateReview {
@@ -262,7 +264,7 @@ export interface PluginApi {
   checkUpdate(pluginId: string): Promise<PluginUpdateCheck>;
   reviewUpdate(input: { pluginId: string; tag: string; commit: string }): Promise<PluginUpdateReview>;
   startUpdateBuild(input: { pluginId: string; tag: string; commit: string }): Promise<PluginIntakeRun>;
-  stopUpdateBuild(input: { pluginId: string; commit: string }): Promise<PluginIntakeRun>;
+  stopUpdateBuild(input: { pluginId: string; commit: string; buildRequest: string }): Promise<PluginIntakeRun>;
   applyUpdate(input: {
     pluginId: string;
     versionId: string;

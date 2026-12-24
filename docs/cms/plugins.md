@@ -136,7 +136,8 @@ The builder does not control the build or the review that Boardwalk trusts.
   still arrives for it. Boardwalk then sends a `plugin-intake-stop` event to the
   same workflow. That run joins the concurrency group of the same request, cancels
   its build and runs no job, so the App needs no Actions permission. A late stop
-  cannot cancel a build that started after it. Builds that somebody starts by hand
+  cannot cancel a build that started after it, and an event from another actor
+  gets its own group and cancels nothing. Builds that somebody starts by hand
   share one group for each plugin and environment. Boardwalk refuses a stop after the
   build arrived.
 - The workflow's `build` job checks out that exact commit and runs

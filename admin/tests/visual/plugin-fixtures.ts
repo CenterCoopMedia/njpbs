@@ -102,12 +102,12 @@ export async function answerPlugins(page: Page, delay = 0) {
     if (body.action === "startUpdateBuild") {
       if (body.commit !== UPDATE_COMMIT) throw new Error("Build must use the reviewed commit.");
       state.intake = "requested";
-      return route.fulfill({ json: { success: true, run: { state: "requested", url: null } } });
+      return route.fulfill({ json: { success: true, run: { state: "requested", url: null, request: "r1" } } });
     }
     if (body.action === "stopUpdateBuild") {
       if (body.commit !== UPDATE_COMMIT) throw new Error("Stop must name the reviewed commit.");
       state.intake = "stopped";
-      return route.fulfill({ json: { success: true, run: { state: "stopped", url: null } } });
+      return route.fulfill({ json: { success: true, run: { state: "stopped", url: null, request: "r1" } } });
     }
     if (body.action === "reviewUpdate") {
       const versionId = `electricity-${UPDATE_COMMIT}`;
@@ -117,9 +117,9 @@ export async function answerPlugins(page: Page, delay = 0) {
           canStartBuild: state.sourceOnly && ["none", "notFound", "failed", "stopped"].includes(state.intake),
           canStopBuild: ["running", "notFound"].includes(state.intake),
           problems: state.intake === "failed" ? [{ path: "samples/rates.json", message: "data/value: must be <= 50" }] : [],
-          run: state.intake === "running" ? { state: "running", url: jobUrl } :
-            state.intake === "failed" ? { state: "sent", url: jobUrl } :
-            state.intake === "notFound" || state.intake === "stopped" ? { state: state.intake, url: null } : null, versionId,
+          run: state.intake === "running" ? { state: "running", url: jobUrl, request: "r1" } :
+            state.intake === "failed" ? { state: "sent", url: jobUrl, request: "r1" } :
+            state.intake === "notFound" || state.intake === "stopped" ? { state: state.intake, url: null, request: "r1" } : null, versionId,
           digest: state.sourceOnly ? null : "d4".repeat(32), baseVersion: PLUGINS[0].plugin.version,
           accessIncrease: state.sourceOnly ? [] : ["permission screens"], preview: { ...preview, installed: true,
             pluginId: "electricity", repository: "njpbs/electricity", commit: UPDATE_COMMIT,

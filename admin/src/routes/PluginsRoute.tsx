@@ -961,7 +961,7 @@ function UpdateDialog({
   onClose: (active?: boolean) => void;
   reviewUpdate: (input: { pluginId: string; tag: string; commit: string }) => Promise<PluginUpdateReview>;
   startUpdateBuild: (input: { pluginId: string; tag: string; commit: string }) => Promise<PluginIntakeRun>;
-  stopUpdateBuild: (input: { pluginId: string; commit: string }) => Promise<PluginIntakeRun>;
+  stopUpdateBuild: (input: { pluginId: string; commit: string; buildRequest: string }) => Promise<PluginIntakeRun>;
   applyUpdate: (input: { pluginId: string; versionId: string; digest: string; baseVersion: number }) => Promise<void>;
 }) {
   const dialog = useModal(Boolean(target));
@@ -1003,7 +1003,11 @@ function UpdateDialog({
       if (action !== "check") {
         const run = await (action === "start"
           ? startUpdateBuild(input)
-          : stopUpdateBuild({ pluginId: input.pluginId, commit: input.commit }));
+          : stopUpdateBuild({
+              pluginId: input.pluginId,
+              commit: input.commit,
+              buildRequest: shown.review.run?.request ?? "",
+            }));
         const ended = run.state === "refused" || run.state === "stopped";
         const next = { ...shown.review, run, canStartBuild: ended, canStopBuild: !ended };
         setResult({ target, review: { ...shown, review: next } });
