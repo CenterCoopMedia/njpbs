@@ -32,6 +32,7 @@ STORY_META = re.compile(
     r"njspotlight_(?:subhead|audio|sidebar_\d+)|spotlight_original_byline"
     r"|soundcloud_track_id|related_features|related_header|_redirect"
     r"|_coveam_(?:cove_player_id|youtube_id|youtubestatus|covestatus)"
+    r"|_yoast_wpseo_(?:title|metadesc)"
     r"|_custom_html_embed_\d+_html|podcast_(?:iframe_url|credits|transcript)"
 )
 AUTHOR_META = re.compile(r"cap-(?:title|description)|_thumbnail_id|allow_guest_author_bio")
