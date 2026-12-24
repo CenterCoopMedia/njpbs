@@ -44,7 +44,7 @@ async function readCorrected(api: DatasetApi, dataset: DatasetRecord): Promise<D
 }
 
 /** The end of the approval button: the uses that change with it, or nothing. */
-function useCountText(count: number): string {
+function updatedUsesText(count: number): string {
   return count ? ` and update ${count} ${count === 1 ? "use" : "uses"}` : "";
 }
 
@@ -568,8 +568,8 @@ export function DatasetLibraryDialog({
                   onClick={() => void transition("approve")}
                 >
                   {release.changeKind === "correction"
-                    ? `Approve correction${useCountText(useCount)}`
-                    : `Approve release${useCountText(useCount)}`}
+                    ? `Approve correction${updatedUsesText(useCount)}`
+                    : `Approve release${updatedUsesText(useCount)}`}
                 </Button>
               ) : null}
             </>
