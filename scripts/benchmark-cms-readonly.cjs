@@ -100,7 +100,7 @@ let phase = "authenticate";
               {},
               { timeout: 60000 },
             );
-          else await page.getByRole("button", { name: /^Account menu for / }).waitFor({ timeout: 60000 });
+          else await page.getByRole("button", { name: /^Account menu for |, account menu$/ }).waitFor({ timeout: 60000 });
           await page.waitForFunction(
             () => globalThis.__njpbsAdminPerf?.receipt?.()?.counts.open === 0,
             {},

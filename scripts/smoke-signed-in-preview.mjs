@@ -183,7 +183,7 @@ export async function checkSignedInPreview(
             Promise.race([
               refusedSignIn,
               signInStop.stopped,
-              page.getByRole("button", { name: /^Account menu for / }).waitFor({ state: "visible" }),
+              page.getByRole("button", { name: /^Account menu for |, account menu$/ }).waitFor({ state: "visible" }),
             ]),
         ),
       ]),

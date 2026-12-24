@@ -161,7 +161,7 @@ export async function openDevEditor({ chromium, credentialStream, dryRun, onStag
     credential.password = "";
     try {
       await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
-      await page.getByRole("button", { name: /^Account menu for / }).waitFor();
+      await page.getByRole("button", { name: /^Account menu for |, account menu$/ }).waitFor();
     } finally {
       if (await passwordField.count()) await passwordField.fill("").catch(() => {});
     }

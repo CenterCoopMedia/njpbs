@@ -45,7 +45,7 @@ try {
     if (phase === "after") {
       assert.equal(await page.getByLabel("Lead media type", { exact: true }).inputValue(), kind === "empty" ? "image" : kind);
       if (kind === "empty") {
-        assert.equal(await page.getByRole("button", { name: "Choose lead image", exact: true }).count(), 1);
+        assert.equal(await page.getByRole("button", { name: "Choose image: lead image", exact: true }).count(), 1);
         assert.equal(await page.locator("html").getAttribute("data-lead-dirty"), "false", "offering an image does not dirty the empty lead");
       }
       if (kind === "library-video") {
