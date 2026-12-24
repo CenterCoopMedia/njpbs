@@ -293,17 +293,27 @@ it("gives the Data Hub stories by topic or ID, and topics by name", async () => 
       { ...workerEnv, SPOTLIGHT_STORIES, ...DEVELOPMENT, ...changes } as unknown as CmsApiEnv,
     );
   const topics = "stories?topic=Minimum%20wage%20law&topic=Tide%20pools";
-  const found = async (path: string) => ((await (await get(path)).json()) as { id: string }[]).map((story) => story.id);
+  const found = async (path: string) =>
+    ((await (await get(path)).json()) as { slug: string }[]).map(({ slug }) => slug);
   expect(await found(topics)).toEqual([id(903), id(902), id(901)]);
-  expect(await found(`${topics}&hidden=${id(903)}`)).toEqual([id(902), id(901)]);
-  expect(await found(`stories?id=${id(901)}&id=missing`)).toEqual([id(901)]);
-  expect(await found(`stories?id=missing&slug=${id(902)}`)).toEqual([id(902)]);
+  expect(await found(`${topics}&hidden=903`)).toEqual([id(902), id(901)]);
+  expect(await found("stories?pin=901&pin=999999")).toEqual([id(901)]);
+  // A pin of a story from Boardwalk stays when staff change the address.
+  const written = { ...row("written", "Written here"), publishedAt: "2041-01-04T05:00:00Z", tags: ["Tide pools"] };
+  await post([{ id: "written", row: written }]);
+  const [{ number }] = (await (await get(topics)).json()) as { number: number }[];
+  await post([{ id: "written", row: { ...written, slug: "new-address" } }]);
+  expect(await found(`stories?pin=${number}`)).toEqual(["new-address"]);
+  expect(await found(`${topics}&hidden=${number}`)).toEqual([id(903), id(902), id(901)]);
+  await post([{ id: "written", row: null }]);
   expect(await (await get(topics)).json()).toMatchObject([
-    { labels: ["Tide pools"], slug: id(903) },
+    { number: 903, labels: ["Tide pools"], slug: id(903) },
     {},
     { labels: ["Minimum wage law"] },
   ]);
-  expect(await (await get("topics?search=tide")).json()).toEqual([{ slug: "tide-pools", name: "Tide pools" }]);
+  expect(await (await get("topics?search=tide")).json()).toEqual([
+    { number: expect.any(Number), slug: "tide-pools", name: "Tide pools" },
+  ]);
   expect(await (await get("topics?search=%3F")).json()).toEqual([]);
   expect((await (await get("newest")).json()) as object[]).toHaveLength(10);
   expect((await get("other")).status).toBe(404);

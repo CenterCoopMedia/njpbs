@@ -217,8 +217,13 @@ async function refreshSpotlightReporting(
   const budget = { bytes: 0 };
   const queries = {};
   const unique = [...new Map(mappings.map((mapping) => [reportingQueryKey(mapping), mapping])).entries()];
-  const pinned = mappings.flatMap((mapping) => mapping.pins.filter((pin) => pin.source === "spotlight"));
-  const pins = [...new Set(pinned.map((pin) => Number(pin.id)))].sort((a, b) => a - b);
+  const pins = [
+    ...new Set(
+      mappings.flatMap((mapping) =>
+        mapping.pins.filter((pin) => pin.source === "spotlight").map((pin) => Number(pin.id)),
+      ),
+    ),
+  ].sort((a, b) => a - b);
   const pinKey = reportingPinsKey(mappings);
   let pinResult = { key: pinKey, checkedAt: null, failed: false, stories: [] };
   const fields = "id,link,date_gmt,title,categories,tags";
@@ -268,7 +273,7 @@ async function refreshSpotlightReporting(
     work.push(async () => {
       try {
         const found = fromBoardwalk
-          ? await readBoardwalkStories({ pins: pinned, clock }, { fetchImpl, signal: deadline })
+          ? await readBoardwalkStories({ pins, clock }, { fetchImpl, signal: deadline })
           : projectStories(
               await readJson(
                 "posts",
