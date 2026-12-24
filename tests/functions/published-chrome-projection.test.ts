@@ -61,14 +61,16 @@ it.each(modes)("keeps legacy live-reader JSON byte-identical and frozen projecti
   const currentRead = store(input);
   const current = await live.readPublishedChrome(currentRead.firestore, currentRead.transaction, now);
   // Coverage labels, story CTAs and underwriting add published settings dependencies; other reads remain exact.
-  expect(currentRead.trace[0]).toEqual(["getAll", ["cmsSettings/site-navigation", "cmsSettings/public-site-chrome",
-    "cmsSettings/nj-decides-brand", "cmsSettings/public-homepage-banner", "cmsSettings/coverage-labels", "cmsSettings/story-ctas",
-    "cmsSettings/public-underwriting"]]);
-  expect(currentRead.trace.slice(1, -2)).toEqual(read.trace.slice(1));
-  expect(currentRead.trace.slice(-2)).toEqual([
+  // The reads run together, so the test compares which reads ran, each exactly once, and not their order.
+  const reads = (trace: unknown[]) => trace.map(read => JSON.stringify(read)).sort();
+  expect(reads(currentRead.trace)).toEqual(reads([
+    ["getAll", ["cmsSettings/site-navigation", "cmsSettings/public-site-chrome",
+      "cmsSettings/nj-decides-brand", "cmsSettings/public-homepage-banner", "cmsSettings/coverage-labels", "cmsSettings/story-ctas",
+      "cmsSettings/public-underwriting"]],
+    ...read.trace.slice(1),
     ["get", "cmsPages", "publiclyVisible", true, 500],
     ["get", "cmsPosts", "publiclyVisible", true, 500],
-  ]);
+  ]));
   expect(JSON.stringify(current)).toBe(JSON.stringify(original));
   expect(JSON.stringify(core.projectPublishedChromeRecords(input, now))).toBe(JSON.stringify(original));
 });

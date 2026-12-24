@@ -17,10 +17,10 @@ const HOME_POST_LIMIT = 200;
 // while it does not hold enough public Posts for Home.
 const HOME_CANDIDATE_LIMIT = 1000;
 const HOME_CANDIDATE_PAGES = 5;
-// An automatic shelf shows at most 24 station Posts. The hero drops a card without a usable link,
-// so its rule keeps more Posts than it shows.
+// An automatic shelf shows at most 24 station Posts.
 const STATION_SHELF_RESERVE = 24;
-const HERO_RULE_RESERVE = 3 * HOME_HERO_LIMIT;
+// The hero and a shelf drop a card without a usable link, so each keeps more Posts than it shows.
+const SPARE = 3;
 const FIELDS = [
   "deleted",
   "publiclyVisible",
@@ -113,9 +113,26 @@ async function readHomePostCandidates({ firestore, transaction, page }) {
   return [...rows.values()].sort(newestFirst);
 }
 
-/** Which candidates get one of the cards: the Posts that Home names, the Posts that its hero rule
- * can show, enough station Posts for the automatic shelf, then the newest Posts. */
-function selectHomePosts({ page, rows, limit = HOME_POST_LIMIT }) {
+/** The largest number of Posts that an automatic shelf of this Home shows. Each automatic shelf takes the same
+ * newest Posts, so the largest shelf decides. A shelf with picked Posts names them (homeSelectedPostIds). */
+function automaticShelfSize(page) {
+  if (page?.homeCompositionVersion !== 2) return STATION_SHELF_RESERVE;
+  const sizes = (page.blocks ?? [])
+    .filter(
+      (block) =>
+        block.type === "content_shelf" &&
+        block.section === "home-posts" &&
+        block.visible !== false &&
+        block.data?.selectedIds === undefined,
+    )
+    .map((block) => block.data?.itemLimit ?? STATION_SHELF_RESERVE);
+  return Math.max(0, ...sizes);
+}
+
+/** Which candidates get one of the cards: the Posts that Home names, the Posts that its hero rule can show, enough
+ * station Posts for the automatic shelf, then the newest Posts for the picker in Boardwalk. The public page has no
+ * picker: `shownOnly` leaves out the last group, so the number follows from the sections of this Home. */
+function selectHomePosts({ page, rows, limit = HOME_POST_LIMIT, shownOnly = false }) {
   const hero = parseHomeHero(page?.homeHero);
   const ids = new Set(homeSelectedPostIds(page ?? {}));
   const slugs = new Set(heroPostSlugs(page));
@@ -139,9 +156,9 @@ function selectHomePosts({ page, rows, limit = HOME_POST_LIMIT }) {
   add(
     shown.filter((row) => [metadata(row).slug, ...(metadata(row).previousSlugs ?? [])].some((slug) => slugs.has(slug))),
   );
-  add(shown.filter(matchesHero).slice(0, HERO_RULE_RESERVE));
-  add(shown.filter(onStationShelf).slice(0, STATION_SHELF_RESERVE));
-  add(shown);
+  add(shown.filter(matchesHero).slice(0, SPARE * HOME_HERO_LIMIT));
+  add(shown.filter(onStationShelf).slice(0, shownOnly ? SPARE * automaticShelfSize(page) : STATION_SHELF_RESERVE));
+  if (!shownOnly) add(shown);
   return [...chosen.values()];
 }
 

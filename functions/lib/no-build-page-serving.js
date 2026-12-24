@@ -172,6 +172,7 @@ async function readNoBuildPageDecisionInTransaction({
   await readTogether(transaction, [
     firestore.doc(`${PAGE_OWNER_COLLECTION}/${route.pageId}`),
     firestore.doc(`cmsPages/${route.pageId}`),
+    ...(route.pageId === "home" ? [firestore.doc(require("./no-build-home-ownership").HOME_BACKGROUND_PATH)] : []),
   ]);
   const { state } = await readNoBuildPageOwner({ firestore, transaction, pageId: route.pageId });
   if (!state || !state.ownedPaths.includes(path)) refuse();
@@ -222,6 +223,8 @@ async function readNoBuildPageDecisionInTransaction({
     target,
     scheduleCapture,
     legacyStaffServing,
+    // The Home picker in Boardwalk reads /_home-sources.json and keeps the full list.
+    shownPostsOnly: path === "/",
     release,
   });
   // Home retained provider bytes have a separate owner; that owner supplies
