@@ -1,10 +1,11 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { buildSearchIndex } from "../scripts/build-with-production-sync.mjs";
+import { buildSearchIndex, writeSearchFiles } from "../scripts/build-with-production-sync.mjs";
 import { decodePagefindFragment } from "../src/lib/pagefind-index";
 
 // Written in neither address order nor its reverse.
@@ -42,8 +43,11 @@ it("gives equal search files for equal pages, whatever order the disk holds them
   const second = await build("second", [...pages].reverse());
   // Pagefind writes filter values in a random order, and these files name the filter files.
   const stable = (files: Map<string, Buffer>) =>
-    [...files].filter(([name]) => !/^filter\/|\.pf_meta$|^pagefind-entry\.json$/.test(name)).sort();
-  expect(stable(first).some(([name]) => name.startsWith("index/"))).toBe(true);
+    [...files]
+      .filter(([name]) => !/^filter\/|\.pf_meta$|^pagefind-entry\.json$/.test(name))
+      .map(([name, bytes]) => `${name} ${bytes.length} ${createHash("sha256").update(bytes).digest("hex")}`)
+      .sort();
+  expect(stable(first).some((file) => file.startsWith("index/"))).toBe(true);
   expect(stable(second)).toEqual(stable(first));
 
   // The page numbers follow the addresses, so they do not depend on the disk.
@@ -57,4 +61,17 @@ it("gives equal search files for equal pages, whatever order the disk holds them
     .sort((one, other) => one.position - other.position);
   expect(numbered.every(({ position }) => position > 0)).toBe(true);
   expect(numbered.map(({ url }) => url)).toEqual([...slugs].sort().map((slug) => `/posts/${slug}/`));
+});
+
+it("stops the build at a search file that is empty or not whole, and names it", async () => {
+  const directory = path.join(root, "files");
+  await writeSearchFiles(directory, [{ path: "index/a.pf_index", content: Buffer.from("abc") }]);
+  expect(await readFile(path.join(directory, "index/a.pf_index"), "utf8")).toBe("abc");
+  await expect(
+    writeSearchFiles(directory, [{ path: "pagefind-entry.json", content: Buffer.alloc(0) }]),
+  ).rejects.toThrow("pagefind-entry.json has 0 bytes");
+  const short = Object.defineProperty(Buffer.from("abc"), "length", { value: 4 });
+  await expect(writeSearchFiles(directory, [{ path: "pagefind.js", content: short }])).rejects.toThrow(
+    "pagefind.js has 3 bytes on the disk and 4 in the index",
+  );
 });
