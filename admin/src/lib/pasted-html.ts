@@ -83,7 +83,8 @@ function textBeside(node: Node, direction: "previousSibling" | "nextSibling"): b
   return false;
 }
 
-const WORD_LIST_LEVEL = /mso-list:[^;]*\blevel(\d+)/i;
+// "mso-list:l0 level2 lfo1" names the list ("l0 lfo1") and the level of an item.
+const WORD_LIST_ITEM = /mso-list:\s*(l\d+)\s+level(\d+)\s+(lfo\d+)/i;
 // "1.", "(2)", "b)" or "iv." number a list. Every other marker is a bullet, such as "·", "§" or "o".
 const ORDERED_MARKER = /^\(?(\d+|[a-z]{1,4})[.)]$/i;
 
@@ -94,15 +95,20 @@ function wordListMarker(paragraph: Element): Element | undefined {
 }
 
 function convertWordLists(body: HTMLElement): void {
-  // The lists open at the last item, outermost first. An item joins them only when it follows directly.
+  // The lists open at the last item, outermost first. An item joins them only when it follows
+  // directly and belongs to the same Word list.
   let open: { level: number; list: Element }[] = [];
+  let openName = "";
   for (const paragraph of Array.from(body.querySelectorAll("p[style*='mso-list' i]"))) {
-    const level = Number(WORD_LIST_LEVEL.exec(paragraph.getAttribute("style") ?? "")?.[1]);
+    const listItem = WORD_LIST_ITEM.exec(paragraph.getAttribute("style") ?? "");
     const marker = wordListMarker(paragraph);
-    if (!level || !marker) continue;
+    if (!listItem || !marker) continue;
+    const level = Number(listItem[2]);
+    const name = `${listItem[1]} ${listItem[3]}`;
     const markerText = (marker.textContent ?? "").trim();
     marker.remove();
-    if (paragraph.previousElementSibling !== open[0]?.list) open = [];
+    if (paragraph.previousElementSibling !== open[0]?.list || name !== openName) open = [];
+    openName = name;
     const ordered = ORDERED_MARKER.exec(markerText);
     const tag = ordered ? "OL" : "UL";
     open = open.filter((entry) => entry.level < level || (entry.level === level && entry.list.tagName === tag));

@@ -70,8 +70,8 @@ describe("pasting into a rich-text field", () => {
   });
 
   it("turns Word list paragraphs into lists and drops links into the source document", () => {
-    const item = (level: number, marker: string, words: string) =>
-      `<p class=MsoListParagraph style='margin-left:.5in;mso-list:l0 level${level} lfo1'><![if !supportLists]>` +
+    const item = (level: number, marker: string, words: string, list = 1) =>
+      `<p class=MsoListParagraph style='margin-left:.5in;mso-list:l0 level${level} lfo${list}'><![if !supportLists]>` +
       `<span style='font-family:Symbol'><span style='mso-list:Ignore'>${marker}<span>&nbsp;&nbsp; </span></span></span>` +
       `<![endif]>${words}<o:p></o:p></p>`;
     pasted((e) =>
@@ -81,12 +81,13 @@ describe("pasting into a rich-text field", () => {
           item(1, "·", "Roads") +
           "<p class=MsoNormal>Then<a href='#_ftn1'>[1]</a>:</p>" +
           item(1, "3.", "Vote") +
-          item(1, "4.", "Sign"),
+          item(1, "4.", "Sign") +
+          item(1, "1.", "Next list", 2),
       ),
     );
     expect(editor?.getHTML()).toBe(
       "<ul><li><p>Schools</p><ul><li><p>Lunch</p></li></ul></li><li><p>Roads</p></li></ul>" +
-        '<p>Then[1]:</p><ol start="3"><li><p>Vote</p></li><li><p>Sign</p></li></ol>',
+        '<p>Then[1]:</p><ol start="3"><li><p>Vote</p></li><li><p>Sign</p></li></ol><ol><li><p>Next list</p></li></ol>',
     );
   });
 

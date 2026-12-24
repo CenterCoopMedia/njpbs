@@ -13,6 +13,7 @@ import {
   keyOf,
   parseBlocks,
   parseScheduledPublishFailure,
+  publicRichText,
   renderRichText,
   restoreRevision,
   snapshotRevision,
@@ -93,6 +94,12 @@ describe("renderRichText", () => {
     expect(html).toContain('<a href="/about/">Local</a>');
     expect(html).toContain("<p>Unsafe</p>");
     expect(renderRichText(content)).not.toContain('target="_blank"');
+  });
+
+  it("keeps the first number of an ordered list through publication", () => {
+    const list = (start?: number) => doc([{ type: "orderedList", attrs: { start, type: null }, content: [] }]);
+    expect(renderRichText(publicRichText(list(3)))).toBe('<ol start="3"></ol>');
+    expect(publicRichText(list(1))).toEqual(doc([{ type: "orderedList", content: [] }]));
   });
 
   it("does not publish credentials from a web link", () => {
