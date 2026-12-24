@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { verifyOwnedPostRoutes } = require("../../functions/lib/no-build-post-recovery.js");
+const { verifyOwnedPostRoutes } = require("../../functions/lib/post-route-readback.js");
 const { publicationTarget } = require("../../functions/lib/publication-target.js");
 
 const previous = "a".repeat(40), candidateSha = "b".repeat(40);

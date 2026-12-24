@@ -336,6 +336,15 @@ describe("atomic public settings acceptance", () => {
     expect(next.everyPage).toBe(true);
     await next.queue.update({ "consumerReceipts.pages": { verifiedAt: 1 } });
     expect((await publishMode(false, "Five")).everyPage).toBe(false);
+    // A retry after a newer site update proves the banner on a row of its own.
+    expect((await publishMode(true, "Six")).everyPage).toBe(true);
+    const retried = await publishMode(false, "Seven");
+    expect((await publish("public-site-chrome", 1)).code).toBe(200);
+    const { published } = (await ref.get()).data();
+    const { publication } = (await publish(id, published.sourceVersion)).body;
+    expect(publication.queueId).not.toBe(retried.queue.id);
+    await db.doc(`cmsPublishQueue/${publication.queueId}`).update({ "consumerReceipts.pages": { verifiedAt: 1 } });
+    expect((await publishMode(false, "Eight")).everyPage).toBe(false);
   });
 
   it("retries a superseded context with the frozen snapshot and leaves a newer private draft alone", async () => {

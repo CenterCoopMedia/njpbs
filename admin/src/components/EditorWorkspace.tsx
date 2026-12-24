@@ -2581,13 +2581,12 @@ function EditorWorkspaceContent({
         : translationSourceStatus === "unavailable"
           ? "Boardwalk could not check the original Post. Verify the source before approving the translation."
           : null;
-    const approval = initial?.translationApproval as { contentVersion?: number; reviewedVersion?: number } | undefined;
+    // The server applies the same rule (functions/lib/spanish-edition.js): an assignment keeps the approval.
+    const approval = initial?.translationApproval as { contentVersion?: number } | undefined;
     const translationApproved =
       recordStatus === "approved" &&
       Number.isSafeInteger(approval?.contentVersion) &&
-      approval?.contentVersion === (initial?.contentVersion ?? recordVersion) &&
-      typeof approval?.reviewedVersion === "number" &&
-      approval.reviewedVersion + 1 === recordVersion;
+      approval?.contentVersion === (initial?.contentVersion ?? recordVersion);
     const publicationSupported =
       recordKindHasPublicRoute(recordSurface.record) &&
       (editionOf === null || translationApproved || recordStatus === "published" || recordStatus === "scheduled");

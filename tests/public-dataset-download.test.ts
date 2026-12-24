@@ -24,13 +24,13 @@ function harness(reply: () => Promise<DatasetDownloadReply>, admission: (request
 }
 
 describe("public dataset downloads", () => {
-  it("serves a revision's files from the edge cache after one read, as immutable", async () => {
+  it("serves a revision's files from the edge cache after one read, for a minute", async () => {
     const { admit, get, read } = harness(async () => ({ kind: "download", projection: downloadableProjection() }));
     const csv = await get("/api/v1/datasets/synthetic-rate/september-2026.csv?revision=2");
     expect(csv!.status).toBe(200);
     expect(await csv!.text()).toBe(datasetDownloadCsv(downloadableProjection()));
-    // One hour bounds how long a withdrawn file stays in any cache.
-    expect(csv!.headers.get("cache-control")).toBe("public, max-age=3600, immutable");
+    // An archive or a correction can withdraw a revision too, so no cache keeps it longer than the latest file.
+    expect(csv!.headers.get("cache-control")).toBe("public, max-age=60");
     expect(csv!.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(csv!.headers.get("content-disposition")).toBe('attachment; filename="synthetic-rate-september-2026-revision-2.csv"');
     expect(csv!.headers.get("access-control-allow-origin")).toBe("*");

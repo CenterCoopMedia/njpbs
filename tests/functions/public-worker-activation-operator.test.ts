@@ -9,6 +9,7 @@ import {
   assertUploadOnlyProductionTrigger,
   projectActivationOperatorResult,
   parseApplyArguments,
+  reportActivation,
   requestCloudflareJson,
   requestPublicPublicationReceipt,
   RefusedRequestError,
@@ -735,6 +736,21 @@ describe("activation operator output and credential boundary", () => {
       versionId: VERSION_ID,
     });
   });
+  it("names a Post that the new release does not show and still ends well, so the publisher is deployed next", () => {
+    const written: string[] = [];
+    const error = vi.spyOn(process.stderr, "write").mockImplementation(text => { written.push(String(text)); return true; });
+    const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const before = process.exitCode;
+    try {
+      const deployed = { outcome: "deployed", idempotent: false };
+      reportActivation(deployed, true, [], "production");
+      expect(written).toEqual([]);
+      reportActivation({ ...deployed, failedPosts: [{ postId: "p1", slug: "story", reason: "status expected 200, found 503" }] }, true, [], "production");
+      expect(process.exitCode).toBe(before);
+      expect(written.join("")).toContain("- story (p1): status expected 200, found 503");
+    } finally { process.exitCode = before; error.mockRestore(); output.mockRestore(); }
+  });
+
   it("bounds explicit predecessor restore and preserves the ordinary apply command", () => {
     expect(parseApplyArguments(["--apply", "/tmp/prepared-worker.json"]))
       .toEqual({ preparedArtifactPath: "/tmp/prepared-worker.json", cloudflare: false });

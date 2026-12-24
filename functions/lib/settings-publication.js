@@ -187,8 +187,13 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
   if (!Number.isSafeInteger(revision + 1)) refuse("The public context revision cannot advance.");
   const operationId = settingsOperationId(id, published.sourceVersion);
   const isBanner = id === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID;
-  const previousQueue =
+  let previousQueue =
     isBanner && previous ? (await transaction.get(queueRef(firestore, id, previous.sourceVersion))).data() : undefined;
+  // A retry after a newer site update has its proof on the successor row.
+  if (previousQueue?.successorOperationId)
+    previousQueue = (
+      await transaction.get(firestore.doc(`cmsPublishQueue/${previousQueue.successorOperationId}`))
+    ).data();
   const { enqueuePublicContextInTransaction } = require("./public-context-publication");
   const prepared = await enqueuePublicContextInTransaction({
     firestore,

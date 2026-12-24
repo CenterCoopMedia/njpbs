@@ -20,6 +20,9 @@ function spanishPostEditionId(originalId) {
   return `edition-es-${digest}`;
 }
 
+// The approval belongs to the content that the reviewer read. The save version also goes up when the edition
+// is scheduled or assigned to a colleague, so only the content version decides. Leaving the approved state
+// removes the approval (lifecycle-transition.js).
 function hasSpanishTranslationApproval(document, id, status = "approved") {
   const approval = document?.translationApproval;
   return (
@@ -33,7 +36,7 @@ function hasSpanishTranslationApproval(document, id, status = "approved") {
     typeof approval.approvedBy === "string" &&
     approval.approvedBy.length > 0 &&
     parsePublishInstant(approval.approvedAt) !== null &&
-    document.version === approval.reviewedVersion + (status === "scheduled" ? 2 : 1) &&
+    document.version > approval.reviewedVersion &&
     approval.contentVersion === contentVersion(document)
   );
 }
