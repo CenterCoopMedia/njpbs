@@ -34,9 +34,11 @@ const {
 
 const NOTICES_COLLECTION = "staffNotices";
 const MAX_ATTEMPTS = 5;
-const MAX_WAITING_ALERTS = 200;
+const MAX_WAITING_ALERTS = 100;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const ALREADY_EXISTS = 6;
+// "waiting" is a colleague's alert that waits for a run. "retry" is own work after a refused email.
+const OPEN_STATES = new Set(["waiting", "retry"]);
 
 const noticeId = (uid, key) => `${uid}--${key}`;
 const newRecord = (uid, now) => ({ uid, attempts: 0, createdAt: now, expireAt: new Date(now.getTime() + KEEP_MS) });
@@ -126,24 +128,35 @@ async function explain(firestore, notice) {
 }
 
 /** Marks what goes into this email, in one step with the end of the problems that are over. */
-function claimNotices({ firestore, uid, due, solved, now }) {
+function claimNotices({ firestore, uid, due, solved, readAt, clock }) {
   const ref = (key) => firestore.collection(NOTICES_COLLECTION).doc(noticeId(uid, key));
   return firestore.runTransaction(async (transaction) => {
     if (!due.length && !solved.length) return [];
     const records = await transaction.getAll(...[...due.map((notice) => notice.key), ...solved].map(ref));
+    const now = clock();
     const claimed = due.flatMap((notice, index) => {
       const record = records[index];
-      if (record.exists && record.get("state") !== "waiting") return [];
-      return [{ notice, record, attempts: (record.get("attempts") ?? 0) + 1 }];
+      const recovered = notice.liveVersion > record.get("liveVersion");
+      if (record.exists && !recovered && !OPEN_STATES.has(record.get("state"))) return [];
+      return [{ notice, record, attempts: recovered ? 1 : (record.get("attempts") ?? 0) + 1 }];
     });
-    for (const { record, attempts } of claimed)
-      transaction.set(record.ref, { ...newRecord(uid, now), state: "mailed", attempts, mailedAt: now });
-    for (const record of records.slice(due.length)) if (record.exists) transaction.delete(record.ref);
+    for (const { notice, record, attempts } of claimed)
+      transaction.set(record.ref, {
+        ...newRecord(uid, now),
+        state: "mailed",
+        attempts,
+        mailedAt: now,
+        ...(notice.liveVersion === undefined ? {} : { liveVersion: notice.liveVersion }),
+      });
+    // A run that started later can have mailed a newer failure. What this run read says nothing about it.
+    for (const record of records.slice(due.length))
+      if (record.exists && record.get("mailedAt").toMillis() < readAt.getTime()) transaction.delete(record.ref);
     return claimed;
   });
 }
 
-async function notifyPerson({ firestore, uid, waiting, status, now, sendEmail, adminOrigin, deps }) {
+async function notifyPerson({ firestore, uid, status, clock, sendEmail, adminOrigin, deps }) {
+  const now = clock();
   const profile = (await firestore.collection("users").doc(uid).get()).data();
   if (!profile || profile.active === false || !profile.email) return { state: "no_account" };
   const work = await (deps.readYourWorkFn ?? require("./lib/your-work").readYourWork)({
@@ -161,8 +174,16 @@ async function notifyPerson({ firestore, uid, waiting, status, now, sendEmail, a
     ...(deps.registryFn ? { registryFn: deps.registryFn } : {}),
   });
   const { due, solved } = workNotices({ work, status, profile, now });
-  if (!inQuietHours(now)) due.push(...(await alertNotices({ firestore, uid, profile, waiting, ...deps })));
-  const claimed = await claimNotices({ firestore, uid, due, solved, now });
+  if (!inQuietHours(now)) {
+    const waiting = await firestore
+      .collection(NOTICES_COLLECTION)
+      .where("uid", "==", uid)
+      .where("state", "==", "waiting")
+      .limit(MAX_WAITING_ALERTS)
+      .get();
+    due.push(...(await alertNotices({ firestore, uid, profile, waiting: waiting.docs, ...deps })));
+  }
+  const claimed = await claimNotices({ firestore, uid, due, solved, readAt: now, clock });
   if (!claimed.length) return { state: "nothing" };
   const message = renderStaffNoticeEmail({
     displayName: profile.displayName,
@@ -178,7 +199,7 @@ async function notifyPerson({ firestore, uid, waiting, status, now, sendEmail, a
     const batch = firestore.batch();
     for (const { notice, record, attempts } of claimed) {
       batch.update(record.ref, {
-        state: attempts < MAX_ATTEMPTS ? "waiting" : "failed",
+        state: attempts >= MAX_ATTEMPTS ? "failed" : notice.alertId ? "waiting" : "retry",
         ...(notice.alertId ? { alertId: notice.alertId } : {}),
       });
     }
@@ -207,14 +228,11 @@ async function shareNamedAccounts(firestore, named) {
 
 async function sendStaffNotices(deps = {}) {
   const firestore = deps.firestore ?? db;
-  const now = (deps.now ?? (() => new Date()))();
+  const clock = deps.now ?? (() => new Date());
   const named = deps.named ?? namedStaffAccounts();
   await shareNamedAccounts(firestore, named);
   if (!named.size) return {};
-  const [status, waiting] = await Promise.all([
-    firestore.doc(PUBLISHING_STATUS_PATH).get(),
-    firestore.collection(NOTICES_COLLECTION).where("state", "==", "waiting").limit(MAX_WAITING_ALERTS).get(),
-  ]);
+  const status = await firestore.doc(PUBLISHING_STATUS_PATH).get();
   const sendEmail = deps.sendEmail ?? createCloudflareEmailSender(deps);
   const adminOrigin = deps.adminOrigin ?? staffEmailAdminOrigin();
   const results = {};
@@ -223,9 +241,8 @@ async function sendStaffNotices(deps = {}) {
       results[uid] = await notifyPerson({
         firestore,
         uid,
-        waiting: waiting.docs.filter((row) => row.get("uid") === uid && row.get("alertId")),
         status: status.data() ?? { failed: {} },
-        now,
+        clock,
         sendEmail,
         adminOrigin,
         deps,

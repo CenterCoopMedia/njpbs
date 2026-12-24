@@ -354,6 +354,8 @@ async function publishedRow({ summary, stored }, { queues, contractFor }) {
     return {
       ...row,
       state: "not_live",
+      // The version that readers saw last. A page that failed its check proves none.
+      ...(pageFailed ? {} : { liveVersion: stored.publicSourceVersion ?? 0 }),
       ...(update ? { update } : {}),
       ...(failed ? { fault: true } : {}),
     };

@@ -4,6 +4,8 @@
 //
 // - `key` names the problem and not the attempt, so a retry that fails again is the same problem.
 // - `solved` lists the problems that are over. The next failure of that story is a new problem.
+// - A story can recover and fail again between two runs. `liveVersion` shows that, because it is higher
+//   than at the failure before.
 
 const { ANY_HOUR, emailsKind } = require("./staff-email-choice");
 
@@ -43,7 +45,15 @@ const videoPath = (row) => `${videosPath(row)}?asset=${encodeURIComponent(row.id
 function storyNotice(row, nowMs) {
   const key = `story-${row.id}`;
   const what = row.update ? "update" : "story";
-  const item = { key, storyId: row.id, title: row.title, path: storyPath(row), at: row.at, needsMe: true };
+  const item = {
+    key,
+    storyId: row.id,
+    liveVersion: row.liveVersion,
+    title: row.title,
+    path: storyPath(row),
+    at: row.at,
+    needsMe: true,
+  };
   if (row.fault) {
     return {
       ...item,

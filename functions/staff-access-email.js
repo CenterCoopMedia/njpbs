@@ -12,6 +12,8 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
 const { readAlertForEmail } = require("./lib/media-alerts");
+const { namedStaffAccounts } = require("./lib/staff-email-choice");
+const { inQuietHours } = require("./lib/staff-notices");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
 const STAFF_EMAIL_API_TOKEN = defineSecret("CMS_STAFF_EMAIL_API_TOKEN");
@@ -549,6 +551,8 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   // A retry can come an hour later, so the choice and access are read again for each attempt. A failed
   // read throws here and leaves the message pending.
   const isAlert = candidate.eventType === MEDIA_ALERT_EVENT;
+  // Mail from before the account was named (#2107). New alerts of these accounts go with staff notices.
+  if (isAlert && inQuietHours(now()) && namedStaffAccounts().has(candidate.uid)) return { state: "skipped" };
   const mediaAlert = isAlert
     ? await readAlertForEmail({
         firestore,

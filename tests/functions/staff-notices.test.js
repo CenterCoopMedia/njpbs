@@ -182,20 +182,51 @@ describe("publishing is down", () => {
 });
 
 describe("one problem, one email", () => {
+  const later = (minutes) => before(NOON, -minutes);
+
   it("stays quiet when a retry fails again, and speaks again after the story was live", async () => {
-    work.published = [story({ fault: undefined, at: before(NOON, 40) })];
+    work.published = [story({ fault: undefined, at: before(NOON, 40), liveVersion: 3 })];
     await run();
-    work.published = [story()];
-    await run();
-    work.published = [story({ at: before(NOON, 1) })];
-    await run();
+    work.published = [story({ liveVersion: 3 })];
+    await run(later(10));
+    work.published = [story({ at: before(NOON, 1), liveVersion: 3 })];
+    await run(later(20));
     expect(subjects()).toEqual(["Your story is not live yet: Harbor story"]);
     work.published = [story({ state: "live", fault: undefined })];
-    await run();
+    await run(later(30));
     work.published = [story()];
-    await run();
+    await run(later(40));
     expect(subjects().at(-1)).toBe("Your story did not go live: Harbor story");
     expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it("sees a story that was live between two runs by its version", async () => {
+    work.published = [story({ liveVersion: 0 })];
+    await run();
+    work.published = [story({ liveVersion: 5, update: true })];
+    await run(later(10));
+    await run(later(20));
+    expect(subjects()).toEqual([
+      "Your story did not go live: Harbor story",
+      "Your update did not go live: Harbor story",
+    ]);
+  });
+
+  it("does not let a slow run forget what a later run sent", async () => {
+    let minute = 0;
+    const now = () => at(later((minute += 1)));
+    const slow = {
+      now,
+      readYourWorkFn: async () => {
+        // The other run starts after this one read a live story, and it finds a new failure.
+        work.published = [story()];
+        await run(NOON, { now });
+        return { files: [], drafts: [], published: [story({ state: "live", fault: undefined })] };
+      },
+    };
+    await run(NOON, slow);
+    await run(NOON, { now });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
   it("sends one email when two runs meet", async () => {
@@ -357,6 +388,40 @@ describe("colleague alerts of a named account", () => {
     await holdAlertNotice({ firestore, uid: "staff-1", alertId: "alert-1", now: at(NOON) });
     expect(await run()).toEqual({ "staff-1": { state: "nothing" } });
     expect(await waiting()).toEqual([]);
+  });
+});
+
+describe("records that wait", () => {
+  it("do not hold back the alerts of others", async () => {
+    const batch = firestore.batch();
+    for (let index = 0; index < 120; index += 1) {
+      const expireAt = at(NOON);
+      batch.set(firestore.doc(`staffNotices/a-${index}`), { uid: "gone-1", alertId: "x", state: "waiting", expireAt });
+      batch.set(firestore.doc(`staffNotices/b-${index}`), { uid: "staff-1", state: "retry", expireAt });
+    }
+    await batch.commit();
+    await holdAlertNotice({ firestore, uid: "staff-1", alertId: "z-last", now: at(NOON) });
+    await run();
+    // The run reached the alert: it was cleared, so its record is gone.
+    expect((await firestore.doc("staffNotices/staff-1--alert-z-last").get()).exists).toBe(false);
+  });
+
+  it("holds an older pending alert email at night", async () => {
+    vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-1");
+    const id = "staff-1--alert-1--media_alert";
+    const night = at("2026-12-23T08:00:00.000Z");
+    await firestore.runTransaction(async (transaction) =>
+      mail.queueStaffAccessEmail(
+        transaction,
+        firestore,
+        { uid: "staff-1", deliveryId: "alert-1", eventType: "media_alert", to: "staff-1@example.org" },
+        night,
+      ),
+    );
+    expect(await mail.deliverStaffAccessEmail(id, { firestore, sendEmail, now: () => night })).toEqual({
+      state: "skipped",
+    });
+    expect((await firestore.doc(`staffAccessEmailOutbox/${id}`).get()).get("state")).toBe("pending");
   });
 });
 
