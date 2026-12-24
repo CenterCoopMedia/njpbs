@@ -52,7 +52,7 @@ function indexDocuments(rows) {
 let cached = null;
 async function indexRows(firestore) {
   const state = (await firestore.doc(`${INDEX}/state`).get()).data();
-  if (!state) return [];
+  if (!state?.revision) return [];
   if (cached?.revision !== state.revision) {
     const found = await firestore.collection(`${INDEX}/state/parts`).where("revision", "==", state.revision).get();
     const parts = found.docs.map((doc) => doc.data()).sort((a, b) => a.part - b.part);

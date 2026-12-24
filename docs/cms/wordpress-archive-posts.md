@@ -67,7 +67,8 @@ published Post has. It leaves out stories that are already Posts.
   `late.new`, `late.changed` and `late.unfinished` are 0 when nothing is missing.
   - A story that staff have in Boardwalk is never written. The report names it when it changed on the old site.
   - The report also names a story that the old site no longer shows. The import does not remove it here.
-  - `late.unfinished` counts stories from a load that stopped. The next load writes them again.
+  - `late.unfinished` counts stories from a load that stopped. The next load writes them again. When a load of the
+    whole archive stops, run the same load again.
   - `late.older` counts differences from before that time. Use an earlier time when it is not the expected number.
   - Copy the files first. A story whose photo or file is not here is not loaded and gets the reason
     `file-not-copied`. When the file cannot be copied, `--post <id>` loads the story without it.

@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { deleteApp, initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { archiveContext, loadBylineMap, readArchiveRows, replacedStories } from "./import-wordpress-archive-posts.mjs";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError } from "./lib/wordpress-archive-interchange.mjs";
@@ -21,6 +21,7 @@ import {
   archivePostId,
   assertDevArchiveProject,
   importExclusion,
+  mediaIndex,
 } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
@@ -70,12 +71,8 @@ async function lateStories({ firestore, file, since, posts, report }) {
     firestore.collection("wordpressArchivePosts").select("sourceRevision").get(),
     firestore.doc(`${INDEX}/state`).get(),
   ]);
-  // The state is the last write of a load, so a story with a later write is from a load that stopped.
-  const unfinished = new Set(
-    archive.docs
-      .filter(({ updateTime }) => !state.exists || updateTime.valueOf() > state.updateTime.valueOf())
-      .map(({ id }) => id),
-  );
+  // The stories of a load that stopped can miss their photo row or the last check.
+  const unfinished = new Set(state.data()?.pending);
   const held = new Map([
     ...archive.docs.map((doc) => [doc.id, doc.data().record.sourceRevision.sha256]),
     // The version that staff took into Boardwalk counts, also when the archive has another one.
@@ -120,21 +117,18 @@ async function lateStories({ firestore, file, since, posts, report }) {
     late.set(story.postId, action);
     await name(id, story, action);
   }
-  return { late, counts };
+  const files = rows.filter(({ kind }) => kind === "attachment").map((row) => ({ sourceUrl: row.attachmentUrl }));
+  return { late, counts, files: mediaIndex(files) };
 }
 
-/** The same context, which also adds each file that a story asks for and the archive does not have to `lost`. */
-const withLostFiles = ({ media, links, ...context }, lost) => {
-  const noted = (read, isFile) => (url) => {
+/** The same context, which also adds each file of the export that a story needs and the archive misses to `lost`. */
+const withLostFiles = ({ media, links, ...context }, files, lost) => {
+  const noted = (read) => (url) => {
     const found = read(url);
-    if (!found && isFile(url)) lost.add(url);
+    if (!found && files.find(url)) lost.add(url);
     return found;
   };
-  return {
-    ...context,
-    media: { ...media, find: noted(media.find, Boolean) },
-    links: { ...links, get: noted(links.get, (url) => /\/wp-content\/uploads\//.test(url)) },
-  };
+  return { ...context, media: { ...media, find: noted(media.find) }, links: { ...links, get: noted(links.get) } };
 };
 
 export async function importSpotlightArchive({
@@ -169,6 +163,13 @@ export async function importSpotlightArchive({
   const counts = { archived: 0, alreadyPosts: 0, review: {}, conversionIssues: {} };
   const writes = [];
   const loaded = [];
+  const state = firestore.doc(`${INDEX}/state`);
+  // Until a load is complete, the state names its stories. A load of the whole archive runs again as a whole.
+  if (apply && only?.size)
+    await state.set(
+      { pending: FieldValue.arrayUnion(...[...only].map((postId) => archivePostId(context.source, postId))) },
+      { merge: true },
+    );
   const writer = apply ? firestore.bulkWriter() : null;
   for (const story of context.stories) {
     const id = archivePostId(context.source, story.postId);
@@ -184,7 +185,7 @@ export async function importSpotlightArchive({
       continue;
     }
     const lost = new Set();
-    const built = archiveStory(story, found ? withLostFiles(context, lost) : context);
+    const built = archiveStory(story, found ? withLostFiles(context, found.files, lost) : context);
     // A later run would not see again that this story lost a file. Copy the files first.
     if (lost.size && !built.error) built.error = "file-not-copied";
     if (built.error) {
@@ -233,7 +234,6 @@ export async function importSpotlightArchive({
     // Stories from earlier runs stay searchable.
     const all = await firestore.collection(STORIES).select("published.metadata").get();
     const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
-    const state = firestore.doc(`${INDEX}/state`);
     const revision = randomUUID();
     // One write for each part: the whole archive is near the size limit of one request.
     const parts = indexDocuments(rows);
@@ -244,9 +244,11 @@ export async function importSpotlightArchive({
         .set({ ...part, revision });
     // Remove only the parts that this run replaced, so a run beside it keeps its own.
     const replaced = await firestore.runTransaction(async (tx) => {
-      const earlier = (await tx.get(state)).data()?.revision;
-      tx.set(state, { revision, parts: parts.length, stories: rows.length });
-      return earlier;
+      const earlier = (await tx.get(state)).data();
+      const done = new Set(loaded.map(({ id }) => id));
+      const pending = (earlier?.pending ?? []).filter((id) => !done.has(id));
+      tx.set(state, { revision, parts: parts.length, stories: rows.length, pending });
+      return earlier?.revision;
     });
     if (replaced)
       for (const doc of (await state.collection("parts").where("revision", "==", replaced).get()).docs)
