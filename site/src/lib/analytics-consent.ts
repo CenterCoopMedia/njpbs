@@ -415,6 +415,15 @@ function setBannerState(root: HTMLElement, gpcEnabled: boolean): void {
     element.hidden = !gpcEnabled;
   }
   root.querySelector<HTMLButtonElement>("[data-consent-close]")!.hidden = !gpcEnabled;
+  const decision = readAnalyticsConsent(root.ownerDocument.cookie);
+  for (const [selector, value] of [
+    ["[data-consent-grant]", "granted"],
+    ["[data-consent-deny]", "denied"],
+  ] as const) {
+    const button = root.querySelector<HTMLButtonElement>(selector)!;
+    if (decision === null) button.removeAttribute("aria-pressed");
+    else button.setAttribute("aria-pressed", String(decision === value));
+  }
 }
 
 export function initAnalyticsConsent(root: HTMLElement, windowRef: AnalyticsWindow = window): void {
@@ -521,8 +530,18 @@ export function initAnalyticsConsent(root: HTMLElement, windowRef: AnalyticsWind
     root.hidden = true;
   });
 
+  let opener: HTMLElement | null = null;
+  for (const button of [grantButton, denyButton, closeButton]) {
+    button.addEventListener("click", () => {
+      if (!root.hidden) return;
+      opener?.focus();
+      opener = null;
+    });
+  }
+
   for (const button of documentRef.querySelectorAll<HTMLElement>("[data-consent-open]")) {
     button.addEventListener("click", () => {
+      opener = button;
       setBannerState(root, isGlobalPrivacyControlEnabled(navigatorRef));
       const firstAction = root.querySelector<HTMLButtonElement>(
         isGlobalPrivacyControlEnabled(navigatorRef) ? "[data-consent-close]" : "[data-consent-grant]",

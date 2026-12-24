@@ -209,6 +209,29 @@ describe("analytics consent", () => {
     expect(stopWisepops).toHaveBeenCalled();
   });
 
+  it("shows the present choice when the reader opens the prompt again", () => {
+    const root = banner();
+    vi.spyOn(document.head, "append").mockImplementation(() => undefined);
+    initAnalyticsConsent(root);
+    const open = document.querySelector<HTMLButtonElement>("[data-consent-open]")!;
+    const grant = root.querySelector<HTMLButtonElement>("[data-consent-grant]")!;
+    const deny = root.querySelector<HTMLButtonElement>("[data-consent-deny]")!;
+    expect(root.querySelector("[aria-pressed]")).toBeNull();
+
+    grant.click();
+    open.click();
+    expect(root.hidden).toBe(false);
+    expect(grant.getAttribute("aria-pressed")).toBe("true");
+    expect(deny.getAttribute("aria-pressed")).toBe("false");
+
+    deny.click();
+    expect(root.hidden).toBe(true);
+    expect(document.activeElement).toBe(open);
+    open.click();
+    expect(grant.getAttribute("aria-pressed")).toBe("false");
+    expect(deny.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("records search only under an active analytics grant without GPC", () => {
     const root = banner();
     vi.spyOn(document.head, "append").mockImplementation(() => undefined);

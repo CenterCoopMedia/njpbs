@@ -9,6 +9,7 @@ import { isPublicPageId } from "../../packages/content-core/src/public-pages";
 import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
 import { launchArticlePageSlugs } from "../src/data/launch-fallback";
 import GithubSlugger from "github-slugger";
+import { PRIVACY_CHOICES_ID } from "../src/lib/privacy-choice-control";
 
 // Public compliance pages must retain their statutory links and section structure.
 
@@ -286,7 +287,9 @@ describe("compliance pages are reachable from the footer", () => {
     expect(CMS_BLOCKS).toContain('block.type === "headline"');
     expect(CMS_BLOCKS).toContain("privacyChoicesHeadingId(block.data.text)");
     expect(CMS_BLOCKS).toContain("richTextHeadingId");
-    expect(CMS_BLOCKS).toContain('"your-privacy-choices"');
+    expect(PRIVACY_CHOICES_ID).toBe(slug);
+    expect(CMS_BLOCKS).toContain("return PRIVACY_CHOICES_ID;");
+    expect(CMS_BLOCKS).toContain("withPrivacyChoiceControl(leaves)");
   });
 
   it("footer carries the four FCC public-file URLs", () => {

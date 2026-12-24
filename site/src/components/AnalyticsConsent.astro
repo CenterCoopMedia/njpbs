@@ -141,6 +141,15 @@ const { measurementId, activeCampaign = false } = Astro.props;
     border-color: var(--color-button-ghost-edge);
   }
 
+  /* The present choice, when the reader opens the prompt again. */
+  .analytics-consent button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+
+  .analytics-consent button[aria-pressed="true"]::before {
+    content: "\2713" / "";
+  }
+
   /* A phone reader sees the page behind the panel: the text is small, the two
      choices share one row with equal widths where they fit, and they stay in view if the text scrolls. */
   @media (max-width: 48rem), (max-height: 30rem) {
