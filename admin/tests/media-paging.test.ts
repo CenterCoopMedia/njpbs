@@ -8,7 +8,7 @@ describe("media paging rules", () => {
       page: 1, announcement: "Page 1 of 1", previous: { disabled: true }, next: { disabled: true },
     });
     expect(cursorPagingRules(-2, true)).toMatchObject({
-      announcement: "Page 1 · reload returns to page 1", previous: { disabled: true }, next: { disabled: true },
+      announcement: "Page 1", previous: { disabled: true }, next: { disabled: true },
     });
   });
 });

@@ -267,7 +267,7 @@ export function MediaLibrarySurface({
   const browseQuery = useMemo(() => ({ ...location.query, page: 1 }), [location.query]);
   const [perPage, setPerPage] = useItemsPerPage(IMAGES_PER_PAGE_KEY, IMAGE_PAGE_SIZES);
   const queryKey = JSON.stringify([userId, mediaIdentity, audioLibrary, browseQuery, location.view ?? null, perPage]);
-  const paging = useCursorPaging(queryKey);
+  const paging = useCursorPaging(queryKey, audioLibrary ? "audio" : "images");
   const { cursor, number: pageNumber, keepPage } = paging;
   const [pendingCursorPaging, setPendingCursorPaging] = useState<CursorPage | null>(null);
   const requestQuery = useMemo<MediaListQuery>(
@@ -568,6 +568,7 @@ export function MediaLibrarySurface({
     setCursorRestartRequired,
     reloadList,
     leaveEmptyPage: paging.leaveEmptyPage,
+    leaveLostPage: paging.leaveLostPage,
     // A selection holds the reload only while a list shows it; a first load has nothing to keep.
     reloadHeld:
       (state.status === "ready" && Boolean(location.selectedId)) || inspectorDirty || metadataSaving || replaceBusy,

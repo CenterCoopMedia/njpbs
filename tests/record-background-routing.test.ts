@@ -321,6 +321,17 @@ it("removes a Post card that links to a withdrawn Program from each prepared lis
     expect(h.options("/posts/")).toMatchObject({ withdrawnAddresses: true, withdrawnRecords: true });
   }
 });
+it("serves the whole prepared list from one read when the CMS names no withdrawal in it (#1022)", async () => {
+  // The browse section and an entry with an outside address have no Post address, so a withdrawn Post would remove them.
+  const html = '<section data-posts-browse><a href="/posts/">Browse</a></section><ol><li><article><a href="https://example.org/story">Outside</a></article></li></ol>';
+  const h = harness(true, true); h.failList();
+  h.setReply({ kind: "background", status: 200, bytes: btoa(html), withdrawn: { revision: 4, posts: [], pages: [] },
+    headers: { "content-type": "text/html; charset=utf-8", "x-njpbs-public-context-revision": "4", "x-njpbs-background-withdrawal-revision": "4",
+      "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-renderer-sha": sha, "x-njpbs-background-purge-tag": "njpbs-post-background" } });
+  const response = await h.request("/posts/"); expect(response?.status).toBe(200);
+  expect(await response!.text()).toBe(html); await h.drain();
+  expect((await h.request("/posts/"))!.headers.get("x-njpbs-background-cache")).toBe("HIT"); expect(h.calls).toBe(1);
+});
 it("keeps a withdrawal ahead of a live Program until a newer generation", async () => {
   const reply = liveProgram({ slug: "example", previousSlugs: [] });
   const h = harness(); h.setReply(reply); h.setAuthority({ owned: true, withdrawal: marker });

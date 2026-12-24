@@ -29,9 +29,8 @@ for (const width of [390, 1440]) {
     await page.getByRole("menuitem", { name: "Delete comment" }).click();
     await page.getByRole("button", { name: "Keep comment" }).click();
     await expect(more).toBeFocused();
-    await page.getByRole("button", { name: "Comment list actions" }).click();
-    await expect(page.getByRole("menuitem", { name: /^Export CSV/ })).toBeVisible();
-    await page.keyboard.press("Escape");
+    // One action needs no menu.
+    await expect(page.getByRole("button", { name: "Export CSV", exact: true })).toBeVisible();
 
     await parts.getByRole("tab", { name: "Your review" }).click();
     await page.getByRole("textbox", { name: "Notes", exact: true }).fill("A private note.");

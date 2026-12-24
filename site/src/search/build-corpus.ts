@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { DIMENSIONS, MAX_DOCUMENTS, MODEL_ID, MODEL_REVISION } from "../../../packages/browser-search/contracts";
+import { MAX_DOCUMENTS, MODEL_ID, MODEL_REVISION } from "../../../packages/browser-search/contracts";
+import { normalize, packVector } from "../../../packages/browser-search/math";
 import { loadSearchEncoder } from "./model";
 import { lstat, readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -14,7 +15,7 @@ const searchIndexPath = "search/meaning-index.json";
 const encoderInput = ({ title, text }: Pick<SearchPassage, "title" | "text">) => `${title}\n${text}`;
 
 async function previousVectors(output: URL) {
-  const empty = new Map<string, number[]>();
+  const empty = new Map<string, string>();
   try {
     // The publisher writes the last verified public index here before a render.
     // A vector depends on the encoder input, model and revision, not the release.
@@ -30,20 +31,14 @@ async function previousVectors(output: URL) {
       index.passages.length > MAX_DOCUMENTS
     )
       return empty;
-    const vectors = new Map<string, number[]>();
+    const vectors = new Map<string, string>();
     for (const passage of index.passages) {
-      if (
-        typeof passage?.title !== "string" ||
-        typeof passage.text !== "string" ||
-        !Array.isArray(passage.vector) ||
-        passage.vector.length !== DIMENSIONS ||
-        !passage.vector.every(Number.isFinite)
-      )
-        return empty;
+      if (typeof passage?.title !== "string" || typeof passage.text !== "string") return empty;
+      normalize(passage.vector); // Throws for a vector that search could not use.
+      const vector = typeof passage.vector === "string" ? passage.vector : packVector(passage.vector);
       const key = encoderInput(passage);
-      const prior = vectors.get(key);
-      if (prior?.some((value, position) => value !== passage.vector[position])) return empty;
-      vectors.set(key, passage.vector);
+      if ((vectors.get(key) ?? vector) !== vector) return empty;
+      vectors.set(key, vector);
     }
     return vectors;
   } catch {
@@ -63,7 +58,7 @@ async function htmlFiles(directory: string): Promise<string[]> {
   return result;
 }
 export function meaningSearchIndex(): AstroIntegration {
-  let baseline: Map<string, number[]> | undefined;
+  let baseline: Map<string, string> | undefined;
   let baselineReadMs = 0;
   return {
     name: "meaning-search-index",
@@ -137,7 +132,8 @@ export function meaningSearchIndex(): AstroIntegration {
           for (const passages of [publicPassages, guidePassages]) {
             for (const passage of passages) {
               const input = encoderInput(passage);
-              const vector = baseline?.get(input);
+              const isPublic = passages === publicPassages;
+              const vector = isPublic ? baseline?.get(input) : undefined;
               if (vector) {
                 passage.vector = vector;
                 reused += 1;
@@ -145,7 +141,11 @@ export function meaningSearchIndex(): AstroIntegration {
               }
               encoder ??= await loadSearchEncoder();
               const output = await encoder(input, { pooling: "mean", normalize: true });
-              passage.vector = Array.from(output.data, (value) => Math.round(Number(value) * 1e6) / 1e6);
+              const values = Array.from(output.data, (value) => Math.round(Number(value) * 1e6) / 1e6);
+              // An open guide page from an earlier release finds keywords only in passages with a list of
+              // numbers. The guide file is small and stays in that form. A public page searches keywords
+              // in Pagefind, so an earlier page that skips these passages still answers.
+              passage.vector = isPublic ? packVector(values) : values;
               encoded += 1;
             }
           }

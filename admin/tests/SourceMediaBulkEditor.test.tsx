@@ -130,6 +130,7 @@ async function reviewSelection() {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
   getIdToken.mockReset().mockResolvedValue("token");
   receipt = null;

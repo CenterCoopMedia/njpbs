@@ -287,7 +287,6 @@ it("saves the original through a signed attachment read without fetching the fil
     expect(title).toHaveClass("programmatic-focus-target");
     expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Original/ }));
     await waitFor(() => expect(click).toHaveBeenCalledOnce());
     expect(downloads.create).toHaveBeenCalledWith("staff-token", "one");
     expect(fetch).not.toHaveBeenCalled();
@@ -308,7 +307,6 @@ it("reports a refused download and does not open the public file", async () => {
   try {
     render(<ViewerHarness getIdToken={async () => "staff-token"} />);
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Original/ }));
     expect(await screen.findByText("The file could not be downloaded")).toBeInTheDocument();
     expect(click).not.toHaveBeenCalled();
   } finally {
@@ -323,7 +321,6 @@ it("opens a built-in site image directly because it has no stored object to sign
   try {
     render(<ViewerHarness initial={seed} getIdToken={async () => "staff-token"} />);
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Original/ }));
     expect(click).toHaveBeenCalledOnce();
     expect(downloads.create).not.toHaveBeenCalled();
     const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement;

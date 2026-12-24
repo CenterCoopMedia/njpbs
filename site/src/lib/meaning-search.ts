@@ -8,7 +8,7 @@ export interface MeaningPassage {
   contentLinkNewTab?: boolean;
   title: string;
   text: string;
-  vector: number[];
+  vector: number[] | string;
 }
 
 function admittedPassage(value: unknown, scope: "public" | "guide"): value is MeaningPassage {
@@ -22,7 +22,7 @@ function admittedPassage(value: unknown, scope: "public" | "guide"): value is Me
     !passage.url.startsWith("/") ||
     passage.url.startsWith("//") ||
     passage.url.includes("\\") ||
-    !Array.isArray(passage.vector)
+    !(Array.isArray(passage.vector) || typeof passage.vector === "string")
   )
     return false;
   const url = new URL(passage.url, "https://njpbs.org");

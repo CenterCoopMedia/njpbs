@@ -4,7 +4,8 @@ const { createHash, randomBytes } = require("node:crypto");
 const { Timestamp } = require("firebase-admin/firestore");
 
 const CURSOR_COLLECTION = "mediaDiscoveryCursors";
-const CURSOR_LIFETIME_MS = 30 * 60 * 1000;
+// A day, so a page left open still turns after a meeting, and a reload still finds its page.
+const CURSOR_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 class MediaDiscoveryError extends Error {
   constructor(status, message) {
