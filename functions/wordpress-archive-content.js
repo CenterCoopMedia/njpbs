@@ -175,6 +175,9 @@ const WORDPRESS_COLUMN = 780;
 
 const publishRefuses = (data) => publishedBlockResourceError([{ type: "html", visible: true, data }]);
 
+/** The player of an address. Old stories hold some with "http:", and WordPress shows a player there too. */
+const oldPlayer = (url) => embedPlayer(url.replace(/^http:/, "https:"), false);
+
 /** A link in place of a frame or audio file that publishing refuses. */
 function playerLink(href, title) {
   const text = `${title} (${new URL(href).hostname})`;
@@ -352,8 +355,7 @@ function convertWordPressStory({
       const title = attr(node, "title")?.trim();
       return title ? [{ type: "paragraph", content: [textNode(title)] }] : [];
     }
-    // Old stories hold player addresses with "http:". WordPress shows a player there too.
-    const player = canUseUrl && embedPlayer(url.replace(/^http:/, "https:"), false);
+    const player = canUseUrl && oldPlayer(url);
     if (player) return [block("embed", { url: player.src }, node)];
     const frame = canUseUrl && mediaFrame(url);
     if (frame) {
@@ -696,7 +698,7 @@ function convertWordPressStory({
         ? (line) => urlLine(line)
         : (line) => {
             const url = urlLine(line) && resolveHref(urlLine(line));
-            return url && (embedPlayer(url, false) || xVideoLink(url)) ? urlLine(line) : null;
+            return url && (oldPlayer(url) || xVideoLink(url)) ? urlLine(line) : null;
           };
     if (!lines.some(embedsLine)) return [piece];
     const result = [];

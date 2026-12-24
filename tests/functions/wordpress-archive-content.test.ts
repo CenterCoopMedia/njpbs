@@ -170,6 +170,8 @@ it("shows a player for an old address with http", () => {
     ["embed", "https://www.youtube-nocookie.com/embed/AbC123xYz_0"],
     ["embed", expect.stringContaining("https://player.pbs.org/")],
   ]);
+  const inText = convert("<p>Watch:\nhttp://www.youtube.com/watch?v=AbC123xYz_0<br>After</p>").blocks;
+  expect(inText.map(({ type }: { type: string }) => type)).toEqual(["prose", "embed", "prose"]);
 });
 
 it("embeds or reports a provider URL alone on a line inside a multi-line classic paragraph", () => {
