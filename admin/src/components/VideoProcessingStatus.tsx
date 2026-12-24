@@ -90,6 +90,13 @@ const providers = {
   "local-whisper": "Local worker · Whisper",
 };
 
+// Boardwalk asks about an unconfirmed export again until it knows the result.
+const UNCONFIRMED_EXPORT = {
+  label: "Checking the result",
+  detail:
+    "Boardwalk could not confirm yet how this export ended. It checks again every 15 minutes. You do not need to do anything. Come back later to see the result.",
+};
+
 function timestamp(value?: string | number | null) {
   if (value === null || value === undefined) return null;
   const time = typeof value === "number" ? value : Date.parse(value);
@@ -159,10 +166,13 @@ export function VideoProcessingStatus({
     Number.isFinite(awsEstimate) &&
     awsEstimate >= 0;
   const localTranscript = kind === "Transcript" && processing?.provider === "local-whisper";
+  const unconfirmedExport =
+    kind !== "Transcript" &&
+    stage === "needs_attention" &&
+    ["processing_unconfirmed", "processing_timeout"].includes(processing?.statusCode ?? "");
+  const shown = unconfirmedExport ? UNCONFIRMED_EXPORT : stages[stage];
   const stageDetail =
-    localTranscript && stage === "queued"
-      ? "Queued, waiting for the local worker or earlier requests"
-      : stages[stage].detail;
+    localTranscript && stage === "queued" ? "Queued, waiting for the local worker or earlier requests" : shown.detail;
   const facts = [
     ["Provider", provider],
     [
@@ -177,14 +187,14 @@ export function VideoProcessingStatus({
   const tone = stage === "ready" ? "success" : stage === "failed" ? "failed" : active ? "pending" : "unknown";
   const safeReference = reference && /^[a-zA-Z0-9_-]{1,128}$/.test(reference) ? reference : null;
   const help =
-    processing?.statusCode && Object.hasOwn(statusHelp, processing.statusCode)
+    !unconfirmedExport && processing?.statusCode && Object.hasOwn(statusHelp, processing.statusCode)
       ? statusHelp[processing.statusCode]
       : undefined;
 
   return (
     <section className="video-processing-status" aria-label={`${kind} processing status`}>
       <div role="status" aria-atomic="true">
-        <StatusBadge tone={tone}>{stages[stage].label}</StatusBadge>
+        <StatusBadge tone={tone}>{shown.label}</StatusBadge>
         <p>{localStage ?? stageDetail}</p>
         {fallbackReason ? (
           <p>

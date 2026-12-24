@@ -74,7 +74,7 @@ function createOriginalHandler(deps = {}) {
       const snapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
       const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
       if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) {
-        throw problem(404, "Media asset not found");
+        throw problem(404, "This video is no longer in the library.");
       }
       const storage = deps.storage ?? (defaultStorage ??= createOriginalStorage(runtimeAwsConfig()));
       const args = { firestore, storage, source, asset, actor, fresh: true };

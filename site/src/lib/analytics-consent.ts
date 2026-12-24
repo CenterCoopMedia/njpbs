@@ -22,6 +22,7 @@ const countedUnderwritingClicks = new WeakMap<Document, Set<string>>();
 type ConsentDecision = "granted" | "denied" | null;
 type Gtag = (...args: unknown[]) => void;
 type AnalyticsWindow = Window & {
+  ResizeObserver?: typeof ResizeObserver;
   BroadcastChannel?: new (name: string) => BroadcastChannel;
   IntersectionObserver?: typeof IntersectionObserver;
   MutationObserver?: typeof MutationObserver;
@@ -415,12 +416,31 @@ function setBannerState(root: HTMLElement, gpcEnabled: boolean): void {
     element.hidden = !gpcEnabled;
   }
   root.querySelector<HTMLButtonElement>("[data-consent-close]")!.hidden = !gpcEnabled;
+  const decision = readAnalyticsConsent(root.ownerDocument.cookie);
+  for (const [selector, value] of [
+    ["[data-consent-grant]", "granted"],
+    ["[data-consent-deny]", "denied"],
+  ] as const) {
+    const button = root.querySelector<HTMLButtonElement>(selector)!;
+    if (decision === null) button.removeAttribute("aria-pressed");
+    else button.setAttribute("aria-pressed", String(decision === value));
+  }
+}
+
+/** The open panel covers the bottom of the screen. Give the page end the same space, so a reader can scroll all of it into view. */
+function keepPageEndClear(root: HTMLElement, windowRef: AnalyticsWindow): void {
+  if (typeof windowRef.ResizeObserver !== "function") return;
+  // The observer also runs when the panel opens or closes.
+  new windowRef.ResizeObserver(() => {
+    windowRef.document.documentElement.style.setProperty("--consent-panel-height", `${root.offsetHeight}px`);
+  }).observe(root);
 }
 
 export function initAnalyticsConsent(root: HTMLElement, windowRef: AnalyticsWindow = window): void {
   const measurementId = root.dataset.measurementId;
   if (!isGa4MeasurementId(measurementId)) return;
 
+  keepPageEndClear(root, windowRef);
   const documentRef = windowRef.document;
   const navigatorRef = windowRef.navigator;
   const gpcEnabled = isGlobalPrivacyControlEnabled(navigatorRef);
@@ -521,8 +541,18 @@ export function initAnalyticsConsent(root: HTMLElement, windowRef: AnalyticsWind
     root.hidden = true;
   });
 
+  let opener: HTMLElement | null = null;
+  for (const button of [grantButton, denyButton, closeButton]) {
+    button.addEventListener("click", () => {
+      if (!root.hidden) return;
+      opener?.focus();
+      opener = null;
+    });
+  }
+
   for (const button of documentRef.querySelectorAll<HTMLElement>("[data-consent-open]")) {
     button.addEventListener("click", () => {
+      opener = button;
       setBannerState(root, isGlobalPrivacyControlEnabled(navigatorRef));
       const firstAction = root.querySelector<HTMLButtonElement>(
         isGlobalPrivacyControlEnabled(navigatorRef) ? "[data-consent-close]" : "[data-consent-grant]",

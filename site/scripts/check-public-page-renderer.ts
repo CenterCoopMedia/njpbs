@@ -114,6 +114,13 @@ async function checkHideAfter(render: (content: unknown) => Promise<string>) {
     assert.doesNotMatch(only, /Words of notice/);
     assert.match(only, /<h1[^>]*>[^<]*Published Page &amp; context/, "The title stays when every section has ended");
   }
+  // The analytics choice and the footer link's anchor stay when the section that names them has a time.
+  const choices = { id: "choices", type: "headline", visible: true, data: { text: "Your privacy choices", level: 2 } };
+  for (const at of [now, ended]) {
+    const privacy = await html("privacy", [prose("first"), { ...choices, hideAfter } as PageBlock], at);
+    assert.equal((privacy.match(/id="your-privacy-choices"/g) ?? []).length, 1, "One anchor for the footer link");
+    assert.match(privacy, /<p class="privacy-choice-control" id="your-privacy-choices"/, "The control stands alone");
+  }
   // Only a renderer built with DATA_HUB_PUBLIC=1 has the Data Hub page.
   if (process.env.DATA_HUB_PUBLIC !== "1") return;
   // A timed figure on the Data Hub keeps its own section, so each reader path can remove it.

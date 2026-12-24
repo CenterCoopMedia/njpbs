@@ -1,4 +1,4 @@
-import { isEnglishPostPath } from "./post-slugs.ts";
+import { isEnglishPostPath, postPathKey } from "./post-slugs.ts";
 /** Staff-owned associations for the compiled Data Hub; never figure data or markup. */
 export const DATA_HUB_FIGURES = {
   unemployment: "Unemployment",
@@ -204,14 +204,19 @@ export function selectReportingStories(
       terms[kind].some((term) => story[kind].includes(typeof term === "string" ? term : term.id)),
     );
   };
-  const canonical = (story: ReportingStory) => reportingStoryUrl(story.canonicalHref) ?? reportingStoryUrl(story.href)!;
+  // One story can have an address in each section, so the two addresses count as one.
+  const storyKey = (value: unknown) => {
+    const href = reportingStoryUrl(value);
+    return href?.startsWith("https://njpbs.org/") ? postPathKey(new URL(href).pathname) : href;
+  };
+  const canonical = (story: ReportingStory) => storyKey(story.canonicalHref) ?? storyKey(story.href)!;
   const hiddenUrls = new Set(
     mapping.hidden.flatMap((hidden) => {
       const href =
         reportingStoryUrl(hidden.canonicalHref) ??
         candidates.find((story) => reportingIdentityKey(story) === reportingIdentityKey(hidden))?.canonicalHref ??
         candidates.find((story) => reportingIdentityKey(story) === reportingIdentityKey(hidden))?.href;
-      return href ? [reportingStoryUrl(href)] : [];
+      return href ? [storyKey(href)] : [];
     }),
   );
   const available = candidates.filter(
@@ -231,8 +236,7 @@ export function selectReportingStories(
       candidates.find((story) => reportingIdentityKey(story) === reportingIdentityKey(pin))?.href;
     const story = available.find(
       (story) =>
-        reportingIdentityKey(story) === reportingIdentityKey(pin) ||
-        (pinUrl && canonical(story) === reportingStoryUrl(pinUrl)),
+        reportingIdentityKey(story) === reportingIdentityKey(pin) || (pinUrl && canonical(story) === storyKey(pinUrl)),
     );
     return story ? [{ ...story, pinnedBy: pin, ...(pin.note ? { note: pin.note } : {}) }] : [];
   });

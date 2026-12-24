@@ -69,6 +69,38 @@ describe("pasting into a rich-text field", () => {
     ]);
   });
 
+  it("turns Word list paragraphs into lists and drops links into the source document", () => {
+    const item = (level: number, marker: string, words: string, list = 1) =>
+      `<p class=MsoListParagraph style='margin-left:.5in;mso-list:l0 level${level} lfo${list}'><![if !supportLists]>` +
+      `<span style='font-family:Symbol'><span style='mso-list:Ignore'>${marker}<span>&nbsp;&nbsp; </span></span></span>` +
+      `<![endif]>${words}<o:p></o:p></p>`;
+    pasted((e) =>
+      e.view.pasteHTML(
+        item(1, "·", "Schools") +
+          item(2, "o", "Lunch", 3) +
+          item(1, "·", "Roads") +
+          "<p class=MsoNormal>Then<a href='#_ftn1'>[1]</a>:</p>" +
+          item(1, "3.", "Vote") +
+          item(1, "4.", "Sign") +
+          item(2, "4.1.", "Date") +
+          item(1, "1.", "Next list", 2) +
+          item(1, "0.", "From zero", 4),
+      ),
+    );
+    expect(editor?.getHTML()).toBe(
+      "<ul><li><p>Schools</p><ul><li><p>Lunch</p></li></ul></li><li><p>Roads</p></li></ul>" +
+        '<p>Then[1]:</p><ol start="3"><li><p>Vote</p></li><li><p>Sign</p><ol><li><p>Date</p></li></ol></li></ol><ol><li><p>Next list</p></li></ol>' +
+        '<ol start="0"><li><p>From zero</p></li></ol>',
+    );
+  });
+
+  it("keeps typed Word numbers in a field that has no lists", () => {
+    const item = (marker: string, words: string) =>
+      `<p style='mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>${marker}<span>&nbsp;</span></span>${words}</p>`;
+    const saved = pasted((e) => e.view.pasteHTML(item("1.", "First") + item("2.", "Second")), true);
+    expect(saved?.map((node) => node.content?.[0].text)).toEqual(["1.\u00a0First", "2.\u00a0Second"]);
+  });
+
   it("keeps plain-text paste, a leading line break and the editor's own copied HTML as they were", () => {
     expect(pasted((e) => e.view.pasteText("First line\n\nSecond line"))).toEqual([
       paragraph(text("First line")),

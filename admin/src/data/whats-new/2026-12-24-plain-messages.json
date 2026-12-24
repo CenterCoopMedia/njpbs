@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Clearer messages when something needs a fix",
+  "body": "A dataset error now uses the field name on the form, such as Observation 1 period. The page address message says that a page in the bin keeps its address. Status messages no longer mention public builds.",
+  "prs": []
+}

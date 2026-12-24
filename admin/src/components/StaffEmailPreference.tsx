@@ -52,7 +52,7 @@ export function StaffEmailPreference({ profile, userId }: { profile: unknown; us
         <div>
           <h2 id="staff-email-heading">Email me about</h2>
           <p id="staff-email-times">
-            Urgent email comes at any hour. All other email waits from midnight to 7:00 AM ET and comes as one.
+            No email comes from midnight to 7:00 AM ET. What still needs you then comes in one email.
           </p>
         </div>
       </div>

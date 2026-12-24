@@ -499,6 +499,7 @@ const legalLinks: LayoutLink[] = [
   <main
     id="main"
     tabindex="-1"
+    data-consent-available={analyticsEnabled ? true : undefined}
     data-pagefind-body={searchable ? true : undefined}
     data-meaning-search-source={meaningSearchSource}
     data-pagefind-meta={searchable && meaningSearchSource ? "source[data-meaning-search-source]" : undefined}
@@ -670,6 +671,8 @@ const legalLinks: LayoutLink[] = [
       /* keep targets of in-page jumps (e.g. the skip link to #main) clear of the
          sticky header rather than tucked underneath it */
       scroll-padding-top: 5rem;
+      /* Keep the focused control above the open privacy panel. */
+      scroll-padding-bottom: calc(var(--consent-panel-height, 0px) + var(--gutter));
     }
     body {
       margin: 0;
@@ -984,8 +987,8 @@ const legalLinks: LayoutLink[] = [
     .site-foot {
       background: var(--bg-0);
       color: var(--text-dim);
-      padding: 2.4rem 1.5rem 4rem;
-      padding-bottom: max(4rem, calc(env(safe-area-inset-bottom) + 2.5rem));
+      padding: 2.4rem var(--gutter) 4rem;
+      padding-bottom: calc(max(4rem, env(safe-area-inset-bottom) + 2.5rem) + var(--consent-panel-height, 0px));
       border-top: 1px solid var(--line);
     }
     .site-foot a {
@@ -1083,6 +1086,12 @@ const legalLinks: LayoutLink[] = [
       min-height: 30px;
       min-width: var(--target-comfortable);
       padding: 0.05rem 0.45rem;
+    }
+
+    /* Each link's text, not its larger tap area, sits on the page edge. */
+    .foot-fcc li,
+    .foot-legal li {
+      margin-inline-start: -0.45rem;
     }
 
     .foot-legal {

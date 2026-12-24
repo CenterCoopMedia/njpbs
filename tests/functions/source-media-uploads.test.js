@@ -1500,6 +1500,24 @@ describe("source video deletion", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("gives staff plain words and keeps the technical reason in the log", async () => {
+    const body = { sourceId: "video-library", sessionId: "missing", version: 1 };
+    const log = { error: vi.fn(), warn: vi.fn() };
+    const handler = uploads.makeHandler({ maxBytes: 4096,
+      parse: (value) => value, operation: "upload", run: completeUpload,
+    }, { firestore: fakeFirestore(), requirePrincipalFn: async () => actor(), verifyAppCheckFn: async () => {},
+      registryFn: () => new Map([["video-library", source()]]), authorizeFn: async () => {}, uploader: {}, log });
+    const res = { set: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await handler({ method: "POST", body, rawBody: Buffer.from(JSON.stringify(body)),
+      headers: { "content-type": "application/json", "x-firebase-appcheck": "test-token" } }, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "This upload is no longer available. Upload the video again.",
+    });
+    expect(log.warn).toHaveBeenCalledWith("Source media upload refused",
+      { operation: "upload", status: 404, reason: "Upload session not found" });
+  });
+
   it("validates the deletion version and rejects caller identity fields", () => {
     const request = { sourceId: "video-library", assetId: "asset-1", expectedVersion: 1 };
     expect(uploadContract.parseDeleteSourceMediaRequest(request)).toEqual(request);

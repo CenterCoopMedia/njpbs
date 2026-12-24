@@ -31,6 +31,7 @@ import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
 import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
 import {
   handleSpotlightStories,
+  readSpotlightStories,
   SpotlightStories,
   type SpotlightFeedStory,
   type SpotlightNewsPage,
@@ -930,7 +931,7 @@ const ALLOWED_REQUEST_HEADERS = "authorization, content-type, if-match, x-fireba
 const EXPOSED_RESPONSE_HEADERS =
   "etag, retry-after, x-njpbs-request-id, x-rate-limit-scope, x-njpbs-cms-settings-contract, x-njpbs-byline-runtime";
 
-function jsonResponse(status: number, body: Record<string, unknown>, headers: HeadersInit = {}): Response {
+function jsonResponse(status: number, body: object, headers: HeadersInit = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -1343,6 +1344,19 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       // The Functions and the fill script save the published NJ Spotlight stories here.
       if (pathname === "/_internal/spotlight-stories" && env.SPOTLIGHT_STORIES)
         return handleSpotlightStories(request, env.CMS_EDGE_ORIGIN_SECRET, env.SPOTLIGHT_STORIES);
+      // The stories are public, so this read needs no sign-in. Development only (#1395).
+      if (isDev && env.SPOTLIGHT_STORIES && request.method === "GET" && pathname.startsWith("/spotlight/")) {
+        const limit = await consume(env, "ip", "spotlightSearch", clientIp(request) ?? "missing", startedAt);
+        const rows = limit.allowed
+          ? await readSpotlightStories(new URL(request.url), env.SPOTLIGHT_STORIES.getByName("published"))
+          : null;
+        return respond(
+          limit.allowed
+            ? jsonResponse(rows ? 200 : 404, rows ?? { error: "Endpoint not found" })
+            : new Response(null, { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }),
+          "spotlightStories",
+        );
+      }
       if (pluginFile) {
         if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) return respond(new Response(null, { status: 503 }), "cmsPluginFile");
         try {

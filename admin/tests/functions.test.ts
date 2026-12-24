@@ -1190,7 +1190,7 @@ describe("cmsSaveContent", () => {
 
     await expect(
       cmsSaveContent("id-token", { collection: "cmsPosts", document: {} }),
-    ).rejects.toThrow("The server could not finish this request (error 503). Try again.");
+    ).rejects.toThrow("The server could not finish this request. Try again.");
   });
 
   it("says the server could not finish when the error body is not JSON", async () => {
@@ -1212,7 +1212,7 @@ describe("cmsSaveContent", () => {
 
     await expect(
       cmsSaveContent("id-token", { collection: "cmsPosts", document: {} }),
-    ).rejects.toThrow("The server could not finish this request (error 502). Try again.");
+    ).rejects.toThrow("The server could not finish this request. Try again.");
   });
 });
 

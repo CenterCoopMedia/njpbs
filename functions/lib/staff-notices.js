@@ -7,7 +7,7 @@
 // - A problem can end and start again between two runs. For a story, a higher `liveVersion` than at the
 //   failure before shows that. For publishing, a start after the last email shows it.
 
-const { emailsKind, isUrgent } = require("./staff-email-choice");
+const { emailsKind } = require("./staff-email-choice");
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -190,14 +190,12 @@ function withReason(notice, reason) {
  */
 function workNotices({ work, status, profile, now, from }) {
   const nowMs = now.getTime();
-  const quiet = inQuietHours(now);
   const stories = storyNotices({ ...work, status, nowMs });
   const files = fileNotices({ files: work.files, nowMs });
   return {
     due: [...stories.due, ...files.due].filter(
       (notice) =>
         emailsKind(profile, notice.kind) &&
-        (!quiet || isUrgent(notice.kind)) &&
         Date.parse(notice.at) >= from.getTime() &&
         nowMs - Date.parse(notice.at) < (notice.needsMe ? PROBLEM_WINDOW_MS : NEWS_WINDOW_MS),
     ),

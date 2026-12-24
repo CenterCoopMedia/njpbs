@@ -8,8 +8,6 @@
 //   comments and shared collections.
 // - "urgent" is only a story that did not go live, or one that publishing holds back.
 // - "none" stops all of it, also urgent email. Home still shows the work.
-// - Urgent email also comes at night, because the person who publishes then is awake. All other email
-//   waits for the morning.
 // - A person who turned on email for media alerts before this choice existed keeps it: "everything".
 
 const DEFAULT_LEVEL = "needs_me";

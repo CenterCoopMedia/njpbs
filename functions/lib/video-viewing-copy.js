@@ -43,12 +43,12 @@ async function requestViewingCopy({ firestore, actor, source, assetId, expectedV
     const assetRef = firestore.collection("mediaSourceAssets").doc(assetId);
     const [assetRow, row, publicRow] = await tx.getAll(assetRef, ref, firestore.doc(`cmsPublicVideos/${assetId}`));
     const asset = assetRow.exists ? parseSourceMediaAsset(assetRow.id, assetRow.data()) : null;
-    if (!asset || asset.sourceId !== source.id) refuse("Media asset not found", 404);
+    if (!asset || asset.sourceId !== source.id) refuse("This video is no longer in the library.", 404);
     const existing = row.data();
     // A repeated or concurrent request joins the conversion that is already running.
     if (existing?.scope === VIEWING_COPY && !existing.rollbackPreviousId && replacementBusy(existing, now))
       return sourceMediaAssetDetail(asset);
-    if (asset.version !== expectedVersion) refuse("Media asset changed; reload it and try again");
+    if (asset.version !== expectedVersion) refuse("This video changed. Reload it, then try again.");
     requireNoPendingReplacement(existing, now);
     if (asset.rendition?.state !== "ready") refuse("This video has no ready viewing copy to replace");
     await requirePublicationPermission({

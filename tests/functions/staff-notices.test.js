@@ -420,13 +420,6 @@ describe("publishing is down", () => {
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 
-  it("comes at any hour", async () => {
-    const night = "2026-12-23T08:00:00.000Z";
-    await down(before(night, 60), before(night, 2));
-    work.published = [story({ state: "live", fault: undefined, at: before(night, 30) })];
-    expect(await run(night)).toMatchObject({ "staff-1": { state: "sent" } });
-  });
-
   it("does not use a state that went stale", async () => {
     await down(before(NOON, 60), before(NOON, 13));
     work.published = [story({ state: "live", fault: undefined, at: before(NOON, 30) })];
@@ -582,18 +575,42 @@ describe("quiet hours", () => {
   const night = "2026-12-23T08:00:00.000Z";
   const seven = "2026-12-23T12:00:00.000Z";
 
-  it("tells at any hour that a story did not go live, and does not repeat it at 7:00 AM", async () => {
+  it("holds urgent email until 7:00 AM too, and leaves out a story that went live in the night", async () => {
     await setLevel("urgent");
     work.published = [story({ at: before(night, 10) })];
     work.drafts = [
       { id: "story-2", kind: "post", title: "Planned", state: "draft", scheduleFailedAt: before(night, 5) },
     ];
-    expect(await run(night)).toEqual({ "staff-1": { state: "sent", notices: 2 } });
-    expect(await run(seven)).toEqual({ "staff-1": { state: "nothing" } });
-    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(await run(night)).toEqual({ "staff-1": { state: "nothing" } });
+    work.published = [story({ state: "live", fault: undefined, at: before(night, 10) })];
+    expect(await run(seven)).toEqual({ "staff-1": { state: "sent", notices: 1 } });
+    expect(subjects()).toEqual(["Your scheduled story did not go live: Planned"]);
   });
 
-  it("sends the rest in one email at 7:00 AM, without what was solved in the night", async () => {
+  it("sends an email that was refused before midnight at 7:00 AM", async () => {
+    const evening = "2026-12-23T04:50:00.000Z";
+    work.published = [story({ at: before(evening, 10) })];
+    sendEmail.mockRejectedValueOnce(Object.assign(new Error("busy"), { kind: "retryable" }));
+    expect(await run(evening)).toEqual({ "staff-1": { state: "retry" } });
+    // Nothing of this person is new in the morning, and the refusal is hours old.
+    expect(await run(seven, { readSignalsFn: async () => new Map() })).toEqual({ "staff-1": { state: "sent", notices: 1 } });
+  });
+
+  it("tells at 7:00 AM about a failure that came after the one before was solved in the night", async () => {
+    const evening = "2026-12-23T03:00:00.000Z";
+    work.published = [story({ at: before(evening, 10), liveVersion: 4 })];
+    await run(evening);
+    work.published = [story({ state: "live", fault: undefined, at: before(evening, 10), liveVersion: 5 })];
+    await run(night);
+    // The page of version 6 fails its check, so its version alone does not show a new problem.
+    work.published = [story({ at: before(night, -60), liveVersion: 6, pageFailed: true, update: true })];
+    await run(before(night, -70));
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    await run(seven);
+    expect(subjects()).toEqual(["Your story did not go live: Harbor story", "Your update did not go live: Harbor story"]);
+  });
+
+  it("sends one email at 7:00 AM, without what was solved in the night", async () => {
     const late = { at: before(night, 30) };
     const upload = { id: "up-1", kind: "upload", sourceId: "library", title: "Stopped one", state: "upload_stopped" };
     work.published = [story({ at: before(night, 10) })];
@@ -603,15 +620,15 @@ describe("quiet hours", () => {
       { ...upload, ...late },
     ];
     await run(night);
-    expect(subjects()).toEqual(["Your story did not go live: Harbor story"]);
+    expect(sendEmail).not.toHaveBeenCalled();
     work.files[1] = { ...work.files[1], state: "transcript_ready" };
     await run(seven);
-    expect(subjects().slice(1)).toEqual(["2 things need you"]);
-    const { text, html } = sendEmail.mock.calls[1][0];
+    expect(subjects()).toEqual(["3 things need you"]);
+    const { text, html } = sendEmail.mock.calls[0][0];
     expect(text).toContain("https://admin.example.org/media/videos/library?asset=video-1");
     expect(text).toContain("Stopped one");
     expect(text + html).not.toContain("Solved");
-    expect(text).not.toContain("Harbor story");
+    expect(text).toContain("Harbor story");
   });
 });
 

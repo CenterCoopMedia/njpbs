@@ -1,5 +1,6 @@
 import { isHomeNewscastData } from "./home-newscast-data.ts";
 import { homeNewsletterDataError } from "./home-newsletter-section.ts";
+import { isSpotlightHome, SPOTLIGHT_HOME } from "./media-origin.ts";
 import { richTextIsEmpty, type PageBlock, type RichTextDoc } from "./content-model.ts";
 
 // Finite Home regions, in public order. The optional manual shelf retains its
@@ -27,7 +28,7 @@ export const HOME_DESTINATIONS = {
   schedule: "/schedule/",
   kids: "/kids/",
   passport: "https://watch.njpbs.org/passport/learn-more/",
-  spotlight: "https://www.njspotlightnews.org/",
+  spotlight: SPOTLIGHT_HOME,
 } as const;
 
 // Start cards have one text detail, not a hidden rich-text surface. Refuse
@@ -132,7 +133,10 @@ function regionContentError(block: PageBlock, complete: boolean): string | null 
           ? HOME_DESTINATIONS.spotlight
           : HOME_DESTINATIONS.ondemand;
     const maximum = expected === "station_posts" ? 24 : expected === "pbs_more" ? 16 : 8;
-    if (block.data.source !== expected || block.data.moreHref !== href)
+    if (
+      block.data.source !== expected ||
+      !(block.data.moreHref === href || (expected === "spotlight_news" && isSpotlightHome(block.data.moreHref)))
+    )
       return "Keep the Home shelf's assigned source and approved destination.";
     if (complete && (!nonBlank(block.data.title) || !nonBlank(block.data.moreLabel)))
       return "Home shelves require a heading and a more-link label.";

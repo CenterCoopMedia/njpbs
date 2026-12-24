@@ -136,7 +136,7 @@ describe("Page withdrawal acceptance and protected transport", () => {
   it("keeps an unselected static Page from taking an owned alias", async () => {
     const pageId = `page-${"2".repeat(32)}`;
     await expect(prepare({ version: 2, published: { sourceVersion: 2, metadata: { slug: "former" } } }, { pageId }))
-      .rejects.toThrow("owns this public route");
+      .rejects.toThrow("Another page owns the address /former/.");
   });
   it("cannot apply a production target to the development database", async () => {
     await expect(firestore.runTransaction(transaction => pagePublication.prepareNoBuildPagePublication({ firestore, transaction,

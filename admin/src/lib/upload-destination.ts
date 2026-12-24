@@ -1,4 +1,9 @@
-import { AUDIO_UPLOAD_MIME_TYPE, IMAGE_UPLOAD_MIME_TYPES, MEDIA_UPLOAD_MIME_TYPES } from "./media-upload";
+import {
+  AUDIO_UPLOAD_MIME_TYPE,
+  heicPhotoMessage,
+  IMAGE_UPLOAD_MIME_TYPES,
+  MEDIA_UPLOAD_MIME_TYPES,
+} from "./media-upload";
 import type { VideoUploadResult } from "./source-media-upload";
 
 const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm", "mpeg", "mpg", "mkv", "avi", "wmv", "mxf"]);
@@ -17,7 +22,8 @@ const LIBRARY_MIME_BY_EXTENSION: Record<string, string> = {
 };
 
 /** The intake message for a file that is not an image, a PDF, a WAV file, or a video. */
-export const UNSUPPORTED_UPLOAD_MESSAGE = "Choose an image, PDF, WAV audio file, or video.";
+export const unsupportedUploadMessage = (fileName: string) =>
+  heicPhotoMessage(fileName) ?? "Choose an image, PDF, WAV audio file, or video.";
 
 export interface RoutedBatchItem {
   name: string;

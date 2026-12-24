@@ -80,13 +80,25 @@ const EDITOR_INPUT_CODES = {
   avid_video_format_unsupported: "avid_video_unsupported",
   clip_range_outside_input: "export_source_mismatch",
 };
-function workflowFailure(result, job) {
-  let reason = null;
+// The container of an original-range copy stops itself after 3600 seconds, also when the workflow is
+// gone. This is that limit with the margin that the workflow uses.
+const COPY_CONTAINER_LIMIT_MS = 3900 * 1000;
+/** Stopping a workflow asks its container to stop, but AWS does not promise that it does. */
+function copyContainerEnded(result, cause, now) {
+  // The service reports the stopped container, or the check that runs only after it.
+  if (result.status === "FAILED" && (cause?.LastStatus === "STOPPED" || typeof cause?.errorMessage === "string"))
+    return true;
+  const stoppedAt = new Date(result.stopDate ?? NaN).getTime();
+  return now - stoppedAt >= COPY_CONTAINER_LIMIT_MS;
+}
+function workflowFailure(result, job, now) {
+  let cause = null;
   try {
-    reason = JSON.parse(result.cause ?? "null")?.errorMessage;
+    cause = JSON.parse(result.cause ?? "null");
   } catch {
-    reason = null;
+    cause = null;
   }
+  const reason = cause?.errorMessage;
   if (jobFormat(job) === "original_copy") {
     if (
       result.status === "FAILED" &&
@@ -94,8 +106,9 @@ function workflowFailure(result, job) {
     ) {
       return { retryable: false, errorCode: reason };
     }
-    // An integration failure does not prove that its container stopped consuming compute.
-    return { phase: "needs_reconciliation", retryable: false, errorCode: "processing_unconfirmed" };
+    if (!copyContainerEnded(result, cause, now))
+      return { phase: "needs_reconciliation", retryable: false, errorCode: "processing_unconfirmed" };
+    return { retryable: true, errorCode: "conversion_failed" };
   }
   const editor = jobFormat(job) !== "web_mp4";
   // MP4 retries reuse the same pinned web copy and range, so this rejection is final too.
@@ -458,7 +471,7 @@ async function cancelClip(firestore, source, request, actor, now = Date.now()) {
     }
     if (job.phase === "cancelled") return clipSummary(job, now);
     if (job.phase !== "pending" || job.leaseOwner || job.executionArn) {
-      throw problem(409, "This export was already claimed for processing and cannot be cancelled safely");
+      throw problem(409, "This export is already being processed, so it cannot be canceled.");
     }
     const cancelled = {
       ...job,
@@ -784,6 +797,66 @@ function providerInput(job) {
   ];
   return Object.fromEntries(fields.flatMap((key) => (job[key] === undefined ? [] : [[key, job[key]]])));
 }
+// An export in "needs_reconciliation" keeps the place of its person, and an original-range copy keeps
+// the one place of all staff. So each one is asked about again until the workflow says how it ended
+// (#2350). The time below is only the pace of the questions; it decides nothing.
+const UNCONFIRMED_CHECK_MS = 15 * 60 * 1000;
+async function unconfirmedExports(firestore, now) {
+  const rows = await firestore.collection(CLIP_JOBS).where("phase", "==", "needs_reconciliation").get();
+  return rows.docs.filter((row) => (row.data().leaseUntil ?? 0) <= now);
+}
+async function settledExport(aws, config, job, now) {
+  let result;
+  try {
+    result = await aws.send(new DescribeExecutionCommand({ executionArn: executionArn(config.workflowArn, job) }));
+  } catch (error) {
+    if (error.name !== "ExecutionDoesNotExist") throw error;
+    // The start never arrived, or the end is so old that the service forgot it. Nothing runs.
+    return { phase: "failed", active: false, retryable: true, errorCode: "conversion_failed" };
+  }
+  if (result.status === "SUCCEEDED") {
+    try {
+      const output = validateClipOutput(job, JSON.parse(result.output ?? "null"));
+      return { phase: "ready", active: false, output, failures: 0, errorCode: null };
+    } catch {
+      return { phase: "failed", active: false, retryable: true, errorCode: "conversion_failed" };
+    }
+  }
+  if (!["FAILED", "TIMED_OUT", "ABORTED"].includes(result.status)) return null;
+  const ended = { phase: "failed", active: false, ...workflowFailure(result, job, now) };
+  return ended.phase === "needs_reconciliation" ? null : ended;
+}
+async function settleUnconfirmedExport({ firestore, aws, config, now, snapshot }) {
+  const job = snapshot.data();
+  let changes = null;
+  try {
+    changes = await settledExport(aws, config, job, now());
+  } catch (error) {
+    logger.warn("Video export is still unconfirmed", { clipId: job.id, error: error.name });
+  }
+  await firestore.runTransaction(async (tx) => {
+    const current = (await tx.get(snapshot.ref)).data();
+    if (current?.phase !== "needs_reconciliation" || current.attemptId !== job.attemptId) return;
+    if (!changes) {
+      tx.update(snapshot.ref, { leaseUntil: now() + UNCONFIRMED_CHECK_MS });
+      return;
+    }
+    const row = await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId));
+    const asset = row.exists ? parseSourceMediaAsset(row.id, row.data()) : null;
+    // A finished file stays good when only the viewing copy changed in between.
+    const sameSource = changes.phase === "ready" ? sameClipOriginal : sameClipSource;
+    const ended = sameSource(asset, job)
+      ? changes
+      : { phase: "failed", active: false, retryable: false, errorCode: "source_unavailable" };
+    tx.update(snapshot.ref, {
+      ...processingChanges(current, ended, now()),
+      completedAt: new Date(now()).toISOString(),
+      leaseUntil: 0,
+      leaseOwner: null,
+      purgeAt: new Date(now() + 30 * 86400 * 1000),
+    });
+  });
+}
 async function processClipTick({
   firestore = db,
   config = clipConfig(),
@@ -805,7 +878,8 @@ async function processClipTick({
   const hasCursor = after && Number.isFinite(afterLeaseUntil);
   let snapshots = await (hasCursor ? query.startAfter(afterLeaseUntil, after) : query).get();
   if (hasCursor && snapshots.docs.length === 0) snapshots = await query.get();
-  if (snapshots.docs.length === 0) return;
+  const unconfirmed = await unconfirmedExports(firestore, now());
+  if (snapshots.docs.length === 0 && unconfirmed.length === 0) return;
   const aws =
     client ??
     new SFNClient(
@@ -821,6 +895,10 @@ async function processClipTick({
   const originalStorage = createOriginalStorage(config, { client: originalClient });
   // Stop leasing well inside the 240-second timeout; the next tick resumes after the last visited job.
   const deadline = now() + 180000;
+  for (const snapshot of unconfirmed) {
+    if (now() > deadline) break;
+    await settleUnconfirmedExport({ firestore, aws, config, now, snapshot });
+  }
   for (const snapshot of snapshots.docs) {
     if (now() > deadline) break;
     const owner = randomUUID();
@@ -945,7 +1023,7 @@ async function processClipTick({
           const output = validateClipOutput(job, JSON.parse(result.output ?? "null"));
           await save({ phase: "ready", active: false, output, failures: 0 }, true);
         } else if (["FAILED", "TIMED_OUT", "ABORTED"].includes(result.status)) {
-          await save({ phase: "failed", active: false, ...workflowFailure(result, job) }, true);
+          await save({ phase: "failed", active: false, ...workflowFailure(result, job, now()) }, true);
         } else throw new Error("clip_execution_status_unknown");
       }
     } catch {
