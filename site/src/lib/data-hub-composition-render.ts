@@ -11,6 +11,7 @@ import {
   isDefaultDataHubComposition,
   type DataHubSectionData,
 } from "../../../packages/content-core/src/data-hub-composition.ts";
+import { hubLicense } from "../../../packages/content-core/src/data-hub-electricity.ts";
 import type { HubScheduledChange } from "../../../packages/content-core/src/data-hub-schedule.ts";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout.ts";
 
@@ -195,13 +196,10 @@ function compiledSectionFallback(html: string, data: DataHubSectionData, level: 
 /** No script changes these rows on the day an announced value starts, so both values show with their periods. */
 function fallbackRows(metric: CompiledMetric): string {
   const credit = metric.datasetRelease?.credit ? ` · ${escapeHtml(metric.datasetRelease.credit)}` : "";
-  const license = metric.datasetRelease?.license
-    ? ` · License: ${escapeHtml(metric.datasetRelease.license.trim())}`
-    : "";
   return [metric, ...(metric.scheduled ? [{ ...metric, ...metric.scheduled.changes }] : [])]
     .map(
       (row) =>
-        `<tr><td>${escapeHtml(row.display)}</td><td>${escapeHtml(row.period)}</td><td><a href="${escapeHtml(row.sourceUrl)}">${escapeHtml(row.source)}</a>${credit}${license}</td></tr>`,
+        `<tr><td>${escapeHtml(row.display)}</td><td>${escapeHtml(row.period)}</td><td><a href="${escapeHtml(row.sourceUrl)}">${escapeHtml(row.source)}</a>${credit}${hubLicense(metric)}</td></tr>`,
     )
     .join("");
 }

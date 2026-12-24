@@ -239,7 +239,7 @@ describe("Data Hub electricity price from an approved dataset release", () => {
     };
     expect(applyHubElectricity(reader, withLicense)).toContain(
       ` · Download the data: <a href="https://njpbs.org${datasetDownloadHref(figure, "csv")}" download>CSV</a> ` +
-        `<a href="https://njpbs.org${datasetDownloadHref(figure, "json")}" download>JSON</a></td></tr>`,
+        `<a href="https://njpbs.org${datasetDownloadHref(figure, "json")}" download>JSON</a> · License: Public domain</td></tr>`,
     );
     // A release without a license still has its files.
     const unlicensed = applyHubElectricity(reader, figure);
@@ -326,7 +326,7 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     const csv = `${publicOrigin}${datasetDownloadHref(figure, "csv")}`;
     const json = `${publicOrigin}${datasetDownloadHref(figure, "json")}`;
     expect(html.match(/Download the data: <a[^\n]+?(?=<\/td>)/)?.[0]).toBe(
-      `Download the data: <a href="${csv}" download>CSV</a> <a href="${json}" download>JSON</a>`,
+      `Download the data: <a href="${csv}" download>CSV</a> <a href="${json}" download>JSON</a> · License: Public domain`,
     );
     const window = mount(html, `${pageOrigin}/data-hub/`);
     try {
@@ -358,6 +358,7 @@ describe("Data Hub electricity credit, layout and refusals", () => {
     );
     const words = block.match(/<span>(License: [^<]*)<\/span>/)![1];
     expect(dataHubSectionHtml(html, { sectionId: "electricity", heading: "", introduction: "" }, 2)).toContain(words);
+    expect(html.match(/<noscript>[\s\S]*?<\/noscript>/)![0].split(` · ${words}</td>`)).toHaveLength(2);
     for (const [page, expected] of [
       [html, [`License: ${license}`]],
       [applyHubElectricity(reader, figure), []],
