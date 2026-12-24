@@ -85,7 +85,7 @@ export function parseReportingStory(raw: unknown): ReportingStory {
     reportingStoryUrl(raw.href) !== raw.href ||
     (raw.source === "posts"
       ? !String(raw.href).startsWith("https://njpbs.org/")
-      : !String(raw.href).startsWith("https://www.njspotlightnews.org/")) ||
+      : !/^https:\/\/(?:www\.njspotlightnews\.org|njpbs\.org\/njspotlight)\//.test(String(raw.href))) ||
     (raw.byline !== undefined && !text(raw.byline, 300)) ||
     (raw.canonicalHref !== undefined && reportingStoryUrl(raw.canonicalHref) !== raw.canonicalHref)
   )

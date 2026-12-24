@@ -25,7 +25,7 @@ const OTHER_FRAMES: ImageFrame[] = [{ media: "(max-width: 600px)", width: "7rem"
 function picture(image: NonNullable<LeadStory["image"]>, first: boolean): string {
   const { src, srcset, sizes, width, height } = cardImage(image, first ? FIRST_FRAMES : OTHER_FRAMES);
   const small = srcset ? ` srcset="${escapeHtml(srcset)}" sizes="${escapeHtml(sizes!)}"` : "";
-  return `<span class="news-section__picture"><img src="${escapeHtml(src)}"${small} width="${width}" height="${height}" alt=""${first ? ' fetchpriority="high"' : ""}></span>`;
+  return `<span class="news-section__picture"><img src="${escapeHtml(src)}"${small} width="${width}" height="${height}" alt=""${first ? ' fetchpriority="high"' : ' loading="lazy"'}></span>`;
 }
 
 const language = ({ spanish }: { spanish: boolean }) => (spanish ? ' lang="es"' : "");

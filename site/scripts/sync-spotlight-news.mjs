@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { copySpotlightImages } from "./spotlight-image-cache.mjs";
 import { spotlightTopicImage, spotlightImageUrl } from "../../packages/content-core/src/spotlight-image.mjs";
 import { spotlightDisplayByline } from "../../packages/content-core/src/spotlight-byline.mjs";
 
+const { readNewest } = createRequire(import.meta.url)("../../functions/lib/spotlight-story-reader");
 const DEFAULT_FEED_URL = "https://www.njspotlightnews.org/feed/";
 const DEFAULT_OUTPUT_PATH = "src/data/spotlight-news.json";
 // Bound the feed response time.
@@ -171,6 +173,11 @@ export async function writeSpotlightNews(config, xml, cards = parseSpotlightFeed
 
 export async function main(env = process.env, fetchImpl = fetch, options = {}) {
   const config = buildSpotlightConfig(env);
+  if (env.CMS_DEPLOYMENT_ENVIRONMENT === "development") {
+    const cards = (await readNewest({ fetchImpl })).slice(0, config.limit).map(boardwalkCard);
+    if (!cards.length) throw new Error("The NJ Spotlight story database has no stories");
+    return writeSpotlightNews(config, "", cards);
+  }
   let xml;
   try {
     xml = await fetchSpotlightFeed(config, fetchImpl);
@@ -193,6 +200,29 @@ export async function main(env = process.env, fetchImpl = fetch, options = {}) {
   const output = await writeSpotlightNews(config, xml, cards);
   console.log(`NJ Spotlight News sync wrote ${output.cards.length} cards`);
   return output;
+}
+
+/** A story of the Boardwalk database as a card of the home shelf. */
+function boardwalkCard({ slug, title, byline, publishedAt, topics, image }) {
+  const href = `/njspotlight/${slug}/`;
+  const topic = pickTopic({ title, href, categories: topics });
+  const fallbackImage = spotlightTopicImage(topic.slug, publishedAt, href);
+  return {
+    source: "nj-spotlight-news-rss",
+    title,
+    href,
+    sourceCategories: topics,
+    ...(byline ? { byline, bylineSource: "coauthors-plus" } : {}),
+    category: topic.label,
+    topic: topic.label,
+    topicSlug: topic.slug,
+    publishedAt,
+    dateLabel: formatDateLabel(publishedAt),
+    fallbackImage,
+    ...(image
+      ? { image: image.url, width: image.width, height: image.height, thumbnails: image.thumbnails ?? [] }
+      : { image: fallbackImage }),
+  };
 }
 
 function parseSpotlightItem(itemXml) {

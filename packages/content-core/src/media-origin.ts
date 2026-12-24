@@ -22,6 +22,13 @@ function cleanHttpsUrl(url: URL): boolean {
   );
 }
 
+/** The home of NJ Spotlight News. Production uses the old site until the move (#1395). */
+export const SPOTLIGHT_HOME: string =
+  deploymentEnvironment === "development" ? "/njspotlight/" : "https://www.njspotlightnews.org/";
+/** A shelf that staff saved before the move keeps the old address, and readers get the current one. */
+export const isSpotlightHome = (href: unknown): boolean =>
+  href === SPOTLIGHT_HOME || href === "https://www.njspotlightnews.org/";
+
 /** Public CMS media, including PDF notices and published video copies. */
 export function isCmsMediaUrl(url: URL): boolean {
   return (

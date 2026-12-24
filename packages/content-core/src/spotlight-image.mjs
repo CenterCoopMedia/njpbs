@@ -1,3 +1,5 @@
+import { CMS_MEDIA_ORIGIN } from "./media-origin.ts";
+
 const MILLISECONDS_PER_DAY = 86_400_000;
 export const SPOTLIGHT_CARD_IMAGE_WIDTH = 768;
 const TOPIC_IMAGE_SUFFIXES = ["", "-02"];
@@ -87,8 +89,19 @@ export function spotlightStoryImage(story) {
     spotlightFallbackImage(story.image) ??
     spotlightTopicImage(story.topicSlug, story.publishedAt, typeof story.href === "string" ? story.href : "") ??
     "/brand/spotlight/more-issues.jpg";
-  const image = spotlightCopyImageUrl(story.image);
+  const image = spotlightCopyImageUrl(story.image) ?? spotlightArchiveImageUrl(story.image);
   return image ? { url: image, alt: "", fallbackUrl: fallback } : { url: fallback, alt: "" };
+}
+
+/** The picture of a story in Boardwalk. */
+export function spotlightArchiveImageUrl(value) {
+  return typeof value === "string" &&
+    value.startsWith(`${CMS_MEDIA_ORIGIN}/cms-media/`) &&
+    !spotlightCopyImageUrl(value) &&
+    /\/[a-f0-9]{64}\.(?:jpg|png|webp|avif|gif)$/.test(value) &&
+    !/[\s\\?#%]|\.\./.test(value)
+    ? value
+    : undefined;
 }
 
 export function spotlightCopyImageUrl(value) {
@@ -139,6 +152,7 @@ export function spotlightCardThumbnail(original, width, height, value) {
 export function spotlightCardImage(story) {
   const image = spotlightStoryImage(story);
   const { width, height, thumbnails } = story;
+  if (spotlightArchiveImageUrl(image.url) && Array.isArray(thumbnails)) return { ...image, width, height, thumbnails };
   const thumbnail = spotlightCardThumbnail(
     image.url,
     width,

@@ -28,6 +28,7 @@ export function spotlightTopicImageForStory(
 ): string | undefined;
 export function spotlightImageUrl(value: unknown): string | undefined;
 export function spotlightCopyImageUrl(value: unknown): string | undefined;
+export function spotlightArchiveImageUrl(value: unknown): string | undefined;
 export function spotlightFallbackImage(value: unknown): string | undefined;
 export function spotlightStoryImage(story: SpotlightStoryImageInput): SpotlightStoryImage;
 export const SPOTLIGHT_CARD_IMAGE_WIDTH: number;

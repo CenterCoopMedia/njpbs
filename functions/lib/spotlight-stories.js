@@ -172,4 +172,4 @@ async function followStoryRow(firestore, postId, save) {
   await saveCurrentStories(firestore, [record?.id ?? postId], save);
 }
 
-module.exports = { followStoryRow, saveCurrentStories, saveStories };
+module.exports = { API_ORIGIN, followStoryRow, saveCurrentStories, saveStories };

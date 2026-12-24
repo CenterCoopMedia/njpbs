@@ -140,6 +140,13 @@ describe("staff-owned Data Hub reporting", () => {
     );
     expect(results).toMatchObject([{ id: "copy", source: "posts", note: "Relevant context" }]);
   });
+  it("counts the two addresses of a story in Boardwalk as one story", () => {
+    const own = story("own", { href: "https://njpbs.org/posts/same-story/" });
+    const listed = story("24", { source: "spotlight", href: "https://njpbs.org/njspotlight/same-story/", tags: [101] });
+    const both = { ...mapping(), spotlight: { tags: [{ id: 101, slug: "wage", label: "Wage" }], categories: [] } };
+    expect(selectReportingStories(both, [own, listed], now).map(({ source }) => source)).toEqual(["posts"]);
+  });
+
   it("hides every canonical copy, including copies imported after the editorial hide", () => {
     const href = "https://www.njspotlightnews.org/2026/10/wages/";
     const selected = { ...mapping(), hidden: [{ source: "posts" as const, id: "copy", canonicalHref: href }] };
