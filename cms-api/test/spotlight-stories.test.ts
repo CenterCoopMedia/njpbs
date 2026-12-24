@@ -319,7 +319,7 @@ it("gives the Data Hub stories by topic or ID, and topics by name", async () => 
   expect((await get("other")).status).toBe(404);
   expect(
     (await get("newest", { CMS_DEPLOYMENT_ENVIRONMENT: "production", FIREBASE_PROJECT_ID: "njpbs-site" })).status,
-  ).toBe(404);
+  ).toBe(410);
   await post([901, 902, 903].map((n) => ({ id: id(n), row: null })));
 });
 
