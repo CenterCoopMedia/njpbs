@@ -557,7 +557,7 @@ Later valid feeds publish while the connection remains on.
   block must follow the latest approved release, because the embed does. Each
   size has a set height for phones and for wider screens
   (`packages/content-core/src/data-figure.css`), so the page does not move.
-- **Content security policy.** `frame-src` lists the embed address in both
+- **Content security policy.** `frame-src` lists the site itself in both
   definitions, `packages/content-core/src/public-security-headers.ts` and
   `site/public/_headers`. The public policy is report-only today ([security
   headers policy](../security-headers-policy.md)).
