@@ -15,10 +15,12 @@ export const areMonthsInARow = (points: readonly { period: string }[]) =>
       point.period.endsWith("-01") &&
       (index === 0 || point.period.slice(0, 7) === shiftMonth(points[index - 1].period, 1)),
   );
-export const monthName = (date: string, month: "long" | "short" = "long", year = true) =>
-  new Intl.DateTimeFormat("en-US", { month, ...(year ? { year: "numeric" } : {}), timeZone: "UTC" }).format(
-    new Date(`${date}-01T00:00:00Z`),
-  );
+const month = (month: "long" | "short", year?: "numeric") =>
+  new Intl.DateTimeFormat("en-US", { month, year, timeZone: "UTC" });
+const MONTH = { long: month("long"), short: month("short") };
+const MONTH_AND_YEAR = { long: month("long", "numeric"), short: month("short", "numeric") };
+export const monthName = (date: string, length: "long" | "short" = "long", year = true) =>
+  (year ? MONTH_AND_YEAR : MONTH)[length].format(new Date(`${date}-01T00:00:00Z`));
 
 const COUNTS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 /** The words for the months from January to this month (YYYY-MM). */

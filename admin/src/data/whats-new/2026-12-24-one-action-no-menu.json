@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "One action no longer hides in a menu",
+  "body": "In the media library, Download starts at once when a file has one version. Under Comments, Export CSV is a button beside Show. When you can only edit or only assign a comment, that action has its own button.",
+  "prs": []
+}

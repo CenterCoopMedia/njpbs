@@ -72,5 +72,7 @@ it("names the main address on the page of a story that is in the archive two tim
   main.mockClear();
   for (const path of ["/posts/rail-road-2/", "/njspotlight/topics/rail/"]) expect(await read(path), path).toBe(html);
   expect(await read("/njspotlight/rail-road-2/", main, 404)).toBe(html);
+  // A story of another newsroom names the original page, without a question to the CMS.
+  expect(await read("/njspotlight/19-05-01-norcross/")).toContain('href="https://www.propublica.org/article/george-norcross-democratic-donor-tax-breaks"');
   expect(main).not.toHaveBeenCalled();
 });

@@ -14,6 +14,11 @@ function publishedTitle(record: Record<string, unknown>): string | null {
   return typeof metadata?.title === "string" && metadata.title.trim() ? metadata.title.trim() : null;
 }
 
+const isSpotlightStory = (id: unknown) => typeof id === "string" && id.startsWith("wp-njspotlight-news-");
+
+/** The name of the list, as readers see it on the page of this Post. */
+export const relatedPostsTitle = (ownId: unknown) => (isSpotlightStory(ownId) ? "Related stories" : "Related links");
+
 /** Related links (#364): published Posts picked by id. The public page shows only the ones live at each read. */
 export function RelatedPostsEditor({
   ids,
@@ -26,7 +31,8 @@ export function RelatedPostsEditor({
   onChange: (ids: string[]) => void;
   disabled: boolean;
 }) {
-  const sources = useContext(ContentShelfSources);
+  const { loadRecord, loadArchiveTitles } = useContext(ContentShelfSources);
+  const name = relatedPostsTitle(ownId);
   const [titles, setTitles] = useState<Record<string, string | null>>({});
   const [notice, setNotice] = useState("");
   const group = useRef<HTMLFieldSetElement>(null);
@@ -35,11 +41,23 @@ export function RelatedPostsEditor({
   const missing = ids.filter((id) => !(id in titles));
   const missingKey = missing.join("\n");
   useEffect(() => {
-    if (!missingKey || !sources.loadRecord) return;
+    if (!missingKey) return;
     let current = true;
-    for (const id of missingKey.split("\n")) {
-      sources
-        .loadRecord("post", id)
+    const wanted = missingKey.split("\n");
+    // An NJ Spotlight story can name stories that are only in the archive, which readers can open.
+    const stories = wanted.filter(isSpotlightStory);
+    if (stories.length)
+      void Promise.resolve(loadArchiveTitles?.(stories))
+        .catch(() => undefined)
+        .then((found) => {
+          const shown = stories.map((id) => [
+            id,
+            found ? (found[id] ?? null) : `NJ Spotlight story ${id.split("-").at(-1)}`,
+          ]);
+          if (current) setTitles((known) => ({ ...known, ...Object.fromEntries(shown) }));
+        });
+    for (const id of loadRecord ? wanted.filter((id) => !isSpotlightStory(id)) : []) {
+      loadRecord!("post", id)
         .then((result) => (result.status === "ready" ? publishedTitle(result.record) : null))
         .catch(() => null)
         .then((title) => {
@@ -49,7 +67,7 @@ export function RelatedPostsEditor({
     return () => {
       current = false;
     };
-  }, [missingKey, sources]);
+  }, [missingKey, loadRecord, loadArchiveTitles]);
 
   useLayoutEffect(() => {
     const target = pendingFocus.current;
@@ -59,19 +77,16 @@ export function RelatedPostsEditor({
     (buttons?.[Math.min(target, buttons.length - 1)] ?? group.current)?.focus();
   }, [ids]);
 
-  // An NJ Spotlight story can name stories that are only in the archive, which readers can open.
-  const unknown = (id: string) => {
-    const story = /^wp-njspotlight-news-(\d+)$/.exec(id);
-    return story ? `NJ Spotlight story ${story[1]}` : "Post that is not published";
-  };
-  const label = (id: string) => (id in titles ? (titles[id] ?? unknown(id)) : "Loading the Post title");
+  const label = (id: string) =>
+    id in titles ? (titles[id] ?? "Post that is not published") : "Loading the Post title";
 
   return (
     <fieldset ref={group} tabIndex={-1} className="record-field-group related-posts-editor" disabled={disabled}>
-      <legend>Related links</legend>
+      <legend>{name}</legend>
       <p className="muted">
-        Shown after the body in the Reading layout{ownId?.startsWith("wp-njspotlight-news-") && " and in this story"}. A
-        Post that is withdrawn or not published is left out automatically.
+        {isSpotlightStory(ownId)
+          ? "Shown after the text of this story. A story that readers cannot open is left out automatically."
+          : "Shown after the body in the Reading layout. A Post that is withdrawn or not published is left out automatically."}
       </p>
       {ids.length > 0 && (
         <ol>
@@ -84,7 +99,7 @@ export function RelatedPostsEditor({
               <ActionControl
                 action="remove-item"
                 label="Remove"
-                accessibleName={`Remove ${label(id)} from related links`}
+                accessibleName={`Remove ${label(id)} from ${name.toLowerCase()}`}
                 disabled={disabled}
                 onClick={() => {
                   pendingFocus.current = index;

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigationType } from "react-router";
 import { focusIsLost } from "./focus-lost";
+import { continuationRestartRequired } from "./media-continuation";
 
 export interface CursorPage {
   key: string;
@@ -7,21 +9,64 @@ export interface CursorPage {
   previous: (string | undefined)[];
 }
 
+const STORAGE_PREFIX = "njpbs.admin.mediaPage.";
+
+/** The page this tab last showed in a list, if it is a page of the same key. */
+function storedPage(list: string, key: string): CursorPage | undefined {
+  try {
+    const page = JSON.parse(window.sessionStorage.getItem(STORAGE_PREFIX + list) ?? "null") as {
+      key?: unknown;
+      cursor?: unknown;
+      previous?: unknown;
+    } | null;
+    if (page?.key !== key || typeof page.cursor !== "string" || !Array.isArray(page.previous)) return undefined;
+    // The first page has no cursor, and JSON writes that as null.
+    const previous = page.previous.map((cursor: unknown) => (typeof cursor === "string" ? cursor : undefined));
+    return { key, cursor: page.cursor, previous };
+  } catch {
+    return undefined;
+  }
+}
+
+function storePage(list: string, page: CursorPage) {
+  try {
+    if (page.previous.length > 0) window.sessionStorage.setItem(STORAGE_PREFIX + list, JSON.stringify(page));
+    else window.sessionStorage.removeItem(STORAGE_PREFIX + list);
+  } catch {
+    // A tab without storage opens the first page after a reload.
+  }
+}
+
 /**
  * The page a media list shows. `key` names the list: its user, filters and sort. A new key starts
  * at the first page. An action on an item calls `keepPage` and loads the list again, because staff
  * work through a list from a later page. Until that load ends, `reloading` is true and the list
  * keeps the old page on screen, inert, so the scroll position stays.
+ *
+ * A reload, Back and Forward open the page this tab last showed in `list` (#2218). A link to the
+ * list opens the first page.
  */
-export function useCursorPaging(key: string) {
-  const [stored, setPage] = useState<CursorPage>(() => ({ key, previous: [] }));
+export function useCursorPaging(key: string, list: string) {
+  const returning = useNavigationType() === "POP";
+  // Only the way staff came to this key counts, not a later navigation inside it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const returnedTo = useMemo(() => (returning ? storedPage(list, key) : undefined), [key, list]);
+  const [stored, setPage] = useState<CursorPage>(() => returnedTo ?? { key, previous: [] });
+  /** The returned page that has not loaded yet. */
+  const unloadedReturn = useRef<CursorPage>(undefined);
+  useEffect(() => {
+    unloadedReturn.current = returnedTo;
+  }, [returnedTo]);
   const [reloadKey, setReloadKey] = useState<string>();
   useEffect(() => {
-    setPage((current) => (current.key === key ? current : { key, previous: [] }));
+    setPage((current) => (current.key === key ? current : (returnedTo ?? { key, previous: [] })));
     setReloadKey((current) => (current === key ? current : undefined));
-  }, [key]);
-  const { cursor, previous } = stored.key === key ? stored : { cursor: undefined, previous: [] };
+  }, [key, returnedTo]);
+  useEffect(() => {
+    if (stored.key === key) storePage(list, stored);
+  }, [key, list, stored]);
   const firstPage: CursorPage = { key, previous: [] };
+  const { cursor, previous } = stored.key === key ? stored : (returnedTo ?? firstPage);
   const previousPage: CursorPage = { key, cursor: previous.at(-1), previous: previous.slice(0, -1) };
   const reloading = reloadKey === key;
 
@@ -41,6 +86,7 @@ export function useCursorPaging(key: string) {
      * ignores this result.
      */
     leaveEmptyPage: (records: number, nextCursor: string | null) => {
+      unloadedReturn.current = undefined;
       if (reloading && records === 0 && (nextCursor || previous.length > 0)) {
         setPage(nextCursor ? { key, cursor: nextCursor, previous } : previousPage);
         return true;
@@ -49,6 +95,16 @@ export function useCursorPaging(key: string) {
       return false;
     },
     reloadFailed: () => setReloadKey(undefined),
+    /**
+     * Call with each failed load. True when the page that a reload or Back returned to is too old
+     * to open: the first page loads instead, and the caller shows no error.
+     */
+    leaveLostPage: (error: unknown) => {
+      if (!unloadedReturn.current || !continuationRestartRequired(cursor, error)) return false;
+      unloadedReturn.current = undefined;
+      setPage(firstPage);
+      return true;
+    },
   };
 }
 

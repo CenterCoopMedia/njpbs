@@ -116,6 +116,9 @@ export function pluginFileUrl(pluginId: string, digest: string, path: string, no
   return `${origin}/plugin-files/${pluginId}/${digest}/${file}?nonce=${nonce}`;
 }
 
+/** The address a plugin's GitHub workflow notifies after it publishes a feed; it belongs to this environment. */
+export const pluginNoticeUrl = () => `${baseUrl}/cmsPluginNudge`;
+
 // A function call that came back non-2xx. It carries the status alongside the server's
 // message because callers have to branch on *which* failure this was: a save conflict
 // (409) offers the editor a choice, while every other failure is just an error to show.
@@ -2134,6 +2137,15 @@ export function searchSpotlightArchive(
   search: SpotlightArchiveSearch,
 ): Promise<{ total: number; page: number; pageSize: number; stories: SpotlightArchiveStory[] }> {
   return postFunction("cmsSpotlightArchive", idToken, { action: "search", ...search });
+}
+
+/** The title that readers see for each of these stories, or null for a story that they cannot open. */
+export async function spotlightArchiveTitles(idToken: string, ids: string[]): Promise<Record<string, string | null>> {
+  const { titles } = await postFunction<{ titles: Record<string, string | null> }>("cmsSpotlightArchive", idToken, {
+    action: "titles",
+    ids,
+  });
+  return titles;
 }
 
 /** Copies an archive story into Posts at the same address, or returns the Post made earlier. */

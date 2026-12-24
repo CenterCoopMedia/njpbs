@@ -24,6 +24,7 @@ export const ContentShelfSources = createContext<{
   loadRecord?: (kind: RecordKind, id: string) => Promise<LoadedRecord>;
   loadPages?: () => Promise<PageDirectoryEntry[]>;
   loadStoryList?: (postId: string) => Promise<StoryListSummary | null>;
+  loadArchiveTitles?: (ids: string[]) => Promise<Record<string, string | null>>;
 }>({});
 
 function text(value: unknown): string {

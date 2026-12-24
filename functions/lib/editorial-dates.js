@@ -19,6 +19,7 @@
 // and the instant of station midnight on a day, and nothing else.
 
 const { parsePublishInstant } = require("./publish-instant");
+const { zoneFormatter } = require("./zone-formatter");
 
 const STATION_TIME_ZONE = "America/New_York";
 
@@ -49,16 +50,7 @@ function isCalendarDay(value) {
 }
 
 function zonedParts(instant, timeZone) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(instant));
+  const parts = zoneFormatter(timeZone).formatToParts(new Date(instant));
   const read = (type) => parts.find((part) => part.type === type)?.value ?? "";
   return {
     year: read("year"),

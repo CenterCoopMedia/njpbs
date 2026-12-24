@@ -14,6 +14,7 @@ import { projectAuthorSnapshot } from "../src/lib/cms-authors-loader";
 import { writePublicArtifactBundle } from "../src/lib/public-artifact-bundle";
 import { createPublicArtifactInventoryReceipt } from "../src/lib/public-artifact-inventory";
 import { projectPublicHomepageBannerArtifact } from "../src/lib/public-homepage-banner";
+import { loadSearchEncoder } from "../src/search/model";
 import { context, reservation } from "../tests/fixtures/cms-preview-content";
 import { runBuild } from "./build-with-production-sync.mjs";
 import { familyFiles } from "./post-background-files";
@@ -127,6 +128,8 @@ async function render(values: PublicHomepageBannerSettingsValues) {
 }
 
 try {
+  // The renders are offline. A new cache key in CI starts without the search model.
+  await (await loadSearchEncoder(false)).dispose();
   const first = await render(before);
   const changedBy = async (values: PublicHomepageBannerSettingsValues) => {
     const other = await render(values);

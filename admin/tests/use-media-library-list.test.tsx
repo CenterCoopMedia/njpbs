@@ -23,7 +23,7 @@ function renderList(reloadHeld: boolean) {
     setUpdating: () => {},
     setCursorRestartRequired: () => {},
     reloadList,
-    leaveEmptyPage: () => false,
+    leaveEmptyPage: () => false, leaveLostPage: () => false,
     onCountChange: () => {},
     onLoaded: () => {},
     onFailed: () => {},

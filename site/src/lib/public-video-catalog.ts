@@ -1,3 +1,4 @@
+import { newJerseyDate } from "../../../packages/content-core/src/data-hub-schedule.ts";
 import { extractPartnerPlayerSrc, type AssetAvailabilityWindow } from "./media-manager-catalog.ts";
 
 // Its serialized size bounds the catalog: 0.8 MB for 1,105 videos on Nov. 27, 2026.
@@ -122,15 +123,6 @@ function validCalendarDate(value: string): string | null {
   return trimmed;
 }
 
-function easternDate(epochMs: number): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(epochMs);
-}
-
 type WindowBound = { kind: "open" } | { kind: "day"; day: string } | { kind: "instant"; ms: number } | { kind: "bad" };
 
 // Date-only bounds include the entire New Jersey day. Timestamps keep their instant.
@@ -157,7 +149,7 @@ export function mediaManagerWindowAt(value: unknown, now: Date): "open" | "befor
   const start = parseWindowBound(window.start);
   const end = parseWindowBound(window.end);
   if (start.kind === "bad" || end.kind === "bad") return "invalid";
-  const today = easternDate(nowMs);
+  const today = newJerseyDate(nowMs);
   if ((start.kind === "day" && today < start.day) || (start.kind === "instant" && nowMs < start.ms)) return "before";
   if ((end.kind === "day" && today > end.day) || (end.kind === "instant" && nowMs > end.ms)) return "after";
   return "open";

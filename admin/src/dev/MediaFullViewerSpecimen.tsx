@@ -24,6 +24,7 @@ function fixtureDownloads(label: string, kind: "image" | "document" | "video") {
       downloads={
         <Menu
           label="Download"
+          directName="Download"
           tooltip="Download"
           icon="download"
           variant="primary"

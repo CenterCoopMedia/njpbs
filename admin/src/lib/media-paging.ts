@@ -40,7 +40,7 @@ export function cursorPagingRules(page: number, isLastPage: boolean): CursorPagi
   const boundedPage = positiveInteger(page);
   const atFirst = boundedPage === 1;
   return {
-    announcement: `Page ${boundedPage} · reload returns to page 1`,
+    announcement: `Page ${boundedPage}`,
     first: { label: "First page", disabled: atFirst },
     previous: { label: "Previous page", disabled: atFirst },
     next: { label: "Next page", disabled: isLastPage },
