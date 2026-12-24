@@ -1509,7 +1509,7 @@ tr:focus-within .browse-row-inline {
     .content-index-row
     > td[data-label="Status"] {
     /* A fixed left edge and height: the state arrives after the row, and it must not move. */
-    flex: 0 0 50%;
+    flex: 0 0 60%;
     min-height: 1.75rem;
   }
   .pages-directory-table.content-browse-table .content-index-detail-row:not([hidden]),
