@@ -965,6 +965,86 @@ it.each(["owner", "context"].flatMap(lane => [false, true].map(stale => ({ lane,
   else expect(queue.consumerReceipts.pages).toMatchObject({ contextRevision: 4, contextDigest: nextIdentity.contextDigest });
 });
 
+// The database reads of one check, without those of the public site that answers it. A query costs one read for each row.
+async function countTransactionReads(run) {
+  const { Transaction } = await import("firebase-admin/firestore");
+  const publicSite = new (require("node:async_hooks").AsyncLocalStorage)();
+  let reads = 0;
+  const { get, getAll } = Transaction.prototype;
+  Transaction.prototype.get = async function (...args) {
+    const result = await get.apply(this, args);
+    if (!publicSite.getStore()) reads += result.docs ? Math.max(1, result.docs.length) : 1;
+    return result;
+  };
+  Transaction.prototype.getAll = async function (...args) {
+    const result = await getAll.apply(this, args);
+    if (!publicSite.getStore()) reads += result.length;
+    return result;
+  };
+  try {
+    return { result: await run(answer => publicSite.run(true, answer)), reads };
+  } finally {
+    Object.assign(Transaction.prototype, { get, getAll });
+  }
+}
+
+it.each([
+  { id: "public-site-chrome", pages: "every", posts: ["settings-story-0", "settings-story-1"], maxReads: 350 },
+  { id: "public-homepage-banner", bannerOnEveryPage: true, pages: "every", posts: ["settings-story-0", "settings-story-1"], maxReads: 350 },
+  { id: "public-homepage-banner", bannerOnEveryPage: false, pages: "home", posts: [], maxReads: 110 },
+  { id: "story-ctas", pages: "home", posts: ["settings-story-0"], maxReads: 160 },
+  { id: "coverage-labels", pages: "home", posts: ["settings-story-1"], maxReads: 160 },
+  { id: "public-underwriting", pages: "home", posts: ["settings-story-0", "settings-story-1"], maxReads: 160 },
+])("reads only the Pages and Posts that show $id (every Page: $bannerOnEveryPage)", async ({ id, bannerOnEveryPage, pages, posts, maxReads }) => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  await seedSettingsPosts(2);
+  await firestore.doc("cmsPosts/settings-post-1").update({ "published.metadata.disableStoryCtas": true,
+    "published.metadata.coverageLabelId": "climate" });
+  const settingsOwner = require("../../functions/lib/settings-publication.js");
+  const settingsContract = require("../../functions/lib/cms-settings-contract.js");
+  const { DEFAULT_PUBLIC_HOMEPAGE_BANNER_SETTINGS, separateHomepageBannerContent } = await import("../../packages/content-core/src/cms-settings");
+  const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`), queue = (await queueRef.get()).data();
+  let operationId = settingsOperationId;
+  if (id !== "public-site-chrome") {
+    const values = { "public-homepage-banner": separateHomepageBannerContent(DEFAULT_PUBLIC_HOMEPAGE_BANNER_SETTINGS),
+      "story-ctas": { rules: [] }, "coverage-labels": { labels: [] }, "public-underwriting": { label: "Support provided by", items: [] } }[id];
+    const schema = settingsContract.currentCmsSettingsSchemaFor(id);
+    const published = settingsContract.createCmsSettingsPublishedSnapshot({ schema, values, sourceVersion: 1, publishedAt: "2026-10-12T10:00:00.000Z" });
+    await firestore.doc(`cmsSettings/${id}`).set({ version: 1, schemaVersion: schema.schemaVersion, values, published });
+    operationId = settingsOwner.settingsOperationId(id, 1);
+    await queueRef.delete();
+    await firestore.doc(`cmsPublishQueue/${operationId}`).set({ ...queue, publicContext: { ...queue.publicContext, operationId },
+      settingsPublication: { ...queue.settingsPublication, id, operationId, originalOperationId: operationId,
+        snapshotDigest: require("node:crypto").createHash("sha256").update(JSON.stringify(published)).digest("hex"),
+        ...(bannerOnEveryPage === undefined ? {} : { bannerOnEveryPage }) } });
+  }
+  const publicFetch = settingsPublicFetch(home), paths = new Set();
+  const { result, reads } = await countTransactionReads(asPublicSite => settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId, target, headers,
+    currentCodeRequest: scheduleFixture.request, fetchPublic: (url, options) => {
+      paths.add(new URL(url).pathname);
+      return asPublicSite(() => publicFetch(url, options));
+    } }));
+  expect(result).toEqual({ confirmed: true });
+  expect([...paths].filter(path => path.startsWith("/posts/")).sort()).toEqual(posts.map(slug => `/posts/${slug}/`));
+  const otherPages = [...paths].filter(path => !path.startsWith("/posts/") && !["/", "/_home-sources.json"].includes(path));
+  if (pages === "home") expect(otherPages).toEqual([]);
+  else expect(otherPages).toEqual(expect.arrayContaining(["/about/", "/schedule/", "/live/"]));
+  expect(paths.has("/")).toBe(true);
+  expect(reads).toBeLessThan(maxReads);
+  const receipts = (await firestore.doc(`cmsPublishQueue/${operationId}`).get()).data().consumerReceipts;
+  expect(Object.keys(receipts).sort()).toEqual(["home", "pages", "posts"]);
+});
+
+it.each([
+  [{ coverageLabelId: "climate" }, true],
+  [{ liveBlog: { branding: "nj-decides-2026" } }, true],
+  [{ liveBlog: {} }, false],
+  [{}, false],
+])("checks a Post with %j after a coverage label publish: %s", (metadata, expected) => {
+  const { settingsProofScope } = require("../../functions/lib/settings-proof-scope.js");
+  expect(settingsProofScope({ settingsPublication: { id: "coverage-labels" } }).showsPost(metadata)).toBe(expected);
+});
+
 it.each(["context", "provider-refresh"])("confirms every settings alias behind an anonymous %s follow-up", async reason => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   await seedSettingsPosts(2);

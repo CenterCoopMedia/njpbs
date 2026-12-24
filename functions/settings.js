@@ -821,7 +821,14 @@ function createCmsPublishSettingsHandler(deps = {}) {
               version: nextVersion(before.version),
               published,
             };
-        const prepared = await prepareSettingsPublication({ firestore, transaction, id, published, actor: user });
+        const prepared = await prepareSettingsPublication({
+          firestore,
+          transaction,
+          id,
+          published,
+          previous: before.published,
+          actor: user,
+        });
         ensureDocumentFits(next, id, firestoreDocumentBytesFn);
         const historyRef = firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc();
         const historyEntry = versionHistoryEntryFn({

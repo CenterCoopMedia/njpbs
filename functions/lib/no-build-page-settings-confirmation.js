@@ -5,7 +5,13 @@ const logger = require("firebase-functions/logger");
 const { FieldValue } = require("firebase-admin/firestore");
 const { confirmationErrorCauses } = require("./confirmation-error-causes");
 const { PUBLIC_PAGE_DEFINITIONS, publicPageDefinition, publicPagePath } = require("./public-page-contract");
-const { listNoBuildPageOwners, readNoBuildPageCapability, digest, refuse } = require("./no-build-page-ownership");
+const {
+  listNoBuildPageOwners,
+  readNoBuildPageOwner,
+  readNoBuildPageCapability,
+  digest,
+  refuse,
+} = require("./no-build-page-ownership");
 const { pagePublicationTarget } = require("./no-build-page-target");
 const { createHash } = require("node:crypto");
 const { capturePageSchedule, assertPageScheduleCapture } = require("./no-build-page-schedule-reader");
@@ -41,6 +47,7 @@ const {
   assertRecordSourceBinding,
   assertRenderedRecordSourceBinding,
 } = require("./no-build-page-source-binding");
+const { settingsProofScope } = require("./settings-proof-scope");
 const { claimPageConsumerProof, proofKey, publicationIdentity } = require("./page-consumer-proof");
 
 const { settingsProofTransaction, readSettingsInputs } = require("./settings-proof-transaction");
@@ -70,23 +77,29 @@ function unavailablePageConsumers(failures, report) {
     },
   };
 }
-function requiredPages(rows, capability) {
+async function readPageRows({ firestore, transaction, homeOnly }) {
+  if (homeOnly) return [await transaction.get(firestore.doc("cmsPages/home"))].filter((row) => row.exists);
+  const rows = await transaction.get(firestore.collection("cmsPages").limit(MAX_PAGES + 1));
+  if (rows.size > MAX_PAGES) refuse("The Page settings proof exceeds its bound.");
+  return rows.docs;
+}
+function requiredPages(rows, capability, homeOnly) {
+  if (homeOnly) return new Set(["home"]);
   const required = new Set(Object.keys(PUBLIC_PAGE_DEFINITIONS));
-  for (const row of rows.docs) if (row.data().published) required.add(row.id);
+  for (const row of rows) if (row.data().published) required.add(row.id);
   // A gated, unowned route has no public settings consumer to prove. Retained
   // owners are still checked below; an owned route can never bypass its fence.
   if (capability?.dataHubReportingVersion !== 1) required.delete("data-hub");
   return required;
 }
-async function pageProofPrerequisites({ firestore, transaction, rendererSha }) {
+async function pageProofPrerequisites({ firestore, transaction, rendererSha, homeOnly }) {
   const [rows, deployment, context, capability] = await Promise.all([
-    transaction.get(firestore.collection("cmsPages").limit(MAX_PAGES + 1)),
+    readPageRows({ firestore, transaction, homeOnly }),
     transaction.get(firestore.doc("system/publicDeployment")),
     transaction.get(firestore.doc("system/publicDeployment/contexts/public")),
     readNoBuildPageCapability({ firestore, transaction }),
   ]);
-  if (rows.size > MAX_PAGES) refuse("The Page settings proof exceeds its bound.");
-  const required = requiredPages(rows, capability);
+  const required = requiredPages(rows, capability, homeOnly);
   const pointer = deployment.data();
   const publicContext = context.data();
   if (
@@ -106,7 +119,7 @@ async function pageProofPrerequisites({ firestore, transaction, rendererSha }) {
     missing.add("schedule");
     missing.add("live");
   }
-  for (const row of rows.docs) {
+  for (const row of rows) {
     const published = row.data().published;
     if (published && !Object.hasOwn(PUBLIC_PAGE_DEFINITIONS, row.id) && !publicPagePath(row.id, published.metadata))
       missing.add(row.id);
@@ -122,14 +135,16 @@ async function pageCoverage({
   scheduleCapture,
   readHomeSource,
   homeCodeCapture,
+  homeOnly,
 }) {
   const [rows, capability] = await Promise.all([
-    transaction.get(firestore.collection("cmsPages").limit(MAX_PAGES + 1)),
+    readPageRows({ firestore, transaction, homeOnly }),
     readNoBuildPageCapability({ firestore, transaction }),
   ]);
-  if (rows.size > MAX_PAGES) refuse("The Page settings proof exceeds its bound.");
-  const required = requiredPages(rows, capability);
-  const owners = await listNoBuildPageOwners({ firestore, transaction });
+  const required = requiredPages(rows, capability, homeOnly);
+  const owners = homeOnly
+    ? [await readNoBuildPageOwner({ firestore, transaction, pageId: "home" })].filter(({ state }) => state)
+    : await listNoBuildPageOwners({ firestore, transaction });
   if (owners.length > MAX_PAGES) refuse();
   const contexts = [];
   const missing = [];
@@ -165,7 +180,7 @@ async function pageCoverage({
       return { contexts };
     }
     const definition = PUBLIC_PAGE_DEFINITIONS[id];
-    const document = rows.docs.find((row) => row.id === id)?.data();
+    const document = rows.find((row) => row.id === id)?.data();
     const metadata = document?.published?.metadata;
     const paths = new Set(
       [
@@ -200,7 +215,7 @@ async function pageCoverage({
     if (group.missing) missing.push(group.missing);
   }
   const rosterDigest = digest(
-    rows.docs
+    rows
       .map((row) => ({
         id: row.id,
         published: row.data().published ?? null,
@@ -490,6 +505,7 @@ async function provePageConsumers({
   fetchPurge,
   purgeConfig,
 }) {
+  const { homeOnly, showsPost } = settingsProofScope(queue);
   const wakeIsOver = (error) => endedByWake(error) || now() >= deadline;
   // Known missing runtime, packet or roster inputs cannot be repaired by
   // repeatedly reading the full CODE object. Recheck cheap authority each tick.
@@ -498,6 +514,7 @@ async function provePageConsumers({
       firestore,
       transaction,
       rendererSha: identity.rendererSha,
+      homeOnly,
     }),
   );
   if (!prerequisites.missingPages.length && now() < deadline) {
@@ -531,6 +548,7 @@ async function provePageConsumers({
           identity,
           target,
           codeCapture,
+          showsPost,
         }),
       ),
     );
@@ -586,7 +604,7 @@ async function provePageConsumers({
     return unavailablePageConsumers([{ pageId: "home", error }], report);
   }
   const homeCapture = createHomeProviderCapture({ firestore, target, now, deadline });
-  const readCoverage = () =>
+  const readCoverage = (homeOnly) =>
     runReadOnlyTransaction(firestore, (transaction) =>
       pageCoverage({
         firestore,
@@ -596,14 +614,15 @@ async function provePageConsumers({
         scheduleCapture,
         readHomeSource: homeCapture.readHomeSource,
         homeCodeCapture,
+        homeOnly,
       }),
     );
-  // Capture provider bytes, then repeat all native Page dependencies in a
-  // fresh snapshot after IO with no live source fallback.
+  // Only Home reads provider bytes. Capture them, then read every native Page
+  // dependency in a fresh snapshot after IO with no live source fallback.
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
-  await withinWakeDeadline(deadline - now(), () => readCoverage());
+  await withinWakeDeadline(deadline - now(), () => readCoverage(true));
   homeCapture.seal();
-  const coverage = await withinWakeDeadline(deadline - now(), () => readCoverage());
+  const coverage = await withinWakeDeadline(deadline - now(), () => readCoverage(homeOnly));
   if (coverage.missing.length) return { confirmed: false, missingPages: coverage.missing };
   const proofs = [
     ...coverage.owners.map(({ state }) => ({
@@ -694,7 +713,14 @@ async function provePageConsumers({
       const identity =
         accepted.queue.settingsPublication ?? accepted.queue.libraryCardPublication ?? accepted.queue.recordPublication;
       if (now() >= deadline) return { confirmed: false, wakeEnded: true };
-      const currentPosts = await postSettingsCoverage({ firestore, transaction, identity, target, codeCapture });
+      const currentPosts = await postSettingsCoverage({
+        firestore,
+        transaction,
+        identity,
+        target,
+        codeCapture,
+        showsPost,
+      });
       if (currentPosts.missingPosts.length || digest(currentPosts) !== digest(postCoverage)) {
         refuse("The published Post roster or its public dependencies changed during the settings proof.");
       }
@@ -706,6 +732,7 @@ async function provePageConsumers({
         scheduleCapture,
         readHomeSource: homeCapture.readHomeSource,
         homeCodeCapture,
+        homeOnly,
       });
       if (
         current.missing.length ||

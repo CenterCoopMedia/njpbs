@@ -13,6 +13,7 @@ const {
   assertCmsPublicationCloudAdmission,
 } = require("./cms-publication-runtime-control");
 const { deploymentPublicationTarget } = require("./publication-target");
+const { bannerOnEveryPage } = require("./settings-proof-scope");
 const {
   PUBLIC_CONTEXT_PATH,
   readPublicContextRevisionInTransaction,
@@ -163,11 +164,14 @@ async function readPublicationPrerequisites(firestore, transaction, rootSnapshot
   return { revision, runtime: { owner: "cloudflare", release: pointer.activeCommitSha } };
 }
 
-async function prepareSettingsPublication({ firestore, transaction, id, published, actor }) {
+async function prepareSettingsPublication({ firestore, transaction, id, published, previous, actor }) {
   const root = await transaction.get(firestore.doc("system/publicDeployment"));
   const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction, root);
   if (!Number.isSafeInteger(revision + 1)) refuse("The public context revision cannot advance.");
   const operationId = settingsOperationId(id, published.sourceVersion);
+  const isBanner = id === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID;
+  const previousQueue =
+    isBanner && previous ? (await transaction.get(queueRef(firestore, id, previous.sourceVersion))).data() : undefined;
   const { enqueuePublicContextInTransaction } = require("./public-context-publication");
   const prepared = await enqueuePublicContextInTransaction({
     firestore,
@@ -187,6 +191,7 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
     contextRevision: prepared.contextRevision,
     contextDigest: prepared.contextDigest,
     requiredConsumers: REQUIRED_CONSUMERS,
+    ...(isBanner ? { bannerOnEveryPage: bannerOnEveryPage({ published, previous, previousQueue }) } : {}),
   };
   return {
     publication: settingsPublicationReceipt({

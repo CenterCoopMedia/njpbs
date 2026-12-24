@@ -9,7 +9,7 @@ const MAX_ATTEMPTS = 4;
 const LEASE_MS = 60_000;
 const MIN_PROOF_BUDGET_MS = 30_000;
 // A run that used its whole budget continues in the next minute. Each further one without progress waits
-// longer, because one proof reads every Page and Post (#2116). The fourth one alerts the operator.
+// longer, because one proof can read every Page and Post (#2116). The fourth one alerts the operator.
 const BUDGET_END_ALERT = 4;
 const MAX_BUDGET_END_GAP_MS = 30 * 60_000;
 const budgetEndGap = (budgetEnds) =>

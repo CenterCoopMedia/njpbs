@@ -293,6 +293,32 @@ describe("atomic public settings acceptance", () => {
     expect((await queues()).size).toBe(2);
   });
 
+  it("proves every Page while the NJ Decides banner is or was on them", async () => {
+    const id = "public-homepage-banner";
+    const { separateHomepageBannerContent } = await import("../../packages/content-core/src/cms-settings");
+    const { currentCmsSettingsSchemaFor } = await import("../../functions/lib/cms-settings-contract.js");
+    const ref = db.doc(`cmsSettings/${id}`), content = separateHomepageBannerContent(fixtures[id]);
+    await ref.set({ schemaVersion: currentCmsSettingsSchemaFor(id).schemaVersion, version: 1, values: content });
+    const publishMode = async (njDecides, message) => {
+      const { version } = (await ref.get()).data();
+      await ref.update({ version: version + 1, values: { njDecides, standard: { ...content.standard, message },
+        election: { ...content.election, message } } });
+      const result = await publish(id, version + 1);
+      expect(result.code, JSON.stringify(result.body)).toBe(200);
+      const queue = db.doc(`cmsPublishQueue/${result.body.publication.queueId}`);
+      return { queue, everyPage: (await queue.get()).data().settingsPublication.bannerOnEveryPage };
+    };
+    expect((await publishMode(false, "One")).everyPage).toBe(false);
+    expect((await publishMode(true, "Two")).everyPage).toBe(true);
+    // Turning the mode off removes the banner from every Page.
+    expect((await publishMode(false, "Three")).everyPage).toBe(true);
+    // That proof did not finish, so the next publish takes it over.
+    const next = await publishMode(false, "Four");
+    expect(next.everyPage).toBe(true);
+    await next.queue.update({ "consumerReceipts.pages": { verifiedAt: 1 } });
+    expect((await publishMode(false, "Five")).everyPage).toBe(false);
+  });
+
   it("retries a superseded context with the frozen snapshot and leaves a newer private draft alone", async () => {
     const original = await publish("public-site-chrome", 1);
     expect(original.code).toBe(200);
