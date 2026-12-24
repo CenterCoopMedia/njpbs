@@ -434,6 +434,21 @@ describe("blockEditorReducer", () => {
     expect(state.undo.length).toBe(base + 2);
   });
 
+  it("keeps the heading of a data figure when only its introduction is undone", () => {
+    let state = initialBlockEditorState([createBlock("data_figure", "d1")]);
+    const type = (options: Record<string, unknown>) => {
+      const data = { ...state.blocks[0].data, options };
+      state = blockEditorReducer("post", state, { kind: "setData", id: "d1", data });
+    };
+    type({ heading: "J" });
+    type({ heading: "Jobs" });
+    type({ heading: "Jobs", introduction: "T" });
+    type({ heading: "Jobs", introduction: "The state" });
+    expect(state.undo.length).toBe(2);
+    state = blockEditorReducer("post", state, { kind: "undo" });
+    expect(state.blocks[0].data.options).toEqual({ heading: "Jobs" });
+  });
+
   it("leaves rich-text edits to the editor's own history, not the outer undo stack (#582)", () => {
     // A prose block's body is a rich-text field with its own TipTap history. Editing it must not
     // push onto the outer stack, or the outer Undo would fight the editor's Undo.

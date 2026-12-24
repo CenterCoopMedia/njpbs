@@ -342,6 +342,13 @@ function coalesceKey(
   if (changed.length !== 1) return null;
   const key = changed[0];
   if (type === "data_table" && key === "csv") return csvEditKey(id, prior.csv, next.csv);
+  // The heading and the introduction of a figure share one options object, but each is its own field.
+  if (type === "data_figure" && key === "options") {
+    const before = (prior.options ?? {}) as Record<string, unknown>;
+    const after = (next.options ?? {}) as Record<string, unknown>;
+    const names = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+    return `${id}:options:${names.filter((name) => before[name] !== after[name]).join(",")}`;
+  }
   const itemFields = listItemFields(type).get(key);
   if (!itemFields) return `${id}:${key}`;
   const change = describeListChange(itemFields, prior[key], next[key]);
