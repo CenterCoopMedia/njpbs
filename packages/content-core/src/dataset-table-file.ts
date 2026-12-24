@@ -49,13 +49,15 @@ export function readTableFile(csv: string): TableFile {
   } catch (error) {
     throw new TableFileError([error instanceof Error ? error.message : "The file is not a CSV file."]);
   }
-  // The header is the first of the rows with the most text. Titles above it fill fewer cells, and data rows hold numbers.
-  const filled = all
-    .slice(0, HEADER_SEARCH)
-    .map((row) => row.filter((cell) => cell && readTableNumber(cell) === undefined).length);
-  const most = Math.max(0, ...filled);
-  if (most < 2) throw new TableFileError(["No row with column titles was found in the first 20 rows."]);
-  const header = filled.indexOf(most);
+  // The header is the first of the rows with the most text. A title above it fills one cell, and data rows hold numbers.
+  // A header can have one text cell, such as County beside the years 2024 and 2025.
+  const texts = all.slice(0, HEADER_SEARCH).map((row) => {
+    const values = row.map(readTableNumber).filter((value) => value !== null);
+    return values.length < 2 ? 0 : values.filter((value) => value === undefined).length;
+  });
+  const most = Math.max(0, ...texts);
+  if (!most) throw new TableFileError(["No row with column titles was found in the first 20 rows."]);
+  const header = texts.indexOf(most);
   const originals = all[header].map((cell) => cell.replace(/\s+/g, " ").slice(0, 280));
   const used = new Set<string>();
   const titles = originals.map((title) => {
@@ -219,8 +221,9 @@ export function fillTableGroups(release: DatasetTableRelease, file: TableFile): 
     }
     return lines;
   });
+  const once = (lines: (typeof found)[number]) => [...lines.values()].filter((rows) => rows.length === 1).length;
   const best = found.reduce(
-    (most, lines) => (lines.size > most.size ? lines : most),
+    (most, lines) => ((once(lines) - once(most) || lines.size - most.size) > 0 ? lines : most),
     new Map() as (typeof found)[number],
   );
   const problems = names.flatMap((name) => {

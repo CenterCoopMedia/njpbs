@@ -184,12 +184,17 @@ describe("table file", () => {
   });
   it("finds the titles above a row of missing numbers", () => {
     expect(readTableFile("Code,Name,2024,2025\n01,Alpha,N/A,N/A")).toMatchObject({ titles: ["Code", "Name", "2024", "2025"], rows: [{ line: 2 }] });
+    expect(readTableFile("Tax by county\nCounty,2024,2025\nAtlantic,5500,180000")).toMatchObject({ titles: ["County", "2024", "2025"], rows: [{ line: 3 }] });
   });
   it("reads the figures of each group from the column that names them all", () => {
     const csv = ["MuniCode,County,County,Average Total Taxes,Average Value", "0100,Atlantic County,Atlantic,5500,180000",
       "2100,Warren County,Warren,9000,260000", ",STATE TOTAL,,1,1"].join("\n");
     expect(fillTableGroups(table(), readTableFile(csv))).toEqual(table().groups);
     expect(problems(() => fillTableGroups(table(), readTableFile(csv.replace(",Warren,", ",Waren,"))))).toEqual(["Warren is not in the file."]);
+    // An earlier column that repeats a group does not win over the column with each group once.
+    const region = ["MuniCode,Region,County,Average Total Taxes,Average Value", "0100,Atlantic,Atlantic,5500,180000",
+      "0101,Atlantic,,1,1", "2100,Warren,Warren,9000,260000"].join("\n");
+    expect(fillTableGroups(table(), readTableFile(region))).toEqual(table().groups);
   });
 });
 

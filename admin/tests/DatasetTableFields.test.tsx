@@ -11,10 +11,11 @@ import { datasetTable, TOWN_CSV } from "../../tests/fixtures/dataset-table.js";
 import { DatasetTableFields } from "../src/components/DatasetTableFields";
 
 let latest: DatasetTableRelease;
+let reading: boolean[] = [];
 function Form({ start }: { start: DatasetTableRelease }) {
   const [release, setRelease] = useState(start);
   latest = release;
-  return <DatasetTableFields value={release} onChange={setRelease} />;
+  return <DatasetTableFields value={release} onChange={setRelease} onReading={(state) => reading.push(state)} />;
 }
 const choose = (label: string, text: string) => {
   const file = new File([text], "towns.csv", { type: "text/csv" });
@@ -76,14 +77,14 @@ it("lists the rows that differ and the largest changes", () => {
   const next = datasetTable();
   next.rows[0].name = "Absecon";
   next.rows[1].values = [2500, null];
-  render(<DatasetTableFields value={next} comparison={{ approved: datasetTable(), busy: false, onRetry: () => {} }} onChange={() => {}} />);
+  render(<DatasetTableFields value={next} comparison={{ approved: datasetTable(), busy: false, onRetry: () => {} }} onChange={() => {}} onReading={() => {}} />);
   expect(screen.getByText("Renamed: Absecon City (Atlantic), code 0101, now Absecon (Atlantic), code 0101")).toBeInTheDocument();
   expect(screen.getByRole("row", { name: "Washington Township, Atlantic Average tax $5,000 $2,500 -50.0%" })).toBeInTheDocument();
 });
 
 it("keeps the focus in the comparison when the approved release arrives after a retry", () => {
   const view = (approved: DatasetTableRelease | null) => (
-    <DatasetTableFields value={datasetTable()} comparison={{ approved, busy: false, onRetry: () => {} }} onChange={() => {}} />
+    <DatasetTableFields value={datasetTable()} comparison={{ approved, busy: false, onRetry: () => {} }} onChange={() => {}} onReading={() => {}} />
   );
   const { rerender } = render(view(null));
   const button = screen.getByRole("button", { name: "Try again" });
@@ -101,6 +102,7 @@ it("keeps what a person types while a file is read", async () => {
   Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
   fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
   fireEvent.change(screen.getByLabelText("Table title"), { target: { value: "Typed during the read" } });
+  await new Promise((resolve) => setTimeout(resolve));
   finish(TOWN_CSV);
   await waitFor(() => expect(latest.rows).toHaveLength(3));
   expect(latest.label).toBe("Typed during the read");
@@ -114,4 +116,28 @@ it("moves the focus to the next column when one is removed", () => {
   expect(latest.upload.values).toEqual(["Average Value"]);
   fireEvent.click(screen.getByRole("button", { name: "Remove column 1" }));
   expect(screen.getByRole("button", { name: "Choose a CSV file" })).toHaveFocus();
+});
+
+it("puts the figures for each group into the rows that were chosen just before them", async () => {
+  render(<Form start={datasetTable()} />);
+  reading = [];
+  let finish: (text: string) => void = () => {};
+  const rows = new File([""], "towns.csv");
+  Object.defineProperty(rows, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [rows] } });
+  const county = ["MuniCode,Municipality,County,Average Total Taxes,Average Value", "0100,Atlantic County,Atlantic,5600,180000",
+    "2100,Warren County,Warren,8100,300000"].join("\n");
+  choose("Choose a CSV file for each County", county);
+  await new Promise((resolve) => setTimeout(resolve));
+  finish(TOWN_CSV.replace("6047.98", "7777"));
+  await waitFor(() => expect(reading).toEqual([true, false]));
+  expect(latest.rows[0].values[0]).toBe(7777);
+  expect(latest.groups?.map((group) => group.values[0])).toEqual([5600, 8100]);
+});
+
+it("offers a column whose values are all missing", async () => {
+  render(<Form start={emptyDatasetTableRelease()} />);
+  choose("Choose a CSV file", "Code,Name,Value\n1,Alpha,N/A\n2,Beta,");
+  const list = await screen.findByLabelText("Add a number column (0 of 10)");
+  expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual(["Choose a column", "Code", "Value"]);
 });

@@ -30,7 +30,7 @@ import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { DatasetChangedValues } from "./DatasetChangedValues";
 import { DatasetDownloads } from "./DatasetDownloads";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
-import { DatasetTableFields } from "./DatasetTableFields";
+import { DatasetTableChanges, DatasetTableFields } from "./DatasetTableFields";
 import { SkeletonText } from "./ui/Skeleton";
 import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
@@ -97,6 +97,7 @@ export function DatasetLibraryDialog({
   const [dirty, setDirty] = useState(false);
   const [activity, setActivity] = useState<"reading" | "writing" | null>("reading");
   const busy = activity !== null;
+  const [readingFile, setReadingFile] = useState(false);
   // A read holds no work, so a person can leave while it runs.
   const writing = activity === "writing";
   // Each new page and each write starts a new turn. A read that answers after its turn changes nothing.
@@ -584,6 +585,10 @@ export function DatasetLibraryDialog({
       "putBack",
     );
   }
+  const tableComparison =
+    comparing && (release.changeKind === "new_release" || corrected)
+      ? { approved: corrected, busy, onRetry: retryComparison }
+      : undefined;
   const discardedDraftsButton = record?.discardedDraftCount ? (
     <Button ref={discardedTrigger} disabled={busy} onClick={() => void listDiscardedDrafts()}>
       Discarded drafts
@@ -606,7 +611,7 @@ export function DatasetLibraryDialog({
             <>
               <AsyncActionButton
                 variant="primary"
-                disabled={busy || !title.trim() || !dirty}
+                disabled={busy || readingFile || !title.trim() || !dirty}
                 pending={busy && operation === "save"}
                 pendingLabel="Saving draft…"
                 label="Save draft"
@@ -614,7 +619,7 @@ export function DatasetLibraryDialog({
               />
               {record?.state === "draft" ? (
                 <AsyncActionButton
-                  disabled={busy || dirty}
+                  disabled={busy || readingFile || dirty}
                   pending={busy && operation === "review"}
                   pendingLabel="Requesting review…"
                   label="Request review"
@@ -623,7 +628,7 @@ export function DatasetLibraryDialog({
               ) : null}
               {record && record.state !== "approved" && record.canApprove ? (
                 <Button
-                  disabled={busy || dirty || Boolean(refresh && refresh.status !== "success")}
+                  disabled={busy || readingFile || dirty || Boolean(refresh && refresh.status !== "success")}
                   onClick={() => void transition("approve")}
                 >
                   {release.changeKind === "correction"
@@ -1113,11 +1118,8 @@ export function DatasetLibraryDialog({
                 <DatasetTableFields
                   key={uploadSession}
                   value={release}
-                  comparison={
-                    comparing && (release.changeKind === "new_release" || corrected)
-                      ? { approved: corrected, busy, onRetry: retryComparison }
-                      : undefined
-                  }
+                  comparison={canChange ? tableComparison : undefined}
+                  onReading={setReadingFile}
                   onChange={(next) => {
                     setRelease(next);
                     setDirty(true);
@@ -1133,6 +1135,10 @@ export function DatasetLibraryDialog({
                 />
               )}
             </fieldset>
+            {/* The form is locked for a reader, and a locked form would lock Try again too. */}
+            {!canChange && tableComparison && isTableRelease(release) ? (
+              <DatasetTableChanges {...tableComparison} release={release} />
+            ) : null}
             {record?.canRestore ? (
               <div className="dataset-archive-action">
                 <div className="button-row">

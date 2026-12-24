@@ -47,11 +47,12 @@ async function openFile(file: File): Promise<TableFile> {
     throw new TableFileError(["The file is larger than 2 MB. Save only the sheet with the rows."]);
   return readTableFile(await file.text());
 }
-/** The titles with at least one number below them. An estimate can be missing for most rows. */
+/** The titles above at least one number, or above missing values alone. An estimate can be missing for every row. */
 function numberTitles(file: TableFile): string[] {
-  return file.titles.filter(
-    (title, index) => title && file.rows.some((row) => typeof readTableNumber(row.cells[index] ?? "") === "number"),
-  );
+  return file.titles.filter((title, index) => {
+    const values = file.rows.map((row) => readTableNumber(row.cells[index] ?? ""));
+    return title && (values.some((value) => typeof value === "number") || values.every((value) => value === null));
+  });
 }
 /** The value with new source columns. Its rows came from other columns, so they go. */
 function withoutRows(value: DatasetTableRelease): DatasetTableRelease {
@@ -277,16 +278,47 @@ function ColumnList({
   );
 }
 
+/** Reads files one after the other, so the figures for each group go into the rows that were chosen before them. */
+function useFileQueue(onReading: (reading: boolean) => void) {
+  const files = useRef({ waiting: 0, last: Promise.resolve(), closed: false });
+  useEffect(() => {
+    const queue = files.current;
+    queue.closed = false;
+    return () => {
+      // A file that finishes after this form closed belongs to no release.
+      queue.closed = true;
+      if (queue.waiting) onReading(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form closes
+  }, []);
+  return function readNext(chosen: File, use: (source: TableFile) => void, refuse: (problems: string[]) => void) {
+    const queue = files.current;
+    if (!queue.waiting++) onReading(true);
+    queue.last = queue.last.then(async () => {
+      try {
+        const source = await openFile(chosen);
+        if (!queue.closed) use(source);
+      } catch (error) {
+        if (!queue.closed) refuse(problemsOf(error));
+      }
+      if (!--queue.waiting && !queue.closed) onReading(false);
+    });
+  };
+}
+
 /** The form of a table release. Its rows only come from a file, so nobody types 564 towns. */
 export function DatasetTableFields({
   value,
   comparison,
   onChange,
+  onReading,
 }: {
   value: DatasetTableRelease;
   /** The approved release of this draft, or null when it could not be read. The result stands below the file, so a new file moves nothing above it. */
   comparison?: { approved: AnyDatasetRelease | null; busy: boolean; onRetry: () => void };
   onChange: (value: DatasetTableRelease) => void;
+  /** A file is being read. A save must wait, because its answer would replace the rows of the file. */
+  onReading: (reading: boolean) => void;
 }) {
   const [file, setFile] = useState<TableFile | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
@@ -300,14 +332,11 @@ export function DatasetTableFields({
   useLayoutEffect(() => {
     latest.current = value;
   }, [value]);
-  const reading = useRef(0);
-  // A file that finishes after this form closed belongs to no release.
-  useEffect(
-    () => () => {
-      reading.current += 1;
-    },
-    [],
-  );
+  const put = (next: DatasetTableRelease) => {
+    latest.current = next;
+    onChange(next);
+  };
+  const readNext = useFileQueue(onReading);
   const section = useRef<HTMLFieldSetElement>(null);
   const removed = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -327,38 +356,36 @@ export function DatasetTableFields({
       const { rows, total, notes } = fillTable(latest.current, source);
       setProblems([]);
       setNotes(notes);
-      onChange({ ...latest.current, rows, total, groups: undefined });
+      put({ ...latest.current, rows, total, groups: undefined });
     } catch (error) {
       setProblems(problemsOf(error));
     }
   }
-  async function choose(chosen: File) {
-    const turn = ++reading.current;
+  function choose(chosen: File) {
     setNotes([]);
     setGroupProblems([]);
-    try {
-      const source = await openFile(chosen);
-      if (turn !== reading.current) return;
-      setFile(source);
-      setProblems([]);
-      // A later file has the same columns, so it fills the table at once.
-      const { upload, columns } = latest.current;
-      if (upload.id && upload.name && columns.length) fill(source);
-    } catch (error) {
-      if (turn === reading.current) setProblems(problemsOf(error));
-    }
+    readNext(
+      chosen,
+      (source) => {
+        setFile(source);
+        setProblems([]);
+        // A later file has the same columns, so it fills the table at once.
+        const { upload, columns } = latest.current;
+        if (upload.id && upload.name && columns.length) fill(source);
+      },
+      setProblems,
+    );
   }
-  async function chooseGroups(chosen: File) {
-    const turn = ++reading.current;
-    try {
-      const source = await openFile(chosen);
-      if (turn !== reading.current) return;
-      const groups = fillTableGroups(latest.current, source);
-      setGroupProblems([]);
-      onChange({ ...latest.current, groups });
-    } catch (error) {
-      if (turn === reading.current) setGroupProblems(problemsOf(error));
-    }
+  function chooseGroups(chosen: File) {
+    readNext(
+      chosen,
+      (source) => {
+        const groups = fillTableGroups(latest.current, source);
+        setGroupProblems([]);
+        put({ ...latest.current, groups });
+      },
+      setGroupProblems,
+    );
   }
   const groupCount = new Set(value.rows.map((row) => row.group)).size;
   const groupName = value.groupLabel?.trim() || "group";
@@ -385,7 +412,7 @@ export function DatasetTableFields({
           name="Choose a CSV file"
           status={status}
           help="In the spreadsheet, open the sheet with the rows and save it as CSV UTF-8. At most 2 MB and 3,000 rows. Boardwalk checks the whole file before it changes the table."
-          onFile={(chosen) => void choose(chosen)}
+          onFile={choose}
         />
         {problems.length ? <Problems problems={problems} /> : null}
         {file ? <ColumnChoices value={value} file={file} onChange={remap} /> : null}
@@ -445,7 +472,7 @@ export function DatasetTableFields({
               value.groups ? `The table has figures for ${count(value.groups.length, "group")}.` : "No figures yet."
             }
             help="Use the figures of the source. The file needs the same column titles. Boardwalk does not calculate these figures."
-            onFile={(chosen) => void chooseGroups(chosen)}
+            onFile={chooseGroups}
           />
           {groupProblems.length ? <Problems problems={groupProblems} /> : null}
           {value.groups ? (
@@ -471,7 +498,7 @@ export function DatasetTableFields({
 
 const FIRST_CHANGES = 12;
 /** What differs from the last approved table: first the rows and columns, then the largest changes in the numbers. */
-function DatasetTableChanges({
+export function DatasetTableChanges({
   approved,
   release,
   busy,

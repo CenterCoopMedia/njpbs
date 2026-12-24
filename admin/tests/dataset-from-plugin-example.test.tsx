@@ -419,3 +419,40 @@ it("forgets the last file when the next release of a table starts", async () => 
   expect(screen.queryByRole("button", { name: "Read the rows" })).toBeNull();
   expect(screen.getByText("The changes show here after you choose a file.")).toBeInTheDocument();
 });
+
+it("holds a save while a table file is read", async () => {
+  const record = { id: "tax", title: "Tax", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined }, workingReleaseId: "r1", approvedReleaseId: null,
+    version: 1, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async () => ({ dataset: record, useCount: 0, affectedUseCount: 0, uses: [] }));
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  fireEvent.change(await screen.findByLabelText("Table title"), { target: { value: "Tax by town" } });
+  let finish: (text: string) => void = () => {};
+  const file = new File([""], "towns.csv");
+  Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  await new Promise((resolve) => setTimeout(resolve));
+  finish(TOWN_CSV);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled());
+  expect(screen.getByText(/^The table has 3 rows/)).toBeInTheDocument();
+});
+
+it("lets a person who cannot edit a table try to read the approved release again", async () => {
+  let reads = 0;
+  const record = { id: "tax", title: "Tax", workingRelease: datasetTable(), workingReleaseId: "r2", approvedReleaseId: "r1",
+    version: 3, state: "draft", archived: false, canEdit: false, canApprove: false };
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action !== "release") return { dataset: record, useCount: 0, affectedUseCount: 0, uses: [] };
+    reads += 1;
+    if (reads === 1) throw new Error("No answer.");
+    return { release: datasetTable() };
+  });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled());
+  expect(screen.getByLabelText("Table title")).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("The rows and columns are the same.")).toBeInTheDocument();
+});
