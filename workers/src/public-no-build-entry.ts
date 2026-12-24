@@ -101,6 +101,14 @@ async function withSpotlightAddresses(
   );
 }
 
+/** The question whether this site has a page at a path, from the reader who sent the request. */
+function pageCheck(request: Request, path: string): Request {
+  // Some pages count their reads for each visitor. Without the address, all visitors share one count.
+  const address = request.headers.get("cf-connecting-ip");
+  const headers = new Headers(address ? { "cf-connecting-ip": address } : undefined);
+  return new Request(new URL(path, request.url), { method: "HEAD", headers });
+}
+
 async function serve(
   request: Request,
   env: PublicEnv,
@@ -293,7 +301,7 @@ async function serve(
     storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
     topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
     readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
-    readPage: (path) => serve(new Request(new URL(path, request.url), { method: "HEAD" }), env, ctx, target, false),
+    readPage: (path) => serve(pageCheck(request, path), env, ctx, target, false),
     boardwalk: target.environment === "development" ? "https://dev-admin.example.org" : "https://admin.njpbs.org",
   });
   if (oldLink) return oldLink;
