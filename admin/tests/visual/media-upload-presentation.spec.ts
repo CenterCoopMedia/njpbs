@@ -91,5 +91,22 @@ for (const width of [1280, 820, 390]) {
     expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(width);
     expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(width >= 1024 ? 900 : 800);
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+
+    // What every file starts with is one line until staff ask for its fields.
+    const starting = dialog.getByRole("region", { name: "Every file starts with" });
+    await expect(starting.getByText(/^Statehouse reporting package · Credit: Shore desk · No license/)).toBeVisible();
+    await expect(starting.getByRole("textbox")).toHaveCount(0);
+    const change = starting.getByRole("button", { name: "Change what every file starts with" });
+    await change.focus();
+    await page.keyboard.press("Enter");
+    await expect(change).toBeFocused();
+    const credit = starting.getByRole("textbox", { name: "Credit for every file" });
+    await credit.fill("Beach desk");
+    const save = starting.getByRole("button", { name: "Save as my defaults" });
+    const before = await box(starting);
+    await save.click();
+    await expect(starting.getByText(/^These are your defaults/)).toBeVisible();
+    expect((await box(starting)).height, "nothing below the button moves").toBe(before.height);
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   });
 }
