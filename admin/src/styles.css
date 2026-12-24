@@ -6018,6 +6018,11 @@
   font-weight: 700;
 }
 
+/* Where staff land after they turn a list page (lib/list-page-start.ts), below the sticky header. */
+.list-page-start + * {
+  scroll-margin-top: calc(var(--workspace-header-height, 0px) + var(--media-chrome-height, 0px) + var(--space-3));
+}
+
 /* Media workflows share readable asset previews, filters, and metadata surfaces. The images
    toolbar replaces --media-chrome-height with its sticky height. */
 .media-library {

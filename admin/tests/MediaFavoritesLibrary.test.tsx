@@ -545,6 +545,26 @@ describe("MediaFavoritesLibrary", () => {
     expect(mocks.list).toHaveBeenCalledTimes(2);
   });
 
+  it("goes to the start of the new page, after its favorites arrive", async () => {
+    let release = () => {};
+    mocks.list.mockImplementation(async (_token: string, query: { cursor?: string }) => {
+      if (query.cursor) await new Promise<void>((resolve) => { release = resolve; });
+      return query.cursor
+        ? { success: true, records: [{ ref: { backend: "s3", sourceId: "archive", id: "same-id" },
+          createdAt: "2026-09-22T11:00:00.000Z", available: true, asset: s3Asset }], nextCursor: null, hasMore: false }
+        : { success: true, records: [{ ref: { backend: "r2", id: "same-id" },
+          createdAt: r2Asset.createdAt, available: true, asset: r2Asset }], nextCursor: "page-two", hasMore: true };
+    });
+    renderLibrary("user-a", undefined, "/media/favorites", true);
+    const next = await screen.findByRole("button", { name: "Next page" });
+    next.focus();
+    fireEvent.click(next);
+    expect(screen.queryByText(/^Favorites, page/)).toBeNull();
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+    release();
+    expect(await screen.findByText("Favorites, page 2")).toHaveFocus();
+  });
+
   it.each([1280, 390])("bulk Undo restores only confirmed changed and available references in one request at %ipx", async width => {
     setViewport(width);
     mocks.batch.mockImplementation(async (_token: string, refs: MediaFavoriteRef[], favorite: boolean) => ({
