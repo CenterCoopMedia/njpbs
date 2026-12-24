@@ -4,6 +4,7 @@ import { db } from "../../functions/lib/firebase.js";
 import context from "../../functions/lib/public-context-revision.js";
 import publication from "../../functions/lib/public-context-publication.js";
 import background from "../../functions/lib/post-background-outputs.js";
+import decision from "../../functions/lib/no-build-post-publication.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import publicContent from "../../functions/public-content.js";
 import postReader from "../../functions/published-post-reader.js";
@@ -40,10 +41,10 @@ async function prepare(id: string) {
 }
 type Reply = { kind: string; status: number; headers: Record<string, string>;
   published?: { documents: { published: { metadata: { slug: string } } }[] } };
-async function request(options = {}) {
+async function request(options = {}, deps = {}) {
   const response = { statusCode: 200, body: undefined as Reply | undefined, headersSent: false, set() { return this; },
     status(code: number) { this.statusCode = code; return this; }, json(value: Reply) { this.body = value; return this; } };
-  await publicContent.createCmsGetPublicPageHandler({ firestore: db, backgroundArtifacts: artifacts, log })({ method: "POST", headers: {},
+  await publicContent.createCmsGetPublicPageHandler({ firestore: db, backgroundArtifacts: artifacts, log, ...deps })({ method: "POST", headers: {},
     body: { mode: "no-build-post-v1", path: "/posts/", rendererSha: release, liveRecords: true, withdrawnAddresses: true, ...options } }, response);
   return { statusCode: response.statusCode, body: response.body! };
 }
@@ -91,6 +92,21 @@ it("answers with the accepted Posts until the prepared list has the newest chang
     const { body } = await request(options);
     expect(body.kind).toBe("background"); expect(body.headers).not.toHaveProperty("x-njpbs-list-revision");
   }
+});
+
+it("does not call a prepared list old when it was completed during the read", async () => {
+  await prepare("A"); await change();
+  let reads = 0;
+  const readNoBuildPostFn = async (input: Parameters<typeof decision.readNoBuildPostDecision>[0]) => {
+    const result = await decision.readNoBuildPostDecision(input);
+    // An unrelated publication, and then the job that includes it, come after the first authority read.
+    if (++reads === 1) { await change({ recordPublication: undefined }); await prepare("B"); }
+    return result;
+  };
+  const { body } = await request({ liveRecords: false }, { readNoBuildPostFn });
+  expect(reads).toBe(2); expect(body, JSON.stringify(log.error.mock.calls)).toMatchObject({ kind: "background", status: 200,
+    headers: { "x-njpbs-public-context-revision": "2", "x-njpbs-background-context-sha256": context.publicContextDigest(3) } });
+  expect(body.headers).not.toHaveProperty("x-njpbs-list-revision");
 });
 
 it("leaves out a withdrawn Post at once", async () => {

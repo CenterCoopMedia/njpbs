@@ -500,15 +500,13 @@ function createCmsGetPublicPageHandler(deps = {}) {
           }
           // A list that predates the newest change of a Program or Post, or waits for a withdrawal, is rendered from the
           // accepted ones (#1097, #1022). A Worker that cannot render it gets the prepared reply.
-          const listBehind =
+          const listBehind = (contextRevision) =>
             Boolean(result.recordIndex) &&
             (response.status !== 200 ||
-              !publicContextDigestInRange(
-                response.headers.get("x-njpbs-background-context-sha256"),
-                identity.contextRevision,
-                { floorRevision: result.recordIndex.contextRevision },
-              ));
-          if (liveRecords === true && listBehind) {
+              !publicContextDigestInRange(response.headers.get("x-njpbs-background-context-sha256"), contextRevision, {
+                floorRevision: result.recordIndex.contextRevision,
+              }));
+          if (liveRecords === true && listBehind(identity.contextRevision)) {
             const index = await timeStage("live", () =>
               result.recordIndex.family === "posts"
                 ? require("./published-post-reader").readLivePostIndex({ firestore, rendererSha, log })
@@ -594,7 +592,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
                   }
                 : { "x-njpbs-admission-revision": String(identity.admissionRevision) }),
               // The Worker makes a newer list in the background, and keeps it until the prepared one has this revision.
-              ...(listBehind && result.recordIndex.family === "posts"
+              // A prepared list that was completed during this read can be newer than `identity`, but not than `current`.
+              ...(result.recordIndex?.family === "posts" && listBehind(currentIdentity.contextRevision)
                 ? { "x-njpbs-list-revision": String(result.recordIndex.contextRevision) }
                 : {}),
               "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background"),
