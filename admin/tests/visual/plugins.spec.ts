@@ -226,12 +226,19 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await wait(400);
     shifts.declineDialog = await takeShift(page);
     await decline.screenshot({ path: testInfo.outputPath(`plugins-feed-decline-${width}.png`) });
+    await takeShift(page);
     await decline.getByRole("button", { name: "Decline feed" }).click();
-    await expect(detail.getByText(/by Sample Publisher: The source table shows a sum/)).toBeVisible();
+    const declined = detail.getByText(/by Sample Publisher: The source table shows a sum/);
+    await expect(declined).toBeVisible();
+    await wait(400);
+    // The waiting feed and its buttons leave when the decision is saved, so the page moves once. Then it stays still.
+    const decision = await takeShift(page);
+    await wait(800);
+    shifts.afterDecline = await takeShift(page);
     await detail.screenshot({ path: testInfo.outputPath(`plugins-feed-declined-${width}.png`) });
-    await measureShift(page);
 
-    console.log(`LAYOUT_SHIFT feed decision ${width} ${JSON.stringify(shifts)}`);
+    console.log(`LAYOUT_SHIFT feed decision ${width} ${JSON.stringify({ ...shifts, decision })}`);
+    expect(decision, "decline saved").toBeLessThanOrEqual(0.1);
     for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
   });
 
