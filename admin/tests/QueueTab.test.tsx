@@ -125,6 +125,8 @@ afterEach(() => {
 });
 
 describe("QueueTab titles", () => {
+  // One time for every row. The list puts the newest row first, so rows with their own clock time can change places.
+  const triggeredAt = new Date("2026-07-07T16:00:00.000Z");
   const row = (id: string, postId: string) => ({
     id,
     data: () => ({
@@ -132,7 +134,7 @@ describe("QueueTab titles", () => {
       transport: "post-no-build-v1",
       triggeredBy: "editor-1",
       triggeredByEmail: "editor@example.org",
-      triggeredAt: new Date(),
+      triggeredAt,
       changes: [{ collection: "cmsPosts", id: postId, sourceVersion: 2 }],
     }),
   });
