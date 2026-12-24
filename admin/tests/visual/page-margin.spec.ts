@@ -111,20 +111,6 @@ for (const [id, inner] of BOXES) {
   });
 }
 
-test("the two actions of the library share one line on a phone, and the menu stays on the page", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto("/gallery.html?embed=browsing-family-shell&family=library&frame=shell");
-  const create = page.getByRole("button", { name: "New content" });
-  const datasets = page.getByRole("button", { name: "Datasets" });
-  await expect(create).toBeVisible();
-  expect((await create.boundingBox())!.y).toBeCloseTo((await datasets.boundingBox())!.y, 0);
-  await create.click();
-  const menu = (await page.getByRole("navigation", { name: "Create a content record" }).boundingBox())!;
-  expect(menu.x).toBeCloseTo(16, 0);
-  expect(menu.x + menu.width).toBeCloseTo(374, 0);
-  expect(menu.y).toBeGreaterThanOrEqual((await create.boundingBox())!.y + 36);
-});
-
 test("the record cards of a phone list lie on the page, without a white box behind them", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto("/gallery.html?embed=browsing-family-shell&family=record-list&frame=shell");

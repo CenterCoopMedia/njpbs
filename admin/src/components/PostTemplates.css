@@ -121,7 +121,7 @@
   .post-template-card .toolbar > * {
     flex: 1 1 auto;
   }
-  .post-templates-heading > .toolbar {
+  .post-templates-page > .layout-heading > .toolbar {
     width: 100%;
   }
 }
