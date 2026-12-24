@@ -600,11 +600,11 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
       const read = refresh(period, undefined, hardwareOnly);
       const generation = readGeneration.current;
       await read;
-      focusAfterReply(() => {
-        if (generation === readGeneration.current && focusIsLost()) {
-          document.querySelector<HTMLSelectElement>('select[aria-label="Ledger month"]')?.focus();
-        }
-      });
+      focusAfterReply(() =>
+        generation === readGeneration.current && focusIsLost()
+          ? document.querySelector<HTMLSelectElement>('select[aria-label="Ledger month"]')
+          : null,
+      );
     };
     if (hardwareOnly) void retry();
     else requestExit(() => void retry());

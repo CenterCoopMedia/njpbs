@@ -15,16 +15,20 @@ import { focusIsLost } from "./focus-lost";
 const ENDS = ["pointerdown", "keydown", "click"] as const;
 let stopCurrent = () => {};
 
-/** `move` puts the focus in its place, or does nothing while that place is not ready. A new call replaces the last. */
-export function focusAfterReply(move: () => void): void {
+/**
+ * `place` returns the element for the focus, or nothing while it is not on the page. A new call replaces the last.
+ * A grid that chooses its own card moves the focus itself and returns nothing; the move then shows in the focus.
+ */
+export function focusAfterReply(place: () => HTMLElement | null | undefined | void): void {
   stopCurrent();
   let moved = false;
   let frame = 0;
   const attempt = () => {
     if (moved && !focusIsLost()) return;
     const before = document.activeElement;
-    move();
-    moved = document.activeElement !== before && !focusIsLost();
+    const target = place();
+    target?.focus();
+    moved = (target ? document.activeElement === target : document.activeElement !== before) && !focusIsLost();
   };
   const schedule = () => {
     cancelAnimationFrame(frame);
