@@ -76,7 +76,6 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
       transaction.get(pointerRef),
       transaction.get(batchRef),
     ]);
-    await require("./public-release-writer-fence").assertNoReleaseWriterInTransaction({ firestore, transaction });
     const pointer = pointerSnapshot.exists
       ? assertPublicDeploymentPointer(pointerSnapshot.data())
       : initialPublicDeploymentPointer();
@@ -183,7 +182,6 @@ async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha
       transaction.get(batchRef),
       transaction.get(candidateRef),
     ]);
-    await require("./public-release-writer-fence").assertNoReleaseWriterInTransaction({ firestore, transaction });
     if (!pointerSnapshot.exists || !batchSnapshot.exists) {
       throw operatorRefusal(new PublicDeploymentStateError("The public deployment reservation does not exist"));
     }

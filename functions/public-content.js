@@ -213,16 +213,6 @@ function createCmsGetPublicPageHandler(deps = {}) {
     }
     const pageId = req.body?.pageId;
     try {
-      if (req.body?.mode === "release-installed-consumers-v2") {
-        require("./lib/public-release-pair").exact(req.body, ["mode", "nonce"]);
-        return reply(
-          req,
-          res,
-          require("./lib/public-release-installed-consumers").installedPublicReleaseConsumers({
-            nonce: req.body.nonce,
-          }),
-        );
-      }
       if (req.body?.mode === "release-selector-v2") {
         if (!(deps.releaseReadersEnabled ?? process.env.PUBLIC_RELEASE_READERS_ENABLED === "true"))
           throw new Error("Release readers are disabled");

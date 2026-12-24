@@ -15,10 +15,8 @@ modules, such as schedule, player, media and publication contracts.
 | `src/rbac.ts` | The capability core: roles, capabilities, deny-by-default `can()`, section scopes, grants as data |
 
 The modules import no framework or client library: no React, no Astro, no
-Firestore, no TipTap, and no npm package. A few modules use runtime features.
-`src/public-release-storage-batch.ts` imports `node:buffer`, and
-`src/media-origin.ts` and `src/share-upload-origin.ts` read `process.env` when
-it exists. The shared schedule DOM renderer updates only the element supplied by
+Firestore, no TipTap, and no npm package. `src/media-origin.ts` and
+`src/share-upload-origin.ts` read `process.env` when it exists. The shared schedule DOM renderer updates only the element supplied by
 its caller; the application owns its timers and network access.
 That is what lets one copy serve two apps, and it is the constraint to
 preserve: an import of a framework or a client here would force the other app to

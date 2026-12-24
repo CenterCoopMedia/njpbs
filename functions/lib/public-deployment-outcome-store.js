@@ -592,7 +592,6 @@ async function settlePublicDeploymentOutcome({
       stateError("The public media manifest completion receipt is missing");
     }
 
-    await require("./public-release-writer-fence").assertNoReleaseWriterInTransaction({ firestore, transaction });
     const pointer = assertPublicDeploymentPointer(pointerSnapshot.data());
     const storedBatch = batchSnapshot.data();
     const manifest = assertManifestCompletion({
