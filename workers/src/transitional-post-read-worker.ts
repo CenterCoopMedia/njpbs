@@ -783,6 +783,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     path: string,
     withdrawal: Withdrawal,
     slug: string,
+    lastTry: boolean,
     requestedAt = ++authority.order,
   ): Promise<WithdrawalAuthority> {
     const key = withdrawalKeyFor(path);
@@ -812,7 +813,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const entry = await running.task;
       if ((running.readOrder ?? 0) >= requestedAt || visibleAfterWithdrawal(entry.reply, withdrawal, slug))
         return entry;
-      return withdrawalAuthority(path, withdrawal, slug, requestedAt);
+      return withdrawalAuthority(path, withdrawal, slug, lastTry, requestedAt);
     }
     const pending = {} as WithdrawalRefresh;
     pending.task = (async (): Promise<WithdrawalAuthority> => {
@@ -855,6 +856,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           throw new Error("Withdrawal authority exceeds its bound");
         entry = { schemaVersion: 1, expiresAt: started + WITHDRAWAL_AUTHORITY_TTL_MS, reply: JSON.parse(text) };
       } catch {
+        // Only the last try stores its failure for the next readers; an earlier one is read again.
+        if (!lastTry) return { schemaVersion: 1, expiresAt: now() };
         entry = { schemaVersion: 1, expiresAt: now() + FAILURE_TTL_MS };
       }
       if (witnessed) {
@@ -902,7 +905,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       verifiedVisible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, gone);
     let currentAbsence = false;
     try {
-      const authority = await withdrawalAuthority(path, withdrawal, slug);
+      let authority = await withdrawalAuthority(path, withdrawal, slug, verifiedVisible);
+      // Any Post's publication ends this read's fence, and a busy CMS can miss the time limit. One more read decides
+      // before the reader gets a 503 (#114). A stored failure has not expired, so it still answers at once.
+      if (!verifiedVisible && authority.expiresAt <= now())
+        authority = await withdrawalAuthority(path, withdrawal, slug, true);
       const { reply } = authority;
       if (!reply || authority.expiresAt <= now()) return unavailableWithoutCopy(request, "tombstone-authority-retry");
       const { receipt } = reply;

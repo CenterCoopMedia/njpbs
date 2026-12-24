@@ -564,6 +564,41 @@ describe("transitional public Post authority", () => {
       await h.drain();
     });
 
+    it.each(["lost its fence", "failed", "missed the time limit"])("reads once more, with no 503, when the first read %s", async cause => {
+      const h = harness();
+      const next = republished(h);
+      let reads = 0;
+      h.authority(async () => {
+        if (++reads === 1) {
+          if (cause === "lost its fence") sharedPurge(h);
+          if (cause === "failed") throw new Error("Authority unavailable");
+          if (cause === "missed the time limit") return new Promise(() => {});
+        }
+        return structuredClone(next);
+      });
+      // A second reader arrives during the first read.
+      const both = Promise.all([h.request(), h.request()]);
+      await vi.advanceTimersByTimeAsync(3_000);
+      for (const response of await both) {
+        expect(response!.status).toBe(200);
+        expect(await response!.text()).toContain("New published version");
+      }
+      expect(reads).toBeLessThanOrEqual(3);
+      expect(h.assetPaths).not.toContain(path);
+      await h.drain();
+    });
+
+    it("stops after two failed reads", async () => {
+      const h = harness();
+      republished(h);
+      h.authority(async () => { throw new Error("Authority unavailable"); });
+      expect((await h.request())!.status).toBe(503);
+      expect(h.calls).toHaveLength(2);
+      expect((await h.request())!.status).toBe(503);
+      expect(h.calls).toHaveLength(2);
+      await h.drain();
+    });
+
     it("still refuses a copy when every read loses its fence", async () => {
       const h = harness();
       republished(h);
