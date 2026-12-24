@@ -74,6 +74,10 @@ provider/database disagreement under these same checks.
 
 ## Serving and retained copies
 
+A Page section can have a hide time (`hideAfter`, #2305). The Page projection
+drops the section when the time has passed. Built Assets and retained copies
+keep their stored bytes, and the Worker removes the passed section from the
+reply. A reply with `x-njpbs-html-sha256` is never changed after its digest.
 Owned family readers validate exact current generation/context/source, route
 owner, immutable selected output and removal watermark. Keep private/public
 read and capability contracts distinct. 404/410/redirect behavior for canonical

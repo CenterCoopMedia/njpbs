@@ -18,9 +18,14 @@ import { projectCmsServicePage } from "../src/lib/cms-service-page";
 import { renderServiceBody } from "../src/lib/cms-service-render";
 import { launchFallbackPages } from "../src/data/launch-fallback";
 import { projectCmsPage, type CmsPageDoc } from "../src/lib/cms-loader";
+import { mediaAsset, now as fixtureNow, pageDocument } from "./fixtures/published-pages/fixtures";
 
 const require = createRequire(import.meta.url);
 const reader = require("../../functions/lib/page-reader-contract.js");
+const { createPublishedSnapshot } = require("../../functions/lib/publish-snapshot.js");
+const { createPreviewSnapshot } = require("../../functions/lib/preview-snapshot.js");
+const { validateNoBuildPageSnapshot } = require("../../functions/lib/no-build-page-contract.js");
+const { projectPublicPageDocument } = require("../../functions/lib/public-content-projection.js");
 
 const END = "2027-01-01T04:59:00.000Z";
 const LATER = "2027-01-02T04:59:00.000Z";
@@ -158,6 +163,54 @@ describe("the page projection", () => {
       expect(after).toMatchObject({ title: "Contact", description: "Reach us", blocks: [] });
       expect(JSON.stringify(after)).not.toContain("notice");
     }
+  });
+});
+
+describe("from a saved page to readers", () => {
+  const saved = () => {
+    const document = pageDocument("contact") as CmsPageDoc & { blocks: PageBlock[] };
+    const blocks = placed(...document.blocks, text("notice", { hideAfter: END }));
+    return { ...document, blocks };
+  };
+  it("keeps the time in the published snapshot, Preview and the reader projection", () => {
+    const published = createPublishedSnapshot({
+      collection: "cmsPages",
+      document: { ...saved(), template: "genericPage" },
+      publishedAt: fixtureNow.toISOString(),
+      publishedBy: "fixture-editor",
+    });
+    expect(published.blocks.at(-1).hideAfter).toBe(END);
+    expect(validateNoBuildPageSnapshot({ pageId: "contact", snapshot: published }).path).toBe("/contact/");
+    expect(createPreviewSnapshot("contact", saved()).blocks.at(-1).hideAfter).toBe(END);
+    const projection = projectPublicPageDocument({
+      pageId: "contact",
+      document: { ...saved(), published },
+      now: fixtureNow,
+      assets: new Map([[mediaAsset.id, mediaAsset]]),
+    });
+    expect(projection.page.blocks.at(-1)).toMatchObject({ id: "notice", hideAfter: END });
+  });
+
+  it("still renders the page when the ended section held a dataset figure", () => {
+    const document = pageDocument("contact");
+    const figure = {
+      id: "figure-jobs",
+      type: "data_figure",
+      order: 0,
+      visible: true,
+      hideAfter: END,
+      data: { datasetId: "jobs-rate", version: { mode: "pinned", releaseId: "september-2026" }, display: "expanded" },
+    };
+    Object.assign(document.published as object, {
+      blocks: [figure],
+      datasetFigures: {
+        figures: [{ blockId: "figure-jobs", datasetId: "jobs-rate", withdrawn: true }],
+        releases: [],
+      },
+    });
+    const at = (now: number) => projectCmsPage(document, { mode: "published", now: new Date(now) })?.blocks;
+    expect(at(end - 1)).toHaveLength(1);
+    expect(at(end)).toEqual([]);
   });
 });
 

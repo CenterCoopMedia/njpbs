@@ -50,6 +50,6 @@ export function resolveHideAfter(local: string, occurrence: string, now: number)
       : "Choose a date and a time.";
   } else if (!instant) error = "This time occurs twice because the clocks move back. Choose EDT or EST.";
   else if (Date.parse(instant) <= now)
-    error = "Choose a time in the future. To hide the section now, use Hide from page.";
+    error = "Choose a time in the future. To hide it now, hide it from the page instead.";
   return { options, instant: error ? null : instant!, error };
 }

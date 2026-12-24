@@ -329,6 +329,32 @@ Use hiding when:
 Do not use hiding to conceal sensitive information that should not be stored in
 the CMS at all.
 
+### Hide a section after a date and time
+
+Use this on a Page for a notice that is true for a limited time, such as
+"Tonight's schedule change."
+
+1. Open the "..." menu of the section or the row and select **Hide after…**.
+2. Choose the date and the time. The time is always Eastern time.
+3. Select **Set time**. The section shows a label, such as "Hides Dec. 31,
+   11:59 PM."
+4. Publish the page once. Readers stop seeing the section at that time without
+   another publish.
+
+The section stays in the draft, and its label changes to "Hidden since." A
+divider that would then stand next to another divider also hides. **Preview**
+shows the page as readers see it now. To show the section again, open **Hide
+after…**, select **Remove time** or choose a later time, and publish.
+
+- For content inside a row, set the time on the row.
+- Posts and the fixed sections of a page do not have this setting.
+- The site search does not include a section that has a hide time.
+- A copy of a section keeps the time only when the time is in the future.
+- The page title, summary and share text do not change. Keep dates that expire
+  out of them.
+- A reader whose browser has JavaScript off can see the section on a stored
+  page until the next site build.
+
 After changing visibility, confirm both the block state and the outline state.
 A hidden label or status should accompany any visual styling.
 

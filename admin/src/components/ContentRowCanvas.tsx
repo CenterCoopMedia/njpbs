@@ -381,8 +381,9 @@ export function ContentRowCanvas({
                     <>
                       {view?.kind ? "Row" : "Span"} {rowNumber}
                       {!row.visible ? <span className="content-row-hidden-label">Hidden</span> : null}
+                      {row.hideAfter ? " " : null}
                       {row.hideAfter ? (
-                        <HideAfterLabel hideAfter={row.hideAfter} className="content-row-hidden-label" />
+                        <HideAfterLabel hideAfter={row.hideAfter} className="block-card-hidden-flag" />
                       ) : null}
                     </>
                   }
