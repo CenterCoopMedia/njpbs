@@ -1117,6 +1117,9 @@ export function VideoViewerBody({
                 )}
                 {commentTiming ? (
                   <div className="source-video-seek">
+                    <span className="source-video-seek-label" aria-hidden="true">
+                      Comments
+                    </span>
                     <VideoReviewSeek
                       currentSeconds={production.playbackSeconds}
                       durationMs={durationMs}
