@@ -5770,6 +5770,18 @@ export const SHOTS: Shot[] = [
           needsRefresh={false}
         />
         <SettingsPublicationStatus
+          publication={{
+            ...gallerySettingsReceipt(4),
+            missingConsumers: ["pages", "posts", "home"],
+            openPosts: { count: 2, posts: [{ id: "river-cleanup", title: "River cleanup starts in Trenton" }] },
+          }}
+          retry={async () => {}}
+          retrying={false}
+          disabled={false}
+          refresh={async () => {}}
+          needsRefresh={false}
+        />
+        <SettingsPublicationStatus
           publication={{ ...gallerySettingsReceipt(4), status: "failed", missingConsumers: ["search"] }}
           retry={async () => {}}
           retrying={false}

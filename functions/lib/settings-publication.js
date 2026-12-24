@@ -149,6 +149,23 @@ async function readSettingsPublication({ firestore, transaction, id, sourceVersi
   return { ref, queue, publication: settingsPublicationReceipt(queue) };
 }
 
+const POST_PROOF_CONSUMERS = ["pages", "home", "posts"];
+
+/** The Posts that are the only open point of a site update. They get checked again without staff, so a retry of the
+ * whole update does not help (#2164). */
+async function readSettingsOpenPosts({ firestore, accepted: { ref, queue, publication } }) {
+  const { status, missingConsumers, waitingForNewerContext } = publication;
+  if (
+    status !== "pending" ||
+    waitingForNewerContext ||
+    !missingConsumers.length ||
+    missingConsumers.some((name) => !POST_PROOF_CONSUMERS.includes(name))
+  )
+    return null;
+  const proof = (await ref.collection("confirmation").doc("page-consumers").get()).data();
+  return require("./page-consumer-proof").readOpenPosts({ firestore, queue, proof });
+}
+
 async function readPublicationPrerequisites(firestore, transaction, rootSnapshot) {
   const pointer = assertPublicDeploymentPointer(
     (rootSnapshot ?? (await transaction.get(firestore.doc("system/publicDeployment")))).data(),
@@ -386,6 +403,7 @@ module.exports = {
   settingsOperationId,
   settingsPublicationReceipt,
   readSettingsPublication,
+  readSettingsOpenPosts,
   prepareSettingsPublication,
   prepareSettingsRetry,
   PUBLIC_CONTEXT_PATH,

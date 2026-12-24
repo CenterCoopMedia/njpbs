@@ -1,5 +1,6 @@
 import { settingsPublicationFixture } from "./settings-publication-fixture";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PUBLIC_SITE_CHROME_SETTINGS_ID,
@@ -238,6 +239,23 @@ describe("addressed settings receipt status", () => {
     expect(props.save).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: "Label" })).toHaveValue("Local unsaved label");
     expect(screen.getByText(/Updating the site/)).toBeVisible();
+  });
+
+  it.each([
+    [1, "The site update is not complete, because one story could not be checked: River cleanup starts."],
+    [12, "The site update is not complete, because 12 stories could not be checked, for example River cleanup starts."],
+  ])("names the story that keeps the update open, without a retry (%i)", async (count, text) => {
+    const published = { values: values(), sourceVersion: 4, publishedAt: "2026-09-21T19:00:00.000Z" };
+    const publication = settingsPublicationFixture(4, { missingConsumers: ["pages", "posts", "home"],
+      warning: "The site update is taking longer than expected. Retry publication.",
+      openPosts: { count, posts: [{ id: "story/1", title: "River cleanup starts" }] } });
+    const load = vi.fn(async () => ({ ...documentResponse(values(), 5, published), publication }));
+    render(<MemoryRouter><PublicSiteChromeSettings {...transport({ load })} /></MemoryRouter>);
+    const link = await screen.findByRole("link", { name: "River cleanup starts" });
+    expect(link).toHaveAttribute("href", expect.stringMatching(/\/post\/story%2F1\/edit$/));
+    expect(link.closest("p")).toHaveTextContent(text);
+    expect(screen.queryByRole("button", { name: "Retry site update" })).not.toBeInTheDocument();
+    expect(screen.queryByText("The site update is complete.")).not.toBeInTheDocument();
   });
 
   it("follows an automatic retry of the same version without replacing the draft", async () => {

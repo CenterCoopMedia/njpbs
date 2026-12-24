@@ -258,39 +258,57 @@ async function readSettingsProofs(values, read, { deadline, now, onFailure = und
 }
 
 /** Cover an ordered prefix of one exact roster. A wake can lose its unfinished
- * batch, but settlement of its lease saves each complete batch from that wake. */
+ * batch, but settlement of its lease saves each complete batch from that wake.
+ * A Post that fails does not stop the others: `open` keeps its place in the roster, and after the last Post
+ * the next runs read only those (#2164). */
 async function readPostSettingsProof({ coverage, target, headers, fetchPublic, now, deadline, proof }) {
   const { entries } = coverage;
   const coverageDigest = digest([target.origin, coverage]);
   const prior = proof.postCheckpoint;
-  const start =
+  const resumes =
     prior?.coverageDigest === coverageDigest &&
     Number.isSafeInteger(prior.verified) &&
     prior.verified > 0 &&
-    prior.verified <= entries.length
-      ? prior.verified
-      : 0;
-  if (prior && !start) proof.recordPostCheckpoint(null);
-  let verified = start;
-  while (verified < entries.length && now() < deadline) {
-    const batch = entries.slice(verified, verified + PROOF_BATCH_SIZE);
-    try {
-      await readSettingsProofs(
-        batch,
-        (entry, signal) => readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }),
-        { deadline, now },
-      );
-    } catch (error) {
-      if (!endedByWake(error)) throw error;
-      break;
-    }
-    verified += batch.length;
-    proof.recordPostCheckpoint({ coverageDigest, verified });
+    prior.verified <= entries.length;
+  if (prior && !resumes) proof.recordPostCheckpoint(null);
+  let verified = resumes ? prior.verified : 0;
+  let open = (resumes && prior.open) || [];
+  const scanning = verified < entries.length;
+  const places = scanning ? [...entries.keys()].slice(verified) : open;
+  let read = 0,
+    error;
+  while (read < places.length && now() < deadline) {
+    const batch = places.slice(read, read + PROOF_BATCH_SIZE);
+    const failed = new Set();
+    let cut = false;
+    await readSettingsProofs(
+      batch,
+      (place, signal) => readPostSettingsReceipt({ entry: entries[place], target, headers, fetchPublic, signal }),
+      {
+        deadline,
+        now,
+        onFailure(place, reason) {
+          if (endedByWake(reason)) cut = true;
+          else {
+            failed.add(place);
+            error ??= reason;
+          }
+        },
+      },
+    );
+    if (cut) break;
+    read += batch.length;
+    if (scanning) verified += batch.length;
+    open = [...open.filter((place) => !batch.includes(place)), ...failed];
+    proof.recordPostCheckpoint({ coverageDigest, verified, ...(open.length ? { open } : {}) });
   }
-  const advanced = verified > start;
   // Not ready means this wake's deadline ended the reads; the next wake continues them.
-  const ready = verified === entries.length && now() < deadline;
-  return { ready, advanced };
+  const ended = read === places.length && now() < deadline;
+  return {
+    ready: ended && !open.length,
+    advanced: scanning ? read > 0 : open.length < places.length,
+    ...(ended && open.length ? { failed: open.map((place) => entries[place].postId), error } : {}),
+  };
 }
 
 module.exports = { postSettingsCoverage, readPostSettingsReceipt, readSettingsProofs, readPostSettingsProof };

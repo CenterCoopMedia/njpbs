@@ -247,6 +247,25 @@ describe("atomic public settings acceptance", () => {
     expect((await get("public-site-chrome")).body.publication.status).toBe("pending");
   });
 
+  it("names the Posts that keep an update open only when nothing else does", async () => {
+    const id = "public-site-chrome";
+    const { publication } = (await publish(id, 1)).body;
+    const ref = db.doc(`cmsPublishQueue/${publication.queueId}`);
+    const { proofKey } = await import("../../functions/lib/page-consumer-proof.js");
+    await db.doc("cmsPosts/open-story").set({ published: { metadata: { title: "Public title" } }, title: "Private draft title" });
+    const proofRef = ref.collection("confirmation").doc("page-consumers");
+    await proofRef.set({ key: proofKey((await ref.get()).data()), openPosts: { ids: ["open-story"], count: 3 } });
+    const answer = async () => (await get(id)).body.publication;
+    // The search files and lists are not ready either, so staff keep the usual message and its retry.
+    expect(await answer()).not.toHaveProperty("openPosts");
+    await verifyAggregate(publication);
+    expect(await answer()).toMatchObject({ status: "pending", missingConsumers: ["pages", "posts", "home"],
+      openPosts: { count: 3, posts: [{ id: "open-story", title: "Public title" }] } });
+    // A retry starts a new check, so the names of the old one end.
+    await ref.update({ settingsRetryAt: Timestamp.now() });
+    expect(await answer()).not.toHaveProperty("openPosts");
+  });
+
   it("surfaces an overdue receipt without changing the accepted snapshot", async () => {
     const accepted = await publish("public-site-chrome", 1);
     expect(accepted.code).toBe(200);
