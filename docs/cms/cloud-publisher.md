@@ -121,7 +121,10 @@ with its withdrawal revision in the public context (the latest 20, in
 `recentWithdrawals`). The CMS sends the addresses of every withdrawal since the
 output's receipt with the bytes, so the Worker does not wait for the durable
 catalog. Outputs that cannot carry a Page (lists, feed, content API, Programs,
-events and the video catalog) receive no Page addresses. The meaning index
+events and the video catalog) receive no Page addresses. A Page with a custom
+link also records each outside address that it has had, and every output except
+Home receives those: the Worker removes the links to them and keeps the words of
+the link. The meaning index
 receives addresses when the Worker requests source filtering. It serves a
 retained index with source paths after dropping passages with a withdrawn
 source or result URL and passages with an unproven source. The keyword index
