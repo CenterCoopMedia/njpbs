@@ -36,8 +36,20 @@ describe("the addresses of each withdrawal since a verified aggregate", () => {
         .toEqual({ revision: 4, posts: [{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }], pages: record.recordPaths });
     }
     expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, "sitemap")).toBeNull();
-    for (const output of ["listings", "authors", "videoCatalog", "home", "search"]) {
+    for (const output of ["videoCatalog", "home", "search"]) {
       expect(declaredWithdrawals(live(4, [record, post]), { withdrawalRevision: 2 }, output, { recordReaderSha: rendererSha })).toBeNull();
+    }
+  });
+
+  it("says that nothing must be removed from the lists of Posts, which only link to a Program or an Event", () => {
+    const record = { revision: 3, recordPaths: ["/programs/withdrawn/", "/shows/withdrawn/"] };
+    const declared = (output: string, entries: object[], reader?: object) =>
+      declaredWithdrawals(live(2 + entries.length, entries), { withdrawalRevision: 2 }, output, reader);
+    for (const output of ["listings", "authors"]) {
+      expect(declared(output, [record], { recordReaderSha: rendererSha })).toEqual({ revision: 3, posts: [], pages: [] });
+      // A Post that was withdrawn too is still named.
+      expect(declared(output, [record, post], { recordReaderSha: rendererSha })?.posts).toEqual([{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }]);
+      expect(declared(output, [record])).toBeNull();
     }
   });
 
