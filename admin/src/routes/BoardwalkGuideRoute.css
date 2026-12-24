@@ -82,7 +82,7 @@
   display: grid;
   grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
   align-items: start;
-  gap: var(--space-5);
+  gap: var(--group-gap);
 }
 
 .admin-guide-sidebar {

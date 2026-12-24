@@ -85,3 +85,28 @@ for (const width of [390, 1440]) {
     });
   }
 }
+
+// A box in a box costs a frame and a margin twice (#1731). Messages, choices and pictures keep their
+// own box. The settings frame is a set of panes, so only what stands inside a card counts.
+const BOXES = [
+  ["admin-settings-public-banner", ".settings-section-inspector .public-banner-status > div"],
+  ["account-settings-email", ".control-presentation-preview-panel"],
+  ["transcription-keys", ".transcription-credential-form"],
+  ["loading-users", ".users-surface .table-frame"],
+] as const;
+
+for (const [id, inner] of BOXES) {
+  test(`${id} puts no box in its panel`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/gallery.html?embed=${id}&frame=shell`);
+    if (id === "transcription-keys") await page.locator(".transcription-credentials > summary").first().click();
+    await expect(page.locator(inner).first()).toBeVisible();
+    const sides = await page.locator(inner).evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return [style.borderLeftWidth, style.borderRightWidth, style.borderBottomWidth];
+      }),
+    );
+    for (const side of sides) expect(side).toEqual(["0px", "0px", "0px"]);
+  });
+}

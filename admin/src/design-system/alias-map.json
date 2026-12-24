@@ -69,8 +69,6 @@
   "tracking-heading": "tracking",
   "layout-sidebar": "sidebar-width",
   "layout-sidebar-collapsed": "sidebar-collapsed",
-  "layout-content": "page-width",
-  "layout-reading": "reading-width",
   "layout-settings": "inspector-width",
   "target-comfortable": "control-height",
   "workspace-header-height": "header-height",

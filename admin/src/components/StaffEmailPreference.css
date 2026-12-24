@@ -1,6 +1,6 @@
 .staff-email-choices {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--group-gap);
   min-width: 0;
   margin: 0;
   border: 0;

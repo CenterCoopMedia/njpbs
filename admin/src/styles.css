@@ -1191,7 +1191,7 @@
 .control-presentation-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--group-gap);
 }
 
 .control-presentation-option {
@@ -1243,11 +1243,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-4);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  padding: var(--space-4);
-  background: var(--color-surface-soft);
+  gap: var(--group-gap);
 }
 
 .control-presentation-preview-panel > div:first-child {
@@ -2061,18 +2057,18 @@
 .public-banner-status {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-  gap: var(--space-2);
+  column-gap: var(--group-gap);
   margin: 0;
 }
 
+/* The facts already stand in a panel, so each is a row with a line and not a box of its own. */
 .public-banner-status > div {
   display: grid;
   min-width: 0;
+  align-content: start;
   gap: var(--space-1);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-surface);
-  padding: var(--space-3);
-  background: var(--color-surface-muted);
+  border-top: var(--border-width) solid var(--color-border);
+  padding-block: var(--space-3);
 }
 
 .public-banner-status dt {
@@ -7174,7 +7170,10 @@
 
 .pages-directory,
 .record-list,
-.record-editor,
+.record-editor {
+  gap: var(--group-gap);
+}
+
 .content-library {
   gap: var(--space-2);
 }
@@ -9213,6 +9212,19 @@
 .account-settings > .panel {
   min-width: 0;
   align-content: start;
+}
+
+/* The last panel stands alone in its row, so it takes the full row. */
+.account-settings > .panel:has(> .transcription-credentials) {
+  grid-column: 1 / -1;
+}
+
+/* A table in a panel has the panel's frame. */
+.users-surface .table-frame,
+.author-profiles > .panel .table-frame {
+  border-width: var(--border-width) 0 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .account-settings-actions {

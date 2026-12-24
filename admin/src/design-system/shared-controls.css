@@ -627,7 +627,8 @@ select:is(.field-control, .field):not([multiple], [size]:not([size="1"])) {
 }
 
 .content-recycle-bin {
-  margin-block-start: var(--cms-space-6);
+  /* With the page's own 16 px this is the 32 px between sections. */
+  margin-block-start: var(--group-gap);
   border: 1px solid var(--cms-line);
   border-radius: var(--cms-radius-panel);
   background: var(--cms-surface);

@@ -1,7 +1,7 @@
 .staff-access-route,
 .staff-access-workspace {
   display: grid;
-  gap: var(--cms-space-8);
+  gap: var(--section-gap);
 }
 
 .staff-access-overview {
@@ -11,7 +11,7 @@
   align-items: end;
   border: var(--cms-border-width) solid var(--cms-line);
   border-radius: var(--cms-radius-panel);
-  padding: var(--cms-space-8);
+  padding: var(--cms-space-6);
   background: var(--cms-surface);
 }
 
@@ -46,8 +46,7 @@
   gap: var(--cms-space-1);
   min-width: 0;
   border-left: 2px solid var(--cms-brand);
-  padding: var(--cms-space-2) var(--cms-space-3);
-  background: var(--cms-surface-soft);
+  padding-inline-start: var(--cms-space-3);
 }
 
 .staff-access-model dt {
