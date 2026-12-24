@@ -1080,7 +1080,7 @@ describe("multipart completion", () => {
 
     expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
     expect(results.find(({ status }) => status === "rejected").reason)
-      .toMatchObject({ status: 503 });
+      .toMatchObject({ status: 503, details: { code: "wait_for_turn" } });
     expect([...firestore.records.entries()].filter(([key, value]) =>
       key.startsWith("mediaSourcePreviewJobs/") && value.active)).toHaveLength(20);
   });
@@ -1118,9 +1118,10 @@ describe("multipart completion", () => {
       request: { sourceId: "video-library", sessionId, version: 1 },
       source: source(),
       uploader,
-    })).rejects.toMatchObject({ status: 429 });
+    })).rejects.toMatchObject({ status: 429, details: { code: "wait_for_turn" } });
     expect(complete).not.toHaveBeenCalled();
-    expect(firestore.records.get(sessionKey).status).toBe("active");
+    // The same request can be sent again when a place is free.
+    expect(firestore.records.get(sessionKey)).toMatchObject({ status: "active", version: 1 });
     expect(firestore.records.has(`mediaSourceAssets/${session.assetId}`)).toBe(false);
   });
 

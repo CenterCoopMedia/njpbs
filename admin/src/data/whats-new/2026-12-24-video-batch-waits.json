@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Every video of a batch is saved",
+  "body": "When you uploaded more than two videos together, Boardwalk could save the first two and refuse the others. Now each video waits for its turn and then finishes by itself. Its row says that it is waiting. Keep the tab open until all rows are done.",
+  "prs": []
+}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash, webcrypto } from "node:crypto";
 import { postFunction, RequestNotDispatchedError } from "../src/lib/functions";
 import { transferVideo, startVideoUpload, MAX_VIDEO_FILE_BYTES, UploadFileMismatchError, VideoUploadCompletedError } from "../src/lib/source-media-upload";
@@ -102,6 +102,51 @@ describe("resumable video transfers", () => {
     expect(options.onProgress).toHaveBeenLastCalledWith(8);
     expect(postFunction).toHaveBeenLastCalledWith("cmsCompleteSourceMediaUpload", "fresh-token",
       { sourceId: "video-library", sessionId: "session-1", version: 1 }, {}, { appCheck: true, signal: expect.any(AbortSignal) });
+  });
+  describe("when the server has no free place", () => {
+    const stored = { success: true, upload: { ...session, originalName: "news.mp4", sizeBytes: 8, lastModified: 42,
+      completedParts: ["abcd", "efgh"].map((bytes, index) => ({ partNumber: index + 1, etag: `part-${index + 1}`,
+        checksumSha256: createHash("sha256").update(bytes).digest("base64") })) } };
+    const full = () => Object.assign(new Error("Wait for your viewing copies to finish"), { status: 429, data: { code: "wait_for_turn" } });
+    const finishes = () => vi.mocked(postFunction).mock.calls.filter(([name]) => name === "cmsCompleteSourceMediaUpload");
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("waits and finishes by itself, without sending the file again", async () => {
+      const asset = { id: "asset-1" };
+      vi.mocked(postFunction).mockResolvedValueOnce(stored)
+        .mockRejectedValueOnce(full()).mockRejectedValueOnce(full()).mockResolvedValueOnce({ success: true, asset });
+      const options = callbacks();
+      const transfer = transferVideo(options);
+      await vi.waitFor(() => expect(options.onPhase).toHaveBeenLastCalledWith("waiting"));
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(transfer).resolves.toEqual(asset);
+      expect(finishes()).toHaveLength(3);
+      expect(finishes()[2].slice(0, 3)).toEqual(finishes()[0].slice(0, 3));
+      expect(options.onPhase.mock.calls.flat()).toEqual(["checking", "uploading", "finishing", "waiting"]);
+    });
+
+    it("stops the wait at once for a pause or a cancel", async () => {
+      vi.mocked(postFunction).mockResolvedValueOnce(stored).mockRejectedValue(full());
+      const controller = new AbortController(), options = { ...callbacks(), signal: controller.signal };
+      const transfer = transferVideo(options);
+      const stopped = expect(transfer).rejects.toMatchObject({ name: "AbortError" });
+      await vi.waitFor(() => expect(options.onPhase).toHaveBeenLastCalledWith("waiting"));
+      controller.abort();
+      await stopped;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(finishes()).toHaveLength(1);
+    });
+
+    it("shows any other refusal at once", async () => {
+      const ended = Object.assign(new Error("Upload session expired"), { status: 410, data: {} });
+      vi.mocked(postFunction).mockResolvedValueOnce(stored).mockRejectedValueOnce(full()).mockRejectedValueOnce(ended);
+      const options = callbacks();
+      const refused = expect(transferVideo(options)).rejects.toBe(ended);
+      await vi.waitFor(() => expect(options.onPhase).toHaveBeenLastCalledWith("waiting"));
+      await vi.advanceTimersByTimeAsync(15_000);
+      await refused;
+    });
   });
   it("rejects a different reselected file before signing any new parts", async () => {
     vi.mocked(postFunction).mockResolvedValueOnce({ success: true, upload: { ...session, originalName: "other.mp4", sizeBytes: 8, lastModified: 42, completedParts: [] } });

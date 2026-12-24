@@ -288,7 +288,13 @@ export function VideoReplaceButton({
           },
           onPhase: (phase) => {
             if (alive.current)
-              setMessage(phase === "finishing" ? "Verifying replacement upload…" : "Uploading replacement video…");
+              setMessage(
+                phase === "waiting"
+                  ? "Waiting for its turn. Keep this tab open."
+                  : phase === "finishing"
+                    ? "Verifying replacement upload…"
+                    : "Uploading replacement video…",
+              );
           },
           onSession: (value) =>
             store({
