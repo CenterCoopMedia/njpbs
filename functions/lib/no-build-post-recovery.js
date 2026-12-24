@@ -848,6 +848,8 @@ async function readReplacedRendererSha(firestore) {
  * candidate, so a Post that is not shown does not fail the proof of the release: it is
  * returned, and the caller names it. `knownFailures` gives, by Post, the publication that the release
  * before this one did not show either; a newer publication of that Post is read. `posts` names the Posts to read; without it they are chosen here.
+ * `nameWrongAnswers` is for a read that holds no lease: it returns every Post with a wrong answer, a withdrawn
+ * Post that is served again too, in place of an error for the first one.
  */
 async function verifyNoBuildPostPublicRoute({
   firestore,
@@ -858,6 +860,7 @@ async function verifyNoBuildPostPublicRoute({
   rollout = CANDIDATE_ROLLOUT,
   knownFailures = new Map(),
   posts,
+  nameWrongAnswers = false,
 }) {
   const failedPosts = [];
   if (!candidate.noBuildPost) return failedPosts;
@@ -937,8 +940,14 @@ async function verifyNoBuildPostPublicRoute({
     } catch (error) {
       // The other checks of the answer passed before its bytes were read. So readers get this publication from
       // this release, no cache keeps it, and an open record would only stop the release that corrects it.
-      if (!(error.postNotShown || error.bytesChanged) || isStatic(owner)) throw error;
-      failedPosts.push({ postId: owner.state.postId, slug: owner.state.slug, reason: error.message });
+      const settles = (error.postNotShown || error.bytesChanged) && !isStatic(owner);
+      if (!settles && !(nameWrongAnswers && (error.wrongAnswer || error.bytesChanged))) throw error;
+      failedPosts.push({
+        postId: owner.state.postId,
+        slug: owner.state.slug,
+        reason: error.message,
+        ...(error.withdrawnServed ? { withdrawnServed: true } : {}),
+      });
     }
   });
   if (JSON.stringify(await readNoBuildFamilyAdmission({ firestore })) !== JSON.stringify(admission)) {

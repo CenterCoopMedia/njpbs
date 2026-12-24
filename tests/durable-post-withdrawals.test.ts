@@ -68,7 +68,7 @@ beforeAll(async () => {
   await runtime.ready;
 });
 
-it("serves a newer reachable republish, retains its tombstone during outage, and refuses older or render-raced authority", async () => {
+it("serves a newer reachable republish, and refuses older or render-raced authority", async () => {
   await asyncR2Bucket(runtime, "WITHDRAWALS").put(key, encodeWithdrawalManifest(manifest, workerName));
   for (const method of ["GET", "HEAD"]) {
     await asyncR2Bucket(runtime, "WITHDRAWALS").put(key, encodeWithdrawalManifest(manifest, workerName));
@@ -78,7 +78,7 @@ it("serves a newer reachable republish, retains its tombstone during outage, and
     const alias = await runtime.dispatchFetch("https://njpbs.org/posts/old-story/?mode=republished", { method, redirect: "manual" });
     expect(alias.status).toBe(308);
     expect(alias.headers.get("location")).toBe("/posts/removed-story/");
-    for (const mode of ["", "older-visible", "withdraw-during-render"]) {
+    for (const mode of ["older-visible", "withdraw-during-render"]) {
       const gone = await runtime.dispatchFetch(`https://njpbs.org/posts/removed-story/?mode=${mode}`, { method });
       expect(gone.status).toBe(410);
       expect(await gone.text()).toBe("");
@@ -93,17 +93,16 @@ it("serves a newer reachable republish, retains its tombstone during outage, and
 });
 afterAll(async () => { await runtime?.dispose(); });
 
-it("keeps canonical and retained alias tombstones during an outage through the actual R2 binding", async () => {
+it("does not say gone, and shows no copy, for a Post with a tombstone while the CMS cannot answer", async () => {
   const bucket = asyncR2Bucket(runtime, "WITHDRAWALS");
   await bucket.put(key, encodeWithdrawalManifest(manifest, workerName));
   for (const slug of ["removed-story", "old-story"]) for (const method of ["GET", "HEAD"]) for (const mode of ["", "renderer-cold"]) {
     const response = await runtime.dispatchFetch(`https://njpbs.org/posts/${slug}/?mode=${mode}`, { method });
-    expect(response.status).toBe(410);
+    expect(response.status).toBe(503);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(response.headers.get("x-njpbs-content-source")).toBe("durable-post-withdrawal");
-    expect(response.headers.get("x-njpbs-gone-branch")).toBe(
-      mode === "renderer-cold" ? "post-tombstone-renderer" : "post-tombstone-authority");
-    expect(await response.text()).toBe("");
+    expect(response.headers.get("retry-after")).toBe("1");
+    expect(response.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-authority-retry");
+    expect(await response.text()).toBe(method === "HEAD" ? "" : "Content is being updated.");
   }
 });
 
@@ -118,6 +117,7 @@ it("keeps unknown Posts on Assets, refuses Assets on R2 failure and checks tombs
   const before = await (await runtime.dispatchFetch("https://njpbs.org/stats")).json() as { reads: number };
   const live = await runtime.dispatchFetch("https://njpbs.org/posts/removed-story/?mode=healthy");
   expect(live.status).toBe(410);
+  expect(live.headers.get("x-njpbs-gone-branch")).toBe("post-tombstone-unowned");
   const gone = await runtime.dispatchFetch("https://njpbs.org/posts/removed-story/?mode=warm-gone");
   expect(gone.status).toBe(410);
   const after = await (await runtime.dispatchFetch("https://njpbs.org/stats")).json() as { reads: number };

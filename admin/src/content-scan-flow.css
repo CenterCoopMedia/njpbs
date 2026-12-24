@@ -67,7 +67,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--cms-space-5);
-  margin-block-end: var(--cms-space-6);
+  margin-block-end: var(--group-gap);
 }
 
 .content-browse-heading-copy {
@@ -1085,6 +1085,11 @@ tr:focus-within .browse-row-inline {
   .content-browse-heading {
     display: grid;
     gap: var(--cms-space-4);
+  }
+
+  /* An empty place for actions would still take a gap of the grid. */
+  .content-browse-heading-actions:empty {
+    display: none;
   }
 
   .content-browse-heading-actions {

@@ -127,15 +127,15 @@ beforeEach(async () => {
   await asyncR2Bucket(runtime, "WITHDRAWALS").delete(key);
 });
 
-it("publishes the transaction marker before completion and serves 410 through every outage", async () => {
+it("publishes the transaction marker before completion and shows no copy in any outage", async () => {
   await publishPageWithdrawalCatalog(options(), async () => observation());
   for (const mode of ["deploying", "mismatch", "missing-claim", "timeout", "renderer-down"]) {
     for (const path of ["/contact/", "/old-contact/"])
       for (const method of ["GET", "HEAD"]) {
         const response = await runtime.dispatchFetch(`${target.origin}${path}?mode=${mode}`, { method });
-        expect(response.status).toBe(410);
-        expect(await response.text()).toBe("");
-        expect(response.headers.get("x-njpbs-content-source")).toBe("durable-page-withdrawal");
+        expect(response.status).toBe(503);
+        expect(await response.text()).toBe(method === "HEAD" ? "" : "Page unavailable");
+        expect(response.headers.get("cache-control")).toBe("no-store");
       }
   }
   expect((await current()).withdrawals[0]).toMatchObject({ pageId: "contact", revision: 3, operationId });

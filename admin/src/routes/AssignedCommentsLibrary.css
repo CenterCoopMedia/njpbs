@@ -4,7 +4,7 @@
 
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--cms-space-6);
+  gap: var(--section-gap) var(--cms-space-6);
 }
 
 .media-comments-columns.side-by-side {

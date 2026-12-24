@@ -240,7 +240,7 @@ it("keeps R2 revision 3 when a revision 4 republish scan races a Firestore-only 
   });
   const request = (method = "GET") => worker.fetch(new Request(`${target.origin}/posts/story/`, { method }));
   // Fresh empty cache, with only the newer private withdrawal committed.
-  expect((await request())?.status).toBe(410);
+  expect((await request())?.status).toBe(503);
   down = false;
   cache.clear();
   const currentRemoval = await request();
@@ -302,7 +302,7 @@ it("caches successful republish authority for 60 seconds while fresh newer R2 wi
   expect((await request())?.status).toBe(200);
   expect(reads).toBe(1);
   clock += 1;
-  expect((await request())?.status).toBe(410);
+  expect((await request())?.status).toBe(503);
   const backoff = await request("HEAD");
   expect(backoff?.status).toBe(503);
   expect(backoff?.headers.get("cache-control")).toBe("no-store");
@@ -381,7 +381,7 @@ it.each(["production", "development"])(
     expect(authorityEntries.every(([, response]) => response.headers.get("cache-tag") === tag)).toBe(true);
     for (const [url, response] of entries) if (response.headers.get("cache-tag") === tag) entries.delete(url);
     down = true;
-    expect((await request())?.status).toBe(410);
+    expect((await request())?.status).toBe(503);
     expect(reads).toBe(2);
     expect(assets).toBe(0);
     expect(identities).toBe(1); // Only the initial successful GET needs its code identity.

@@ -1,3 +1,11 @@
+/* The space between the tabs and every media page. It stands here, not in the style of one page,
+   because the styles of the other pages load only when they open. */
+.media-workspace {
+  display: grid;
+  gap: var(--group-gap);
+  min-width: 0;
+}
+
 /* The tab strip and the upload control for tabs that do not already have one. The strip
    keeps its own sideways scroll. At a phone width the control takes the next line. */
 .media-workspace-bar {
@@ -59,7 +67,7 @@
   --media-grid-gap: var(--cms-space-4);
   --media-card-pad: 10px;
   min-width: 0;
-  gap: var(--cms-space-6);
+  gap: var(--group-gap);
   container: media-library / inline-size;
 }
 
@@ -87,7 +95,7 @@
   --studio-control-height: var(--cms-control-height);
   --studio-icon-control: var(--cms-control-height);
   --studio-gap: var(--space-1);
-  --studio-section-gap: var(--space-3);
+  --studio-section-gap: var(--space-2);
   --studio-gutter: var(--space-4);
   --studio-panel-padding: var(--space-2);
   --studio-row-padding-block: var(--space-1);
@@ -103,7 +111,7 @@
   --studio-control-height: 3rem;
   --studio-icon-control: 3rem;
   --studio-gap: var(--space-3);
-  --studio-section-gap: var(--space-6);
+  --studio-section-gap: var(--space-5);
   --studio-gutter: clamp(1rem, 2vw, 2rem);
   --studio-panel-padding: var(--space-6);
   --studio-row-padding-block: var(--space-3);
@@ -479,7 +487,7 @@
   --media-card-pad: 10px;
   min-width: 0;
   display: grid;
-  gap: var(--cms-space-5);
+  gap: var(--group-gap);
 }
 
 .favorite-media-video-preview {

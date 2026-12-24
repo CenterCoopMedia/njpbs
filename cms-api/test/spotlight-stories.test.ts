@@ -68,9 +68,19 @@ it("saves, replaces and removes stories, so the search finds only the present te
   await expect(
     post([
       { id: "b", row: null },
-      { id: "c", row: { ...row("c", "C"), date: null } },
+      { id: "c", row: { ...row("c", "C"), title: null } },
     ]),
   ).rejects.toThrow();
+  for (const date of [null, "", "2020-02-30", "2020-13-01", "2020-1-2", "January 2, 2020", "2020-01-02T05:00:00Z"]) {
+    const refused = await post([
+      { id: "b", row: null },
+      { id: "c", row: { ...row("c", "C"), date } },
+    ]);
+    expect([refused.status, await refused.json()]).toEqual([
+      422,
+      { error: `The story c has no real date: ${JSON.stringify(date)}` },
+    ]);
+  }
   expect(await find("reed")).toEqual(["b"]);
 });
 
@@ -232,6 +242,16 @@ it("lists one of two equal stories, and names its address for the other one", as
   expect(
     await Promise.all(["wp-1000", "post", "later-post-again", "wp-999", "wp-other-day", "none"].map(main)),
   ).toEqual(["wp-999", "wp-copied", "later-post", null, null, null]);
+  // One story with a wrong date, saved before the check, stays in the lists and does not stop them.
+  const setDate = (date: string) =>
+    runInDurableObject(SPOTLIGHT_STORIES.getByName("published"), (_: SpotlightStories, { storage }) => {
+      storage.sql.exec("UPDATE story SET date = ? WHERE id = 'post'", date);
+    });
+  await setDate("");
+  await post([{ id: "none", row: null }]);
+  expect(await Promise.all(["post", "wp-1000"].map(main))).toEqual([null, "wp-999"]);
+  expect(stories(await reader().searchSpotlight({ ...all, query: "copied" }, address))).toContain("post");
+  await setDate("2034-01-03");
   // Without the first one, the lists show the other.
   await post([{ id: "wp-999", row: null }]);
   expect(await main("wp-1000")).toBeNull();

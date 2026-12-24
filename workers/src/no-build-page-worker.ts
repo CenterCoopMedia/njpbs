@@ -252,15 +252,15 @@ export function createNoBuildPageWorker(deps: {
     const path = pagePath(new URL(request.url).pathname);
     if (["GET", "HEAD"].includes(request.method) && deps.readWithdrawal && path) {
       // Static copies predate later withdrawals. Unknown durable state never
-      // authorizes a last-good or Assets copy of a withdrawable Page path.
+      // authorizes a last-good or Assets copy of a withdrawable Page path. A marker
+      // stays after a republish, so without a CMS answer it is unknown state too (#114).
       const known = () =>
         measure("withdrawal", () => deps.readWithdrawal!(path)).then(
           (latest) => ({ latest }),
           () => null,
         );
       const first = await known();
-      if (!first) return unavailable(request.method === "HEAD", "page-fallback-withdrawal-unknown");
-      if (first.latest) return durableGone(first.latest);
+      if (!first || first.latest) return unavailable(request.method === "HEAD", "page-fallback-withdrawal-unknown");
       if (deps.lastGood) {
         let retained: Response | null | undefined;
         try {
@@ -272,8 +272,9 @@ export function createNoBuildPageWorker(deps: {
         if (retained) {
           // Read withdrawal state again after storage I/O.
           const current = await known();
-          if (!current) return unavailable(request.method === "HEAD", "page-fallback-withdrawal-unknown");
-          return current.latest ? durableGone(current.latest) : retained;
+          return current && !current.latest
+            ? retained
+            : unavailable(request.method === "HEAD", "page-fallback-withdrawal-unknown");
         }
       }
     }
@@ -515,10 +516,11 @@ export function createNoBuildPageWorker(deps: {
         if (deps.withdrawalsOnly && !withdrawal) return null;
         // The binding is a compiled-code capability marker, never admission. An
         // older dev release has no Page lane and keeps its frozen Assets contract.
-        if (!deps.rendererReady) return withdrawal ? durableGone(withdrawal) : pageFallback();
+        if (!deps.rendererReady) return withdrawal ? unavailable(head, "page-withdrawal-unknown") : pageFallback();
         async function servingRefusal(reply: NoBuildPageReply): Promise<Response | null> {
+          if (reply.kind === "schedule-unavailable")
+            return withdrawal ? unavailable(head, "page-withdrawal-unknown") : pageFallback();
           if (withdrawal) return durableGone(withdrawal);
-          if (reply.kind === "schedule-unavailable") return pageFallback();
           if (deps.readWithdrawal) {
             try {
               const latest = await measure("withdrawal", () => deps.readWithdrawal!(path));
@@ -576,7 +578,7 @@ export function createNoBuildPageWorker(deps: {
           // A changed withdrawal/redirect may take one final terminal-only pass.
           for (let attempt = 0; attempt <= MAX_PAGE_RENDER_ATTEMPTS; attempt++) {
             checkBudget();
-            if (withdrawal && !outranksWithdrawal(reply, withdrawal, path)) return durableGone(withdrawal);
+            if (withdrawal && !outranksWithdrawal(reply, withdrawal, path)) return servingRefusal(reply);
             if (candidate && (await cacheWork(() => responseCache.matches(candidate, reply)))) {
               if ((reply.receipt || attempt > 0) && deps.readWithdrawal) {
                 let latest: PageWithdrawal | null = null;
@@ -585,7 +587,7 @@ export function createNoBuildPageWorker(deps: {
                 } catch {
                   /* Known absence still wins. */
                 }
-                if (withdrawal && !latest) return durableGone(withdrawal);
+                if (withdrawal && !latest) return unavailable(head, "page-withdrawal-unknown");
                 if (latest && !outranksWithdrawal(reply, latest, path)) return durableGone(latest);
               }
               if (candidate.expiresAt > nowMs() && cacheablePageDecision(reply, nowMs())) {
@@ -746,7 +748,7 @@ export function createNoBuildPageWorker(deps: {
                 } catch {
                   withdrawalKnown = false;
                 }
-                if (withdrawal && !latest) return durableGone(withdrawal);
+                if (withdrawal && !latest) return unavailable(head, "page-withdrawal-unknown");
                 if (latest && !outranksWithdrawal(reply, latest, path)) return durableGone(latest);
               }
               if (authorityUnchanged && homeFence) await cacheWork(() => qualifyHome(reply, homeFence));
@@ -875,9 +877,9 @@ export function createNoBuildPageWorker(deps: {
               try {
                 latest = await measure("withdrawal", () => deps.readWithdrawal!(path));
               } catch {
-                /* A known tombstone still wins; unknown storage follows Post failure behavior. */
+                /* Unknown storage follows Post failure behavior. */
               }
-              if (withdrawal && !latest) return durableGone(withdrawal);
+              if (withdrawal && !latest) return unavailable(head, "page-withdrawal-unknown");
               if (latest && !outranksWithdrawal(reply, latest, path)) return durableGone(latest);
               if (
                 latest &&
@@ -896,7 +898,7 @@ export function createNoBuildPageWorker(deps: {
           }
           throw new Error("Page render attempts exhausted");
         } catch {
-          return withdrawal ? durableGone(withdrawal) : pageFallback();
+          return withdrawal ? unavailable(head, "page-withdrawal-unknown") : pageFallback();
         }
       }
       const response = await serve();

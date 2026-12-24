@@ -76,7 +76,7 @@
 
 .plugins-library {
   display: grid;
-  gap: var(--cms-space-5);
+  gap: var(--group-gap);
   justify-items: start;
 }
 

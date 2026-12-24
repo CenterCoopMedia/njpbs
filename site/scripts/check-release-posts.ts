@@ -76,7 +76,18 @@ export async function checkLiveReleasePosts({
     headers: publicationReadHeaders(publicationAccess),
     posts: new Set([...record.posts, ...changed]),
     knownFailures: new Map(record.alreadyBroken),
+    nameWrongAnswers: true,
   });
+}
+
+/** The withdrawn Posts are last, because the release tool repeats the last lines of a failed step. */
+export function failedPostText(failedPosts: FailedPost[]): string {
+  const wrong = failedPosts.filter((post) => !post.withdrawnServed);
+  const served = failedPosts.filter((post) => post.withdrawnServed);
+  return [
+    ...(wrong.length ? [`The live release gives a wrong answer for ${wrong.length} Post(s):`, postLines(wrong)] : []),
+    ...(served.length ? [`The live release shows ${served.length} withdrawn Post(s) again:`, postLines(served)] : []),
+  ].join("\n");
 }
 
 /** Credentials arrive as they do for the activation: the service account on descriptor 4, development Access on 5. */
@@ -104,9 +115,7 @@ export async function main([preparedArtifactPath] = process.argv.slice(2)): Prom
       });
       process.stdout.write(`${JSON.stringify({ ok: failedPosts.length === 0, failedPosts })}\n`);
       if (failedPosts.length) {
-        process.stderr.write(
-          `The live release does not show ${failedPosts.length} Post(s):\n${postLines(failedPosts)}\n`,
-        );
+        process.stderr.write(`${failedPostText(failedPosts)}\n`);
         process.exitCode = 1;
       }
     } finally {

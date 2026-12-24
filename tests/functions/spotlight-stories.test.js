@@ -121,4 +121,6 @@ it("sends the changes with the server credential, and repeats after a refusal", 
     "https://dev-api.example.org/_internal/spotlight-stories", "fixture-edge", `[{"id":"${ID}","row":null}]`]);
   fetchImpl.mockResolvedValue(new Response(null, { status: 503 }));
   await expect(saveStories([], { secret: "fixture-edge", fetchImpl })).rejects.toThrow("answered 503");
+  fetchImpl.mockResolvedValue(Response.json({ error: "The story wp-1 has no real date" }, { status: 422 }));
+  await expect(saveStories([], { secret: "fixture-edge", fetchImpl })).rejects.toThrow("The story wp-1 has no real date");
 });
