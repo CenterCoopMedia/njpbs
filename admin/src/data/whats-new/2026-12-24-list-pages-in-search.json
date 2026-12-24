@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Search engines can list Posts, Programs and Events",
+  "body": "The Posts, Programs, Events and RSS feeds pages told search engines to leave them out. They no longer do, and they are now in the sitemap.",
+  "prs": []
+}

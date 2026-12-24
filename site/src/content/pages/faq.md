@@ -4,7 +4,7 @@ description: "Answers about the NJ PBS operator transition, PBS Passport, donati
 order: 21
 priority: true
 draft: false
-noindex: true
+noindex: false
 conditional: false
 sections:
   - "NJ PBS operations"
