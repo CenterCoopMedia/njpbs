@@ -202,14 +202,15 @@ it("lists one of two equal stories, and names its address for the other one", as
     row: { ...row(id, title), date: "2034-01-02", publishedAt: `2034-01-02T0${hour}:00:00Z`, ...changes },
   });
   await post([
-    story("wp-1000", 6, "Double", { categories: ["Only the second"] }),
-    story("wp-999", 7, "Double"),
-    story("post", 5, "Copied"),
+    story("wp-1000", 6, "double – Story ", { categories: ["Only the second"] }),
+    story("wp-999", 7, "Double Story"),
+    story("post", 5, "Copied ", { date: "2034-01-03" }),
+    story("later-post", 5, "Copied", { date: "2034-01-04" }),
     story("wp-copied", 9, "Copied"),
-    story("wp-other-day", 6, "Double", { date: "2034-01-03" }),
+    story("wp-other-day", 6, "Double Story", { date: "2034-01-03" }),
     ...Array.from({ length: 6 }, (_, n) => story(`wp-single-${n}`, 1, `Single ${n}`)),
   ]);
-  const listed = ["wp-999", "wp-copied", "wp-other-day"];
+  const listed = ["later-post", "wp-999", "wp-copied", "wp-other-day"];
   const slugs = (found: unknown) =>
     (found as { slug: string }[]).map(({ slug }) => slug).filter((slug) => !slug.startsWith("wp-single"));
   const stories = (found: unknown) => slugs((found as { stories: { slug: string }[] }).stories).sort();

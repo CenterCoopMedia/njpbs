@@ -43,3 +43,10 @@ const slug = (name: string): string =>
 
 /** The address name of an archive author, or null for an organization. */
 export const archiveAuthorSlug = (name: string): string | null => (ORGANIZATIONS.has(name) ? null : slug(name) || null);
+
+/** The letters and digits of a title. The two copies of a story can differ in capitals, spaces and dashes. */
+export const archiveTitleKey = (title: string): string =>
+  title
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");

@@ -6,7 +6,7 @@
 //
 // Development only until management approves the move (#1395).
 
-const { archiveAuthorSlug } = require("./archive-authors-contract");
+const { archiveAuthorSlug, archiveTitleKey } = require("./archive-authors-contract");
 const { IMPORT_RECORDS, STORIES, STORY_ID, takenOver } = require("./spotlight-archive");
 
 const AUTHORS = "spotlightArchiveAuthors";
@@ -75,10 +75,10 @@ function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
   return [...[...authors.values()].map(authorDocument), ...moved];
 }
 
-/** Some stories are in the archive two times, with one title and one date. The page shows the lowest number. */
+/** Some stories are in the archive two times, with one title on one day. The page shows the lowest number. */
 function withoutDoubles(stories) {
   const number = ({ id }) => Number(id.split("-").at(-1));
-  const same = (a, b) => a.title === b.title && a.date === b.date;
+  const same = (a, b) => a.date === b.date && archiveTitleKey(a.title) === archiveTitleKey(b.title);
   return stories.filter((story) => !stories.some((other) => same(story, other) && number(other) < number(story)));
 }
 
