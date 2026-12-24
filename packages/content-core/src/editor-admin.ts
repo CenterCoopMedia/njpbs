@@ -26,7 +26,9 @@ import { hideAfterError } from "./section-hide.ts";
 import { GOOGLE_FORM_DEFAULT_HEIGHT, GOOGLE_FORM_HEIGHT_LIMITS } from "./google-form.ts";
 import {
   BLOCK_TYPES,
+  IMAGE_GALLERY_MAX,
   NESTED_MEDIA_COLLECTION_MAX,
+  PAGE_IMAGE_GALLERY_MAX,
   SCROLL_STORY_LIMITS,
   type BlockType,
   type ProgramRecord,
@@ -412,6 +414,24 @@ function clampIndex(i: number, max: number): number {
   return Math.max(0, Math.min(Math.trunc(i), max));
 }
 
+/** The most images one gallery holds: a post takes the save's whole file limit, a page takes fewer. */
+export function imageGalleryMax(section: SectionId): number {
+  return section === "post" ? IMAGE_GALLERY_MAX : PAGE_IMAGE_GALLERY_MAX;
+}
+
+function pageGalleryError(section: SectionId, blocks: readonly EditorBlock[]) {
+  const max = PAGE_IMAGE_GALLERY_MAX;
+  for (const block of blocks) {
+    const images = block.type === "image_gallery" && (block as { data?: { images?: unknown } }).data?.images;
+    if (section !== "post" && Array.isArray(images) && images.length > max)
+      return {
+        reason: `An image gallery on a page can hold at most ${max} images. Remove ${images.length - max} to save.`,
+        detail: `image gallery has ${images.length} images, over the ${max} cap in ${section}`,
+      };
+  }
+  return null;
+}
+
 // A section's block list is valid when every block is allowed in that section, every
 // id is present and unique, and no type or the page as a whole exceeds its cap. This
 // is the save invariant, and it is the SAVE BOUNDARY's gate: a load/save boundary
@@ -439,6 +459,8 @@ export function validateSection(
       reason: "Bio cards are available only inside Posts.",
       detail: `Bios are not allowed in ${section}`,
     };
+  const galleryError = pageGalleryError(section, blocks);
+  if (galleryError) return galleryError;
   const seen = new Set<string>();
   const counts = new Map<BlockType, number>();
   for (const [i, b] of blocks.entries()) {
@@ -1490,7 +1512,7 @@ const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } =
       help: "Add images to the gallery, each with its own alt text.",
       kind: "list",
       required: true,
-      maxItems: NESTED_MEDIA_COLLECTION_MAX,
+      maxItems: IMAGE_GALLERY_MAX,
       itemFields: IMAGE_ITEM_FIELDS,
     },
   ],

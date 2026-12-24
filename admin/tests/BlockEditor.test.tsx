@@ -1723,13 +1723,12 @@ describe("BlockEditor component fields", () => {
       <BlockEditor section="home" newId={counterIds()} loadMedia={loadMedia} />,
     );
     addBlock("image gallery");
-    fireEvent.click(screen.getByRole("button", { name: "Add image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add images" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^News desk, image/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 image" }));
 
     expect(screen.queryByPlaceholderText("Asset id")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
-    await chooseNewsDesk();
-
-    expect(screen.getByDisplayValue("News desk")).toBeVisible();
+    expect(await screen.findByDisplayValue("News desk")).toBeVisible();
   });
 
   it("keeps an unsaved Post image draft while a chooser upload comes back selected", async () => {
@@ -1800,6 +1799,59 @@ describe("BlockEditor component fields", () => {
     ]);
   });
 
+  it("offers a gallery only the files the save still takes in the whole post", async () => {
+    const records = ["first", "second", "third"].map((id) => ({ ...pickerImage, id }));
+    const loadMedia = vi.fn().mockResolvedValue({
+      success: true,
+      records,
+      total: 3,
+      allCount: 3,
+      page: 1,
+      pageCount: 1,
+      categoryCounts: { news: 3 },
+      kindCounts: { image: 3, document: 0 },
+    });
+    const block = (type: string, data: Record<string, unknown>, order: number) =>
+      ({ id: type, type, order, visible: true, data }) as AdminBlock;
+    const documents = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ assetId: `file-${index}`, title: `File ${index}`, itemId: `file-item-${index}` }));
+    // 97 files, the lead photo and "first" leave room for one new file; "first" costs nothing.
+    const blocks = [
+      block("image_gallery", { images: [] }, 0),
+      block("document_list", { documents: documents(97) }, 1),
+      { ...block("image", { assetId: "first" }, 2), id: "image" },
+    ];
+    render(
+      <BlockEditor
+        section="post"
+        initialBlocks={blocks}
+        contentFields={{ heroImage: "lead-photo" }}
+        loadMedia={loadMedia}
+      />,
+    );
+    editBlock("Edit image gallery 1");
+    fireEvent.click(screen.getAllByRole("button", { name: "Add images" })[0]);
+    for (const tile of await screen.findAllByRole("button", { name: /^News desk, image/ })) fireEvent.click(tile);
+    expect(screen.getByText(/You can add 1 more new file\./)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add 2 images" })).toBeEnabled();
+  });
+
+  it("says how many images a gallery on a page holds when it is full", () => {
+    const images = Array.from({ length: 12 }, (_, index) => ({ assetId: `photo-${index}`, itemId: `item-${index}` }));
+    render(
+      <BlockEditor
+        section="home"
+        initialBlocks={[{ id: "g", type: "image_gallery", order: 0, visible: true, data: { images } } as AdminBlock]}
+        loadMedia={vi.fn()}
+      />,
+    );
+    editBlock("Edit image gallery 1");
+    expect(screen.getByRole("button", { name: "Add images" })).toBeDisabled();
+    expect(
+      screen.getByText(/A gallery on a page holds 12 images\. A gallery in a post holds 100\./),
+    ).toBeVisible();
+  });
+
   it("offers the same chooser upload path for a Post gallery image", async () => {
     const loadMedia = vi.fn().mockResolvedValue({
       success: true as const,
@@ -1822,10 +1874,9 @@ describe("BlockEditor component fields", () => {
       </ShellProvider>,
     );
     addBlock("image gallery");
-    fireEvent.click(screen.getByRole("button", { name: "Add image" }));
-    fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add images" }));
     await uploadThroughChooser(pickerImage);
-    fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 image" }));
 
     expect(await screen.findByDisplayValue("News desk")).toBeVisible();
   });

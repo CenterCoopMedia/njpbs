@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Choose photos with the keyboard, and add many to a gallery at once",
+  "body": "In the picture and video choosers, the arrow keys now move between the cards and the space bar selects one. In an image gallery, choose Add images and select all the photos you want. Boardwalk adds them in the order in which you select them. Photos you upload from that window are selected for you. Hold Shift to select a range. A gallery in a post now holds up to 100 images; before, it held 12. A gallery on a page still holds 12. One post can use 100 different files in total.",
+  "prs": []
+}

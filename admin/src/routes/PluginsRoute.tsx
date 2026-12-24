@@ -130,7 +130,7 @@ const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; d
     On: {
       tone: "success",
       icon: "check",
-      detail: "Feeds publish automatically after a publisher approves the first feed.",
+      detail: "Feeds publish automatically after a publisher approves the first feed, unless each feed needs approval.",
     },
   };
 
@@ -1689,6 +1689,7 @@ function ConnectionRow({
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const declineReason = useRef("");
   const datasetTitle = (id: string | undefined) =>
     datasets.items.find((dataset) => dataset.id === id)?.title ?? id ?? "Unknown dataset";
   const state = connection ? connectionState(connection) : "Not connected";
@@ -1713,7 +1714,7 @@ function ConnectionRow({
       title: `${connection ? "Change the dataset for" : "Connect"} ${title}?`,
       body: [
         `Feeds for ${title} will go to the Boardwalk dataset ${datasetTitle(datasetId)}.`,
-        "The next feed waits for a publisher to approve it. Later feeds publish on their own until someone pauses the connection.",
+        `The next feed waits for a publisher to approve it. ${laterFeeds}`,
       ],
       confirmLabel: connection ? "Confirm dataset" : "Connect",
       busyLabel: "Saving",
@@ -1725,12 +1726,20 @@ function ConnectionRow({
         refresh();
       },
     });
-  // Pause takes effect at once and asks nothing, so its failure shows here, beside the connection.
-  async function pause() {
+  // A feed can also wait behind a dataset refresh. The next one then publishes without a decision.
+  const nextFeed =
+    connection?.reviewFeeds || connection?.authorizedConfigRevision !== connection?.configRevision
+      ? "The next feed waits for approval."
+      : "The next feed publishes on its own.";
+  const laterFeeds = connection?.reviewFeeds
+    ? "The next feed waits for approval too."
+    : "Later feeds publish on their own until someone pauses the connection.";
+  // Pause and the review setting take effect at once and ask nothing, so a failure shows beside the connection.
+  async function save(change: () => Promise<unknown>) {
     setBusy(true);
     setError("");
     try {
-      await api.connection({ action: "pause", pluginId, datasetKey, baseVersion });
+      await change();
       refresh();
     } catch (cause) {
       setError(errorText(cause));
@@ -1841,9 +1850,7 @@ function ConnectionRow({
                   onClick={() =>
                     ask({
                       title: `Approve the waiting feed for ${title}?`,
-                      body: [
-                        `It publishes to ${datasetTitle(connection.config?.datasetId)} now. Later feeds publish on their own until someone pauses the connection.`,
-                      ],
+                      body: [`It publishes to ${datasetTitle(connection.config?.datasetId)} now. ${laterFeeds}`],
                       content: <FeedFigures connection={connection} />,
                       confirmLabel: "Approve and publish",
                       busyLabel: "Publishing",
@@ -1862,6 +1869,41 @@ function ConnectionRow({
                 >
                   <Icon name="check" />
                   Approve
+                </Button>
+              ) : null}
+              {connection.pendingDigest && !removed ? (
+                <Button
+                  onClick={() => {
+                    declineReason.current = "";
+                    ask({
+                      title: `Decline the waiting feed for ${title}?`,
+                      body: [`The published numbers stay as they are. ${nextFeed}`],
+                      content: (
+                        <label className="plugins-decline">
+                          Reason
+                          <Textarea
+                            rows={2}
+                            maxLength={500}
+                            onChange={(event) => {
+                              declineReason.current = event.target.value.trim();
+                            }}
+                          />
+                        </label>
+                      ),
+                      confirmLabel: "Decline feed",
+                      busyLabel: "Declining",
+                      run: async () => {
+                        const reason = declineReason.current;
+                        if (!reason) throw new Error("Say why you decline this feed.");
+                        const pendingDigest = connection.pendingDigest ?? "";
+                        await api.decline({ pluginId, datasetKey, baseVersion, pendingDigest, reason });
+                        refresh();
+                      },
+                    });
+                  }}
+                >
+                  <Icon name="close" />
+                  Decline
                 </Button>
               ) : null}
               {connection.paused ? (
@@ -1887,14 +1929,39 @@ function ConnectionRow({
                   </Button>
                 ) : null
               ) : (
-                <Button disabled={busy} onClick={() => void pause()}>
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void save(() => api.connection({ action: "pause", pluginId, datasetKey, baseVersion }))
+                  }
+                >
                   <Icon name="pause" />
-                  {busy ? "Pausing" : "Pause"}
+                  Pause
                 </Button>
               )}
             </div>
           ) : null}
         </div>
+      ) : null}
+      {connection && canAct && !removed ? (
+        <label className="plugins-review-feeds">
+          <input
+            type="checkbox"
+            checked={connection.reviewFeeds}
+            disabled={busy || refreshing || Boolean(connection.reviewFeeds && connection.pendingCommit)}
+            onChange={(event) => {
+              const reviewFeeds = event.target.checked;
+              void save(() => api.reviewFeeds({ pluginId, datasetKey, baseVersion, reviewFeeds }));
+            }}
+          />
+          Approve each feed before it publishes
+        </label>
+      ) : null}
+      {connection?.declined && !connection.pendingCommit ? (
+        <p className="plugins-muted">
+          Feed declined {dateLabel(connection.declined.at)} by {connection.declined.byName}:{" "}
+          {connection.declined.reason}
+        </p>
       ) : null}
       {connection?.lastHoldReason && state === "Held" ? (
         <InlineMessage tone="warning" title="Held">
@@ -1907,14 +1974,18 @@ function ConnectionRow({
           {connection.feedFailure.reason} It stays until that feed or a newer one passes.
         </InlineMessage>
       ) : null}
-      {connection && state === "No feed yet" ? (
+      {connection && state === "No feed yet" && !connection.declined ? (
         <p className="plugins-muted">No feed has arrived yet. {connection.lastHoldReason}</p>
       ) : null}
-      {connection && canConnect && !connection.lastGoodAt && ["No feed yet", "Last feed failed"].includes(state) ? (
+      {connection &&
+      canConnect &&
+      !connection.lastGoodAt &&
+      !connection.declined &&
+      ["No feed yet", "Last feed failed"].includes(state) ? (
         <FirstFeedSteps repository={status.plugin.repository} />
       ) : null}
       {error ? (
-        <InlineMessage tone="error" title="Not paused">
+        <InlineMessage tone="error" title="Not saved">
           {error}
         </InlineMessage>
       ) : null}
@@ -2268,8 +2339,8 @@ function PluginDetail({
           <Panel className="plugins-section">
             <h3>Publishing</h3>
             <p>
-              A publisher approves the first feed. Later feeds publish automatically until a publisher pauses the
-              connection.
+              A publisher approves the first feed. Later feeds publish automatically, unless a publisher pauses the
+              connection or chooses to approve each feed.
             </p>
           </Panel>
           <Panel className="plugins-section">
@@ -2374,7 +2445,7 @@ const PLUGIN_STEPS: { icon: "download" | "check" | "link" | "eye"; title: string
   {
     icon: "eye",
     title: "Approve",
-    text: "The first feed waits for a publisher's approval. Later feeds publish on their own until someone pauses them.",
+    text: "The first feed waits for a publisher's approval. Later feeds publish on their own, unless someone pauses them or chooses to approve each feed.",
   },
 ];
 

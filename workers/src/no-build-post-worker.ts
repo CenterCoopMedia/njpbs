@@ -13,6 +13,7 @@ import {
 } from "../../functions/lib/publication-target.js";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
+import { readsPublicCopy } from "./public-copy-request";
 import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import {
   isPostRouteSlug,
@@ -250,9 +251,7 @@ async function serveRenderedPost(
   const inputDigest = await sha256(JSON.stringify(content));
   const identity = await sha256(JSON.stringify([reply.receipt, inputDigest]));
   const key = new Request(`${dependencies.target.origin}${receiptPath(reply)}?__no_build=v1-${identity}`);
-  // A private or preview request can use the public reader, but never the cache.
-  const cacheable =
-    !request.headers.has("authorization") && !request.headers.has("cookie") && !new URL(request.url).search;
+  const cacheable = readsPublicCopy(request);
   let cached = cacheable ? await dependencies.cache.match(key).catch(() => undefined) : undefined;
   const hit = Boolean(cached);
   if (!cached) {
@@ -731,12 +730,7 @@ async function serveBackground(
   dependencies: AuthoritativeDependencies,
 ): Promise<Response | null> {
   const started = Date.now();
-  const url = new URL(request.url);
-  // Home decisions and immutable bytes are public. Consent cookies and referral
-  // parameters do not change them; explicit staff reads still bypass the cache.
-  const cacheable =
-    !request.headers.has("authorization") &&
-    (isHomePath(path) ? !url.searchParams.has("cms-context") : !request.headers.has("cookie") && !url.search);
+  const cacheable = readsPublicCopy(request);
   const key = new Request(`${dependencies.target.origin}${path}?__background=${dependencies.rendererSha}`);
   const cached = cacheable ? await dependencies.cache.match(key).catch(() => undefined) : undefined;
   const deadline = Number(cached?.headers.get("x-njpbs-edge-expires-at"));

@@ -699,6 +699,25 @@ describe("transitional public Post authority", () => {
     const ordinary = (await h.request(worker, `${path}?live-blog=other`))!;
     expect(ordinary.headers.get("content-type")).toContain("text/html");
   });
+  it("keeps the feed of a live blog out of the stored story, with and without a campaign name", async () => {
+    const h = harness();
+    await warm(h);
+    h.assets(404);
+    const read = async (query: string) => {
+      const response = (await h.request(h.worker(), `${path}${query}`))!;
+      return { body: await response.text(), cache: response.headers.get("x-njpbs-render-cache") };
+    };
+    const plain = await read("");
+    const tagged = await read("?utm_source=newsletter");
+    expect([tagged.body, tagged.cache]).toEqual([plain.body, "HIT"]);
+    // This story has no live blog, so the feed address has no answer.
+    expect((await read("?live-blog=updates")).body).not.toBe(plain.body);
+    // With a second name, the address was never the feed. It gets the story from the origin.
+    const both = await read("?live-blog=updates&utm_source=newsletter");
+    expect([both.body, both.cache]).toEqual([plain.body, "BYPASS"]);
+    expect(await read("")).toEqual({ body: plain.body, cache: "HIT" });
+    await h.drain();
+  });
   it("keeps dev authority purge tags independent of production in a shared cache", async () => {
     const cache = cacheBoundary();
     const prod = harness(cache);
@@ -1230,6 +1249,25 @@ describe("transitional public Post authority", () => {
     expect(response!.headers.get("x-njpbs-publication-operation")).toBe(operation === "publish" ? next.post.receipt!.operationId : gone.operationId);
     if (operation === "publish") expect(await response!.text()).toContain("New published version");
     else expect(await response!.text()).toBe("");
+    await h.drain();
+  });
+
+  // Every reader who answered the consent notice sends a cookie, and a newsletter link has a referral query (#1771).
+  it("serves one copy of a story to readers with a cookie or a referral query", async () => {
+    const h = harness();
+    await warm(h);
+    h.assets(404);
+    const render = vi.fn(async (content: PublishedPostContent) => `<!doctype html><html>${content.posts[0].title}</html>`);
+    h.render(render);
+    const read = async (query = "", headers = {}) =>
+      (await h.request(h.worker(), `${path}${query}`, { headers }))!.headers.get("x-njpbs-render-cache");
+    await read();
+    const renders = render.mock.calls.length;
+    expect(await read("?utm_source=newsletter&fbclid=1", { cookie: "_ga=GA1.1.1.1" })).toBe("HIT");
+    expect(render).toHaveBeenCalledTimes(renders);
+    for (const query of ["?cms-check=1", "?category=News", "?utm_source=newsletter&category=News"])
+      expect(await read(query), query).toBe("BYPASS");
+    expect(await read("", { authorization: "Bearer fixture" })).toBe("BYPASS");
     await h.drain();
   });
 

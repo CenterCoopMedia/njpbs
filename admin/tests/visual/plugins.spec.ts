@@ -207,6 +207,41 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
   });
 
+  test(`no layout shift when staff decide about a feed at ${width}x${height}`, async ({ page }, testInfo) => {
+    const { card, load } = await openSlowPluginLibrary(page, width, height);
+    const shifts: Record<string, number> = { load };
+    await card.click();
+    const detail = page.getByRole("article", { name: "NJ electricity" });
+    await expect(detail.getByRole("link", { name: "New Jersey electricity" }).first()).toBeVisible();
+    await wait(800);
+    await takeShift(page);
+    const reviewed = detail.getByRole("checkbox", { name: "Approve each feed before it publishes" });
+    await reviewed.last().click();
+    await expect(reviewed.last()).toBeChecked();
+    shifts.reviewFeeds = await measureShift(page);
+    await detail.screenshot({ path: testInfo.outputPath(`plugins-feed-review-${width}.png`) });
+    await detail.getByRole("button", { name: "Decline" }).first().click();
+    const decline = page.getByRole("dialog", { name: /Decline the waiting feed/ });
+    await decline.getByRole("textbox", { name: "Reason" }).fill("The source table shows a sum, not a rate.");
+    await wait(400);
+    shifts.declineDialog = await takeShift(page);
+    await decline.screenshot({ path: testInfo.outputPath(`plugins-feed-decline-${width}.png`) });
+    await takeShift(page);
+    await decline.getByRole("button", { name: "Decline feed" }).click();
+    const declined = detail.getByText(/by Sample Publisher: The source table shows a sum/);
+    await expect(declined).toBeVisible();
+    await wait(400);
+    // The waiting feed and its buttons leave when the decision is saved. Staff caused that move, so the log
+    // shows it without a limit. Everything after it stays still.
+    const decision = await takeShift(page);
+    await wait(800);
+    shifts.afterDecline = await takeShift(page);
+    await detail.screenshot({ path: testInfo.outputPath(`plugins-feed-declined-${width}.png`) });
+
+    console.log(`LAYOUT_SHIFT feed decision ${width} ${JSON.stringify({ ...shifts, decision })}`);
+    for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
+  });
+
   test(`no layout shift when clearing a request and installing a plugin at ${width}x${height}`, async ({ page }, testInfo) => {
     const { load } = await openSlowPluginLibrary(page, width, height);
     const shifts: Record<string, number> = { load };

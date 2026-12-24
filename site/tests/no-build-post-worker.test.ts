@@ -456,17 +456,26 @@ describe("authoritative Post edge cache", () => {
     expect((await h.request())!.status).toBe(410);
   });
 
-  it("never stores drafts, private requests, previews or failures", async () => {
+  it("stores the public story, and nothing of the reader, for a request with a cookie", async () => {
     const h = authoritativeHarness();
-    const privateRequests: RequestInit[] = [
-      { headers: { authorization: "Bearer fixture" } },
-      { headers: { cookie: "staff=fixture" } },
-    ];
-    for (const init of privateRequests) {
-      const response = (await h.request(url, init))!;
-      expect(response.headers.get("x-njpbs-render-cache")).toBe("BYPASS");
+    const headers = { cookie: "staff=fixture" };
+    for (const cache of ["MISS", "HIT"]) {
+      const response = (await h.request(url, { headers }))!;
+      expect(response.headers.get("x-njpbs-render-cache")).toBe(cache);
       expect(await response.text()).not.toContain("Private working title");
     }
+    expect(h.entries.size).toBe(1);
+    for (const [key, stored] of h.entries) {
+      const copy = JSON.stringify([key, [...stored.headers], await stored.clone().text()]);
+      expect(copy).not.toMatch(/staff=fixture|Private working title/);
+    }
+  });
+
+  it("never stores drafts, private requests, previews or failures", async () => {
+    const h = authoritativeHarness();
+    const signedIn = (await h.request(url, { headers: { authorization: "Bearer fixture" } }))!;
+    expect(signedIn.headers.get("x-njpbs-render-cache")).toBe("BYPASS");
+    expect(await signedIn.text()).not.toContain("Private working title");
     expect((await h.request(`${url}?preview=fixture`))!.headers.get("x-njpbs-render-cache")).toBe("BYPASS");
     const draft = structuredClone(fixture);
     draft.document.publiclyVisible = false;

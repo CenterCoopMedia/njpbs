@@ -1,5 +1,6 @@
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
+import { readsPublicCopy } from "./public-copy-request";
 import { publicationTarget, type PublicationTarget } from "../../functions/lib/publication-target";
 
 const MAX_HTML_BYTES = 4 * 1024 * 1024;
@@ -254,9 +255,9 @@ export function createPublicContentLastGood({
     const url = new URL(request.url);
     if (
       url.origin !== target.origin ||
-      url.search ||
       !["GET", "HEAD"].includes(request.method) ||
-      ["authorization", "cookie", "range"].some((header) => request.headers.has(header)) ||
+      !readsPublicCopy(request) ||
+      request.headers.has("range") ||
       !canRetainPath(url.pathname)
     )
       return null;

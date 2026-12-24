@@ -36,8 +36,8 @@ export interface MediaGridKeyEvent {
   composedPath?: () => EventTarget[];
 }
 
-// The WorkspaceFinder guard (WorkspaceFinder.tsx): no grid key from text entry or while a
-// modal is open. Cmd or Ctrl+A keeps its text meaning in fields.
+// The WorkspaceFinder guard (WorkspaceFinder.tsx): no grid key from text entry or from behind an
+// open modal. A grid in a modal, such as the media chooser, keeps its keys. Cmd or Ctrl+A keeps its text meaning in fields.
 const TEXT_ENTRY = [
   "textarea",
   "select",
@@ -100,7 +100,7 @@ export function mediaGridKeyAction(event: MediaGridKeyEvent, position: MediaGrid
   if (event.defaultPrevented || event.altKey || position.count <= 0) return NONE;
   const target = eventTarget(event);
   if (target?.closest(TEXT_ENTRY)) return NONE;
-  if ((target?.ownerDocument ?? document).querySelector(MODAL)) return NONE;
+  if (!target?.closest(MODAL) && (target?.ownerDocument ?? document).querySelector(MODAL)) return NONE;
   const index = clamp(position.index, position.count);
   const modified = event.ctrlKey || event.metaKey;
 
