@@ -3441,7 +3441,6 @@ function PaidTranscriptSpecimen({ initial = FAILED_FREE_TRANSCRIPT }: { initial?
         settings={{ languageCode: "en-US", maxSpeakers: 4 }}
         duration={1800}
         sizeBytes={54_000_000}
-        refresh={0}
         onSelect={() => {}}
         onRequested={(response) => setTranscript(response.transcript)}
         onBusyChange={() => {}}

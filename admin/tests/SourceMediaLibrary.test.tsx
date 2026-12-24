@@ -512,7 +512,7 @@ describe("private video library", () => {
     // Clip again brings it to the top; Back closes it and leaves Details open.
     fireEvent.click(within(dock).getByRole("button", { name: "Clip" }));
     await act(async () => { await router.navigate(-1); });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Clip, broadcast copy and exports" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Clip, copies and exports" })).not.toBeInTheDocument());
     expect(screen.getByRole("dialog", { name: "Details and comments" })).toBeInTheDocument();
     // Both sheets open, then the window widens: no history entry is left for the closed sheets.
     fireEvent.click(within(dock).getByRole("button", { name: "Clip" }));
@@ -535,6 +535,12 @@ describe("private video library", () => {
     expect(within(dialog).queryByText("Video preview")).not.toBeInTheDocument();
     const sections = dialog.querySelector(".video-viewer-production") as HTMLElement;
     expect(within(sections).getByText("Production access enabled")).toBeInTheDocument();
+    // One button opens the clip and export tools under the player.
+    const tools = within(dialog).getByRole("button", { name: "Clip, copies and exports" });
+    expect(tools).toHaveAttribute("aria-expanded", "false");
+    expect(within(sections).queryByRole("button", { name: "Production action" })).not.toBeInTheDocument();
+    fireEvent.click(tools);
+    expect(tools).toHaveAttribute("aria-expanded", "true");
     expect(within(sections).getByRole("button", { name: "Production action" })).toBeInTheDocument();
     // #1490: the two panes sit side by side at desktop width, with no Watch & details or Transcript tabs.
     expect(within(dialog).queryByRole("tab", { name: "Watch & details" })).not.toBeInTheDocument();
@@ -656,6 +662,19 @@ describe("private video library", () => {
     expect(createSourceMediaRead).toHaveBeenCalledTimes(1);
   });
 
+  it.each([[24, 1, "24 fps (24/1). Not the broadcast standard."], [30000, 1001, null], [null, null, null]])(
+    "says beside the closed clip tools when the frame rate %s/%s cannot air", async (numerator, denominator, warning) => {
+      vi.mocked(listSourceMedia).mockResolvedValueOnce({ success: true, nextCursor: null, hasMore: false, total: 1, records: [{ ...asset, viewingCopy: {
+        state: "ready", sizeBytes: 1024, width: 1920, height: 1080, durationSeconds: 166,
+        ...(numerator && denominator ? { sourceFrameRateNumerator: numerator, sourceFrameRateDenominator: denominator } : {}),
+      } }] });
+      renderLibrary();
+      fireEvent.click(await screen.findByRole("button", { name: card("News update") }));
+      const row = (await screen.findByRole("button", { name: "Clip, copies and exports" })).parentElement!;
+      if (warning) expect(within(row).getByText(warning)).toBeVisible();
+      else expect(within(row).queryByText(/broadcast standard/)).not.toBeInTheDocument();
+    });
+
   it("leaves arrows with the player, fields and production regions", async () => {
     const records = videoRecords(2);
     vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records, nextCursor: null, hasMore: false, total: 2 });
@@ -663,6 +682,7 @@ describe("private video library", () => {
     fireEvent.click(await screen.findByRole("button", { name: card("Video 1") }));
     const player = await screen.findByLabelText("Preview Video 1");
     const title = screen.getByRole("textbox", { name: "Title" });
+    fireEvent.click(screen.getByRole("button", { name: "Clip, copies and exports" }));
     const transcript = screen.getByRole("button", { name: "Test transcript" });
     for (const target of [player, title, transcript]) fireEvent.keyDown(target, { key: "ArrowRight" });
     expect(screen.getByLabelText("Preview Video 1")).toBeInTheDocument();
@@ -675,6 +695,7 @@ describe("private video library", () => {
     renderLibrary({ ...source, canEditMetadata: true });
     fireEvent.click(await screen.findByRole("button", { name: card("Video 1") }));
     await screen.findByLabelText("Preview Video 1");
+    fireEvent.click(screen.getByRole("button", { name: "Clip, copies and exports" }));
     fireEvent.click(screen.getByRole("button", { name: "Test transcript" }));
     fireEvent.click(screen.getByRole("button", { name: "Test clips" }));
     expect(productionTranscriptReads).toHaveBeenCalledTimes(1);
@@ -693,6 +714,7 @@ describe("private video library", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     await screen.findByLabelText("Preview Video 2");
     await waitFor(() => expect(screen.getByRole("button", { name: "Previous file" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Clip, copies and exports" }));
     expect(screen.getByRole("button", { name: "Test transcript" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Test clips" })).toHaveAttribute("aria-expanded", "false");
     expect(productionTranscriptReads).toHaveBeenCalledTimes(1);

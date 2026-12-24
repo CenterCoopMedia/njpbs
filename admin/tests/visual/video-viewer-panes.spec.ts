@@ -4,8 +4,8 @@ import { FROZEN_NOW } from "./capture";
 
 // Narrow widths (#1490): the details open in a sheet from the dock, and the player and the
 // transcript share one scroll under it. At desktop widths both helpers do nothing.
-async function watch(page: Page) {
-  const open = page.locator(".video-viewer-create").getByRole("button", { name: "Details", exact: true });
+async function watch(page: Page, part: "Details" | "Comments" = "Details") {
+  const open = page.locator(".video-viewer-create").getByRole("button", { name: part, exact: true });
   if (await open.isVisible() && (await open.getAttribute("aria-expanded")) !== "true") await open.click();
 }
 async function read(page: Page) {
@@ -15,6 +15,17 @@ async function read(page: Page) {
     await page.keyboard.press("Escape");
     await expect(sheets).toHaveCount(before - 1);
   }
+}
+// Side by side, one button opens the clip and export tools, and View holds the layout (#1490).
+async function openTools(page: Page) {
+  const open = page.getByRole("button", { name: "Clip, copies and exports", exact: true });
+  if ((await open.getAttribute("aria-expanded")) !== "true") await open.click();
+}
+async function viewLayout(page: Page) {
+  const layout = page.getByRole("dialog", { name: "Viewer layout", exact: true });
+  if (!await layout.isVisible()) await page.getByRole("button", { name: "View", exact: true }).click();
+  await expect(layout).toBeVisible();
+  return layout;
 }
 async function settle(page: Page) {
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -273,7 +284,7 @@ test("phone seek and continuous clip selection reveal the existing player and cl
   await expect(page.locator("video")).toBeInViewport();
   await expect(page.locator("video")).toBeFocused();
   // The Details sheet reopens on the same context and draft.
-  await watch(page);
+  await watch(page, "Comments");
   await expect(page.getByRole("tab", { name: "Comments", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(commentDraft).toHaveValue("Keep this comment context");
   await read(page);
@@ -285,7 +296,7 @@ test("phone seek and continuous clip selection reveal the existing player and cl
   await expect(page.getByRole("textbox", { name: "In time", exact: true })).toBeFocused();
   await expect(page.getByRole("textbox", { name: "In time", exact: true })).toHaveValue("00:00:00.000");
   await expect(page.getByRole("textbox", { name: "Out time", exact: true })).toHaveValue("00:00:11.940");
-  await expect(page.getByRole("dialog", { name: "Clip, broadcast copy and exports", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Clip, copies and exports", exact: true })).toBeVisible();
   expect(requests.some(endpoint => endpoint.startsWith("cmsRequest"))).toBe(false);
 });
 
@@ -427,7 +438,7 @@ test("phone sheets close from Escape one at a time and keep the viewer open", as
   const detailsButton = dock.getByRole("button", { name: "Details", exact: true });
   const clipButton = dock.getByRole("button", { name: "Clip", exact: true });
   const details = page.getByRole("dialog", { name: "Details and comments", exact: true });
-  const clip = page.getByRole("dialog", { name: "Clip, broadcast copy and exports", exact: true });
+  const clip = page.getByRole("dialog", { name: "Clip, copies and exports", exact: true });
   const viewer = page.getByRole("dialog", { name: "Waterfront oral history — interview master", exact: true });
   await expect(page.getByRole("tab", { name: "Watch & details", exact: true })).toHaveCount(0);
   await detailsButton.click();
@@ -574,7 +585,7 @@ test("a valid phone metadata save confirms outside the panes and keeps the activ
   await page.getByRole("tab", { name: "Comments", exact: true }).click();
   await read(page);
   await expect(page.locator(".media-dialog-notices").getByText("Video details saved.", { exact: true })).toBeInViewport();
-  await watch(page);
+  await watch(page, "Comments");
   await expect(page.getByRole("tab", { name: "Comments", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
@@ -592,7 +603,9 @@ for (const [width, height] of [[1280, 800], [1024, 768]]) {
     await page.setViewportSize({ width, height });
     await settle(page);
     // Side by side, the panel under the player is the one place that offers a clip.
-    await expect(page.getByRole("region", { name: "Clip or transcribe", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Clip, transcribe and details", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Create a clip", { exact: true })).toBeHidden();
+    await openTools(page);
     await page.getByText("Create a clip", { exact: true }).click();
     await expect(page.getByRole("textbox", { name: "In time", exact: true })).toBeVisible();
     await settle(page);
@@ -645,12 +658,12 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
     // A box with another shape than the video shows dark bars beside it.
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) =>
       Math.abs(element.clientWidth / element.clientHeight - element.videoWidth / element.videoHeight))).toBeLessThan(0.02);
-    const rows = await page.evaluate(() => Object.fromEntries([".transcript-command-bar", ".video-viewer-layout-controls"].map(bar => [bar,
+    const rows = await page.evaluate(() => Object.fromEntries([".transcript-command-bar", ".video-viewer-tools-row"].map(bar => [bar,
       new Set([...document.querySelectorAll(`${bar} :is(button, .ui-segmented-face)`)].map(control => {
         const box = control.getBoundingClientRect();
         return Math.round(box.top + box.height / 2);
       })).size])));
-    expect(rows).toEqual({ ".transcript-command-bar": 1, ".video-viewer-layout-controls": width < 800 ? 0 : 1 });
+    expect(rows).toEqual({ ".transcript-command-bar": 1, ".video-viewer-tools-row": width < 800 ? 0 : 1 });
     if (width >= 1280) {
       const divider = await page.locator(".video-viewer-resize").evaluate(element => {
         const reading = document.querySelector(".video-viewer-reading")!.getBoundingClientRect();
@@ -672,7 +685,7 @@ for (const [width, height] of [[390, 844], [1280, 800], [1920, 1080]]) {
   });
 }
 
-test("a tall window gives its extra height to the player and keeps Create a clip in view", async ({ page }) => {
+test("a tall window gives its extra height to the player and keeps the clip tools and Comments in view", async ({ page }) => {
   await openMediaRefinement(page, 1920);
   const player = page.locator(".video-viewer-preview video");
   const size = async (height: number) => {
@@ -684,7 +697,8 @@ test("a tall window gives its extra height to the player and keeps Create a clip
   const tall = await size(1080);
   expect(tall.height).toBeGreaterThan(low.height * 1.3);
   expect(await page.locator(".video-viewer-preview").getAttribute("data-unpinned")).toBeNull();
-  await expect(page.getByText("Create a clip", { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Clip, copies and exports", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("tab", { name: "Comments", exact: true })).toBeInViewport({ ratio: 1 });
   // The sample's web copy is 640 pixels wide.
   expect((await size(2160)).width).toBeLessThanOrEqual(960);
 });
@@ -698,7 +712,7 @@ test("player size and wide column change the layout without restarting the video
   });
   await openMediaRefinement(page, 1280);
   await settle(page);
-  const controls = page.getByRole("group", { name: "Viewer layout" });
+  let controls = await viewLayout(page);
   const video = page.locator(".video-viewer-preview video");
   await video.evaluate(element => { (element as HTMLVideoElement & { layoutProbe?: boolean }).layoutProbe = true; });
   const sameVideo = () => video.evaluate(element => (element as HTMLVideoElement & { layoutProbe?: boolean }).layoutProbe === true);
@@ -731,6 +745,7 @@ test("player size and wide column change the layout without restarting the video
   await handle.press("Home");
   await expect.poll(() => preview.evaluate(element => innerWidth - element.getBoundingClientRect().right)).toBe(24);
 
+  controls = await viewLayout(page);
   await controls.getByRole("radio", { name: "Transcript" }).click();
   const fraction = () => page.locator(".video-viewer-context").evaluate(element =>
     element.getBoundingClientRect().width / element.parentElement!.getBoundingClientRect().width);
@@ -740,9 +755,11 @@ test("player size and wide column change the layout without restarting the video
   await openMediaRefinement(page, 1280);
   await settle(page);
   await expect(page.locator(".video-viewer-preview")).toHaveCSS("position", "fixed");
+  controls = await viewLayout(page);
   await expect(controls.getByRole("radio", { name: "Transcript" })).toBeChecked();
   await expect.poll(fraction).toBeCloseTo(0.34, 2);
   await page.getByRole("button", { name: "Restore player", exact: true }).click();
+  controls = await viewLayout(page);
   await expect(controls.getByRole("radio", { name: "Large" })).toBeChecked();
   await expect(page.locator(".video-viewer-preview")).toHaveCSS("position", "sticky");
 });
@@ -751,7 +768,7 @@ test("390px shows no layout controls and keeps the Large player even when Mini i
   await page.addInitScript(() => localStorage.setItem("cms.video-viewer.player", JSON.stringify({ size: "mini", miniOffset: { x: 24, y: 24 } })));
   await openMediaRefinement(page, 390);
   await watch(page);
-  await expect(page.getByRole("group", { name: "Viewer layout" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "View", exact: true })).toHaveCount(0);
   await expect(page.locator(".video-viewer-workspace")).toHaveAttribute("data-player", "large");
   await expect(page.locator(".video-viewer-preview")).not.toHaveAttribute("data-mini");
 });
@@ -834,7 +851,7 @@ test("the default split fits a narrow desktop window, and the wide column follow
     context: workspace.querySelector(".video-viewer-context")!.getBoundingClientRect().width,
     reading: workspace.querySelector(".video-viewer-reading")!.getBoundingClientRect().width }));
   expect(panes.context).toBeGreaterThan(panes.reading);
-  await expect(page.getByRole("group", { name: "Viewer layout" }).getByRole("radio", { name: "Video & details" })).toBeChecked();
+  await expect((await viewLayout(page)).getByRole("radio", { name: "Video & details" })).toBeChecked();
 });
 
 test("in the phone Details sheet a double Save or Restore sends one request", async ({ page }) => {
@@ -872,13 +889,32 @@ test("in the phone Details sheet a double Save or Restore sends one request", as
   // Delete is not offered by this specimen; SourceMediaLibrary.test.tsx covers it in the sheet at 390px.
 });
 
+for (const width of [320, 390]) {
+  test(`${width}px keeps the dock on one row, and Comments opens the comments`, async ({ page }) => {
+    await openMediaRefinement(page, width);
+    const buttons = page.locator(".video-viewer-create button");
+    await expect(buttons).toHaveText(["Clip", "Transcribe", "Details", "Comments"]);
+    const boxes = await buttons.evaluateAll(all => all.map(button => button.getBoundingClientRect().toJSON() as DOMRect));
+    expect(new Set(boxes.map(box => box.top)).size).toBe(1);
+    expect(boxes[0].left).toBeGreaterThanOrEqual(0);
+    expect(boxes[3].right).toBeLessThanOrEqual(width);
+    await buttons.nth(3).click();
+    const details = page.getByRole("dialog", { name: "Details and comments", exact: true });
+    await expect(details.getByRole("tab", { name: "Comments", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(buttons.nth(3)).toHaveAttribute("aria-expanded", "true");
+    await buttons.nth(2).click();
+    await expect(details.getByRole("tab", { name: "Details", exact: true })).toHaveAttribute("aria-selected", "true");
+  });
+}
+
 test("phone sheets follow the player, the dock, nested Escape and a narrowing window", async ({ page }) => {
   const requests = await openMediaRefinement(page, 1280);
   const dock = page.locator(".video-viewer-create");
   const details = page.getByRole("dialog", { name: "Details and comments", exact: true });
-  const clip = page.getByRole("dialog", { name: "Clip, broadcast copy and exports", exact: true });
+  const clip = page.getByRole("dialog", { name: "Clip, copies and exports", exact: true });
 
   // Focus in the clip tools at desktop width stays shown in the Clip sheet when the window narrows.
+  await openTools(page);
   await page.getByText("Create a clip", { exact: true }).click();
   const inTime = page.getByRole("textbox", { name: "In time", exact: true });
   await inTime.focus();
@@ -919,7 +955,7 @@ test("phone Escape closes a popover over a sheet first, then the visual top shee
   await openMediaRefinement(page, 390);
   const dock = page.locator(".video-viewer-create");
   const details = page.getByRole("dialog", { name: "Details and comments", exact: true });
-  const clip = page.getByRole("dialog", { name: "Clip, broadcast copy and exports", exact: true });
+  const clip = page.getByRole("dialog", { name: "Clip, copies and exports", exact: true });
   const viewer = page.getByRole("dialog", { name: "Waterfront oral history — interview master", exact: true });
 
   // A header popover over the Details sheet takes Escape first; the next Escape, from the header,
@@ -950,7 +986,7 @@ test("phone Escape closes a popover over a sheet first, then the visual top shee
   // Escape from a control in a lower sheet closes the sheet on top of it.
   await dock.getByRole("button", { name: "Clip", exact: true }).click();
   await expect(clip).toBeVisible();
-  await clip.getByRole("button", { name: /^Resize Clip, broadcast copy and exports sheet/ }).press("End");
+  await clip.getByRole("button", { name: /^Resize Clip, copies and exports sheet/ }).press("End");
   await dock.getByRole("button", { name: "Details", exact: true }).click();
   await expect(details).toBeVisible();
   await details.getByRole("button", { name: /^Resize Details and comments sheet/ }).press("Home");

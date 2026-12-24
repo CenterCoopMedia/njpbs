@@ -17,25 +17,51 @@ interface Props {
   getIdToken: () => Promise<string>;
 }
 
-/** The person's own transcription key, and the station's for those who manage settings, in Account settings (#1490). */
+/** Where a link to the keys goes. The section opens for it. */
+export const TRANSCRIPTION_KEYS_ID = "transcription-keys";
+
+/**
+ * The person's own transcription key, and the station's for those who manage settings, in Account
+ * settings (#1490). Closed until asked for, so an ordinary visit reads no key status.
+ */
 export function TranscriptionCredentials({ principal, getIdToken }: Props) {
-  const headingId = useId();
+  const [linked] = useState(() => window.location.hash === `#${TRANSCRIPTION_KEYS_ID}`);
+  // Once opened, the forms stay mounted, so closing the section never drops a typed key.
+  const [opened, setOpened] = useState(linked);
+  const section = useRef<HTMLDetailsElement>(null);
+  // The browser looks for the linked section before this page has loaded it.
+  useEffect(() => {
+    if (!linked) return;
+    section.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    section.current?.querySelector("summary")?.focus({ preventScroll: true });
+  }, [linked]);
   if (!principal.id) return null;
   return (
-    <Panel className="account-settings-panel transcription-credentials" aria-labelledby={headingId}>
-      <div className="panel-heading">
-        <div>
-          <h2 id={headingId}>{mediaLabels.transcriptionKeys}</h2>
-          <p>
-            Save an ElevenLabs key for paid transcription, then choose it under New transcript in a video. Saving a key
-            does not check it, start a transcription or cost anything.
-          </p>
-        </div>
-      </div>
-      <CredentialForm key={`${principal.id}:personal`} scope="personal" getIdToken={getIdToken} />
-      {can(principal, "settings.manage", {}) ? (
-        <CredentialForm key={`${principal.id}:organization`} scope="organization" getIdToken={getIdToken} />
-      ) : null}
+    <Panel className="account-settings-panel">
+      <details
+        className="transcription-credentials"
+        id={TRANSCRIPTION_KEYS_ID}
+        onToggle={(event) => event.currentTarget.open && setOpened(true)}
+        open={linked}
+        ref={section}
+      >
+        <summary>
+          <h2>{mediaLabels.transcriptionKeys}</h2>
+          <span>Save an ElevenLabs key for paid video transcription.</span>
+        </summary>
+        {opened ? (
+          <div className="transcription-credentials-forms">
+            <p>
+              Choose a saved key under New transcript in a video. Saving a key does not check it, start a transcription
+              or cost anything.
+            </p>
+            <CredentialForm key={`${principal.id}:personal`} scope="personal" getIdToken={getIdToken} />
+            {can(principal, "settings.manage", {}) ? (
+              <CredentialForm key={`${principal.id}:organization`} scope="organization" getIdToken={getIdToken} />
+            ) : null}
+          </div>
+        ) : null}
+      </details>
     </Panel>
   );
 }

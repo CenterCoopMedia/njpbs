@@ -20,6 +20,7 @@ export function VideoViewerCreateGroups({
   production,
   clipSheet,
   tools,
+  warning,
   view,
   details,
 }: {
@@ -28,6 +29,8 @@ export function VideoViewerCreateGroups({
   clipSheet: Omit<SheetProps, "title" | "children">;
   /** Whether the tools show in place while the columns sit side by side. */
   tools: { open: boolean; onToggle: () => void };
+  /** What a person must know about the file while the tools are closed, such as its frame rate. */
+  warning?: string;
   /** The View button, side by side only. */
   view?: ReactNode;
   /** The Details and Comments dock buttons, at narrow widths only. */
@@ -47,6 +50,7 @@ export function VideoViewerCreateGroups({
           <Button aria-controls={toolsId} aria-expanded={tools.open} onClick={tools.onToggle} variant="secondary">
             {mediaLabels.productionGroup}
           </Button>
+          {warning ? <span className="video-viewer-tools-warning">{warning}</span> : null}
           {view}
         </div>
       ) : (

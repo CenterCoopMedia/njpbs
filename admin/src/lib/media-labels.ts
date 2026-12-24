@@ -19,7 +19,7 @@ export const mediaLabels = {
   /** The button and menu item that open the delete dialog. */
   deleteMenuAction: "Delete…",
   /** Heading of the group under the player that starts a clip or a transcript. */
-  clipGroup: "Clip or transcribe",
+  clipGroup: "Clip, transcribe and details",
   /** Heading of the context column's production tools. */
   productionGroup: "Clip, copies and exports",
   /** Heading of the video transcription keys in Account settings. */

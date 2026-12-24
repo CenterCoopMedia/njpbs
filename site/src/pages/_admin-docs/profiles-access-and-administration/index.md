@@ -504,6 +504,7 @@ Settings can include:
   icons.
 - Navigation arrangement and visibility.
 - Density preferences.
+- Your key for paid video transcription, under **Transcription keys**.
 - Other display choices identified as personal.
 
 A personal preference does not change permissions. Reset the navigation

@@ -2,6 +2,7 @@ import { rateLimitMessage } from "../lib/rate-limit";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { accountSettingsPath } from "../lib/routes";
+import { TRANSCRIPTION_KEYS_ID } from "./TranscriptionCredentials";
 import { Button, InlineMessage, Select } from "./ui/Primitives";
 import {
   getTranscriptionOptions,
@@ -76,7 +77,8 @@ export function VideoTranscriptVariants({
   const keysOpened = useRef(false);
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState !== "visible" || !keysOpened.current) return;
+      // A reload would drop the answer of a request that is still being sent.
+      if (document.visibilityState !== "visible" || !keysOpened.current || busyRef.current) return;
       keysOpened.current = false;
       setReload((value) => value + 1);
     };
@@ -537,7 +539,7 @@ export function VideoTranscriptVariants({
               )}
               <p>
                 <a
-                  href={accountSettingsPath()}
+                  href={`${accountSettingsPath()}#${TRANSCRIPTION_KEYS_ID}`}
                   onClick={() => {
                     keysOpened.current = true;
                   }}

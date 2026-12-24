@@ -1,5 +1,6 @@
 import { cmsListContent, cmsListPages } from "../lib/functions";
 import { DEFAULT_CONTENT_QUERY, encodeContentQuery } from "../lib/content-query";
+import { hasCapability } from "../../../packages/content-core/src/rbac";
 import { canAccessMediaWorkspace, canBrowseContentPages, canUseContentStudio } from "../lib/access";
 import type { SearchNavigationContent } from "../components/CustomNavigationEditor";
 import { type FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";

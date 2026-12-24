@@ -104,6 +104,7 @@ import { VideoBookmarks, VideoBookmarksPending } from "../components/media/Video
 import { videoMomentsKey } from "../lib/video-moments";
 import type { CommentTiming } from "../components/media/MediaFeedbackSections";
 import { useMediaFeedback } from "../lib/use-media-feedback";
+import { isBroadcastFrameRate, sourceFrameRateLabel, sourceFramesPerSecond } from "../lib/video-frame-rate";
 import { commentsTabLabel, commentThreads, filteredTimelineComments } from "../lib/media-comment-threads";
 import type { MediaComment } from "../lib/media-feedback";
 import {
@@ -1286,6 +1287,11 @@ export function VideoViewerBody({
                 production={production}
                 clipSheet={sheet("clip")}
                 tools={{ open: clipToolsOpen, onToggle: () => setClipToolsOpen(!clipToolsOpen) }}
+                warning={
+                  sourceFramesPerSecond(asset.viewingCopy) === null || isBroadcastFrameRate(asset.viewingCopy)
+                    ? undefined
+                    : `${sourceFrameRateLabel(asset.viewingCopy)}. Not the broadcast standard.`
+                }
                 view={
                   sideBySide ? (
                     <VideoViewerLayoutControls
@@ -1309,7 +1315,8 @@ export function VideoViewerBody({
                           Boolean(feedback.comments.nextCursor),
                         ),
                         onOpen: (part) => {
-                          selectContextView(part);
+                          // Details returns to the review when that was the last part.
+                          if (part === "comments" || contextView === "comments") selectContextView(part);
                           openSheet("details");
                         },
                       }

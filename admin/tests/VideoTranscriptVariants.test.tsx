@@ -8,7 +8,7 @@ const identity = { sourceId: "video-library", assetId: "video-1" };
 const variant: VideoTranscript = { id: "a".repeat(64), state: "ready", languageCode: "es-US", maxSpeakers: 3, processing: { provider: "elevenlabs", stage: "ready", requestedBy: null, requestedAt: null, startedAt: null, updatedAt: null, completedAt: null, percentComplete: null, statusCode: null } };
 const allowance = { reservedSubmissions: 0, reservedAudioSeconds: 0, consumedSubmissions: 0, consumedAudioSeconds: 0, remainingAudioSeconds: 3600, outstanding: 0 };
 const options = { success: true, enabled: true, credentials: [{ scope: "personal", provider: "elevenlabs", revision: 4, configured: true }, { scope: "organization", provider: "elevenlabs", revision: 8, configured: true }], provider: { id: "elevenlabs", model: "scribe_v2", wordTimings: true, languageCodes: ["en-US", "es-US"], maxSpeakers: { min: 2, max: 10 }, maxInputBytes: 2e9, minDurationSeconds: 0.1, maxDurationSeconds: 7200 }, limits: { requester: { submissions: 5, audioSeconds: 3600, outstanding: 1 }, global: { submissions: 20, audioSeconds: 14400 } }, budget: { day: "2026-09-15", requester: allowance, global: allowance } };
-const props = { identity, getIdToken: vi.fn().mockResolvedValue("token"), open: true, disabled: false, canRequest: true, settings: { languageCode: "en-US" as const, maxSpeakers: 10 }, duration: 1800, sizeBytes: 54_000_000, refresh: 0, onSelect: vi.fn(), onRequested: vi.fn(), onBusyChange: vi.fn() };
+const props = { identity, getIdToken: vi.fn().mockResolvedValue("token"), open: true, disabled: false, canRequest: true, settings: { languageCode: "en-US" as const, maxSpeakers: 10 }, duration: 1800, sizeBytes: 54_000_000, onSelect: vi.fn(), onRequested: vi.fn(), onBusyChange: vi.fn() };
 beforeEach(() => {
   vi.clearAllMocks(); props.getIdToken.mockResolvedValue("token");
   vi.mocked(postFunction).mockImplementation(async endpoint => endpoint === "cmsGetTranscriptionOptions" ? options : endpoint === "cmsListVideoTranscripts" ? { success: true, transcripts: [variant], nextCursor: null } : { success: true, cached: false, transcript: variant });
@@ -44,6 +44,19 @@ it("allows another paid request while one is unfinished, also with the reply of 
     : { ...options, limits: { ...options.limits, requester: { audioSeconds: 14400, outstanding: 1 } }, budget: { ...options.budget, requester: { ...allowance, outstanding: 1 } } });
   render(<VideoTranscriptVariants {...props} />); await paid(); consent();
   expect(screen.getByRole("button", { name: "Request ElevenLabs transcript" })).toBeEnabled();
+});
+it("links to the keys in Account settings and reads them again on the way back", async () => {
+  render(<VideoTranscriptVariants {...props} />); await paid();
+  const reads = () => vi.mocked(postFunction).mock.calls.filter(([name]) => name === "cmsGetTranscriptionOptions").length;
+  const back = () => act(async () => { fireEvent(document, new Event("visibilitychange")); });
+  await back();
+  expect(reads()).toBe(1);
+  const link = screen.getByRole("link", { name: "Save or replace a key in Account settings" });
+  expect(link).toHaveAttribute("href", "/account/settings#transcription-keys");
+  expect(link).toHaveAttribute("target", "_blank");
+  link.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(link); await back(); await back();
+  expect(reads()).toBe(2);
 });
 it("selects a saved result without submitting and respects edit locks", async () => {
   const view = render(<VideoTranscriptVariants {...props} />); await paid();
