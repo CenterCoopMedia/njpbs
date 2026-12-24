@@ -3,8 +3,8 @@
 const { isDeepStrictEqual } = require("node:util");
 const { publiclyVisible, publicCopies } = require("./public-video-references");
 const { isPublicVideoData } = require("./video-block");
+const { rowsByPage } = require("./rows-by-page");
 
-const MAX_CONTENT = 5000;
 const REFERENCE_FIELDS = [
   "type",
   "liveBlog",
@@ -70,25 +70,18 @@ function assertVideoReplacementRefresh(before, after, binding) {
   }
 }
 
-async function contentRows(firestore, transaction) {
-  const rows = [];
+/** Each Post and Page, with only the fields that can name a library video. */
+async function* contentRows(firestore, transaction) {
   for (const collection of ["cmsPosts", "cmsPages"]) {
-    const query = firestore
-      .collection(collection)
-      .select(...REFERENCE_FIELDS)
-      .limit(MAX_CONTENT + 1);
-    const snapshot = transaction ? await transaction.get(query) : await query.get();
-    if (snapshot.size > MAX_CONTENT) throw Error("video_reference_scan_limit");
-    rows.push(...snapshot.docs);
+    yield* rowsByPage(firestore.collection(collection).select(...REFERENCE_FIELDS), transaction);
   }
-  return rows;
 }
 
 async function migrateVideoReferences({ firestore, assetId, media, maxOwners = 5 }) {
   let pending = false,
     changed = 0;
   const failedOwners = [];
-  for (const row of await contentRows(firestore)) {
+  for await (const row of contentRows(firestore)) {
     const value = row.data();
     if (!publiclyVisible(value) || !publicCopies(value).some((copy) => copy.assetId === assetId)) continue;
     if (isDeepStrictEqual(refreshSnapshot(value.published, { assetId, media }), value.published)) {

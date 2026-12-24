@@ -14,8 +14,8 @@ const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
 const { RECHECK_MS, retiredCopies } = require("./retired-video-copies");
 const { queuePublicVideoCopyAlert } = require("./staff-access-notification");
 const { addressesInUse, scanAddresses } = require("./written-video-addresses");
+const { contentRows } = require("./source-video-replacement-publication");
 
-const MAX_CONTENT_RECORDS = 5_000;
 const REQUEST_COLLECTION = "cmsPublicVideoWithdrawals";
 const RETRY_MS = PUBLIC_VIDEO_OPERATION_MS;
 // Recovery retries every 15 minutes. A deletion that fails for this long needs a person or an agent.
@@ -97,40 +97,13 @@ async function claimWithdrawal({ firestore, assetId, urls, now, scan, queueAlert
     let scheduledUse = false;
     let liveUse = false;
     const usedUrls = new Set();
-    for (const collection of ["cmsPosts", "cmsPages"]) {
-      const content = await tx.get(
-        firestore
-          .collection(collection)
-          .select(
-            "type",
-            "liveBlog",
-            "blocks",
-            "published.metadata.type",
-            "published.metadata.liveBlog",
-            "published.blocks",
-            "leadMedia",
-            "published.metadata.leadMedia",
-            "published.sourceVersion",
-            "publiclyVisible",
-            "status",
-            "deleted",
-            "publishBuildPending",
-            "publicSourceVersion",
-            "published.previousVideoCopies",
-          )
-          .limit(MAX_CONTENT_RECORDS + 1),
-      );
-      if (content.size > MAX_CONTENT_RECORDS) {
-        throw new PublicVideoError("Public video reference verification is too large.", 503);
+    for await (const document of contentRows(firestore, tx)) {
+      const current = document.data();
+      for (const copy of publicCopies(current)) {
+        usedUrls.add(copy.url);
+        if (copy.assetId === assetId) liveUse = true;
       }
-      for (const document of content.docs) {
-        const current = document.data();
-        for (const copy of publicCopies(current)) {
-          usedUrls.add(copy.url);
-          if (copy.assetId === assetId) liveUse = true;
-        }
-        if (scheduledVideoAssetIds(current).includes(assetId)) scheduledUse = true;
-      }
+      if (scheduledVideoAssetIds(current).includes(assetId)) scheduledUse = true;
     }
     // A replaced copy keeps its 14 days only while the video is still public. When staff
     // take the video off every page, the copies that a replacement left behind go with it.

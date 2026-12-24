@@ -5,7 +5,6 @@ const { operatorRefusal } = require("./operator-refusal");
 
 const { can } = require("./rbac");
 const { contentResourceSection } = require("./content-authorization");
-const { assertPublishedMediaSafe } = require("./published-media-safety");
 const { publiclyVisible } = require("./public-video-references");
 const {
   readNoBuildPostOwner,
@@ -32,10 +31,11 @@ function refuse(message, status = 409) {
   throw operatorRefusal(Object.assign(new Error(message), { status }));
 }
 
+/** A removal adds no media to the site, and each output that it makes again checks its own media.
+ * So the files of other content cannot refuse a removal (#2068). */
 async function assertWithdrawalReady({ firestore, transaction }) {
   const billing = (await transaction.get(firestore.doc("system/billing"))).data();
   if (billing?.disabled === true) refuse("Billing is disabled. Public removal cannot start.");
-  await assertPublishedMediaSafe({ firestore, transaction });
 }
 
 async function withdrawalOperation({ firestore, transaction, postId, sourceVersion }) {

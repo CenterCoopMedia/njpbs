@@ -433,13 +433,10 @@ describe("cloud Post withdrawal reservation cutoff", () => {
     expect(repeat.body.publication.queueId).toBe(id);
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
-  it.each(["billing", "media", "cloud paused", "cloud release", "cloud serializer", "active renderer"])(
+  it.each(["billing", "cloud paused", "cloud release", "cloud serializer", "active renderer"])(
     "refuses %s before cloud removal commits", async gate => {
       await setup();
       if (gate === "billing") await db.doc("system/billing").set({ disabled: true });
-      if (gate === "media") await db.doc("cmsPages/about").set({ publiclyVisible: true, status: "published",
-        publishAt: "2026-10-11T12:00:00.000Z", published: { sourceVersion: 1, publishedAt: "2026-10-11T12:00:00.000Z",
-          metadata: { title: "About", heroBackgroundImage: "unready-media" }, blocks: [] } });
       if (gate === "cloud paused") await db.doc("system/cmsPublicationRuntime").update({ cloud: { ...cloud, phase: "paused" } });
       if (gate === "cloud release") await db.doc("system/cmsPublicationRuntime").update({ cloud: { ...cloud, commitSha: "b".repeat(40) } });
       if (gate === "cloud serializer") await db.doc("system/cmsPublicationRuntime").update({ cloud: { ...cloud, serializerId: "cloudflare-dev-publisher" } });
@@ -448,6 +445,15 @@ describe("cloud Post withdrawal reservation cutoff", () => {
       expect((await remove()).code).toBeGreaterThanOrEqual(400);
       expect(await snapshot()).toEqual(before);
     });
+  it("removes a Post when an image of another page is not ready (#2068)", async () => {
+    await setup();
+    await db.doc("cmsPages/about").set({ publiclyVisible: true, status: "published",
+      publishAt: "2026-10-11T12:00:00.000Z", published: { sourceVersion: 1, publishedAt: "2026-10-11T12:00:00.000Z",
+        metadata: { title: "About", heroBackgroundImage: "unready-media" }, blocks: [] } });
+    const removal = await remove();
+    expect(removal.code, JSON.stringify(removal.body)).toBe(200);
+    expect((await current()).publiclyVisible).toBe(false);
+  });
   it("keeps fresh cloud Home failure visible through exact output retry and verified immutable convergence", async () => {
     const home = { publiclyVisible: true, published: { sourceVersion: 1, metadata: { homeHero: {
       mode: "manual", items: [{ itemId: "placed-hero", source: "cms_posts", sourceId: config.postId,
@@ -761,9 +767,7 @@ describe("cloud Post withdrawal reservation cutoff", () => {
 });
 
 describe("one-Post acceptance, ownership and public receipt contracts", () => {
-  it.each(["reservation", "retry"].flatMap(stage =>
-    ["billing", "media"].map(gate => ({ stage, gate }))))(
-    "keeps normal publication gates at Home withdrawal $stage ($gate)", async ({ stage, gate }) => {
+  it.each(["reservation", "retry"])("refuses a Home withdrawal %s while billing is off", async stage => {
     await db.doc("cmsPages/home").set({ publiclyVisible: true, published: { metadata: { homeHero: {
       mode: "manual", items: [{ itemId: "placed-hero", source: "cms_posts", sourceId: config.postId,
         title: "", summary: "", href: "" }] } }, blocks: [] } });
@@ -774,10 +778,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       const removal = await invoke(transition, { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
       expect(removal.code).toBe(200);
     }
-    if (gate === "billing") await db.doc("system/billing").set({ disabled: true });
-    if (gate === "media") await db.doc("cmsPages/about").set({ publiclyVisible: true, status: "published",
-      publishAt: "2026-10-11T12:00:00.000Z", published: { sourceVersion: 1, publishedAt: "2026-10-11T12:00:00.000Z",
-        metadata: { title: "About", heroBackgroundImage: "unready-media" }, blocks: [] } });
+    await db.doc("system/billing").set({ disabled: true });
     const beforePost = await current();
     const beforeState = await state();
     const beforeQueues = (await db.collection("cmsPublishQueue").get()).docs.map(doc => ({ id: doc.id, ...doc.data() }));

@@ -2,9 +2,9 @@ import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { S3Client } from "@aws-sdk/client-s3";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteApp, initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, Transaction } from "firebase-admin/firestore";
 import publication from "../../functions/source-video-publication.js";
 import publicVideo from "../../functions/lib/public-video.js";
 import renditionModule from "../../functions/lib/source-media-rendition.js";
@@ -384,6 +384,33 @@ describe("withdrawn public video HTTP reachability", () => {
     for (const url of [media.url, media.posterUrl]) expect(stores.get(url).status).toBe(200);
     expect((await firestore.collection("cmsPublicVideos").doc(assetId).get()).data().revoked).not.toBe(true);
     await handler(await change("cmsPosts", "live-blog-owner", null));
+    for (const url of [media.url, media.posterUrl]) expect(stores.get(url).status).toBe(404);
+  });
+
+  it("finds the last user of a video behind a full page of other Posts, and holds one page at a time (#2068)", async () => {
+    const stores = providers();
+    const fill = firestore.batch();
+    for (let index = 0; index < 100; index += 1)
+      fill.set(firestore.doc(`cmsPosts/filler-${String(index).padStart(3, "0")}`), { status: "draft" });
+    fill.set(firestore.doc("cmsPosts/z-owner"), record());
+    await fill.commit();
+    const sizes = [];
+    const get = Transaction.prototype.get;
+    const spy = vi.spyOn(Transaction.prototype, "get").mockImplementation(async function (target) {
+      const result = await get.call(this, target);
+      if (result.docs?.some(row => row.ref.parent.id === "cmsPosts")) sizes.push(result.size);
+      return result;
+    });
+    const handler = consumer(stores);
+    try {
+      await handler(await change("cmsPosts", "one", record({ publiclyVisible: false })));
+    } finally {
+      spy.mockRestore();
+    }
+    // 100 other Posts, the withdrawn Post, and the last user.
+    expect(sizes).toEqual([100, 2]);
+    for (const url of [media.url, media.posterUrl]) expect(stores.get(url).status).toBe(200);
+    await handler(await change("cmsPosts", "z-owner", null));
     for (const url of [media.url, media.posterUrl]) expect(stores.get(url).status).toBe(404);
   });
 

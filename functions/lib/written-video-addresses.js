@@ -8,10 +8,9 @@
  * each record. `addressesInUse` then runs in the transaction that claims the deletion: it reads all
  * versions again and the full text of each record that is new or changed since the scan.
  */
-const { FieldPath } = require("firebase-admin/firestore");
 const { publiclyVisible } = require("./public-video-references");
+const { PAGE_ROWS, rowsByPage } = require("./rows-by-page");
 
-const SCAN_PAGE = 200;
 const SHARED_SETTINGS = "cmsSettings";
 // Posts, Programs, Events, sponsors and newsletters share cmsPosts. The homepage is in cmsPages.
 const COLLECTIONS = ["cmsPosts", "cmsPages", SHARED_SETTINGS];
@@ -40,14 +39,9 @@ async function scanAddresses(firestore, urls) {
   const places = new Map();
   const versions = new Map();
   for (const collection of COLLECTIONS) {
-    const ordered = firestore.collection(collection).orderBy(FieldPath.documentId()).limit(SCAN_PAGE);
-    let page = await ordered.get();
-    while (!page.empty) {
-      for (const row of page.docs) {
-        collectAddresses(row, urls, places);
-        versions.set(row.ref.path, row.updateTime);
-      }
-      page = await ordered.startAfter(page.docs.at(-1).id).get();
+    for await (const row of rowsByPage(firestore.collection(collection))) {
+      collectAddresses(row, urls, places);
+      versions.set(row.ref.path, row.updateTime);
     }
   }
   return { urls: new Set(urls), places, versions };
@@ -67,8 +61,8 @@ async function addressesInUse({ firestore, transaction, scan }) {
     }
   }
   for (const path of removed) places.delete(path);
-  for (let offset = 0; offset < changed.length; offset += SCAN_PAGE) {
-    for (const row of await transaction.getAll(...changed.slice(offset, offset + SCAN_PAGE))) {
+  for (let offset = 0; offset < changed.length; offset += PAGE_ROWS) {
+    for (const row of await transaction.getAll(...changed.slice(offset, offset + PAGE_ROWS))) {
       if (row.exists) collectAddresses(row, scan.urls, places);
     }
   }

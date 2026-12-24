@@ -57,10 +57,10 @@ function requireReplacePermission(actor, source) {
 async function requirePublicationPermission({ firestore, transaction, actor, assetId, publicRecord }) {
   const { publicCopies, scheduledVideoAssetIds } = require("./public-video-references");
   const { contentResource } = require("./content-authorization");
-  const rows = await require("./source-video-replacement-publication").contentRows(firestore, transaction);
+  const { contentRows } = require("./source-video-replacement-publication");
   let affected = false;
   const refused = [];
-  for (const row of rows) {
+  for await (const row of contentRows(firestore, transaction)) {
     const stored = row.data();
     const live = publicCopies(stored).some((copy) => copy.assetId === assetId);
     if (!live && !scheduledVideoAssetIds(stored).includes(assetId)) continue;
