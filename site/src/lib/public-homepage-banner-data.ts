@@ -7,6 +7,10 @@ import {
   type PublicHomepageBannerSettingsValues,
   type StandardHomepageBannerPresentation,
 } from "../../../packages/content-core/src/cms-settings.ts";
+import {
+  homepageBannerArtwork,
+  type HomepageBannerArtwork,
+} from "../../../packages/content-core/src/homepage-banner-artwork.ts";
 
 export { PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID };
 
@@ -27,6 +31,7 @@ export interface PublicHomepageBannerBuildData {
   endsAt?: string;
   excludedPaths?: readonly string[];
   standardPresentation?: StandardHomepageBannerPresentation;
+  artwork?: HomepageBannerArtwork;
   sourceVersion: number;
   publishedAt: string;
 }
@@ -45,6 +50,7 @@ export interface ProjectedPublicHomepageBanner {
  */
 export function projectPublicHomepageBannerArtifact(
   document: PublicHomepageBannerDocument | undefined,
+  assets: ReadonlyMap<string, unknown> = new Map(),
 ): ProjectedPublicHomepageBanner | null {
   if (document === undefined) return null;
   if (document.id !== PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID) {
@@ -80,6 +86,7 @@ export function projectPublicHomepageBannerArtifact(
       };
     }
   }
+  const artwork = "standard" in stored && !njDecides ? homepageBannerArtwork(stored.standard, assets) : undefined;
   const hasLink =
     typeof values.linkLabel === "string" &&
     values.linkLabel.trim() !== "" &&
@@ -100,6 +107,7 @@ export function projectPublicHomepageBannerArtifact(
       ...(!standardPresentation && typeof values.endsAt === "string" ? { endsAt: values.endsAt } : {}),
       ...(values.excludedPaths ? { excludedPaths: [...values.excludedPaths] } : {}),
       ...(standardPresentation ? { standardPresentation } : {}),
+      ...(artwork ? { artwork } : {}),
       sourceVersion: snapshot.sourceVersion,
       publishedAt: snapshot.publishedAt,
     },
@@ -109,6 +117,7 @@ export function projectPublicHomepageBannerArtifact(
 
 export function projectPublicHomepageBanner(
   document: PublicHomepageBannerDocument | undefined,
+  assets?: ReadonlyMap<string, unknown>,
 ): PublicHomepageBannerBuildData | null {
-  return projectPublicHomepageBannerArtifact(document)?.data ?? null;
+  return projectPublicHomepageBannerArtifact(document, assets)?.data ?? null;
 }

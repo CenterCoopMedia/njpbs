@@ -123,7 +123,7 @@ const underwritingRail = underwritingPlacements(underwriting, "rail", { site: "n
 
 {announcement?.enabled && !announcement.njDecides && (
   <HomepageAnnouncement message={announcement.message} link={announcement.link} secondLink={announcement.secondLink}
-    colors={announcement.standardPresentation} startsAt={announcement.standardPresentation?.startsAt}
+    colors={announcement.standardPresentation} artwork={announcement.artwork} startsAt={announcement.standardPresentation?.startsAt}
     endsAt={announcement.standardPresentation?.endsAt} />
 )}
 

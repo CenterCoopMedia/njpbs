@@ -43,11 +43,12 @@ function publishedChromeSettings(records) {
   }
   return settings;
 }
-/** Asset ids of one published setting, or null when its schema has no media field. */
+/** Asset ids of one published setting, or null when it has no media field and no artwork. */
 function settingAssetIds(setting) {
   const schema = cmsSettingsSchemaFor(setting.id, setting.published.schemaVersion);
-  if (!schema || !Object.values(schema.fields).some((field) => MEDIA_FIELD_KINDS.has(field.kind))) return null;
-  return collectCmsSettingsAssetOccurrences(schema, setting.published.values);
+  if (!schema) return null;
+  const ids = collectCmsSettingsAssetOccurrences(schema, setting.published.values);
+  return ids.length || Object.values(schema.fields).some((field) => MEDIA_FIELD_KINDS.has(field.kind)) ? ids : null;
 }
 function publishedChromeAssetIds(settings) {
   return [...new Set(settings.flatMap((setting) => settingAssetIds(setting) ?? []))];

@@ -517,7 +517,14 @@ function ConnectedMilestoneSettingsForm() {
 }
 
 function ConnectedPublicHomepageBannerSettings() {
-  const { getIdToken } = useAuth();
+  const { getIdToken, state } = useAuth();
+  const principal = state?.status === "signed-in" ? state.principal : null;
+  const mayReadMedia = Boolean(principal && canUseMediaLibrary(principal));
+  const { state: mediaCategoryRegistry } = useMediaCategories(mayReadMedia);
+  const loadMedia = useCallback<NonNullable<PublicHomepageBannerSettingsTransport["loadMedia"]>>(
+    (query, options) => getIdToken().then((token) => cmsListMedia(token, query, options?.signal)),
+    [getIdToken],
+  );
   const loadPages = useCallback(
     () =>
       getIdToken()
@@ -580,6 +587,8 @@ function ConnectedPublicHomepageBannerSettings() {
       contentSources={{ loadPages, loadLibrarySelection, loadRecord }}
       load={load}
       loadAppearance={loadAppearance}
+      loadMedia={mayReadMedia ? loadMedia : undefined}
+      mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
       publish={publish}
       save={save}
     />

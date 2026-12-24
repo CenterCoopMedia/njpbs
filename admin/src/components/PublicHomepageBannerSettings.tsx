@@ -1,6 +1,8 @@
 import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { SettingsBannerPreview } from "./SettingsBannerPreview";
 import { EditorFrameHeader } from "./EditorFrameHeader";
+import type { MediaChooserLoader } from "./media/MediaChooserDialog";
+import { useResolvedMediaAssets } from "./useResolvedMediaAsset";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { type ContextType, type FormEvent, useEffect, useState } from "react";
@@ -25,6 +27,7 @@ import {
 } from "../../../packages/content-core/src/cms-settings";
 import { renderNjDecidesBand } from "../../../packages/content-core/src/nj-decides-render";
 import { renderHomepageAnnouncement } from "../../../packages/content-core/src/homepage-announcement-render";
+import { homepageBannerArtwork } from "../../../packages/content-core/src/homepage-banner-artwork";
 import "../../../packages/content-core/src/nj-decides.css";
 import { PUBLIC_SITE_ORIGIN } from "../../../packages/content-core/src/public-pages";
 import { STATION_TIME_ZONE } from "../../../packages/content-core/src/station-time";
@@ -34,10 +37,12 @@ import { FieldRenderer } from "./FieldRenderer";
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import {
+  HttpError,
   isConflictError,
   settingsPublicationRefusalMessage,
   type CmsSettingsPublishedSnapshot,
   type GetSettingsResponse,
+  type MediaCategoryDefinition,
   type MutateSettingsResponse,
   type PublishSettingsRequest,
   type SaveSettingsRequest,
@@ -78,6 +83,8 @@ export const PUBLIC_HOMEPAGE_BANNER_LIVE_LABEL_BYTES = stringFieldMaxBytes("live
 export interface PublicHomepageBannerSettingsTransport {
   contentSources?: ContextType<typeof ContentShelfSources>;
   loadAppearance?: () => Promise<unknown>;
+  loadMedia?: MediaChooserLoader;
+  mediaCategories?: readonly MediaCategoryDefinition[];
   load: () => Promise<GetSettingsResponse<PublicHomepageBannerValues>>;
   save: (
     request: SaveSettingsRequest<PublicHomepageBannerValues>,
@@ -99,7 +106,11 @@ interface ScheduledDraft extends ContentDraft {
   endsAt: string;
 }
 
-interface StandardDraft extends ScheduledDraft, StandardHomepageBannerColors {}
+interface StandardDraft extends ScheduledDraft, StandardHomepageBannerColors {
+  artworkAssetId: string;
+  artworkAlt: string;
+  artworkAltDecorative: boolean;
+}
 
 interface ElectionDraft extends ScheduledDraft {
   liveLabel: string;
@@ -126,10 +137,11 @@ type ActionState =
   | { type: "idle" }
   | { type: "saved" }
   | { type: "conflict" }
-  | { type: "save-error" }
+  | { type: "save-error"; message?: string }
   | { type: "publish-error"; message?: string };
 
 interface ValidationErrors extends Partial<StandardHomepageBannerColors> {
+  artworkAlt?: string;
   message?: string;
   linkLabel?: string;
   linkHref?: string;
@@ -152,6 +164,30 @@ const STANDARD_COLOR_FIELDS = [
   { key: "textColor", label: "Text color" },
   { key: "linkColor", label: "Link color" },
 ] as const;
+
+const ARTWORK_FIELD: EditorField = {
+  key: "artworkAssetId",
+  label: "Image from Media",
+  help: "Optional. The banner shows it before the message, at most 160 by 56 pixels. The site header already shows the NJ PBS logo.",
+  kind: "asset",
+  required: false,
+};
+
+const ARTWORK_ALT_FIELD: EditorField = {
+  key: "artworkAlt",
+  label: "Artwork alternative text",
+  help: "Write the words or identity shown in the artwork.",
+  kind: "text",
+  required: false,
+};
+
+const ARTWORK_DECORATIVE_FIELD: EditorField = {
+  key: "artworkAltDecorative",
+  label: "Artwork is decorative",
+  help: "Turn on when the artwork adds nothing that the message does not say. Screen readers then skip it.",
+  kind: "toggle",
+  required: false,
+};
 
 const MODE_FIELD: EditorField = {
   key: "njDecides",
@@ -254,11 +290,20 @@ function standardColors(draft: StandardDraft): Partial<StandardHomepageBannerCol
   return colors;
 }
 
+function standardArtwork({ artworkAssetId, artworkAlt, artworkAltDecorative }: StandardDraft) {
+  if (!artworkAssetId) return {};
+  const alt = artworkAlt.trim();
+  return {
+    artworkAssetId,
+    ...(artworkAltDecorative ? { artworkAltDecorative } : alt ? { artworkAlt: alt } : {}),
+  };
+}
+
 function canonicalValues({ njDecides, standard, election }: BannerDraft): PublicHomepageBannerSettingsValues {
   const liveLabel = election.liveLabel.trim();
   return {
     njDecides,
-    standard: { ...contentValues(standard), ...standardColors(standard) },
+    standard: { ...contentValues(standard), ...standardColors(standard), ...standardArtwork(standard) },
     election: {
       ...contentValues(election),
       ...(liveLabel ? { liveLabel } : {}),
@@ -288,6 +333,9 @@ function draftFromValues({ njDecides, standard, election }: PublicHomepageBanner
       backgroundColor: standard.backgroundColor ?? DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS.backgroundColor,
       textColor: standard.textColor ?? DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS.textColor,
       linkColor: standard.linkColor ?? DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS.linkColor,
+      artworkAssetId: standard.artworkAssetId ?? "",
+      artworkAlt: standard.artworkAlt ?? "",
+      artworkAltDecorative: standard.artworkAltDecorative === true,
     },
     election: {
       ...contentDraft(election),
@@ -337,6 +385,10 @@ function validationErrors(
         : `Enter a second link URL of no more than ${PUBLIC_HOMEPAGE_BANNER_LINK_HREF_BYTES} bytes.`;
   } else if (error.startsWith("liveLabel")) {
     errors.liveLabel = `Enter a live label of no more than ${PUBLIC_HOMEPAGE_BANNER_LIVE_LABEL_BYTES} bytes.`;
+  } else if (error.startsWith("artworkAlt")) {
+    errors.artworkAlt = error.includes("required")
+      ? "Describe the artwork, or mark it as decorative."
+      : "Shorten the alternative text.";
   } else if (error.startsWith("startsAt")) {
     if (error.includes("before endsAt")) {
       errors.schedule = "The start date and time must be before the end date and time.";
@@ -466,6 +518,8 @@ export function PublicHomepageBannerSettings({
   save,
   publish,
   loadAppearance,
+  loadMedia,
+  mediaCategories,
   contentSources,
 }: PublicHomepageBannerSettingsTransport) {
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -527,6 +581,7 @@ export function PublicHomepageBannerSettings({
     setActionState((current) => (current.type === "conflict" ? current : { type: "idle" }));
   }
 
+  const artworkAssets = useResolvedMediaAssets([draft.standard.artworkAssetId], loadMedia);
   const mode = draft.njDecides ? "election" : "standard";
   const content = draft[mode];
   const election = draft.election;
@@ -542,6 +597,10 @@ export function PublicHomepageBannerSettings({
   const errors = draft.njDecides ? electionErrors : standardErrors;
   const otherModeErrors = draft.njDecides ? standardErrors : electionErrors;
   const valid = isValid(standardErrors) && isValid(electionErrors);
+
+  function editStandard(update: Partial<StandardDraft>) {
+    edit((current) => ({ ...current, standard: { ...current.standard, ...update } }));
+  }
 
   function editContent(update: Partial<ScheduledDraft>) {
     edit((current) => ({ ...current, [mode]: { ...current[mode], ...update } }));
@@ -590,9 +649,11 @@ export function PublicHomepageBannerSettings({
       setActionState({ type: "saved" });
       successNotice.show("Homepage banner draft saved.");
     } catch (error) {
-      setActionState({
-        type: isConflictError(error) ? "conflict" : "save-error",
-      });
+      setActionState(
+        isConflictError(error)
+          ? { type: "conflict" }
+          : { type: "save-error", message: error instanceof HttpError ? error.message : undefined },
+      );
     } finally {
       setPending(null);
     }
@@ -676,6 +737,7 @@ export function PublicHomepageBannerSettings({
         link,
         secondLink,
         colors: standardColors(draft.standard),
+        artwork: homepageBannerArtwork(draftValues.standard, artworkAssets),
       });
 
   const scheduleHasError = Boolean(errors.startsAt || errors.endsAt || errors.schedule);
@@ -824,6 +886,48 @@ export function PublicHomepageBannerSettings({
               </p>
             ) : null}
           </fieldset>
+
+          {!draft.njDecides && (
+            <fieldset className="record-field-group settings-card" disabled={pending !== null}>
+              <legend>Homepage banner artwork</legend>
+              <div className="record-field-group-fields">
+                <FieldRenderer
+                  field={ARTWORK_FIELD}
+                  fieldId="public-banner-artwork"
+                  loadMedia={loadMedia}
+                  mediaCategories={mediaCategories}
+                  mediaPickerUnavailable={!loadMedia}
+                  onChange={(value) => {
+                    const artworkAssetId = String(value ?? "");
+                    // The words belong to one image. A different image starts without them.
+                    if (artworkAssetId !== draft.standard.artworkAssetId)
+                      editStandard({ artworkAssetId, artworkAlt: "", artworkAltDecorative: false });
+                  }}
+                  value={draft.standard.artworkAssetId}
+                />
+                {draft.standard.artworkAssetId && (
+                  <>
+                    <FieldRenderer
+                      field={ARTWORK_DECORATIVE_FIELD}
+                      fieldId="public-banner-artwork-decorative"
+                      onChange={(value) => editStandard({ artworkAltDecorative: Boolean(value) })}
+                      togglePresentation="inline"
+                      value={draft.standard.artworkAltDecorative}
+                    />
+                    {!draft.standard.artworkAltDecorative && (
+                      <FieldRenderer
+                        error={standardErrors.artworkAlt}
+                        field={{ ...ARTWORK_ALT_FIELD, required: true }}
+                        fieldId="public-banner-artwork-alt"
+                        onChange={(value) => editStandard({ artworkAlt: String(value) })}
+                        value={draft.standard.artworkAlt}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            </fieldset>
+          )}
 
           {!draft.njDecides && (
             <fieldset className="record-field-group settings-card" disabled={pending !== null}>
@@ -1047,7 +1151,9 @@ export function PublicHomepageBannerSettings({
             </InlineMessage>
           ) : null}
           {actionState.type === "save-error" ? (
-            <InlineMessage tone="error">The homepage banner draft could not be saved. Try again.</InlineMessage>
+            <InlineMessage tone="error">
+              {actionState.message || "The homepage banner draft could not be saved. Try again."}
+            </InlineMessage>
           ) : null}
           {actionState.type === "publish-error" ? (
             <InlineMessage tone="error">
