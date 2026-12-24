@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { build } from "astro";
-import { readFile, readdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -111,6 +111,19 @@ async function htmlPages(directory, prefix = "") {
   return pages.sort();
 }
 
+/** Writes the files of the search. Without a whole pagefind-entry.json the search of the site does not start. */
+export async function writeSearchFiles(directory, files) {
+  for (const { path: name, content } of files) {
+    const target = path.join(directory, name);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, content);
+    const { size } = await stat(target);
+    if (!size || size !== content.length) {
+      throw new Error(`pagefind: ${name} has ${size} bytes on the disk and ${content.length} in the index`);
+    }
+  }
+}
+
 /**
  * Generate the Pagefind search index over the emitted tree (#226).
  *
@@ -176,12 +189,13 @@ export async function buildSearchIndex(directory = distDir) {
     });
     if (errors.length) throw new Error("The linked content search record is invalid");
   }
-  const { errors: writeErrors } = await index.writeFiles({
-    outputPath: path.join(directory, "pagefind"),
-  });
-  if (writeErrors?.length) {
-    throw new Error(`pagefind: could not write the index: ${writeErrors.join("; ")}`);
+  // Pagefind's own writeFiles answers before the last bytes are on the disk, and close() then ends it.
+  // Some builds got an empty pagefind-entry.json, so this build writes the files itself.
+  const { errors: fileErrors, files } = await index.getFiles();
+  if (fileErrors?.length) {
+    throw new Error(`pagefind: could not make the index: ${fileErrors.join("; ")}`);
   }
+  await writeSearchFiles(path.join(directory, "pagefind"), files);
 
   await pagefind.close();
 }
