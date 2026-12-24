@@ -1,11 +1,10 @@
 ---
 // Base layout: carries the full <head> contract every page must meet —
 // favicon, canonical, and complete Open Graph + Twitter meta.
-import { CONSOLE_CREDIT_TAG } from "../../scripts/console-credit.mjs";
 import { DEFAULT_LOCALE, hreflangAlternates } from "../lib/hreflang";
 import "../styles/design-tokens.css";
 import { readerTextSizeEnabled } from "../lib/reader-text-size-policy";
-import { CSP_VIOLATION_SCRIPT } from "../../../packages/content-core/src/csp-violation-script";
+import { PAGE_START_SCRIPT, READER_START_SCRIPT } from "../lib/page-start-scripts";
 import { NEWS_RSS_PATH, NEWS_RSS_TITLE, RSS_CONTENT_TYPE, programRssPath } from "../../../packages/content-core/src/rss-feed-paths";
 
 interface Props {
@@ -30,8 +29,6 @@ interface Props {
   translations?: readonly string[];
   language?: "en" | "es";
   editionPaths?: Record<"en" | "es", string>;
-  /** Send CSP violations (csp-violation-script.ts). Off on child-directed pages. */
-  cspReports?: boolean;
 }
 
 const {
@@ -47,7 +44,6 @@ const {
   translations = [],
   language = DEFAULT_LOCALE,
   editionPaths,
-  cspReports = false,
 } = Astro.props;
 
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, Astro.site);
@@ -79,90 +75,10 @@ const alternates = editionPaths ? [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    {cspReports && <script is:inline set:html={CSP_VIOLATION_SCRIPT} />}
-
-    <!-- Low-bandwidth signal — runs before first paint so CSS can react.
-         Sets html[data-saver] when the user is on a constrained connection, from
-         two independent signals: the Chromium-only Network Information API
-         (Save-Data or a 2g bucket — mirrors isConstrainedConnection() in
-         lib/network-preference.ts, kept in sync by tests) and the
-         prefers-reduced-data media query. Folding both into one attribute lets
-         every downgrade rule key off a single selector. This ONLY downgrades:
-         no signal (Safari/Firefox/fast, the common case) → attribute never set →
-         full experience unchanged. Inline + synchronous on purpose; it must set
-         the attribute before web fonts and decorative layers are requested. -->
-    <script is:inline>
-      (function () {
-        try {
-          var saver = false;
-          var c = navigator.connection;
-          if (c) {
-            var et = c.effectiveType;
-            if (c.saveData === true || et === "2g" || et === "slow-2g") saver = true;
-          }
-          if (
-            window.matchMedia &&
-            window.matchMedia("(prefers-reduced-data: reduce)").matches
-          ) {
-            saver = true;
-          }
-          if (saver) document.documentElement.setAttribute("data-saver", "");
-        } catch (e) {
-          /* no API → full experience */
-        }
-      })();
-    </script>
-
-    <!-- Motion preference runs before first paint so the saved footer choice
-         applies without a flash of animation. With no saved choice, it follows
-         the OS setting. The @media block below is the no-JS floor. -->
-    <script is:inline>
-      (function () {
-        try {
-          var pref = localStorage.getItem("njpbs-motion");
-          var reduce =
-            pref === "off" ||
-            (pref !== "on" &&
-              window.matchMedia &&
-              window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-          if (reduce) document.documentElement.setAttribute("data-motion", "off");
-        } catch (e) {
-          /* no storage -> follow the @media floor only */
-        }
-      })();
-    </script>
-
-    <!-- Restore reading size before the first paint. This attribute also shows
-         the footer text size picker, so it appears without moving the footer. -->
-    {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && <script is:inline>
-      (function () {
-        var size = "standard";
-        try {
-          var saved = localStorage.getItem("njpbs-reader-text-size");
-          if (saved === "large" || saved === "largest") size = saved;
-        } catch (e) {
-          /* Storage denial keeps the standard size and usable controls. */
-        }
-        document.documentElement.setAttribute("data-reader-text-size", size);
-      })();
-    </script>}
-
-    <!-- Set the color theme before the first paint: a saved choice, else the
-         system setting, else dark. The attribute also shows the footer toggle. -->
-    {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && <script is:inline>
-      (function () {
-        var theme = null;
-        try {
-          theme = localStorage.getItem("njpbs-theme");
-        } catch {
-          /* Storage denial still follows the system setting. */
-        }
-        if (theme !== "light" && theme !== "dark") {
-          theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-        }
-        document.documentElement.setAttribute("data-theme", theme);
-      })();
-    </script>}
+    {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && (
+      <script is:inline set:html={READER_START_SCRIPT} />
+    )}
+    <script is:inline set:html={PAGE_START_SCRIPT} />
 
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -197,8 +113,6 @@ const alternates = editionPaths ? [
 
     <!-- page-specific head additions via the named "head" slot -->
     <slot name="head" />
-
-    <Fragment set:html={CONSOLE_CREDIT_TAG} />
 
     <!-- Universal mobile hardening, applied to every page (coming-soon, the
          internal surfaces and the public wiki alike). Kept to side-effect-free rules so

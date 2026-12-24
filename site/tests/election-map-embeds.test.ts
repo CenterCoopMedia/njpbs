@@ -133,7 +133,7 @@ describe("Spotlight election map embeds", () => {
         .trim()
         .split(/\s+/)
         .slice(1);
-      for (const src of embeds) expect(frameOrigins).toContain(new URL(src).origin);
+      for (const src of embeds) expect(frameOrigins).toContain(new URL(src).host);
     }
   });
 

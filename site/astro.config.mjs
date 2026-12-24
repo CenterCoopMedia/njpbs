@@ -315,10 +315,10 @@ export default defineConfig({
     // Keep the 3D island's heavy dependency out of the shared bundle.
     build: {
       chunkSizeWarningLimit: 4000,
-      // Keep runtime imports in the bundle until Vite resolves its preload
-      // markers. Astro can otherwise inline an unfinished search script.
-      assetsInlineLimit(_file, content) {
-        if (content.includes("__VITE_PRELOAD__")) return false;
+      // Scripts stay files, so the security policy allows them as 'self' and needs no hash.
+      // Other small assets keep Vite's default.
+      assetsInlineLimit(file) {
+        if (/\.[cm]?js$/.test(file)) return false;
       },
     },
     // The content core lives outside this root, at packages/content-core, so the

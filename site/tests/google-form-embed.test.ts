@@ -100,7 +100,9 @@ describe("Google Form embeds", () => {
     const policy = "content-security-policy-report-only";
     for (const source of [headers, SECURITY_HEADER_BASELINE[policy], PREVIEW_SECURITY_HEADERS[policy]]) {
       const frames = /frame-src ([^;]+)/.exec(source)![1].split(/\s+/);
-      expect(frames.filter((origin) => origin.includes("google"))).toEqual(["https://docs.google.com/forms/"]);
+      expect(
+        frames.filter((origin) => origin.includes("google")).map((origin) => origin.replace("https://", "")),
+      ).toEqual(["docs.google.com/forms/"]);
     }
   });
 });

@@ -19,7 +19,7 @@ const renderedRails = [
   ]),
 ].join("");
 
-const source = readFileSync(join(process.cwd(), "src", "components", "CinematicHomePage.astro"), "utf8");
+const source = readFileSync(join(process.cwd(), "src", "lib", "home-rails-client.ts"), "utf8");
 const promotionSource = renderCustomShelf(
   {
     id: "promotion",
@@ -47,9 +47,9 @@ const promotionSource = renderCustomShelf(
 describe("homepage media rails", () => {
   it("uses instant rail scrolling for either reduced-motion preference", () => {
     expect(source).toMatch(
-      /var reduceMotion =\s*document\.documentElement\.dataset\.motion === "off" \|\|\s*window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches;/,
+      /const reduceMotion =\s*document\.documentElement\.dataset\.motion === "off" \|\|\s*window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches;/,
     );
-    expect(source).toContain('track.scrollTo({ left: nextLeft, behavior: reduceMotion ? "auto" : "smooth" });');
+    expect(source).toContain('track.scrollTo({ left, behavior: reduceMotion ? "auto" : "smooth" });');
   });
 });
 

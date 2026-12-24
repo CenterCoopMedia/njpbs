@@ -27,26 +27,9 @@ const date = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", da
       <p id="no-past" hidden={past.length > 0}>No past events are listed yet.</p>
     </section>
   </div>
-  <script is:inline>
-    // Static builds cannot know when an event will pass. Reclassify the already
-    // published cards at visit time; the build-time HTML remains usable without JS.
-    (() => {
-      const upcoming = document.getElementById("upcoming-events");
-      const past = document.getElementById("past-event-list");
-      if (!upcoming || !past) return;
-      const cards = [...upcoming.querySelectorAll("li"), ...past.querySelectorAll("li")];
-      const now = Date.now();
-      const coming = cards.filter(card => Date.parse(card.dataset.end || "") >= now)
-        .sort((a, b) => Date.parse(a.dataset.start || "") - Date.parse(b.dataset.start || ""));
-      const finished = cards.filter(card => Date.parse(card.dataset.end || "") < now)
-        .sort((a, b) => Date.parse(b.dataset.start || "") - Date.parse(a.dataset.start || ""));
-      upcoming.replaceChildren(...coming);
-      past.replaceChildren(...finished);
-      document.getElementById("no-upcoming").hidden = coming.length > 0;
-      document.getElementById("no-past").hidden = finished.length > 0;
-      document.getElementById("past-events-link").hidden = finished.length === 0;
-      document.getElementById("past-events").hidden = finished.length === 0;
-    })();
+  <script>
+    import { sortEventsByNow } from "../../lib/events-list-client";
+    sortEventsByNow();
   </script>
 </PublicSiteLayout>
 <style>

@@ -1,8 +1,8 @@
 // Sends report-only CSP violations to the report Worker's /csp collector
-// (site/worker/csp-report.ts). Base.astro emits these exact bytes first in <head>
-// on pages that are not child-directed (PublicSiteLayout's gate, the same as
-// analytics and the report dialog), so the security headers name no reporting
-// endpoint. Both policies allow the script by hash, so it keeps running after
+// (site/worker/csp-report.ts). It opens READER_START_SCRIPT
+// (site/src/lib/page-start-scripts.ts), which Base.astro emits first in <head>
+// on pages that are not child-directed, so the security headers name no reporting
+// endpoint. Both policies allow that script by hash, so it keeps running after
 // enforcement. It sends only from the public site's own hosts, never from
 // previews, development or local builds. One page view sends at most 20
 // violations; the blocked URL is reduced to its origin and the page to its path.
@@ -28,5 +28,3 @@ export const CSP_VIOLATION_SCRIPT = `(function () {
   });
   addEventListener('pagehide', flush);
 })();`;
-
-export const CSP_VIOLATION_SCRIPT_HASH = "sha256-LIPSgHO6mKxLgT7gJoHAjGSFB9+zzwM9XLntBgB6SuM=";

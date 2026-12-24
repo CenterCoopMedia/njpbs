@@ -57,7 +57,6 @@ import { isGa4MeasurementId } from "../lib/analytics-consent";
 // island's console-capture module then adopts this same buffer. Present exactly
 // where the report widget is (this shell), so preview and public match and the
 // wiki / coming-soon shells are untouched.
-import { EARLY_CONSOLE_CAPTURE_SNIPPET } from "../lib/console-capture-early";
 import { cmsRoutedContentEnabled } from "../lib/build-target";
 
 interface Props {
@@ -257,7 +256,6 @@ const legalLinks: LayoutLink[] = [
 ---
 
 <Base
-  cspReports={!isKidsRoute}
   title={`${seoTitle ?? title} — NJ PBS${preview ? " preview" : ""}`}
   description={seoDescription ?? description}
   ogTitle={socialTitle}
@@ -271,11 +269,6 @@ const legalLinks: LayoutLink[] = [
   language={language}
   editionPaths={editionPaths}
 >
-  {/* Must run before every other page script, so it goes in the head via the
-      "head" slot rather than the body. Inline + classic (is:inline) so it is not
-      bundled into a deferred module that would run after the body scripts it is
-      meant to observe. */}
-  <script is:inline slot="head" set:html={EARLY_CONSOLE_CAPTURE_SNIPPET} />
   {isKidsRoute && <meta slot="head" name="njpbs-child-directed" content="true" data-child-directed />}
   {mailchimpConnectedSiteEnabled && <script id="mcjs" is:inline slot="head" set:html={MAILCHIMP_CONSENT_SNIPPET} />}
   {analyticsEnabled && (
@@ -608,33 +601,26 @@ const legalLinks: LayoutLink[] = [
     <ReportProblem />
   </footer>
 
-  <script is:inline>
-    (function () {
-      const KEY = "njpbs-motion";
-      var root = document.documentElement;
-      var button = document.querySelector("[data-motion-toggle]");
-      if (!button) return;
-      function reduced() {
-        return root.getAttribute("data-motion") === "off";
-      }
-      function sync() {
-        button.setAttribute("aria-pressed", reduced() ? "true" : "false");
-      }
-      function set(on) {
+  <script>
+    const KEY = "njpbs-motion";
+    const root = document.documentElement;
+    const button = document.querySelector("[data-motion-toggle]");
+    if (button) {
+      const reduced = () => root.getAttribute("data-motion") === "off";
+      const sync = () => button.setAttribute("aria-pressed", String(reduced()));
+      sync();
+      button.addEventListener("click", () => {
+        const on = !reduced();
         if (on) root.setAttribute("data-motion", "off");
         else root.removeAttribute("data-motion");
         try {
           localStorage.setItem(KEY, on ? "off" : "on");
-        } catch (e) {
-          /* choice does not persist when storage is unavailable */
+        } catch {
+          /* The choice does not persist when storage is unavailable. */
         }
         sync();
-      }
-      sync();
-      button.addEventListener("click", function () {
-        set(!reduced());
       });
-    })();
+    }
   </script>
 
   <style is:global>

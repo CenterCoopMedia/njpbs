@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 import headers from "../public/_headers?raw";
 import { CSP_REPORT_PATH, handleCspReport, MAX_CSP_LOG_LINES, MAX_CSP_REPORT_BYTES } from "../worker/csp-report";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
-import { CSP_VIOLATION_SCRIPT, CSP_VIOLATION_SCRIPT_HASH } from "../../packages/content-core/src/csp-violation-script";
+import { CSP_VIOLATION_SCRIPT } from "../../packages/content-core/src/csp-violation-script";
 import { POSTS_INDEX_SCRIPT, POSTS_INDEX_SCRIPT_HASH } from "../../packages/content-core/src/posts-index-script";
+import { READER_START_SCRIPT } from "../src/lib/page-start-scripts";
 import { SCHEDULE_SCRIPT, SCHEDULE_SCRIPT_HASH } from "../../packages/content-core/src/schedule-script";
 
 const post = (body: string) =>
@@ -82,12 +83,8 @@ describe("CSP violation reports from the page", () => {
     await view.window.happyDOM.close();
   });
 
-  it("is allowed by hash in both policies, which ask browsers for no reports", () => {
-    expect(`sha256-${createHash("sha256").update(CSP_VIOLATION_SCRIPT).digest("base64")}`).toBe(
-      CSP_VIOLATION_SCRIPT_HASH,
-    );
-    const policies = [headers, SECURITY_HEADER_BASELINE["content-security-policy-report-only"]];
-    for (const policy of policies) expect(policy).toContain(`'${CSP_VIOLATION_SCRIPT_HASH}'`);
+  it("opens the start script of reader pages, and the headers ask browsers for no reports", () => {
+    expect(READER_START_SCRIPT.startsWith(CSP_VIOLATION_SCRIPT)).toBe(true);
     // Header reporting would also run on child-directed pages, outside the layout gate.
     expect(headers).not.toMatch(/report-uri|report-to|reporting-endpoints/i);
     expect(JSON.stringify(SECURITY_HEADER_BASELINE)).not.toMatch(/report-uri|report-to|reporting-endpoints/i);

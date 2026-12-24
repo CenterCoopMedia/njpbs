@@ -44,14 +44,21 @@ through `frame-src`. Custom HTML stays sandboxed; no wildcard Flourish domain
 is allowed.
 
 Keep script and connection hosts limited to the public page's required services.
-Inline script hashes must match the emitted bytes, including the staff-edit hint
-script and the CSP violation listener. Upload connections use the configured `PUBLIC_SHARE_UPLOAD_ORIGIN`; no
-private account identifier belongs in the source policy.
+Site scripts are files, which `'self'` allows. A script stays inline only when it
+must run before the first paint, or when the publication check compares its exact
+text (the consent loaders). Its hash is in the policy and must match the emitted
+bytes. `site/tests/inline-script-policy.test.ts` checks the sources, and
+`site/scripts/inline-script-policy-dist.test.ts` checks the built pages. The Data Hub
+page and the coverage map still have inline scripts without a hash.
+
+Upload connections use the configured `PUBLIC_SHARE_UPLOAD_ORIGIN`; no private account
+identifier belongs in the source policy.
 
 Cloudflare refuses the upload when a line of `site/public/_headers` is longer than
-2,000 characters. Analytics and pop-up hosts are therefore written without
+2,000 characters. All hosts except the upload origin are therefore written without
 `https://`. On an HTTPS page, such a host matches HTTPS addresses only, so the
-meaning is the same. `site/scripts/headers-limits-dist.test.ts` checks the built
+meaning is the same. The line is almost full: a new hash or host needs space from
+another entry. `site/scripts/headers-limits-dist.test.ts` checks the built
 file against Cloudflare's limits.
 
 Images can use the approved media origins and data URIs. The current site needs
@@ -68,9 +75,8 @@ geolocation. The document permission must permit delegation to that frame.
 Pages that are not child-directed send violations to `https://report.njpbs.org/csp`
 from an inline listener for the `securitypolicyviolation` event
 ([csp-violation-script.ts](../packages/content-core/src/csp-violation-script.ts)).
-`Base.astro` emits it first in `<head>`, so it sees the head's own scripts, and
-only when `PublicSiteLayout` passes `cspReports`: the same child-directed gate as
-analytics and the report dialog. The security headers therefore name no
+`Base.astro` emits it in `<head>`, only on pages that are not child-directed: the
+same gate as the text size and the theme. The security headers therefore name no
 `report-uri`, `report-to` or `Reporting-Endpoints`: a header would make browsers
 report from child-directed pages too. Both policies allow the listener by hash,
 so it keeps running after enforcement. It sends only from `njpbs.org` and

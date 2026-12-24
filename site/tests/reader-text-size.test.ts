@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { TEXT_SIZE_SCRIPT } from "../src/lib/page-start-scripts";
 import { installReaderTextSize, READER_TEXT_SIZE_KEY } from "../src/lib/reader-text-size";
 
 function picker() {
@@ -25,9 +26,7 @@ beforeEach(() => {
 
 describe("reader text size", () => {
   const base = readFileSync("src/layouts/Base.astro", "utf8");
-  const bootstrap = base.match(
-    /<script is:inline>\s*(\(function \(\) \{\s*var size = "standard";[\s\S]*?)<\/script>/,
-  )![1];
+  const bootstrap = TEXT_SIZE_SCRIPT;
 
   it.each([null, "standard", "large", "largest", "invalid"])(
     "restores %s in the synchronous head bootstrap",
@@ -37,7 +36,7 @@ describe("reader text size", () => {
       expect(document.documentElement.dataset.readerTextSize).toBe(
         saved === "large" || saved === "largest" ? saved : "standard",
       );
-      expect(base.indexOf(bootstrap)).toBeLessThan(base.indexOf("<title>"));
+      expect(base.indexOf("{READER_START_SCRIPT}")).toBeLessThan(base.indexOf("<title>"));
     },
   );
 
