@@ -254,7 +254,7 @@ describe("video Replace file", () => {
     expect(onUpdated).not.toHaveBeenCalled(); expect(onBusyChange).toHaveBeenCalledWith(false);
   });
   it("keeps the focus on the button while the replacement is sent", async () => {
-    let reply = (_: Response) => {};
+    let reply!: (response: Response) => void;
     answer = () => new Promise<Response>(resolve => { reply = resolve; });
     show(); choose();
     const confirm = screen.getByRole("button", { name: "Confirm replacement" });
