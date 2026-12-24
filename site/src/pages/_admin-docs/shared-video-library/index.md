@@ -1049,9 +1049,10 @@ resolution and quality. Selecting the same range and settings reuses its cached
 export. Different settings create a separate export. An expired clip can be
 requested again.
 
-One export per person can run at a time. The daily limits are 30 new attempts
-per person and 120 across the library. They reset at midnight UTC: 8 p.m.
-EDT or 7 p.m. EST. Only confirmed
+You can request several exports, one after another. Boardwalk starts up to five
+of yours at a time. The others stay queued and start by themselves, the oldest
+first. The daily limits for web MP4 clips are 300 per person and 1,200 across
+the library. They reset at midnight UTC: 8 p.m. EDT or 7 p.m. EST. Only confirmed
 failures offer **Retry clip**. If the job's result is uncertain, report its
 reference so an administrator can check it before another conversion starts.
 **Retry clip** uses that failed export's saved range, resolution and quality,
