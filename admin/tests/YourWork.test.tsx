@@ -92,6 +92,26 @@ describe("Your work rows", () => {
 });
 
 describe("the Your work section", () => {
+  it("opens the other stories that are not live in the card", async () => {
+    const stuck = (id: string) => story({ id, title: `Stuck ${id}`, state: "not_live", fault: true });
+    show({ published: [stuck("a"), stuck("b")], moreNotLive: [stuck("c")] });
+    const more = await screen.findByRole("button", { name: "1 more not live" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Stuck c" })).toBeNull();
+    fireEvent.click(more);
+    expect(screen.getByRole("link", { name: "Stuck c" })).toBeVisible();
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(more).toHaveTextContent("Show fewer");
+    fireEvent.click(more);
+    expect(screen.queryByRole("link", { name: "Stuck c" })).toBeNull();
+  });
+
+  it("offers nothing more when every story that is not live has a row", async () => {
+    show({ published: [story({ state: "not_live", fault: true })] });
+    await row("Tides");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("shows one line and no cards to a person with nothing", async () => {
     const { container } = show({});
     expect(await screen.findByText("Your uploads, drafts and published stories will show here.")).toBeVisible();

@@ -1575,6 +1575,8 @@ export interface YourWorkResponse {
   files: FileWorkRow[] | null;
   drafts: StoryWorkRow[] | null;
   published: StoryWorkRow[] | null;
+  /** Stories that are not live and had no place in `published`. */
+  moreNotLive?: StoryWorkRow[];
 }
 
 export function cmsYourWork(idToken: string): Promise<YourWorkResponse> {

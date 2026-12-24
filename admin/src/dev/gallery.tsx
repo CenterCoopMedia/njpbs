@@ -230,7 +230,7 @@ import { PluginScreenSurface } from "../routes/PluginScreenRoute";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { NewsroomHome, type NewsroomRecord } from "../components/NewsroomHome";
 import type { YourWorkResponse } from "../lib/functions";
-import { NO_WORK, yourWorkFixture } from "./your-work-data";
+import { NO_WORK, notLiveFixture, yourWorkFixture } from "./your-work-data";
 import { RecordList, type RecordListPage } from "../components/RecordList";
 import { UsersTableSkeleton } from "../components/UsersTab";
 import { ContentStudioSkeleton } from "../components/EditorSkeleton";
@@ -2756,7 +2756,7 @@ function publicSiteChromeTransport(): PublicSiteChromeSettingsTransport {
   };
 }
 
-// ?yourWork=1 shows the section on Home; "none", "error" and "files" (files could not be read) show the other results.
+// ?yourWork=1 shows the section on Home; "none", "stuck" (more stories are not live than have a row), "error" and "files" (files could not be read) show the other results.
 function yourWorkFromAddress(): ComponentProps<typeof NewsroomHome>["loadYourWork"] {
   const wanted = new URLSearchParams(window.location.search).get("yourWork");
   if (wanted === null) return undefined;
@@ -2766,6 +2766,7 @@ function yourWorkFromAddress(): ComponentProps<typeof NewsroomHome>["loadYourWor
 const YOUR_WORK_LOADERS: Record<string, () => Promise<YourWorkResponse>> = {
   full: galleryDelayed(async () => yourWorkFixture()),
   none: galleryDelayed(async () => NO_WORK),
+  stuck: galleryDelayed(async () => notLiveFixture()),
   files: galleryDelayed(async () => ({ ...yourWorkFixture(), files: null })),
   error: galleryDelayed(async () => {
     throw new Error("The gallery holds no work.");

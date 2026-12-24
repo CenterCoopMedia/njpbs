@@ -115,6 +115,7 @@ const published = (extra = {}) =>
   });
 const put = (collection, rows) =>
   Promise.all(Object.entries(rows).map(([id, row]) => firestore.collection(collection).doc(id).set(row)));
+const clearPosts = (...ids) => Promise.all(ids.map((id) => firestore.collection("cmsPosts").doc(id).delete()));
 const states = (rows) => Object.fromEntries(rows.map((row) => [row.id, row.state]));
 
 beforeEach(() =>
@@ -262,6 +263,27 @@ describe("stories in Your work", () => {
     expect(row("waiting")).toMatchObject({ update: true });
     expect(row("waiting").fault).toBeUndefined();
     expect(row("older").path).toBeUndefined();
+  });
+
+  it("gives stories that are not live two rows at most, and names the others", async () => {
+    const stuck = (hours) =>
+      published({
+        publishBuildPending: true,
+        publishBuildQueueId: "q-fail",
+        publicSourceVersion: null,
+        published: { ...published().published, publishedAt: ago(hours) },
+      });
+    await put("cmsPosts", { a: stuck(500), b: stuck(501), c: stuck(502), d: stuck(503), new1: published(), new2: published() });
+    await put("cmsPublishQueue", { "q-fail": { status: "failed" } });
+    const work = await read();
+    expect(work.published.map((row) => row.id)).toEqual(["a", "b", "new1", "new2"]);
+    expect(work.moreNotLive.map((row) => [row.id, row.state])).toEqual([["c", "not_live"], ["d", "not_live"]]);
+
+    await clearPosts("c", "d", "new2");
+    // With room left, nothing is held back and no list of others is sent.
+    const less = await read();
+    expect(less.published.map((row) => row.id)).toEqual(["a", "b", "new1"]);
+    expect(less).not.toHaveProperty("moreNotLive");
   });
 
   it("does not claim live when the check of the public page failed", async () => {

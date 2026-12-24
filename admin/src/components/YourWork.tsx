@@ -26,6 +26,8 @@ import "./YourWork.css";
 // - It loads after the rest of Home, so Home does not wait for it, and it fails alone.
 // - It keeps its place. The wait draws the groups this person had last time, and the space the
 //   wait took stays until the window changes size, so nothing below moves.
+// - Stories that are not live take at most two rows. A button in the heading, which costs no
+//   height, opens the others in the card.
 // - It only reports. Nothing here is needed to do a task, and nothing takes focus by itself.
 
 type GroupId = "files" | "drafts" | "published";
@@ -201,12 +203,13 @@ const GROUPS: Record<GroupId, { title: string; all: string; to: string }> = {
   },
 };
 
-function Group({ id, children }: { id: GroupId; children: ReactNode }) {
+function Group({ id, more, children }: { id: GroupId; more?: ReactNode; children: ReactNode }) {
   const group = GROUPS[id];
   return (
     <Panel className="your-work-group" role="group" aria-labelledby={`your-work-${id}`}>
       <div className="your-work-group-heading">
         <h4 id={`your-work-${id}`}>{group.title}</h4>
+        {more}
         <Link
           aria-label={group.all}
           className={buttonClassName("ghost", "standard", "action-control action-control-icon")}
@@ -322,6 +325,7 @@ export function YourWork({
 }: YourWorkProps) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [allNotLive, setAllNotLive] = useState(false);
   const [shape, saveShape] = useStoredState(`njpbs-admin-your-work-shape:${userId}`, parseShape, JSON.stringify);
   const [lastUsed, saveLastUsed] = useStoredState(`njpbs-admin-your-work-used:${userId}`, asText, sameText);
   const [waiting] = useState(shape);
@@ -404,8 +408,10 @@ export function YourWork({
   }
 
   const at = now();
+  const moreNotLive = work?.moreNotLive ?? [];
   const groupContent = (id: GroupId): ReactNode => {
-    const rows = work?.[id];
+    const listed = work?.[id];
+    const rows = listed && id === "published" && allNotLive ? [...listed, ...moreNotLive] : listed;
     if (rows === null)
       return (
         <div className="your-work-unread">
@@ -455,7 +461,23 @@ export function YourWork({
               {GROUP_IDS.map((id) => {
                 const inside = groupContent(id);
                 return inside ? (
-                  <Group id={id} key={id}>
+                  <Group
+                    id={id}
+                    key={id}
+                    more={
+                      id === "published" && moreNotLive.length ? (
+                        <Button
+                          aria-expanded={allNotLive}
+                          className="your-work-more"
+                          onClick={() => setAllNotLive((open) => !open)}
+                          size="standard"
+                          variant="ghost"
+                        >
+                          {allNotLive ? "Show fewer" : `${moreNotLive.length} more not live`}
+                        </Button>
+                      ) : null
+                    }
+                  >
                     {inside}
                   </Group>
                 ) : null;
