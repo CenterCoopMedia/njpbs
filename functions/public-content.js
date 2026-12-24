@@ -464,6 +464,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
           let live = null;
+          let liveUntil = null;
           if (result.record?.visible) {
             // A fenced owner (release rebuild, expired withdrawal) answers 503. That is not an
             // ordering fault; report it as itself (#1095: 23 owner 503s logged as "predates").
@@ -477,30 +478,30 @@ function createCmsGetPublicPageHandler(deps = {}) {
               publicContextDigest(preparedRevision) !== response.headers.get("x-njpbs-background-context-sha256")
             ) {
               // The accepted Program can be rendered from its own snapshot until the full build catches up (#1097).
-              live = await require("./lib/no-build-record-live").readLiveProgram({
+              const detail = await require("./lib/no-build-record-live").readLiveProgram({
                 firestore,
                 owner,
                 record: result.record,
                 rendererSha,
                 log,
               });
-              if (!live) throw new Error("Record output predates its accepted source");
+              if (!detail) throw new Error("Record output predates its accepted source");
+              ({ published: live, expiresAt: liveUntil } = detail);
             }
           }
           // A list that predates the newest Program change, or waits for a withdrawal, is rendered from the accepted
           // Programs (#1097). A Worker that cannot render it gets the prepared reply.
-          let index = null;
           const preparedIndex = Number(response.headers.get("x-njpbs-background-context-revision"));
           if (
             liveRecords === true &&
             result.recordIndex &&
             (response.status !== 200 || preparedIndex < result.recordIndex.contextRevision)
           ) {
-            index = await timeStage("live", () =>
+            const index = await timeStage("live", () =>
               require("./lib/no-build-record-live").readLiveProgramIndex({ firestore, owner, rendererSha, log }),
             );
-            if (index && contentLinkReadFits(index.published, 2 * 1024 * 1024)) live = index.published;
-            else index = null;
+            if (index && contentLinkReadFits(index.published, 2 * 1024 * 1024))
+              ({ published: live, expiresAt: liveUntil } = index);
           }
           const bytes = taken ?? Buffer.from(await response.arrayBuffer());
           if (bytes.length > 16 * 1024 * 1024) throw new Error("Background output is too large");
@@ -553,13 +554,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
                   ...(file ? { file } : {}),
                 }),
             status: live ? 200 : response.status,
-            // The key-art files stop with the prepared output, so a live reply keeps its deadline.
+            // The key-art files stop with the prepared output, so a live reply that names them has their deadline.
             headers: {
-              ...(index
-                ? index.expiresAt && { "x-njpbs-background-expires-at": index.expiresAt }
-                : Object.fromEntries(
-                    [...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at"),
-                  )),
+              ...(live
+                ? liveUntil && { "x-njpbs-background-expires-at": liveUntil }
+                : Object.fromEntries([...response.headers])),
               ...(result.record
                 ? {
                     "x-njpbs-record-id": result.record.documentId,
