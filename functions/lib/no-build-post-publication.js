@@ -1220,7 +1220,7 @@ function writeNoBuildCandidateActivation(
     servingEnabled: contract.enabled,
     generation: candidate.generation,
     ...(contract.dataFigureVersion === 1 ? { dataFigureVersion: 1 } : {}),
-    ...([1, 2].includes(contract.electionResultsVersion)
+    ...([1, 2, 3].includes(contract.electionResultsVersion)
       ? { electionResultsVersion: contract.electionResultsVersion }
       : {}),
     ...(contract.liveBlogVersion === 1 ? { liveBlogVersion: 1 } : {}),

@@ -86,7 +86,7 @@ function parsePair(value) {
   exact(value.capabilities, ["dataHubCompositionVersion", "liveBlogVersion", "electionResultsVersion"]);
   if (
     Object.entries(value.capabilities).some(([key, v]) =>
-      key === "electionResultsVersion" ? ![1, 2].includes(v) : v !== 1,
+      key === "electionResultsVersion" ? ![1, 2, 3].includes(v) : v !== 1,
     )
   )
     fail();

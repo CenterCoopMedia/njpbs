@@ -108,7 +108,7 @@ function validateNoBuildPageCapability(value) {
     !Number.isSafeInteger(value.generation) ||
     value.generation < 1 ||
     (value.dataFigureVersion !== undefined && value.dataFigureVersion !== 1) ||
-    (value.electionResultsVersion !== undefined && ![1, 2].includes(value.electionResultsVersion)) ||
+    (value.electionResultsVersion !== undefined && ![1, 2, 3].includes(value.electionResultsVersion)) ||
     (value.dataHubReportingVersion !== undefined && value.dataHubReportingVersion !== 1) ||
     (value.dataHubCompositionVersion !== undefined &&
       (value.dataHubCompositionVersion !== 1 || value.dataHubReportingVersion !== 1))
@@ -153,7 +153,7 @@ function candidateNoBuildPageContract(value) {
     typeof value.enabled !== "boolean" ||
     value.authoritative !== true ||
     (value.dataFigureVersion !== undefined && value.dataFigureVersion !== 1) ||
-    (value.electionResultsVersion !== undefined && ![1, 2].includes(value.electionResultsVersion)) ||
+    (value.electionResultsVersion !== undefined && ![1, 2, 3].includes(value.electionResultsVersion)) ||
     (value.dataHubReportingVersion !== undefined && value.dataHubReportingVersion !== 1) ||
     (value.dataHubCompositionVersion !== undefined &&
       (value.dataHubCompositionVersion !== 1 || value.dataHubReportingVersion !== 1))

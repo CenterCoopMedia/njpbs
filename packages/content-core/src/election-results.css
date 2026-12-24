@@ -188,6 +188,11 @@
 .election-results__refresh {
   font-weight: 700;
 }
+.election-results__final {
+  padding-inline: 1.5rem;
+  color: var(--results-muted);
+  font-weight: 700;
+}
 .election-results__live-dot {
   display: inline-block;
   width: 0.6rem;
@@ -630,6 +635,7 @@
 }
 @container (max-width: 620px) {
   .election-results__jumps,
+  .election-results__final,
   .election-results__filters,
   .election-results__no-matches {
     padding-inline: 1rem;

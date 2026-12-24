@@ -22,7 +22,7 @@ const preview = require("../../functions/lib/cms-preview-pair-candidate.js");
 const sha = "a".repeat(40);
 
 describe("election results reader capability", () => {
-  it.each([1, 2, 3, 0, "2", null])("validates Page/Post capabilities and candidates at version %s", version => {
+  it.each([1, 2, 3, 4, 0, "2", null])("validates Page/Post capabilities and candidates at version %s", version => {
     const common = { rendererSha: sha, electionResultsVersion: version };
     const capability = { ...common, servingEnabled: true, generation: 1 };
     const candidate = { ...common, enabled: true, authoritative: true };
@@ -32,21 +32,21 @@ describe("election results reader capability", () => {
       [post.candidateNoBuildContract, { ...candidate, schemaVersion: 2, families: ["posts"] }],
       [page.candidateNoBuildPageContract, { ...candidate, schemaVersion: 1 }],
     ]) {
-      if (version === 1 || version === 2) expect(parse(value)).toEqual(value);
+      if (version === 1 || version === 2 || version === 3) expect(parse(value)).toEqual(value);
       else expect(() => parse(value)).toThrow();
     }
     const runtime = { schemaVersion: 1, phase: "ready", rendererSha: sha, serializerId: "cloud-preview-primary", electionResultsVersion: version };
     for (const parse of [parsePreviewRuntimeControl, preview.previewRuntimeIdentity]) {
-      if (version === 1 || version === 2) expect(parse(runtime)).toEqual(runtime);
+      if (version === 1 || version === 2 || version === 3) expect(parse(runtime)).toEqual(runtime);
       else expect(() => parse(runtime)).toThrow();
     }
   });
 
-  it.each([1, 2, 3, "2", null])("validates retained preview pair version %s", version => {
+  it.each([1, 2, 3, 4, "2", null])("validates retained preview pair version %s", version => {
     const pair = previewPair("reader");
     pair.capabilities.electionResultsVersion = version as number;
     const parse = require("../../functions/lib/cms-preview-pair.js").parsePair;
-    if (version === 1 || version === 2) expect(parse(pair)).toEqual(pair);
+    if (version === 1 || version === 2 || version === 3) expect(parse(pair)).toEqual(pair);
     else expect(() => parse(pair)).toThrow();
   });
 
@@ -83,7 +83,7 @@ describe("election results reader capability", () => {
     expect(compatibility.candidateSupportsOwnedElectionResults({ visible: true }, { blocks: [block] }, { electionResultsVersion: 2 })).toBe(false);
   });
 
-  it.each([1, 2])("activates an accepted version %s candidate with its exact marker", version => {
+  it.each([1, 2, 3])("activates an accepted version %s candidate with its exact marker", version => {
     const candidate = { commitSha: sha, generation: 2 };
     for (const family of ["Page", "Post"]) {
       const writes: { path: string; value: Record<string, unknown> }[] = [];
@@ -109,6 +109,28 @@ describe("election results reader capability", () => {
     expect(html).not.toContain("expected vote counted");
     expect(renderElectionResults(block.id, { races: [electionRace({ reportingShare: null })] })).toContain("Reporting share unavailable");
     expect(compatibility.candidateSupportsOwnedElectionResults({ visible: true }, { blocks: [block] }, { electionResultsVersion: 2 })).toBe(true);
-    expect(compatibility.candidateSupportsOwnedElectionResults({ visible: true }, { blocks: [block] }, { electionResultsVersion: 3 })).toBe(false);
+    expect(compatibility.candidateSupportsOwnedElectionResults({ visible: true }, { blocks: [block] }, { electionResultsVersion: 4 })).toBe(false);
+  });
+
+  it("keeps the final state through approval and refuses readers that do not support it", () => {
+    const race = electionRace({ status: "certified" });
+    const block = { ...electionBlock(race), data: { races: [race], final: true as const } };
+    expect(parseBlocks([block]).ok).toBe(true);
+    expect(serverBlocks.parseBlocks([block]).ok).toBe(true);
+    expect(projection.selectedBlock(block).data).toEqual(block.data);
+    const document = { blocks: [block], electionResultsApprovals: [] };
+    document.electionResultsApprovals = approvals.approveElectionResults(document, { uid: "editor", displayName: "Editor" }, "2026-11-04T03:00:00Z");
+    expect(approvals.approvedElectionBlocks(document)).toEqual([block]);
+    for (const version of [1, 2, 3])
+      expect(compatibility.candidateSupportsOwnedElectionResults({ visible: true }, { blocks: [block] }, { electionResultsVersion: version })).toBe(version === 3);
+  });
+
+  it.each([["awaiting", true], ["counting", true], ["certified", false], ["certified", "yes"], ["none", true]])("refuses the final state for %s results with the value %s", (status, final) => {
+    const race = electionRace(status === "awaiting"
+      ? { status, candidates: electionRace().candidates.map(candidate => ({ ...candidate, votes: null, share: null })) }
+      : { status: status as "counting" });
+    const data = { races: status === "none" ? [] : [race], final };
+    expect(electionResultsError(data)).toMatch(/Final results need/);
+    expect(server.electionResultsError(data)).toMatch(/Final results need/);
   });
 });

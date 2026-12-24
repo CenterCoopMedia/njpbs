@@ -157,7 +157,7 @@ interface PublicWorkerCandidateInput {
     enabled: boolean;
     authoritative: true;
     dataFigureVersion?: 1;
-    electionResultsVersion?: 1 | 2;
+    electionResultsVersion?: 1 | 2 | 3;
     dataHubReportingVersion?: 1;
     dataHubCompositionVersion?: 1;
   };
@@ -166,7 +166,7 @@ interface PublicWorkerCandidateInput {
     enabled: boolean;
     authoritative: true;
     dataFigureVersion?: 1;
-    electionResultsVersion?: 1 | 2;
+    electionResultsVersion?: 1 | 2 | 3;
     liveBlogVersion?: 1;
     spanishPostVersion?: 1;
     spotlightRouteVersion?: 1;

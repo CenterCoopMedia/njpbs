@@ -417,7 +417,7 @@ describe("public Worker candidate receipts", () => {
     version.value.resources.bindings.find(binding => binding.name === "ELECTION_RESULTS_VERSION").text = "2";
     expect(projectCloudflareWorkerVersion(version.value, version.expected).noBuildPage.electionResultsVersion).toBe(2);
     expect(projectCloudflareWorkerVersion(version.value, version.expected).noBuildPost.electionResultsVersion).toBe(2);
-    version.value.resources.bindings.find(binding => binding.name === "ELECTION_RESULTS_VERSION").text = "3";
+    version.value.resources.bindings.find(binding => binding.name === "ELECTION_RESULTS_VERSION").text = "4";
     expect(() => projectCloudflareWorkerVersion(version.value, version.expected)).toThrow(/election results metadata is invalid/);
   });
 

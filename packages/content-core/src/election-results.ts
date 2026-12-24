@@ -34,6 +34,8 @@ export interface ElectionRace {
 }
 export interface ElectionResultsData {
   races: ElectionRace[];
+  /** The election is over: readers see stored results without updates. */
+  final?: true;
 }
 export interface ElectionStatusApproval {
   revision: number;
@@ -194,7 +196,7 @@ export function electionRaceError(value: unknown, complete = false): string | nu
 export function electionResultsError(value: unknown, complete = false): string | null {
   if (
     !record(value) ||
-    !fields(value, ["races"]) ||
+    !fields(value, ["races", "final"]) ||
     !Array.isArray(value.races) ||
     value.races.length > ELECTION_RESULTS_LIMITS.races ||
     (complete && value.races.length === 0)
@@ -207,7 +209,13 @@ export function electionResultsError(value: unknown, complete = false): string |
     if (identities.has(race.id)) return "Race identities must be unique within the results section.";
     identities.add(race.id);
   }
+  if (Object.hasOwn(value, "final") && (value.final !== true || !electionResultsSettled(value.races as ElectionRace[])))
+    return "Final results need an AP race call, official results or certified results for every race.";
   return null;
+}
+/** Only settled races can be stored as the final results of an election. */
+export function electionResultsSettled(races: readonly ElectionRace[]): boolean {
+  return races.length > 0 && races.every((race) => ["called", "official", "certified"].includes(race.status));
 }
 export function isElectionResultsData(value: unknown, complete = false): value is ElectionResultsData {
   return electionResultsError(value, complete) === null;
