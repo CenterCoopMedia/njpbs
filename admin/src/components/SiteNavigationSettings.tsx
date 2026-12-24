@@ -338,7 +338,8 @@ function linkFieldError(link: DraftLink): string | null {
   return null;
 }
 
-function hrefFieldError(link: DraftLink): string | null {
+function targetFieldError(link: DraftLink): string | null {
+  if (link.target.type === "page") return link.target.pageId ? null : "Choose a page.";
   if (link.target.type !== "href") return null;
   const href = link.target.href.trim();
   if (!href) return "Enter a web address.";
@@ -365,15 +366,16 @@ function nextId(draft: Draft, prefix: string): string {
   }
 }
 
+// A new link starts empty. A filled-in label or page could be published by mistake.
 function newLink(id: string): DraftLink {
-  return { id, label: "New link", target: { type: "page", pageId: "about" }, external: false };
+  return { id, label: "", target: { type: "page", pageId: "" }, external: false };
 }
 
 function targetForChoice(choice: TargetChoice, current: SiteNavigationTarget): SiteNavigationTarget {
   if (choice === choiceFor(current)) return current;
   switch (choice) {
     case "page":
-      return { type: "page", pageId: "about" };
+      return { type: "page", pageId: "" };
     case "route:postsIndex":
       return { type: "route", key: "postsIndex" };
     case "route:inTheNews":
@@ -655,7 +657,7 @@ export function SiteNavigationSettings({
     const linkId = nextId({ ...draft, footer: [...draft.footer, { id: columnId, heading: "", links: [] }] }, "link");
     update((current) => ({
       ...current,
-      footer: [...current.footer, { id: columnId, heading: "New column", links: [newLink(linkId)] }],
+      footer: [...current.footer, { id: columnId, heading: "", links: [newLink(linkId)] }],
     }));
     setSelectedKey(`footer:${linkId}`);
     setPendingFocus([`column:${columnId}:heading`]);
@@ -792,7 +794,7 @@ export function SiteNavigationSettings({
     const base = `site-nav-${scope}-${link.id}`;
     const locked = LOCKED_LINK_IDS.has(link.id);
     const labelError = linkFieldError(link);
-    const hrefError = hrefFieldError(link);
+    const targetError = targetFieldError(link);
     const warning = linkWarning(link, pageOptions);
     const labelBytes = utf8Bytes(link.label.trim());
     const target = link.target;
@@ -857,19 +859,31 @@ export function SiteNavigationSettings({
               Page
             </label>
             <Select
-              aria-describedby={locked ? `${base}-locked` : undefined}
+              aria-describedby={describedBy(locked && `${base}-locked`, targetError && `${base}-target-error`)}
+              aria-invalid={targetError ? "true" : undefined}
               disabled={disabled || locked}
               id={`${base}-page`}
               onChange={(event) => editLink(area, link.id, { target: { type: "page", pageId: event.target.value } })}
               value={target.pageId}
             >
-              {!knownPage ? <option value={target.pageId}>Unpublished page</option> : null}
+              {!target.pageId ? (
+                <option disabled value="">
+                  Choose a page
+                </option>
+              ) : !knownPage ? (
+                <option value={target.pageId}>Unpublished page</option>
+              ) : null}
               {pageOptions.map((page) => (
                 <option key={page.id} value={page.id}>
                   {page.title} ({page.path})
                 </option>
               ))}
             </Select>
+            {targetError ? (
+              <small className="field-error" id={`${base}-target-error`}>
+                {targetError}
+              </small>
+            ) : null}
           </div>
         ) : null}
 
@@ -903,8 +917,8 @@ export function SiteNavigationSettings({
               Web address
             </label>
             <TextInput
-              aria-describedby={describedBy(hrefError && `${base}-href-error`, warning && `${base}-warning`)}
-              aria-invalid={hrefError ? "true" : undefined}
+              aria-describedby={describedBy(targetError && `${base}-target-error`, warning && `${base}-warning`)}
+              aria-invalid={targetError ? "true" : undefined}
               autoCapitalize="none"
               disabled={disabled}
               id={`${base}-href`}
@@ -913,9 +927,9 @@ export function SiteNavigationSettings({
               spellCheck={false}
               value={target.href}
             />
-            {hrefError ? (
-              <small className="field-error" id={`${base}-href-error`}>
-                {hrefError}
+            {targetError ? (
+              <small className="field-error" id={`${base}-target-error`}>
+                {targetError}
               </small>
             ) : null}
           </div>
@@ -955,7 +969,7 @@ export function SiteNavigationSettings({
     const name = link.label.trim() || "link";
     const locked = LOCKED_LINK_IDS.has(link.id);
     const labelError = linkFieldError(link);
-    const hrefError = hrefFieldError(link);
+    const targetError = targetFieldError(link);
     const warning = linkWarning(link, pageOptions);
     // Use the public resolver's rule so the row matches the site and preview.
     const summary = siteNavigationLinkSummary(link, pageOptions);
@@ -1035,9 +1049,9 @@ export function SiteNavigationSettings({
           </div>
         </div>
 
-        {labelError || hrefError ? (
+        {labelError || targetError ? (
           <p className="field-error">
-            {labelError || hrefError}
+            {labelError || targetError}
             {open ? " Correct this link in Link settings." : ` Select Edit ${name} to correct it.`}
           </p>
         ) : null}
@@ -1067,7 +1081,7 @@ export function SiteNavigationSettings({
           other.heading.trim().replace(/\s+/g, " ").toLowerCase() ===
             column.heading.trim().replace(/\s+/g, " ").toLowerCase(),
       ) ||
-      column.links.some((link) => Boolean(linkFieldError(link) || hrefFieldError(link))),
+      column.links.some((link) => Boolean(linkFieldError(link) || targetFieldError(link))),
   );
   const selectedArea: Area | null = selectedKey?.startsWith("header:")
     ? { kind: "header" }

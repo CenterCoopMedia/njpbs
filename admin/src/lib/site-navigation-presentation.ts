@@ -44,6 +44,7 @@ export function siteNavigationTargetSummary(
 ): string {
   switch (target.type) {
     case "page": {
+      if (!target.pageId) return "No page yet";
       const page = pageOptions.find(({ id }) => id === target.pageId);
       return page ? `${page.title} page` : "Unpublished page";
     }
