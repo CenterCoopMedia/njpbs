@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "See and restart a video upload that stops",
+  "body": "When you upload a video while choosing one for a story, the upload window now shows its progress. If the connection drops, the window tells you why the upload stopped and offers Try again. Before, it said \"Uploading\" until you closed it.",
+  "prs": []
+}
