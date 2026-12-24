@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
@@ -197,6 +197,139 @@ describe("choosing a video", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("a video that changes in the open window (#2099)", () => {
+    const copy = { state: "ready" as const, durationSeconds: 65 };
+    const working = { state: "processing" as const };
+    const note = "The web copy is ready. You can choose this video now.";
+    const poster = (assetId: string, name: string, expiresAt = "2099-01-01T00:00:00.000Z") => ({
+      assetId,
+      url: `https://media.example.org/${name}.jpg`,
+      expiresAt,
+    });
+    const status = (...records: Partial<SourceMediaAssetSummary>[]): Page => ({ body: { success: true, records } });
+    const withPosters = (records: SourceMediaAssetSummary[], ...posters: ReturnType<typeof poster>[]) => ({
+      body: { ...page(records).body, posters },
+    });
+    const shown = () => document.querySelector(".media-tile img")?.getAttribute("src");
+    const poll = () => act(() => vi.advanceTimersByTimeAsync(10_000));
+    const search = async (value: string) => {
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value } });
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+    };
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("keeps the line that shows where the search words were found", async () => {
+      const busy = asset({ id: "a", viewingCopy: working });
+      const match = { field: "transcript" as const, excerpt: [{ text: "harbor", match: true }] };
+      stubVideoPages([
+        page([{ ...busy, match } as SourceMediaAssetSummary]),
+        status({ id: "a", viewingCopy: copy }),
+        withPosters([{ ...busy, viewingCopy: copy }], poster("a", "one")),
+      ]);
+      render(chooser());
+      await card(/^Station clip, video/);
+      expect(document.querySelector(".media-tile-match")?.textContent).toContain("harbor");
+      await poll();
+      await waitFor(() => expect(shown()).toBe(poster("a", "one").url));
+      expect(document.querySelector(".media-tile-match")?.textContent).toContain("harbor");
+    });
+
+    it("takes the old picture away when the poster of a new file cannot be read", async () => {
+      const old = asset({ id: "a", fileVersion: "old", viewingCopy: working });
+      const next = { ...old, version: 2, fileVersion: "new", viewingCopy: copy };
+      stubVideoPages([
+        withPosters([old], poster("a", "old")),
+        status({ id: "a", fileVersion: "new", viewingCopy: copy }),
+        page([next]),
+      ]);
+      render(chooser());
+      await card(/^Station clip, video/);
+      expect(shown()).toBe(poster("a", "old").url);
+      await poll();
+      await waitFor(() => expect(screen.getAllByText(note).length).toBeGreaterThan(0));
+      expect(shown()).toBeUndefined();
+    });
+
+    it("shows the poster address that ends last", async () => {
+      const busy = asset({ id: "a", fileVersion: "one", viewingCopy: working });
+      const done = { ...busy, viewingCopy: copy };
+      stubVideoPages([
+        page([busy]),
+        status({ id: "a", fileVersion: "one", viewingCopy: copy }),
+        withPosters([done], poster("a", "read", "2098-01-01T00:00:00.000Z")),
+        withPosters([done], poster("a", "newer", "2098-01-01T01:00:00.000Z")),
+      ]);
+      render(chooser());
+      await card(/^Station clip, video/);
+      await poll();
+      await waitFor(() => expect(shown()).toBe(poster("a", "read").url));
+      await search("clip");
+      await waitFor(() => expect(shown()).toBe(poster("a", "newer").url));
+    });
+
+    it("ends the message for screen readers when its video leaves the results", async () => {
+      const busy = asset({ id: "a", viewingCopy: working });
+      const done = { ...busy, viewingCopy: copy };
+      stubVideoPages([
+        page([busy]),
+        status({ id: "a", viewingCopy: copy }),
+        page([done]),
+        page([asset({ id: "b", name: "Other clip" })]),
+        page([done]),
+      ]);
+      render(chooser());
+      await card(/^Station clip, video/);
+      const region = document.querySelector(".media-chooser-body > [role=status]")!;
+      await poll();
+      await waitFor(() => expect(region.textContent).toBe(`Station clip: ${note}`));
+      await search("other");
+      await card(/^Other clip/);
+      expect(region.textContent).toBe("");
+      await search("station");
+      await card(/^Station clip, video/);
+      expect(region.textContent).toBe("");
+    });
+
+    it("tells a screen reader each time a video becomes ready, and once for each time", async () => {
+      const [a, b] = ["a", "b"].map((id) => asset({ id, name: `Clip ${id}`, fileVersion: "1", viewingCopy: working }));
+      const done = (video: SourceMediaAssetSummary) => ({ ...video, viewingCopy: copy });
+      const again = { ...a, version: 2, fileVersion: "2" };
+      stubVideoPages([
+        page([a, b]),
+        status({ id: "a", fileVersion: "1", viewingCopy: copy }, { id: "b", fileVersion: "1", viewingCopy: working }),
+        page([done(a)]),
+        status({ id: "b", fileVersion: "1", viewingCopy: copy }),
+        page([done(b)]),
+        // Staff replace the file of the first video, then search.
+        page([again, done(b)]),
+        status({ id: "a", fileVersion: "2", viewingCopy: copy }),
+        page([done(again)]),
+      ]);
+      render(chooser());
+      await card(/^Clip a, video/);
+      const news: string[] = [];
+      const region = document.querySelector(".media-chooser-body > [role=status]")!;
+      const observer = new MutationObserver(() => {
+        const text = region.textContent ?? "";
+        if (text !== news.at(-1)) news.push(text);
+      });
+      observer.observe(region, { childList: true, characterData: true, subtree: true });
+      await poll();
+      await poll();
+      await search("clip");
+      await waitFor(() => expect(screen.getAllByText(/Web copy still processing/).length).toBeGreaterThan(0));
+      await poll();
+      await waitFor(() => expect(region.textContent).toBe(`Clip a: ${note}`));
+      observer.disconnect();
+      expect(news).toEqual([`Clip a: ${note}`, `Clip b: ${note}`, `Clip a: ${note}`]);
+    });
   });
 
   it("does not start with the current video chosen when it has no usable web copy", async () => {
