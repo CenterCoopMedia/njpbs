@@ -78,7 +78,7 @@
 .cost-ledger-layout {
   display: flex;
   align-items: flex-start;
-  gap: var(--cms-space-5);
+  gap: var(--group-gap);
   min-width: 0;
 }
 .cost-ledger-main {
@@ -86,7 +86,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: var(--cms-space-3);
+  gap: var(--group-gap);
 }
 .cost-ledger-total-grid {
   display: grid;

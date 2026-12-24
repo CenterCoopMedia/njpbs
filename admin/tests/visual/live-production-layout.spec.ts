@@ -177,3 +177,15 @@ for (const width of [390, 1280]) {
     expect(workspaceBounds.y + workspaceBounds.height).toBeLessThanOrEqual(shellBounds.y + shellBounds.height + 1);
   });
 }
+
+for (const width of [390, 1440]) {
+  test(`Live production keeps 16 px between its tools and the first box at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/live-production.html?host=boardwalk");
+    const tools = page.locator(".live-top");
+    const panel = page.locator(".live-top + .panel");
+    await expect(panel).toBeVisible();
+    const [above, below] = [(await tools.boundingBox())!, (await panel.boundingBox())!];
+    expect(below.y - (above.y + above.height)).toBeCloseTo(16, 0);
+  });
+}

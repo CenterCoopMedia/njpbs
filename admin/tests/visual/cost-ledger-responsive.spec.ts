@@ -660,3 +660,24 @@ for (const mode of ["manual-override", "manual-override-history"]) {
     });
   }
 }
+
+for (const width of [390, 1440]) {
+  test(`Costs keeps 16 px between its boxes at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/costs-fixture.html");
+    await expect(
+      page.locator("#cost-panel-ledger .cost-ledger-lines-table tbody tr"),
+    ).toHaveCount(22);
+    const box = async (selector: string) =>
+      (await page.locator(selector).boundingBox())!;
+    const totals = await box(".cost-ledger-total-grid");
+    const coverage = await box(".cost-ledger-coverage");
+    expect(coverage.y - (totals.y + totals.height)).toBeCloseTo(16, 0);
+    if (width === 390) return;
+    // The month details stand beside the ledger only on a wide screen.
+    const panel = await box(".cost-ledger-inspector");
+    expect(panel.x - (totals.x + totals.width)).toBeCloseTo(16, 0);
+  });
+}
