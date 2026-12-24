@@ -782,8 +782,8 @@ export function RecordFormFields({
                 },
               ]
             : []),
-          ...buildCorrectionsPanel(record, interactionLocked || !canSave, changeField),
           ...postMetadataPanels,
+          ...buildCorrectionsPanel(record, interactionLocked || !canSave, changeField),
           ...(postInspector
             ? [
                 {
