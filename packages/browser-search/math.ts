@@ -11,7 +11,25 @@ export function chunkText(text: string): string[] {
   return chunks;
 }
 
-export function normalize(vector: ArrayLike<number>): Float32Array {
+/** One signed byte for each number, as base64. The largest number becomes 127. The scale is not
+ * kept, because every reader normalizes the vector. */
+export function packVector(vector: ArrayLike<number>): string {
+  const values = Array.from(vector);
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  if (!(largest > 0 && largest < Infinity)) throw new Error("invalid_vector");
+  return btoa(String.fromCharCode(...values.map((value) => Math.round((value / largest) * 127) & 0xff)));
+}
+
+export function unpackVector(packed: string): Int8Array {
+  try {
+    return Int8Array.from(atob(packed), (byte) => byte.charCodeAt(0));
+  } catch {
+    throw new Error("invalid_vector");
+  }
+}
+
+export function normalize(source: ArrayLike<number> | string): Float32Array {
+  const vector = typeof source === "string" ? unpackVector(source) : source;
   if (vector.length !== DIMENSIONS) throw new Error("invalid_vector");
   const out = Float32Array.from(vector);
   let sum = 0;

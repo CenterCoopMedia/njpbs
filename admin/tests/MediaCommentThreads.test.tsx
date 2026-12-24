@@ -412,8 +412,7 @@ describe("comment threads in the inspector", () => {
     try {
       render(<Harness />);
       await screen.findByText(lowerThird.text);
-      openCommentMenu(threadItem(lowerThird.text));
-      fireEvent.click(screen.getByRole("menuitem", { name: "Edit comment" }));
+      fireEvent.click(within(threadItem(lowerThird.text)).getByRole("button", { name: /^Edit comment by/ }));
       fireEvent.change(screen.getByRole("textbox", { name: "Edit comment by Jody Example" }),
         { target: { value: "Lower third covers the name.", selectionStart: 28 } });
       fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
@@ -461,9 +460,10 @@ describe("comment threads in the inspector", () => {
     install(() => json({}, 500), { comments: fullPage, nextCursor: "next-page" });
     const { unmount } = render(<Harness />);
     await screen.findByText(color.text);
-    const partial = openCommentMenu(threadItem(color.text));
-    expect(partial).toContain("Edit comment");
-    expect(partial).not.toContain("Delete comment");
+    // With Delete hidden, one action is left, so it is a button of its own and not a menu.
+    const row = within(threadItem(color.text));
+    expect(row.getByRole("button", { name: /^Edit comment by/ })).not.toHaveAttribute("aria-haspopup");
+    expect(row.queryByRole("button", { name: /^More actions for the comment by/ })).toBeNull();
     unmount();
     vi.unstubAllGlobals();
 

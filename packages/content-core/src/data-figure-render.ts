@@ -592,7 +592,6 @@ function renderNotes(release: PublicDatasetRelease, options: DataFigureOptions):
   };
 }
 
-/** The chart, the source values and the notes: all of them, or the one part that the options name with its notes. */
 /**
  * A plugin embed in place of the chart. The box has its height before the frame loads, so the page does not move.
  * The chart text, source and table around it are Boardwalk's, so they stay when the frame does not load.
@@ -605,6 +604,7 @@ function renderEmbed(ids: FigureIds, release: PublicDatasetRelease, data: DataFi
   );
 }
 
+/** The chart, the source values and the notes: all of them, or the one part that the options name with its notes. */
 function renderDetails(ids: FigureIds, release: PublicDatasetRelease, data: DataFigureData, origin: string): string {
   const { display, options = {} } = data;
   const { only } = options;

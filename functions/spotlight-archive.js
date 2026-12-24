@@ -10,12 +10,15 @@ const { cmsOnRequest } = require("./lib/cms-edge");
 const { isCalendarDay } = require("./lib/editorial-dates");
 const { db } = require("./lib/firebase");
 const { can } = require("./lib/rbac");
+const { RELATED_POSTS_MAX } = require("./lib/related-posts");
 const {
   ArchiveError,
+  STORY_ID,
   claimReplacement,
   maySearchArchive,
   moveToPosts,
   planReplacement,
+  readStoryTitles,
   searchArchive,
   spotlightArchiveEnabled,
 } = require("./lib/spotlight-archive");
@@ -30,6 +33,13 @@ function searchRequest({ query = "", from = "", to = "", page = 1 }) {
   )
     throw new ArchiveError(400, "Check the search words and dates.");
   return { query, from, to, page };
+}
+
+/** The titles for the related stories of one Post. */
+async function storyTitles(firestore, { ids }) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > RELATED_POSTS_MAX || !ids.every((id) => STORY_ID.test(id)))
+    throw new ArchiveError(400, "Choose the archive stories.");
+  return { titles: await readStoryTitles(firestore, ids) };
 }
 
 /** Save the NJ Spotlight copy into the NJ PBS Post as an ordinary draft. Staff then publish that Post. */
@@ -59,12 +69,13 @@ function createSpotlightArchiveHandler(deps = {}) {
       const user = await requirePrincipalFn(req);
       if (!enabled()) throw new ArchiveError(503, "The NJ Spotlight archive is not available here.");
       const body = req.body ?? {};
-      if (!["search", "edit", "replace"].includes(body.action))
-        throw new ArchiveError(400, "Choose search, edit or replace.");
-      const editing = body.action !== "search";
+      if (!["search", "titles", "edit", "replace"].includes(body.action))
+        throw new ArchiveError(400, "Choose search, titles, edit or replace.");
+      const editing = ["edit", "replace"].includes(body.action);
       // The new draft has no section, so an editor of one section could not open it.
       const allowed = editing ? can(user.principal, "content.edit.any") : maySearchArchive(user.principal);
       if (!allowed) throw new ArchiveError(403, "You do not have permission to do this in the archive.");
+      if (body.action === "titles") return res.status(200).json(await storyTitles(firestore, body));
       if (!editing) return res.status(200).json(await searchArchive(firestore, searchRequest(body)));
       if (body.action === "replace") return res.status(200).json(await replacePost(firestore, req, save));
       const entry = () => ({ actorUid: user.uid, actorEmail: user.email ?? null, source: "spotlight-archive" });

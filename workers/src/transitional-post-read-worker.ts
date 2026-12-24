@@ -1394,9 +1394,14 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           return structuredClone(route.reply);
         },
       });
+      // The CMS can name every withdrawal and say that none of them is in this list.
+      const nothingToRemove =
+        !!declared && !declared.catalog.slugs.size && !declared.pages.length && !declared.links.length;
       // Read GET list bytes for a qualified HEAD so both methods make the same decision.
       const filterWithdrawal =
-        requiredRevision !== null && (filterableList(path) || (!!declared && !catalogOnlyDependency(path)));
+        requiredRevision !== null &&
+        !nothingToRemove &&
+        (filterableList(path) || (!!declared && !catalogOnlyDependency(path)));
       let response = await worker.fetch(
         filterWithdrawal && request.method === "HEAD" ? new Request(workerRequest, { method: "GET" }) : workerRequest,
       );

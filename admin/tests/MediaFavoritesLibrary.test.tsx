@@ -164,6 +164,7 @@ function renderLibrary(
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.resetAllMocks();
   setViewport(1280);
   localStorage.removeItem(mediaDisplayStorageKey("favorites"));

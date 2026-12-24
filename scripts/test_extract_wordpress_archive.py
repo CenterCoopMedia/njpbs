@@ -62,7 +62,8 @@ class WordPressArchiveTest(unittest.TestCase):
             self.assertEqual(story["featuredAttachmentId"], attachment["postId"])
             self.assertEqual(attachment["parentPostId"], story["postId"])
             # WordPress returns the first value of a repeated key; an empty one holds nothing.
-            self.assertEqual(story["meta"], {"njspotlight_subhead": "Riders get a <em>new</em> line"})
+            self.assertEqual(story["meta"], {"njspotlight_subhead": "Riders get a <em>new</em> line",
+                                             "_yoast_wpseo_title": "%%title%% | %%sitename%%"})
             self.assertEqual((attachment["guid"], attachment["meta"]),
                              ("/assets/20/0501/1200", {"image_credit": "Archive Photographer"}))
             self.assertEqual(video["meta"], {"_coveam_cove_player_id": "3000000001"})

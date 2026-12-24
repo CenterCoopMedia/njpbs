@@ -46,7 +46,7 @@ import { PostLeadMediaEditor } from "./PostLeadMediaEditor";
 import { PostLeadMediaInspector, type LeadEditorRender } from "./PostLeadMediaInspector";
 import { PostSidebarEditor } from "./PostSidebarEditor";
 import { StoryListNote, useStoryListOf } from "./StoryListNote";
-import { RelatedPostsEditor } from "./RelatedPostsEditor";
+import { RelatedPostsEditor, relatedPostsTitle } from "./RelatedPostsEditor";
 import { relatedPostIds } from "../../../packages/content-core/src/related-posts";
 import { BlockEditor, type BlockEditorHandle } from "./BlockEditor";
 import { EditorBento, type BentoPanel } from "./EditorBento";
@@ -760,11 +760,12 @@ export function RecordFormFields({
           ...(presentation === "standard" &&
           record.liveBlog == null &&
           !archivePost &&
-          record.publishedLayout === "reading"
+          // A story from the old site shows its list in every layout.
+          (record.publishedLayout === "reading" || String(record.id ?? "").startsWith("wp-njspotlight-news-"))
             ? [
                 {
                   id: "related-links",
-                  title: "Related links",
+                  title: relatedPostsTitle(record.id),
                   defaultZone: "side" as const,
                   body: (
                     <RelatedPostsEditor
@@ -773,7 +774,13 @@ export function RecordFormFields({
                       disabled={interactionLocked || !canSave}
                       onChange={(value) =>
                         changeField(
-                          { key: "relatedPostIds", label: "Related links", help: "", kind: "text", required: false },
+                          {
+                            key: "relatedPostIds",
+                            label: relatedPostsTitle(record.id),
+                            help: "",
+                            kind: "text",
+                            required: false,
+                          },
                           value,
                         )
                       }

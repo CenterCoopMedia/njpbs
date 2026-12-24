@@ -56,6 +56,7 @@ function mediaRead(action: SourceMediaRead["action"], assetId: string): SourceMe
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   stubViewportWidth();
   clearMediaSessionCache();
   vi.clearAllMocks();

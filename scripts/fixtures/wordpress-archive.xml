@@ -35,6 +35,7 @@
       </wp:postmeta>
       <wp:postmeta><wp:meta_key>njspotlight_subhead</wp:meta_key><wp:meta_value></wp:meta_value></wp:postmeta>
       <wp:postmeta><wp:meta_key>njspotlight_subhead</wp:meta_key><wp:meta_value><![CDATA[Riders get a <em>new</em> line]]></wp:meta_value></wp:postmeta>
+      <wp:postmeta><wp:meta_key>_yoast_wpseo_title</wp:meta_key><wp:meta_value>%%title%% | %%sitename%%</wp:meta_value></wp:postmeta>
       <wp:postmeta><wp:meta_key>_edit_last</wp:meta_key><wp:meta_value>private-value</wp:meta_value></wp:postmeta>
       <wp:comment><wp:comment_content>Unrelated comment.</wp:comment_content></wp:comment>
     </item>

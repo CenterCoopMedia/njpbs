@@ -8,7 +8,7 @@ export interface SearchPassage {
   title: string;
   text: string;
   sourcePath?: string;
-  vector?: number[];
+  vector?: number[] | string;
   contentLinkUrl?: string;
   contentLinkNewTab?: boolean;
 }

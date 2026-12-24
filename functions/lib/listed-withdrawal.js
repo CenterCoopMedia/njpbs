@@ -101,6 +101,10 @@ const addressedOutputs = new Set([
 // These outputs show a Program or an Event as an entry with its own address.
 const recordOutputs = new Set(["feed", "contentApi", "sitemap", "programs", "events", "meaningSearch"]);
 
+// The lists of Posts can link to a Program or an Event, and never show one as an entry. As with a Page, the
+// link stays until the next build, and its address answers 410. So nothing must be removed from these lists.
+const postListOutputs = new Set(["listings", "authors"]);
+
 /** The addresses of every withdrawal since the receipt, or null when one of
  * them has none recorded. Page-independent outputs leave Page links in place.
  * `reader.recordReaderSha` is the release of a Worker that can remove a Program or an Event.
@@ -127,7 +131,9 @@ function declaredWithdrawals(context, receipt, output, { recordReaderSha = undef
     } else if (Array.isArray(entry?.paths) && entry.paths.length) {
       if (!pageIndependentOutputs.has(output)) pages.push(...entry.paths);
     } else if (Array.isArray(entry?.recordPaths) && entry.recordPaths.length) {
-      if (!recordReaderSha || !recordOutputs.has(output)) return null;
+      if (!recordReaderSha) return null;
+      if (postListOutputs.has(output)) continue;
+      if (!recordOutputs.has(output)) return null;
       // The index of an earlier release can hold the text of a record card under a Post address.
       if (output === "meaningSearch" && receipt.rendererSha !== recordReaderSha) return null;
       pages.push(...entry.recordPaths);

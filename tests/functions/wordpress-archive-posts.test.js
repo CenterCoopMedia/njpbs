@@ -146,6 +146,28 @@ it("keeps an excerpt that only repeats the first lines out of the summary", asyn
     .toMatchObject({ summary: "", excerpt: "Riders get a new line today" });
 });
 
+it("keeps the title and description that editors wrote for search, and only when they add something", async () => {
+  const fixtureStory = JSON.parse((await readFile(fixture, "utf8")).split("\n")[2]);
+  const seo = async (title, description) => {
+    const meta = { _yoast_wpseo_metadesc: description, _yoast_wpseo_title: title, ...fixtureStory.meta };
+    const file = await changedFixture({ meta });
+    await importArchivePosts({ firestore, only, file, apply: true });
+    const post = (await firestore.doc(`cmsPosts/${id}`).get()).data();
+    for (const name of ["cmsPosts", "wordpressArchivePosts"]) await firestore.recursiveDelete(firestore.collection(name));
+    await rm(scratch, { recursive: true });
+    scratch = undefined;
+    return post.seo;
+  };
+  const cases = [
+    ["NJ's new rail line | %%sitename%%", "Where the <b>trains</b> will run", { title: "NJ’s new rail line", description: "Where the trains will run" }],
+    ["More on: %%title%% %%page%% %%sep%% %%sitename%%", "", { title: "More on: Transit & the café" }],
+    ["Rail in 2020 | NJ Spotlight News", "See: %%excerpt%%", { title: "Rail in 2020", description: "See: Riders get a new line" }],
+    ["%%title%% | %%sitename%%", "%%excerpt%%", undefined],
+    ["%%title%% |", "", undefined],
+  ];
+  for (const [title, description, kept] of cases) expect(await seo(title, description), title).toEqual(kept);
+});
+
 it("sends a story over the converter's limits to review, not an empty Post", async () => {
   const file = await changedFixture({ html: `${"<div>".repeat(501)}Deep${"</div>".repeat(501)}` });
   await expect(importArchivePosts({ firestore, only, file, apply: true }))
