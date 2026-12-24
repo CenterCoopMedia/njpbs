@@ -1,7 +1,7 @@
 import { postFunction } from "./functions";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
 import type { DatasetRelease } from "../../../packages/content-core/src/datasets";
-import type { PluginPermission, PluginScreen } from "../../../packages/content-core/src/plugins";
+import type { PluginEmbed, PluginPermission, PluginScreen } from "../../../packages/content-core/src/plugins";
 import type { PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
 
 // The plugin page's calls to cmsPlugins (docs/cms/plugins.md). The server checks every role:
@@ -43,6 +43,7 @@ export interface PluginManifest {
   icon?: string;
   /** Older versions have no list. */
   screens?: PluginScreen[];
+  embeds?: PluginEmbed[];
 }
 
 export interface PluginActiveVersion {
@@ -215,6 +216,22 @@ export interface PluginScreenHost {
   datasets: Array<{ key: string; title: string; datasetId: string | null }>;
 }
 
+/** A chart that an enabled plugin draws for pages. */
+export interface PluginEmbedOption {
+  plugin: string;
+  pluginName: string;
+  id: string;
+  title: string;
+  /** The page in the build, and the archive digest that names the build. */
+  entry: string;
+  digest: string | null;
+  datasetKey: string;
+  /** The Boardwalk dataset approved for the chart's data. */
+  datasetId: string | null;
+  /** Why it cannot go on a page: no reviewed build, scripts, not one dataset, or no approved feed. */
+  problem: "build" | "scripts" | "datasets" | "feed" | null;
+}
+
 /** A plugin's own example of one dataset, to fill in a new Boardwalk dataset that staff check and save. */
 export interface PluginDatasetSample {
   title: string;
@@ -227,6 +244,7 @@ export interface PluginApi {
   list(cursor: string | null): Promise<{ plugins: PluginStatus[]; nextCursor: string | null }>;
   icon(pluginId: string): Promise<PluginIcon | null>;
   screens(): Promise<PluginScreenHost[]>;
+  embeds(): Promise<PluginEmbedOption[]>;
   status(pluginId: string): Promise<PluginStatus>;
   datasetSample(input: { pluginId: string; datasetKey: string }): Promise<PluginDatasetSample>;
   preview(input: { repository: string; commit: string }): Promise<PluginPreview>;
@@ -282,6 +300,7 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     icon: (pluginId) =>
       request<{ icon: PluginIcon | null }>({ action: "icon", pluginId }).then((result) => result.icon),
     screens: () => request<{ plugins: PluginScreenHost[] }>({ action: "screens" }).then((result) => result.plugins),
+    embeds: () => request<{ embeds: PluginEmbedOption[] }>({ action: "embeds" }).then((result) => result.embeds),
     status: (pluginId) => request<PluginStatus>({ action: "status", pluginId }),
     datasetSample: (input) =>
       request<{ sample: PluginDatasetSample }>({ action: "datasetSample", ...input }).then((result) => result.sample),

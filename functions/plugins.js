@@ -43,6 +43,7 @@ const {
   connectionRef,
   mutatePluginConnection,
 } = require("./lib/plugin-connections");
+const { approvedDatasetId, embedProblem } = require("./lib/plugin-embed-reader");
 const { pluginIconPath } = require("./lib/plugin-icon");
 const { readPluginSource, readSample } = require("./lib/plugin-source-readiness");
 const { readRepository, listReleases, resolveTag, resolveBranchHead, isAhead } = require("./lib/plugin-releases");
@@ -73,6 +74,7 @@ const REQUEST_FIELDS = Object.freeze({
   status: ["pluginId"],
   icon: ["pluginId"],
   screens: [],
+  embeds: [],
   preview: ["repository", "commit"],
   install: ["repository", "repositoryId", "commit", "screenAudience", "authorProvider", "baseVersion"],
   // Older open Boardwalk tabs still call reviewInstall and require a preview or an HTTP error.
@@ -960,6 +962,38 @@ async function screens({ firestore, actor }) {
   });
 }
 
+/** The embeds of every enabled plugin. `problem` says why one cannot be placed. The page itself is reviewed code with no data. */
+async function embeds({ firestore, actor }) {
+  return firestore.runTransaction(async (transaction) => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "guide.view" });
+    const rows = await transaction.get(firestore.collection(PLUGINS).where("enabled", "==", true));
+    const found = [];
+    for (const row of rows.docs) {
+      const plugin = row.data();
+      const version = (await transaction.get(firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`))).data();
+      for (const embed of version?.manifest.embeds ?? []) {
+        const problem = embedProblem(version, embed);
+        const [datasetKey] = embed.datasets;
+        const datasetId = problem
+          ? null
+          : approvedDatasetId((await transaction.get(connectionRef(firestore, plugin.id, datasetKey))).data());
+        found.push({
+          plugin: plugin.id,
+          pluginName: plugin.name,
+          id: embed.id,
+          title: embed.title,
+          entry: embed.entry,
+          digest: version.build?.digest ?? null,
+          datasetKey,
+          datasetId,
+          problem: problem ?? (datasetId ? null : "feed"),
+        });
+      }
+    }
+    return { embeds: found };
+  });
+}
+
 /** Open review jobs, with the plugin repository the fleet diffs. */
 async function reviewJobs({ firestore, actor, now }) {
   return firestore.runTransaction(async (transaction) => {
@@ -1166,6 +1200,7 @@ const ACTIONS = {
   status,
   icon,
   screens,
+  embeds,
   datasetSample,
   preview,
   reviewInstall,

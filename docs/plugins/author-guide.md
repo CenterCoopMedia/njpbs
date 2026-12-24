@@ -635,6 +635,8 @@ The address `/plugin-embeds/<plugin id>/<embed id>/<dataset id>/` on the public 
 
 Keep the styles, images and fonts of an embed in the folder of its HTML file, or in a folder inside it, and link them with relative addresses. The HTML file and each file it loads can be 1 MB or less. Use letters, digits, hyphens, underscores and dots in their names. Do not add links: the frame cannot open them, and Boardwalk shows the source link next to the embed. If a release has no value for one of your tokens, readers get Boardwalk's own chart, so use only fields that every release has.
 
+Staff place an embed in a box with a set height: 256, 416 or 640 pixels on a phone, and 224, 352 or 544 pixels on a computer. The box is 416 and 352 pixels high unless staff change it, and about 358 pixels wide on a phone. Make your page fit without scrolling. Boardwalk tells staff when it does not.
+
 **Unscripted embed (`scripted: false`).** Write tokens in the HTML: `{{<dataset key>:<path>}}`. The path uses dots into `data`, with numbers for list positions. Boardwalk replaces each token with the value as escaped text. The value must be a string or a number. Two built-in paths exist: `$approvedOn` and `$revision`. This example is `embeds/number.html`:
 
 ```html

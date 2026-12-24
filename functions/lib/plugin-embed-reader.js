@@ -11,14 +11,27 @@ const {
   pluginEmbedFilePath,
 } = require("./plugin-embed");
 
-/** The active build and manifest entry of an embed Boardwalk may draw, or null: plugin on, built and reviewed here, no scripts, one dataset. */
+/** Why Boardwalk never draws this embed of this version, or null: built and reviewed here, no scripts, one dataset. */
+function embedProblem(version, embed) {
+  if (embed.scripted) return "scripts";
+  if (embed.datasets.length !== 1) return "datasets";
+  return version.build?.digest ? null : "build";
+}
+
+/** The dataset that a publisher approved for the plugin's data, or null. */
+function approvedDatasetId(connection) {
+  return connection?.config && connection.authorizedConfigRevision === connection.configRevision
+    ? connection.config.datasetId
+    : null;
+}
+
+/** The active build and manifest entry of an embed Boardwalk may draw, or null. */
 async function readActiveEmbed(firestore, { plugin: id, embed: embedId }) {
   const plugin = (await firestore.doc(`${PLUGINS}/${id}`).get()).data();
   if (!plugin?.enabled) return null;
   const version = (await firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`).get()).data();
   const embed = version?.manifest.embeds.find((item) => item.id === embedId);
-  const digest = version?.build?.digest;
-  return digest && embed && !embed.scripted && embed.datasets.length === 1 ? { digest, embed } : null;
+  return embed && !embedProblem(version, embed) ? { digest: version.build.digest, embed } : null;
 }
 
 /** The dataset's latest approved release, if readers may see it. */
@@ -61,8 +74,7 @@ async function readPluginEmbed({ firestore, unpack, request, log = console }) {
     const [datasetKey] = active.embed.datasets;
     const connection = (await connectionRef(firestore, plugin, datasetKey).get()).data();
     // The plugin draws only the dataset that a publisher approved for it.
-    if (connection?.config.datasetId !== datasetId || connection.authorizedConfigRevision !== connection.configRevision)
-      return data;
+    if (approvedDatasetId(connection) !== datasetId) return data;
     const bytes = (await unpack(plugin, active.digest)).get(active.embed.entry);
     const html =
       bytes?.length <= MAX_PLUGIN_EMBED_FILE_BYTES &&
@@ -76,4 +88,4 @@ async function readPluginEmbed({ firestore, unpack, request, log = console }) {
   return data;
 }
 
-module.exports = { readPluginEmbed };
+module.exports = { approvedDatasetId, embedProblem, readPluginEmbed };

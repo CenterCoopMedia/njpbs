@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause:
   getIdToken: async () => "staff-token", update: null as unknown, updateFailure: "", updateReview: null as unknown }));
 
 vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction, pluginNoticeUrl: () => "https://api.example.org/cmsPluginNudge" }));
+vi.mock("../src/components/PluginEmbedPreview", () => ({ PluginEmbedPreview: ({ embed }: { embed: { title: string } }) => <p>Preview of {embed.title}</p> }));
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: mocks.getIdToken }) }));
 vi.mock("../src/routes/ShellContext", () => ({ useShell: () => ({ principal: { id: "staff", grants: [{ role: "editor", tier: "publisher" }] } }) }));
 vi.mock("../src/routes/RequireCapability", () => ({
@@ -717,6 +718,62 @@ it("links an approved plugin dataset to the page picker", async () => {
   serve([status(true, [connection({ lastGoodAt: "2026-12-03T12:00:00Z", authorizedConfigRevision: 1, pendingCommit: null })])]);
   renderAt("/plugins?plugin=data-hub");
   expect(await screen.findByRole("link", { name: /^Place on a page for / })).toHaveAttribute("href", "/content?figure=rates");
+});
+
+describe("charts for pages", () => {
+  const embeds = [{ id: "price", title: "Price chart", entry: "embeds/price.html", datasets: ["electricity"], scripted: false },
+    { id: "live", title: "Live chart", entry: "embeds/live.html", datasets: ["electricity"], scripted: true }];
+  const row = { plugin: "data-hub", pluginName: "Data Hub", digest: "a".repeat(64), datasetKey: "electricity", problem: null };
+  const withEmbeds = (enabled: boolean) => {
+    const plugin = status(enabled, [connection({ lastGoodAt: "2026-12-03T12:00:00Z", authorizedConfigRevision: 1, pendingCommit: null })]);
+    plugin.activeVersion.manifest.embeds = embeds;
+    serve([plugin]);
+    const served = mocks.postFunction.getMockImplementation()!;
+    mocks.postFunction.mockImplementation(async (endpoint: string, token: string, body: { action: string }) => {
+      if (body.action === "embeds") return { embeds: [{ ...row, ...embeds[0], datasetId: "rates" }, { ...row, ...embeds[1], datasetId: null, problem: "scripts" },
+        { ...row, ...embeds[0], plugin: "another", title: "Another plugin's chart", datasetId: "rates" }] };
+      if (body.action === "figure") return { figure: { datasetId: "rates" } };
+      return served(endpoint, token, body);
+    });
+    return renderAt("/plugins?plugin=data-hub");
+  };
+
+  it("previews each chart, or says why it cannot be placed", async () => {
+    withEmbeds(true);
+    expect(await screen.findByText("Preview of Price chart")).toBeVisible();
+    expect(screen.getByText("This chart runs scripts, so Boardwalk does not show it on pages.")).toBeVisible();
+    expect(screen.queryByText(/Another plugin's chart/)).toBeNull();
+  });
+  it("drops an old preview when the chart loses its feed or the next read fails", async () => {
+    let datasetId: string | null = "rates";
+    let fail = false;
+    withEmbeds(true);
+    const served = mocks.postFunction.getMockImplementation()!;
+    mocks.postFunction.mockImplementation(async (endpoint: string, token: string, body: { action: string }) => {
+      if (body.action === "embeds") return { embeds: [{ ...row, ...embeds[0], datasetId, problem: datasetId ? null : "feed" }] };
+      if (body.action === "figure" && fail) throw new Error("The figure is offline.");
+      const reply = await served(endpoint, token, body);
+      return body.action === "status" ? structuredClone(reply) : reply;
+    });
+    const refresh = async () => fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText("Preview of Price chart")).toBeVisible();
+    fail = true;
+    await refresh();
+    expect(await screen.findByText(/The figure is offline\./)).toBeVisible();
+    expect(screen.queryByText("Preview of Price chart")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Preview of Price chart")).toBeVisible();
+    datasetId = null;
+    await refresh();
+    expect(await screen.findByText(/after a publisher approves the first feed/)).toBeVisible();
+    expect(screen.queryByText("Preview of Price chart")).toBeNull();
+  });
+  it("offers no chart of a plugin that is off", async () => {
+    withEmbeds(false);
+    expect(await screen.findByText("Turn the plugin on to see its charts.")).toBeVisible();
+    expect(screen.queryByText(/^Preview of/)).toBeNull();
+  });
 });
 
 describe("plugin updates", () => {
