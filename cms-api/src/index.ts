@@ -49,7 +49,9 @@ import type { DatasetDownloadReply } from "../../packages/content-core/src/datas
 import {
   datasetReleaseDownloadable,
   isDatasetDownloadRequest,
+  isDatasetList,
   type DatasetDownloadRequest,
+  type DatasetListEntry,
 } from "../../packages/content-core/src/datasets";
 import { isDatasetPublicProjection } from "../../packages/content-core/src/data-figure-render";
 
@@ -458,6 +460,24 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     )
       throw new PublicContentRpcError("Invalid dataset download reply");
     return { kind: "download", projection };
+  }
+
+  /** The datasets that a published page uses, for the public list. */
+  async getDatasetList(environment: SelectorReceipt["environment"]): Promise<DatasetListEntry[]> {
+    const owner = pageReaderEnvironment(this.env);
+    if (!owner || owner !== environment || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim())
+      throw new PublicContentRpcError("Dataset list request was refused");
+    const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({ mode: "dataset-list-v1" }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
+    const value = (await boundedJson(response, 1024 * 1024)) as { datasets?: unknown };
+    if (!isDatasetList(value?.datasets)) throw new PublicContentRpcError("Invalid dataset list reply");
+    return value.datasets;
   }
 
   /** True when the owned content at this path is withdrawn now. A failure is unknown, never "visible". */

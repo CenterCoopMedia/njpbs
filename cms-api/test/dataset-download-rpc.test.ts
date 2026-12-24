@@ -1,6 +1,7 @@
 import { createExecutionContext, env as workerEnv } from "cloudflare:test";
 import { afterEach, expect, it, vi } from "vitest";
 import { PublicContentEntrypoint, type CmsApiEnv } from "../src/index";
+import { datasetListEntry } from "../../packages/content-core/src/datasets";
 import { downloadableProjection } from "../../tests/fixtures/dataset-download";
 
 const origin = "https://us-central1-njpbs-site-dev.cloudfunctions.net";
@@ -60,4 +61,23 @@ it("refuses malformed requests, expired budgets and a mismatched owner before a 
   );
   await expect(entry().getDatasetDownload(request, "development", 0)).rejects.toThrow("request was refused");
   await expect(entry().getDatasetDownload(request, "production")).rejects.toThrow("request was refused");
+});
+
+it("relays the public dataset list and refuses a malformed one", async () => {
+  const datasets = [datasetListEntry("synthetic-rate", downloadableProjection().release)];
+  let reply: unknown = { datasets };
+  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+    expect(JSON.parse(String(options.body))).toEqual({ mode: "dataset-list-v1" });
+    return Response.json(reply);
+  });
+  expect(await entry().getDatasetList("development")).toEqual(datasets);
+  for (const wrong of [
+    {},
+    { datasets: [{ ...datasets[0], id: "../x" }] },
+    { datasets: [{ ...datasets[0], source: null }] },
+  ]) {
+    reply = wrong;
+    await expect(entry().getDatasetList("development")).rejects.toThrow("Invalid dataset list reply");
+  }
+  await expect(entry().getDatasetList("production")).rejects.toThrow("request was refused");
 });

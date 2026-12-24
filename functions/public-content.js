@@ -227,6 +227,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
           await require("./lib/dataset-download-reader").readDatasetDownload({ firestore, request: req.body.request }),
         );
       }
+      if (req.body?.mode === "dataset-list-v1") {
+        if (Object.keys(req.body).length !== 1)
+          throw Object.assign(new Error("Invalid dataset list request"), { invalidRequest: true });
+        return reply(req, res, await require("./lib/dataset-download-reader").readDatasetList({ firestore, log }));
+      }
       if (req.body?.mode === "archive-story-v1") {
         const archive = require("./lib/spotlight-archive");
         const slug = postSlugForPath(req.body.path);

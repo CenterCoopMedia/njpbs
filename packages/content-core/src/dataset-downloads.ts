@@ -1,5 +1,5 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
-import type { DatasetDownloadFormat, DatasetDownloadRequest } from "./datasets.ts";
+import type { DatasetDownloadFormat, DatasetDownloadRequest, DatasetListEntry } from "./datasets.ts";
 
 /**
  * Public downloads of approved dataset releases (#1179), served by the public Worker under
@@ -8,6 +8,29 @@ import type { DatasetDownloadFormat, DatasetDownloadRequest } from "./datasets.t
  */
 export const DATASET_DOWNLOAD_PREFIX = "/api/v1/datasets/";
 const PATH = /^\/api\/v1\/datasets\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,128})\.(json|csv)$/;
+
+/** The public list of the datasets that a published page uses. */
+export const DATASET_LIST_PATH = "/api/v1/datasets.json";
+
+/** The list as JSON, with the address of the latest files of each dataset. */
+export function datasetListJson(datasets: DatasetListEntry[], origin: string): string {
+  const latest = (id: string, format: DatasetDownloadFormat) =>
+    `${origin}${DATASET_DOWNLOAD_PREFIX}${id}/latest.${format}`;
+  return `${JSON.stringify(
+    {
+      apiVersion: 1,
+      datasets: datasets.map(({ id, title, ...entry }) => ({
+        id,
+        title,
+        csvUrl: latest(id, "csv"),
+        jsonUrl: latest(id, "json"),
+        ...entry,
+      })),
+    },
+    null,
+    2,
+  )}\n`;
+}
 
 export function isDatasetDownloadPath(pathname: string): boolean {
   return pathname.startsWith(DATASET_DOWNLOAD_PREFIX);

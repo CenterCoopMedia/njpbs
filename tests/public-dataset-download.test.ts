@@ -1,23 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDatasetDownloadReader, DATASET_DOWNLOAD_CURRENT } from "../workers/src/public-dataset-download";
+import { createDatasetDownloadReader, DATASET_DOWNLOAD_CURRENT, DATASET_LIST_CACHE } from "../workers/src/public-dataset-download";
 import { datasetDownloadCsv, datasetDownloadJson, type DatasetDownloadReply } from "../packages/content-core/src/dataset-downloads";
 import { ReleaseRateRefusal } from "../cms-api/src/public-release-rate-control";
+import { datasetListEntry, type DatasetListEntry } from "../packages/content-core/src/datasets";
 import { downloadableProjection } from "./fixtures/dataset-download";
 
 const origin = "https://njpbs.org";
-function harness(reply: () => Promise<DatasetDownloadReply>, admission: (request: Request) => Promise<void> = async () => {}) {
+function harness(reply: () => Promise<DatasetDownloadReply>, admission: (request: Request) => Promise<void> = async () => {},
+  datasets: () => Promise<DatasetListEntry[]> = async () => []) {
   const stored = new Map<string, Response>();
   const cache = { match: async (key: Request) => stored.get(key.url)?.clone(), put: async (key: Request, value: Response) => { stored.set(key.url, value); } };
   const tasks: Promise<unknown>[] = [];
   const admit = vi.fn(admission);
   const read = vi.fn(reply);
-  const serve = createDatasetDownloadReader({ origin, cache, admit, read, waitUntil: task => tasks.push(task) });
+  const list = vi.fn(datasets);
+  const serve = createDatasetDownloadReader({ origin, cache, admit, read, list, waitUntil: task => tasks.push(task) });
   const get = async (path: string, method = "GET") => {
     const response = await serve(new Request(`${origin}${path}`, { method }));
     await Promise.all(tasks);
     return response;
   };
-  return { admit, get, read, stored };
+  return { admit, get, list, read, stored };
 }
 
 describe("public dataset downloads", () => {
@@ -88,5 +91,30 @@ describe("public dataset downloads", () => {
     expect(refusal!.headers.get("access-control-allow-origin")).toBe("*");
     expect(limited.read).not.toHaveBeenCalled();
     expect(limited.stored.size).toBe(0);
+  });
+  it("lists the datasets with the addresses of their latest files from the edge cache after one read", async () => {
+    const { release } = downloadableProjection();
+    const { admit, get, list, read } = harness(async () => ({ kind: "missing" }), undefined, async () => [datasetListEntry("synthetic-rate", release)]);
+    const response = await get("/api/v1/datasets.json");
+    expect(response!.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(response!.headers.get("cache-control")).toBe(DATASET_LIST_CACHE);
+    expect(response!.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await response!.json()).toEqual({ apiVersion: 1, datasets: [{ id: "synthetic-rate", title: "Synthetic employment rate",
+      csvUrl: `${origin}/api/v1/datasets/synthetic-rate/latest.csv`, jsonUrl: `${origin}/api/v1/datasets/synthetic-rate/latest.json`,
+      period: { start: "2026-09-01", end: "2026-09-30", label: "September 2026" }, place: "New Jersey", releasedOn: "2026-10-15", verifiedOn: "2026-10-16",
+      license: "CC BY 4.0", source: { publisher: "Example agency", title: "Synthetic monthly release", url: "https://example.test/data" } }] });
+    expect(await (await get("/api/v1/datasets.json", "HEAD"))!.text()).toBe("");
+    expect((await get("/api/v1/datasets.json?page=2"))!.status).toBe(404);
+    expect((await get("/api/v1/datasets.json", "POST"))!.status).toBe(405);
+    expect([admit, list].map(call => call.mock.calls.length)).toEqual([1, 1]);
+    expect(read).not.toHaveBeenCalled();
+  });
+  it("stores no list when the read fails and reads none after a refusal", async () => {
+    const failing = harness(async () => ({ kind: "missing" }), undefined, async () => { throw new Error("upstream"); });
+    expect((await failing.get("/api/v1/datasets.json"))!.status).toBe(503);
+    expect(failing.stored.size).toBe(0);
+    const limited = harness(async () => ({ kind: "missing" }), async () => { throw new ReleaseRateRefusal(429, 2); });
+    expect((await limited.get("/api/v1/datasets.json"))!.status).toBe(429);
+    expect(limited.list).not.toHaveBeenCalled();
   });
 });

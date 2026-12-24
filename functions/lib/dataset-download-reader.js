@@ -1,5 +1,12 @@
 "use strict";
-const { isDatasetDownloadRequest, datasetDownloadBeforeUse, datasetReleaseDownloadable } = require("./datasets");
+const {
+  DatasetError,
+  MAX_LISTED_DATASETS,
+  datasetDownloadBeforeUse,
+  datasetListEntry,
+  datasetReleaseDownloadable,
+  isDatasetDownloadRequest,
+} = require("./datasets");
 const { readApprovedDatasetProjection, approvedRevisionProjection } = require("./dataset-dependencies");
 
 /**
@@ -40,7 +47,6 @@ async function readDatasetDownload({ firestore, request }) {
     datasetId: request.datasetId,
     version: { mode: "pinned", releaseId },
   });
-  // The current revision decides withdrawal, so a correction that denies export rights withdraws every revision.
   const open = async ({ release, revision }) => {
     if (!datasetReleaseDownloadable(release.reuse)) return false;
     if (datasetDownloadBeforeUse(release.reuse)) return true;
@@ -57,9 +63,10 @@ async function readDatasetDownload({ firestore, request }) {
       .get();
     return !uses.empty;
   };
-  if (!(await open(current))) return { kind: "gone" };
   if (request.revision === null || request.revision === current.revision)
-    return { kind: "download", projection: current };
+    return (await open(current)) ? { kind: "download", projection: current } : { kind: "gone" };
+  // A correction that denies export rights withdraws every revision. Otherwise each revision has its own rights.
+  if (!datasetReleaseDownloadable(current.release.reuse)) return { kind: "gone" };
   const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(request.revision)))).data();
   if (!stored) return { kind: "missing" };
   const earlier = approvedRevisionProjection(stored, {
@@ -70,4 +77,35 @@ async function readDatasetDownload({ firestore, request }) {
   return (await open(earlier)) ? { kind: "download", projection: earlier } : { kind: "gone" };
 }
 
-module.exports = { readDatasetDownload };
+/**
+ * The datasets that a published page uses and whose latest release has a public file, by title. A dataset that is
+ * approved but on no page is not named here, so the list does not announce work before its publication. One dataset that
+ * cannot be read is left out and logged. Reads three documents for each dataset, one more
+ * for a dataset that opens only through a figure, and one for each query.
+ */
+async function readDatasetList({ firestore, log = console }) {
+  const rows = await firestore
+    .collection("cmsDatasets")
+    .where("publishedUseCount", ">", 0)
+    .limit(MAX_LISTED_DATASETS + 1)
+    .get();
+  if (rows.size > MAX_LISTED_DATASETS) log.error("The public dataset list is full", { limit: MAX_LISTED_DATASETS });
+  const entries = await Promise.all(
+    rows.docs.slice(0, MAX_LISTED_DATASETS).map(async ({ id }) => {
+      try {
+        const request = { datasetId: id, releaseId: null, revision: null, format: "json" };
+        const reply = await readDatasetDownload({ firestore, request });
+        return reply.kind === "download" ? datasetListEntry(id, reply.projection.release) : null;
+      } catch (error) {
+        // A DatasetError means one damaged record. Any other error means that the store did not answer.
+        if (!(error instanceof DatasetError)) throw error;
+        log.error("A dataset is missing from the public list", { datasetId: id, errorMessage: error.message });
+        return null;
+      }
+    }),
+  );
+  const datasets = entries.filter(Boolean);
+  return { datasets: datasets.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)) };
+}
+
+module.exports = { readDatasetDownload, readDatasetList };

@@ -165,6 +165,51 @@ export function datasetDownloadBeforeUse(reuse: Pick<DatasetRelease["reuse"], "e
   return reuse.exports === "allowed" && Boolean(reuse.license?.trim());
 }
 
+/** One dataset in the public list: the latest approved release, without its numbers. */
+export interface DatasetListEntry {
+  id: string;
+  title: string;
+  period: DatasetPeriod;
+  place: string;
+  releasedOn: string;
+  verifiedOn: string;
+  nextReleaseOn?: string;
+  license: string | null;
+  source: { publisher: string; title: string; url: string };
+}
+export const MAX_LISTED_DATASETS = 200;
+export function datasetListEntry(id: string, release: Omit<DatasetRelease, "reuse"> & { reuse: { license?: string } }) {
+  const { publisher, title, url } = release.source;
+  return {
+    id,
+    title: release.label,
+    period: release.period,
+    place: release.geography.label,
+    releasedOn: release.releasedOn,
+    verifiedOn: release.verifiedOn,
+    ...(release.nextReleaseOn ? { nextReleaseOn: release.nextReleaseOn } : {}),
+    license: release.reuse.license?.trim() || null,
+    source: { publisher, title, url },
+  } satisfies DatasetListEntry;
+}
+export function isDatasetList(value: unknown): value is DatasetListEntry[] {
+  const strings = (item: unknown, keys: string[]) =>
+    Boolean(item) && keys.every((key) => typeof (item as Record<string, unknown>)[key] === "string");
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_LISTED_DATASETS &&
+    value.every(
+      (item: DatasetListEntry) =>
+        validDatasetId(item?.id) &&
+        strings(item, ["title", "place", "releasedOn", "verifiedOn"]) &&
+        strings(item.period, ["start", "end", "label"]) &&
+        strings(item.source, ["publisher", "title", "url"]) &&
+        (item.license === null || typeof item.license === "string") &&
+        (item.nextReleaseOn === undefined || typeof item.nextReleaseOn === "string"),
+    )
+  );
+}
+
 /** The reminder on the dataset page while the optional rights details are open. */
 export function datasetRightsReminder(
   reuse: Pick<DatasetRelease["reuse"], "display" | "exports" | "evidence" | "license">,

@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
+import { isDatasetList } from "../packages/content-core/src/datasets";
 import { datasetRelease } from "./fixtures/dataset-release";
 
 const require = createRequire(import.meta.url);
-const { readDatasetDownload } = require("../functions/lib/dataset-download-reader.js");
+const { readDatasetDownload, readDatasetList } = require("../functions/lib/dataset-download-reader.js");
 const { digest } = require("../functions/lib/dataset-dependencies.js");
 const { writeApprovedRelease } = require("../functions/lib/dataset-release-approval.js");
 
@@ -86,6 +87,9 @@ describe("dataset download reader", () => {
     expect(await read([1], [1, 2], null)).toBe("download");
     expect(await read([1], [1, 2], 1)).toBe("download");
     expect(await read([2], [1, 2], 1)).toBe("download");
+    // A correction that no figure shows does not close the address of a revision that one showed.
+    expect(await read([1], [1], null)).toBe("gone");
+    expect(await read([1], [1], 1)).toBe("download");
     // Without a published use, all are closed again.
     expect(await read([], [1, 2], null)).toBe("gone");
   });
@@ -102,5 +106,39 @@ describe("dataset download reader", () => {
     const transaction = { get: () => { throw new Error("Unexpected read"); } };
     await expect(writeApprovedRelease({ firestore: {}, transaction, datasetRef: { id: "rate" }, release: datasetRelease(), releaseId: "latest" }))
       .rejects.toMatchObject({ status: 400 });
+  });
+  it("lists only datasets on a public page whose latest file is open, by title, and leaves out a damaged one", async () => {
+    const docs: Record<string, Record<string, unknown>> = {};
+    const add = (id: string, label: string, exports: string, record: Record<string, unknown> = {}) => {
+      const release = { ...datasetRelease(), label, nextReviewOn: "2026-11-01", reuse: { display: "allowed", exports, evidence: "Private", note: "Example agency" } };
+      docs[`cmsDatasets/${id}`] = { title: "Staff title", approvedReleaseId: "sep", archived: false, publishedUseCount: 1, ...record };
+      docs[`cmsDatasets/${id}/releases/sep`] = { approvedRevision: 1, approvedDigest: digest(release) };
+      docs[`cmsDatasets/${id}/releases/sep/revisions/1`] = { datasetId: id, releaseId: "sep", revision: 1, digest: digest(release), release, approvedAt: "2026-10-20T14:00:00.000Z" };
+    };
+    add("b", "Rent", "unknown");
+    add("a", "Jobs", "allowed");
+    add("denied", "Denied", "denied");
+    add("archived", "Archived", "allowed", { archived: true });
+    add("unused", "Unused", "allowed", { publishedUseCount: 0 });
+    add("damaged", "Damaged", "allowed");
+    // Its page shows another release, so its latest file is closed.
+    add("pinned", "Pinned", "allowed");
+    docs["cmsDatasets/damaged/releases/sep"].approvedDigest = "x";
+    const { firestore } = store(docs, ["a", "b"].map((datasetId) => ({ datasetId, releaseId: "sep", revision: 1 })));
+    const collection = (name: string) => name === "cmsDatasetUses" ? firestore.collection() : ({ where: (field: string, operator: string, value: number) => ({ limit: (limit: number) => ({ get: async () => {
+      expect([name, operator, limit]).toEqual(["cmsDatasets", ">", 201]);
+      const found = Object.entries(docs).filter(([path, doc]) => path.split("/").length === 2 && Number(doc[field] ?? 0) > value).map(([path]) => ({ id: path.split("/")[1] }));
+      return { size: found.length, docs: found };
+    } }) }) });
+    const error = vi.fn();
+    const { datasets } = await readDatasetList({ firestore: { ...firestore, collection }, log: { error } });
+    expect(datasets.map((item: { id: string }) => item.id)).toEqual(["a", "b"]);
+    expect(isDatasetList(datasets)).toBe(true);
+    expect(datasets[0]).toMatchObject({ title: "Jobs", license: null, source: { url: datasetRelease().source.url } });
+    expect(JSON.stringify(datasets)).not.toMatch(/Staff title|Private|nextReviewOn/);
+    expect(error).toHaveBeenCalledExactlyOnceWith("A dataset is missing from the public list", { datasetId: "damaged", errorMessage: expect.any(String) });
+    // A store that does not answer fails the whole list.
+    const failing = { doc: () => { throw new Error("offline"); }, collection };
+    await expect(readDatasetList({ firestore: failing, log: { error } })).rejects.toThrow("offline");
   });
 });

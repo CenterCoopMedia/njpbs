@@ -5,11 +5,13 @@
 import {
   datasetDownloadCsv,
   datasetDownloadJson,
+  datasetListJson,
+  DATASET_LIST_PATH,
   isDatasetDownloadPath,
   parseDatasetDownloadUrl,
   type DatasetDownloadReply,
 } from "../../packages/content-core/src/dataset-downloads";
-import type { DatasetDownloadRequest } from "../../packages/content-core/src/datasets";
+import type { DatasetDownloadRequest, DatasetListEntry } from "../../packages/content-core/src/datasets";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { ingressRateRefusal } from "./public-release-rate-control";
 import { withUnavailableReason } from "./public-unavailable-reason";
@@ -21,9 +23,12 @@ import { withUnavailableReason } from "./public-unavailable-reason";
  */
 export const DATASET_DOWNLOAD_IMMUTABLE = "public, max-age=3600, immutable";
 export const DATASET_DOWNLOAD_CURRENT = "public, max-age=60";
+/** One read of the list costs three documents for each dataset, so it is kept longer than one file. */
+export const DATASET_LIST_CACHE = "public, max-age=300";
 
 /**
- * Serves /api/v1/datasets/<datasetId>/<releaseId|latest>.json|.csv (#1179) from the edge cache. Every attacker-selected
+ * Serves /api/v1/datasets/<datasetId>/<releaseId|latest>.json|.csv (#1179) and the list at /api/v1/datasets.json from
+ * the edge cache. Every attacker-selected
  * cache miss is admitted before it can read the approved projection through the CMS API; malformed paths and cache hits
  * do not spend admission or CMS capacity. The answer, including a 404 or 410, is cached after an admitted read.
  */
@@ -32,24 +37,28 @@ export function createDatasetDownloadReader({
   cache,
   admit,
   read,
+  list,
   waitUntil,
 }: {
   origin: string;
   cache: Pick<Cache, "match" | "put">;
   admit(request: Request): Promise<void>;
   read(request: DatasetDownloadRequest): Promise<DatasetDownloadReply>;
+  list(): Promise<DatasetListEntry[]>;
   waitUntil(task: Promise<unknown>): void;
 }) {
   return async (request: Request): Promise<Response | null> => {
     const url = new URL(request.url);
-    if (url.origin !== origin || !isDatasetDownloadPath(url.pathname)) return null;
+    const listed = url.pathname === DATASET_LIST_PATH;
+    if (url.origin !== origin || !(listed || isDatasetDownloadPath(url.pathname))) return null;
     const base = { ...SECURITY_HEADER_BASELINE, "Access-Control-Allow-Origin": "*", "X-Robots-Tag": "noindex" };
     if (!["GET", "HEAD"].includes(request.method)) {
       return new Response(null, { status: 405, headers: { ...base, Allow: "GET, HEAD", "Cache-Control": "no-store" } });
     }
     const head = (response: Response) => (request.method === "HEAD" ? new Response(null, response) : response);
-    const wanted = parseDatasetDownloadUrl(url);
-    if (!wanted)
+    const wanted = listed ? null : parseDatasetDownloadUrl(url);
+    // The list takes no query, so it has one cache key.
+    if (listed ? url.search : !wanted)
       return head(new Response(null, { status: 404, headers: { ...base, "Cache-Control": DATASET_DOWNLOAD_CURRENT } }));
     const key = new Request(`${origin}/__dataset-download/v1${url.pathname}${url.search}`);
     const cached = await cache.match(key).catch(() => undefined);
@@ -63,6 +72,17 @@ export function createDatasetDownloadReader({
     }
     let reply: DatasetDownloadReply;
     try {
+      if (!wanted) {
+        const response = new Response(datasetListJson(await list(), origin), {
+          headers: {
+            ...base,
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": DATASET_LIST_CACHE,
+          },
+        });
+        waitUntil(cache.put(key, response.clone()).catch(() => undefined));
+        return head(response);
+      }
       reply = await read(wanted);
     } catch {
       return withUnavailableReason(
