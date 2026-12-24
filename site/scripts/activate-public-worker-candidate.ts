@@ -19,6 +19,7 @@ import { PUBLIC_WORKER_NAME, cloudflareApiUrl, publicWorkerTag, workerApiPath } 
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
 import { settleRefusedDeployment } from "./deployment-lease-hold.ts";
+import { checkReleasePosts, readReleasePostRecord, writeReleasePostRecord } from "./release-post-check";
 import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
 export { PUBLIC_WORKER_NAME, workerApiPath } from "./public-worker-cloudflare.ts";
 
@@ -38,8 +39,11 @@ const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-b
     candidate: PublicWorkerCandidate;
     target?: PublicationTarget;
     headers?: Record<string, string>;
-  }): Promise<void>;
+    knownFailures?: ReadonlyMap<string, string>;
+  }): Promise<FailedPost[]>;
 };
+/** A Post that the public site does not show on the new release. */
+export type FailedPost = { postId: string; slug: string; reason: string };
 type PublicationRuntime = { owner: "node-compute" | "cloudflare"; release: string };
 const coordinatorModule = requireModule("../../functions/lib/public-deployment-coordinator.js") as {
   acquirePublicDeploymentLease(input: {
@@ -162,6 +166,7 @@ interface ActivationResult {
   idempotent: boolean;
   receipt?: Record<string, unknown>;
   reconcilingWrite?: "sent" | "unknown";
+  failedPosts?: FailedPost[];
   [field: string]: unknown;
 }
 
@@ -581,6 +586,7 @@ async function activateOnce({
   target,
   publicationAccess,
   switchPublisher = false,
+  knownFailures,
 }: {
   firestore: Firestore;
   cloudflareApiToken: string;
@@ -590,6 +596,8 @@ async function activateOnce({
   publicationAccess?: PublicationAccess;
   /** The release runner: whoever settles this lease moves the publisher control to NEW with the pointer. */
   switchPublisher?: boolean;
+  /** Posts that the check before the lease named: the release before this one does not show them either. */
+  knownFailures?: ReadonlyMap<string, string>;
   requestJson?: RequestJson;
   requestPublication?: RequestPublication;
   acquireLeaseFn?: AcquireLease;
@@ -797,6 +805,7 @@ async function activateOnce({
     ...(target ? { target: selected } : {}),
   });
 
+  let failedPosts: FailedPost[] = [];
   if (evidence.action === "activate") {
     const probe = new URL(PUBLICATION_PROBE_PATH, selected.origin);
     probe.searchParams.set("candidate", prepared.buildBatchId);
@@ -807,9 +816,10 @@ async function activateOnce({
         reportActivationFault("public receipt", new Error("The public publication receipt names another artifact"));
         evidence = { action: "reconcile" };
       } else {
-        await verifyNoBuildPostPublicRoute({
+        failedPosts = await verifyNoBuildPostPublicRoute({
           firestore,
           candidate,
+          knownFailures,
           ...(target ? { target: selected, headers: publicationReadHeaders(access) } : {}),
         });
       }
@@ -834,12 +844,78 @@ async function activateOnce({
     }
   }
 
-  return settleWithFallback({
+  const settled = await settleWithFallback({
     firestore,
     lease,
     evidence,
     settleOutcomeFn: settleOwned,
   });
+  return failedPosts.length ? { ...settled, failedPosts } : settled;
+}
+
+const NAMED_POSTS = 5;
+/** The first Posts by name. The JSON line of each command has all of them. */
+export const postLines = (posts: { postId: string; path?: string; slug?: string; reason: string }[]): string =>
+  [
+    ...posts
+      .slice(0, NAMED_POSTS)
+      .map(({ postId, path: address, slug, reason }) => `- ${address ?? slug} (${postId}): ${reason}`),
+    ...(posts.length > NAMED_POSTS ? [`- and ${posts.length - NAMED_POSTS} more`] : []),
+  ].join("\n");
+
+/**
+ * Renders the chosen Posts with this release before it takes the lease, so a refusal leaves
+ * nothing held and the live release stays. Gives the Posts that readers do not see now either.
+ */
+export async function checkPostsBeforeLease({
+  firestore,
+  prepared,
+  preparedArtifactPath,
+  target,
+  publicationAccess,
+  check = checkReleasePosts,
+}: {
+  firestore: Firestore;
+  prepared: PreparedPublicWorkerArtifact;
+  preparedArtifactPath: string;
+  target: PublicationTarget;
+  publicationAccess?: PublicationAccess;
+  check?: typeof checkReleasePosts;
+}): Promise<ReadonlyMap<string, string>> {
+  const pointer = (await firestore.doc("system/publicDeployment").get()).data();
+  // This release has the lease or the traffic already: a refusal now would only hold its record open.
+  const taken =
+    pointer?.candidateBuildBatchId === prepared.buildBatchId || pointer?.activeGeneration === prepared.generation;
+  if (taken || !pointer?.activeCommitSha)
+    return new Map((await readReleasePostRecord(preparedArtifactPath, prepared.commitSha))?.alreadyBroken);
+  const checkedAt = new Date().toISOString();
+  const { posts, broken, alreadyBroken, summary } = await check({
+    firestore,
+    target,
+    headers: publicationReadHeaders(publicationAccess),
+    commitSha: prepared.commitSha,
+    activeCommitSha: pointer.activeCommitSha,
+    rendererDirectory: path.join(path.dirname(preparedArtifactPath), "renderer"),
+  });
+  console.error(JSON.stringify({ event: "release_posts_rendered", ...summary, broken, alreadyBroken }));
+  if (broken.length)
+    operatorError(
+      `Readers see ${broken.length} Post(s) now that this release cannot show. The live release stays, and nothing is leased.\n${postLines(broken)}\n` +
+        "Correct the Post in Boardwalk and run the command again, or release a corrected source.",
+    );
+  if (alreadyBroken.length)
+    process.stderr.write(
+      `This release cannot show ${alreadyBroken.length} Post(s). The live release does not show them either, so the release goes on.\n${postLines(alreadyBroken)}\n`,
+    );
+  const known = alreadyBroken.map(({ postId, operationId }): [string, string] => [postId, operationId]);
+  await writeReleasePostRecord(preparedArtifactPath, {
+    schemaVersion: 1,
+    commitSha: prepared.commitSha,
+    checkedAt,
+    posts,
+    alreadyBroken: known,
+  });
+  return new Map(known);
 }
 
 /** The operator settles a fault as "reconcile"; this names it in the log. */
@@ -1039,13 +1115,14 @@ export function parsePublicationAccess(raw: string): PublicationAccess {
 const rerunArguments = (args: string[]): string =>
   args.map((arg) => (/^[\w./:=@-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`)).join(" ");
 
-function reportActivation(
+export function reportActivation(
   result: {
     outcome: string;
     receipt?: Record<string, unknown>;
     journal?: unknown;
     reconcilingWrite?: unknown;
     reconcilingBuildBatchId?: unknown;
+    failedPosts?: FailedPost[];
   },
   runner: boolean,
   args: string[],
@@ -1067,6 +1144,12 @@ function reportActivation(
         `Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`,
     );
   }
+  // The site is live on this release and its publisher must still be deployed, so these Posts do not
+  // fail the command. scripts/check-release-posts.sh fails for them at the end of the release run.
+  if (result.failedPosts)
+    process.stderr.write(
+      `The new release has the traffic. It does not show ${result.failedPosts.length} Post(s):\n${postLines(result.failedPosts)}\n`,
+    );
   if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor))
     process.exitCode = 2;
 }
@@ -1101,9 +1184,20 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       "preparedArtifactPath" in input && input.cloudflare
         ? { owner: "cloudflare" as const, release: assertPreparedPublicWorkerArtifact(preparedArtifact).commitSha }
         : undefined;
+    const knownFailures =
+      "preparedArtifactPath" in input
+        ? await checkPostsBeforeLease({
+            firestore,
+            prepared: assertPreparedPublicWorkerArtifact(preparedArtifact),
+            preparedArtifactPath: input.preparedArtifactPath,
+            target,
+            publicationAccess,
+          })
+        : undefined;
     const activate = () =>
       runPublicWorkerActivationOperator({
         firestore,
+        knownFailures,
         cloudflareApiToken,
         preparedArtifact,
         ...scoped,

@@ -193,6 +193,17 @@ async function sha256(value: string | Uint8Array<ArrayBuffer>): Promise<string> 
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** The bytes of one Post page, or an error that says why the page cannot be served. */
+export async function renderPostHtml(
+  content: PublishedPostContent,
+  render: (content: PublishedPostContent) => Promise<string>,
+): Promise<string> {
+  const html = await render(content);
+  if (!/^\s*<!doctype html>/i.test(html) || !/<\/html>/i.test(html)) throw new Error("Incomplete Post render");
+  if (new TextEncoder().encode(html).length > 2 * 1024 * 1024) throw new Error("Post render exceeds its bound");
+  return html;
+}
+
 async function serveRenderedPost(
   request: Request,
   path: string,
@@ -232,9 +243,7 @@ async function serveRenderedPost(
   let cached = cacheable ? await dependencies.cache.match(key).catch(() => undefined) : undefined;
   const hit = Boolean(cached);
   if (!cached) {
-    const html = await dependencies.render(content);
-    if (!/^\s*<!doctype html>/i.test(html) || !/<\/html>/i.test(html)) throw new Error("Incomplete Post render");
-    if (new TextEncoder().encode(html).length > 2 * 1024 * 1024) throw new Error("Post render exceeds its bound");
+    const html = await renderPostHtml(content, dependencies.render);
     const headers = receiptHeaders(reply, dependencies.target);
     headers.set("Content-Type", "text/html; charset=utf-8");
     headers.set("x-njpbs-input-sha256", inputDigest);

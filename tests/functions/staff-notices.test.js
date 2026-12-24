@@ -504,4 +504,24 @@ describe("the email", () => {
     expect(html).toContain("&lt;b&gt;&quot;Harbor&quot;&lt;/b&gt;");
     expect(html).toContain('href="https://admin.example.org/content/post/a/edit"');
   });
+
+  it.each([
+    ["schedule_failed", undefined, "Your story"],
+    ["upload_failed", undefined, "The file"],
+    ["mention", "File", "The file"],
+    ["collection_shared", "Collection", "The collection"],
+  ])("names the card of a %s email after what it shows, and links the settings by their words", (kind, titleLabel, card) => {
+    const { html, text } = renderStaffNoticeEmail({
+      displayName: "Riley",
+      notices: [{ kind, titleLabel, heading: "Something happened", title: "Harbor", path: "/harbor" }],
+      adminOrigin: "https://admin.example.org",
+    });
+    expect(text).toContain(`\n${card}\n${titleLabel ?? "Title"}: Harbor\n`);
+    // Only the email header says "Your work".
+    expect(html.match(/>Your work</g)).toHaveLength(1);
+    expect(html).toMatch(/<a href="https:\/\/admin\.example\.org\/account\/settings"[^>]*>Choose what comes by email<\/a>/);
+    expect(text).toContain("Choose what comes by email: https://admin.example.org/account/settings");
+    // The address stays as plain text under the button.
+    expect(html).toContain("copy this address into your browser:<br>https://admin.example.org/harbor</p>");
+  });
 });

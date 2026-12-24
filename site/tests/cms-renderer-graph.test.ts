@@ -58,7 +58,9 @@ function commitAll(edits: Record<string, string>) {
   return command(["commit-tree", tree, "-p", baseline], "fixture\n");
 }
 const commit = (path: string, source: string) => commitAll({ [path]: source });
-const graph = (sha: string) => fingerprintRendererGraph(sha, { cwd, parserRequire });
+const apiOrigin = (CMS_PRODUCTION_API_ORIGIN: string) => ({ CMS_PRODUCTION_API_ORIGIN });
+const graph = (sha: string, env = apiOrigin("https://api.fixture.test")) =>
+  fingerprintRendererGraph(sha, { cwd, parserRequire, env });
 beforeAll(async () => {
   cwd = mkdtempSync(join(tmpdir(), "cms-renderer-graph-"));
   git("init", "--bare", "-q");
@@ -73,15 +75,17 @@ afterAll(() => {
 });
 
 describe("committed renderer inputs", () => {
-  it("does not replace Preview for independent policy and repair edits", async () => {
+  it("does not replace Preview for independent policy, repair and Functions edits", async () => {
     // One commit edits every file: any of them entering the graph changes the fingerprint.
     const paths = [
       "firestore.rules",
       "firestore.indexes.json",
       "storage.rules",
       "scripts/backfill-media-discovery.mjs",
+      "functions/lib/video-transcript-elevenlabs.js",
     ];
     expect(original).not.toBeNull();
+    for (const path of paths) expect(original!.dependencyPaths).not.toContain(path);
     const edited = commitAll(Object.fromEntries(paths.map((path) => [path, content(path) + "\n "])));
     expect((await graph(edited))?.fingerprint).toBe(original!.fingerprint);
   });
@@ -112,109 +116,108 @@ describe("committed renderer inputs", () => {
       expect(original!.dependencyPaths).toContain(path);
     }
   });
-  it("ignores an unrelated Functions module but tracks a retained-reader dependency", async () => {
-    const unrelated = "functions/lib/video-transcript-elevenlabs.js";
-    expect(original!.dependencyPaths).not.toContain(unrelated);
-    expect((await graph(commit(unrelated, content(unrelated) + "\n// unrelated edit\n")))?.fingerprint).toBe(
-      original!.fingerprint,
-    );
+  it("tracks a retained-reader dependency", async () => {
     const retained = "functions/lib/current-public-code-source.js";
     expect((await graph(commit(retained, content(retained) + "\n// retained-reader edit\n")))?.fingerprint).not.toBe(
       original!.fingerprint,
     );
   });
+  // The graph reads the last path first. A path at the end of site/src shows its fault before the other sources are read.
   it.each([
-    ["import(process.env.RENDERER_MODULE);", "site/src/lib/unknown-input.ts"],
-    ['import "../../../functions/missing-module.js";', "site/src/lib/unknown-input.ts"],
-    ['const inputs = import.meta.glob("../../../functions/**/*.js");', "site/src/lib/unknown-input.ts"],
-    ["const inputs = import.meta.glob(process.env.MODULE_GLOB);", "site/src/lib/unknown-input.ts"],
+    ["import(process.env.RENDERER_MODULE);", "site/src/zz/unknown-input.ts"],
+    ['import "../../../functions/missing-module.js";', "site/src/zz/unknown-input.ts"],
+    ['const inputs = import.meta.glob("../../../functions/**/*.js");', "site/src/zz/unknown-input.ts"],
+    ["const inputs = import.meta.glob(process.env.MODULE_GLOB);", "site/src/zz/unknown-input.ts"],
     [
       'import { createRequire as load } from "module"; const req = load(import.meta.url); req("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'import * as loader from "module"; const req = loader.createRequire(import.meta.url); req("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'const loader = require("module"); const req = loader["create" + "Require"](import.meta.url); req("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'const loader = await import("module"); const req = loader["create" + "Require"](import.meta.url); req("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     ["functions/\n", ".dockerignore"],
     [
       'const load = require; load("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
-    ['require.call(null, "../../../functions/lib/video-transcript-elevenlabs");', "site/src/lib/unknown-input.ts"],
-    ["const execute = eval; execute(process.env.MODULE_CODE);", "site/src/lib/unknown-input.ts"],
-    ["const execute = Function; execute(process.env.MODULE_CODE)();", "site/src/lib/unknown-input.ts"],
+    ['require.call(null, "../../../functions/lib/video-transcript-elevenlabs");', "site/src/zz/unknown-input.ts"],
+    ["const execute = eval; execute(process.env.MODULE_CODE);", "site/src/zz/unknown-input.ts"],
+    ["const execute = Function; execute(process.env.MODULE_CODE)();", "site/src/zz/unknown-input.ts"],
     [
       'process.getBuiltinModule("node:module")["createRequire"](import.meta.url)("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'const load = process.mainModule.require; load("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'import { createRequire } from "node:module"; export const requireLocal = createRequire(import.meta.url);',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'import { createRequire } from "node:module"; export default createRequire(import.meta.url);',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'import { createRequire } from "node:module"; let r; r = createRequire(import.meta.url); r("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'import { createRequire } from "node:module"; let r = createRequire(import.meta.url); r("../../../functions/lib/video-transcript-elevenlabs");',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
       'import { createRequire } from "node:module"; const req = createRequire(import.meta.url); const resolver = req.resolve;',
-      "site/src/lib/unknown-input.ts",
+      "site/src/zz/unknown-input.ts",
     ],
     [
-      'let mod = "./public-content-links.ts"; mod = "../../../functions/lib/video-transcript-elevenlabs"; import(mod);',
-      "site/src/lib/unknown-input.ts",
+      'let mod = "../lib/public-content-links.ts"; mod = "../../../functions/lib/video-transcript-elevenlabs"; import(mod);',
+      "site/src/zz/unknown-input.ts",
     ],
     [
-      'const mod = "./public-content-links.ts"; async function load(mod) { return import(mod); }',
-      "site/src/lib/unknown-input.ts",
+      'const mod = "../lib/public-content-links.ts"; async function load(mod) { return import(mod); }',
+      "site/src/zz/unknown-input.ts",
     ],
     [
-      'const mod = "./public-content-links.ts"; try { throw 1; } catch (mod) { import(mod); }',
-      "site/src/lib/unknown-input.ts",
+      'const mod = "../lib/public-content-links.ts"; try { throw 1; } catch (mod) { import(mod); }',
+      "site/src/zz/unknown-input.ts",
     ],
     [
-      'const mod = "./public-content-links.ts"; function load({mod}) { return import(mod); }',
-      "site/src/lib/unknown-input.ts",
+      'const mod = "../lib/public-content-links.ts"; function load({mod}) { return import(mod); }',
+      "site/src/zz/unknown-input.ts",
     ],
     [
-      'const mod = "./public-content-links.ts"; for (const mod of process.argv) { import(mod); }',
-      "site/src/lib/unknown-input.ts",
+      'const mod = "../lib/public-content-links.ts"; for (const mod of process.argv) { import(mod); }',
+      "site/src/zz/unknown-input.ts",
     ],
-    ['var mod = "./public-content-links.ts"; import(mod);', "site/src/lib/unknown-input.ts"],
+    ['var mod = "../lib/public-content-links.ts"; import(mod);', "site/src/zz/unknown-input.ts"],
     [
-      'const mod = "./public-content-links.ts"; const {mod: target} = process.env; import(target);',
-      "site/src/lib/unknown-input.ts",
+      'const mod = "../lib/public-content-links.ts"; const {mod: target} = process.env; import(target);',
+      "site/src/zz/unknown-input.ts",
     ],
     [
-      'const mod = "./public-content-links.ts"; for (const mod in process.env) { import(mod); }',
-      "site/src/lib/unknown-input.ts",
+      'const mod = "../lib/public-content-links.ts"; for (const mod in process.env) { import(mod); }',
+      "site/src/zz/unknown-input.ts",
     ],
-    ['const modules = import.meta.glob("/../functions/lib/*.js");', "site/src/lib/unknown-input.ts"],
-    ['const modules = import.meta.glob("/scripts/*.ts");', "site/src/lib/unknown-input.ts"],
-    ['const modules = import.meta.glob("./*.ts", {base: "../../functions"});', "site/src/lib/unknown-input.ts"],
-    ['function load(Astro) { return Astro.glob("./*.js"); }', "site/src/lib/unknown-input.ts"],
+    ['const modules = import.meta.glob("/../functions/lib/*.js");', "site/src/zz/unknown-input.ts"],
+    ['const modules = import.meta.glob("/scripts/*.ts");', "site/src/zz/unknown-input.ts"],
+    ['const modules = import.meta.glob("./*.ts", {base: "../../functions"});', "site/src/zz/unknown-input.ts"],
+    ['function load(Astro) { return Astro.glob("./*.js"); }', "site/src/zz/unknown-input.ts"],
   ])("fails closed for unsupported source edges (%s)", async (source, path) => {
-    expect(await graph(commit(path, source))).toBeNull();
+    const refused: string[] = [];
+    const onUnknown = (_code: string, file: string) => refused.push(file);
+    expect(await fingerprintRendererGraph(commit(path, source), { cwd, parserRequire, onUnknown })).toBeNull();
+    expect(refused).toEqual([path]);
   });
   it.each([
     "site/scripts/compiled-renderer-adapter.mjs",
@@ -276,23 +279,16 @@ describe("committed renderer inputs", () => {
   });
 });
 
-it("binds resolved API inputs and rendering source dependencies into the graph", async () => {
-  const configured = await fingerprintRendererGraph(baseline, {
-    cwd,
-    parserRequire,
-    env: { CMS_PRODUCTION_API_ORIGIN: "https://api.fixture.test" },
-  });
-  const changed = await fingerprintRendererGraph(baseline, {
-    cwd,
-    parserRequire,
-    env: { CMS_PRODUCTION_API_ORIGIN: "https://other-api.fixture.test" },
-  });
-  expect(configured).not.toBeNull();
+it("binds resolved API inputs into the graph", async () => {
+  const changed = await graph(baseline, apiOrigin("https://other-api.fixture.test"));
   expect(changed).not.toBeNull();
-  expect(changed!.fingerprint).not.toBe(configured!.fingerprint);
-  for (const path of ["scripts/render-development-config.mjs", "config/development-inputs.json"]) {
+  expect(changed!.fingerprint).not.toBe(original!.fingerprint);
+});
+it.each(["scripts/render-development-config.mjs", "config/development-inputs.json"])(
+  "binds a rendering source dependency into the graph (%s)",
+  async (path) => {
     const result = await graph(commit(path, content(path) + "\n \n"));
     expect(result).not.toBeNull();
     expect(result!.fingerprint).not.toBe(original!.fingerprint);
-  }
-});
+  },
+);

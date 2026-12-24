@@ -10,6 +10,7 @@ import {
 import adminPkg from "../helpers/firebase-admin.js";
 import scheduledPublish from "../../functions/scheduled-publish.js";
 import deployment from "../../functions/lib/public-deployment.js";
+import editions from "../../functions/lib/spanish-edition.js";
 import postOwnership from "../../functions/lib/no-build-post-ownership.js";
 import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
 import recordCapability from "../../functions/lib/no-build-record-capability.js";
@@ -176,6 +177,28 @@ describe("scheduled publish snapshot", () => {
     } });
     expect(saved).not.toHaveProperty("published");
     expect(saved).not.toHaveProperty("publishAt");
+  });
+
+  // An assignment raises the save version of a scheduled edition, and a new title raises the content version too.
+  for (const [name, change, status] of [
+    ["publishes an approved Spanish edition that was assigned after it was scheduled", { version: 6 }, "published"],
+    ["returns a Spanish edition whose content changed after the approval to draft", { version: 6, contentVersion: 3 }, "draft"],
+  ]) it(name, async ({ db }) => {
+    await db.doc(postOwnership.CAPABILITY_PATH).set({ spanishPostVersion: 1 }, { merge: true });
+    const id = editions.spanishPostEditionId("english-original");
+    const edition = db.doc(`cmsPosts/${id}`);
+    await edition.set({
+      id, editionOf: "english-original", locale: "es", type: "post", title: "Noticias",
+      status: "scheduled", publishAt: NOW, date: "2026-07-15", slug: "es/noticias",
+      previousSlugs: [], tags: [], blocks: [], contentVersion: 2, assignee: "editor-2",
+      translationApproval: { reviewedVersion: 3, contentVersion: 2, approvedBy: "editor-1", approvedAt: "2026-07-14T12:00:00.000Z" },
+      ...change,
+    });
+    const run = createScheduledPublishRunner({
+      firestore: db, assertPublishReadyFn: vi.fn(), enqueuePublishFn: vi.fn(async () => ({ queueId: "queue-1" })), now: () => NOW,
+    });
+    await expect(run()).resolves.toMatchObject({ publishedCount: status === "published" ? 1 : 0 });
+    expect((await edition.get()).data().status).toBe(status);
   });
 
   it("does not publish a fractional instant later in the current second", async ({ db }) => {
