@@ -148,3 +148,19 @@ for (const width of [390, 1440]) {
     expect(Math.abs((await middle(".activity-card h4")) - (await middle(".activity-event-icon")))).toBeLessThan(2);
   });
 }
+
+test("no text of an activity card runs under its open button on any phone width", async ({ page }) => {
+  await page.goto("/gallery.html?embed=activity-populated&frame=shell");
+  await expect(page.locator(".activity-card").first()).toBeVisible();
+  for (let width = 360; width <= 480; width += 10) {
+    await page.setViewportSize({ width, height: 900 });
+    const covered = await page.locator(".activity-card").evaluateAll((cards) => cards.map((card) => {
+      const button = card.querySelector("summary")!.getBoundingClientRect();
+      return [...card.querySelectorAll("h4, .activity-context-item, .activity-event-time")].filter((part) => {
+        const box = part.getBoundingClientRect();
+        return box.right > button.left && box.left < button.right && box.bottom > button.top && box.top < button.bottom;
+      }).length;
+    }));
+    expect(covered, `${width}px`).toEqual([0, 0]);
+  }
+});

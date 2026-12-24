@@ -216,6 +216,8 @@
   align-items: baseline;
   gap: var(--cms-space-1) var(--cms-space-2);
   min-width: 0;
+  /* The open button stands at the end of this line, so the text wraps before it. */
+  padding-inline-end: 3.25rem;
   overflow-wrap: anywhere;
   color: var(--cms-ink-muted);
   font-size: var(--cms-font-sm);
