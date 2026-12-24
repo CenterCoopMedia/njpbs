@@ -15,6 +15,7 @@ import { AsyncActionButton, Button, InlineMessage } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import "./content-picker.css";
 import "./VideoRightsDialog.css";
+import { failureMessage } from "../lib/upload-failure";
 
 const valuesOf = (asset: SourceMediaAssetSummary): VideoRightsValues => ({
   rightsStatus: asset.rightsStatus,
@@ -144,7 +145,7 @@ export function VideoRightsDialog({
         }
       })
       .catch((error) => {
-        if (current) setLoadError(error instanceof Error ? error.message : "Video rights could not be loaded.");
+        if (current) setLoadError(failureMessage(error, "Video rights could not be loaded."));
       })
       .finally(() => {
         if (current) setLoading(false);
@@ -202,9 +203,7 @@ export function VideoRightsDialog({
         setError(
           conflict
             ? "This video changed. Your edits are still here. Reload current rights to replace them with the latest saved values."
-            : error instanceof Error
-              ? error.message
-              : "Video rights could not be saved. Your edits are still here.",
+            : failureMessage(error, "Video rights could not be saved. Your edits are still here."),
         );
       }
     } finally {

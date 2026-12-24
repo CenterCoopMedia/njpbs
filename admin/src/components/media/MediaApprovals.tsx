@@ -9,6 +9,7 @@ import {
 import type { MediaAssetRef } from "../../lib/media-identity";
 import type { MediaApprovalRendition, MediaApprovalVersions } from "../../lib/source-media";
 import { Button, Select } from "../ui/Primitives";
+import { failureMessage } from "../../lib/upload-failure";
 
 const PURPOSES = { editorial: "Editorial review", technical: "Technical review" };
 
@@ -59,8 +60,7 @@ export function MediaApprovals({
         );
       }
     } catch (cause) {
-      if (!request.signal.aborted)
-        setError(cause instanceof Error ? cause.message : "Approval history could not be loaded.");
+      if (!request.signal.aborted) setError(failureMessage(cause, "Approval history could not be loaded."));
     } finally {
       if (!request.signal.aborted) setPending(false);
     }
@@ -105,7 +105,7 @@ export function MediaApprovals({
     } catch (cause) {
       if (request.signal.aborted) return;
       if (cause instanceof HttpError && cause.data.code === "media_approval_version_changed") setChanged(true);
-      else setError(cause instanceof Error ? cause.message : "Approval could not be recorded.");
+      else setError(failureMessage(cause, "Approval could not be recorded."));
     } finally {
       if (!request.signal.aborted) setSaving(false);
     }

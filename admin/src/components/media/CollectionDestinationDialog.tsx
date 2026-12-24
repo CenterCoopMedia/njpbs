@@ -14,6 +14,7 @@ import {
   type MediaCollectionSummary,
 } from "../../lib/media-collections";
 import "./CollectionDestinationDialog.css";
+import { failureMessage } from "../../lib/upload-failure";
 
 type Level = {
   records: MediaCollectionSummary[];
@@ -24,7 +25,7 @@ type Level = {
 };
 
 function loadFailureMessage(failure: unknown): string {
-  return failure instanceof Error ? failure.message : "Collections could not be loaded.";
+  return failureMessage(failure, "Collections could not be loaded.");
 }
 
 const emptyLevel = (): Level => ({ records: [], cursors: [], loading: true, error: "" });

@@ -5,6 +5,7 @@ import { mediaVideosPath } from "../../lib/routes";
 import { registerVideoClip, type VideoIdentity } from "../../lib/video-production";
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
 import { Button, InlineMessage } from "../ui/Primitives";
+import { failureMessage } from "../../lib/upload-failure";
 
 export function RegisterClipButton({
   identity,
@@ -48,8 +49,7 @@ export function RegisterClipButton({
         }
       }
     } catch (failure) {
-      if (!controller.signal.aborted)
-        setError(failure instanceof Error ? failure.message : "The clip could not be saved. Try again.");
+      if (!controller.signal.aborted) setError(failureMessage(failure, "The clip could not be saved. Try again."));
     } finally {
       request.current = undefined;
       if (!controller.signal.aborted) setPending(false);

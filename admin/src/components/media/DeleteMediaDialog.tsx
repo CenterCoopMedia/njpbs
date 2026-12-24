@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AsyncActionButton, Button, InlineMessage } from "../ui/Primitives";
 import { hasUse, MediaUsageArea, MediaUsageLinks, useMediaUsageCheck } from "./MediaUsageCheck";
 import "./DeleteMediaDialog.css";
+import { failureMessage } from "../../lib/upload-failure";
 
 // One small delete dialog for photos, audio and videos (#1490, F-41, F-44). It says where the item
 // goes and, when the content that uses it is known, names it. A photo or audio file still in use
@@ -90,7 +91,7 @@ export function DeleteMediaDialog({ name, kind, loadUsage, onDelete, onClose, on
       await onDelete();
       onClose();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : `${name} was not deleted. Try again.`);
+      setError(failureMessage(failure, `${name} was not deleted. Try again.`));
     } finally {
       sending.current = false;
       setPending(false);

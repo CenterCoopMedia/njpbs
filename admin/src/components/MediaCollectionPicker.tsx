@@ -17,6 +17,7 @@ import {
 import { HttpError } from "../lib/functions";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import "./MediaCollectionPicker.css";
+import { failureMessage } from "../lib/upload-failure";
 
 const MAX_COLLECTION_BATCH = 30;
 
@@ -37,7 +38,7 @@ function collectionFailureMessage(error: unknown, fallback: string): string {
   if (error instanceof HttpError && (error.status === 401 || error.status === 403)) {
     return "Your collection access changed. Reload the page, then sign in again if needed.";
   }
-  return error instanceof Error ? error.message : fallback;
+  return failureMessage(error, fallback);
 }
 
 function itemCountLabel(count: number): string {

@@ -1,8 +1,10 @@
 import { measureUsage, VIDEO_START_ACTIONS, VIDEO_TRANSFER_ACTIONS } from "./boardwalk-usage";
 import { postFunction } from "./functions";
+import { recordReportRequest } from "./report-diagnostics";
 import type { SourceMediaAssetSummary, SourceMediaMarker } from "./source-media";
 import { delay, whenItsTurn } from "./wait-for-turn";
 
+export const DIFFERENT_FILE_MESSAGE = "This is a different file. Choose the original file to continue the upload.";
 export class UploadFileMismatchError extends Error {}
 export class VideoUploadValidationError extends Error {}
 export class VideoUploadCompletedError extends Error {
@@ -18,7 +20,7 @@ const MAX_VIDEO_PART_BYTES = 64 * 1024 ** 2;
 const CONTROL_REQUEST_TIMEOUT_MS = 75_000;
 const MAX_PART_RETRIES = 2;
 
-class VideoPartRequestError extends Error {
+export class VideoPartRequestError extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
@@ -41,7 +43,7 @@ async function controlRequest<T>(request: (signal: AbortSignal) => Promise<T>, s
     return await Promise.race([request(bounded), aborted]);
   } catch (error) {
     if (bounded.aborted && !signal?.aborted) {
-      throw new Error("The video upload request timed out. Resume or cancel to try again.");
+      throw new VideoPartRequestError("The server did not answer in time. Try again.", false);
     }
     throw error;
   } finally {
@@ -131,6 +133,8 @@ function settlePreparation(preparation: Promise<PreparedPartBatch>): Promise<Set
   );
 }
 
+const PART_UPLOAD = "/video-part-upload";
+
 function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (bytes: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -140,6 +144,9 @@ function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (b
       if (error) reject(error);
       else resolve();
     };
+    // The status goes to the request list of a problem report. Staff do not see it, and the signed address stays out.
+    const startedAt = performance.now();
+    const record = (status: number) => recordReportRequest(PART_UPLOAD, status, performance.now() - startedAt);
     request.open("PUT", part.url);
     for (const [key, value] of Object.entries(part.requiredHeaders)) request.setRequestHeader(key, value);
     request.upload.onprogress = (event) => progress(event.loaded);
@@ -148,23 +155,24 @@ function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (b
         finish();
         return;
       }
+      record(request.status);
       const retryable =
         request.status === 408 ||
         request.status === 429 ||
         request.status >= 500 ||
         (request.status === 400 && /<Code>\s*RequestTimeout\s*<\/Code>/.test(request.responseText));
-      finish(
-        new VideoPartRequestError(
-          `A video part could not be uploaded (HTTP ${request.status}). Resume to try again.`,
-          retryable,
-        ),
-      );
+      finish(new VideoPartRequestError("Part of this video did not upload. Try again.", retryable));
     };
-    request.onerror = () =>
-      finish(new VideoPartRequestError("The connection was interrupted. Resume to try again.", true));
+    request.onerror = () => {
+      record(0);
+      finish(new VideoPartRequestError("The connection was interrupted. Try again.", true));
+    };
     request.onabort = () => finish(new DOMException("Upload paused", "AbortError"));
     request.timeout = 300_000;
-    request.ontimeout = () => finish(new VideoPartRequestError("The connection timed out. Resume to try again.", true));
+    request.ontimeout = () => {
+      record(0);
+      finish(new VideoPartRequestError("The connection timed out. Try again.", true));
+    };
     if (signal.aborted) {
       finish(new DOMException("Upload paused", "AbortError"));
       return;
@@ -354,10 +362,10 @@ async function transferVideoOnce({
   }
   const state = resumed.upload;
   if (!Number.isSafeInteger(state.partSize) || state.partSize < 1 || state.partSize > MAX_VIDEO_PART_BYTES) {
-    throw new Error("This transfer needs to be restarted with smaller parts. Cancel it and add the video again.");
+    throw new Error("This upload cannot continue. Cancel it, then upload the video again.");
   }
   if (state.originalName !== file.name || state.sizeBytes !== file.size || state.lastModified !== file.lastModified) {
-    throw new UploadFileMismatchError("Select the original file to resume this upload.");
+    throw new UploadFileMismatchError(DIFFERENT_FILE_MESSAGE);
   }
   onSession(state);
   let version = state.version;
@@ -439,7 +447,7 @@ async function transferVideoOnce({
       const results = await Promise.allSettled(
         numbers.map(async (number, index) => {
           const part = signed.parts.find((item) => item.partNumber === number);
-          if (!part) throw new Error("The upload could not be authorized. Resume to try again.");
+          if (!part) throw new VideoPartRequestError("The server did not accept part of this video. Try again.", false);
           try {
             await uploadPart(part, slices[index], batch.signal, (bytes) => {
               progress.set(number, bytes);

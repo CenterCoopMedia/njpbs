@@ -86,6 +86,7 @@ import { UploadStartingDetails } from "./UploadStartingDetails";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";
 import { focusIsLost } from "../../lib/focus-lost";
+import { failureMessage } from "../../lib/upload-failure";
 
 type Selection = { kind: "library"; id: string } | { kind: "video"; id: string } | null;
 
@@ -1188,8 +1189,8 @@ async function keepTypedDetails(
     tell(" The details you entered were saved to it.", saved.asset);
     return { asset: saved.asset, reuse: reuse(true) };
   } catch (error) {
-    const reason = error instanceof Error && error.message ? ` ${error.message}` : "";
-    tell(` The details you entered could not be saved to it.${reason} Add them to the existing file.`);
+    const reason = failureMessage(error, "");
+    tell(` The details you entered could not be saved to it.${reason && ` ${reason}`} Add them to the existing file.`);
     return { asset, reuse: reuse(false) };
   }
 }
