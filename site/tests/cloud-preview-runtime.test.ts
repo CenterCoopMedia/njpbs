@@ -170,7 +170,12 @@ it("keeps the listener alive until stop and closes every owned resource", async 
   const result = start();
   await vi.waitFor(() => expect(mocks.ready).toHaveBeenCalledOnce());
   expect(mocks.storageClose).not.toHaveBeenCalled();
+  await mocks.listener.mock.calls[0][0].dependencies.process({});
+  const { signal } = mocks.process.mock.lastCall![0];
+  expect(signal.aborted).toBe(false);
   handlers.get("SIGTERM")!();
+  // The job in progress learns of the stop, so it stays unfinished and does not fail.
+  expect(signal.aborted).toBe(true);
   await result;
   expect(stop).toHaveBeenCalled();
   expect(mocks.storageClose).toHaveBeenCalledOnce();
