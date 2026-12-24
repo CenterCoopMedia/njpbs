@@ -104,6 +104,8 @@ function worker(options = {}) {
       return options.pageHtml?.(content) ?? options.html ?? `<!doctype html><html><body><h1>${content.pages[0].title}</h1></body></html>`;
     } });
 }
+// A proof reads again after one second. A test whose public answer never proves the Page ends its wait after the second read.
+const NO_PROOF_WAIT = { proofWaitMs: 1_500 };
 const fetchPublic = instance => async (url, options) => instance.fetch(new Request(url, options));
 const recover = options => recovery.recoverNoBuildPageDetail({ firestore, operationId, target, headers, fetchPublic: fetchPublic(worker()), ...options });
 beforeAll(async () => {
@@ -148,7 +150,7 @@ it("retries the same Page after a lost response and reports its active claim to 
     (await firestore.doc(`cmsPages/${pageId}`).get()).data(), "cmsPages", pageId)).pageConfirmation;
   expect(await state()).toEqual({ checking: false, attempts: 0, nextAttemptAt: 0 });
   let during;
-  await recover({ fetchPublic: async () => { during = await state(); throw new Error("Lost response"); } });
+  await recover({ ...NO_PROOF_WAIT, fetchPublic: async () => { during = await state(); throw new Error("Lost response"); } });
   expect(during).toEqual({ checking: true, attempts: 1, nextAttemptAt: expect.any(Number) });
   expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 1, claim: null });
   expect(await state()).toEqual({ checking: false, attempts: 1, nextAttemptAt: expect.any(Number) });
@@ -163,7 +165,7 @@ it("deduplicates duplicate wakes with the durable queue claim", async () => {
 });
 it("refuses a stale alias even when the canonical route is exact", async () => {
   const real = fetchPublic(worker());
-  await recover({ fetchPublic: async (url, options) => url.includes("old-proof") ? new Response(null, { status: 404 }) : real(url, options) });
+  await recover({ ...NO_PROOF_WAIT, fetchPublic: async (url, options) => url.includes("old-proof") ? new Response(null, { status: 404 }) : real(url, options) });
   expect((await queueRef().get()).data().status).toBe("pending");
   expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().publicSourceVersion).toBeUndefined();
 });
@@ -431,7 +433,7 @@ it.each(["Page", "Home"])("exhausts an interrupted final %s confirmation through
       fetchPublic: (url, options) => worker({ fetchAsset: home.fetchAsset }).fetch(new Request(url, options)) });
     expect((await ref.get()).data()).toMatchObject({ status: "verified", attempts: 1, claim: null });
   } else {
-    expect((await checkAgain({ fetchPublic })).body.outcome).toBe("failed");
+    expect((await checkAgain({ ...NO_PROOF_WAIT, fetchPublic })).body.outcome).toBe("failed");
     await recovery.existingNoBuildPagePublication({ firestore, actor, retry: true, baseVersion: 8,
       changes: [{ collection: "cmsPages", id: pageId, sourceVersion: 7 }] });
     expect((await ref.get()).data()).toMatchObject({ status: "pending", attempts: 0, claim: null, nextAttemptAt: 0 });
@@ -564,7 +566,7 @@ it("keeps the transferred Home catalog seal stable across request clocks and adm
 });
 it("a lost Home response retains the task and an exact retry cannot clear an uncertain claim", async () => {
   const home = await seedHomeRefresh();
-  await recovery.recoverNoBuildHomeRefresh({ firestore, target, headers, currentCodeRequest: homeCodeFixture.request,
+  await recovery.recoverNoBuildHomeRefresh({ firestore, target, headers, currentCodeRequest: homeCodeFixture.request, ...NO_PROOF_WAIT,
     fetchPublic: async () => { throw new Error("Lost Home response"); } });
   const taskRef = firestore.doc(home.homeState.homeRefresh.taskPath);
   expect((await taskRef.get()).data()).toMatchObject({ status: "pending", attempts: 1, claim: null });
@@ -2447,7 +2449,7 @@ it.each(["wrong operation", "wrong digest", "network", "broken body"])("Check ag
   await failPage();
   const before = (await firestore.doc(`cmsPages/${pageId}`).get()).data();
   const request = fetchPublic(worker());
-  const response = await checkAgain({ fetchPublic: async (url, options) => {
+  const response = await checkAgain({ ...NO_PROOF_WAIT, fetchPublic: async (url, options) => {
     if (mode === "network") throw new Error("Private provider detail must not escape");
     const result = await request(url, options);
     if (mode === "wrong operation") result.headers.set("x-njpbs-publication-operation", "C".repeat(20));
@@ -2475,7 +2477,7 @@ it("Check again names removal when a Page withdrawal is still unconfirmed", asyn
   await queueRef().update({ "noBuildPage.visible": false,
     changes: [{ collection: "cmsPages", id: pageId, sourceVersion: 7, operation: "withdraw" }] });
   const before = (await firestore.doc(`cmsPages/${pageId}`).get()).data();
-  expect(await checkAgain({ fetchPublic: async () => { throw new Error("Unavailable"); } }))
+  expect(await checkAgain({ ...NO_PROOF_WAIT, fetchPublic: async () => { throw new Error("Unavailable"); } }))
     .toMatchObject({ code: 200, body: { outcome: "failed",
       message: "The public site could not confirm this removal. Open the record to retry removal." } });
   expect((await queueRef().get()).data().status).toBe("failed");
