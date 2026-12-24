@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -104,22 +105,32 @@ describe("the check before the lease", () => {
     vi.fn(async (url: string) => answers[new URL(url).pathname]()) as never;
   const shown = () => new Response("page", { headers: { "x-njpbs-content-source": "cms-no-build" } });
   const failed = () => new Response("", { status: 503, headers: { "x-njpbs-unavailable-reason": "post-reader-failed" } });
+  // The answers of the new release's public Worker. The runtime suite runs the real one.
   const run = (fetchPublic: never, refuse: string[]) => {
     const stop = vi.fn(async () => {});
-    const render = vi.fn(async (_published: unknown, slug: string) => (refuse.includes(slug) ? "Unknown block type" : null));
-    return { stop, render, result: checkReleasePosts({ firestore: db, target, commitSha: next, activeCommitSha: active,
-      rendererDirectory: "/unused", fetchPublic, startRenderer: async () => ({ render, stop }), wait: async () => {} }) };
+    const page = new TextEncoder().encode("<!doctype html><html></html>");
+    const serve = vi.fn(async (url: string, replies: Record<string, unknown>) => {
+      const { receipt } = replies[new URL(url).pathname] as { receipt: Record<string, string | number> };
+      if (refuse.includes(String(receipt.slug))) return { status: 503, headers: [["cache-control", "no-store"]] as [string, string][], body: new Uint8Array() };
+      return { status: 200, body: page, headers: Object.entries({ "cache-control": "no-store", "x-njpbs-content-source": "cms-no-build",
+        "x-njpbs-publication-operation": receipt.operationId, "x-njpbs-source-version": receipt.sourceVersion, "x-njpbs-renderer-sha": receipt.rendererSha,
+        "x-njpbs-admission-revision": receipt.admissionRevision, "x-njpbs-html-sha256": createHash("sha256").update(page).digest("hex"),
+      }).map(([name, value]): [string, string] => [name, String(value)]) };
+    });
+    const explain = async () => "Unknown block type";
+    return { stop, serve, result: checkReleasePosts({ firestore: db, target, commitSha: next, activeCommitSha: active,
+      rendererDirectory: "/unused", fetchPublic, startRenderer: async () => ({ serve, explain, stop }), wait: async () => {}, settleMs: 0 }) };
   };
 
   it("separates a Post that readers would lose from one that they do not see now", async () => {
     for (const id of ["fine", "lost", "dark"]) await post(id, { blocks: [] });
     const fetchPublic = live({ "/posts/lost/": shown, "/posts/dark/": failed });
-    const { result, render, stop } = run(fetchPublic, ["lost", "dark"]);
+    const { result, serve, stop } = run(fetchPublic, ["lost", "dark"]);
     const { broken, alreadyBroken, summary } = await result;
     expect(broken).toEqual([{ postId: "lost", operationId: "A".repeat(20), path: "/posts/lost/", reason: "Unknown block type", selected: expect.any(Array) }]);
     expect(alreadyBroken).toEqual([{ postId: "dark", operationId: "A".repeat(20), path: "/posts/dark/", reason: "Unknown block type", selected: expect.any(Array) }]);
     expect(summary).toMatchObject({ rendered: 3, changed: 3 });
-    expect(render).toHaveBeenCalledTimes(3);
+    expect(serve).toHaveBeenCalledTimes(3);
     expect(stop).toHaveBeenCalledOnce();
   });
 
@@ -143,9 +154,9 @@ describe("the check before the lease", () => {
   it("names a Post that the content service refuses, and goes on", async () => {
     await post("mismatch", { blocks: [] });
     await db.doc("cmsPosts/mismatch").update({ "published.sourceVersion": 9 });
-    const { result, render } = run(live({ "/posts/mismatch/": failed }), []);
+    const { result, serve } = run(live({ "/posts/mismatch/": failed }), []);
     expect(await result).toMatchObject({ broken: [], alreadyBroken: [{ postId: "mismatch", reason: expect.stringContaining("The content service refuses") }] });
-    expect(render).not.toHaveBeenCalled();
+    expect(serve).not.toHaveBeenCalled();
   });
 });
 
@@ -161,8 +172,10 @@ describe("the renderer process", () => {
         export async function renderPublishedPost(content) {
           if (content.posts[0].slug === "lost") throw new Error("This template fails");
           return "<!doctype html><html></html>";
-        }`);
-      const options = { firestore: db, target, commitSha: next, activeCommitSha: active, rendererDirectory, wait: async () => {},
+        }
+        ${["PostIndex", "Page", "RecordFamily"].map((name) => `export const renderPublished${name} = null;`).join("")}
+        export const renderPublicPageContext = null;`);
+      const options = { firestore: db, target, commitSha: next, activeCommitSha: active, rendererDirectory, wait: async () => {}, settleMs: 0,
         fetchPublic: vi.fn(async () => new Response("page", { headers: { "x-njpbs-content-source": "cms-no-build" } })) as never };
       expect(await checkReleasePosts(options)).toMatchObject({
         broken: [{ postId: "lost", reason: "This template fails" }], alreadyBroken: [], summary: { rendered: 2 } });
@@ -194,6 +207,11 @@ describe("the activation command", () => {
     const pointer = (await db.doc("system/publicDeployment").get()).data();
     await expect(before(answer(["lost"], ["dark"]))).rejects.toThrow("- /posts/lost/ (lost): Unknown block type");
     expect((await db.doc("system/publicDeployment").get()).data()).toEqual(pointer);
+  });
+
+  it("names five Posts and counts the others", async () => {
+    const lost = Array.from({ length: 53 }, (_, index) => `lost-${index}`);
+    await expect(before(answer(lost, []))).rejects.toThrow(/53 Post\(s\)[^]*\(lost-4\): Unknown block type\n- and 48 more\n/);
   });
 
   it("goes on past a Post that readers do not see now, and passes it to the proof after the switch", async () => {

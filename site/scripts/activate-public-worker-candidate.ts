@@ -853,8 +853,15 @@ async function activateOnce({
   return failedPosts.length ? { ...settled, failedPosts } : settled;
 }
 
+const NAMED_POSTS = 5;
+/** The first Posts by name. The JSON line of each command has all of them. */
 export const postLines = (posts: { postId: string; path?: string; slug?: string; reason: string }[]): string =>
-  posts.map(({ postId, path: address, slug, reason }) => `- ${address ?? slug} (${postId}): ${reason}`).join("\n");
+  [
+    ...posts
+      .slice(0, NAMED_POSTS)
+      .map(({ postId, path: address, slug, reason }) => `- ${address ?? slug} (${postId}): ${reason}`),
+    ...(posts.length > NAMED_POSTS ? [`- and ${posts.length - NAMED_POSTS} more`] : []),
+  ].join("\n");
 
 /**
  * Renders the chosen Posts with this release before it takes the lease, so a refusal leaves

@@ -203,11 +203,13 @@ export async function unservedReason({
   renderer,
   target,
   commitSha,
+  settleMs = LOCAL_SETTLE_MS,
 }: {
   decision: PostDecision;
   renderer: ReleasePostRenderer;
   target: PublicationTarget;
   commitSha: string;
+  settleMs?: number;
 }): Promise<string | null> {
   // The live release read this Post. The new release gets the same reply under its own name.
   const receipt = { ...decision.receipt!, rendererSha: commitSha };
@@ -243,7 +245,7 @@ export async function unservedReason({
       },
       rollout: {
         noticeMs: LOCAL_LIMIT_MS,
-        settleMs: LOCAL_SETTLE_MS,
+        settleMs,
         now: Date.now,
         report: () => {},
         wait: async () => {
@@ -274,6 +276,7 @@ export async function checkReleasePosts({
   fetchPublic = fetch,
   startRenderer = forkReleasePostRenderer,
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  settleMs,
 }: {
   firestore: Firestore;
   target: PublicationTarget;
@@ -284,6 +287,7 @@ export async function checkReleasePosts({
   fetchPublic?: typeof fetch;
   startRenderer?: typeof forkReleasePostRenderer;
   wait?: (ms: number) => Promise<unknown>;
+  settleMs?: number;
 }): Promise<{
   posts: string[];
   broken: UnshownPost[];
@@ -328,7 +332,7 @@ export async function checkReleasePosts({
     else {
       address = postRoutePath(decision.receipt!.slug, decision.receipt!.spotlight === true);
       publication = decision.receipt!.operationId;
-      reason = await unservedReason({ decision, renderer, target, commitSha });
+      reason = await unservedReason({ decision, renderer, target, commitSha, settleMs });
     }
     if (reason === null) return;
     const shown = await shownNow(`${target.origin}${address}`, headers, fetchPublic, wait);

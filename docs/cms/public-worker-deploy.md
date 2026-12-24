@@ -28,15 +28,20 @@ content-family inclusion, public media readiness and withdrawal cutoff before
 changing traffic. Recheck predecessor/actual active provider identity at the
 late mutation/settlement boundary, not only initial planning.
 
-Before the lease, the activation command renders a selection of Posts with the
-retained renderer of the new release, in the local Workers runtime
-([release-post-check.ts](../../site/scripts/release-post-check.ts)). The
-selection is each Post that changed since the active release was reserved, and
+Before the lease, the activation command reads a selection of Posts from the
+full public Worker of the new release
+([public-no-build-entry.ts](../../workers/src/public-no-build-entry.ts)), with
+its retained renderer, in the local Workers runtime
+([release-post-check.ts](../../site/scripts/release-post-check.ts)). The Worker
+gets the replies of the real content service. Each answer must pass the checks of
+the readback after the switch: status, headers, old addresses, and bytes that
+agree with `x-njpbs-html-sha256`. A step after the renderer that changes the bytes
+of a Post fails here. The selection is each Post that changed since the active release was reserved, and
 the newest Post that shows each block type, photo host and Post kind (Spanish, live
 blog, NJ Spotlight News, custom link). The kinds come from the newest 500
 Posts. The line `release_posts_rendered` gives the counts, and `notChecked`
-names each kind that those 500 Posts do not have. For a Post that cannot be
-rendered, the command reads its address on the live site:
+names each kind that those 500 Posts do not have. For a Post that fails,
+the command reads its address on the live site:
 
 - Readers see it now: the command stops and names the address and the reason.
   Nothing is leased, and the next release supersedes the candidate.
