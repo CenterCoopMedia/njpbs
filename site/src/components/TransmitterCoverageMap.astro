@@ -505,7 +505,14 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
 
     root.querySelectorAll(".coverage-contour, [data-site-control], [data-map-marker]").forEach(function (control) {
       control.addEventListener("click", function () {
-        selectSite(control.getAttribute("data-site-id"), true);
+        var id = control.getAttribute("data-site-id");
+        // Two stations can share one marker, so another tap on it selects the other station.
+        if (control.hasAttribute("data-map-marker") && id === selectedId && hasExplicitSelection) {
+          var site = siteById.get(id);
+          var other = sites.find(function (item) { return item.id !== id && item.x === site.x && item.y === site.y; });
+          if (other) id = other.id;
+        }
+        selectSite(id, true);
       });
     });
 
