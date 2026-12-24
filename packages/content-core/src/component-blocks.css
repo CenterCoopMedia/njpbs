@@ -224,7 +224,7 @@ section.support-appeal--dark .support-appeal__button {
   text-decoration: underline;
 }
 
-.cms-page__blocks > .cms-block .cta-row {
+.cms-block .cta-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;

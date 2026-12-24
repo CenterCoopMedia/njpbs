@@ -26,6 +26,20 @@
   max-width: 100%;
 }
 
+/* A photo belongs to the text beside it. The line keeps it away from the name in the next row. */
+.cms-block--row:has(.cms-block--image):has(.cms-block--prose)
+  + .cms-block--row:has(.cms-block--image):has(.cms-block--prose) {
+  padding-top: clamp(1.15rem, 2.6vw, 1.75rem);
+  border-top: 1px solid var(--line-strong);
+}
+
+/* A tablet is too narrow for one third of a row, so the columns share its width. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .cms-row {
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  }
+}
+
 @media (max-width: 47.99rem) {
   .cms-row {
     grid-template-columns: minmax(0, 1fr);
