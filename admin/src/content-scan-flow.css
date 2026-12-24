@@ -1468,13 +1468,61 @@ tr:focus-within .browse-row-inline {
     grid-column: 1 / -1;
     width: auto;
   }
+  /* One line under the title: the area, then the public state (#1731). The two
+     words "Area" and "Status" say nothing that the values do not say, so only a screen reader has them. */
   .pages-directory-table.content-browse-table td[data-label="Area"]::before,
   .pages-directory-table.content-browse-table td[data-label="Status"]::before {
     display: block;
-    margin-bottom: var(--cms-space-2);
-    color: var(--cms-ink-muted);
-    font-size: var(--cms-font-sm);
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
     content: attr(data-label);
+  }
+  .pages-directory.content-index .pages-directory-table.content-browse-table .content-index-row:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--cms-space-1) var(--cms-space-2);
+    padding: var(--cms-space-3);
+  }
+  /* Starts the second line, so a short title never takes the area onto its own line. */
+  .pages-directory-table.content-browse-table .content-index-row:not([hidden])::after {
+    order: 1;
+    flex: 0 0 100%;
+    content: "";
+  }
+  /* The list can be this narrow beside the menu on a wide screen, where the phone rules do not apply. */
+  .pages-directory-table.content-browse-table .content-index-row > td[data-label="Page"] {
+    flex: 1 1 7rem;
+    order: 0;
+    padding: 0;
+  }
+  .pages-directory-table.content-browse-table .content-index-row > td[data-label="Actions"] {
+    flex: 0 0 auto;
+    order: 1;
+    padding: 0;
+  }
+  .pages-directory.content-index
+    .pages-directory-table.content-browse-table
+    .content-index-row
+    > td:is([data-label="Area"], [data-label="Status"]) {
+    display: flex;
+    order: 2;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    align-self: center;
+    gap: 0 var(--cms-space-2);
+    padding: 0;
+  }
+  .pages-directory.content-index
+    .pages-directory-table.content-browse-table
+    .content-index-row
+    > td[data-label="Status"] {
+    /* A fixed left edge and height: the state arrives after the row, and it must not move. */
+    flex: 0 0 56%;
+    min-height: 1.75rem;
   }
   .pages-directory-table.content-browse-table .content-index-detail-row:not([hidden]),
   .pages-directory-table.content-browse-table .content-index-detail-row > td {
@@ -1488,10 +1536,12 @@ tr:focus-within .browse-row-inline {
   }
 }
 
-@container pages (max-width: 24rem) {
-  /* Keep the joined live label and its 44px pencil segment inside a narrow card. */
-  .pages-directory-table.content-browse-table .content-index-row > td[data-label="Status"] {
-    grid-column: 1 / -1;
+@container pages (max-width: 22rem) {
+  /* A live page with a newer draft: the label and its 44px pencil button need the whole line. */
+  .pages-directory.content-index
+    .pages-directory-table.content-browse-table
+    .content-index-row
+    > td[data-label="Status"]:has(.content-status-with-draft) {
     flex-basis: 100%;
   }
 }
