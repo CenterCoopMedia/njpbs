@@ -220,7 +220,9 @@ export function ShellUploadTray({ canOpenRecycleBin = false }: { canOpenRecycleB
   const retryAll =
     resendable.length > 1 ? () => resendable.forEach((row) => sendKeptUploadAgain(row.owner, row.id)) : undefined;
   // The row that waits can be far down the list, and a collapsed tray shows no rows.
-  const waiting = waitsForConnection(activeRow?.message) ? "Waiting for the connection, " : "";
+  const waiting = trayRows.some((row) => row.status === "uploading" && waitsForConnection(row.message))
+    ? "Waiting for the connection, "
+    : "";
   const summary = `${waiting}${progress}${unplaced > 0 ? `, ${unplaced} not added to the collection` : ""}`;
 
   return (

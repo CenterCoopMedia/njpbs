@@ -75,16 +75,17 @@ describe("ShellUploadTray", () => {
     act(() => {
       publishUploadQueue(owner, [
         { id: "a", name: "harbor.jpg", status: "succeeded", asset },
+        { id: "c", name: "pier.jpg", status: "uploading", asset: null },
         { id: "b", name: "dock.jpg", status: "uploading", asset: null },
       ]);
       setUploadBatchRunning(owner, true);
       detach();
     });
-    expect((await screen.findAllByText("1 of 2 done")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("1 of 3 done")).length).toBeGreaterThan(0);
     act(() => updateUploadRow(owner, "b", { message: RECONNECTING_MESSAGE }));
-    expect(screen.getByText("Waiting for the connection, 1 of 2 done", { selector: "header span" })).toBeVisible();
+    expect(screen.getByText("Waiting for the connection, 1 of 3 done", { selector: "header span" })).toBeVisible();
     act(() => updateUploadRow(owner, "b", { status: "succeeded", message: undefined }));
-    expect(screen.getByText("2 of 2 done", { selector: "header span" })).toBeVisible();
+    expect(screen.getByText("2 of 3 done", { selector: "header span" })).toBeVisible();
   });
 
   it("shows a closed form's batch in any workspace and asks before sign-out ends it", async () => {
