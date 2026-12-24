@@ -16,7 +16,7 @@ import { POST_SLUG_MAX, POST_SLUG_SHAPE, slugifyPostTitle } from "../../../packa
 import { listRowNeedsPublicationWatch } from "../lib/content-status";
 import { publicSiteOrigin, publicSiteUrl } from "../lib/dev-origins";
 import { listOriginState, type ListOriginState } from "../lib/editor-back";
-import { editPagePath, pageFigureDataset } from "../lib/routes";
+import { editPagePath, pageFigureChoice, parseFigureChoice } from "../lib/routes";
 import { ContentQuickEdit } from "./ContentQuickEdit";
 import { usePublicContentStatus } from "../context/PublicContentStatusContext";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
@@ -209,12 +209,12 @@ function PageCreateControl({
   api,
   origin,
   persistentEditorDirty,
-  figureDatasetId,
+  figureChoice,
 }: {
   api: PageDirectoryApi;
   origin: ListOriginState;
   persistentEditorDirty: boolean;
-  figureDatasetId?: string;
+  figureChoice?: string;
 }) {
   const navigate = useNavigate();
   const createTitleId = useId();
@@ -279,7 +279,7 @@ function PageCreateControl({
       idempotencyKeyRef.current = null;
       const dialog = dialogRef.current;
       if (dialog) closeModal(dialog);
-      navigate(editPagePath(created.id as PublicPageId, figureDatasetId), { state: origin });
+      navigate(editPagePath(created.id as PublicPageId, figureChoice), { state: origin });
     } catch (error: unknown) {
       setCreateError(pageError(error, "The page could not be created."));
     } finally {
@@ -441,12 +441,12 @@ function PagesDirectoryContent({
   const origin = listOriginState(location);
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("page_q") ?? "";
-  const figureDatasetId = pageFigureDataset(searchParams);
+  const figureChoice = pageFigureChoice(searchParams);
   const figureHint = useRef<HTMLElement>(null);
   const figureHintId = useId();
   useEffect(() => {
-    if (figureDatasetId) figureHint.current?.focus();
-  }, [figureDatasetId]);
+    if (figureChoice) figureHint.current?.focus();
+  }, [figureChoice]);
   // Keep input edits synchronous while navigation is pending. A new location ends
   // the draft, so Back cannot restore a draft from an earlier visit.
   const [searchDraft, setSearchDraft] = useState({ locationKey: location.key, value: search });
@@ -505,7 +505,7 @@ function PagesDirectoryContent({
     [api?.sections, api?.canOpenBuiltIn, entries],
   );
   const pages = allPages.filter(
-    (page) => page.status !== "archived" && (!figureDatasetId || canPlaceBlock(page.editorTemplate, "data_figure")),
+    (page) => page.status !== "archived" && (!figureChoice || canPlaceBlock(page.editorTemplate, "data_figure")),
   );
   const deletedPages = useMemo(
     () =>
@@ -574,12 +574,12 @@ function PagesDirectoryContent({
 
   return (
     <div className="pages-directory content-index">
-      {figureDatasetId ? (
+      {figureChoice ? (
         <section ref={figureHint} tabIndex={-1} aria-label="Place a data figure" aria-describedby={figureHintId}>
           <InlineMessage tone="info" title="Place a data figure">
             <p id={figureHintId}>
-              Choose a page. In the page editor, select Add and then Data figure. Boardwalk selects the plugin's
-              approved dataset for the first figure you add.
+              Choose a page. In the page editor, select Add and then Data figure. The first figure you add shows the
+              plugin's {parseFigureChoice(figureChoice)?.embed ? "chart" : "approved dataset"}.
             </p>
           </InlineMessage>
         </section>
@@ -659,7 +659,7 @@ function PagesDirectoryContent({
                 api={api}
                 origin={origin}
                 persistentEditorDirty={persistentEditorDirty}
-                figureDatasetId={figureDatasetId}
+                figureChoice={figureChoice}
               />
             ) : null}
           </div>
@@ -687,7 +687,7 @@ function PagesDirectoryContent({
             </thead>
             <tbody>
               {pages.map((page) => {
-                const editorPath = editPagePath(page.id as PublicPageId, figureDatasetId);
+                const editorPath = editPagePath(page.id as PublicPageId, figureChoice);
                 const liveUrl = page.published && page.livePath ? publicSiteUrl(page.livePath) : null;
                 const expanded = expandedPageIds.has(page.id);
                 const detailsId = `${detailsPrefix}-${page.id}`;

@@ -75,6 +75,15 @@ describe("private CMS preview Worker", () => {
       if (method === "HEAD") expect(result.body).toBeNull();
     }
   });
+  it("gives a page's plugin chart a note that the page may frame", async () => {
+    for (const method of ["GET", "HEAD"]) {
+      const result = await servePreviewRequest(request("/plugin-embeds/data-hub/price/nj-electricity/", method), { bucket: bucket({}), now: () => NOW });
+      expect(result.status).toBe(200);
+      expect(result.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+      expect(result.headers.get("cache-control")).toContain("no-store");
+      expect(await result.text()).toMatch(method === "HEAD" ? /^$/ : /^The plugin's chart shows here on the public page\./);
+    }
+  });
   it.each([undefined, new Date("invalid")])("refuses output without a valid upload timestamp: %s", async uploaded => {
     const result = await servePreviewRequest(request(`/p/${QUEUE_ID}/contact/`), {
       bucket: bucket({ get: async () => body("invalid", { uploaded }) }), now: () => NOW,

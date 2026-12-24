@@ -738,10 +738,12 @@ describe("charts for pages", () => {
     return renderAt("/plugins?plugin=data-hub");
   };
 
-  it("previews each chart, or says why it cannot be placed", async () => {
+  it("previews each chart and links it to the page picker, or says why it cannot be placed", async () => {
     withEmbeds(true);
     expect(await screen.findByText("Preview of Price chart")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Place on a page: Price chart" })).toHaveAttribute("href", "/content?figure=rates.data-hub.price");
     expect(screen.getByText("This chart runs scripts, so Boardwalk does not show it on pages.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Place on a page: Live chart" })).toBeNull();
     expect(screen.queryByText(/Another plugin's chart/)).toBeNull();
   });
   it("drops an old preview when the chart loses its feed or the next read fails", async () => {
@@ -771,8 +773,9 @@ describe("charts for pages", () => {
   });
   it("offers no chart of a plugin that is off", async () => {
     withEmbeds(false);
-    expect(await screen.findByText("Turn the plugin on to see its charts.")).toBeVisible();
+    expect(await screen.findByText("Turn the plugin on to see its charts and place them.")).toBeVisible();
     expect(screen.queryByText(/^Preview of/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Place on a page: / })).toBeNull();
   });
 });
 

@@ -4,7 +4,7 @@
  * The dataset is in the address, so Boardwalk can draw its approved data when the plugin cannot.
  */
 import type { DatasetPublicProjection } from "./data-figure.ts";
-import { validDatasetId } from "./datasets.ts";
+import { validDatasetId } from "./dataset-id.ts";
 
 export const PLUGIN_EMBED_PREFIX = "/plugin-embeds/";
 

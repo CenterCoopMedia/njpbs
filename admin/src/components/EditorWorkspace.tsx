@@ -380,7 +380,7 @@ function isRecoveryRecord(value: unknown): value is Record<string, unknown> {
 }
 
 interface EditorWorkspaceProps {
-  figureDatasetId?: string;
+  figureChoice?: string;
   electionSources?: ElectionSourceApi;
   pageDirectoryApi?: PageDirectoryApi;
   principal: Principal;
@@ -604,7 +604,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
 }
 
 function EditorWorkspaceContent({
-  figureDatasetId,
+  figureChoice,
   electionSources,
   pageDirectoryApi,
   principal,
@@ -3406,7 +3406,7 @@ function EditorWorkspaceContent({
       showSaveAction: !combinedPageActions,
     };
     const blocksEditor: PageBlockEditorControls = {
-      figureDatasetId: isSameSurface(surface, pageSurface) ? figureDatasetId : undefined,
+      figureChoice: isSameSurface(surface, pageSurface) ? figureChoice : undefined,
       ref: pageBlocksEditorRef,
       electionSourceHost: electionSources
         ? {

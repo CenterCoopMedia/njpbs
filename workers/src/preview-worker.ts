@@ -1,4 +1,5 @@
 import { previewObjectRequest } from "./preview-artifact-request";
+import { PLUGIN_EMBED_PREFIX } from "../../packages/content-core/src/plugin-embed";
 import { SHARE_UPLOAD_ORIGIN } from "../../packages/content-core/src/share-upload-origin";
 
 const PREVIEW_SCHEMA = "njpbs-preview-v1";
@@ -97,6 +98,16 @@ export async function servePreviewRequest(
       status: 405,
       headers: privateHeaders({ allow: "GET, HEAD" }),
     });
+  }
+
+  // The page's frame asks for a plugin chart here, but only the public site serves one, with public data.
+  if (new URL(request.url).pathname.startsWith(PLUGIN_EMBED_PREFIX)) {
+    const note = privateText(
+      "The plugin's chart shows here on the public page. To see it now, open the figure in the page editor.",
+      200,
+    );
+    note.headers.set("x-frame-options", "SAMEORIGIN");
+    return request.method === "HEAD" ? withoutBody(note) : note;
   }
 
   const target = previewObjectRequest(new URL(request.url).pathname);

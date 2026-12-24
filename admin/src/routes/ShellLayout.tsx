@@ -52,7 +52,7 @@ import { PluginMenuContext, pluginNavDestinations, usePluginMenu } from "../lib/
 import {
   accountProfilePath,
   accountSettingsPath,
-  pageFigureDataset,
+  pageFigureChoice,
   parseContentPath,
   parseMediaWorkspacePath,
   ROUTE_PATHS,
@@ -355,7 +355,7 @@ function ShellLayoutContents({ announcement }: { announcement: string }) {
     liveProductionEnabled() && stripTrailingSlash(location.pathname) === ROUTE_PATHS.liveProduction;
   const browsingCosts = stripTrailingSlash(location.pathname) === ROUTE_PATHS.adminCosts;
   // The plugin figure picker keeps its page controls below the same header as Plugins.
-  const figurePagePicker = contentRoute.kind === "page-list" && Boolean(pageFigureDataset(location.search));
+  const figurePagePicker = contentRoute.kind === "page-list" && Boolean(pageFigureChoice(location.search));
   const browsingWorkspace = (browsingContent && !figurePagePicker) || browsingMedia || browsingQueue || browsingCosts;
   const sharedChrome = Boolean(editorView.kind) || browsingWorkspace || liveProduction;
   const editorHeader = contentPath && !browsingContent;

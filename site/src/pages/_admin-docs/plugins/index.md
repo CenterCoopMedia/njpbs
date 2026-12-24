@@ -193,6 +193,22 @@ dataset**. The figure gets exactly the version you reviewed.
    categories, the method note or the download line. The preview shows the result.
 7. Save, preview and publish the page as usual.
 
+### Use a chart that the plugin draws
+
+Some plugins draw their own charts. The plugin's page lists them under **Charts for
+pages**, each with a preview. Select **Place on a page** next to the chart you want, then
+follow steps 3 and 4 above.
+
+You can also change the chart of a figure that is already on a page or in a post. Open the
+figure and choose under **Chart**. The choice appears when a plugin draws a chart for the
+figure's dataset.
+
+- Select **Phone** and **Computer** to see both previews. If the chart is higher than its
+  box, Boardwalk offers a larger size. You can also set the height under **More options**.
+- A plugin's chart always shows the latest approved release.
+- To go back, choose **Boardwalk chart**. If an admin turns the plugin off, readers see
+  Boardwalk's chart in the same place.
+
 If you cannot open **Plugins**, or you want the figure in a post, open the page or
 post in the editor. Select **Add**, **Data figure**, then **Choose dataset**.
 

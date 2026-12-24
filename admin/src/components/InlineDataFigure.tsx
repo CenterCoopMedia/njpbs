@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DATA_FIGURE_PARTS,
+  FIGURE_EMBED_SIZES,
   isDataFigureData,
   MAX_FIGURE_HEADING,
   MAX_FIGURE_INTRODUCTION,
@@ -8,6 +9,7 @@ import {
   type DataFigureData,
   type DataFigureOptions,
   type DatasetPublicProjection,
+  type FigureEmbedSize,
 } from "../../../packages/content-core/src/data-figure";
 import {
   formatDatasetValue,
@@ -17,10 +19,12 @@ import {
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { AdminBlock } from "../lib/block-factory";
 import { datasetApi, type DatasetApi } from "../lib/datasets";
+import { pluginApi, type PluginEmbedOption } from "../lib/plugins";
 import { publicSiteOrigin } from "../lib/dev-origins";
 import { useOptionalShell } from "../routes/ShellContext";
 import { DatasetLibraryDialog } from "./DatasetLibraryDialog";
 import { DatasetPickerDialog, type DataFigureDatasetApi } from "./DatasetPickerDialog";
+import { PluginEmbedPreview } from "./PluginEmbedPreview";
 import { Button, Select, Textarea, TextInput } from "./ui/Primitives";
 import "../../../packages/content-core/src/data-figure.css";
 import "../styles/dataset-figures.css";
@@ -32,12 +36,20 @@ function supportsFigure(api: DatasetApi | null): api is DataFigureDatasetApi {
 }
 
 const PART_LABELS = { number: "Number only", chart: "Chart only", table: "Table only" };
+const SIZE_LABELS = { small: "Small", medium: "Medium", large: "Large" };
 const SWITCH_LABELS = {
   comparisons: "Comparisons",
   breakdowns: "Categories",
   method: "Method note",
   downloads: "Download line",
 };
+
+/** The figure with another box height for its plugin chart. Medium leaves no field. */
+function withEmbedSize(data: DataFigureData, size: FigureEmbedSize): DataFigureData {
+  if (!data.embed) return data;
+  const { plugin, id } = data.embed;
+  return { ...data, embed: { plugin, id, ...(size === "medium" ? {} : { size }) } };
+}
 
 /** The optional choices of one placed figure, closed until staff open them. */
 function FigureOptions({
@@ -64,6 +76,24 @@ function FigureOptions({
     <details className="dataset-figure-more" open={startsOpen || undefined}>
       <summary>More options</summary>
       <EditorReadOnlyBoundary readOnly={readOnly} className="dataset-figure-more__fields">
+        {data.embed ? (
+          <label className="dataset-figure-more__field" htmlFor={`${id}-figure-size`}>
+            <span>Height of the plugin's chart</span>
+            <Select
+              id={`${id}-figure-size`}
+              value={data.embed.size ?? "medium"}
+              onChange={(event) =>
+                onChange({ ...withEmbedSize(data, event.currentTarget.value as FigureEmbedSize) }, true)
+              }
+            >
+              {FIGURE_EMBED_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {SIZE_LABELS[size]}
+                </option>
+              ))}
+            </Select>
+          </label>
+        ) : null}
         <label className="dataset-figure-more__field" htmlFor={`${id}-figure-only`}>
           <span>Show</span>
           <Select
@@ -159,9 +189,25 @@ export function InlineDataFigure({
   const libraryTrigger = useRef<HTMLButtonElement>(null);
   const pinnedVersion = useRef<HTMLInputElement>(null);
   const latestVersion = useRef<HTMLInputElement>(null);
-  const focusAfterLoad = useRef<"library" | "pinned" | "latest" | "retry" | null>(null);
+  const [embeds, setEmbeds] = useState<PluginEmbedOption[] | "loading" | "failed">("loading");
+  const focusAfterLoad = useRef<"library" | "pinned" | "latest" | "chart" | "retry" | null>(null);
   const surface = useRef<HTMLElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
+
+  // A failed list leaves the Boardwalk chart as the only choice, and a chosen plugin chart stays chosen.
+  useEffect(() => {
+    if (!getIdToken) return;
+    let current = true;
+    pluginApi(getIdToken)
+      .embeds()
+      .then(
+        (list) => current && setEmbeds(list),
+        () => current && setEmbeds("failed"),
+      );
+    return () => {
+      current = false;
+    };
+  }, [getIdToken]);
 
   useEffect(() => {
     setError("");
@@ -224,9 +270,11 @@ export function InlineDataFigure({
           ? pinnedVersion.current
           : destination === "retry"
             ? (retryButton.current ?? surface.current)
-            : latestVersion.current;
+            : destination === "chart"
+              ? document.getElementById(`${block.id}-figure-chart`)
+              : latestVersion.current;
     if (target?.isConnected && focusIsLost()) target.focus();
-  }, [loading]);
+  }, [loading, block.id]);
 
   const matchingProjection =
     projection &&
@@ -259,6 +307,7 @@ export function InlineDataFigure({
         version,
         display: data?.display ?? "expanded",
         ...(data?.options ? { options: data.options } : {}),
+        ...(data?.embed && next.datasetId === datasetId ? { embed: data.embed } : {}),
       },
       true,
     );
@@ -293,10 +342,33 @@ export function InlineDataFigure({
       </section>
     );
 
+  // The plugin's chart has its own preview below: the public address shows nothing before the data is public.
   const preview =
     matchingProjection && isDataFigureData(data, true)
-      ? renderDataFigure(block.id, data, matchingProjection, generatedHeadingLevel, publicSiteOrigin)
+      ? renderDataFigure(block.id, data, matchingProjection, generatedHeadingLevel, publicSiteOrigin).replace(
+          /<iframe[^>]*><\/iframe>/,
+          "<p><strong>The plugin's chart shows here.</strong></p>",
+        )
       : "";
+  const choices = Array.isArray(embeds)
+    ? embeds.filter((embed) => !embed.problem && embed.datasetId === datasetId)
+    : [];
+  const embedKey = (embed: { plugin: string; id: string } | undefined) => (embed ? `${embed.plugin}/${embed.id}` : "");
+  const chosenKey = embedKey(data.embed);
+  const chosen = choices.find((embed) => embedKey(embed) === chosenKey);
+  // The chart choice sits above the other choices, so they wait for it: its late arrival would move them.
+  const chartsKnown = !getIdToken || embeds !== "loading";
+  const chartShows = !data.options?.only || data.options.only === "chart";
+  const chooseChart = (key: string) => {
+    const rest = { ...data };
+    delete rest.embed;
+    const next = choices.find((embed) => embedKey(embed) === key);
+    if (next && data.version.mode === "pinned") focusAfterLoad.current = "chart";
+    onChange(
+      next ? { ...rest, version: { mode: "latestApproved" }, embed: { plugin: next.plugin, id: next.id } } : rest,
+      true,
+    );
+  };
   const ready = projection && matchingProjection && !loading && !error;
   return (
     <section ref={surface} tabIndex={-1} className="inline-block-surface inline-data-figure" aria-label="Data figure">
@@ -369,8 +441,44 @@ export function InlineDataFigure({
           </dl>
         </div>
       ) : null}
-      {ready ? (
+      {ready && !chartsKnown ? <p role="status">Loading the figure's choices…</p> : null}
+      {ready && chartsKnown ? (
         <>
+          {choices.length || data.embed ? (
+            <EditorReadOnlyBoundary readOnly={readOnly} className="dataset-figure-chart">
+              <label className="dataset-figure-more__field" htmlFor={`${block.id}-figure-chart`}>
+                <span>Chart</span>
+                <Select
+                  id={`${block.id}-figure-chart`}
+                  value={chosenKey}
+                  onChange={(event) => chooseChart(event.currentTarget.value)}
+                >
+                  <option value="">Boardwalk chart</option>
+                  {choices.map((embed) => (
+                    <option key={embedKey(embed)} value={embedKey(embed)}>
+                      {embed.title} ({embed.pluginName})
+                    </option>
+                  ))}
+                  {data.embed && !chosen ? <option value={chosenKey}>Plugin chart</option> : null}
+                </Select>
+              </label>
+            </EditorReadOnlyBoundary>
+          ) : null}
+          {data.embed && chosen && chartShows ? (
+            <PluginEmbedPreview
+              embed={chosen}
+              projection={projection}
+              size={data.embed.size}
+              onSize={readOnly ? undefined : (size) => onChange({ ...withEmbedSize(data, size) }, true)}
+            />
+          ) : null}
+          {data.embed && !chosen ? (
+            <p className="field-hint" role="status">
+              {embeds === "failed"
+                ? "The preview of the plugin's chart could not be loaded. The figure keeps its chart."
+                : "This plugin chart is not available now. Readers see Boardwalk's chart in its place."}
+            </p>
+          ) : null}
           <div className="dataset-figure-options">
             <EditorReadOnlyBoundary readOnly={readOnly}>
               <legend>Version</legend>
@@ -379,6 +487,7 @@ export function InlineDataFigure({
                   ref={pinnedVersion}
                   type="radio"
                   name={`data-figure-version-${block.id}`}
+                  disabled={Boolean(data.embed)}
                   checked={data.version.mode === "pinned"}
                   onChange={() => {
                     focusAfterLoad.current = "pinned";
@@ -400,6 +509,9 @@ export function InlineDataFigure({
                 />
                 <span>Use the latest approved release</span>
               </label>
+              {data.embed ? (
+                <p className="field-hint">A plugin's chart always shows the latest approved release.</p>
+              ) : null}
             </EditorReadOnlyBoundary>
             <EditorReadOnlyBoundary readOnly={readOnly}>
               <legend>Display</legend>

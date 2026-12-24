@@ -397,7 +397,7 @@ describe("BlockEditor palette", () => {
 describe("BlockEditor placement", () => {
   it("uses the connected dataset on the first Data figure added from the plugin", () => {
     const onDraftChange = vi.fn();
-    render(<BlockEditor section="genericPage" pageId="data-hub" figureDatasetId="nj-electricity" newId={counterIds()} onDraftChange={onDraftChange} />);
+    render(<BlockEditor section="genericPage" pageId="data-hub" figureChoice="nj-electricity" newId={counterIds()} onDraftChange={onDraftChange} />);
     addBlock("data figure");
     addBlock("data figure");
     const draft = onDraftChange.mock.lastCall?.[0];
@@ -407,9 +407,24 @@ describe("BlockEditor placement", () => {
     ]);
   });
 
+  it("places a plugin's chart once, also beside a Boardwalk chart of the same dataset", () => {
+    const onDraftChange = vi.fn();
+    const plain: AdminBlock = { id: "plain", type: "data_figure", order: 0, visible: true,
+      data: { datasetId: "nj-electricity", version: { mode: "latestApproved" }, display: "expanded" } };
+    render(<BlockEditor section="genericPage" pageId="data-hub" initialBlocks={[plain]} figureChoice="nj-electricity.data-hub.price" newId={counterIds()} onDraftChange={onDraftChange} />);
+    addBlock("data figure");
+    addBlock("data figure");
+    const draft = onDraftChange.mock.lastCall?.[0] as AdminBlock[];
+    const figures = draft.filter((block) => block.type === "data_figure" && block.id !== "plain").map((block) => block.data);
+    expect(figures).toHaveLength(2);
+    expect(figures).toContainEqual({ datasetId: "nj-electricity", version: { mode: "latestApproved" }, display: "expanded",
+      embed: { plugin: "data-hub", id: "price" } });
+    expect(figures).toContainEqual({ datasetId: "", version: { mode: "latestApproved" }, display: "expanded" });
+  });
+
   it("uses the connected dataset again after Undo removes the first figure", () => {
     const onDraftChange = vi.fn();
-    render(<BlockEditor section="genericPage" pageId="data-hub" figureDatasetId="nj-electricity" newId={counterIds()} onDraftChange={onDraftChange} />);
+    render(<BlockEditor section="genericPage" pageId="data-hub" figureChoice="nj-electricity" newId={counterIds()} onDraftChange={onDraftChange} />);
     addBlock("data figure");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     addBlock("data figure");
@@ -425,7 +440,7 @@ describe("BlockEditor placement", () => {
       blocks: blocks.map((block) => ({ ...block, id: `srv-${block.id}` })),
       mintedIds: Object.fromEntries(blocks.map((block) => [block.id, `srv-${block.id}`])),
     }));
-    render(<BlockEditor section="genericPage" pageId="data-hub" figureDatasetId="nj-electricity" newId={counterIds()}
+    render(<BlockEditor section="genericPage" pageId="data-hub" figureChoice="nj-electricity" newId={counterIds()}
       onDraftChange={onDraftChange} onSave={onSave} />);
     addBlock("data figure");
     savePage();
