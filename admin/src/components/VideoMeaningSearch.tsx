@@ -564,11 +564,17 @@ export function VideoMeaningSearch({
     }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let expiry: ReturnType<typeof setTimeout> | undefined;
     const search = async () => {
+      const checkedAt = Date.now();
       try {
         const result = await searchVideoWords(sourceId, text, getIdToken, controller.signal);
         if (controller.signal.aborted) return;
-        setWords({ query: text, result });
+        clearTimeout(expiry);
+        const remaining = checkedAt + SEARCH_FRESHNESS_MS - Date.now();
+        setWords(remaining > 0 ? { query: text, result } : { query: text });
+        // Private text stays only as long as its access check, also when the next request hangs.
+        expiry = setTimeout(() => setWords({ query: text }), Math.max(0, remaining));
       } catch {
         if (controller.signal.aborted) return;
         // Loading the library reports a refusal and finds the same words later.
@@ -578,8 +584,11 @@ export function VideoMeaningSearch({
       timer = setTimeout(() => void search(), SEARCH_FRESHNESS_MS - 15_000);
     };
     timer = setTimeout(() => void search(), 200);
+    // The answer for the text before this one has no access check of its own any more.
+    expiry = setTimeout(() => setWords(undefined), 5_000);
     return () => {
       clearTimeout(timer);
+      clearTimeout(expiry);
       controller.abort();
     };
   }, [query, sourceId, getIdToken, refresh]);

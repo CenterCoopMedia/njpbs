@@ -83,7 +83,11 @@ async function updateVideoSearchWords({ firestore, source, config, storage, remo
     const { docs } = await (
       saved ? shards.where("wordsPending", "==", true).limit(MERGE_VIDEOS) : shards.limit(MAX_VIDEOS)
     ).get();
-    const gone = saved ? removed.filter((id) => Object.hasOwn(saved.videos, id)) : [];
+    // A removal event can come late, after the video was restored. Only a video without a shard now is gone.
+    const goneRefs = saved ? removed.filter((id) => Object.hasOwn(saved.videos, id)).map((id) => shards.doc(id)) : [];
+    const gone = goneRefs.length
+      ? (await firestore.getAll(...goneRefs)).filter((row) => !row.exists).map((row) => row.id)
+      : [];
     if (saved && !docs.length && !gone.length) return state;
     const videos = { ...saved?.videos };
     for (const id of gone) delete videos[id];
@@ -112,8 +116,14 @@ async function updateVideoSearchWords({ firestore, source, config, storage, remo
     const written = await firestore.runTransaction(async (tx) => {
       const current = (await tx.get(stateRef)).data();
       const rows = docs.length ? await tx.getAll(...docs.map((row) => row.ref)) : [];
-      // A video that went away meanwhile must not come back with this file.
-      if (current?.objectVersion !== state?.objectVersion || rows.some((row) => !row.exists)) return false;
+      const goneRows = gone.length ? await tx.getAll(...gone.map((id) => shards.doc(id))) : [];
+      // A video that went away meanwhile must not come back with this file, and one that came back must not go away.
+      if (
+        current?.objectVersion !== state?.objectVersion ||
+        rows.some((row) => !row.exists) ||
+        goneRows.some((row) => row.exists)
+      )
+        return false;
       tx.set(stateRef, next);
       rows
         .filter((row, index) => row.data().wordsPending && row.data().generation === docs[index].data().generation)

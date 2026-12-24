@@ -109,6 +109,20 @@ describe("the file with the words of all videos", () => {
     await update();
     expect(Object.keys((await file()).videos)).toEqual(["a"]);
   });
+  it("keeps a restored video when its old removal event comes late", async () => {
+    await video("a", ["one"]); await video("b", ["one"]); await update();
+    await update({ removed: ["a"] });
+    expect(storage.putWords).toHaveBeenCalledTimes(1);
+    expect((await search("one")).items).toHaveLength(2);
+  });
+  it("keeps a video that is restored while its removal is saved", async () => {
+    await video("a", ["one"]); await video("b", ["one"]); await update();
+    await shardRef("a").delete();
+    const put = storage.putWords.getMockImplementation();
+    storage.putWords.mockImplementationOnce(async content => { await video("a", ["one"]); return put(content); });
+    await update({ removed: ["a"] });
+    expect((await search("one")).items.map(item => item.asset.id)).toEqual(["a", "b"]);
+  });
   it("is built again when it is missing or belongs to another storage place", async () => {
     await video("a", ["one"]); await update();
     objects.delete((await stateRef().get()).data().objectVersion);

@@ -595,6 +595,23 @@ describe('words from the server', () => {
     expect(searchVideoWords).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
   });
+  it('removes found text one minute after its access check when the next request hangs', async () => {
+    searchVideoWords.mockResolvedValueOnce(found()).mockImplementation(() => new Promise(() => {}));
+    mount(); await flush(200);
+    await flush(59_000);
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+    await flush(1_000);
+    expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
+  });
+  it('does not keep the answer for older text when the new request hangs', async () => {
+    searchVideoWords.mockResolvedValueOnce(found()).mockImplementation(() => new Promise(() => {}));
+    const view = mount(); await flush(200);
+    view.rerender(<VideoMeaningSearch userId="staff" sourceId="video-library" query="school f" getIdToken={getIdToken} filters={{}} disabled={false} onOpen={onOpen} />);
+    await flush(1_000);
+    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+    await flush(4_000);
+    expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
+  });
   it('tries again by itself after a failure', async () => {
     searchVideoWords.mockRejectedValueOnce(new HttpError(503, 'Later')).mockResolvedValue(found());
     mount(); await flush(200);
