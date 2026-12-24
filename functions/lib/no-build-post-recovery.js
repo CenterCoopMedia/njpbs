@@ -1278,6 +1278,7 @@ module.exports = {
   recoverNoBuildPostDetail,
   existingNoBuildPostPublication,
   verifyNoBuildPostPublicRoute,
+  verifyOwnedPostRoutes,
   assertCurrentPostReceipt,
   assertReadbackTarget,
   publicReadbackHeaders,

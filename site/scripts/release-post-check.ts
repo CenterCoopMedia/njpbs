@@ -19,6 +19,12 @@ const { selectReleasePosts } = requireModule("../../functions/lib/release-post-s
 const { readNoBuildPostDecision } = requireModule("../../functions/lib/no-build-post-publication.js") as {
   readNoBuildPostDecision(input: { firestore: Firestore; path: string; rendererSha: string }): Promise<PostDecision>;
 };
+const { verifyOwnedPostRoutes } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
+  verifyOwnedPostRoutes(input: Record<string, unknown>): Promise<void>;
+};
+const { contentLink } = requireModule("../../functions/lib/content-link.js") as {
+  contentLink(metadata: unknown, normalHref: string): { href: string; external: boolean };
+};
 const { postRoutePath } = requireModule("../../functions/lib/post-slug-contract.js") as {
   postRoutePath(slug: string, spotlight: boolean): string;
 };
@@ -30,10 +36,17 @@ interface PostOwner {
   operationId: string | null;
   mode?: "dynamic" | "static";
 }
+interface PostReceipt {
+  slug: string;
+  ownedSlugs: string[];
+  operationId: string;
+  admissionRevision: number;
+  spotlight?: boolean;
+}
 interface PostDecision {
   kind: string;
   published?: unknown;
-  receipt?: { slug: string; operationId: string; spotlight?: boolean };
+  receipt?: PostReceipt;
 }
 export interface UnshownPost {
   postId: string;
@@ -42,9 +55,16 @@ export interface UnshownPost {
   reason: string;
   selected: string[];
 }
+export interface WorkerAnswer {
+  status: number;
+  headers: [string, string][];
+  body: Uint8Array<ArrayBuffer>;
+}
 export interface ReleasePostRenderer {
-  /** Null for a Post that can be served, or the reason why it cannot. */
-  render(published: unknown, slug: string): Promise<string | null>;
+  /** The answer of the release's public Worker, with these content service replies by path. */
+  serve(url: string, replies: Record<string, unknown>): Promise<WorkerAnswer>;
+  /** Why the Post has no page, or null when it renders. */
+  explain(published: unknown, slug: string): Promise<string | null>;
   stop(): Promise<void>;
 }
 
@@ -53,6 +73,9 @@ const rendererProgram = path.join(repoRoot, "scripts", "lib", "release-post-rend
 const RENDERS_TOGETHER = 8;
 const ASK_AGAIN_MS = 1_000;
 const REFUSED_ANSWERS = 3;
+// The local Worker gets this long for an answer that stays wrong, and for one that never becomes final.
+const LOCAL_SETTLE_MS = 3_000;
+const LOCAL_LIMIT_MS = 60_000;
 
 const message = (error: unknown) => {
   const { readerCode } = (error ?? {}) as { readerCode?: unknown };
@@ -107,7 +130,7 @@ export async function forkReleasePostRenderer({
     serialization: "advanced",
     stdio: ["ignore", 2, 2, "ipc"],
   });
-  const waiting = new Map<number, (error: string | null) => void>();
+  const waiting = new Map<number, (answer: unknown) => void>();
   let next = 0;
   let ready = () => {};
   const started = new Promise<void>((resolve) => (ready = resolve));
@@ -116,19 +139,21 @@ export async function forkReleasePostRenderer({
     child.once("exit", (code) => reject(new Error(`The release renderer ended with code ${code}`)));
   });
   ended.catch(() => {});
-  child.on("message", (answer: { ready?: true; id: number; error: string | null }) => {
-    if (answer.ready) return ready();
-    waiting.get(answer.id)?.(answer.error);
-    waiting.delete(answer.id);
+  child.on("message", (message: { ready?: true; id: number; answer: unknown }) => {
+    if (message.ready) return ready();
+    waiting.get(message.id)?.(message.answer);
+    waiting.delete(message.id);
   });
   await Promise.race([started, ended]);
+  const ask = <T>(call: string, ...args: unknown[]): Promise<T> => {
+    const id = next++;
+    const answered = new Promise<unknown>((resolve) => waiting.set(id, resolve)) as Promise<T>;
+    child.send({ id, call, args });
+    return Promise.race([answered, ended]);
+  };
   return {
-    render(published, slug) {
-      const id = next++;
-      const answered = new Promise<string | null>((resolve) => waiting.set(id, resolve));
-      child.send({ id, published, slug });
-      return Promise.race([answered, ended]);
-    },
+    serve: (url, replies) => ask("serve", url, replies),
+    explain: (published, slug) => ask("explain", published, slug),
     async stop() {
       if (child.connected) child.disconnect();
       await ended.catch(() => {});
@@ -169,7 +194,74 @@ async function shownNow(
 }
 
 /**
- * Renders the chosen Posts with the new release before it gets traffic. `broken` are Posts
+ * Reads every address of one Post from the public Worker of the new release, with the checks that
+ * the readback after the switch makes: status, headers, and bytes that agree with their digest.
+ * Null when all of them pass, or the reason.
+ */
+export async function unservedReason({
+  decision,
+  renderer,
+  target,
+  commitSha,
+}: {
+  decision: PostDecision;
+  renderer: ReleasePostRenderer;
+  target: PublicationTarget;
+  commitSha: string;
+}): Promise<string | null> {
+  // The live release read this Post. The new release gets the same reply under its own name.
+  const receipt = { ...decision.receipt!, rendererSha: commitSha };
+  const spotlight = receipt.spotlight === true;
+  const canonical = postRoutePath(receipt.slug, spotlight);
+  const replies = Object.fromEntries(
+    receipt.ownedSlugs.map((slug) => [
+      postRoutePath(slug, spotlight),
+      slug === receipt.slug ? { ...decision, receipt } : { kind: "alias", location: canonical, receipt },
+    ]),
+  );
+  const { metadata } = (decision.published as { document: { published: { metadata: unknown } } }).document.published;
+  const started = Date.now();
+  // A fault of the check itself says nothing about the Post, so it stops the command.
+  let fault: unknown;
+  try {
+    const link = contentLink(metadata, canonical);
+    await verifyOwnedPostRoutes({
+      state: { ...receipt, visible: true },
+      contentRedirectUrl: link.external ? link.href : undefined,
+      spotlight,
+      candidate: { commitSha, workerVersionId: "release-check", noBuildPost: { enabled: true } },
+      admission: { valid: true, admissionRevision: receipt.admissionRevision },
+      target,
+      fetchPublic: async (url: string) => {
+        try {
+          const { status, headers, body } = await renderer.serve(url, replies);
+          return new Response(body.length ? body : null, { status, headers });
+        } catch (error) {
+          fault = error;
+          throw error;
+        }
+      },
+      rollout: {
+        noticeMs: LOCAL_LIMIT_MS,
+        settleMs: LOCAL_SETTLE_MS,
+        now: Date.now,
+        report: () => {},
+        wait: async () => {
+          if (fault) throw fault;
+          if (Date.now() - started > LOCAL_LIMIT_MS) throw new Error("The public Worker gives no final answer");
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        },
+      },
+    });
+    return null;
+  } catch (error) {
+    if (fault) throw fault;
+    return (await renderer.explain(decision.published, receipt.slug)) ?? message(error);
+  }
+}
+
+/**
+ * Serves the chosen Posts with the new release before it gets traffic. `broken` are Posts
  * that readers see now and would lose. `alreadyBroken` are Posts that readers do not see now.
  */
 export async function checkReleasePosts({
@@ -236,7 +328,7 @@ export async function checkReleasePosts({
     else {
       address = postRoutePath(decision.receipt!.slug, decision.receipt!.spotlight === true);
       publication = decision.receipt!.operationId;
-      reason = await renderer.render(decision.published, decision.receipt!.slug);
+      reason = await unservedReason({ decision, renderer, target, commitSha });
     }
     if (reason === null) return;
     const shown = await shownNow(`${target.origin}${address}`, headers, fetchPublic, wait);
