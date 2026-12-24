@@ -5,9 +5,11 @@ export interface ElectionCandidateDetails {
   profileUrl: string;
   campaignWebsite?: string;
   incumbent: boolean;
-  /** The state's "Official List" of Dec. 2, 2026 marks this candidate as the winner. Shown only with official results. */
+  /** The state's "Official List" of OFFICIAL_LIST_DAY marks this candidate as the winner. */
   winner?: true;
 }
+/** The day of the state's "Official List" for the 2026 general election. The list has no time. */
+export const OFFICIAL_LIST_DAY = "2026-12-02";
 export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandidateDetails>> = {
   "us-senate-cory-booker": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-u-s-senate/",

@@ -1,5 +1,5 @@
 import { escapeHtml } from "./safe-href.ts";
-import { ELECTION_CANDIDATE_DETAILS } from "./election-candidate-details.ts";
+import { ELECTION_CANDIDATE_DETAILS, OFFICIAL_LIST_DAY } from "./election-candidate-details.ts";
 import {
   ELECTION_RACE_STATUSES,
   electionResultsError,
@@ -25,13 +25,16 @@ export function electionPartyTone(party?: string): "neutral" | "democratic" | "r
 }
 
 const isOfficial = (race: ElectionRace) => race.status === "official" || race.status === "certified";
-const officialDay = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "America/New_York" });
-/** The state dates its official results by day, without a time. */
-const sourceDate = (race: ElectionRace) => (isOfficial(race) ? officialDay.format(new Date(race.asOf)) : race.asOf);
+const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "America/New_York" });
+/** Results from the state's list. A copy of the race for another election has another date, so it gets no winner. */
+const fromOfficialList = (race: ElectionRace) =>
+  race.status === "official" && day.format(new Date(race.asOf)) === OFFICIAL_LIST_DAY;
+/** The list gives a day without a time. Every other source keeps its own time. */
+const sourceDate = (race: ElectionRace) => (fromOfficialList(race) ? OFFICIAL_LIST_DAY : race.asOf);
 
-/** The winner of an AP call or, for official results, of the state's own list. */
+/** The winner of an AP call or of the state's list, never worked out from the votes. */
 function isWinner(race: ElectionRace, candidate: ElectionCandidate): boolean {
-  return isOfficial(race)
+  return fromOfficialList(race)
     ? ELECTION_CANDIDATE_DETAILS[candidate.id]?.winner === true
     : race.status === "called" && race.calledCandidateId === candidate.id;
 }
@@ -277,7 +280,7 @@ export function renderElectionResults(
       ].join(" ");
       return `<article class="election-results__race" data-election-race="${escapeHtml(race.id)}" data-election-status="${race.status}" data-election-search="${escapeHtml(search)}" aria-labelledby="${titleId}">
       <header class="election-results__header"><div><p class="election-results__eyebrow">New Jersey</p><h${raceLevel} id="${titleId}" tabindex="-1">${escapeHtml(race.office)} · ${escapeHtml(race.district)}</h${raceLevel}></div><p class="election-results__status">${ELECTION_RACE_STATUSES[race.status]}</p></header>
-      <div class="election-results__body"><aside class="election-results__panel" aria-label="${escapeHtml(race.office)} ${escapeHtml(race.district)} results status"><h${panelLevel}>Results status</h${panelLevel}><div class="election-results__total"><p class="election-results__total-value">${totalVotes(race)}</p><p>Total votes counted</p></div><div class="election-results__updates">${race.status === "awaiting" || !counted ? "" : `<p class="election-results__reporting">${escapeHtml(counted)}</p>`}<p class="election-results__as-of"><span class="election-results__updated-wide">Last updated</span><span class="election-results__updated-compact">Updated </span><time datetime="${escapeHtml(sourceDate(race))}">${escapeHtml(date.format(instant))}${isOfficial(race) ? "" : ` · ${escapeHtml(time.format(instant))} ET`}</time></p></div></aside><div class="election-results__standings"><div class="election-results__columns" aria-hidden="true"><span>Candidate</span><span>Votes</span><span>Share</span></div><ul class="election-results__candidates" role="list">${race.candidates.map((candidate) => candidateCard(candidate, race, leading, resolvePhoto)).join("")}</ul></div>
+      <div class="election-results__body"><aside class="election-results__panel" aria-label="${escapeHtml(race.office)} ${escapeHtml(race.district)} results status"><h${panelLevel}>Results status</h${panelLevel}><div class="election-results__total"><p class="election-results__total-value">${totalVotes(race)}</p><p>Total votes counted</p></div><div class="election-results__updates">${race.status === "awaiting" || !counted ? "" : `<p class="election-results__reporting">${escapeHtml(counted)}</p>`}<p class="election-results__as-of"><span class="election-results__updated-wide">Last updated</span><span class="election-results__updated-compact">Updated </span><time datetime="${escapeHtml(sourceDate(race))}">${escapeHtml(date.format(instant))}${fromOfficialList(race) ? "" : ` · ${escapeHtml(time.format(instant))} ET`}</time></p></div></aside><div class="election-results__standings"><div class="election-results__columns" aria-hidden="true"><span>Candidate</span><span>Votes</span><span>Share</span></div><ul class="election-results__candidates" role="list">${race.candidates.map((candidate) => candidateCard(candidate, race, leading, resolvePhoto)).join("")}</ul></div>
 </div>
       ${table(race, leading)}
       <footer class="election-results__footer"><p>Source: <a data-election-focus="${escapeHtml(race.id)}-source" href="${escapeHtml(race.sourceUrl)}" rel="noopener noreferrer">${escapeHtml(race.sourceLabel)}</a></p>${attribution}<p class="election-results__note">${note}</p>${credits ? `<p class="election-results__photo-credits">Photo credits: ${escapeHtml(credits)}</p>` : ""}</footer>

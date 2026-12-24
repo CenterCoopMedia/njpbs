@@ -201,5 +201,11 @@ describe("Published hub election results contract", () => {
     expect(root.textContent).not.toMatch(/ ET|\bAP\b|Associated Press|reporting/i);
     const csv = root.querySelector<HTMLTemplateElement>("[data-election-csv]")!.content.textContent!;
     expect(csv).toContain('"https://www.nj.gov/state/elections/","2026-12-02",');
+
+    const later = { ...official[0], asOf: "2032-12-01T17:45:33Z" };
+    const certified = { ...official[1], status: "certified" as const, asOf: "2026-12-02T17:45:33Z" };
+    const others = renderHub({ races: [later, certified] });
+    expect(others.querySelector(".election-results__winner")).toBeNull();
+    expect(Array.from(others.querySelectorAll("time"), (time) => time.dateTime)).toEqual([later.asOf, certified.asOf]);
   });
 });
