@@ -124,7 +124,7 @@ describe("withdrawal coverage for the last verified background list", () => {
   });
 
   const outside = "https://example.org/story?a=1&b=2";
-  const anchor = `<a class="cms-link" href="${outside.replace("&", "&amp;")}" target="_blank" rel="noopener noreferrer">Partner story<span class="sr-only"> (opens in new tab)</span></a>`;
+  const anchor = `<a class="cms-link" href="${outside.replaceAll("&", "&amp;")}" target="_blank" rel="noopener noreferrer">Partner story<span class="sr-only"> (opens in new tab)</span></a>`;
   const other = '<a href="https://example.org/story?a=1&amp;b=23">Other story</a>';
   const linkReply = (copy: string): NoBuildPostReply => ({ ...reply, bytes: Buffer.from(copy).toString("base64"),
     withdrawn: { revision: 2, posts: [], pages: [], links: [outside] } } as NoBuildPostReply);
