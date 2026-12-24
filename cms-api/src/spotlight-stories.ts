@@ -384,19 +384,19 @@ export class SpotlightStories extends DurableObject<Env> {
   }
 
   /** The newest stories with one of the topics, or the stories with these IDs. */
-  reporting(topics: string[], ids: string[], hidden: string[]): SpotlightReportingStory[] {
+  reporting(topics: string[], ids: string[], pinnedSlugs: string[], hidden: string[]): SpotlightReportingStory[] {
     const { sql } = this.ctx.storage;
     const slugs = topics.map(archiveTopicSlug);
     const list = JSON.stringify;
     const stories = sql.exec<Omit<SpotlightReportingStory, "labels"> & { n: number }>(
       ids.length
-        ? "SELECT n, id, slug, title, published_at AS publishedAt FROM story WHERE id IN (SELECT value FROM json_each(?))"
+        ? "SELECT n, id, slug, title, published_at AS publishedAt FROM story WHERE id IN (SELECT value FROM json_each(?)) OR slug IN (SELECT value FROM json_each(?))"
         : `SELECT n, id, slug, title, published_at AS publishedAt FROM story
             WHERE ${this.#double().listed} AND id NOT IN (SELECT value FROM json_each(?)) AND n IN (
               SELECT n FROM topic JOIN topic_name USING (topic)
                 WHERE topic_name.slug IN (SELECT value FROM json_each(?)))
             ORDER BY published_at DESC, id LIMIT ${REPORTING_SIZE}`,
-      ...(ids.length ? [list(ids)] : [list(hidden), list(slugs)]),
+      ...(ids.length ? [list(ids), list(pinnedSlugs)] : [list(hidden), list(slugs)]),
     );
     return [...stories].map(({ n, ...story }) => {
       const own = new Set(
@@ -513,7 +513,7 @@ export async function readSpotlightStories(
     case "/spotlight/newest":
       return stories.feed();
     case "/spotlight/stories":
-      return stories.reporting(values("topic"), values("id"), values("hidden"));
+      return stories.reporting(values("topic"), values("id"), values("slug"), values("hidden"));
     case "/spotlight/topics":
       return stories.findTopics((url.searchParams.get("search") ?? "").slice(0, 80));
     default:

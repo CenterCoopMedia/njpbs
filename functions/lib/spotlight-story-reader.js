@@ -26,7 +26,7 @@ async function read(path, params, { fetchImpl = fetch, signal }) {
   return response.json();
 }
 
-/** The stories of a Data Hub mapping, or the stories with these numbers, in the shape of a reporting story. */
+/** The stories of a Data Hub mapping, or the pinned stories, in the shape of a reporting story. */
 async function readStories({ mapping, pins = [], clock }, options) {
   const { tags = [], categories = [] } = mapping?.spotlight ?? {};
   const hidden = (mapping?.hidden ?? []).filter(({ source }) => source === "spotlight");
@@ -34,7 +34,12 @@ async function readStories({ mapping, pins = [], clock }, options) {
     "stories",
     [
       ...[...new Set([...tags, ...categories].map(({ label }) => label))].map((label) => ["topic", label]),
-      ...pins.map((number) => ["id", ARCHIVE_ID + number]),
+      ...pins.map(({ id }) => ["id", ARCHIVE_ID + id]),
+      // The number of a newer story does not give its ID, but the pin also has the address.
+      ...pins.flatMap(({ canonicalHref }) => {
+        const slug = /^https:\/\/njpbs\.org\/njspotlight\/([^/]+)\/$/.exec(canonicalHref ?? "")?.[1];
+        return slug ? [["slug", slug]] : [];
+      }),
       ...hidden.map(({ id }) => ["hidden", ARCHIVE_ID + id]),
     ],
     options,

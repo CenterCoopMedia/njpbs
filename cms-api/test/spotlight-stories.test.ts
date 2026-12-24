@@ -297,6 +297,7 @@ it("gives the Data Hub stories by topic or ID, and topics by name", async () => 
   expect(await found(topics)).toEqual([id(903), id(902), id(901)]);
   expect(await found(`${topics}&hidden=${id(903)}`)).toEqual([id(902), id(901)]);
   expect(await found(`stories?id=${id(901)}&id=missing`)).toEqual([id(901)]);
+  expect(await found(`stories?id=missing&slug=${id(902)}`)).toEqual([id(902)]);
   expect(await (await get(topics)).json()).toMatchObject([
     { labels: ["Tide pools"], slug: id(903) },
     {},

@@ -89,6 +89,10 @@ it("reads the stories and topics of Boardwalk, and never the old site",async()=>
  expect(term).toMatchObject({slug:"minimum-wage",label:"Minimum wage"});
  expect(()=>contract.parseReportingMapping({...contract.emptyReportingMapping(),spotlight:{tags:[term],categories:[]}})).not.toThrow();
  expect(requests.some(({hostname})=>hostname.includes("njspotlightnews"))).toBe(false);
+ const own=stories[1];const pinned=contract.emptyReportingMapping();pinned.pins=[{source:"spotlight",id:own.id,canonicalHref:own.href}];
+ const pinResult=await provider.refreshSpotlightReporting([pinned],undefined,{clock:()=>now,fromBoardwalk:true,
+  fetchImpl:async(url)=>Response.json(url.searchParams.get("slug")==="story-here"?[story("written-here",{labels:[]})]:[])});
+ expect(sources.spotlightReportingFor(pinned,pinResult).stories).toMatchObject([{id:own.id,href:own.href}]);
  const broken=await provider.refreshSpotlightReporting([config],result,{clock:()=>now,fetchImpl:async()=>new Response(null,{status:503}),fromBoardwalk:true});
  expect(sources.spotlightReportingFor(config,broken)).toMatchObject({failed:true,stories:[{id:"42"},{},{id:"43"}]});
 });

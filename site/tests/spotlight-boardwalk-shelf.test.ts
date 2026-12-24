@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
@@ -11,6 +12,9 @@ const { resolveHomeShelf } = await import("../../packages/content-core/src/home-
 const { CMS_MEDIA_ORIGIN } = await import("../../packages/content-core/src/media-origin");
 const { renderHomeNewsRail } = await import("../../packages/content-core/src/home-rail-render");
 const { createHomeSourceSnapshot } = await import("../src/lib/home-sources");
+const { homeCompositionDefaults } = await import("../../packages/content-core/src/home-composition");
+const shared = await import("../../packages/content-core/src/home-composition-contract");
+const server = createRequire(import.meta.url)("../../functions/lib/home-composition-contract.js");
 
 it("fills the home shelf from the stories in Boardwalk, and never from the old site", async () => {
   const hash = "a".repeat(64);
@@ -64,4 +68,17 @@ it("fills the home shelf from the stories in Boardwalk, and never from the old s
   expect(html).toContain('href="/njspotlight/first/">');
   expect(html).toContain(`${hash}-w480.webp 480w`);
   expect(html).not.toMatch(/njspotlightnews\.org|_blank|new tab/);
+});
+
+it("accepts the new and the saved address of the shelf when staff save Home", () => {
+  expect(server.HOME_DESTINATIONS).toEqual(shared.HOME_DESTINATIONS);
+  const errors = ["/njspotlight/", "https://www.njspotlightnews.org/", "/watch/"].map((moreHref) => {
+    const blocks = structuredClone(homeCompositionDefaults());
+    const shelf = blocks.find(({ section }) => section === "home-spotlight")!;
+    Object.assign(shelf.data, { moreHref });
+    const error = shared.homeCompositionError("home", 2, blocks);
+    expect(server.homeCompositionError("home", 2, blocks)).toBe(error);
+    return error;
+  });
+  expect(errors).toEqual([null, null, "Keep the Home shelf's assigned source and approved destination."]);
 });
