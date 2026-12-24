@@ -82,6 +82,7 @@ export function VideoTranscriptVariants({
   const [requestError, setRequestError] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [paidSent, setPaidSent] = useState(false);
+  const [sentAfterRepeat, setSentAfterRepeat] = useState(false);
   const [provider, setProvider] = useState<"local" | "amazon-transcribe" | "elevenlabs">("local");
   const terminal =
     !!currentTranscript?.id &&
@@ -252,8 +253,9 @@ export function VideoTranscriptVariants({
     currentTranscript.processing?.provider === "local-whisper" &&
     !!requestPolicy?.enabled &&
     requestPolicy.fallbackEnabled;
-  // The notice stays while the paid request waits, so nothing below it moves.
+  // The notice and the warning stay while the paid request waits, so nothing below them moves.
   const paidWaiting = paidSent && activeRequest;
+  const repeatWarning = !!currentTranscript?.repeatedFailure || (paidWaiting && sentAfterRepeat);
   const paidRescueBlocked =
     paidWaiting || disabled || requestBusy || listBusy || !!listError || uncertain || (!!budget && !budgetAvailable);
   async function request(paidRescue = false) {
@@ -289,6 +291,7 @@ export function VideoTranscriptVariants({
       setConfirmed(false);
       setPaidOpen(false);
       setPaidSent(paidRescue);
+      setSentAfterRepeat(!!currentTranscript?.repeatedFailure);
       onRequested(response);
       setReload((value) => value + 1);
     } catch (error) {
@@ -358,7 +361,7 @@ export function VideoTranscriptVariants({
   );
   return (
     <section aria-label="Transcription choices">
-      {currentTranscript?.repeatedFailure ? (
+      {repeatWarning ? (
         <InlineMessage tone="warning">
           This free retry stopped with the same error as the attempt before it, so another free retry will probably stop
           too. Use a paid service, or select Report a problem.

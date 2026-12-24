@@ -3429,8 +3429,8 @@ const FAILED_FREE_TRANSCRIPT: VideoTranscript = {
   },
 };
 
-function PaidTranscriptSpecimen() {
-  const [transcript, setTranscript] = useState(FAILED_FREE_TRANSCRIPT);
+function PaidTranscriptSpecimen({ initial = FAILED_FREE_TRANSCRIPT }: { initial?: VideoTranscript }) {
+  const [transcript, setTranscript] = useState(initial);
   return (
     <Panel>
       <VideoTranscriptVariants
@@ -5078,6 +5078,12 @@ export const SHOTS: Shot[] = [
     title: "Video transcript: the paid service after a free failure",
     note: "A free transcript failed. One button sends it to the paid service. The visual spec answers the transcript requests.",
     render: () => <PaidTranscriptSpecimen />,
+  },
+  {
+    id: "transcript-repeated-failure",
+    title: "Video transcript: a free retry stopped with the same error",
+    note: "The warning stands above the choices. One button sends the transcript to the paid service. The visual spec answers the transcript requests.",
+    render: () => <PaidTranscriptSpecimen initial={{ ...FAILED_FREE_TRANSCRIPT, repeatedFailure: true }} />,
   },
   {
     id: "media-collection-picker",

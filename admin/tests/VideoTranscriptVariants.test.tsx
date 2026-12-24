@@ -293,6 +293,18 @@ it.each([
   await act(async () => { fireEvent.click(button); });
   expect(screen.getByText(message)).toBeInTheDocument();
 });
+it("keeps the repeated failure warning in place while the paid request waits", async () => {
+  const warning = /another free retry will probably stop too/;
+  const view = render(<VideoTranscriptVariants {...props} currentTranscript={{ ...freeFailure("failed"), repeatedFailure: true }} requestPolicy={localPolicy} />);
+  const button = await screen.findByRole("button", { name: "Use the paid service" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await act(async () => { fireEvent.click(button); });
+  const paidRequest = { ...freeFailure("queued"), id: "b".repeat(64) };
+  view.rerender(<VideoTranscriptVariants {...props} currentTranscript={paidRequest} requestPolicy={localPolicy} />);
+  expect(screen.getByText(warning)).toBeInTheDocument();
+  view.rerender(<VideoTranscriptVariants {...props} currentTranscript={{ ...paidRequest, state: "ready" }} requestPolicy={localPolicy} />);
+  expect(screen.queryByText(warning)).not.toBeInTheDocument();
+});
 it("keeps the notice in place while the paid request waits", async () => {
   const view = render(<VideoTranscriptVariants {...props} currentTranscript={freeFailure("failed")} requestPolicy={localPolicy} />);
   const button = await screen.findByRole("button", { name: "Use the paid service" });
