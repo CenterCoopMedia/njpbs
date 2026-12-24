@@ -141,7 +141,8 @@ describe("removal text", () => {
     expect(removalText(image, now)).toBe("2 days");
     expect(removalText({ ...image, asset: asset("a", 29) }, now)).toBe("1 day");
     expect(removalText({ ...image, asset: asset("a", 31) }, now)).toBe("Due for removal");
-    expect(removalText({ ...image, asset: asset("a", 1, { purgeAfter: null }) }, now)).toBe("Date unavailable");
+    expect(removalText({ ...image, asset: asset("a", 1, { purgeAfter: null }) }, now)).toBe("Kept until restored");
+    expect(removalText({ ...image, asset: asset("a", 1, { purgeAfter: "soon" }) }, now)).toBe("Date unavailable");
     expect(removalText({ ...image, asset: asset("a", 1, { lifecycle: "purging" }) }, now)).toBe("Being removed");
     expect(removalText({ ...image, kind: "audio" }, now)).toBe("Kept until restored");
     expect(
@@ -175,7 +176,7 @@ describe("recycle bin", () => {
     expect(within(screen.getByRole("row", { name: "clip" })).getByText("Pat Editor")).toBeInTheDocument();
     expect(within(screen.getByRole("row", { name: "old-clip" })).getByText("Not recorded")).toBeInTheDocument();
     expect(screen.getByText("5 items · newest first")).toBeInTheDocument();
-    expect(mocks.list).toHaveBeenCalledWith("token", { page: 1, pageSize: 100 }, expect.any(AbortSignal));
+    expect(mocks.list).toHaveBeenCalledWith("token", { kind: "image", page: 1, pageSize: 100 }, expect.any(AbortSignal));
     expect(mocks.listVideos).toHaveBeenCalledWith("token", "video-library", undefined, expect.any(AbortSignal));
   });
 
@@ -423,6 +424,52 @@ describe("recycle bin", () => {
     expect(mocks.list.mock.calls.filter(([, body]) => body.kind !== "audio")).toHaveLength(1);
   });
 
+  it("reads the next deleted images with Show more, without a limit on their number", async () => {
+    const images = Array.from({ length: 6 }, (_, index) => asset(`photo-${index}`, index + 1));
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string; page: number }) =>
+      body.kind === "audio" ? page([]) : page(images.slice((body.page - 1) * 3, body.page * 3), body.page, 2));
+    open("?show=images");
+    expect(await rowNames()).toEqual(["photo-0", "photo-1", "photo-2"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(async () => expect(await rowNames()).toHaveLength(6));
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it.each(["?show=audio&q=voice-5", "?asset=voice-5"])("looks in every page for %s", async (search) => {
+    const audio = Array.from({ length: 6 }, (_, index) => asset(`voice-${index}`, index + 1, { kind: "audio" }));
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string; page: number }) =>
+      body.kind === "audio" ? page(audio.slice((body.page - 1) * 2, body.page * 2), body.page, 3) : page([]));
+    open(search);
+    expect(await screen.findByRole("button", { name: "Restore voice-5" })).toBeInTheDocument();
+    expect(mocks.list.mock.calls.filter(([, body]) => body.kind === "audio").map(([, body]) => body.page)).toEqual([1, 2, 3]);
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("does not say that nothing matches while a page is missing, and goes on with Show more", async () => {
+    let fail = true;
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string; page: number }) => {
+      if (body.kind !== "audio") return page([]);
+      if (body.page === 2 && fail) throw new Error("The connection failed.");
+      return page([asset(body.page === 1 ? "voice" : "weather", body.page, { kind: "audio" })], body.page, 2);
+    });
+    open("?q=weather");
+    expect(await screen.findByText("The connection failed.")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing in the recycle bin matches this search")).toBeNull();
+    // One try only: a server that fails is not asked again and again.
+    expect(mocks.list.mock.calls.filter(([, body]) => body.page === 2)).toHaveLength(1);
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("button", { name: "Restore weather" })).toBeInTheDocument();
+  });
+
+  it("offers no permanent deletion for an image without a removal date", async () => {
+    bins({ images: [asset("dated", 1), asset("undated", 2, { purgeAfter: null })], canDeletePermanently: true });
+    open();
+    expect(await screen.findByRole("button", { name: "Delete dated permanently" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore undated" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Delete undated permanently" })).toBeNull();
+  });
+
   it("keeps a restored row out when a reload read it before the restore finished", async () => {
     bins({ images: [asset("photo", 1), asset("other", 2)] });
     open();
@@ -452,13 +499,17 @@ describe("recycle bin", () => {
   });
 
   it("reads image pages again from page 1 when an image restore lands during the read", async () => {
-    bins({ images: [asset("photo", 1), asset("other", 2)] });
-    open();
-    const restoreOther = await screen.findByRole("button", { name: "Restore other" });
     // Two items per page. Restoring the photo moves "tail" from page 2 to page 1 on the server.
     let server = [asset("photo", 1), asset("other", 2), asset("tail", 3)];
     const serverPage = (number: number) =>
       page(server.slice((number - 1) * 2, number * 2), number, Math.ceil(server.length / 2));
+    mocks.list.mockImplementation(async (_token: string, body: { kind?: string; page?: number }) =>
+      body.kind === "audio" ? page([]) : serverPage(body.page ?? 1));
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    await screen.findByRole("button", { name: "Restore tail" });
+    const restoreOther = screen.getByRole("button", { name: "Restore other" });
+    mocks.list.mockClear();
     let release = () => {};
     let held = false;
     mocks.list.mockImplementation(async (_token: string, body: { kind?: string; page?: number }) => {
