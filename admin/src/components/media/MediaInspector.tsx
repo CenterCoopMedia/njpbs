@@ -51,6 +51,7 @@ import { normalizeMediaTags } from "../../lib/media-upload";
 import { tagMatchKey, tagsToTokens, tokensToTags } from "../../lib/media-tags";
 import { mediaCategoryLabel } from "../../lib/use-media-categories";
 import { mediaOriginLabel } from "../../lib/media-origin";
+import { focusIsLost } from "../../lib/focus-lost";
 
 const MEDIA_FILENAME_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
   "image/jpeg": ["jpg", "jpeg"],
@@ -578,7 +579,7 @@ function MediaInspectorContent({
     if (restoreSaveFocus.current) {
       restoreSaveFocus.current = false;
       queueMicrotask(() => {
-        if (saveControl.current === element && element.isConnected && document.activeElement === document.body) {
+        if (saveControl.current === element && element.isConnected && focusIsLost()) {
           // The phone form footer may be below the current body scroll position.
           // Native focus reveals the moved control inside that scroll owner.
           element.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();

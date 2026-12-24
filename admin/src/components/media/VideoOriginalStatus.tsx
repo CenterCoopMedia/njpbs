@@ -12,6 +12,7 @@ import type { SourceMediaAssetSummary } from "../../lib/source-media";
 import { HttpError } from "../../lib/functions";
 import { Button, InlineMessage, StatusBadge } from "../ui/Primitives";
 import { useSuccessNotice } from "../ui/SuccessNoticeRegion";
+import { focusIsLost } from "../../lib/focus-lost";
 
 export function useVideoOriginalStatus(
   asset: SourceMediaAssetSummary,
@@ -63,8 +64,7 @@ export function useVideoOriginalStatus(
   useEffect(() => {
     if (!busy && returnFocus.current) {
       returnFocus.current = false;
-      const active = document.activeElement;
-      if (!active || active === document.body || !active.isConnected) checkButton.current?.focus();
+      if (focusIsLost()) checkButton.current?.focus();
     }
   }, [busy, original]);
 

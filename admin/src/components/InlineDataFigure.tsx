@@ -20,6 +20,7 @@ import { Button } from "./ui/Primitives";
 import "../../../packages/content-core/src/data-figure.css";
 import "../styles/dataset-figures.css";
 import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
+import { focusIsLost } from "../lib/focus-lost";
 
 function supportsFigure(api: DatasetApi | null): api is DataFigureDatasetApi {
   return Boolean(api) && typeof (api as Partial<DataFigureDatasetApi>).figure === "function";
@@ -131,7 +132,7 @@ export function InlineDataFigure({
           : destination === "retry"
             ? (retryButton.current ?? surface.current)
             : latestVersion.current;
-    if (target?.isConnected && document.activeElement === document.body) target.focus();
+    if (target?.isConnected && focusIsLost()) target.focus();
   }, [loading]);
 
   const matchingProjection =

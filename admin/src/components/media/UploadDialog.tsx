@@ -82,6 +82,7 @@ import { shootLocationProblem } from "../../lib/shoot-location";
 import { ShootLocationField } from "./ShootLocationField";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";
+import { focusIsLost } from "../../lib/focus-lost";
 
 type Selection = { kind: "library"; id: string } | { kind: "video"; id: string } | null;
 
@@ -278,7 +279,7 @@ export function UploadDialogFrame({ children, onCancel }: { children: ReactNode;
       }
       // The tray lists its rows again in the render that follows this cleanup; focus it in the next frame.
       window.requestAnimationFrame(() => {
-        if (document.activeElement && document.activeElement !== document.body) return;
+        if (!focusIsLost()) return;
         (
           document.querySelector<HTMLElement>(".media-upload-tray") ?? document.querySelector<HTMLElement>("main")
         )?.focus();
