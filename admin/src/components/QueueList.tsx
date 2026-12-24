@@ -189,7 +189,9 @@ function QueueJobDetails({
       </dl>
       {item.error ? (
         <p className="publication-job-error">
-          <strong>{item.automaticSiteUpdate ? "Update outcome" : "Recorded error"}</strong>
+          <strong>
+            {item.automaticSiteUpdate || item.status === "cancelled" ? "Update outcome" : "Recorded error"}
+          </strong>
           <span>{item.error}</span>
         </p>
       ) : null}

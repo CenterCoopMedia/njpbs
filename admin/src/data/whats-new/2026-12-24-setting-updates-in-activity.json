@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Site setting updates now show in Publish activity",
+  "body": "When you publish a site setting, such as the menu or the homepage banner, or a newsletter or sponsor card, the update now appears in Publish activity with your name, the time, and its result. If a newer update takes its place, or if it does not complete, the details say so in plain words. Older updates are not added to the list.",
+  "prs": []
+}

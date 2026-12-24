@@ -151,6 +151,10 @@ describe("build-free approved library publication", () => {
     const retry = await invoke("sponsor");
     expect(retry.statusCode, JSON.stringify(retry.body)).toBe(200);
     expect(retry.body.publication.queueId).not.toBe(first.body.publication.queueId);
+    const rows = await Promise.all([first, retry].map(async result =>
+      (await db.doc(`cmsPublishQueue/${result.body.publication.queueId}`).get()).data()!));
+    expect(rows[0]).toMatchObject({ triggeredBy: actor.uid, triggeredAt: expect.anything() });
+    expect(rows[1]).toMatchObject({ triggeredBy: actor.uid, triggeredAt: rows[0].triggeredAt });
     expect((await invoke("sponsor")).body.publication.queueId).toBe(retry.body.publication.queueId);
     expect((await db.collection("cmsVersionHistory").get()).size).toBe(1);
     expect((await db.doc("system/publicDeployment/contexts/public").get()).data()?.revision).toBe(9);

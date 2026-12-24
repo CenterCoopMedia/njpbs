@@ -368,6 +368,9 @@ it.each(["billing", "runtime"])("holds %s-paused removal regeneration and resume
   const originalQueue = (await ref.get()).data()!;
   expect(originalQueue).toMatchObject({ recordRegeneration: "superseded", status: "cancelled", error: "record_regeneration_superseded" });
   const queueId = originalQueue.successorOperationId;
+  expect(originalQueue.triggeredAt).toBeDefined();
+  expect((await db.doc(`cmsPublishQueue/${queueId}`).get()).data()).toMatchObject({
+    triggeredBy: originalQueue.triggeredBy, triggeredAt: originalQueue.triggeredAt });
   expect(results.some(result => result.resumed)).toBe(true);
   const successor = (await db.doc(`cmsPublishQueue/${queueId}`).get()).data()!;
   expect(successor).toMatchObject({ recordRegeneration: "active", recordPublication: { originalOperationId: removed.operationId,
