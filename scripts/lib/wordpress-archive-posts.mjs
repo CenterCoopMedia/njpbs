@@ -406,9 +406,10 @@ const nodeText = (node) => node.text ?? (node.content ?? []).map(nodeText).join(
 /** The line in place of a Vimeo player that Vimeo shows only on its own site. */
 function vimeoLine(block, linkedVideos) {
   const url = playerUrl(block);
-  const [, id] = /^https:\/\/player\.vimeo\.com\/video\/(\d+)/.exec(url || "") ?? [];
+  const [, id, key] = /^https:\/\/player\.vimeo\.com\/video\/(\d+)(?:\?h=([\da-f]+))?/.exec(url || "") ?? [];
   if (!linkedVideos.has(id)) return null;
-  const link = { type: "link", attrs: { href: `https://vimeo.com/${id}` } };
+  // An unlisted video opens only with its key.
+  const link = { type: "link", attrs: { href: `https://vimeo.com/${id}${key ? `/${key}` : ""}` } };
   const content = [
     { type: "text", text: `${linkedVideos.get(id)}: ` },
     { type: "text", text: "Watch on Vimeo", marks: [link] },
