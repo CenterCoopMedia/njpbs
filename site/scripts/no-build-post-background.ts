@@ -51,6 +51,7 @@ const {
   effectiveNoBuildPostState,
 } = require("../../functions/lib/no-build-post-ownership");
 const { retryDue, cloudBillingPaused } = require("../../functions/lib/no-build-cloud-work");
+const { cloudDueQueries } = require("../../functions/lib/no-build-cloud-due-queries");
 const { slowBackgroundRetryDue, expiredBackgroundClaim } = require("../../functions/lib/background-output-attempt");
 const {
   assertCmsPublicationCloudAdmission,
@@ -814,9 +815,12 @@ export function noBuildPostMaintenance({
     const owners = await listNoBuildPostOwners({ firestore });
     // Accepted normal builds must drain even when fast admission is missing or
     // malformed. Keep the existing owner fence; generation still needs admission.
+    // Read the due ones only: a publish waits for this step before its job starts.
+    const reservedHomeBuilds = new Set<string>(await cloudDueQueries(firestore).listReservedHomeBuilds());
     for (const { state } of owners) {
       if (
         !state.operationId ||
+        !reservedHomeBuilds.has(state.operationId) ||
         state.mode === "static" ||
         state.visible !== false ||
         !samePublicationOwner(state, runtime)
@@ -1053,16 +1057,24 @@ export function noBuildPostMaintenance({
         .map(({ state }: { state: PostOwnerState }) => [state.postId, state]),
     );
     if (!states.size) return;
-    const currentQueues: string[] = [];
-    for (const state of states.values()) {
-      const queue = (await firestore.doc(`cmsPublishQueue/${state.operationId}`).get()).data();
-      if (!samePublicationOwner({ runtime: queue?.backgroundRuntime }, runtime)) continue;
-      currentQueues.push(state.operationId);
-    }
+    // One read for all Posts. A publish that arrives now waits until this pass ends.
+    const queueRows = await firestore.getAll(
+      ...[...states.values()].map((state) => firestore.doc(`cmsPublishQueue/${state.operationId}`)),
+      { fieldMask: ["backgroundRuntime", "homeFullBuild", "homeAffected", "noBuildPost.visible"] },
+    );
+    const homeRemovals = queueRows.flatMap((row) => {
+      const queue = row.data();
+      return queue?.homeFullBuild &&
+        queue.homeAffected === true &&
+        queue.noBuildPost?.visible === false &&
+        samePublicationOwner({ runtime: queue.backgroundRuntime }, runtime)
+        ? [row.id]
+        : [];
+    });
     const contextDigest = await runReadOnlyTransaction(firestore, (transaction: unknown) =>
       readPublicContextInTransaction(transaction, firestore),
     );
-    for (const queueId of currentQueues) {
+    for (const queueId of homeRemovals) {
       const [admissionFailure, priorPreparation] = await Promise.all([
         firestore.doc(`cmsPublishQueue/${queueId}/backgroundOutputs/_admission`).get(),
         firestore.doc(`cmsPublishQueue/${queueId}/backgroundPreparation/${contextDigest}`).get(),
