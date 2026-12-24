@@ -13,12 +13,14 @@ import "../components/analytics/AnalyticsDashboard.css";
 // Preserve the exports used by the existing development gallery and route tests.
 export type AnalyticsLoader = (days: AnalyticsDays, signal: AbortSignal) => Promise<AnalyticsReport>;
 function Skeleton({
+  view,
   days,
   onDaysChange,
   fixedPeriod,
   loading,
   notice,
 }: {
+  view?: AnalyticsView;
   days: AnalyticsDays;
   onDaysChange: (days: AnalyticsDays) => void;
   fixedPeriod: boolean;
@@ -29,18 +31,27 @@ function Skeleton({
   return (
     <div className="bw-analytics">
       <div className="bw-toolbar">
-        <label>
-          Reporting period
-          <select
-            value={days}
-            disabled={fixedPeriod}
-            onChange={(event) => onDaysChange(Number(event.target.value) as AnalyticsDays)}
-          >
-            <option value={7}>Last 7 complete days</option>
-            <option value={30}>Last 30 complete days</option>
-            <option value={90}>Last 90 complete days</option>
-          </select>
-        </label>
+        {view === "underwriting" ? (
+          <label>
+            Month
+            <select disabled>
+              <option>All months</option>
+            </select>
+          </label>
+        ) : (
+          <label>
+            Reporting period
+            <select
+              value={days}
+              disabled={fixedPeriod}
+              onChange={(event) => onDaysChange(Number(event.target.value) as AnalyticsDays)}
+            >
+              <option value={7}>Last 7 complete days</option>
+              <option value={30}>Last 30 complete days</option>
+              <option value={90}>Last 90 complete days</option>
+            </select>
+          </label>
+        )}
         {loading && (
           <div className="bw-toolbar-actions">
             <button className="bw-button" disabled>
@@ -138,7 +149,14 @@ export function AnalyticsSurface({
     <>
       {visible && notice && <div className="bw-analytics">{notice}</div>}
       {!visible && (pending || error) && (
-        <Skeleton days={days} onDaysChange={setDays} fixedPeriod={fixedPeriod} loading={pending} notice={notice} />
+        <Skeleton
+          view={view}
+          days={days}
+          onDaysChange={setDays}
+          fixedPeriod={fixedPeriod}
+          loading={pending}
+          notice={notice}
+        />
       )}
       {visible && (
         <AnalyticsDashboard
