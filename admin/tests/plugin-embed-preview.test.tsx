@@ -134,6 +134,22 @@ describe("the chart choice of a figure", () => {
     fireEvent.change(screen.getByLabelText("Chart"), { target: { value: "" } });
     expect(changes).toHaveBeenLastCalledWith(latest);
   });
+  it("shows the other choices only with the chart choice above them, so none moves", async () => {
+    let answer!: (value: unknown) => void;
+    postFunction.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    render(<Figure data={latest} />);
+    expect(await screen.findByText("Loading the figure's choices…")).toBeVisible();
+    expect(screen.queryByLabelText("Compact")).toBeNull();
+    answer({ embeds: [embed] });
+    expect(await screen.findByLabelText("Chart")).toBeVisible();
+    expect(screen.getByLabelText("Compact")).toBeVisible();
+  });
+  it("keeps the choices of a figure when the list of charts cannot be read", async () => {
+    postFunction.mockRejectedValue(new Error("offline"));
+    render(<Figure data={{ ...latest, embed: { plugin: "data-hub", id: "price" } }} />);
+    expect(await screen.findByText(/The figure keeps its chart\./)).toBeVisible();
+    expect(screen.getByLabelText("Compact")).toBeVisible();
+  });
   it("keeps a chart that is off, and says what readers see", async () => {
     postFunction.mockResolvedValue({ embeds: [] });
     render(<Figure data={{ ...latest, embed: { plugin: "data-hub", id: "price" } }} />);

@@ -749,6 +749,7 @@ describe("charts for pages", () => {
   it("offers no chart of a plugin that is off", async () => {
     withEmbeds(false);
     expect(await screen.findByText("Turn the plugin on to see its charts and place them.")).toBeVisible();
+    expect(screen.queryByText(/^Preview of/)).toBeNull();
     expect(screen.queryByRole("link", { name: /^Place on a page: / })).toBeNull();
   });
 });

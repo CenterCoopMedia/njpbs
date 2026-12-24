@@ -196,7 +196,7 @@ export function InlineDataFigure({
 
   // A failed list leaves the Boardwalk chart as the only choice, and a chosen plugin chart stays chosen.
   useEffect(() => {
-    if (!datasetId || !getIdToken) return;
+    if (!getIdToken) return;
     let current = true;
     pluginApi(getIdToken)
       .embeds()
@@ -207,7 +207,7 @@ export function InlineDataFigure({
     return () => {
       current = false;
     };
-  }, [datasetId, getIdToken]);
+  }, [getIdToken]);
 
   useEffect(() => {
     setError("");
@@ -356,6 +356,8 @@ export function InlineDataFigure({
   const embedKey = (embed: { plugin: string; id: string } | undefined) => (embed ? `${embed.plugin}/${embed.id}` : "");
   const chosenKey = embedKey(data.embed);
   const chosen = choices.find((embed) => embedKey(embed) === chosenKey);
+  // The chart choice sits above the other choices, so they wait for it: its late arrival would move them.
+  const chartsKnown = !getIdToken || embeds !== "loading";
   const chartShows = !data.options?.only || data.options.only === "chart";
   const chooseChart = (key: string) => {
     const rest = { ...data };
@@ -439,7 +441,8 @@ export function InlineDataFigure({
           </dl>
         </div>
       ) : null}
-      {ready ? (
+      {ready && !chartsKnown ? <p role="status">Loading the figure's choices…</p> : null}
+      {ready && chartsKnown ? (
         <>
           {choices.length || data.embed ? (
             <EditorReadOnlyBoundary readOnly={readOnly} className="dataset-figure-chart">
@@ -471,11 +474,9 @@ export function InlineDataFigure({
           ) : null}
           {data.embed && !chosen ? (
             <p className="field-hint" role="status">
-              {embeds === "loading"
-                ? "Loading the plugin's chart…"
-                : embeds === "failed"
-                  ? "The preview of the plugin's chart could not be loaded. The figure keeps its chart."
-                  : "This plugin chart is not available now. Readers see Boardwalk's chart in its place."}
+              {embeds === "failed"
+                ? "The preview of the plugin's chart could not be loaded. The figure keeps its chart."
+                : "This plugin chart is not available now. Readers see Boardwalk's chart in its place."}
             </p>
           ) : null}
           <div className="dataset-figure-options">

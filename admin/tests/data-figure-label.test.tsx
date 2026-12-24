@@ -14,6 +14,9 @@ const { figure, getIdToken } = vi.hoisted(() => ({ figure: vi.fn(), getIdToken: 
 vi.mock("../src/lib/datasets", async importOriginal => ({
   ...await importOriginal<typeof import("../src/lib/datasets")>(), datasetApi: () => ({ figure }),
 }));
+vi.mock("../src/lib/plugins", async importOriginal => ({
+  ...await importOriginal<typeof import("../src/lib/plugins")>(), pluginApi: () => ({ embeds: async () => [] }),
+}));
 vi.mock("../src/routes/ShellContext", async importOriginal => ({
   ...await importOriginal<typeof import("../src/routes/ShellContext")>(), useOptionalShell: () => ({ getIdToken }),
 }));
