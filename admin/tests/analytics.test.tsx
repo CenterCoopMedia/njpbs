@@ -16,6 +16,7 @@ import {
   exportFilteredPages,
   exportRows,
   exportUnderwritingProofOfPerformance,
+  underwritingMonthComplete,
   filterPages,
   insights,
   isPostPath,
@@ -258,17 +259,25 @@ it("exports raw metadata, safe links, and one CSV formula rule", () => {
   expect(all.some(row => row[5] === "Underwriting" && row[7] === "impressions")).toBe(true);
 });
 
-it("displays monthly underwriting proof of performance, filters by month/query, and exports CSV", async () => {
+it("opens the sponsor report on the newest complete month, filters it, and exports CSV", async () => {
   render(<AnalyticsSurface load={vi.fn().mockResolvedValue(report())} initialDays={30} />);
   await screen.findByRole("heading", { name: "Your audience at a glance" });
   fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
-  expect(screen.getByRole("heading", { name: "Underwriting proof of performance" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Export underwriting CSV" })).toBeEnabled();
-  const table = screen.getByRole("region", { name: "Monthly underwriting delivery by booking" });
+  expect(screen.getByRole("heading", { name: "What sponsors got" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+  expect(screen.getByText(/^These numbers are a minimum: readers who decline analytics are not counted\. The one-second rule started in December 2026\./)).toBeInTheDocument();
+  const table = screen.getByRole("region", { name: "Sponsor views and clicks by month and booking" });
+  // The fixture ends on Sept. 15, so August is the newest complete month.
+  expect(screen.getByRole("combobox", { name: "Underwriting month" })).toHaveValue("2026-08");
+  expect(screen.getByText("Aug 2026 is complete. Download the file to send to a sponsor.")).toBeInTheDocument();
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Underwriting month" }), { target: { value: "" } });
   expect(within(table).getAllByRole("row")).toHaveLength(4);
 
   fireEvent.change(screen.getByRole("combobox", { name: "Underwriting month" }), { target: { value: "2026-09" } });
   expect(within(table).getAllByRole("row")).toHaveLength(3);
+  expect(screen.getByText("Sep 2026 is not complete. It has counts through Sep 15, 2026.")).toBeInTheDocument();
 
   fireEvent.change(screen.getByRole("searchbox", { name: "Filter underwriting bookings" }), { target: { value: "In-article" } });
   expect(within(table).getAllByRole("row")).toHaveLength(2);
@@ -280,12 +289,18 @@ it("displays monthly underwriting proof of performance, filters by month/query, 
     { ...analyticsFixture.ga4.data!.underwriting!.rows[0], advertiser: "=HYPERLINK(1)" },
     { ...analyticsFixture.ga4.data!.underwriting!.rows[1], impressions: 0, clicks: 2, clickThroughRate: null },
   ]);
-  expect(csvRows[0].slice(0, 8)).toEqual(["Month", "Booking ID", "Advertiser", "Site", "Spot", "Impressions", "Clicks", "CTR"]);
+  expect(csvRows[0].slice(0, 8)).toEqual(["Month", "Booking ID", "Advertiser", "Site", "Spot", "Views", "Clicks", "Click rate"]);
   expect(csvRows[1].slice(0, 8)).toEqual(["2026-09", "sponsor-2026", "=HYPERLINK(1)", "NJ Spotlight News", "Premium banner", 14200, 118, "0.83%"]);
   expect(csvRows[2][7]).toBe("Unavailable");
+  expect(String(csvRows[1][12])).toContain("These numbers are a minimum: readers who decline analytics are not counted.");
   expect(String(csvRows[1][12])).toContain("TRUNCATED");
   expect(String(csvRows[1][12])).toContain("sampled data");
   expect(analyticsCsv(csvRows)).toContain('"\'=HYPERLINK(1)"');
+});
+
+it("counts the last day of a month as a complete month", () => {
+  expect(underwritingMonthComplete("2026-12", "2026-12-30")).toBe(false);
+  expect(underwritingMonthComplete("2026-12", "2026-12-31")).toBe(true);
 });
 
 it("shows unavailable dashes instead of zeros in underwriting KPI cards when GA4 is unavailable", async () => {

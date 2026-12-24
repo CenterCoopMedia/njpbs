@@ -9,6 +9,7 @@ const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
 const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
 
+const { AUDIT_COLLECTIONS } = require("./lib/audit");
 const { can } = require("./lib/rbac");
 
 const MAILCHIMP_KEY = defineSecret("CMS_ANALYTICS_MAILCHIMP_KEY");
@@ -27,6 +28,7 @@ const CACHE_MS = 10 * 60 * 1000;
 const DAY_MS = 86400000;
 const UNDERWRITING_ROW_LIMIT = 500;
 const UNDERWRITING_LOOKBACK_MONTHS = 12;
+const UNDERWRITING_HISTORY_LIMIT = 200;
 const METRICS = [
   "activeUsers",
   "newUsers",
@@ -207,23 +209,37 @@ function underwritingRows(report, advertisers = new Map()) {
   return { rows, truncated };
 }
 
-async function loadUnderwritingAdvertisers() {
-  try {
-    const snapshot = await db.collection("cmsSettings").doc("public-underwriting").get();
-    if (!snapshot?.exists) return new Map();
-    const data = snapshot.data() || {};
-    const map = new Map();
-    const items = data.published?.values?.items;
-    if (!Array.isArray(items)) return map;
+/**
+ * Sponsor names per booking ID, from the published settings. The version history
+ * supplies the name of a booking that staff removed after it ran; drafts never do.
+ */
+async function loadUnderwritingAdvertisers(firestore = db) {
+  const map = new Map();
+  const addNames = (items) => {
+    if (!Array.isArray(items)) return;
     for (const item of items) {
       if (typeof item?.id === "string" && typeof item?.advertiser === "string" && item.advertiser.trim()) {
-        map.set(item.id, item.advertiser.trim().slice(0, 120));
+        if (!map.has(item.id)) map.set(item.id, item.advertiser.trim().slice(0, 120));
       }
     }
-    return map;
-  } catch {
-    return new Map();
+  };
+  const current = firestore.collection("cmsSettings").doc("public-underwriting").get();
+  const history = firestore
+    .collection(AUDIT_COLLECTIONS.versionHistory)
+    .where("collection", "==", "cmsSettings")
+    .where("documentId", "==", "public-underwriting")
+    .orderBy("at", "desc")
+    .orderBy("__name__", "desc")
+    .select("after.published.values.items")
+    .limit(UNDERWRITING_HISTORY_LIMIT)
+    .get();
+  // Newest first, so the current name of a booking wins. A failed read leaves only its names out.
+  const [now, earlier] = await Promise.allSettled([current, history]);
+  if (now.status === "fulfilled") addNames(now.value.data()?.published?.values?.items);
+  if (earlier.status === "fulfilled") {
+    for (const entry of earlier.value.docs) addNames(entry.data().after?.published?.values?.items);
   }
+  return map;
 }
 
 async function fetchGa4(days, now, config, fetchFn = fetch, advertisers = new Map()) {
@@ -356,9 +372,9 @@ async function fetchGa4(days, now, config, fetchFn = fetch, advertisers = new Ma
     notes.push(`No traffic was reported before ${firstActive.date} in this range; those days are shown as zero.`);
   const underwritingParsed = underwritingRows(reports[11], advertisers);
   const underwritingNotes = [
-    "Consented GA4 view_promotion (50% in view) and select_promotion events on njpbs.org and www.njpbs.org.",
-    "Covers up to 12 prior calendar months plus the current month through yesterday, independent of the 7/30/90-day audience selector.",
-    "Visitors who decline analytics, send Global Privacy Control, or block Google Analytics are not counted; pages with video or children's content carry no underwriting.",
+    "Google Analytics counts these views and clicks on njpbs.org and www.njpbs.org (view_promotion and select_promotion events).",
+    "The table covers the 12 months before this one, and this month through yesterday. The reporting period above does not change it.",
+    "Readers who decline analytics, send Global Privacy Control, or block Google Analytics are not counted. Pages with video or children's content show no sponsor spots.",
   ];
   if (underwritingParsed.truncated) {
     underwritingNotes.push("GA4 returned the maximum underwriting rows for this range; older rows may be omitted.");
@@ -623,5 +639,6 @@ module.exports = {
   fetchCloudflare,
   periods,
   requestJson,
+  loadUnderwritingAdvertisers,
   underwritingStartDate,
 };

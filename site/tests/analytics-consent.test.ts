@@ -427,7 +427,7 @@ describe("underwriting proof-of-performance analytics", () => {
     return root;
   }
 
-  it("records select_promotion clicks and middle-button auxclicks only when consented, visible, and valid", () => {
+  it("counts one click per page view, and only when consented, visible, and valid", () => {
     const root = setupConsentedPage(`
       <aside class="underwriting" data-underwriting-booking="sponsor-2027" data-underwriting-spot="in-article" data-underwriting-site="njpbs">
         <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor" /></a>
@@ -463,12 +463,19 @@ describe("underwriting proof-of-performance analytics", () => {
       ],
     });
 
-    // Middle-button auxclick sends select_promotion; right-button auxclick is ignored.
+    // A second click on the same spot is not counted again.
     gtag.mockClear();
+    recordUnderwritingClick({ type: "click", button: 0, target: link } as unknown as MouseEvent);
+    recordUnderwritingClick({ type: "auxclick", button: 1, target: link } as unknown as MouseEvent);
+    expect(gtag).not.toHaveBeenCalled();
+
+    // On another spot, a middle-button auxclick counts; a right-button auxclick does not.
+    link.closest("aside")!.dataset.underwritingSpot = "banner";
     recordUnderwritingClick({ type: "auxclick", button: 2, target: link } as unknown as MouseEvent);
     expect(gtag).not.toHaveBeenCalled();
     recordUnderwritingClick({ type: "auxclick", button: 1, target: link } as unknown as MouseEvent);
     expect(gtag).toHaveBeenCalledTimes(1);
+    link.closest("aside")!.dataset.underwritingSpot = "rail";
 
     // Hidden booking click is ignored.
     gtag.mockClear();
@@ -481,7 +488,8 @@ describe("underwriting proof-of-performance analytics", () => {
     expect(gtag).not.toHaveBeenCalled();
   });
 
-  it("records rendered-in-view impressions once per booking, spot and site, waiting for consent, visibility, and loaded creative", () => {
+  it("counts a view once per booking, spot and site after one unbroken second with consent, visibility, and a loaded creative", () => {
+    vi.useFakeTimers();
     const root = setupConsentedPage(`
       <aside class="underwriting" data-underwriting-booking="sponsor-2027" data-underwriting-spot="rail" data-underwriting-site="njpbs">
         <a class="underwriting__link" href="https://sponsor.example.org/"><img alt="Example Sponsor" /></a>
@@ -535,11 +543,24 @@ describe("underwriting proof-of-performance analytics", () => {
     (window as TestWindow).gtag = gtag;
     const stop = initUnderwritingImpressions();
 
+    const see = (index: number, ratio: number) =>
+      ioCallback?.(
+        [
+          {
+            target: imgs[index],
+            isIntersecting: ratio > 0,
+            intersectionRatio: ratio,
+          } as unknown as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver,
+      );
+
     // Partial visibility (< 0.5) does not record.
     ioCallback?.(
       [{ target: imgs[0], isIntersecting: true, intersectionRatio: 0.3 } as unknown as IntersectionObserverEntry],
       {} as IntersectionObserver,
     );
+    vi.advanceTimersByTime(5000);
     expect(gtag).not.toHaveBeenCalled();
 
     // Full visibility before consent is remembered but not sent yet.
@@ -551,11 +572,32 @@ describe("underwriting proof-of-performance analytics", () => {
       ],
       {} as IntersectionObserver,
     );
+    vi.advanceTimersByTime(5000);
     expect(gtag).not.toHaveBeenCalled();
 
-    // Granting consent flushes visible non-hidden loaded creatives and deduplicates rail copies.
+    // Consent starts the second. Scrolling away or hiding the tab starts it again.
+    const views = () => gtag.mock.calls.filter((call) => call[0] === "event" && call[1] === "view_promotion");
     root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
-    const promotionCalls = gtag.mock.calls.filter((call) => call[0] === "event" && call[1] === "view_promotion");
+    vi.advanceTimersByTime(999);
+    see(0, 0.2);
+    see(1, 0);
+    vi.advanceTimersByTime(5000);
+    expect(views()).toHaveLength(0);
+    see(0, 0.75);
+    see(1, 0.9);
+    vi.advanceTimersByTime(900);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(5000);
+    expect(views()).toHaveLength(0);
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(999);
+    expect(views()).toHaveLength(0);
+
+    // A full second counts once for the two rail copies.
+    vi.advanceTimersByTime(1);
+    const promotionCalls = views();
     expect(promotionCalls).toHaveLength(1);
     expect(promotionCalls[0][2]).toEqual({
       promotion_id: "sponsor-2027",
@@ -577,12 +619,14 @@ describe("underwriting proof-of-performance analytics", () => {
       [{ target: imgs[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
       {} as IntersectionObserver,
     );
-    expect(gtag.mock.calls.filter((call) => call[1] === "view_promotion")).toHaveLength(1);
+    vi.advanceTimersByTime(5000);
+    expect(views()).toHaveLength(1);
 
     // Broken image (complete=true, naturalWidth=0) does not record.
     setImageLoaded(imgs[2], true, 0);
     imgs[2].dispatchEvent(new Event("load"));
-    expect(gtag.mock.calls.filter((call) => call[1] === "view_promotion")).toHaveLength(1);
+    vi.advanceTimersByTime(5000);
+    expect(views()).toHaveLength(1);
 
     // Once image loads with non-zero naturalWidth, impression fires once.
     setImageLoaded(imgs[2], true, 300);
@@ -590,7 +634,8 @@ describe("underwriting proof-of-performance analytics", () => {
       [{ target: imgs[2], isIntersecting: true, intersectionRatio: 0.8 } as unknown as IntersectionObserverEntry],
       {} as IntersectionObserver,
     );
-    const allViews = gtag.mock.calls.filter((call) => call[1] === "view_promotion");
+    vi.advanceTimersByTime(1000);
+    const allViews = views();
     expect(allViews).toHaveLength(2);
     expect(allViews[1][2]).toMatchObject({
       promotion_id: "sponsor-2027",
@@ -599,5 +644,6 @@ describe("underwriting proof-of-performance analytics", () => {
     });
 
     stop();
+    vi.useRealTimers();
   });
 });
