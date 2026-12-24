@@ -31,6 +31,7 @@ import { postPrintVideoUrls } from "../lib/post-print-videos";
 import { postIndexFilterHref } from "../lib/post-index-links";
 import { groupLinkCardDirectories } from "../../../packages/content-core/src/link-card-directory-groups";
 import PostByline from "./PostByline.astro";
+import PostCorrections from "./PostCorrections.astro";
 import StoryListLine from "./StoryListLine.astro";
 import StoryListBox from "./StoryListBox.astro";
 import type { StoryListView } from "../lib/story-list";
@@ -198,6 +199,7 @@ const sidebarGroups = groupLinkCardDirectories(
           archive={archive}
           wordPressStory={wordPressStory}
         />
+        <PostCorrections post={post} />
         <PostShareControls title={post.title} url={canonicalUrl} placement="top" />
       </div>
 

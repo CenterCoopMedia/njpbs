@@ -5,6 +5,7 @@ import type { CollectionEntry } from "astro:content";
 import PostPublication from "./PostPublication.astro";
 import PostBlockList from "./PostBlockList.astro";
 import PostByline from "./PostByline.astro";
+import PostCorrections from "./PostCorrections.astro";
 import StoryListLine from "./StoryListLine.astro";
 import StoryListBox from "./StoryListBox.astro";
 import type { StoryListView } from "../lib/story-list";
@@ -86,6 +87,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
         updatedDate={post.updatedDate}
         wordPressStory={isWordPressStory(post)}
       />
+      <PostCorrections post={post} />
       <PostShareControls title={post.title} url={canonicalUrl} placement="top" />
       <p class="interactive-data__inventory">{inventoryText}</p>
     </div>

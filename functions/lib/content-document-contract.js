@@ -22,6 +22,7 @@ const { parseLiveBlogDraft, assertLiveBlogReady } = require("./live-blog");
 const { postPresentationTagError } = require("./post-formats");
 const { isPostLeadMedia } = require("./post-lead-media");
 const { isPostSidebar } = require("./post-sidebar");
+const { postCorrectionsError } = require("./post-corrections");
 const { relatedPostIdsError } = require("./related-posts");
 const { parsePublishInstant } = require("./publish-instant");
 const { pageThemeError, publishedLayoutError } = require("./content-metadata");
@@ -214,6 +215,7 @@ const CONTENT_DOCUMENT_CONTRACTS = Object.freeze({
       publishedLayout: "publishedLayout",
       postSidebar: "postSidebar",
       relatedPostIds: "relatedPostIds",
+      corrections: "postCorrections",
       title: "text",
       summary: "string",
       excerpt: "string",
@@ -326,6 +328,8 @@ function fieldTypeError(field, rule, value, kind) {
       return isPostSidebar(value) ? null : "Check the Post sidebar settings.";
     case "relatedPostIds":
       return relatedPostIdsError(value);
+    case "postCorrections":
+      return postCorrectionsError(value);
     case "homeCompositionVersion":
       return value === 1 || value === 2 ? null : "The Home composition version is invalid.";
     case "dataHubCompositionVersion":

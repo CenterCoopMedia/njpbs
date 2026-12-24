@@ -804,6 +804,7 @@ const POST_INDEX_LIMIT = 1000;
 const POST_INDEX_WAIT_MS = 8000;
 /** Metadata that a Post's own page shows and the list does not. */
 const NOT_LISTED = [
+  "corrections",
   "heroBackgroundImage",
   "heroBackgroundPosition",
   "postSidebar",

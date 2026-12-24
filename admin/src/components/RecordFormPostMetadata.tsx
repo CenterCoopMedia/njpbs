@@ -3,6 +3,7 @@ import { publicPostTopics } from "../../../packages/content-core/src/post-format
 import type { ReactNode } from "react";
 import type { BylineAuthorOption } from "../lib/functions";
 import type { BentoPanel } from "./EditorBento";
+import { PostCorrectionsEditor } from "./PostCorrectionsEditor";
 import { Icon } from "./ui/Icon";
 
 export function renderPostStoryMetadata(
@@ -163,4 +164,32 @@ export function buildPostMetadataPanels({
       },
     ];
   });
+}
+
+/** Only a story that readers could see needs a correction. A story from the NJ Spotlight site was public there. */
+export function buildCorrectionsPanel(
+  record: Record<string, unknown>,
+  disabled: boolean,
+  changeField: (field: EditorField, value: unknown) => void,
+): BentoPanel[] {
+  const hasCorrections = Array.isArray(record.corrections) && record.corrections.length > 0;
+  if (!hasCorrections && record.published == null && !String(record.id ?? "").startsWith("wp-njspotlight-news-"))
+    return [];
+  return [
+    {
+      id: "corrections",
+      title: "Corrections",
+      defaultZone: "side",
+      defaultCollapsed: !hasCorrections,
+      body: (
+        <PostCorrectionsEditor
+          value={record.corrections}
+          disabled={disabled}
+          onChange={(value) =>
+            changeField({ key: "corrections", label: "Corrections", help: "", kind: "text", required: false }, value)
+          }
+        />
+      ),
+    },
+  ];
 }

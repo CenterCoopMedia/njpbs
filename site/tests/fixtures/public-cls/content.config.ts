@@ -122,6 +122,9 @@ const posts = [
     spotlightNews: true,
     path: "/njspotlight/spotlight-community-reporting/",
     title: "Spotlight community reporting",
+    corrections: [
+      { date: "2026-12-24", text: "An earlier version gave the wrong year for the county vote. It was 2025." },
+    ],
     categories: ["News"],
     tags: [],
   },

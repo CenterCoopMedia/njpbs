@@ -128,6 +128,7 @@ const cmsPosts = defineCollection({
     publishedLayout: z.enum(PUBLISHED_LAYOUTS).optional(),
     postSidebar: z.custom<PostSidebar>(isPostSidebar).optional(),
     relatedPostIds: z.array(z.string()).optional(),
+    corrections: z.array(z.object({ date: z.string(), text: z.string() })).optional(),
     summary: z.string(),
     excerpt: z.string(),
     categories: z.array(z.string()),

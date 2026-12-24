@@ -168,6 +168,7 @@ async function planReplacement(firestore, id, postId, baseVersion, { now = new D
     excerpt: source.excerpt ?? "",
     leadMedia: source.leadMedia ?? null,
     spotlightNews: true,
+    ...(source.corrections ? { corrections: source.corrections } : {}),
   };
   const { assetIds } = collectWorkingMediaUsage({ collection: "cmsPosts", documentId: postId, document });
   if (!(await addToLibrary(firestore, assetIds, now))) throw new ArchiveError(409, LIBRARY_FULL);

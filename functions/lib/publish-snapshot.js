@@ -7,7 +7,7 @@ const { approvedElectionBlocks } = require("./election-results-approval");
 // blocks and every viewer-visible metadata field are copied here together so a
 // later draft edit cannot partially leak into the live page.
 
-const { isCalendarDay, resolveDisplayDate } = require("./editorial-dates");
+const { isCalendarDay, resolveDisplayDate, stationCalendarDay } = require("./editorial-dates");
 const { parseHomeHero } = require("./home-hero");
 const { isRichTextDoc, parseBlocks } = require("./content-blocks");
 const { bioPlacementError, containsBio } = require("./bio-profiles");
@@ -21,6 +21,7 @@ const { serviceCompositionError } = require("./service-composition");
 const { parseScheduleCopy } = require("./schedule-copy");
 const { isPostLeadMedia, leadVideoBlocks } = require("./post-lead-media");
 const { isPostSidebar } = require("./post-sidebar");
+const { publicPostCorrectionsError, postCorrectionsError } = require("./post-corrections");
 const { relatedPostIdsError } = require("./related-posts");
 const { videoCopies, previousVideoCopies, pendingPublicRevision } = require("./public-video-references");
 const { pageThemeError, publishedLayoutError } = require("./content-metadata");
@@ -93,6 +94,7 @@ const POST_METADATA_FIELDS = [
   "disableStoryCtas",
   "postSidebar",
   "relatedPostIds",
+  "corrections",
   "type",
   "spotlightNews",
   "spotlightArchive",
@@ -324,6 +326,10 @@ function createPublishedSnapshot({
     }
     const relatedError = relatedPostIdsError(document.relatedPostIds, document.id);
     if (relatedError) throw new PublishSnapshotError(relatedError);
+    const correctionsError = allowIncompletePresentation
+      ? postCorrectionsError(document.corrections)
+      : publicPostCorrectionsError(document.corrections, stationCalendarDay(publishedAt));
+    if (correctionsError) throw new PublishSnapshotError(correctionsError);
     if (document.liveBlog !== undefined) {
       try {
         const project = allowIncompletePresentation

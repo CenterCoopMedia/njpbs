@@ -974,6 +974,17 @@ describe("cmsRestoreRevision", () => {
     });
   }
 
+  it("keeps the corrections of the current Post on restore", async () => {
+    const corrections = [{ date: "2026-08-12", text: "The vote was in 2025." }];
+    await seedLegacyBylinePost(db, { current: { corrections }, historical: { corrections: [] } });
+
+    expect((await restoreLegacyBylinePost(db)).statusCode).toBe(200);
+    expect((await db.collection("cmsPosts").doc("story-1").get()).data()).toMatchObject({
+      title: "Historical headline",
+      corrections,
+    });
+  });
+
   it("converts a pre-contract free-text byline into one custom credit on restore", async () => {
     await seedLegacyBylinePost(db);
 

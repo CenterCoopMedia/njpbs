@@ -242,13 +242,17 @@ it("puts a story into the NJ PBS Post of the same story, which keeps its address
   await expect(claimReplacement(firestore, "wp-njspotlight-news-1", { postId: "other-copy" })).rejects.toThrow("another replacement");
   await firestore.doc(`wordpressArchivePosts/${id}`).delete();
   expect((await replace({ post: "missing" })).code).toBe(400);
+  // Staff corrected the story in Posts before they chose to replace the NJ PBS copy.
+  const corrections = [{ date: "2020-05-03", text: "The line is 9 miles long." }];
+  const archive = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data().published;
+  await firestore.doc(`cmsPosts/${id}`).set({ ...archive.metadata, blocks: archive.blocks, corrections });
   expect((await replace()).value).toEqual({ id: post, version: 4 });
 
   const saved = (await firestore.doc(`cmsPosts/${post}`).get()).data();
   const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
   const { title, summary, date, credits } = published.metadata;
   expect(saved).toMatchObject({ title, summary, date, credits, slug: "rail-line-returns", previousSlugs: ["old-rail-line"],
-    spotlightNews: true, blocks: published.blocks.map(({ type, data }) => ({ type, data })) });
+    spotlightNews: true, corrections, blocks: published.blocks.map(({ type, data }) => ({ type, data })) });
   const history = await firestore.collection("cmsVersionHistory").where("documentId", "==", post).get();
   expect(history.docs[0].data()).toMatchObject({ before: { title: "Rail line returns" }, after: { title } });
 

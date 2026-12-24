@@ -630,6 +630,8 @@ export interface PostPublishedMetadata
   postSidebar?: import("./post-sidebar").PostSidebar;
   /** Live Posts listed as related links in the Reading layout (#364). */
   relatedPostIds?: string[];
+  /** What was wrong in this story and when it was put right (#360). */
+  corrections?: import("./post-corrections").PostCorrection[];
   title: string;
   /** Ordered editorial sections. The first non-empty value is the main category. */
   categories?: string[];
@@ -694,6 +696,8 @@ export interface PostRecord
   postSidebar?: import("./post-sidebar").PostSidebar;
   /** Live Posts listed as related links in the Reading layout (#364). */
   relatedPostIds?: string[];
+  /** What was wrong in this story and when it was put right (#360). */
+  corrections?: import("./post-corrections").PostCorrection[];
   title: string;
   /** Ordered editorial sections. The first non-empty value is the main category. */
   categories?: string[];
