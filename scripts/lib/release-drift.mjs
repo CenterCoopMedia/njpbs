@@ -442,9 +442,9 @@ export async function checkReleaseDrift({
   if (production) {
     const drift = [],
       others = [];
-    // Parts of other projects in the shared account come from the RELEASE_DRIFT_OTHER_PARTS variable, never from
-    // source (AGENTS.md: no private cloud namespace names in source), and unlisted names are printed only on request,
-    // because the workflow log is public.
+    // Parts of other projects in the shared account come from the RELEASE_DRIFT_OTHER_PARTS secret, never from
+    // source or a variable (AGENTS.md: no private cloud namespace names in source), and unlisted names are printed
+    // only on request, because the workflow log is public.
     // config-input: RELEASE_DRIFT_OTHER_PARTS, RELEASE_DRIFT_SHOW_UNLISTED
     const other = new Set(
       (env.RELEASE_DRIFT_OTHER_PARTS ?? "")

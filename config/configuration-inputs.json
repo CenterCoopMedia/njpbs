@@ -81,7 +81,7 @@
       "names": ["CLOUDFLARE_PUBLISHER_IMAGE_TOKEN", "CMS_PREVIEW_SMOKE_CREDENTIAL"]
     },
     {
-      "suppliers": ["github-variable", "process-environment"],
+      "suppliers": ["github-secret", "process-environment"],
       "names": ["RELEASE_DRIFT_OTHER_PARTS"]
     },
     {
