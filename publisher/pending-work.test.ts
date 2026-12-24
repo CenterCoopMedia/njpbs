@@ -10,7 +10,6 @@ const ACCOUNT = JSON.stringify({
 });
 const COMMIT_SHA = "a".repeat(40);
 const SERIALIZER_ID = "cloudflare-publisher";
-const QUEUE_ID = "abcdefghijklmnopqrst";
 const NOW = Date.parse("2026-09-10T20:00:00.000Z");
 const options = {
   account: ACCOUNT,

@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { type GetObjectCommand, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { expect, it, vi } from "vitest";
@@ -9,7 +8,6 @@ import { publicationTarget } from "../../functions/lib/publication-target.js";
 
 const QUEUE_ID = "11111111111111111111";
 const INPUT = Buffer.from('{"frozen":true}\n');
-const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 const PREFIX = `publication/${QUEUE_ID}`;
 
 it("keeps development inputs in its exact private bucket", async () => {
