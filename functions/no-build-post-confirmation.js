@@ -50,6 +50,9 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
     readback = readbackOptions,
     // The author pages of the NJ Spotlight archive are on development only (#1395).
     archiveAuthors = DEVELOPMENT,
+    saveStories = DEVELOPMENT
+      ? (changes) => require("./lib/spotlight-stories").saveStories(changes, { secret: CMS_EDGE_ORIGIN_SECRET.value() })
+      : null,
     ...network
   } = deps;
   return async (event) => {
@@ -154,9 +157,12 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       });
       return;
     }
-    if (queue?.transport === TRANSPORT && queue.status === "success" && before?.status !== "success" && archiveAuthors)
-      // Loaded here: production does not use it. A failure repeats this event.
-      await require("./lib/spotlight-authors").followStory(firestore, queue.noBuildPost.postId);
+    if (queue?.transport === TRANSPORT && queue.status === "success" && before?.status !== "success") {
+      // Loaded here: production does not use them. A failure repeats this event.
+      const { postId } = queue.noBuildPost;
+      if (archiveAuthors) await require("./lib/spotlight-authors").followStory(firestore, postId);
+      if (saveStories) await require("./lib/spotlight-stories").followStoryRow(firestore, postId, saveStories);
+    }
     if (
       queue?.transport !== TRANSPORT ||
       (!postProofDue(queue, Date.now()) &&
