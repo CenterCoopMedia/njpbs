@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "./Primitives";
 import "./Sheet.css";
+import { focusIsLost } from "../../lib/focus-lost";
 
 export type SheetSnap = "peek" | "half" | "full";
 const SNAPS: readonly SheetSnap[] = ["peek", "half", "full"];
@@ -75,8 +76,7 @@ export function Sheet({
       // an action that closed the sheet to focus something else, such as a transcript field, keeps
       // that focus.
       requestAnimationFrame(() => {
-        const active = document.activeElement;
-        const lost = !active || active === document.body || Boolean(root.current?.contains(active));
+        const lost = focusIsLost() || Boolean(root.current?.contains(document.activeElement));
         if (lost && target.isConnected) target.focus();
       });
     }

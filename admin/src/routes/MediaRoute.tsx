@@ -181,6 +181,7 @@ import { createMediaSecondarySurface, type MediaSecondaryLoader } from "./MediaR
 import { lazyPage, PageFileBoundary, PageFileMessage } from "../components/PageFileRecovery";
 import { pageReload } from "../lib/page-file-load";
 import { useMediaLibraryList, type MediaLibraryListState } from "../lib/use-media-library-list";
+import { focusIsLost } from "../lib/focus-lost";
 
 const loadMediaSecondaryModule: MediaSecondaryLoader = () => import("./MediaSecondaryRoutes");
 const reloadMediaDocument = () => pageReload.now();
@@ -544,8 +545,7 @@ export function MediaLibrarySurface({
     if (blocker.state !== "unblocked") return;
     const trigger = heldPopoverTrigger.current;
     heldPopoverTrigger.current = null;
-    const active = document.activeElement;
-    if (!trigger?.isConnected || (active && active !== document.body && active.isConnected)) return;
+    if (!trigger?.isConnected || !focusIsLost()) return;
     trigger.focus();
   }, [blocker.state]);
 

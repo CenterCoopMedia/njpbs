@@ -70,6 +70,7 @@ import {
   type ComparisonDraft,
   type LineDraft,
 } from "./cost-ledger-drafts";
+import { focusIsLost } from "../lib/focus-lost";
 export type { CostLedgerView, CostLedgerTransport } from "./cost-ledger-drafts";
 
 function downloadCsv(csv: string, period: string): void {
@@ -147,9 +148,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   useEffect(() => {
     if (monthReview) return;
     const sheet = document.querySelector<HTMLElement>('.cost-ledger-inspector[role="dialog"]');
-    const active = document.activeElement;
-    if (sheet && (active === document.body || (active instanceof HTMLButtonElement && active.disabled)))
-      sheet.querySelector<HTMLElement>(".ui-inspector-heading")?.focus();
+    if (sheet && focusIsLost()) sheet.querySelector<HTMLElement>(".ui-inspector-heading")?.focus();
   }, [saving, loadingPeriod, reloadRequired, selectedLine, monthReview, saveError, task]);
   useEffect(() => {
     if (compactDetails) setSelectedLine((current) => (current === undefined ? null : current));
@@ -601,7 +600,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
       const generation = readGeneration.current;
       await read;
       requestAnimationFrame(() => {
-        if (generation === readGeneration.current && document.activeElement === document.body) {
+        if (generation === readGeneration.current && focusIsLost()) {
           document.querySelector<HTMLSelectElement>('select[aria-label="Ledger month"]')?.focus();
         }
       });

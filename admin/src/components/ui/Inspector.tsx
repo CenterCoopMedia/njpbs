@@ -19,6 +19,7 @@ import { ActionControl } from "./ActionControl";
 import { FOCUSABLE, useMediaQuery } from "./floating";
 import { Icon } from "./Icon";
 import "./Inspector.css";
+import { focusIsLost } from "../../lib/focus-lost";
 
 interface InspectorBaseProps {
   /** A desktop companion already present on load can preserve current focus. Modal sheets always focus. */
@@ -253,8 +254,7 @@ export function Inspector({
   const restoreFocus = useCallback(() => {
     const opener = openerRef.current;
     openerRef.current = null;
-    const active = document.activeElement;
-    const lost = !active || active === document.body || Boolean(sheetRef.current?.contains(active));
+    const lost = focusIsLost() || Boolean(sheetRef.current?.contains(document.activeElement));
     if (!lost) return;
     if (opener?.isConnected) {
       opener.focus();

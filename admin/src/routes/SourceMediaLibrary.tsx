@@ -203,6 +203,7 @@ import {
 } from "../lib/video-viewer-layout";
 import { samePosterObject, sharePosterRead, VideoPoster } from "./SourceMediaPoster";
 import { useSourceVideoPreviewRead } from "../lib/use-source-video-preview-read";
+import { focusIsLost } from "../lib/focus-lost";
 
 export { sharePosterRead, VideoPoster };
 
@@ -1757,8 +1758,7 @@ export function SourceMediaLibrary({
     // A reload after an action moves focus itself when the page is ready.
     if (!shownSearchRevision || actionFocus.current) return;
     // A remount can remove the focused result. Keep focus in the library.
-    const active = document.activeElement;
-    if (!active || active === document.body || !active.isConnected) document.getElementById("video-search")?.focus();
+    if (focusIsLost()) document.getElementById("video-search")?.focus();
   }, [shownSearchRevision]);
   const [viewerOrder, setViewerOrder] = useState<SourceMediaAssetSummary[]>([]);
   const [quickLook, setQuickLook] = useState<QuickLookVideoSession | null>(null);

@@ -48,6 +48,7 @@ import { WorkspaceActions } from "./WorkspaceActions";
 import { RecycleBin, type RecycleBinPage } from "./RecycleBin";
 import { NewPostChoice } from "./NewPostChoice";
 import { postTemplatesPath } from "../lib/routes";
+import { focusIsLost } from "../lib/focus-lost";
 
 interface ContentLibraryProps {
   postOnly?: boolean;
@@ -277,8 +278,8 @@ function ContentLibraryContent({
     if (!returnSaveViewFocus.current || saveViewFormOpen || savingView || archiving) return;
     returnSaveViewFocus.current = false;
     const frame = requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (active === document.body || saveViewFormRef.current?.contains(active)) saveViewTriggerRef.current?.focus();
+      if (focusIsLost() || saveViewFormRef.current?.contains(document.activeElement))
+        saveViewTriggerRef.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [saveViewFormOpen, savingView, archiving]);
@@ -605,8 +606,7 @@ function ContentLibraryContent({
       return;
     }
     await persistSavedViewMutation({ type: "add", view }, () => {
-      const active = document.activeElement;
-      returnSaveViewFocus.current = active === document.body || Boolean(saveViewFormRef.current?.contains(active));
+      returnSaveViewFocus.current = focusIsLost() || Boolean(saveViewFormRef.current?.contains(document.activeElement));
       setViewName("");
       setSaveViewFormOpen(false);
     });

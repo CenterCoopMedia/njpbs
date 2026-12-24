@@ -30,6 +30,7 @@ import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { CardPublicationStatus, LifecycleVersionState } from "./LifecycleVersionState";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { usePublicationMetadata } from "../context/PublicContentStatusContext";
+import { focusIsLost } from "../lib/focus-lost";
 
 interface LifecycleActionsPanelProps {
   collection: "cmsPages" | "cmsPosts";
@@ -435,10 +436,9 @@ export function LifecycleActionsPanel({
   function focusTitleBeforeControlsLeave() {
     const active = document.activeElement;
     if (
-      !active ||
-      active === document.body ||
+      focusIsLost() ||
       confirmationRef.current?.contains(active) ||
-      active.closest(".editor-actions .post-template-actions")
+      active?.closest(".editor-actions .post-template-actions")
     ) {
       document.getElementById("page-title")?.focus({ preventScroll: true });
     }

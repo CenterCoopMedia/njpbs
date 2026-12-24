@@ -5,6 +5,7 @@ import { buttonClassName, type ButtonVariant, type ButtonSize } from "./ui/Primi
 import { useControlSize } from "../context/ControlSizingContext";
 import { Icon, type IconName } from "./ui/Icon";
 import { createPopper } from "@popperjs/core";
+import { focusIsLost } from "../lib/focus-lost";
 
 /** Keep the menu on screen whether its actions are in the header or form footer. */
 export function PostTemplateActions({
@@ -44,7 +45,7 @@ export function PostTemplateActions({
       wasOpen.current &&
       !open &&
       closeOnAction &&
-      (document.activeElement === document.body || menu.current?.contains(document.activeElement))
+      (focusIsLost() || menu.current?.contains(document.activeElement))
     ) {
       trigger.current?.focus();
     }
