@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 import { videoTime } from "../../lib/video-production";
 import "./VideoReviewSeek.css";
 
-/** A seek line with the comment lane immediately above it, independent of native controls. */
+/**
+ * The Comments bar. It shows where each comment is and opens it, and it seeks in steps of 0.01 seconds.
+ * The player's own bar can do neither, so both stay, and this one has a visible name.
+ */
 export function VideoReviewSeek({
   children,
   currentSeconds,
@@ -23,7 +26,7 @@ export function VideoReviewSeek({
     <div className="video-review-seek" data-viewer-keys="off">
       {children}
       <input
-        aria-label="Review video position"
+        aria-label="Comments bar, video position"
         aria-valuetext={`${videoTime(currentSeconds)} of ${videoTime(duration)}`}
         type="range"
         min={0}
