@@ -1749,8 +1749,15 @@ it("reads every Post beside a faulty one, then only the faulty ones, and names t
   expect(send.mock.calls[0][0]).toContain("2 Posts fail their public check");
   expect(send.mock.calls[0][0]).toContain("(settings-post-1)");
   expect((await queueRef.get()).data().consumerReceipts).toBeUndefined();
-  faulty.clear();
+  // When a Page input is missing, the update no longer waits for the Posts alone.
+  const contextRef = firestore.doc("system/publicDeployment/contexts/public"), { externalInputs } = (await contextRef.get()).data();
+  await contextRef.update({ externalInputs: FieldValue.delete() });
   time = (await proofRef.get()).data().nextAttemptAt + 1;
+  expect((await run()).missingPages).toEqual(["live", "schedule"]);
+  expect(await openPosts()).toBeNull();
+  await contextRef.update({ externalInputs });
+  faulty.clear();
+  time = ((await proofRef.get()).data().nextAttemptAt ?? time) + 1;
   expect(await run()).toEqual({ confirmed: true });
   expect(visited.size).toBe(2);
   expect(await openPosts()).toBeNull();

@@ -171,7 +171,10 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
             budgetEnds,
             ...(postsOpen
               ? { failureReason, openPosts: { ids: missingPosts.slice(0, MAX_OPEN_POSTS), count: missingPosts.length } }
-              : {}),
+              : // Another input holds the update now, so the stories of an earlier run are not the reason.
+                waitingForInputs
+                ? { openPosts: FieldValue.delete() }
+                : {}),
             ...checkpointUpdate,
           });
           return false;
