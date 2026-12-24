@@ -412,7 +412,7 @@ export function VideoReplaceButton({
           ? "The new viewing copy is ready. It goes into use after the transcript or clip work on this video finishes."
           : copyOnly
             ? "Preparing the viewing copy. The current viewing copy stays available."
-            : "Preparing replacement and updating published players. The current viewing copy stays available."
+            : "Preparing the new file. The current one stays available."
         : waiting
           ? `The new ${copyOnly ? "viewing copy" : "file"} is ready to watch.`
           : failed

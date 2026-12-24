@@ -52,6 +52,13 @@ import { tagMatchKey, tagsToTokens, tokensToTags } from "../../lib/media-tags";
 import { mediaCategoryLabel } from "../../lib/use-media-categories";
 import { mediaOriginLabel } from "../../lib/media-origin";
 
+const DELETE_HELP = {
+  audio: "Only unused uploaded audio can be deleted. You can restore it from the Audio recycle bin.",
+  document:
+    "Only unused documents can be deleted. A deleted document cannot be restored; the original file is kept for audit.",
+  image: "Only unused images can be deleted. You can restore an image from the recycle bin for 30 days.",
+};
+
 const MEDIA_FILENAME_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
   "image/jpeg": ["jpg", "jpeg"],
   "image/png": ["png"],
@@ -1070,11 +1077,7 @@ function MediaInspectorContent({
 
           {canEdit && asset.source === "upload" ? (
             <DangerZone heading={mediaLabels.deleteAction}>
-              <p className="media-inspector-field-help">
-                {asset.kind === "audio"
-                  ? "Only unused uploaded audio can be deleted. You can restore it from the Audio recycle bin."
-                  : "Only unused uploaded media can be deleted. The original file stays retained for audit and recovery, but staff cannot select it for new content."}
-              </p>
+              <p className="media-inspector-field-help">{DELETE_HELP[deleteKindFor(asset)]}</p>
               {deleteError ? (
                 <InlineMessage tone="error" title="Media was not deleted">
                   <span>{deleteError}</span>

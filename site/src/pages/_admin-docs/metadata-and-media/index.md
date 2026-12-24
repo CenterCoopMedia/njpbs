@@ -129,8 +129,9 @@ You can resolve, reopen or assign a thread when you wrote its first comment, upl
 media or have the thread assigned to you.
 
 To give a comment to one person, select **Assign**, choose a name under **Assign to** and select
-**Save assignee**. The comment then shows **Assigned to** with that name. Choose **No one** to take the
-assignment away. Boardwalk refuses a person who cannot open the item.
+**Save assignee**. The list has the active staff accounts that have a name. If a colleague is not in it,
+ask an administrator to check that the account is active and has a name. The comment then shows
+**Assigned to** with that name. Choose **No one** to take the assignment away. Boardwalk refuses a person who cannot open the item.
 
 A comment on a video can carry a time. Use **Use current time** or **Use current frame** before you
 select **Add comment**. To comment on spoken words, open the menu beside a transcript passage and choose
@@ -361,17 +362,17 @@ actions** always show.
   page** in the toolbar's **More actions** does the same without the keyboard.
   Escape clears the selection, then closes details, then clears the search.
 - Right-click a card, or press Shift+F10, for the same actions as **More
-  actions**: **Open details**, **Add to favorites**, **Add to collection**,
-  **Select**, **Copy link** and **Delete from library**. **Delete from library**
-  opens details at the confirmation, so nothing is deleted until you confirm.
+  actions**: **Open**, **Quick Look**, **Download**, **Add to favorites**, **Add to collection**,
+  **Select**, **Copy link** and **Delete…**. **Delete…**
+  asks you to confirm first, so nothing is deleted until you select **Delete**.
 - Rest the pointer on a card, or keep keyboard focus on it, for a moment to see
   its full name, type, size, category, update time and tags.
 
 ### Restore a deleted image
 
-On **Images**, choose **More actions → Recycle bin** to see deleted images in categories you can manage. The list shows each thumbnail, name, category, the name of the staff member who deleted it (when your account can view users), or **A staff member**, deletion time and days remaining in its 30-day retention period. Images due for removal soonest come first. **Due for removal** means the deadline has arrived or passed. The removal deadline marks eligibility; it does not confirm that storage removal has run.
+On **Images**, choose **More actions → Recycle bin** to see deleted images in categories you can manage. The list shows each thumbnail, name, category, the name of the staff member who deleted it (when your account can view users), or **A staff member**, deletion time and days remaining in its 30-day retention period. The item that was deleted last comes first. **Due for removal** means the deadline has arrived or passed. The removal deadline marks eligibility; it does not confirm that storage removal has run.
 
-Choose **Restore** beside an image to return it to the active library. A success message confirms the restore. If a category is archived, restore the image's primary and assigned categories first. If the library is full, make room before trying again. If the image changed, choose **Refresh bin** and review it before retrying. **Being removed** means the image cannot be restored. There is no **Delete now** action in this view. The same bin also lists deleted videos, audio and collections that you can manage.
+Choose **Restore** beside an image to return it to the active library. A success message confirms the restore. If a category is archived, restore the image's primary and assigned categories first. If the library is full, make room before trying again. If the image changed, the bin loads again: check the image, then choose **Restore** again. **Being removed** means the image cannot be restored. **Delete permanently** appears only for an administrator who has that right. The same bin also lists deleted videos, audio and collections that you can manage.
 
 If an upload in the Media library matches an existing file that cannot be opened in the active library, staff who can open the bin can choose **Find it in the Recycle bin**. The link keeps filters from Images only; uploads on other tabs open the bin without carried filters. Editor and post-template image pickers direct staff with bin access to the Media library's Recycle bin, so you can keep your editor open. If you cannot open the bin, ask a media manager to restore the image. Confirm leaving the upload form if you have unsaved changes. Restoring keeps the existing image's details; it does not apply the metadata entered for the refused upload.
 
