@@ -15,7 +15,11 @@ const besideBody = Astro.slots.has("default");
   <div class="related-flow">
     <div class={besideBody ? "related-flow__grid" : undefined}>
       <slot />
-      <aside class:list={["related-links", { "related-links--alone": !besideBody }]} aria-labelledby="related-links-title" data-pagefind-ignore>
+      <aside
+        class:list={["related-links", { "related-links--alone": !besideBody }]}
+        aria-labelledby="related-links-title"
+        data-pagefind-ignore
+      >
         <h2 id="related-links-title">{heading}</h2>
         <ul>
           {links.map((link) => (

@@ -14,6 +14,7 @@ import { projectPublishedPostRead } from "../../site/src/lib/published-post-shad
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
 const require = createRequire(import.meta.url);
+const { readPublishedPost } = require("../../functions/published-post-reader.js");
 const { readMediaUsage } = require("../../functions/list-media-usage.js");
 const { createSpotlightArchiveHandler } = require("../../functions/spotlight-archive.js");
 const { initialPublicDeploymentPointer } = require("../../functions/lib/public-deployment.js");
@@ -91,7 +92,13 @@ it("lists the related stories that editors chose, as readers see each one now", 
   await firestore.doc(`cmsPosts/${others[1]}`).set({ ...post, published: copy("72b") });
   await firestore.doc("cmsPosts/njpbs-copy").set({ ...post, published: copy("73b") });
   await firestore.doc(`wordpressArchivePosts/${others[2]}`).set({ postId: "njpbs-copy" });
-  expect(await titles()).toEqual(["Story 72b /njspotlight/story-72b/", "Story 73b /njspotlight/story-73b/"]);
+  const now = ["Story 72b /njspotlight/story-72b/", "Story 73b /njspotlight/story-73b/"];
+  expect(await titles()).toEqual(now);
+  // A list can name a story and the Post that took it over. Readers see it once, and never the open story itself.
+  await firestore.doc(`spotlightArchiveStories/${id}`).update({ "published.metadata.relatedPostIds": [...others, "njpbs-copy"] });
+  expect(await titles()).toEqual(now);
+  const taken = await readPublishedPost({ firestore, slug: "story-73b", now: new Date() });
+  expect(taken.relatedLinks.map(({ title }) => title)).toEqual(["Story 72b"]);
 });
 
 it("finds a story by title, byline and date", async () => {

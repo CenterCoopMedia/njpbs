@@ -283,10 +283,14 @@ async function readRelatedLinks(firestore, tx, ownerId, metadata, now, contractF
   const posts = (await tx.getAll(...ids.map((id) => firestore.doc(`cmsPosts/${id}`)))).map((row) => row.data());
   const related = await require("./lib/spotlight-archive").withArchiveStories(firestore, tx, ids, posts);
   const contract = await contractFor(related.map((document) => document?.published?.metadata));
+  // An archive story and the Post that took it over are one story for readers.
+  const slugs = new Set([metadata.slug]);
   return related.flatMap((document, index) => {
     const path = visibleEditionPath(document, ids[index], now, contract);
-    const title = document?.published?.metadata?.title;
-    return path && typeof title === "string" && title.trim() ? [{ title: title.trim(), path }] : [];
+    const { title, slug } = document?.published?.metadata ?? {};
+    if (!path || slugs.has(slug) || typeof title !== "string" || !title.trim()) return [];
+    slugs.add(slug);
+    return [{ title: title.trim(), path }];
   });
 }
 
