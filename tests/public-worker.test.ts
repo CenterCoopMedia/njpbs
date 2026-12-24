@@ -38,7 +38,7 @@ describe("page of a story that cannot be shown", () => {
     ["/es/posts/broken-story/", "GET", "es", "Esta noticia no se puede mostrar en este momento."],
     ["/posts/broken-story/", "HEAD", "en", ""],
   ])("keeps the site around the message at %s (%s, %s)", async (path, method, language, title) => {
-    const fetchAsset = vi.fn(async (_request: Request) => shell());
+    const fetchAsset = vi.fn(async () => shell());
     const result = await storyUnavailableResponse(new Request(`https://njpbs.org${path}`, { method }), failed(), fetchAsset);
     expect([result.status, result.headers.get("cache-control"), result.headers.get("retry-after"),
       result.headers.get("x-njpbs-unavailable-reason"), result.headers.get("x-njpbs-withdrawal-state"), result.headers.get("x-robots-tag")])
