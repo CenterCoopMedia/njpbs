@@ -51,9 +51,9 @@ const {
 } = require("./public-context-revision");
 
 const MAX_PAGES = 500 + Object.keys(PUBLIC_PAGE_DEFINITIONS).length;
-function unavailablePageConsumers(failures, log) {
+function unavailablePageConsumers(failures, report) {
   const missingPages = [...new Set(failures.map((failure) => failure.pageId))].sort();
-  log.warn("Page consumer confirmation is unavailable", {
+  report({
     missingPages: missingPages.filter((id) => typeof id === "string" && publicPageDefinition(id)).slice(0, 8),
     missingPageCount: missingPages.length,
     failures: failures
@@ -426,6 +426,7 @@ async function confirmNoBuildPageSettings({
     waitingForInputs = false,
     continuingPosts = false,
     wakeEnded = false;
+  const reports = [];
   try {
     const outcome = await provePageConsumers({
       firestore,
@@ -438,12 +439,17 @@ async function confirmNoBuildPageSettings({
       now,
       deadline,
       currentCodeRequest,
-      log,
+      report: (entry) => reports.push(entry),
       proof,
       fetchPurge,
       purgeConfig,
     });
     ({ waitingForInputs = false, continuingPosts = false, wakeEnded = false, failureReason, ...result } = outcome);
+    if (!result.confirmed && !continuingPosts && !wakeEnded && !waitingForInputs && (await proof.sourceMoved())) {
+      wakeEnded = true;
+      return { confirmed: false };
+    }
+    for (const entry of reports) log.warn("Page consumer confirmation is unavailable", entry);
     if (!result.confirmed && !continuingPosts && !wakeEnded) {
       const missingPageCount = result.missingPages?.length ?? 0;
       const missingPostCount = result.missingPosts?.length ?? 0;
@@ -453,11 +459,13 @@ async function confirmNoBuildPageSettings({
     }
     return result;
   } catch (error) {
-    // A database step that the wake's deadline cuts spends no attempt, like a public read (#1208).
-    if (endedByWake(error)) {
+    // A database step that the wake's deadline cuts spends no attempt, like a public read (#1208). Nor does a run
+    // whose shared state moved under it (#2116).
+    if (endedByWake(error) || (await proof.sourceMoved())) {
       wakeEnded = true;
       return { confirmed: false };
     }
+    for (const entry of reports) log.warn("Page consumer confirmation is unavailable", entry);
     log.warn("Page consumer confirmation refused", { operationId, causes: confirmationErrorCauses(error) });
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
@@ -477,7 +485,7 @@ async function provePageConsumers({
   now,
   deadline,
   currentCodeRequest,
-  log,
+  report,
   proof,
   fetchPurge,
   purgeConfig,
@@ -505,7 +513,7 @@ async function provePageConsumers({
     } catch (error) {
       if (endedByWake(error)) return { confirmed: false, wakeEnded: true };
       return {
-        ...unavailablePageConsumers([{ pageId: "home", error }], log),
+        ...unavailablePageConsumers([{ pageId: "home", error }], report),
         waitingForInputs: prerequisites.missingPages.length > 0,
       };
     }
@@ -557,7 +565,10 @@ async function provePageConsumers({
     });
   } catch (error) {
     if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
-    return { confirmed: false, missingPages: ["schedule", "live"] };
+    return unavailablePageConsumers(
+      ["schedule", "live"].map((pageId) => ({ pageId, error })),
+      report,
+    );
   }
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   let homeCodeCapture;
@@ -572,7 +583,7 @@ async function provePageConsumers({
     });
   } catch (error) {
     if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
-    return { confirmed: false, missingPages: ["home"] };
+    return unavailablePageConsumers([{ pageId: "home", error }], report);
   }
   const homeCapture = createHomeProviderCapture({ firestore, target, now, deadline });
   const readCoverage = () =>
@@ -628,7 +639,7 @@ async function provePageConsumers({
     if (failures.some(({ error }) => endedByWake(error))) {
       return failures.every(({ error }) => endedByWake(error))
         ? { confirmed: false, wakeEnded: true }
-        : unavailablePageConsumers(failures, log);
+        : unavailablePageConsumers(failures, report);
     }
     // A prior-slug redirect has no settings frame. Check canonical Post details
     // after Pages so a Post refusal can still report any earlier Page failures.
@@ -637,12 +648,12 @@ async function provePageConsumers({
     if (endedByWake(error)) {
       return failures.every(({ error }) => endedByWake(error))
         ? { confirmed: false, wakeEnded: true }
-        : unavailablePageConsumers(failures, log);
+        : unavailablePageConsumers(failures, report);
     }
-    if (failures.length) unavailablePageConsumers(failures, log);
+    if (failures.length) unavailablePageConsumers(failures, report);
     throw error;
   }
-  if (failures.length) return unavailablePageConsumers(failures, log);
+  if (failures.length) return unavailablePageConsumers(failures, report);
   if (!posts.ready) return { confirmed: false, continuingPosts: posts.advanced, wakeEnded: true };
   const receipts = results.filter((result) => result.kind === "page");
   const contextReceipts = results.filter((result) => result.kind === "context").map((result) => result.receipt);
