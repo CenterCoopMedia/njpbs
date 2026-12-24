@@ -97,8 +97,8 @@ async function alertNotices({ firestore, uid, profile, waiting, registryFn, auth
   const notices = [];
   for (const record of waiting) {
     const { alertId } = record.data();
-    const alert = await readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn });
-    // Turned off, cleared, or no longer open to this person.
+    const alert = await readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn, held: true });
+    // Turned off, cleared, solved in the meantime, or no longer open to this person.
     if (!alert || !emailsKind(profile, alert.kind)) await record.ref.delete();
     else
       notices.push({
