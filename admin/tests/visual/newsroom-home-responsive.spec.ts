@@ -327,7 +327,7 @@ for (const height of [900, 260] as const) {
       await viewOptions.click();
       await expect(viewPanel).toBeHidden();
 
-      const account = page.getByRole("button", { name: /Account menu for/ });
+      const account = page.getByRole("button", { name: /, account menu$/ });
       await account.click();
       const accountPanel = page.getByRole("menu");
       await expect(accountPanel).toBeVisible();
@@ -397,7 +397,7 @@ test("The 320px navigation footer opens with contained popovers", async ({
   await expectUtilityPanelReachable(page, viewPanel, viewOptions, "up", false);
   await viewOptions.click();
 
-  const account = page.getByRole("button", { name: /Account menu for/ });
+  const account = page.getByRole("button", { name: /, account menu$/ });
   const accountPanel = page.getByRole("menu");
   await account.click();
   await expectUtilityPanelReachable(page, accountPanel, account, "up", false);
@@ -588,7 +588,7 @@ test("The full mobile navigation scrolls above its footer at 320x260", async ({
   await expectUtilityPanelReachable(page, viewPanel, viewOptions, "up", false);
   await viewOptions.click();
 
-  const account = page.getByRole("button", { name: /Account menu for/ });
+  const account = page.getByRole("button", { name: /, account menu$/ });
   const accountPanel = page.getByRole("menu");
   await account.click();
   await expectUtilityPanelReachable(page, accountPanel, account, "up", false);
@@ -611,7 +611,7 @@ test("A required-only mobile navigation leaves room for the upward account panel
   const navigation = page.getByRole("navigation", { name: "Primary" });
   await expect(navigation.getByRole("link")).toHaveCount(1);
   await expect(navigation.getByRole("link", { name: "Home" })).toBeVisible();
-  const account = page.getByRole("button", { name: /Account menu for/ });
+  const account = page.getByRole("button", { name: /, account menu$/ });
   const accountPanel = page.getByRole("menu");
   await account.click();
   await expectUtilityPanelReachable(page, accountPanel, account, "up", false);

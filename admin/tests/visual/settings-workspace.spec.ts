@@ -27,7 +27,7 @@ test("the existing Page brand heading link preserves field and picker focus thro
   await expect(page.getByRole("combobox", { name: "Settings section", exact: true })).toHaveValue("nj-decides-brand");
   await noOverflow(page);
   await color.fill(savedColor);
-  await page.getByRole("button", { name: "Choose custom logo", exact: true }).click();
+  await page.getByRole("button", { name: "Choose image: custom logo", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
   const search = picker.getByRole("searchbox");
   await search.fill("Keep this brand search");
@@ -128,7 +128,7 @@ test("the image picker retains its search and section owner across history and v
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto(route);
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "NJ Decides brand", exact: true }).click();
-  await page.getByRole("button", { name: "Choose custom logo", exact: true }).click();
+  await page.getByRole("button", { name: "Choose image: custom logo", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Choose an image", exact: true });
   const search = picker.getByRole("searchbox");
   await search.fill("Retain this image search");
@@ -141,7 +141,7 @@ test("the image picker retains its search and section owner across history and v
   await expect(search).toHaveValue("Retain this image search");
   await expect(picker).toBeVisible();
   await picker.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Choose custom logo", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Choose image: custom logo", exact: true })).toBeFocused();
   await noOverflow(page);
 });
 for (const width of [1920, 1280, 768, 390, 320]) {

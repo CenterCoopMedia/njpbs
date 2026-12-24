@@ -242,7 +242,7 @@ describe("Settings workspace state release gate", () => {
       loadMedia: async () => ({ success: true, records: [logo], total: 1, allCount: 1, page: 1, pageCount: 1, categoryCounts: {}, kindCounts: {} }),
       mediaCategories: [{ id: "general", label: "General", description: "", order: 1, active: true, reserved: true, version: 1, etag: "fixture", canUpload: true, canManage: false, createdAt: null, createdBy: null, updatedAt: null, updatedBy: null }],
     } });
-    fireEvent.click(await screen.findByRole("button", { name: "Choose custom logo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose image: custom logo" }));
     const picker = await screen.findByRole("dialog", { name: "Choose an image" });
     const host = picker.closest('[data-settings-section="nj-decides-brand"]');
     fireEvent.click(within(picker).getByRole("button", { name: "Upload media" }));

@@ -219,7 +219,7 @@ describe("live updates within the Post editor", () => {
     const loadMedia = vi.fn(async () => ({ success: true as const, records: [photo], total: 1, allCount: 1, page: 1, pageCount: 1, categoryCounts: { news: 1 }, kindCounts: { image: 1, document: 0 } }));
     const onSave = vi.fn(async record => ({ ...record, version: 4 }));
     render(<RecordForm kind="post" initial={{ title: "Coverage", blocks: [], tags: [], liveBlog: draft() }} canSave allowIncomplete loadMedia={loadMedia} onSave={onSave} />);
-    fireEvent.click(screen.getByRole("button", { name: "Choose update image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose image: update image" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Polling place, image/ }));
     fireEvent.click(screen.getByRole("button", { name: "Use as update media" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Update image alt text" }), { target: { value: "People entering the polling place" } });

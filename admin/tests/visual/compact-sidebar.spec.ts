@@ -47,7 +47,7 @@ for (const route of routes) {
         const close = rail.getByRole("button", { name: "Close menu", exact: true });
         await close.focus();
         await page.keyboard.press("Shift+Tab");
-        await expect(rail.getByRole("button", { name: /Account menu for/ })).toBeFocused();
+        await expect(rail.getByRole("button", { name: /, account menu$/ })).toBeFocused();
         await page.keyboard.press("Tab");
         await expect(close).toBeFocused();
         const view = rail.getByRole("button", { name: "View options", exact: true });

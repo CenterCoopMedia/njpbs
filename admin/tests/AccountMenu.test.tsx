@@ -32,7 +32,7 @@ function Harness({
 
 function toggle() {
   return screen.getByRole("button", {
-    name: "Account menu for Sam Morgan",
+    name: "Sam Morgan, account-22@example.org, account menu",
   });
 }
 
@@ -57,7 +57,7 @@ describe("account menu", () => {
     // The menu takes its name from the control that opened it, so a screen reader
     // announces whose account these actions belong to.
     const menu = screen.getByRole("menu", {
-      name: "Account menu for Sam Morgan",
+      name: "Sam Morgan, account-22@example.org, account menu",
     });
     const items = within(menu).getAllByRole("menuitem");
     expect(items.map((item) => item.textContent)).toEqual([
@@ -161,4 +161,12 @@ describe("account menu", () => {
     render(<Harness />);
     expect(within(toggle()).getByText("SM")).toBeInTheDocument();
   });
+});
+
+it("starts its spoken name with the words that stand on it", () => {
+  render(<Harness />);
+  const toggle = screen.getByRole("button", { name: /account menu$/ });
+  const shown = toggle.querySelector(".account-copy")!;
+  const words = [...shown.children].map((child) => child.textContent).join(", ");
+  expect(toggle.getAttribute("aria-label")!.startsWith(words)).toBe(true);
 });

@@ -446,6 +446,8 @@ function AssetField({
   }
 
   const fieldName = field.label.toLocaleLowerCase("en-US");
+  // Voice control finds a button by the words that stand on it, so the spoken name starts with them.
+  const spoken = (action: string) => (fieldName === "image" ? `${action} image` : `${action} image: ${fieldName}`);
   return summaryWrap(
     <>
       <div className="asset-field">
@@ -469,13 +471,13 @@ function AssetField({
             aria-describedby={describedBy}
           />
           <div className="asset-field-actions">
-            <Button aria-label={`${assetId ? "Change" : "Choose"} ${fieldName}`} onClick={() => setPickerOpen(true)}>
+            <Button aria-label={spoken(assetId ? "Change" : "Choose")} onClick={() => setPickerOpen(true)}>
               {assetId ? "Change image" : "Choose image"}
             </Button>
             {assetId ? (
               <Button
                 variant="ghost"
-                aria-label={`Remove ${fieldName}`}
+                aria-label={spoken("Remove")}
                 onClick={() => {
                   setSelectedAsset(null);
                   if (onAssetSelect) onAssetSelect(null);

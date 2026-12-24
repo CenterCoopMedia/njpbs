@@ -40,7 +40,7 @@ describe("Post lead media authoring (#3582)", () => {
     render(<PostLeadMediaEditor record={{ leadMedia }} fieldId="lead" onChange={change}
       loadMedia={async () => ({ success: true, records: [], total: 0, allCount: 0, page: 1, pageCount: 1, categoryCounts: {}, kindCounts: { image: 0, document: 0 } })} />);
     expect(screen.getByLabelText("Lead media type")).toHaveValue("image");
-    expect(screen.getByRole("button", { name: "Choose lead image" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Choose image: lead image" })).toBeVisible();
     expect(change).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "none" } });
     expect(screen.getByLabelText("Lead media type")).toHaveValue("none");
@@ -210,7 +210,7 @@ describe("Post lead media authoring (#3582)", () => {
     const form = { current: null } as { current: RecordFormHandle | null };
     render(<RecordForm ref={form} kind="post" initial={legacy} onSave={save} canSave
       loadMedia={async () => ({ success: true, records: [], total: 0, allCount: 0, page: 1, pageCount: 1, categoryCounts: {}, kindCounts: { image: 0, document: 0 } })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Remove lead image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove image: lead image" }));
     expect(screen.getByLabelText("Lead media type")).toHaveValue("none");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ leadMedia: null, heroImage: "old-image" })));
