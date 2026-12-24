@@ -142,9 +142,11 @@ it("keeps a withdrawn Program or Event out of the live list, and the removal by 
     await change({ withdrawal: true, recordWithdrawal: state, withdrawnAddresses: { recordPaths: [`/${type}s/gone-${type}/`] },
       recordPublication: { family: `${type}s`, contextRevision: revision + 1 } });
     expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toMatchObject({ withdrawalRevision: index + 2, recordWithdrawalRevision: index + 1 });
-    const refused = (await request(worker)).body;
-    expect(refused).toMatchObject({ kind: "background", status: 503 });
-    expect(refused).toEqual((await request(prepared)).body);
+    // The list shows no Program or Event, so only the Post is named, and the CMS does not refuse the list.
+    const later = (await request(worker)).body;
+    expect(later).toMatchObject({ kind: "background", status: 200, withdrawn: { revision: index + 2, posts: [{ postId: "second" }], pages: [] } });
+    expect(later).toEqual((await request(prepared)).body);
+    expect((await request({ withdrawnRecords: false })).body).toMatchObject({ kind: "background", status: 503 });
   }
   await db.doc("cmsPosts/broken").delete(); await change();
   const live = (await request(worker)).body;
