@@ -99,8 +99,8 @@ describe("record card renderers", () => {
 
   it("keeps the copied text of Program and Event cards out of both search indexes (#1097)", () => {
     for (const kind of ["Program", "Event"]) {
-      expect(component(kind)).toMatch(/<article class:list=\{[^\n]*\} data-pagefind-ignore>/);
-      expect(component(kind)).toContain("<a href={card.href} data-pagefind-ignore>");
+      expect(component(kind)).toMatch(/<article\s+class:list=\{\[[^\]]*\]\}\s+data-pagefind-ignore\s*>/);
+      expect(component(kind)).toContain("<a href={card.href} data-pagefind-ignore set:text={card.title} />");
     }
   });
 
