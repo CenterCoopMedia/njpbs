@@ -47,11 +47,47 @@ function renderFixture(read: any) {
   return projectPublishedPostRead(read, read.document.published.metadata.slug, compiled.rendererSha, now)!;
 }
 
+/** The published read of the list page for these Posts. */
+function indexRead(posts: any[], authors: unknown[] = []) {
+  return {
+    kind: "published-post-index",
+    complete: true,
+    documents: posts.map(({ document }) => document),
+    assets: posts.flatMap(({ assets }) => assets as { id: string }[]),
+    authors,
+    partialAuthorIds: [],
+    settings: [],
+    navigationPages: [],
+    sourceSeal: {
+      rendererSha: compiled.rendererSha,
+      contextRevision: 1,
+      contextDigest: createHash("sha256").update("njpbs-public-context-v1:1").digest("hex"),
+    },
+  };
+}
+
 describe("compiled and static Post output", () => {
   it("has no inline script that the security policy refuses", async () => {
     for (const read of [fixture, videoFixture, ...spotlight]) {
       expect(refusedInlineScripts(await compiled.renderPublishedPost(renderFixture(read)))).toEqual([]);
     }
+  });
+
+  it.each([
+    ["described", { heroImageAlt: "A bus stop in Newark" }, false],
+    ["blank description", { heroImageAlt: " " }, true],
+    ["no description", { heroImageAlt: "" }, true],
+    ["decorative", { heroImageAlt: "", heroImageDecorative: true }, true],
+  ])("names the picture link of a listed Post: %s", async (_name, image, usesTitle) => {
+    const read = structuredClone(
+      uploadedImages.find(({ document }) => document.published.metadata.slug === "uploaded-standard-current")!,
+    ) as any;
+    const { metadata } = read.document.published;
+    Object.assign(metadata, image);
+    const content = await projectPublishedPostIndexRead(indexRead([read]), compiled.rendererSha, now);
+    const html = await compiled.renderPublishedPostIndex(content);
+    const link = html.match(/<a\b[^>]*post-index-card__media[^>]*>/)![0];
+    expect(link.match(/aria-label="([^"]*)"/)?.[1]).toBe(usesTitle ? metadata.title : undefined);
   });
 
   it("renders the same Post list as the static build, without archive and noindex Posts", async () => {
@@ -60,21 +96,7 @@ describe("compiled and static Post output", () => {
       const metadata = document.published.metadata as { spotlightArchive?: boolean; seo?: { noindex?: boolean } };
       return !metadata.spotlightArchive && !metadata.seo?.noindex;
     });
-    const read = {
-      kind: "published-post-index",
-      complete: true,
-      documents: listed.map(({ document }) => document),
-      assets: listed.flatMap(({ assets }) => assets as { id: string }[]),
-      authors: registeredAuthor.authors,
-      partialAuthorIds: [],
-      settings: [],
-      navigationPages: [],
-      sourceSeal: {
-        rendererSha: compiled.rendererSha,
-        contextRevision: 1,
-        contextDigest: createHash("sha256").update("njpbs-public-context-v1:1").digest("hex"),
-      },
-    };
+    const read = indexRead(listed, registeredAuthor.authors);
     const content = await projectPublishedPostIndexRead(read, compiled.rendererSha, now);
     const live = await compiled.renderPublishedPostIndex(content);
     const built = readFileSync(resolve(".shadow-static-fixtures/posts/index.html"), "utf8");

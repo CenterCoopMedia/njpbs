@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Every picture link in the Posts list has a name",
+  "body": "When a Post image has no description, the picture link in the Posts list now uses the Post title. Screen readers no longer meet a link without a name.",
+  "prs": []
+}
