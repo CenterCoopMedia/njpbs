@@ -7,10 +7,10 @@
 // to the private administrator chat in Telegram: the Firestore trigger makes the
 // first attempt, and the existing Telegram scheduler recovers safe retries.
 //
-// Boardwalk client errors (client-error-report.js) and old public video copies
-// that cannot go (public-video-withdrawal.js) need repair work. Nothing sends
-// them. Their row starts in its final state, and the fleet coordinator's
-// read-only watch reads it.
+// Boardwalk client errors (client-error-report.js), old public video copies that
+// cannot go (public-video-withdrawal.js) and publishing problems
+// (post-background-alerts.js) need repair work. Nothing sends them. Their row
+// starts in its final state, and the fleet coordinator's read-only watch reads it.
 
 const { db } = require("./firebase");
 
@@ -19,6 +19,7 @@ const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1_000;
 const BATCH_SIZE = 25;
 const MAX_ALERT_PLACES = 5;
+const MAX_ALERT_TEXT = 4_000;
 const FOR_COORDINATOR = "for_coordinator";
 
 function notificationId(uid, requestVersion) {
@@ -138,6 +139,15 @@ function queuePublicVideoCopyAlert(transaction, firestore, { reason, assetId, ke
     ...forCoordinator(now),
   });
   return id;
+}
+
+/** Resolves when the row is stored. The caller keeps each problem to one alert, and tries again after a failure. */
+async function queuePublishingAlert(firestore, text, now = new Date()) {
+  const message = plainText(text, MAX_ALERT_TEXT);
+  if (!message) throw new Error("A publishing alert needs a text");
+  const row = { eventType: "publishing", message, ...forCoordinator(now) };
+  const ref = await firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).add(row);
+  return ref.id;
 }
 
 // One row per fingerprint and reason, so a repeated intake cannot alert twice. A group alerts
@@ -393,6 +403,7 @@ module.exports = {
   notificationId,
   processPendingStaffAccessNotifications,
   queueClientErrorAlert,
+  queuePublishingAlert,
   queuePublicVideoCopyAlert,
   queueStaffAccessNotification,
   recoverExpiredStaffAccessNotifications,
