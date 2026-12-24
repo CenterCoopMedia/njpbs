@@ -17,8 +17,19 @@ import {
   SITE_NAVIGATION_SETTINGS_ID,
   STORY_CTAS_SETTINGS_ID,
 } from "./cms-settings-ids.ts";
-export * from "./cms-settings-ids.ts";
-export * from "./newsroom-defaults.ts";
+// Named, not "export *": scripts that load this file as CommonJS cannot see names behind a star.
+export {
+  NEWSROOM_HOME_SETTINGS_ID,
+  NEWSROOM_MILESTONE_SETTINGS_ID,
+  NJ_DECIDES_SETTINGS_ID,
+  COVERAGE_LABELS_SETTINGS_ID,
+  STORY_CTAS_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+  PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+  SITE_NAVIGATION_SETTINGS_ID,
+  PUBLIC_SITE_CHROME_SETTINGS_ID,
+} from "./cms-settings-ids.ts";
+export { DEFAULT_NEWSROOM_BANNER_HEADING, DEFAULT_NEWSROOM_MILESTONE_NUMBER } from "./newsroom-defaults.ts";
 export { isCoverageLabelId } from "./coverage-label-id.ts";
 // Pure contract for versioned CMS settings. Each product-owned settings document
 // has one exact id and immutable schema history. Request data never defines a

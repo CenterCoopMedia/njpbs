@@ -353,7 +353,14 @@ export function richTextRendersEmpty(doc: RichTextDoc): boolean {
 // Editorial records
 // ---------------------------------------------------------------------------
 
-export * from "./content-status.ts";
+// Named, not "export *": scripts that load this file as CommonJS cannot see names behind a star.
+export {
+  CONTENT_STATUSES,
+  ASSIGNABLE_CONTENT_STATUSES,
+  isAssignableContentStatus,
+  type ContentStatus,
+  type AssignableContentStatus,
+} from "./content-status.ts";
 
 /**
  * Fields every editorial record carries. `id` is the immutable key; `slug` is a

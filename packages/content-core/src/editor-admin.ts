@@ -1980,7 +1980,14 @@ export function apResultsEditorFields(): EditorField[] {
 
 export type EditorDocumentKind = "page" | RecordKind;
 
-export * from "./record-kinds.ts";
+// Named, not "export *": scripts that load this file as CommonJS cannot see names behind a star.
+export {
+  RETIRED_RECORD_KINDS,
+  isRetiredRecordKind,
+  retiredRecordLabel,
+  type RecordKind,
+  type RetiredRecordKind,
+} from "./record-kinds.ts";
 
 const CONTENT_LINK_FIELDS: readonly EditorField[] = [
   {
