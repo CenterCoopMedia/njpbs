@@ -638,6 +638,28 @@ it("guides a publisher through dataset setup and the first feed", async () => {
   expect(await screen.findByText(/Ask the plugin owner to send the first feed/)).toBeVisible();
 });
 
+it("links a connected dataset with an approved release to the page picker before the first feed", async () => {
+  const waiting = { lastGoodAt: null, pendingCommit: null, pendingDigest: null, pendingPointCount: null };
+  serve([status(true, [connection(waiting)])]);
+  const view = renderAt("/plugins?plugin=data-hub");
+  expect(await screen.findByRole("link", { name: "Utility rates" })).toBeVisible();
+  expect(screen.getByRole("link", { name: /^Place on a page for / })).toHaveAttribute("href", "/content?figure=rates");
+  view.unmount();
+
+  // The approved list does not have this dataset, so a figure has nothing to show.
+  serve([status(true, [connection({ ...waiting, config: { datasetId: "unapproved" } })])]);
+  renderAt("/plugins?plugin=data-hub");
+  await waitFor(() => expect(screen.queryByRole("link", { name: /^Place on a page for / })).toBeNull());
+  expect(screen.getByRole("button", { name: "Pause" })).toBeVisible();
+});
+
+it("offers approval, not placement, while the first feed waits", async () => {
+  serve([status(true, [connection({})])]);
+  renderAt("/plugins?plugin=data-hub");
+  expect(await screen.findByRole("button", { name: "Approve" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: /^Place on a page for / })).toBeNull();
+});
+
 it("links an approved plugin dataset to the page picker", async () => {
   serve([status(true, [connection({ lastGoodAt: "2026-12-03T12:00:00Z", authorizedConfigRevision: 1, pendingCommit: null })])]);
   renderAt("/plugins?plugin=data-hub");

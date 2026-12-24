@@ -182,7 +182,8 @@ a draft that nothing public uses. Select **Review values**, then **Approve and u
 dataset**. The figure gets exactly the version you reviewed.
 
 1. Open **Plugins** and select the plugin.
-2. Under **Data connections**, select **Place on a page**.
+2. Under **Data connections**, select **Place on a page**. You can do this before the
+   plugin sends its first feed. If its first feed waits for approval, approve it first.
 3. Choose a page.
 4. In the page editor, select **Add**, then **Data figure**. Boardwalk selects the
    plugin's dataset for the first figure you add.

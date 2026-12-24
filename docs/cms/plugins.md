@@ -522,8 +522,9 @@ Later valid feeds publish while the connection remains on.
 - **Data drawn by core sections.** No plugin code runs. A `data_figure` block
   set to the latest approved release updates on each approval (#668). No header
   change.
-  After the first approved feed publishes, a publisher opens the plugin's
-  connection and selects **Place on a page**. Choose a page, then use **Add**
+  When the connected dataset has an approved release, from staff or from a feed,
+  a publisher opens the plugin's connection and selects **Place on a page**.
+  Choose a page, then use **Add**
   and **Data figure** in its editor. Boardwalk selects the connected dataset
   for the first figure you add and uses its latest approved release. Save and
   publish the page through its usual controls. Plugin embeds will use their
