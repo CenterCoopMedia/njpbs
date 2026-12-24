@@ -726,7 +726,7 @@ describe("independent public routes, catalog and confirmation", () => {
       ["x-njpbs-source-version", "99"], ["x-njpbs-admission-revision", "2"], ["x-njpbs-renderer-sha", "f".repeat(40)]])
       await expect(read({ [name]: value })).rejects.toThrow(`${name} expected`);
   });
-  it("names every wrong answer at the end of the release run, and still fails when the content database does", async () => {
+  it("names every wrong answer at the end of the release run, and still fails for a fault of the check itself", async () => {
     for (const id of ["first", "second"]) expect((await publish(id)).code).toBe(200);
     const candidate = { commitSha: sha, workerVersionId: "fixture-version", noBuildPost: {
       schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
