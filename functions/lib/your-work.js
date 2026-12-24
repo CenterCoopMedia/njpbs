@@ -354,9 +354,13 @@ async function publishedRow({ summary, stored }, { queues, contractFor }) {
     return {
       ...row,
       state: "not_live",
-      // The last version that reached the site. A page that failed its check does not count as seen.
+      // The last version that reached the site, and whether its page failed the check. The check of that
+      // version stays on record while a newer version is on its way.
       liveVersion: stored.publicSourceVersion ?? 0,
-      ...(pageFailed ? { pageFailed } : {}),
+      ...(stored.publicPostProof?.status === "failed" &&
+      stored.publicPostProof.sourceVersion === stored.publicSourceVersion
+        ? { pageFailed: true }
+        : {}),
       ...(update ? { update } : {}),
       ...(failed ? { fault: true } : {}),
     };

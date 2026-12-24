@@ -13,7 +13,7 @@ const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
 const { readAlertForEmail } = require("./lib/media-alerts");
 const { namedStaffAccounts } = require("./lib/staff-email-choice");
-const { inQuietHours } = require("./lib/staff-notices");
+const { inQuietHours, quietHoursEnd } = require("./lib/staff-notices");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
 const STAFF_EMAIL_API_TOKEN = defineSecret("CMS_STAFF_EMAIL_API_TOKEN");
@@ -539,6 +539,17 @@ async function markOutboxRenderingFailed(firestore, id, expected, error, now = n
   });
 }
 
+async function holdOutboxMessage(firestore, id, expected, now) {
+  const ref = firestore.collection(OUTBOX_COLLECTION).doc(id);
+  return firestore.runTransaction(async (transaction) => {
+    const row = (await transaction.get(ref)).data();
+    if (row && deliverableOutboxRow(row, now) && sameOutboxRevision(row, expected)) {
+      transaction.update(ref, { nextAttemptAt: quietHoursEnd(now), updatedAt: now });
+    }
+    return { state: "skipped" };
+  });
+}
+
 async function deliverStaffAccessEmail(id, deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
@@ -552,7 +563,10 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   // read throws here and leaves the message pending.
   const isAlert = candidate.eventType === MEDIA_ALERT_EVENT;
   // Mail from before the account was named (#2107). New alerts of these accounts go with staff notices.
-  if (isAlert && inQuietHours(now()) && namedStaffAccounts().has(candidate.uid)) return { state: "skipped" };
+  // The next try moves to the morning, so these do not fill the batch in front of a password reset.
+  if (isAlert && inQuietHours(now()) && namedStaffAccounts().has(candidate.uid)) {
+    return holdOutboxMessage(firestore, id, candidate, now());
+  }
   const mediaAlert = isAlert
     ? await readAlertForEmail({
         firestore,

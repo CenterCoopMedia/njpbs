@@ -156,7 +156,10 @@ function claimNotices({ firestore, uid, due, solved, readAt, clock }) {
         claimId,
         attempts,
         mailedAt: now,
-        ...(notice.liveVersion === undefined ? {} : { liveVersion: notice.liveVersion }),
+        // A version whose page failed the check was not live yet. It counts when the check passes later.
+        ...(notice.liveVersion === undefined
+          ? {}
+          : { liveVersion: notice.pageFailed ? notice.liveVersion - 1 : notice.liveVersion }),
       });
     // A run that started later can have mailed a newer failure. What this run read says nothing about it.
     for (const record of records.slice(due.length))
