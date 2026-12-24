@@ -12,9 +12,8 @@ HTTPS. The content security policy starts in report-only mode.
 
 ## Permitted frames
 
-The `frame-src` directive includes the address of plugin embeds
-(`njpbs.org/plugin-embeds/`), the published player origins, the two
-election-map origins, Google Forms, and chart, audio and document players:
+The `frame-src` directive includes the site itself, for plugin embeds at
+`/plugin-embeds/`, the published player origins, the two election-map origins, Google Forms, and chart, audio and document players:
 
 - `datawrapper.dwcdn.net`: Datawrapper maps in Custom HTML.
 - `interactives.apelections.org`: Direct AP election layout frames from Embed.
@@ -59,7 +58,8 @@ Cloudflare refuses the upload when a line of `site/public/_headers` is longer th
 2,000 characters. All hosts except the upload origin are therefore written without
 `https://`. On an HTTPS page, such a host matches HTTPS addresses only, so the
 meaning is the same. The line is almost full: a new hash or host needs space from
-another entry. `site/scripts/headers-limits-dist.test.ts` checks the built
+another entry. The policy has no `worker-src`: browsers then use `script-src`, and
+a worker's script must come from the site itself in any case. `site/scripts/headers-limits-dist.test.ts` checks the built
 file against Cloudflare's limits.
 
 Images can use the approved media origins and data URIs. The current site needs

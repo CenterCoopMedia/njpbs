@@ -568,7 +568,7 @@ Later valid feeds publish while the connection remains on.
   Its policy allows only files in the page's own folder. The frame keeps the
   admin origin so Boardwalk can measure the content: when the chart is higher
   than its box on a phone or a computer, the preview says so.
-- **Content security policy.** `frame-src` lists the embed address in both
+- **Content security policy.** `frame-src` lists the site itself in both
   definitions, `packages/content-core/src/public-security-headers.ts` and
   `site/public/_headers`. The public policy is report-only today ([security
   headers policy](../security-headers-policy.md)).
