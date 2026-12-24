@@ -1,4 +1,4 @@
-import { formatDatasetValue } from "../../../packages/content-core/src/data-figure-render";
+import { formatDatasetMargin, formatDatasetValue } from "../../../packages/content-core/src/data-figure-render";
 import type { DatasetRelease, DatasetUnit } from "../../../packages/content-core/src/datasets";
 
 export interface DatasetChange {
@@ -27,7 +27,7 @@ export function putBackRelease(latest: DatasetRelease, earlier: DatasetRelease, 
 
 function measured(value: number | null, unit: DatasetUnit, margin?: number): string {
   if (value === null) return "";
-  return formatDatasetValue(value, unit) + (margin === undefined ? "" : ` ± ${formatDatasetValue(margin, unit)}`);
+  return formatDatasetValue(value, unit) + (margin === undefined ? "" : ` ± ${formatDatasetMargin(margin, unit)}`);
 }
 
 /** Every public or permission field as a name and a text, in the order of the form. Names are unique. */

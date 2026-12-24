@@ -10,6 +10,8 @@ it("names each public field that differs and nothing else", () => {
   const changes = datasetChanges(from, to);
   expect(changes.map((change) => change.field)).toEqual(["Value", "Age: Under 18", `Observation ${from.points[0].period}`]);
   expect(changes[0].after).toMatch(/ ± /);
+  const percent = { ...datasetRelease(), unit: "percent" as const };
+  expect(datasetChanges(percent, { ...percent, marginOfError: 0.2 })[0].after).toMatch(/% ± 0\.2 percentage points$/);
   expect(changes[1].before).toBe("");
   expect(changes[2].after).toBe("");
 });
