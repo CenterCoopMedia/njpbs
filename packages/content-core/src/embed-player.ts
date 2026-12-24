@@ -152,7 +152,10 @@ export function embedPlayer(value: string, allowAutoplay = true): EmbedPlayer | 
         : null;
     }
     case "player.pbs.org": {
-      let src = extractPartnerPlayerSrc(value);
+      // PBS plays a video by its numeric id only at the widget address, and shows an error at the old ones.
+      let src =
+        extractPartnerPlayerSrc(value)?.replace(/\.org\/partnerplayer\/(?=\d+\/)/, ".org/widget/partnerplayer/") ??
+        null;
       if (src && !allowAutoplay) {
         const url = new URL(src);
         url.searchParams.delete("autoplay");
