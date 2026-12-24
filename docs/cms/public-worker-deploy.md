@@ -58,7 +58,8 @@ other fault, does not hold the lease: the record settles, and the
 command names the Post and ends well, because the publisher of the new release
 must be deployed next. [check-release-posts.sh](../../scripts/check-release-posts.sh)
 reads the list again at the end of the release run, with the Posts that staff
-changed since then. It fails and names each Post that the site does not show. A
+changed since then. It fails and names each Post with a wrong answer.
+Withdrawn Posts that are public again have their own list at the end. A
 Post that readers did not see before the release does not fail it. A newer
 publication of that Post is read like any other. The receipt,
 provider version, privacy and lease checks still hold the record open, and so do

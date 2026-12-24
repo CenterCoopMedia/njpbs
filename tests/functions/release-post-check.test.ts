@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { checkReleasePosts, forkReleasePostRenderer } from "../../site/scripts/release-post-check";
 import { checkPostsBeforeLease } from "../../site/scripts/activate-public-worker-candidate";
-import { checkLiveReleasePosts } from "../../site/scripts/check-release-posts";
+import { checkLiveReleasePosts, failedPostText } from "../../site/scripts/check-release-posts";
 
 const require = createRequire(import.meta.url);
 const { listNoBuildPostOwners, OWNER_COLLECTION, CAPABILITY_PATH } = require("../../functions/lib/no-build-post-ownership.js");
@@ -256,7 +256,16 @@ describe("the activation command", () => {
       await live();
       expect(await after()).toEqual([expect.objectContaining({ postId: "fine" })]);
       expect(verify).toHaveBeenCalledWith(expect.objectContaining({ candidate,
-        posts: new Set(["fine", "dark", "published-since"]), knownFailures: new Map([["dark", "op-dark"]]) }));
+        posts: new Set(["fine", "dark", "published-since"]), knownFailures: new Map([["dark", "op-dark"]]), nameWrongAnswers: true }));
+    });
+
+    it("names a withdrawn Post that is public again, also after more than five other Posts", () => {
+      const wrong = Array.from({ length: 7 }, (_, index) => ({ postId: `p${index}`, slug: `story-${index}`, reason: "found 503" }));
+      const text = failedPostText([...wrong, { postId: "gone", slug: "gone-story", reason: "status expected 410, found 200", withdrawnServed: true }]);
+      expect(text).toContain("The live release gives a wrong answer for 7 Post(s):\n- story-0 (p0): found 503");
+      expect(text).toContain("- and 2 more");
+      expect(text.endsWith("The live release shows 1 withdrawn Post(s) again:\n- gone-story (gone): status expected 410, found 200")).toBe(true);
+      expect(failedPostText(wrong.slice(0, 1))).not.toContain("withdrawn");
     });
 
     it("refuses without a list, and when another release has the traffic", async () => {

@@ -43,7 +43,7 @@ const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-b
   }): Promise<FailedPost[]>;
 };
 /** A Post that the public site does not show on the new release. */
-export type FailedPost = { postId: string; slug: string; reason: string };
+export type FailedPost = { postId: string; slug: string; reason: string; withdrawnServed?: true };
 type PublicationRuntime = { owner: "node-compute" | "cloudflare"; release: string };
 const coordinatorModule = requireModule("../../functions/lib/public-deployment-coordinator.js") as {
   acquirePublicDeploymentLease(input: {
