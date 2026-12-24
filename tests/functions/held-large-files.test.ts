@@ -105,6 +105,15 @@ it("offers the copy before its bytes arrive, and waits for them", async () => {
   expect(at.held()).toEqual(["", one]);
 });
 
+it("asks for the full file when the bytes of the copy never end", async () => {
+  const at = edge(full("T25l", one), without(one), full("VHdv", one));
+  await at.read();
+  const [copy] = [...at.kept.values()];
+  at.cache.match.mockResolvedValueOnce(new Response(new ReadableStream({}), copy));
+  expect((await at.read()).bytes).toBe("VHdv");
+  expect(at.held()).toEqual(["", one, ""]);
+});
+
 it("never serves a damaged copy, also when the second answer has no bytes", async () => {
   const at = edge(full("T25l", one), without(one), without(one));
   await at.read();

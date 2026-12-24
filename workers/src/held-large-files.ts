@@ -4,10 +4,21 @@ import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src
 const HELD_PATHS = new Set(["/search/meaning-index.json"]);
 const KEEP_SECONDS = 24 * 60 * 60;
 const CACHE_ANSWER_MS = 500;
+/** How long the bytes may still take after the function named them. */
+const CACHE_BYTES_MS = 1_000;
 const DIGEST_HEADER = "x-njpbs-held-digest";
 const TEXT_HEADER = "x-njpbs-held-text-sha256";
 
 type Decide = (path: string, method: string, options?: NoBuildPostReadOptions) => Promise<NoBuildPostReply>;
+
+/** The result, or null after the time limit or an error. */
+async function within<T>(work: Promise<T | null>, limitMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), limitMs);
+  });
+  return Promise.race([work.catch(() => null), limit]).finally(() => clearTimeout(timer));
+}
 
 async function sha256(text: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -20,7 +31,7 @@ async function sha256(text: string): Promise<string> {
  * The function still answers every decision: withdrawals, release and context are checked there each
  * time. It leaves out only the bytes, and only when it names the digest of this copy. A copy is never
  * used without that answer. The bytes of the copy are read and checked while the function decides: 5 MB
- * can take longer than the cache needs to answer. A copy that proves damaged costs a second, full read.
+ * can take longer than the cache needs to answer. A copy that is damaged or stops costs a second, full read.
  */
 export function holdLargeFiles(
   origin: string,
@@ -55,17 +66,11 @@ export function holdLargeFiles(
     if (method !== "GET" || !HELD_PATHS.has(path) || (options && "buildBatchId" in options))
       return decide(path, method, options);
     const key = new Request(`${origin}${path}?__held-file`);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const copy = await Promise.race([
-      find(key).catch(() => null),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), CACHE_ANSWER_MS);
-      }),
-    ]).finally(() => clearTimeout(timer));
+    const copy = await within(find(key), CACHE_ANSWER_MS);
     let { file, ...reply } = await decide(path, method, { ...options, held: copy?.digest ?? "" });
     let bytes: string | null = null;
     if (file?.held && file.digest === copy?.digest) {
-      bytes = await copy.bytes;
+      bytes = await within(copy.bytes, CACHE_BYTES_MS);
       if (bytes === null) ({ file, ...reply } = await decide(path, method, { ...options, held: "" }));
     }
     if (!file) return reply;
