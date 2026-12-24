@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Load NJ Spotlight stories into the archive collection, which readers can open and staff
 // can search without a Post for each story. Preview by default; --apply writes. A rerun
-// replaces the same documents. Stories that are already Posts stay out.
+// replaces the same documents. Stories that are already Posts stay out. With --since, only the
+// stories that the old site published or changed after that time are loaded, each with its name.
 
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
@@ -11,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { archiveContext, loadBylineMap, replacedStories } from "./import-wordpress-archive-posts.mjs";
+import { archiveContext, loadBylineMap, readArchiveRows, replacedStories } from "./import-wordpress-archive-posts.mjs";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError } from "./lib/wordpress-archive-interchange.mjs";
 import {
@@ -55,6 +56,69 @@ export function archiveStory(story, context) {
   };
 }
 
+/**
+ * The stories of a new export that the archive does not hold, or holds in an older version, by their
+ * WordPress ids. A story that was published or changed before `since` only counts in `older`.
+ */
+async function lateStories({ firestore, file, since, posts, report }) {
+  const { source, rows } = await readArchiveRows(file);
+  const stories = new Map(
+    rows.filter(({ kind }) => kind === "story").map((story) => [archivePostId(source, story.postId), story]),
+  );
+  const [archive, records] = await Promise.all(
+    [STORIES, "wordpressArchivePosts"].map((name) =>
+      firestore
+        .collection(name)
+        .select(name === STORIES ? "record.sourceRevision" : "sourceRevision")
+        .get(),
+    ),
+  );
+  const held = new Map([
+    ...archive.docs.map((doc) => [doc.id, doc.data().record.sourceRevision.sha256]),
+    // The version that staff took into Boardwalk counts, also when the archive has another one.
+    ...records.docs.map((doc) => [doc.id, doc.data().sourceRevision?.sha256]),
+  ]);
+  const missing = archive.docs.filter(({ id }) => !stories.has(id));
+  // Links and topics come from all stories, so an export of some days would change them.
+  if (missing.length > archive.size / 2)
+    throw new ArchiveInputError("The file does not have most of the archive. Use an export of all stories.");
+  const late = new Map();
+  const counts = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, older: 0 };
+  const name = (id, story, action) =>
+    report({ id, action, ...(story && { title: story.title, permalink: story.permalink }) });
+  for (const { id } of missing) {
+    counts.notOnOldSite++;
+    await name(id, null, "not-on-old-site");
+  }
+  for (const [id, story] of stories) {
+    const exclusion = importExclusion(story);
+    const hidden = exclusion?.startsWith("status:") || exclusion === "redirect";
+    if (hidden ? !held.has(id) : held.get(id) === story.revision.sha256) continue;
+    if (hidden) {
+      counts.notOnOldSite++;
+      await name(id, story, "not-on-old-site");
+      continue;
+    }
+    // WordPress does not change the time of the last edit when it publishes a planned story.
+    const times = [story.postDateUtc, story.revision.modifiedAt].filter(Boolean).map(Date.parse);
+    if (times.length && Math.max(...times) < since) {
+      counts.older++;
+      continue;
+    }
+    // Staff have this story in Boardwalk. A person decides about the change on the old site.
+    if (posts.has(id)) {
+      counts.inBoardwalk++;
+      await name(id, story, "changed-but-in-boardwalk");
+      continue;
+    }
+    const action = held.has(id) ? "changed" : "new";
+    counts[action]++;
+    late.set(story.postId, action);
+    await name(id, story, action);
+  }
+  return { late, counts };
+}
+
 export async function importSpotlightArchive({
   firestore,
   file,
@@ -64,10 +128,13 @@ export async function importSpotlightArchive({
   gonePlayers = new Set(),
   tables = [],
   only = null,
+  since = null,
   report = async () => {},
 }) {
   const posts = new Set((await firestore.collection("cmsPosts").select().get()).docs.map(({ id }) => id));
   for (const id of (await replacedStories(firestore)).keys()) posts.add(id);
+  const found = since === null ? null : await lateStories({ firestore, file, since, posts, report });
+  if (found) only = new Set(found.late.keys());
   // The archive loads in parts, so a story also links to earlier stories, in the archive or in Posts.
   const earlier = only && (await firestore.collection(STORIES).select().get()).docs.map(({ id }) => id);
   const context = await archiveContext({
@@ -99,6 +166,14 @@ export async function importSpotlightArchive({
       continue;
     }
     const built = archiveStory(story, context);
+    // A later run would not see a story again that lost its photo here. Copy the files first.
+    const photo = story.featuredAttachmentId && context.lookup.attachment(story.featuredAttachmentId);
+    if (
+      found &&
+      !built.error &&
+      (built.story.record.conversion.issues.missing_media || (photo && !context.media.find(photo.attachmentUrl)))
+    )
+      built.error = "photo-not-copied";
     if (built.error) {
       counts.review[built.error] = (counts.review[built.error] ?? 0) + 1;
       await report({ postId: story.postId, action: "review", reason: built.error });
@@ -166,6 +241,7 @@ export async function importSpotlightArchive({
   }
   const summary = {
     phase: apply ? "apply-complete" : "plan-complete",
+    ...(found && { late: found.counts }),
     ...counts,
     ...(apply && {
       next: "The author lists and the story database are old. Run index-spotlight-authors.mjs, then fill-spotlight-stories.mjs.",
@@ -187,14 +263,18 @@ async function main() {
         "gone-players": { type: "string" },
         tables: { type: "string" },
         post: { type: "string", multiple: true },
+        since: { type: "string" },
         apply: { type: "boolean", default: false },
       },
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--tables <file.json>] [--post <id>]... [--apply]",
+        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--tables <file.json>] [--post <id>... | --since <time>] [--apply]",
       );
     }
+    const since = values.since === undefined ? null : Date.parse(values.since);
+    if (since !== null && (values.post || !/^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(values.since) || !since))
+      throw new ArchiveInputError("Use --since without --post, with a time such as 2026-12-24T18:00:00Z.");
     assertDevArchiveProject(values.project);
     app = initializeApp(await firebaseOptions(values.project), "spotlight-archive");
     await importSpotlightArchive({
@@ -209,6 +289,7 @@ async function main() {
       // The small tables that a story shows, each with its old name, a title and CSV text.
       tables: values.tables ? JSON.parse(await readFile(values.tables, "utf8")) : [],
       only: values.post ? new Set(values.post) : null,
+      since,
       report: writeArchiveReportRow,
     });
   } catch (error) {
