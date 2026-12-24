@@ -97,8 +97,7 @@ export function MediaAlertPreference({ profile, getIdToken }: { profile: unknown
         <span>
           <strong id="media-alert-email-label">Email me about media alerts</strong>
           <span id="media-alert-email-description">
-            Get an email when a colleague assigns you a comment, mentions you, replies in your thread, marks it resolved
-            or open again, or shares a collection with you.
+            Get an email about comments that concern you and collections a colleague shares with you.
           </span>
         </span>
       </label>
