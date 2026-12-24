@@ -1,5 +1,4 @@
 import { createRequire } from "node:module";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SCHEDULE_SCRIPT } from "../../packages/content-core/src/schedule-script";
 import { parseBlocks, type PageBlock } from "../../packages/content-core/src/content-model";
