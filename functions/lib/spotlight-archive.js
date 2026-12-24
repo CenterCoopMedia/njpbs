@@ -10,6 +10,7 @@ const { readPublishedPost } = require("../published-post-reader");
 const { collectWorkingMediaUsage, prepareMediaUsageWrite } = require("./media-usage");
 const { hasCapability } = require("./rbac");
 const { addToLibrary, readArchiveMedia } = require("./spotlight-archive-media");
+const { readFieldsInTransaction } = require("./transaction-field-read");
 
 const STORIES = "spotlightArchiveStories";
 const INDEX = "spotlightArchiveIndex";
@@ -240,6 +241,38 @@ function takenOver(own, target) {
   return target?.firstPublishedAt && !target.publiclyVisible ? null : undefined;
 }
 
+/** An archive copy in the form of a Post that readers can open. */
+const readableCopy = (published) => ({
+  status: "published",
+  publiclyVisible: true,
+  deleted: false,
+  version: 1,
+  published,
+});
+
+/**
+ * The Posts at these ids, with what readers see now for each id that is an archive story: its
+ * archive copy, the Post that took it over, or undefined when staff removed it.
+ */
+async function withArchiveStories(firestore, tx, ids, posts) {
+  if (!spotlightArchiveEnabled() || !ids.some((id) => STORY_ID.test(id))) return posts;
+  const all = (paths) => tx.getAll(...paths.map((path) => firestore.doc(path)));
+  const records = await all(ids.map((id) => `${IMPORT_RECORDS}/${id}`));
+  const targets = await all(ids.map((id, index) => `cmsPosts/${replacedPost(id, records[index]) ?? id}`));
+  const copies = await readFieldsInTransaction(
+    tx,
+    ids.map((id) => firestore.doc(`${STORIES}/${id}`)),
+    ["published.metadata", "published.sourceVersion", "published.publishedAt"],
+  );
+  return ids.map((id, index) => {
+    if (!STORY_ID.test(id)) return posts[index];
+    const target = replacedPost(id, records[index]) ? targets[index].data() : undefined;
+    const metadata = takenOver(posts[index], target);
+    if (metadata === undefined) return copies[index].exists ? readableCopy(copies[index].data().published) : undefined;
+    return [target, posts[index]].find((post) => metadata && post?.published?.metadata === metadata);
+  });
+}
+
 /**
  * The archive story at a slug as a published Post read, or null. Once staff publish the Post
  * made from a story, that Post alone decides what readers see, also after it is unpublished.
@@ -270,13 +303,7 @@ async function readArchiveStory(firestore, slug, now = new Date()) {
       now,
       documentId: doc.id,
       readMedia: (assetIds, tx) => readArchiveMedia(firestore, assetIds, tx),
-      nextDocument: {
-        status: "published",
-        publiclyVisible: true,
-        deleted: false,
-        version: 1,
-        published: doc.data().published,
-      },
+      nextDocument: readableCopy(doc.data().published),
     });
     return read.kind === "published-post" ? read : null;
   } catch (error) {
@@ -304,4 +331,5 @@ module.exports = {
   searchArchive,
   spotlightArchiveEnabled,
   takenOver,
+  withArchiveStories,
 };

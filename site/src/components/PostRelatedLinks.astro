@@ -1,20 +1,22 @@
 ---
 // Related links in the Reading layout (#364). The list follows the body in reading
 // and keyboard order, sits beside it only when both fit at the reader's text size,
-// and is absent when no linked Post is live.
+// and is absent when no linked Post is live. An NJ Spotlight story (#1448) gives no
+// body, so its list stands alone after the text.
 // The frontmatter stays plain JavaScript so the repository lint can parse it; the
 // typed accessor carries the prop type.
-import { relatedLinksProp } from "../lib/related-links.ts";
+import { relatedLinksProps } from "../lib/related-links.ts";
 
-const links = relatedLinksProp(Astro.props);
+const { links, heading } = relatedLinksProps(Astro.props);
+const besideBody = Astro.slots.has("default");
 ---
 
 {links.length > 0 ? (
   <div class="related-flow">
-    <div class="related-flow__grid">
+    <div class={besideBody ? "related-flow__grid" : undefined}>
       <slot />
-      <aside class="related-links" aria-labelledby="related-links-title" data-pagefind-ignore>
-        <h2 id="related-links-title">Related links</h2>
+      <aside class:list={["related-links", { "related-links--alone": !besideBody }]} aria-labelledby="related-links-title" data-pagefind-ignore>
+        <h2 id="related-links-title">{heading}</h2>
         <ul>
           {links.map((link) => (
             <li>
@@ -63,6 +65,12 @@ const links = relatedLinksProp(Astro.props);
     text-underline-offset: 0.2em;
   }
 
+  /* The bullet of a title on two lines stays at its first line. */
+  .related-links--alone a {
+    display: block;
+    width: fit-content;
+  }
+
   .related-links a:focus-visible {
     outline: var(--focus-outline);
     outline-offset: var(--focus-offset);
@@ -81,7 +89,7 @@ const links = relatedLinksProp(Astro.props);
         align-items: start;
       }
 
-      .related-links {
+      .related-flow__grid .related-links {
         margin-block-start: 0;
         padding-block-start: 0;
         padding-inline-start: 1rem;
@@ -102,7 +110,8 @@ const links = relatedLinksProp(Astro.props);
       font-size: 11pt;
     }
 
-    .related-links a {
+    .related-links a,
+    .related-links--alone a {
       display: inline;
       padding: 0;
       color: inherit;

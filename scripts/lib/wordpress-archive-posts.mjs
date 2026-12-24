@@ -494,6 +494,13 @@ function issueCounts(report) {
   return counts;
 }
 
+/** The stories that editors chose to show with this one. WordPress saved a PHP list of their ids. */
+function relatedStories(story, source) {
+  const ids = [...(story.meta.related_features ?? "").matchAll(/s:\d+:"(\d+)"/g)].map(([, id]) => id);
+  const related = [...new Set(ids)].filter((id) => id !== String(story.postId));
+  return related.length ? { relatedPostIds: related.map((id) => archivePostId(source, id)) } : {};
+}
+
 /**
  * @returns {{ post: object, record: object } | { error: string }}
  */
@@ -531,6 +538,7 @@ export function archiveDraft(story, context) {
     // The original station-local day, which the public page shows and sorts by.
     date: story.postDate?.slice(0, 10) ?? "",
     ...(leadMedia ? { leadMedia } : {}),
+    ...relatedStories(story, source),
     blocks,
   };
   // Firestore refuses a document over its size or nesting limit, and the refusal would

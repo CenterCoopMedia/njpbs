@@ -67,6 +67,33 @@ it("serves a story that no Post holds, in the shape the public renderer reads", 
   expect((await firestore.collection("cmsPosts").get()).size).toBe(0);
 });
 
+it("lists the related stories that editors chose, as readers see each one now", async () => {
+  const file = join(await mkdtemp(join(tmpdir(), "spotlight-related-")), "changed.ndjson");
+  const others = ["71", "72", "73", "74"].map(number => `wp-example-news-${number}`);
+  await writeChanged(file, { 62: { meta: { related_features: 'a:6:{i:0;s:2:"71";i:1;s:2:"72";i:2;s:2:"73";i:3;s:2:"62";i:4;s:2:"74";i:5;s:2:"71";}' } } });
+  await importSpotlightArchive({ firestore, file, apply: true });
+  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  expect(published.metadata.relatedPostIds).toEqual(others);
+  const copy = (number) => ({ ...published, metadata: { ...published.metadata, title: `Story ${number}`, slug: `story-${number}` } });
+  // The archive holds 71, 72 and 73. Nobody has 74.
+  for (const other of others.slice(0, 3))
+    await firestore.doc(`spotlightArchiveStories/${other}`).set({ slug: `story-${other.slice(-2)}`, published: copy(other.slice(-2)) });
+  await firestore.doc("system/publicDeployment/noBuildPosts/capability").set({ schemaVersion: 2, rendererSha: "a".repeat(40),
+    servingEnabled: true, generation: 1, spotlightRouteVersion: 1 });
+  const titles = async () => (await readArchiveStory(firestore, slug)).relatedLinks?.map(({ title, path }) => `${title} ${path}`);
+
+  expect(await titles()).toBeUndefined();
+  vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
+  expect(await titles()).toEqual(["71", "72", "73"].map(number => `Story ${number} /njspotlight/story-${number}/`));
+  // Staff removed 71, corrected 72 as a Post, and put 73 into an NJ PBS Post.
+  const post = { type: "post", status: "published", version: 1, publiclyVisible: true, deleted: false, firstPublishedAt: "2026-12-22T12:00:00.000Z" };
+  await firestore.doc(`cmsPosts/${others[0]}`).set({ ...post, publiclyVisible: false, published: copy("71") });
+  await firestore.doc(`cmsPosts/${others[1]}`).set({ ...post, published: copy("72b") });
+  await firestore.doc("cmsPosts/njpbs-copy").set({ ...post, published: copy("73b") });
+  await firestore.doc(`wordpressArchivePosts/${others[2]}`).set({ postId: "njpbs-copy" });
+  expect(await titles()).toEqual(["Story 72b /njspotlight/story-72b/", "Story 73b /njspotlight/story-73b/"]);
+});
+
 it("finds a story by title, byline and date", async () => {
   const [{ title, date, byline }] = (await call({ action: "search" })).value.stories;
   for (const search of [{ query: title.toUpperCase() }, { query: byline.split(" ").reverse().join(" ") }, { from: date, to: date }])

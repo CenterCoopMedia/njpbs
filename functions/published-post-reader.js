@@ -280,7 +280,8 @@ async function readPublishedChromeMedia(firestore, tx, records) {
 async function readRelatedLinks(firestore, tx, ownerId, metadata, now, contractFor) {
   const ids = relatedPostIds(metadata.relatedPostIds).filter((id) => id !== ownerId);
   if (!ids.length) return [];
-  const related = (await tx.getAll(...ids.map((id) => firestore.doc(`cmsPosts/${id}`)))).map((row) => row.data());
+  const posts = (await tx.getAll(...ids.map((id) => firestore.doc(`cmsPosts/${id}`)))).map((row) => row.data());
+  const related = await require("./lib/spotlight-archive").withArchiveStories(firestore, tx, ids, posts);
   const contract = await contractFor(related.map((document) => document?.published?.metadata));
   return related.flatMap((document, index) => {
     const path = visibleEditionPath(document, ids[index], now, contract);

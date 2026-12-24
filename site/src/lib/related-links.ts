@@ -16,7 +16,7 @@ export function liveRelatedLinks(
   });
 }
 
-/** The typed `links` prop of PostRelatedLinks.astro, whose frontmatter is plain JavaScript. */
-export function relatedLinksProp(props: { links?: readonly RelatedPostLink[] }): readonly RelatedPostLink[] {
-  return props.links ?? [];
+/** The typed props of PostRelatedLinks.astro, whose frontmatter is plain JavaScript. */
+export function relatedLinksProps(props: { links?: readonly RelatedPostLink[]; heading?: string }) {
+  return { links: props.links ?? [], heading: props.heading ?? "Related links" };
 }
