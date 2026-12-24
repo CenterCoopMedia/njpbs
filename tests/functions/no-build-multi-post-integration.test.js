@@ -663,7 +663,7 @@ describe("independent public routes, catalog and confirmation", () => {
     await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target: { ...target, origin: "https://njpbs.org" }, headers, fetchPublic })).rejects.toThrow("mixed");
     expect(requests).toHaveLength(1);
   });
-  it("reads owned routes together and ends every wait on the first refusal", async () => {
+  it("reads the chosen routes together and names a Post that the new release does not show", async () => {
     const ids = ["first", "second", ...Array.from({ length: 10 }, (_, index) => `other-${index}`)];
     for (const id of ids) {
       if (!["first", "second"].includes(id)) await db.doc(`cmsPosts/${id}`).set(document(id));
@@ -675,44 +675,56 @@ describe("independent public routes, catalog and confirmation", () => {
     const slugs = new Map(await Promise.all(ids.map(async id => [(await owner(id)).slug, id])));
     const html = "<!doctype html><html><body>Post</body></html>";
     let together = 0, peak = 0, reads = 0;
+    const broken = [...slugs.keys()][0];
     const read = refuse => async url => {
       reads++;
       peak = Math.max(peak, ++together);
       await new Promise(resolve => setTimeout(resolve, 20));
       together--;
       const state = await owner(slugs.get(new URL(url).pathname.split("/")[2]));
-      if (refuse && state.slug === [...slugs.keys()][0]) return new Response("", { status: 500 });
-      if (refuse) return new Response("", { status: 200, headers: { "x-njpbs-publication-refresh": "pending" } });
+      if (refuse && state.slug === broken) return new Response("", { status: 500 });
       return new Response(html, { headers: { "cache-control": "no-store", "x-njpbs-content-source": "cms-no-build",
         "x-njpbs-publication-operation": state.operationId, "x-njpbs-source-version": String(state.sourceVersion),
         "x-njpbs-admission-revision": "1", "x-njpbs-renderer-sha": sha,
         "x-njpbs-html-sha256": createHash("sha256").update(html).digest("hex") } });
     };
-    await recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(false) });
+    expect(await recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(false) })).toEqual([]);
     expect(reads).toBe(ids.length);
     expect(peak).toBeGreaterThan(1);
     expect(peak).toBeLessThanOrEqual(8);
-    // No settle window: a refusal that stays is what ends the other waits here.
+    // No settle window: a refusal that stays is judged at once.
     const rollout = { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 };
-    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(true), rollout }))
-      .rejects.toThrow("did not preserve its instant Post routes");
-    const settled = reads;
-    await new Promise(resolve => setTimeout(resolve, 2_500));
-    // A wait already asleep ends after its next read at most.
-    expect(reads).toBeLessThanOrEqual(settled + 8);
-    expect(together).toBe(0);
+    reads = 0;
+    // The traffic is on the release already, so the other Posts are still read and the proof ends.
+    expect(await recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(true), rollout }))
+      .toEqual([{ postId: slugs.get(broken), slug: broken, reason: expect.stringContaining("status expected 200, found 500") }]);
+    expect(reads).toBe(ids.length);
+    // A Post that the release before this one did not show either is not read.
+    reads = 0;
+    expect(await recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(true), rollout,
+      knownFailures: new Set([slugs.get(broken)]) })).toEqual([]);
+    expect(reads).toBe(ids.length - 1);
+  });
+  it("keeps the proof of the release open when the content database fails, and ends the other waits", async () => {
+    for (const id of ["first", "second"]) expect((await publish(id)).code).toBe(200);
+    const target = targets.publicationTarget("production");
+    const candidate = { commitSha: sha, workerVersionId: "fixture-version", noBuildPost: {
+      schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
+    let failing = false;
     const signals = [];
-    const stalled = async (url, { signal }) => {
-      const state = await owner(slugs.get(new URL(url).pathname.split("/")[2]));
-      if (state.slug === [...slugs.keys()][0]) {
-        await vi.waitFor(() => expect(signals.length).toBeGreaterThan(1));
-        return new Response("", { status: 500 });
-      }
-      signals.push(signal);
-      return new Promise(() => {});
-    };
-    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: stalled, rollout }))
-      .rejects.toThrow("did not preserve its instant Post routes");
+    const firestore = new Proxy(db, { get(source, key) {
+      if (key === "doc") return path => {
+        if (failing && path === "cmsPosts/first") throw new Error("The database did not answer");
+        return source.doc(path);
+      };
+      const value = Reflect.get(source, key);
+      return typeof value === "function" ? value.bind(source) : value;
+    } });
+    const fetchPublic = async (_url, { signal }) => { signals.push(signal); return new Promise(() => {}); };
+    // The failure starts after the Posts are chosen.
+    const rollout = { ...recovery.CANDIDATE_ROLLOUT, report: () => { failing = true; } };
+    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore, candidate, target, fetchPublic, rollout }))
+      .rejects.toThrow("The database did not answer");
     await vi.waitFor(() => expect(signals.every(signal => signal.aborted)).toBe(true));
   });
   it("judges the first answer against the current owner when staff unpublish a Post while its route is read", async () => {

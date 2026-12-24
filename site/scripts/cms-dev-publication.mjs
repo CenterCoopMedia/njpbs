@@ -976,7 +976,7 @@ export async function upload(db, id, reconcileOnly = false, recovery = null) {
     await verifyDevReadback(candidate.workerVersionId, active.id, publication, { timedOutRecovery });
     const owners = await listNoBuildPostOwners({ firestore: db });
     await verifyDevPostRoutes(owners);
-    await verifyNoBuildPostPublicRoute({
+    const failedPosts = await verifyNoBuildPostPublicRoute({
       firestore: db,
       candidate,
       target: publicationTarget,
@@ -1011,6 +1011,10 @@ export async function upload(db, id, reconcileOnly = false, recovery = null) {
       ...renderer,
     };
     await save(path.join(directory, "deployment.json"), deployment);
+    if (failedPosts.length) {
+      console.error(JSON.stringify({ event: "release_posts_not_shown", failedPosts }));
+      process.exitCode = 3;
+    }
     return "success";
   } catch (error) {
     if (!timedOutRecovery) await state.finishDevPublication(db, id);

@@ -22,6 +22,7 @@ import {
   publicationReadAccess,
   publicationReadHeaders,
   publicWorkerTarget,
+  type FailedPost,
   type PublicationAccess,
   requestCloudflareJson,
   reportActivationFault,
@@ -41,7 +42,7 @@ const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-b
     candidate: PublicWorkerCandidate;
     target?: PublicationTarget;
     headers?: Record<string, string>;
-  }): Promise<void>;
+  }): Promise<FailedPost[]>;
 };
 const deploymentModule = requireModule("../../functions/lib/public-deployment.js") as {
   assertPublicDeploymentPointer(value: unknown): PublicDeploymentPointer;
@@ -363,11 +364,12 @@ async function collectActivationEvidence({
       reportActivationFault("public receipt", new Error("The public publication receipt names another artifact"));
       return { action: "reconcile" };
     }
-    await verifyNoBuildPostPublicRoute({
+    const failedPosts = await verifyNoBuildPostPublicRoute({
       firestore,
       candidate: state.candidate,
       ...(target ? { target: selected, headers: publicationReadHeaders(access) } : {}),
     });
+    if (failedPosts.length) console.error(JSON.stringify({ event: "release_posts_not_shown", failedPosts }));
     const finalTriggerResponse = await requestJson({
       url: workerApiPath(`/builds/workers/${workerTag}/triggers`),
       method: "GET",

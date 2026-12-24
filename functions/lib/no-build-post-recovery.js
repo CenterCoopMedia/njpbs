@@ -16,6 +16,7 @@ const {
 } = require("./no-build-post-ownership");
 const { spotlightRouteFor } = require("./no-build-post-state");
 const { settleBuildQueue, settleBuildQueueInTransaction } = require("./publish-build-state");
+const { selectReleasePosts } = require("./release-post-selection");
 const { publishedBlockResourceError } = require("./published-resource-check");
 const { postProofDue } = require("./no-build-post-proof-state");
 const {
@@ -932,7 +933,7 @@ async function judgeCandidateAnswer(
       }
     }
     // The window ends on time even when later reads get no answer.
-    if (refusal && rollout.now() >= settleUntil) throw refusal;
+    if (refusal && rollout.now() >= settleUntil) throw Object.assign(refusal, { refusedAnswer: true });
     if (rollout.now() >= noticeAt) {
       rollout.report({ path: new URL(url).pathname, waitedMs: rollout.now() - started, waitingFor });
       noticeAt = rollout.now() + rollout.noticeMs;
@@ -1159,6 +1160,12 @@ async function readReplacedRendererSha(firestore) {
   return (await firestore.doc("system/publicDeployment").get()).data()?.activeCommitSha;
 }
 
+/**
+ * Reads the chosen Posts on the public site after the switch. Traffic is already on the
+ * candidate, so a Post with a wrong answer does not fail the proof of the release: it is
+ * returned, and the caller names it. `knownFailures` are Posts that the release before
+ * this one did not show either.
+ */
 async function verifyNoBuildPostPublicRoute({
   firestore,
   candidate,
@@ -1166,12 +1173,20 @@ async function verifyNoBuildPostPublicRoute({
   target,
   headers = {},
   rollout = CANDIDATE_ROLLOUT,
+  knownFailures = new Set(),
 }) {
-  if (!candidate.noBuildPost) return;
+  const failedPosts = [];
+  if (!candidate.noBuildPost) return failedPosts;
   target = assertReadbackTarget(firestore, target ?? deploymentPublicationTarget(firestore));
   const readHeaders = publicReadbackHeaders(target, headers);
-  const owners = (await listNoBuildPostOwners({ firestore })).filter((owner) => owner.state.operationId);
-  if (!owners.length) return;
+  const allOwners = (await listNoBuildPostOwners({ firestore })).filter((owner) => owner.state.operationId);
+  if (!allOwners.length) return failedPosts;
+  const isStatic = ({ state }) => state.mode === "static" || candidate.noBuildStatic?.postId === state.postId;
+  const { reasons, summary } = await selectReleasePosts({ firestore, owners: allOwners });
+  const owners = allOwners.filter(
+    (owner) => isStatic(owner) || (reasons.has(owner.state.postId) && !knownFailures.has(owner.state.postId)),
+  );
+  rollout.report({ event: "public_posts_selected", reads: owners.length, ...summary });
   const previousRendererSha = await readReplacedRendererSha(firestore);
   const admission = await readNoBuildFamilyAdmission({ firestore });
   const options = {
@@ -1213,7 +1228,7 @@ async function verifyNoBuildPostPublicRoute({
     });
     if (staticProof) await verifyStaticPostOutputs({ ...options, stopped, staticProof });
   };
-  await readTogether(owners, async ({ state }, stopped) => {
+  const verifyCurrentOwner = async (state, stopped) => {
     try {
       await verifyOwner(state, stopped);
     } catch (error) {
@@ -1228,10 +1243,19 @@ async function verifyNoBuildPostPublicRoute({
         throw error;
       await verifyOwner(current, stopped);
     }
+  };
+  await readTogether(owners, async (owner, stopped) => {
+    try {
+      await verifyCurrentOwner(owner.state, stopped);
+    } catch (error) {
+      if (!error.refusedAnswer || isStatic(owner)) throw error;
+      failedPosts.push({ postId: owner.state.postId, slug: owner.state.slug, reason: error.message });
+    }
   });
   if (JSON.stringify(await readNoBuildFamilyAdmission({ firestore })) !== JSON.stringify(admission)) {
     throw new Error("Public admission changed during code verification");
   }
+  return failedPosts;
 }
 module.exports = {
   purgePublicHome,

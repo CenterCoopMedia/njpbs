@@ -52,7 +52,7 @@ it.each([
   // No settle window: the refused redirect below stays on every read.
   const verify = fetchPublic => recovery.verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic,
     rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 } });
-  await expect(verify((url, options) => worker.fetch(new Request(url, options)))).resolves.toBeUndefined();
+  await expect(verify((url, options) => worker.fetch(new Request(url, options)))).resolves.toEqual([]);
   await expect(verify(async (url, options) => {
     const response = await worker.fetch(new Request(url, options));
     if (new URL(url).pathname !== "/posts/story/") return response;

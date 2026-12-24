@@ -28,6 +28,27 @@ content-family inclusion, public media readiness and withdrawal cutoff before
 changing traffic. Recheck predecessor/actual active provider identity at the
 late mutation/settlement boundary, not only initial planning.
 
+Before the lease, the activation command renders a selection of Posts with the
+retained renderer of the new release, in the local Workers runtime
+([release-post-check.ts](../../site/scripts/release-post-check.ts)). The
+selection is each Post that changed since the active release was reserved, and
+the newest Post with each block type, photo host and Post kind (Spanish, live
+blog, NJ Spotlight News, custom link). The kinds come from the newest 500
+Posts. The line `release_posts_rendered` gives the counts, and `notChecked`
+names each kind that those 500 Posts do not have. For a Post that cannot be
+rendered, the command reads its address on the live site:
+
+- Readers see it now: the command stops and names the address and the reason.
+  Nothing is leased, and the next release supersedes the candidate.
+- Readers do not see it now either: the command names it and goes on.
+
+After the switch the same selection is read on the public site. It no longer
+reads the address of every instant Post. The traffic is on the new release by
+then, so a Post with a wrong answer does not hold the lease: the record settles,
+the command names the Post and exits with 3. Run the same command again to
+continue the release. The receipt, provider version, privacy and lease checks
+still hold the record open.
+
 Read public receipt and provider active version before and after ordinary-route
 proof. Matching source alone cannot establish exact generation/context/body.
 Reconciliation uses the original operation and lease; it never clears an

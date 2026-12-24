@@ -1,0 +1,178 @@
+import { createRequire } from "node:module";
+import { Timestamp } from "firebase-admin/firestore";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
+import { checkReleasePosts } from "../../site/scripts/release-post-check";
+import { checkPostsBeforeLease } from "../../site/scripts/activate-public-worker-candidate";
+
+const require = createRequire(import.meta.url);
+const { listNoBuildPostOwners, OWNER_COLLECTION, CAPABILITY_PATH } = require("../../functions/lib/no-build-post-ownership.js");
+const { selectReleasePosts } = require("../../functions/lib/release-post-selection.js");
+const { initialPublicDeploymentPointer } = require("../../functions/lib/public-deployment.js");
+const { publicationTarget } = require("../../functions/lib/publication-target.js");
+
+const db = isolatedFirestore("release-post-check.test.ts");
+const active = "a".repeat(40);
+const next = "b".repeat(40);
+const target = publicationTarget("production");
+const prose = { id: "p", type: "prose", order: 0, visible: true, data: { html: "<p>Text</p>" } };
+
+async function post(id: string, { day = 1, blocks = [prose], visible = true, ...metadata }: Record<string, any> = {}) {
+  const slug = metadata.slug ?? id;
+  await db.doc(`cmsPosts/${id}`).set({
+    id,
+    type: "post",
+    version: 1,
+    status: visible ? "published" : "approved",
+    publiclyVisible: visible,
+    published: {
+      sourceVersion: 1,
+      publishedAt: `2026-12-${String(day).padStart(2, "0")}T12:00:00.000Z`,
+      blocks,
+      metadata: { type: "post", title: id, date: "2026-12-01", previousSlugs: [], tags: [], locale: "en", ...metadata, slug },
+    },
+  });
+  await db.doc(`${OWNER_COLLECTION}/${id}`).set({
+    schemaVersion: 1, postId: id, operationId: "A".repeat(20), sourceVersion: 1, visible, slug, ownedSlugs: [slug],
+    mode: "dynamic", servingEnabled: true, generation: 1, rendererSha: active,
+  });
+}
+/** The active release was reserved now: Posts written before this call are not changed Posts. */
+async function releaseNow() {
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await db.doc("system/publicDeployment/buildBatches/baseline").set({ generation: 1, reservedAt: Timestamp.now() });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+}
+const select = async () => selectReleasePosts({ firestore: db, owners: await listNoBuildPostOwners({ firestore: db }) });
+
+beforeEach(async () => {
+  await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`, { method: "DELETE" }, db);
+  await db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true, families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });
+  await db.doc("system/publicDeployment").set({ ...initialPublicDeploymentPointer(), activeGeneration: 1, 
+    activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: active,
+    lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true });
+  await db.doc(CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: active, servingEnabled: true, generation: 1 });
+  await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
+});
+
+describe("the Posts that a release reads", () => {
+  it("takes the Posts changed since the last release and the newest Post of each kind", async () => {
+    await db.doc("media_assets/11111111-1111-4111-8111-111111111111").set({ url: "https://media.example.org/a.jpg" });
+    const image = { ...prose, type: "image", data: { assetId: "11111111-1111-4111-8111-111111111111", alt: "" } };
+    const row = { ...prose, type: "row", data: { columns: [{ blocks: [{ ...prose, type: "embed" }] }] } };
+    await post("older-text", { day: 1 });
+    await post("newer-text", { day: 2 });
+    await post("photo", { day: 3, blocks: [prose, image] });
+    await post("columns", { day: 4, blocks: [row] });
+    await post("spanish", { day: 5, slug: "es/noticia" });
+    await post("link", { day: 6, blocks: [], contentLinkMode: "custom", contentLinkUrl: "https://example.org/" });
+    await post("withdrawn", { day: 7, visible: false, blocks: [{ ...prose, type: "divider" }] });
+    await releaseNow();
+    await post("changed", { day: 1 });
+
+    const { reasons, summary } = await select();
+    expect(Object.fromEntries(reasons)).toEqual({
+      changed: ["changed since the last release"],
+      spanish: ["newest with block prose", "newest with Spanish"],
+      photo: ["newest with block image", "newest with photo host media.example.org"],
+      columns: ["newest with block row", "newest with block embed"],
+      link: ["newest with custom link"],
+    });
+    expect(summary).toMatchObject({ changed: 1, examples: 4, examplesFrom: "the newest 500 Posts" });
+    // Only a withdrawn Post has a divider, so no visible Post proves it.
+    expect(summary.notChecked).toEqual(expect.arrayContaining(["block divider", "live blog", "NJ Spotlight News"]));
+    expect(summary.notChecked).not.toContain("block embed");
+  });
+
+  it("takes every Post when no earlier release time is known", async () => {
+    await post("one", { day: 1 });
+    await post("two", { day: 2 });
+    expect([...(await select()).reasons.keys()].sort()).toEqual(["one", "two"]);
+  });
+});
+
+describe("the check before the lease", () => {
+  const live = (answers: Record<string, () => Response>) =>
+    vi.fn(async (url: string) => answers[new URL(url).pathname]()) as never;
+  const shown = () => new Response("page", { headers: { "x-njpbs-content-source": "cms-no-build" } });
+  const failed = () => new Response("", { status: 503, headers: { "x-njpbs-unavailable-reason": "post-reader-failed" } });
+  const run = (fetchPublic: never, refuse: string[]) => {
+    const stop = vi.fn(async () => {});
+    const render = vi.fn(async (_published: unknown, slug: string) => (refuse.includes(slug) ? "Unknown block type" : null));
+    return { stop, render, result: checkReleasePosts({ firestore: db, target, commitSha: next, activeCommitSha: active,
+      rendererDirectory: "/unused", fetchPublic, startRenderer: async () => ({ render, stop }), wait: async () => {} }) };
+  };
+
+  it("separates a Post that readers would lose from one that they do not see now", async () => {
+    for (const id of ["fine", "lost", "dark"]) await post(id, { blocks: [] });
+    const fetchPublic = live({ "/posts/lost/": shown, "/posts/dark/": failed });
+    const { result, render, stop } = run(fetchPublic, ["lost", "dark"]);
+    const { broken, alreadyBroken, summary } = await result;
+    expect(broken).toEqual([{ postId: "lost", path: "/posts/lost/", reason: "Unknown block type", selected: expect.any(Array) }]);
+    expect(alreadyBroken).toEqual([{ postId: "dark", path: "/posts/dark/", reason: "Unknown block type", selected: expect.any(Array) }]);
+    expect(summary).toMatchObject({ rendered: 3, changed: 3 });
+    expect(render).toHaveBeenCalledTimes(3);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it("asks the live site again after no answer, a pending answer and one failed answer", async () => {
+    await post("lost", { blocks: [] });
+    const answers = [() => { throw new TypeError("fetch failed"); },
+      () => new Response("", { status: 503, headers: { "x-njpbs-publication-refresh": "pending" } }), failed, shown];
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = run(live({ "/posts/lost/": () => answers.shift()!() }), ["lost"]);
+    expect((await result).broken).toHaveLength(1);
+    expect(answers).toHaveLength(0);
+  });
+
+  it("stops when a sign-in page answers in place of the site", async () => {
+    await post("lost", { blocks: [] });
+    const { result, stop } = run(live({ "/posts/lost/": () => new Response(null, { status: 302, headers: { location: "https://login.example.org/" } }) }), ["lost"]);
+    await expect(result).rejects.toThrow("was not answered by the public Worker");
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it("names a Post that the content service refuses, and goes on", async () => {
+    await post("mismatch", { blocks: [] });
+    await db.doc("cmsPosts/mismatch").update({ "published.sourceVersion": 9 });
+    const { result, render } = run(live({ "/posts/mismatch/": failed }), []);
+    expect(await result).toMatchObject({ broken: [], alreadyBroken: [{ postId: "mismatch", reason: expect.stringContaining("The content service refuses") }] });
+    expect(render).not.toHaveBeenCalled();
+  });
+});
+
+describe("the activation command", () => {
+  const prepared = { buildBatchId: "next", generation: 2, commitSha: next } as never;
+  const answer = (broken: string[], alreadyBroken: string[]) => vi.fn(async () => {
+    const unshown = (id: string) => ({ postId: id, path: `/posts/${id}/`, reason: "Unknown block type", selected: [] });
+    return { broken: broken.map(unshown), alreadyBroken: alreadyBroken.map(unshown), summary: {} };
+  });
+  const before = (check: ReturnType<typeof answer>) =>
+    checkPostsBeforeLease({ firestore: db, prepared, preparedArtifactPath: "/release/prepared-worker.json", target, check });
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  });
+
+  it("refuses a release that would take a Post from readers, and leases nothing", async () => {
+    const pointer = (await db.doc("system/publicDeployment").get()).data();
+    await expect(before(answer(["lost"], ["dark"]))).rejects.toThrow("- /posts/lost/ (lost): Unknown block type");
+    expect((await db.doc("system/publicDeployment").get()).data()).toEqual(pointer);
+  });
+
+  it("goes on past a Post that readers do not see now, and passes it to the proof after the switch", async () => {
+    const check = answer([], ["dark"]);
+    expect(await before(check)).toEqual(new Set(["dark"]));
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ commitSha: next, activeCommitSha: active, rendererDirectory: "/release/renderer" }));
+  });
+
+  it.each([
+    ["has the lease", { candidateBuildBatchId: "next" }],
+    ["has the traffic", { activeGeneration: 2 }],
+  ])("renders nothing when this release %s", async (_state, pointer) => {
+    await db.doc("system/publicDeployment").update(pointer);
+    const check = answer(["lost"], []);
+    expect(await before(check)).toEqual(new Set());
+    expect(check).not.toHaveBeenCalled();
+  });
+});
