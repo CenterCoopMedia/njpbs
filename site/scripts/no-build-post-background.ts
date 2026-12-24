@@ -1,7 +1,7 @@
 // The runtime composes this maintenance pass independently of the serializer. Frozen generation
 // happens before the bounded family owner reads and verifies immutable bytes.
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { restoreCloudExternalInputs } from "./cloud-external-refresh";
@@ -29,6 +29,7 @@ import {
   createNoBuildPreparationStorage,
   PreparationIntegrityError,
 } from "./no-build-preparation-storage";
+import { seedSearchVectors } from "./seed-search-vectors";
 import { backgroundPreparationDiagnostic } from "./background-preparation-diagnostic";
 import { buildNoBuildCloudPreviewProjection } from "./build-no-build-cloud-background";
 import { familyFiles, backgroundFamilies as families, type FileRecord } from "./post-background-files";
@@ -62,9 +63,7 @@ const {
   backgroundOutputForPath: outputForPath,
   dependency,
   isBackgroundAssetPath,
-  lastGood,
 } = require("../../functions/lib/post-background-outputs");
-const { readRecordManifest } = require("../../functions/lib/post-background-record-manifest");
 const { readPublicContextInTransaction, readPublicBackgroundContextInTransaction } =
   require("../../functions/lib/public-context-revision") as {
     readPublicContextInTransaction(transaction: unknown, firestore: Firestore): Promise<string>;
@@ -95,7 +94,6 @@ const {
   CURRENT_PATH,
 } = require("../../functions/lib/public-context-publication");
 const CLAIM_MS = 10 * 60_000;
-const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 interface PreparedBackground {
   schemaVersion: 2;
   contextDigest: string;
@@ -264,33 +262,6 @@ export function noBuildPostMaintenance({
       await warnFirstHomeFailure({ firestore, operationId: queueId, preparationFailed });
     } catch {
       console.error("First Home withdrawal warning receipt failed");
-    }
-  }
-  // A new release, a fresh container and a killed render all start without a
-  // finished index. Give the render the last verified one, so it encodes only new text.
-  async function seedSearchVectors(bucket: string) {
-    try {
-      const receipt = lastGood((await firestore.doc("cmsBackgroundOutputs/search").get()).data())?.receipt;
-      if (!receipt?.fileManifest) return;
-      const artifacts = createPostBackgroundStorage(bucket, firebaseApp);
-      const signal = AbortSignal.timeout(20_000);
-      const files: { path: string; key: string; digest: string }[] = await readRecordManifest({
-        receipt,
-        output: "search",
-        artifacts,
-        signal,
-        scope: bucket,
-      });
-      const index = files.find((file) => file.path === "/search/meaning-index.json");
-      if (!index) return;
-      const bytes = await artifacts.get(index.key, { signal });
-      if (sha256(bytes) !== index.digest) throw new Error("Search index differs");
-      // The previous render wrote this folder. Replace it, so no link from that render is followed.
-      await rm(path.join(distDirectory, "search"), { recursive: true, force: true });
-      await mkdir(path.join(distDirectory, "search"), { recursive: true, mode: 0o700 });
-      await writeFile(path.join(distDirectory, "search/meaning-index.json"), bytes, { mode: 0o600 });
-    } catch {
-      console.error("The last verified search index is unavailable; this render may encode every passage");
     }
   }
   async function prepareJob(
@@ -617,7 +588,13 @@ export function noBuildPostMaintenance({
           }
         }
         await advanceStage("renderer");
-        if (runtime.owner === "cloudflare") await seedSearchVectors(stored.backgroundBucket);
+        if (runtime.owner === "cloudflare")
+          await seedSearchVectors({
+            firestore,
+            bucket: stored.backgroundBucket,
+            app: firebaseApp,
+            distDirectory,
+          });
         const derivativeStorage = createPostBackgroundStorage(stored.backgroundBucket, firebaseApp);
         const [restoredDerivatives, storedDigests] = await Promise.all([
           restoreImageDerivatives(firestore, derivativeStorage, stored.backgroundBucket, retained),

@@ -199,6 +199,7 @@ const run = (
     prepareAgainstCommitSha?: string;
     buildEnvironment?: Record<string, string>;
     target?: ReturnType<typeof cloudReleaseTarget>;
+    seedVectors?: (distDirectory: string) => Promise<void>;
   } = {},
 ) =>
   stageCmsPublicationCloudRelease({
@@ -214,6 +215,7 @@ const run = (
     ...(overrides.interrupted ? { interrupted: overrides.interrupted } : {}),
     ...(overrides.prepareAgainstCommitSha ? { prepareAgainstCommitSha: overrides.prepareAgainstCommitSha } : {}),
     ...(overrides.target ? { target: overrides.target } : {}),
+    ...(overrides.seedVectors ? { seedVectors: overrides.seedVectors } : {}),
     dependencies: (overrides.dependencies ?? dependencies()) as never,
   });
 
@@ -676,6 +678,26 @@ it("builds offline from the frozen input and stages it for the runner", async ()
     directory,
     status: "staged-for-runner",
   });
+});
+
+it("puts the last verified search index in place before the build, and not for a kept build", async () => {
+  const fakes = dependencies();
+  const order: string[] = [];
+  const build = fakes.build.getMockImplementation()!;
+  fakes.build.mockImplementation(async (input) => {
+    order.push(`build with ${await readFile(path.join(distDirectory, "search/meaning-index.json"), "utf8")}`);
+    return build(input);
+  });
+  const seedVectors = vi.fn(async (dist: string) => {
+    order.push("seed");
+    await mkdir(path.join(dist, "search"), { recursive: true });
+    await writeFile(path.join(dist, "search/meaning-index.json"), "last verified index");
+  });
+  await run({ dependencies: fakes, seedVectors });
+  expect(order).toEqual(["seed", "build with last verified index"]);
+  await run({ dependencies: fakes, seedVectors });
+  expect(seedVectors).toHaveBeenCalledOnce();
+  expect(fakes.build).toHaveBeenCalledOnce();
 });
 
 it("builds a late retry from the input frozen by the first attempt, with no database read", async () => {
