@@ -5,7 +5,6 @@ import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { spoken } from "./helpers/announcement";
 
 const storeMocks = vi.hoisted(() => ({
-  saveMediaAlertEmail: vi.fn(),
   saveControlPresentation: vi.fn(),
   saveStaffEmailLevel: vi.fn(),
 }));
@@ -15,11 +14,6 @@ const navigationMocks = vi.hoisted(() => ({
   resetNavigationPreferences: vi.fn(),
   shareNavigationItem: vi.fn(),
   shareGate: null as null | { shares: readonly unknown[]; ready: boolean },
-}));
-
-vi.mock("../src/lib/media-feedback", async (original) => ({
-  ...(await original<object>()),
-  saveMediaAlertEmail: storeMocks.saveMediaAlertEmail,
 }));
 
 vi.mock("../src/lib/staff-email-store", async (original) => ({
@@ -92,24 +86,7 @@ describe("account settings route", () => {
     );
   });
 
-  it("keeps alert email off until the person turns it on, and restores the choice after a failed save", async () => {
-    storeMocks.saveMediaAlertEmail.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
-    render(
-      <ShellProvider value={{ ...shellWithPreference("text"), getIdToken: async () => "staff-token" }}>
-        <AccountSettingsRoute />
-      </ShellProvider>,
-    );
-    const email = screen.getByRole("checkbox", { name: "Email me about media alerts" });
-    expect(email).not.toBeChecked();
-    fireEvent.click(email);
-    expect(await screen.findByText("Your alert email choice could not be stored. Try again.")).toBeVisible();
-    await waitFor(() => expect(email).not.toBeChecked());
-    fireEvent.click(email);
-    await waitFor(() => expect(storeMocks.saveMediaAlertEmail).toHaveBeenLastCalledWith("staff-token", true));
-    expect(storeMocks.saveMediaAlertEmail).toHaveBeenCalledTimes(2);
-  });
-
-  it("shows the email choice only to an account that the server names", async () => {
+  it("shows the email choice to everybody, starts with only what needs the person, and restores it after a failed save", async () => {
     const shell = shellWithPreference("text");
     const withProfile = (extra: object) => (
       <ShellProvider value={{ ...shell, getIdToken: async () => "staff-token", userDoc: { ...shell.userDoc, ...extra } as ShellData["userDoc"] }}>
@@ -117,13 +94,9 @@ describe("account settings route", () => {
       </ShellProvider>
     );
     const view = render(withProfile({}));
-    expect(screen.queryByRole("group", { name: "Email me about" })).toBeNull();
-    // The choice takes the place of the switch and contains what the switch did.
-    view.rerender(withProfile({ staffEmailChoice: true }));
-    expect(screen.queryByRole("checkbox", { name: "Email me about media alerts" })).toBeNull();
     const group = screen.getByRole("group", { name: "Email me about" });
     expect(within(group).getByRole("radio", { name: "Only what needs me" })).toBeChecked();
-    view.rerender(withProfile({ staffEmailChoice: true, preferences: { mediaAlerts: { email: true } } }));
+    view.rerender(withProfile({ preferences: { mediaAlerts: { email: true } } }));
     expect(within(group).getByRole("radio", { name: "Everything" })).toBeChecked();
 
     storeMocks.saveStaffEmailLevel.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
@@ -133,6 +106,10 @@ describe("account settings route", () => {
     fireEvent.click(within(group).getByRole("radio", { name: "Only urgent" }));
     await waitFor(() => expect(storeMocks.saveStaffEmailLevel).toHaveBeenCalledTimes(2));
     expect(storeMocks.saveStaffEmailLevel).toHaveBeenLastCalledWith("editor-1", "urgent");
+    view.rerender(withProfile({ preferences: { staffEmail: { level: "none" } } }));
+    expect(within(group).getByRole("radio", { name: "None" })).toBeChecked();
+    fireEvent.click(within(group).getByRole("radio", { name: "Only what needs me" }));
+    await waitFor(() => expect(storeMocks.saveStaffEmailLevel).toHaveBeenLastCalledWith("editor-1", "needs_me"));
   });
 
   it("previews and saves the selected value through the exact account boundary", async () => {

@@ -169,6 +169,24 @@ describe("RecordList paging", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
+  it("goes to the start of the new page, after its rows arrive", async () => {
+    let release: (value: RecordListPage) => void = () => {};
+    const loadRecords = vi.fn(async (_kind: RecordKind, page: number) =>
+      page === 1
+        ? pageOf(1, 3, ["Sponsor on page 1"])
+        : new Promise<RecordListPage>((resolve) => { release = resolve; }));
+    renderList(loadRecords);
+    await screen.findByRole("link", { name: "Sponsor on page 1" });
+    const next = screen.getByRole("button", { name: "Next" });
+    next.focus();
+    fireEvent.click(next);
+    expect(screen.getByText("Sponsors, page 1 of 3")).not.toHaveFocus();
+
+    release(pageOf(2, 3, ["Sponsor on page 2"]));
+    await screen.findByRole("link", { name: "Sponsor on page 2" });
+    expect(screen.getByText("Sponsors, page 2 of 3")).toHaveFocus();
+  });
+
   it("keeps a retained row's Back origin on the page that row belongs to", async () => {
     let release: (value: RecordListPage) => void = () => {};
     const loadRecords = vi.fn(

@@ -13,7 +13,9 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 // Older problems were there before this email, or the person knows them from Home.
 const PROBLEM_WINDOW_MS = 48 * HOUR_MS;
-const NEWS_WINDOW_MS = 24 * HOUR_MS;
+// More than a day, because some news is found only by the first run after 7:00 AM. A video that finished
+// during that run waits for the next morning.
+const NEWS_WINDOW_MS = 26 * HOUR_MS;
 // A stopped upload is often started again at once, while the person looks at it.
 const UPLOAD_GRACE_MS = 10 * MINUTE_MS;
 // Normal publishing and its automatic retries end well before this.
@@ -36,15 +38,10 @@ const stationHour = new Intl.DateTimeFormat("en-US", {
   hourCycle: "h23",
 });
 const stationTime = (value) => `${clock.format(new Date(value))} ET`;
+const stationDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
+/** The date in New Jersey, as 2026-12-24. */
+const stationDay = (now) => stationDate.format(now);
 const inQuietHours = (now) => Number(stationHour.format(now)) < 7;
-
-/** The first quarter of an hour that is not quiet. The clock change is in the night, so this asks the clock. */
-function quietHoursEnd(now) {
-  const quarter = 15 * MINUTE_MS;
-  let end = Math.floor(now.getTime() / quarter) * quarter;
-  while (inQuietHours(end)) end += quarter;
-  return new Date(end);
-}
 
 const storyPath = (row) => `/content/${row.kind}/${encodeURIComponent(row.id)}/edit`;
 const videosPath = (row) => `/media/videos/${encodeURIComponent(row.sourceId)}`;
@@ -187,8 +184,11 @@ function withReason(notice, reason) {
   return { ...notice, note: notice.note.replace(SEE_WHY, `${reason} Then publish it again.`) };
 }
 
-/** What this person may get an email about now, and which problems are over. */
-function workNotices({ work, status, profile, now }) {
+/**
+ * What this person may get an email about now, and which problems are over. `from` is when staff email
+ * started: nothing older goes out.
+ */
+function workNotices({ work, status, profile, now, from }) {
   const nowMs = now.getTime();
   const quiet = inQuietHours(now);
   const stories = storyNotices({ ...work, status, nowMs });
@@ -198,10 +198,11 @@ function workNotices({ work, status, profile, now }) {
       (notice) =>
         emailsKind(profile, notice.kind) &&
         (!quiet || isUrgent(notice.kind)) &&
+        Date.parse(notice.at) >= from.getTime() &&
         nowMs - Date.parse(notice.at) < (notice.needsMe ? PROBLEM_WINDOW_MS : NEWS_WINDOW_MS),
     ),
     solved: [...stories.solved, ...files.solved],
   };
 }
 
-module.exports = { inQuietHours, quietHoursEnd, withReason, workNotices };
+module.exports = { inQuietHours, stationDay, withReason, workNotices };

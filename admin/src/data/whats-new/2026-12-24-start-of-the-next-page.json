@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The next page of a list opens at its start",
+  "body": "When you choose Next or Previous below a list, Boardwalk now takes you to the first item of the new page. Before, you stayed at the bottom and had to scroll up. This works in Images, Favorites, Posts, All content, the other content lists, and the Recycle bin.",
+  "prs": []
+}

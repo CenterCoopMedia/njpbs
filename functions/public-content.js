@@ -34,6 +34,7 @@ const {
   acceptsGzip,
   createPublicDecisionCache,
   publicDecisionDigest,
+  publicRemovalDigest,
   readPublicDecisionValidator,
   sendJson,
 } = require("./lib/public-decision-cache");
@@ -116,6 +117,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
       if (digest) {
         res.set("x-njpbs-public-decision-digest", digest);
         res.set("x-njpbs-public-decision-reuse-until", String(entry.reuseUntil));
+        if (entry.removalDigest) res.set("x-njpbs-public-decision-removal-digest", entry.removalDigest);
       }
       return sendJson(req, res, body, entry?.gzip ?? gzip);
     };
@@ -139,7 +141,14 @@ function createCmsGetPublicPageHandler(deps = {}) {
       // projections also depend on publication times and keep the shorter TTL.
       const postCatalog = validator.cacheable && result.kind === "receipts";
       const reuseUntil = pageReuseUntil(result);
-      return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, gzip, postCatalog, reuseUntil) };
+      // Home shows a new Post on the next request, so it always waits for its next version.
+      const renewable = result.kind === "page" && result.receipt.pageId !== "home";
+      const removalDigest = renewable ? publicRemovalDigest(validator, result.receipt) : null;
+      return {
+        body,
+        gzip,
+        entry: decisionCache.set(requestKey, validatorKey, body, gzip, postCatalog, reuseUntil, removalDigest),
+      };
     };
     const answer = (built) =>
       built.body === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
@@ -296,13 +305,25 @@ function createCmsGetPublicPageHandler(deps = {}) {
         );
       }
       // The Worker asks this before it serves a finished Page again. A release in progress has no
-      // stable digest, so the answer is no and the Worker reads the full decision.
+      // stable digest, so the answer is no and the Worker reads the full decision. With `removal`,
+      // a no also says whether only an edit elsewhere ended the digest.
       if (req.body?.mode === "public-decision-current-v1") {
-        const { digest } = req.body;
-        if (Object.keys(req.body).length !== 2 || !/^[a-f0-9]{64}$/.test(digest ?? ""))
-          throw Object.assign(new Error("Invalid public decision digest request"), { invalidRequest: true });
-        const current = publicDecisionDigest(await readPublicDecisionValidator(firestore)) === digest;
-        return reply(req, res, { kind: "decision-current", current });
+        const { digest, removal } = req.body;
+        if (
+          Object.keys(req.body).length !== (removal === undefined ? 2 : 3) ||
+          !/^[a-f0-9]{64}$/.test(digest ?? "") ||
+          (removal !== undefined &&
+            (!/^[a-f0-9]{64}$/.test(removal?.digest ?? "") || !/^[A-Za-z0-9_-]{1,128}$/.test(removal?.pageId ?? "")))
+        )
+          throw invalidRequest("Invalid public decision digest request");
+        const validator = await readPublicDecisionValidator(firestore);
+        const current = publicDecisionDigest(validator) === digest;
+        if (current || !removal) return reply(req, res, { kind: "decision-current", current });
+        const { PAGE_OWNER_COLLECTION } = require("./lib/no-build-page-ownership");
+        const owner = (await firestore.doc(`${PAGE_OWNER_COLLECTION}/${removal.pageId}`).get()).data();
+        const { operationId } = owner ?? {};
+        const renewable = publicRemovalDigest(validator, { pageId: removal.pageId, operationId }) === removal.digest;
+        return reply(req, res, { kind: "decision-current", current, renewable });
       }
       if (req.body?.mode === "no-build-page-v1") {
         const { path, rendererSha, method = "GET", scheduleProof = false, pageStatus = false } = req.body;

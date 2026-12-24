@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   isDataFigureData,
   withFigureOption,
@@ -54,6 +54,16 @@ function projection(): DatasetPublicProjection {
 }
 
 describe("data figure block contract", () => {
+  it("makes no new formatter for the values of a figure (#2220)", () => {
+    const made = [vi.spyOn(Intl, "NumberFormat"), vi.spyOn(Intl, "DateTimeFormat")];
+    try {
+      expect(renderDataFigure("rate", data, projection())).toContain("October 15, 2026");
+      for (const formatter of made) expect(formatter).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("strictly rejects unknown fields, invalid ids, and incomplete publish data", () => {
     expect(isDataFigureData(data, true)).toBe(true);
     expect(isDataFigureData({ ...data, extra: true }, true)).toBe(false);

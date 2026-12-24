@@ -177,7 +177,7 @@ async function serve(
       scheduleProof,
       getDecision: (path, method, pageStatus, background) =>
         env.CMS_API.getNoBuildPage(path, rendererSha, method, true, scheduleProof, pageStatus, true, background),
-      isDecisionCurrent: (digest) => env.CMS_API.isPublicDecisionCurrent(digest),
+      isDecisionCurrent: (digest, removal) => env.CMS_API.isPublicDecisionCurrent(digest, removal),
     });
     hubPage = async () => (await pages.fetch(hubRequest())) ?? fetchAsset(hubRequest());
     const response = await pages.fetch(request);

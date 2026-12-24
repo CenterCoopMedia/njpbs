@@ -17,7 +17,7 @@ const WITHDRAWN: Record<string, Record<string, unknown>> = {
 };
 
 function record(id: string): LoadedRecord {
-  if (id === "gone") return { status: "missing" };
+  if (id === "gone" || id === "wp-njspotlight-news-62") return { status: "missing" };
   return {
     status: "ready",
     record: {
@@ -93,6 +93,12 @@ describe("related links editor", () => {
     expect(await screen.findByText(/Post that is not published/)).toBeInTheDocument();
     expect(screen.getByText("2 of 5 Posts selected.")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Content type" })).not.toBeInTheDocument();
+  });
+
+  it("names an NJ Spotlight story by its number, because readers can open it in the archive", async () => {
+    render(<Harness initial={["wp-njspotlight-news-62"]} onChange={vi.fn()} />);
+    expect(await screen.findByText(/NJ Spotlight story 62/)).toBeInTheDocument();
+    expect(screen.queryByText(/Post that is not published/)).not.toBeInTheDocument();
   });
 
   it("adds published Posts once, refuses the Post itself, and removes by id", async () => {

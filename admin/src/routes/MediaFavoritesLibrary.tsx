@@ -49,7 +49,8 @@ import { useRegisterExitGuard } from "./ExitGuard";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
 import { parseFavoritesMediaLocation, encodeFavoritesMediaLocation, type FavoriteMediaKind } from "../lib/media-query";
-import { useCursorPaging } from "../lib/use-cursor-paging";
+import { useCursorPaging, type CursorPage } from "../lib/use-cursor-paging";
+import { LIST_PAGE_START, useListPageStart } from "../lib/list-page-start";
 import { useMediaDisplay } from "../lib/use-media-display";
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
 import { MediaGrid, restoreMediaFocus, type MediaGridHandle } from "../components/media/MediaGrid";
@@ -1343,6 +1344,14 @@ export function MediaFavoritesLibrary({
     );
   }
 
+  const pageStart = useListPageStart(paging.number, state.status !== "ready");
+  function turnPage(next: CursorPage) {
+    pageStart.turning();
+    // Together with the page number, so the old items never show under the new number.
+    setState({ status: "loading" });
+    paging.setPage(next);
+  }
+
   return (
     <section
       className="favorite-media-library"
@@ -1413,6 +1422,9 @@ export function MediaFavoritesLibrary({
         />
       ) : result ? (
         <>
+          <p {...LIST_PAGE_START} ref={pageStart.startRef}>
+            Favorites, page {paging.number}
+          </p>
           {visibleItems.length === 0 ? (
             <EmptyState
               title="No favorites on this page"
@@ -1468,9 +1480,9 @@ export function MediaFavoritesLibrary({
               label="Favorite pages"
               page={paging.number}
               isLastPage={!result.hasMore}
-              onFirst={() => paging.setPage(paging.firstPage)}
-              onPrevious={() => paging.setPage(paging.previousPage)}
-              onNext={() => paging.setPage(paging.nextPage(result.nextCursor ?? undefined))}
+              onFirst={() => turnPage(paging.firstPage)}
+              onPrevious={() => turnPage(paging.previousPage)}
+              onNext={() => turnPage(paging.nextPage(result.nextCursor ?? undefined))}
             />
           ) : null}
         </>

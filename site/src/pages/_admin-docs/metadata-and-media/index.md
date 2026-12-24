@@ -154,8 +154,9 @@ new media alerts. Home shows the number of alerts in **Media alerts**. You get a
 - Replies in your thread, or marks it resolved or open again
 - Shares a private collection with you
 
-Boardwalk does not alert you about your own changes. To get these alerts by email too, turn on
-**Email me about media alerts** in Account settings.
+Boardwalk does not alert you about your own changes. A comment
+assigned to you and a mention also come by email. For the other alerts by email, choose **Everything** under
+**Email me about** in Account settings.
 
 <figure class="admin-docs-screenshot">
   <p class="admin-docs-image-note">Screenshot omitted from this source distribution.</p>

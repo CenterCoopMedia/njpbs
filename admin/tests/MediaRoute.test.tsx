@@ -3018,6 +3018,7 @@ describe("MediaRoute images toolbar", () => {
     await screen.findByRole("navigation", { name: "Media pages" });
     const calls = mocks.list.mock.calls.length;
     const pager = screen.getByRole("navigation", { name: "Media pages" });
+    within(pager).getByRole("button", { name: "Next page" }).focus();
     expect(within(pager).getByRole("button", { name: "Previous page" })).toBeDisabled();
     expect(screen.getAllByRole("status").filter((node) => node.classList.contains("media-result-status"))).toHaveLength(1);
 
@@ -3030,6 +3031,7 @@ describe("MediaRoute images toolbar", () => {
     expect(document.querySelector(".media-result-status")).toHaveTextContent("90 results");
     expect(screen.getByText("Page 2 · reload returns to page 1")).toBeVisible();
     expect(within(pager).getByRole("button", { name: "Previous page" })).toBeEnabled();
+    expect(screen.getByText(/, page 2$/)).toHaveFocus();
   });
 
   it.each([409, 410, 503])("returns to the first page after cursor request HTTP %s", async (status) => {

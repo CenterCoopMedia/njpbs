@@ -34,6 +34,7 @@ function input() {
     CMS_ANALYTICS_CF_ZONE_ID: "b".repeat(32), CMS_MEDIA_CLOUDFLARE_ZONE_ID: "c".repeat(32), CMS_ANALYTICS_MAILCHIMP_AUDIENCE_ID: "d".repeat(10),
     CMS_ADMIN_BUILD_REVISION: "a".repeat(40), CMS_PREVIEW_RENDERER_SHA: "b".repeat(40),
     CMS_BUG_REPORT_TELEGRAM_CHAT_ID: "123", CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP: '{"123":"fixture-user"}',
+    CMS_STAFF_EMAIL_FROM: "sender@example.org", CMS_STAFF_EMAIL_REPLY_TO: "reply@example.org",
     VITE_LIVE_PRODUCTION_ENABLED: "false" });
 }
 function fixture() {
@@ -159,9 +160,9 @@ describe("Functions configuration contract", () => {
     table.inputs.CMS_MEDIA_ORIGINAL_BUCKETS.requiredWhen = ["CMS_MEDIA_AWS_VIDEO_BUCKET"];
     expect(() => validateConfigurationTable(table)).toThrow("Invalid requiredWhen flag");
   });
-  it("refuses named staff email accounts without a sender or a reply-to address, and a list of recipients in production", () => {
+  it("refuses staff email without a sender or a reply-to address, and a list of recipients in production", () => {
     const list = `${"a".repeat(64)},${"b".repeat(64)}`;
-    const named = { ...input(), CMS_STAFF_EMAIL_ACCOUNTS: "fixture-user", CMS_STAFF_EMAIL_FROM: "sender@example.org",
+    const named = { ...input(), CMS_STAFF_EMAIL_FROM: "sender@example.org",
       CMS_STAFF_EMAIL_REPLY_TO: "reply@example.org" };
     const dev = { ...named, CMS_PUBLISH_TRANSPORT: "github", CMS_STAFF_EMAIL_ONLY_TO_SHA256: list };
     const build = (values, environment) => runtimeParameters(values, discovery(), { ...cmsTarget(), environment });
@@ -173,12 +174,8 @@ describe("Functions configuration contract", () => {
     expect(build({ ...dev, CMS_STAFF_EMAIL_ONLY_TO_SHA256: "" }, "development").CMS_STAFF_EMAIL_ONLY_TO_SHA256).toBe("");
     expect(build(dev, "development").CMS_STAFF_EMAIL_ONLY_TO_SHA256).toBe(list);
     for (const key of ["CMS_STAFF_EMAIL_FROM", "CMS_STAFF_EMAIL_REPLY_TO"]) {
-      expect(() => build({ ...named, [key]: "" }, "production")).toThrow(`${key} is required when staff email accounts are named`);
-    }
-    for (const key of ["CMS_STAFF_EMAIL_FROM", "CMS_STAFF_EMAIL_REPLY_TO"]) {
-      expect(() => build({ ...dev, [key]: "" }, "development"))
-        .toThrow(`${key.replace("CMS_", "CMS_DEV_")} is required when staff email accounts are named`);
-      expect(() => build({ ...dev, [key]: "", CMS_STAFF_EMAIL_ACCOUNTS: "" }, "development")).not.toThrow();
+      expect(() => build({ ...named, [key]: "" }, "production")).toThrow(`Invalid Functions configuration: ${key}`);
+      expect(() => build({ ...dev, [key]: "" }, "development")).toThrow(`Invalid Functions configuration: ${key}`);
     }
     // A plain address in the list is refused, and the refusal does not repeat it.
     expect(() => build({ ...dev, CMS_STAFF_EMAIL_ONLY_TO_SHA256: "agent@example.org" }, "development"))

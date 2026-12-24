@@ -16,6 +16,7 @@ const CHOICES: ReadonlyArray<{ level: StaffEmailLevel; label: string; descriptio
     description: "Also finished uploads and transcripts, replies, resolved comments and shared collections.",
   },
   { level: "urgent", label: "Only urgent", description: "Publishing is down, or your story did not go live." },
+  { level: "none", label: "None", description: "No email about your work. Home still shows what needs you." },
 ];
 
 /** What comes by email. A choice is saved at once, and the live profile shows it after that. */

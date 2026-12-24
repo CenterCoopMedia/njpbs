@@ -321,12 +321,13 @@ describe("related links in the Reading layout", () => {
     { title: "First related story", path: "/posts/related-a/" },
     { title: "Second related story", path: "/njspotlight/related-b/" },
   ];
-  async function renderRelated(publishedLayout: "standard" | "reading", relatedLinks?: typeof links) {
+  async function renderRelated(publishedLayout: "standard" | "reading", relatedLinks?: typeof links, postId?: string) {
     const fixture = postLeadFixture("standard", "image") as ReturnType<typeof postLeadFixture> & {
       relatedLinks?: typeof links;
     };
     (fixture.document.published.metadata as Record<string, unknown>).publishedLayout = publishedLayout;
     if (relatedLinks) fixture.relatedLinks = relatedLinks;
+    if (postId) fixture.document.id = postId;
     const content = projectPublishedPostRead(
       fixture,
       String(fixture.document.published.metadata.slug),
@@ -346,6 +347,13 @@ describe("related links in the Reading layout", () => {
     );
     expect(aside).toContain("(https://njpbs.org/posts/related-a/)");
     expect(html.indexOf("post-body")).toBeLessThan(html.indexOf("related-links-title"));
+  });
+
+  it("lists related stories after the text of an NJ Spotlight story, never beside it", async () => {
+    const html = await renderRelated("standard", links, "wp-njspotlight-news-62");
+    expect(html).toMatch(/<h2 id="related-links-title"[^>]*>Related stories<\/h2>/);
+    expect(html.indexOf("post-body")).toBeLessThan(html.indexOf("related-links-title"));
+    expect(html).not.toMatch(/class="related-flow__grid/);
   });
 
   it.each([

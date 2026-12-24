@@ -49,6 +49,7 @@ import { RecycleBin, type RecycleBinPage } from "./RecycleBin";
 import { NewPostChoice } from "./NewPostChoice";
 import { postTemplatesPath } from "../lib/routes";
 import { focusIsLost } from "../lib/focus-lost";
+import { LIST_PAGE_START, useListPageStart } from "../lib/list-page-start";
 
 interface ContentLibraryProps {
   postOnly?: boolean;
@@ -483,6 +484,12 @@ function ContentLibraryContent({
       options.replace,
       options.debounce,
     );
+  }
+
+  const pageStart = useListPageStart(selection.page, updating);
+  function turnPage(page: number) {
+    pageStart.turning();
+    updateQuery({ page }, { keepPage: true });
   }
 
   // A copied link can name a page beyond the current result after records change. Canonicalize it
@@ -1176,6 +1183,9 @@ function ContentLibraryContent({
         />
       ) : (
         <>
+          <p {...LIST_PAGE_START} ref={pageStart.startRef}>
+            {contentLabel}, page {selection.page} of {selection.pageCount}
+          </p>
           <TableFrame className="content-browse-frame" aria-label={`${contentLabel} table`}>
             <table className="data-table browse-table content-browse-table" aria-label={`${contentLabel} results`}>
               <thead>
@@ -1431,7 +1441,7 @@ function ContentLibraryContent({
                 action="previous-page"
                 label="Previous"
                 disabled={selection.page === 1 || archiving}
-                onClick={() => updateQuery({ page: selection.page - 1 }, { keepPage: true })}
+                onClick={() => turnPage(selection.page - 1)}
               />
               <span>
                 Page {selection.page} of {selection.pageCount}
@@ -1440,7 +1450,7 @@ function ContentLibraryContent({
                 action="next-page"
                 label="Next"
                 disabled={selection.page === selection.pageCount || archiving}
-                onClick={() => updateQuery({ page: selection.page + 1 }, { keepPage: true })}
+                onClick={() => turnPage(selection.page + 1)}
               />
             </nav>
           ) : null}

@@ -2308,7 +2308,6 @@ function ShellSpecimen({
   savePageMetadata = saveMetadataOk,
   navigation,
   navigationShares,
-  staffEmailChoice,
   editorLockClient,
   loadRecord,
   loadMedia,
@@ -2323,7 +2322,6 @@ function ShellSpecimen({
   surface,
 }: {
   adminSettingsPanel?: ReactNode;
-  staffEmailChoice?: boolean;
   getIdToken?: ShellData["getIdToken"];
   reportingTransport?: ComponentProps<typeof EditorWorkspace>["reportingTransport"];
   loadRevisions?: ComponentProps<typeof EditorWorkspace>["loadRevisions"];
@@ -2561,7 +2559,6 @@ function ShellSpecimen({
           : {}),
       displayName: guideCapture ? "Sample editor" : "Jordan Avery",
       email: guideCapture ? "editor@example.org" : "account-3@example.org",
-      ...(staffEmailChoice ? { staffEmailChoice } : {}),
       preferences: navigation === undefined ? undefined : { navigation },
     },
     signOut: () => {},
@@ -5995,8 +5992,8 @@ export const SHOTS: Shot[] = [
   {
     id: "account-settings-email",
     title: "Email choice — account settings",
-    note: "The account settings of a person who can choose what comes by email. Synthetic profile only; a choice is not stored from this fixture.",
-    render: () => <ShellSpecimen initialEntry="/account/settings" staffEmailChoice />,
+    note: "The account settings, where a person chooses what comes by email. Synthetic profile only; a choice is not stored from this fixture.",
+    render: () => <ShellSpecimen initialEntry="/account/settings" />,
   },
   {
     id: "navigation-preferences-account-custom",

@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import choice from "../../functions/lib/staff-email-choice.js";
 import mail from "../../functions/staff-access-email.js";
 import mediaAlerts from "../../functions/media-alerts.js";
+import signals from "../../functions/lib/staff-notice-signals.js";
 import staffNotices from "../../functions/staff-notices.js";
 
 const { sendStaffNotices, holdAlertNotice, renderStaffNoticeEmail } = staffNotices;
@@ -18,10 +19,11 @@ const run = (now = NOON, overrides = {}) =>
   sendStaffNotices({
     firestore,
     now: () => at(now),
-    named: new Set(["staff-1"]),
     sendEmail,
     adminOrigin: "https://admin.example.org",
-    readYourWorkFn: async ({ user }) => (user.uid === "staff-1" ? work : { files: [], drafts: [], published: [] }),
+    // Something of this person is new in each run. The describe "who gets email" tests how a run finds that.
+    readSignalsFn: async () => new Map([["staff-1", { [randomUUID()]: "story_failed" }]]),
+    readYourWorkFn: async () => work,
     ...overrides,
   });
 const story = (extra = {}) => ({
@@ -57,38 +59,266 @@ beforeEach(async () => {
   await firestore
     .doc("users/staff-1")
     .set({ email: "staff-1@example.org", displayName: "Riley Staff", role: "editor" });
-  await firestore
-    .doc("users/staff-2")
-    .set({ email: "staff-2@example.org", displayName: "Taylor Staff", role: "editor" });
+  await firestore.doc("staffNotices/job").set({ startedAt: at("2026-07-01T00:00:00.000Z"), morning: null, seen: {}, again: [] });
 });
 
-describe("the one lock", () => {
-  it("sends nothing while no account is named", async () => {
-    vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "");
-    work.published = [story()];
-    expect(await run(NOON, { named: undefined })).toEqual({});
-    expect(sendEmail).not.toHaveBeenCalled();
-  });
-
-  it("reads the named accounts from the setting, and shows only them the choice", async () => {
-    vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-1, gone-1");
-    work.published = [story()];
-    expect(await run(NOON, { named: undefined })).toMatchObject({
-      "staff-1": { state: "sent" },
-      "gone-1": { state: "no_account" },
+describe("who gets email", () => {
+  const all = (now, overrides) => run(now, { readSignalsFn: undefined, readYourWorkFn: undefined, registryFn: () => new Map(), ...overrides });
+  const post = (id, fields) =>
+    firestore.doc(`cmsPosts/${id}`).set({
+      type: "post", status: "published", title: `Story ${id}`, section: "news", version: 2, contentVersion: 1,
+      publiclyVisible: true, createdBy: "staff-1", updatedBy: "staff-1", createdAt: before(NOON, 600),
+      updatedAt: before(NOON, 20), publishBuildPending: false, publicSourceVersion: 1,
+      published: { sourceVersion: 2, contentVersion: 1, publishedAt: before(NOON, 20), metadata: { slug: id } },
+      publishBuildSettlement: { status: "failed", sourceVersion: 2, operation: "publish" },
+      ...fields,
     });
-    expect((await firestore.doc("users/staff-1").get()).get("staffEmailChoice")).toBe(true);
-    expect((await firestore.doc("users/staff-2").get()).get("staffEmailChoice")).toBeUndefined();
-    vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "");
-    await run(NOON, { named: undefined });
-    expect((await firestore.doc("users/staff-1").get()).get("staffEmailChoice")).toBeUndefined();
+  const job = () => firestore.doc("staffNotices/job");
+  const states = (result) => Object.fromEntries(Object.entries(result).map(([uid, { state }]) => [uid, state]));
+  beforeEach(async () => {
+    await firestore.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true });
+    await firestore.doc("users/staff-1").update({ accessTier: "editor" });
+    await firestore.doc("users/staff-2").set({ email: "staff-2@example.org", displayName: "Taylor Staff", accessTier: "editor" });
   });
 
-  it("sends nothing to an account that is not active", async () => {
-    await firestore.doc("users/staff-1").update({ active: false });
-    work.published = [story()];
-    expect(await run()).toEqual({ "staff-1": { state: "no_account" } });
+  it("sends nothing from before the first run, and one email for a failure after it", async () => {
+    await job().delete();
+    await post("old", {});
+    await post("schedule", { status: "draft", published: null, publiclyVisible: false,
+      scheduledPublishFailure: { failedAt: before(NOON, 1), plannedFor: before(NOON, 1), reason: "A file is missing." } });
+    expect(states(await all())).toEqual({ "staff-1": "nothing", "staff-2": "nothing" });
+    expect((await job().get()).get("startedAt").toDate()).toEqual(at(NOON));
+    // Nothing new: nobody is read again.
+    expect(await all(before(NOON, -10))).toEqual({});
+    // The same story is published again after the start, and fails again.
+    await post("old", { published: { sourceVersion: 3, contentVersion: 1, publishedAt: before(NOON, -15), metadata: { slug: "old" } },
+      publishBuildSettlement: { status: "failed", sourceVersion: 3, operation: "publish" } });
+    expect(await all(before(NOON, -20))).toEqual({ "staff-1": { state: "sent", notices: 1 } });
+    expect(subjects()).toEqual(["Your update did not go live: Story old"]);
+    expect(await all(before(NOON, -30))).toEqual({});
+    expect((await job().get()).get("startedAt").toDate()).toEqual(at(NOON));
+  });
+
+  it("sends nothing when the start time cannot be read", async () => {
+    await post("new", {});
+    const failing = new Proxy(firestore, {
+      get: (target, name) => name === "collection"
+        ? (path) => path === "staffNotices"
+          ? { doc: () => ({ get: async () => { throw new Error("unavailable"); } }) } : target.collection(path)
+        : typeof target[name] === "function" ? target[name].bind(target) : target[name],
+    });
+    await expect(all(NOON, { firestore: failing })).rejects.toThrow("unavailable");
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("reads only the people with something new, and all staff once each morning", async () => {
+    const readYourWorkFn = vi.fn(async () => ({ files: [], drafts: [], published: [] }));
+    const read = async (now) => {
+      readYourWorkFn.mockClear();
+      await all(now, { readYourWorkFn });
+      return readYourWorkFn.mock.calls.map(([{ user }]) => user.uid).sort();
+    };
+    expect(await read(NOON)).toEqual(["staff-1", "staff-2"]);
+    expect(await read(before(NOON, -10))).toEqual([]);
+    await post("late", { publishBuildPending: true, publishBuildSettlement: null, published: { sourceVersion: 2, contentVersion: 1,
+      publishedAt: before(NOON, -15), metadata: { slug: "late" } } });
+    expect(await read(before(NOON, -20))).toEqual([]);
+    // Thirty minutes later the story is late. One read is enough while nothing changes.
+    expect(await read(before(NOON, -50))).toEqual(["staff-1"]);
+    expect(await read(before(NOON, -60))).toEqual([]);
+    // The end of a problem is read too, so that the next one is new.
+    await post("late", { publicSourceVersion: 2, publishBuildSettlement: null });
+    expect(await read(before(NOON, -70))).toEqual(["staff-1"]);
+    await holdAlertNotice({ firestore, uid: "staff-2", alertId: "one", now: at(NOON) });
+    expect(await read(before(NOON, -80))).toEqual(["staff-2"]);
+    // The next day: nobody at night, everybody at 7:00 AM and nobody after it.
+    expect(await read("2026-12-24T11:50:00.000Z")).toEqual([]);
+    expect(await read("2026-12-24T12:00:00.000Z")).toEqual(["staff-1", "staff-2"]);
+    expect(await read("2026-12-24T12:10:00.000Z")).toEqual([]);
+  });
+
+  it("finds a failed schedule, a stopped upload and a failed transcript of the person who made them", async () => {
+    await all(NOON);
+    const later = before(NOON, -30);
+    await post("planned", { status: "draft", published: null, publiclyVisible: false, updatedBy: "system:scheduler", createdBy: "staff-2",
+      scheduledPublishFailure: { failedAt: before(later, 5), plannedFor: before(later, 5), reason: "A file is missing." } });
+    await firestore.doc("mediaSourceUploads/up-1").set({ status: "active", actorUid: "staff-1", sourceId: "library", originalName: "a.mp4",
+      createdAt: before(later, 25), stoppedAt: before(later, 12), expiresAt: before(later, -600) });
+    await firestore.doc("mediaSourceTranscriptJobs/job-1").set({ requestedBy: "staff-3", assetId: "video-1", sourceId: "library",
+      phase: "failed", active: false, createdAt: before(later, 12) });
+    const readSignalsFn = vi.fn(signals.readSignals);
+    await all(later, { readSignalsFn });
+    const found = await readSignalsFn.mock.results[0].value;
+    expect(Object.fromEntries([...found].map(([uid, kinds]) => [uid, Object.values(kinds)]))).toEqual({
+      "staff-1": ["upload_failed"], "staff-2": ["schedule_failed"], "staff-3": ["transcript_failed"] });
+    expect(subjects()).toEqual(["Your scheduled story did not go live: Story planned"]);
+  });
+
+  it("reads a person again after a refused email and after a failed read", async () => {
+    await all(NOON);
+    await post("new", { published: { sourceVersion: 2, contentVersion: 1, publishedAt: before(NOON, -5), metadata: { slug: "new" } } });
+    sendEmail.mockRejectedValueOnce(new mail.EmailDeliveryError("busy", { kind: "retryable", status: 503 }));
+    expect(states(await all(before(NOON, -10)))).toEqual({ "staff-1": "retry" });
+    expect(states(await all(before(NOON, -20), { readYourWorkFn: async () => { throw new Error("unavailable"); } }))).toEqual({ "staff-1": "error" });
+    expect(states(await all(before(NOON, -30)))).toEqual({ "staff-1": "sent" });
+    expect(await all(before(NOON, -40))).toEqual({});
+  });
+
+  it("reads a person again after a part of the work could not be read, and still sends the rest", async () => {
+    await all(NOON);
+    await post("new", { published: { sourceVersion: 2, contentVersion: 1, publishedAt: before(NOON, -5), metadata: { slug: "new" } } });
+    const later = (minutes) => before(NOON, -minutes);
+    const partial = (own) => ({ readYourWorkFn: async () => own });
+    expect(await all(later(10), partial({ files: [], drafts: null, published: null }))).toEqual({ "staff-1": { state: "nothing", unread: true } });
+    expect(await all(later(20), partial({ files: null, drafts: [], published: [story({ at: later(5) })] })))
+      .toEqual({ "staff-1": { state: "sent", notices: 1, unread: true } });
+    expect(states(await all(later(30)))).toEqual({ "staff-1": "sent" });
+    expect(await all(later(40))).toEqual({});
+  });
+
+  it("keeps a refused email open when another run ends after it, for an hour at most", async () => {
+    await all(NOON);
+    await post("new", { published: { sourceVersion: 2, contentVersion: 1, publishedAt: before(NOON, -5), metadata: { slug: "new" } } });
+    await post("other", { updatedBy: "staff-2", published: { sourceVersion: 2, contentVersion: 1, publishedAt: before(NOON, -5), metadata: { slug: "other" } } });
+    const now = before(NOON, -10);
+    const nothing = { files: [], drafts: [], published: [] };
+    const failure = { ...nothing, published: [story({ at: before(NOON, -5) })] };
+    let refuse;
+    let second;
+    sendEmail.mockImplementationOnce(async () => {
+      // The second run finds that this email is on its way, and it ends after the refusal below.
+      await new Promise((resolve) => {
+        second = all(now, { readYourWorkFn: async ({ user }) => {
+          if (user.uid === "staff-1") return failure;
+          resolve();
+          await new Promise((done) => { refuse = done; });
+          return nothing;
+        } });
+      });
+      throw new mail.EmailDeliveryError("busy", { kind: "retryable", status: 503 });
+    });
+    const first = await all(now, { readYourWorkFn: async ({ user }) => (user.uid === "staff-1" ? failure : nothing) });
+    refuse();
+    expect(states(first)).toEqual({ "staff-1": "retry", "staff-2": "nothing" });
+    expect(states(await second)).toEqual({ "staff-1": "nothing", "staff-2": "nothing" });
+    // The work changed without an email, so the record stays open.
+    const idle = { readYourWorkFn: async () => nothing };
+    expect(states(await all(before(NOON, -20), idle))).toEqual({ "staff-1": "nothing" });
+    expect(await all(before(NOON, -70), idle)).toEqual({});
+    expect(states(await all(before(NOON, -30), { readYourWorkFn: async () => failure }))).toEqual({ "staff-1": "sent" });
+    expect(await all(before(NOON, -40))).toEqual({});
+  });
+
+  it("keeps a failed read of another run that ended first", async () => {
+    await all(NOON);
+    const now = before(NOON, -10);
+    const nothing = { files: [], drafts: [], published: [] };
+    const readSignalsFn = async () => new Map(["staff-1", "staff-2"].map((uid) => [uid, { "story-1 story_failed 1": "story_failed" }]));
+    const readYourWorkFn = async ({ user }) => {
+      // This run read the first person. The other run cannot, and it ends before this one.
+      if (user.uid === "staff-2")
+        await all(now, { readSignalsFn, readYourWorkFn: async (other) => {
+          if (other.user.uid === "staff-1") throw new Error("unavailable");
+          return nothing;
+        } });
+      return nothing;
+    };
+    await all(now, { readSignalsFn, readYourWorkFn });
+    expect((await job().get()).get("again")).toEqual(["staff-1"]);
+    const next = { readSignalsFn, readYourWorkFn: async () => nothing };
+    expect(states(await all(before(NOON, -20), next))).toEqual({ "staff-1": "nothing" });
+    expect(await all(before(NOON, -30), next)).toEqual({});
+  });
+
+  it("tells about a video that finished during the 7:00 AM run on the next morning, once", async () => {
+    await setLevel("everything");
+    const sevenAm = "2026-12-23T12:00:00.000Z";
+    const nothing = async () => ({ files: [], drafts: [], published: [] });
+    const finished = async () => ({ files: [video("uploaded", { at: before(sevenAm, 1) })], drafts: [], published: [] });
+    await all(sevenAm, { readYourWorkFn: nothing });
+    expect(await all(before(sevenAm, -10), { readYourWorkFn: finished })).toEqual({});
+    await firestore.doc("users/staff-2").update({ active: false });
+    expect(await all(before(sevenAm, -1440), { readYourWorkFn: finished })).toEqual({ "staff-1": { state: "sent", notices: 1 } });
+    expect(await all(before(sevenAm, -1450), { readYourWorkFn: finished })).toEqual({});
+    expect(subjects()).toEqual(["Your video is uploaded: Harbor interview"]);
+  });
+
+  it("sees the end of a transcript at any age, and a failed one after a ready one of the file before", async () => {
+    const jobRow = (id, fields) => firestore.doc(`mediaSourceTranscriptJobs/${id}`).set({ requestedBy: "staff-2", assetId: "video-1",
+      sourceId: "library", phase: "running", active: true, createdAt: before(NOON, 600), ...fields });
+    const nothing = async () => ({ files: [], drafts: [], published: [] });
+    const later = (minutes) => before(NOON, -minutes);
+    const transcript = (state, minutes) => ({ readYourWorkFn: async () =>
+      ({ files: [video(state, { at: before(NOON, minutes) })], drafts: [], published: [] }) });
+    await firestore.doc("users/staff-2").update({ "preferences.staffEmail.level": "everything" });
+    await jobRow("long", {});
+    await all(NOON, { readYourWorkFn: nothing });
+    // A job that is open is no news. It ends more than ten hours after the request.
+    expect(await all(later(10), { readYourWorkFn: nothing })).toEqual({});
+    await jobRow("long", { phase: "ready", active: false });
+    expect(states(await all(later(20), transcript("transcript_ready", 600)))).toEqual({ "staff-2": "sent" });
+    // "Only what needs me": the file was replaced, and the transcript of the new one fails.
+    await firestore.doc("users/staff-2").update({ "preferences.staffEmail.level": "needs_me" });
+    await jobRow("before", { phase: "ready", active: false, createdAt: later(20) });
+    expect(states(await all(later(30), transcript("transcript_ready", -20)))).toEqual({ "staff-2": "nothing" });
+    await jobRow("after", { phase: "failed", active: false, createdAt: later(35) });
+    expect(states(await all(later(40), transcript("transcript_failed", -35)))).toEqual({ "staff-2": "sent" });
+    expect(await all(later(50), { readYourWorkFn: nothing })).toEqual({});
+    // A second try is ready, so the failure is over. Another new file fails, and that is a new problem.
+    await jobRow("retry", { phase: "ready", active: false, createdAt: later(55) });
+    expect(states(await all(later(60), transcript("transcript_ready", -55)))).toEqual({ "staff-2": "nothing" });
+    await jobRow("next", { phase: "failed", active: false, createdAt: later(65) });
+    expect(states(await all(later(70), transcript("transcript_failed", -65)))).toEqual({ "staff-2": "sent" });
+    const failed = "Your transcript did not finish: Harbor interview";
+    expect(subjects()).toEqual(["Your transcript is ready: Harbor interview", failed, failed]);
+  });
+
+  it("sends the rest when one kind of news cannot be read, and finds that news in a later run", async () => {
+    await all(NOON);
+    const failing = (name) => new Proxy(firestore, {
+      get: (target, field) => field === "collection"
+        ? (path) => {
+          if (path === name) throw new Error("unavailable");
+          return target.collection(path);
+        }
+        : typeof target[field] === "function" ? target[field].bind(target) : target[field],
+    });
+    const nothing = { files: [], drafts: [], published: [] };
+    const failed = { files: [video("transcript_failed", { at: before(NOON, -2) })], drafts: [], published: [] };
+    await firestore.doc("mediaSourceTranscriptJobs/job-1").set({ requestedBy: "staff-2", assetId: "video-1", sourceId: "library",
+      phase: "failed", active: false, createdAt: before(NOON, -2) });
+    await post("new", { published: { sourceVersion: 2, contentVersion: 1, publishedAt: before(NOON, -2), metadata: { slug: "new" } } });
+    const ownWork = { readYourWorkFn: async ({ user }) => (user.uid === "staff-2" ? failed : { ...nothing, published: [story({ at: before(NOON, -2) })] }) };
+    // Transcripts cannot be read: the story goes out, and the transcript in the next run.
+    expect(states(await all(before(NOON, -10), { firestore: failing("mediaSourceTranscriptJobs"), ...ownWork }))).toEqual({ "staff-1": "sent" });
+    expect(states(await all(before(NOON, -20), ownWork))).toEqual({ "staff-2": "sent" });
+    // What the run before knew stays while a source cannot be read, so it is neither new nor over.
+    expect(await all(before(NOON, -30), { firestore: failing("mediaSourceTranscriptJobs"), ...ownWork })).toEqual({});
+    expect(await all(before(NOON, -40), ownWork)).toEqual({});
+  });
+
+  it("reads a person again when the page passed its check and a later version failed between two runs", async () => {
+    const version = (sourceVersion, live, status) =>
+      post("page", { publicSourceVersion: live, publicPostProof: { sourceVersion: live, status },
+        publishBuildSettlement: { status: "failed", sourceVersion, operation: "publish" },
+        published: { sourceVersion, contentVersion: 1, publishedAt: before(NOON, -5), metadata: { slug: "page" } } });
+    await all(NOON);
+    await version(5, 5, "failed");
+    expect(states(await all(before(NOON, -10)))).toEqual({ "staff-1": "sent" });
+    expect(await all(before(NOON, -20))).toEqual({});
+    await version(6, 5, "passed");
+    expect(states(await all(before(NOON, -30)))).toEqual({ "staff-1": "sent" });
+    expect(await all(before(NOON, -40))).toEqual({});
+  });
+
+  it("sends nothing to an account that is not active, or that scripts and agents use", async () => {
+    await firestore.doc("users/staff-1").update({ active: false });
+    await firestore.doc("cmsAutomationAccounts/staff-2").set({ createdAt: NOON });
+    const readYourWorkFn = async () => ({ files: [], drafts: [], published: [story()] });
+    expect(await run(NOON, { readYourWorkFn })).toEqual({ "staff-1": { state: "no_account" }, "staff-2": { state: "no_account" } });
+    expect(sendEmail).not.toHaveBeenCalled();
+    for (const uid of ["staff-1", "staff-2"])
+      expect(await mediaAlerts.emailMediaAlert({ uid, alertId: "one", kind: "mention" }, { firestore })).toEqual({ state: "not_wanted" });
   });
 });
 
@@ -120,11 +350,13 @@ describe("what each choice sends", () => {
     ["the default", null, needsMe, news],
     ["Only what needs me", "needs_me", needsMe, news],
     ["Only urgent", "urgent", urgent, [...needsMe.slice(2), ...news]],
+    ["None", "none", [], []],
     ["Everything", "everything", [...needsMe, ...news], []],
   ])("%s", async (_name, level, included, left) => {
     all();
     if (level) await setLevel(level);
     await run();
+    if (level === "none") return expect(sendEmail).not.toHaveBeenCalled();
     expect(sendEmail).toHaveBeenCalledTimes(1);
     const [message] = sendEmail.mock.calls[0];
     expect(message.to).toBe("staff-1@example.org");
@@ -310,8 +542,8 @@ describe("one problem, one email", () => {
   });
 
   it("goes on with the next person when one cannot be read", async () => {
+    await firestore.doc("users/staff-2").set({ email: "staff-2@example.org", displayName: "Taylor Staff", role: "editor" });
     const both = {
-      named: new Set(["staff-1", "staff-2"]),
       readYourWorkFn: async ({ user }) => {
         if (user.uid === "staff-1") throw new Error("unavailable");
         return { files: [], drafts: [], published: [story()] };
@@ -420,16 +652,16 @@ describe("the reason", () => {
   });
 });
 
-describe("colleague alerts of a named account", () => {
+describe("colleague alerts", () => {
   const event = (kind = "mention") =>
     mediaAlerts.emailMediaAlert(
       { uid: "staff-1", alertId: "alert-1", kind },
       { firestore, sendEmail, now: () => at(NOON) },
     );
-  const waiting = async () => (await firestore.collection("staffNotices").get()).docs.map((row) => row.data());
+  const waiting = async () =>
+    (await firestore.collection("staffNotices").where("uid", "==", "staff-1").get()).docs.map((row) => row.data());
 
   it("waits for the next run instead of going alone", async () => {
-    vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-1");
     await setLevel("urgent");
     expect(await event()).toEqual({ state: "not_wanted" });
     // A mention waits for the person, and a reply does not.
@@ -455,8 +687,9 @@ describe("on development", () => {
     vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
     vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", createHash("sha256").update("staff-1@example.org").digest("hex"));
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ success: true, result: { delivered: [] } })));
+    await firestore.doc("users/staff-2").set({ email: "staff-2@example.org", displayName: "Taylor Staff", role: "editor" });
     const results = await run(NOON, {
-      named: new Set(["staff-1", "staff-2"]), sendEmail: undefined, fetchFn, accountId: "account-id",
+      sendEmail: undefined, fetchFn, accountId: "account-id",
       apiToken: "synthetic-token", from: "sender@example.org", replyTo: "reply@example.org",
       readYourWorkFn: async () => ({ files: [], drafts: [], published: [story()] }),
     });
@@ -479,27 +712,6 @@ describe("records that wait", () => {
     await run();
     // The run reached the alert: it was cleared, so its record is gone.
     expect((await firestore.doc("staffNotices/staff-1--alert-z-last").get()).exists).toBe(false);
-  });
-
-  it("holds an older pending alert email at night", async () => {
-    vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-1");
-    const id = "staff-1--alert-1--media_alert";
-    const night = at("2026-12-23T08:00:00.000Z");
-    await firestore.runTransaction(async (transaction) =>
-      mail.queueStaffAccessEmail(
-        transaction,
-        firestore,
-        { uid: "staff-1", deliveryId: "alert-1", eventType: "media_alert", to: "staff-1@example.org" },
-        night,
-      ),
-    );
-    expect(await mail.deliverStaffAccessEmail(id, { firestore, sendEmail, now: () => night })).toEqual({
-      state: "skipped",
-    });
-    const held = await firestore.doc(`staffAccessEmailOutbox/${id}`).get();
-    expect(held.get("state")).toBe("pending");
-    // Out of the due batch until 7:00 AM ET, so it does not stand in front of other account email.
-    expect(held.get("nextAttemptAt").toDate().toISOString()).toBe("2026-12-23T12:00:00.000Z");
   });
 });
 

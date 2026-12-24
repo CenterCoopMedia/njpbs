@@ -1,5 +1,6 @@
-/* The images toolbar and its sticky chrome. The chrome
-   holds the toolbar row and the chip row, so a first chip stays inside the pinned layer. */
+/* The toolbar of all media libraries and of the media picker. The box holds the toolbar row and the
+   chip row, so a first chip stays in the same layer. In a library the box stands in the header of the
+   shell, and that header is sticky. In the picker there is no such header, so the box is sticky. */
 .media-chrome {
   position: sticky;
   top: var(--workspace-header-height, 0px);

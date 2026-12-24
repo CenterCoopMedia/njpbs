@@ -193,7 +193,8 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
 // production (#1096, Dec. 1 to 3, 2026) the scheduled one used 128 to 159 MiB
 // after a start and 170 to 230 MiB after its first proofs, and six runs of 13 to
 // 20 s ended above the limit. One proof of 126 Posts adds about 50 MiB here.
-const CONFIRMATION_MEMORY = "512MiB";
+// Both Functions passed 512 MiB in the first site updates of v2.29.0 (#2220).
+const CONFIRMATION_MEMORY = "1GiB";
 
 // Acceptance and explicit retries wake detail confirmation independently of the
 // publisher's build lock. The same durable claim deduplicates delivered events.

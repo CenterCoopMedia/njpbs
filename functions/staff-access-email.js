@@ -12,10 +12,7 @@ const { defineSecret, defineString } = require("firebase-functions/params");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
-const { readAlertForEmail } = require("./lib/media-alerts");
-const { namedStaffAccounts } = require("./lib/staff-email-choice");
 const { publicationTarget } = require("./lib/publication-target");
-const { inQuietHours, quietHoursEnd } = require("./lib/staff-notices");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
 const STAFF_EMAIL_API_TOKEN = defineSecret("CMS_STAFF_EMAIL_API_TOKEN");
@@ -38,7 +35,6 @@ const STAFF_EMAIL_ADMIN_ORIGIN = defineString("CMS_STAFF_EMAIL_ADMIN_ORIGIN", {
 });
 
 const OUTBOX_COLLECTION = "staffAccessEmailOutbox";
-const MEDIA_ALERT_EVENT = "media_alert";
 const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1000;
 const MAX_JSON_REQUEST_BYTES = 4 * 1024 * 1024;
@@ -320,26 +316,6 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
         closing: "If you did not request a password reset, you can ignore this message.",
       };
       break;
-    case MEDIA_ALERT_EVENT: {
-      const { kind, byName, itemName, path } = message.mediaAlert;
-      const shared = kind === "collection_shared";
-      const heading = MEDIA_ALERT_HEADINGS[kind](plainText(byName));
-      subject = `${heading}: ${plainText(itemName)}`;
-      content = {
-        serviceLabel: "Media library",
-        preheader: heading,
-        heading,
-        paragraphs: [
-          hello,
-          shared ? "Open the collection to see its files." : "Open the file to read the comment and answer it.",
-        ],
-        details: [{ label: shared ? "Collection" : "File", value: plainText(itemName) }],
-        ctaLabel: shared ? "Open the collection" : "Open the comment",
-        ctaUrl: `${origin}${path}`,
-        closing: { label: "Choose if media alerts come by email", url: `${origin}/account/settings` },
-      };
-      break;
-    }
     default:
       throw new EmailDeliveryError("Unknown staff email template", {
         kind: "terminal",
@@ -485,7 +461,7 @@ function createCloudflareEmailSender(deps = {}) {
   };
 }
 
-function queueStaffAccessEmail(transaction, firestore, message, nowValue, { createOnly = false } = {}) {
+function queueStaffAccessEmail(transaction, firestore, message, nowValue) {
   const deliveryId = message.deliveryId ?? message.requestVersion;
   const id = outboxId(message.uid, deliveryId, message.eventType);
   const ref = firestore.collection(OUTBOX_COLLECTION).doc(id);
@@ -511,8 +487,7 @@ function queueStaffAccessEmail(transaction, firestore, message, nowValue, { crea
     lastStatus: null,
     sentAt: null,
   };
-  if (createOnly) transaction.create(ref, row);
-  else transaction.set(ref, row, { merge: true });
+  transaction.set(ref, row, { merge: true });
   return id;
 }
 
@@ -587,17 +562,6 @@ async function markOutboxRenderingFailed(firestore, id, expected, error, now = n
   });
 }
 
-async function holdOutboxMessage(firestore, id, expected, now) {
-  const ref = firestore.collection(OUTBOX_COLLECTION).doc(id);
-  return firestore.runTransaction(async (transaction) => {
-    const row = (await transaction.get(ref)).data();
-    if (row && deliverableOutboxRow(row, now) && sameOutboxRevision(row, expected)) {
-      transaction.update(ref, { nextAttemptAt: quietHoursEnd(now), updatedAt: now });
-    }
-    return { state: "skipped" };
-  });
-}
-
 async function deliverStaffAccessEmail(id, deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
@@ -607,28 +571,10 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   if (!candidate) return { state: "skipped" };
 
   const adminOrigin = deps.adminOrigin ?? staffEmailAdminOrigin();
-  // A retry can come an hour later, so the choice and access are read again for each attempt. A failed
-  // read throws here and leaves the message pending.
-  const isAlert = candidate.eventType === MEDIA_ALERT_EVENT;
-  // Mail from before the account was named (#2107). New alerts of these accounts go with staff notices.
-  // The next try moves to the morning, so these do not fill the batch in front of a password reset.
-  if (isAlert && inQuietHours(now()) && namedStaffAccounts().has(candidate.uid)) {
-    return holdOutboxMessage(firestore, id, candidate, now());
-  }
-  const mediaAlert = isAlert
-    ? await readAlertForEmail({
-        firestore,
-        uid: candidate.uid,
-        alertId: candidate.deliveryId,
-        registryFn: deps.registryFn,
-        authorizeFn: deps.authorizeFn,
-      })
-    : null;
   let rendered;
   let deliveryError = null;
   try {
-    if (isAlert && !mediaAlert) throw new EmailDeliveryError("This alert email may not be sent", { kind: "terminal" });
-    rendered = await renderEmail(isAlert ? { ...candidate, mediaAlert } : candidate, { adminOrigin });
+    rendered = await renderEmail(candidate, { adminOrigin });
   } catch (error) {
     deliveryError =
       error instanceof EmailDeliveryError
@@ -753,7 +699,6 @@ const onStaffAccessEmailRetry = onSchedule(
 );
 
 module.exports = {
-  MEDIA_ALERT_EVENT,
   EmailDeliveryError,
   MEDIA_ALERT_HEADINGS,
   MAX_JSON_REQUEST_BYTES,

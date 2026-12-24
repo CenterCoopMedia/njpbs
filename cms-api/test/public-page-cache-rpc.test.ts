@@ -133,6 +133,35 @@ it.each([
   const value = await entrypoint().getNoBuildPage("/contact/", rendererSha, "GET", true, false, false, true);
   expect([value.decisionDigest, value.decisionReuseUntil]).toEqual([undefined, undefined]);
 });
+it("carries the removal digest of a published Page only", async () => {
+  const headers = reuseHeaders(Date.now(), { "x-njpbs-public-decision-removal-digest": "f".repeat(64) });
+  const read = async (body: object) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(body, { headers })),
+    );
+    return (await entrypoint().getNoBuildPage("/contact/", rendererSha, "GET", true, false, false, true))
+      .decisionRemovalDigest;
+  };
+  expect(await read({ kind: "page", receipt: { rendererSha }, published: {} })).toBe("f".repeat(64));
+  expect(await read({ ...reply(), decisionRemovalDigest: "f".repeat(64) })).toBeUndefined();
+});
+it("tells an edit elsewhere from a real change only when the Worker asks", async () => {
+  const removal = { digest: "f".repeat(64), pageId: "contact" };
+  const fetching = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+    Response.json({ kind: "decision-current", current: false, renewable: true }),
+  );
+  vi.stubGlobal("fetch", fetching);
+  expect(await entrypoint().isPublicDecisionCurrent(digest, removal)).toBe("renewable");
+  expect(JSON.parse(String(fetching.mock.calls[0][1].body))).toEqual({
+    mode: "public-decision-current-v1",
+    digest,
+    removal,
+  });
+  expect(await entrypoint().isPublicDecisionCurrent(digest)).toBe(false);
+  fetching.mockResolvedValueOnce(Response.json({ kind: "decision-current", current: false, renewable: "yes" }));
+  expect(await entrypoint().isPublicDecisionCurrent(digest, removal)).toBe(false);
+});
 it("asks the origin about one digest and accepts only a plain yes", async () => {
   const fetching = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   fetching.mockResolvedValueOnce(Response.json({ kind: "decision-current", current: true }));

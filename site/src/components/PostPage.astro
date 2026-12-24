@@ -273,6 +273,7 @@ const sidebarGroups = groupLinkCardDirectories(
         ))}
       </div>
     </PostRelatedLinks>
+    {wordPressStory && !readingLayout && <PostRelatedLinks links={relatedLinks} heading="Related stories" />}
 
     {post.liveBlog &&
       (sidebarGroups.length ? (

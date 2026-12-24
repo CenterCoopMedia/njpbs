@@ -286,10 +286,28 @@ describe("ContentLibrary", () => {
     expect(within(deleted).getAllByRole("row")).toHaveLength(26);
     expect(within(deleted).getByText("Post 01")).toBeInTheDocument();
     const pagination = screen.getByRole("navigation", { name: "Recycle bin pages" });
-    fireEvent.click(within(pagination).getByRole("button", { name: "Next" }));
+    const next = within(pagination).getByRole("button", { name: "Next" });
+    next.focus();
+    fireEvent.click(next);
     await waitFor(() => expect(pagination).toHaveTextContent("Page 2 of 2"));
     expect(within(deleted).getAllByRole("row")).toHaveLength(6);
+    await waitFor(() => expect(screen.getByText("Deleted items, page 2 of 2")).toHaveFocus());
     expect(within(table).getAllByRole("row")).toHaveLength(26);
+  });
+
+  it("goes to the start of the page that staff turn to", async () => {
+    const records: ContentRecordSummary[] = Array.from({ length: 60 }, (_, index) => ({
+      id: `post-${index}`, kind: "post", title: `Post ${index}`, status: "draft", version: 2,
+    }));
+    const loadSelection = vi.fn(async (query) => selectLibraryRecords(records, query));
+    render(<MemoryRouter><ContentLibrary postOnly canArchive={false} canCreate loadSelection={loadSelection} /></MemoryRouter>);
+    await screen.findByRole("table", { name: "Posts results" });
+    for (const [name, page] of [["Next", 2], ["Previous", 1]] as const) {
+      const turn = screen.getByRole("button", { name });
+      turn.focus();
+      fireEvent.click(turn);
+      await waitFor(() => expect(screen.getByText(`Posts, page ${page} of 3`)).toHaveFocus());
+    }
   });
 
   it("shows a decorative thumbnail from the content summary", async () => {

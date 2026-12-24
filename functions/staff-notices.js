@@ -9,20 +9,25 @@
 // - The rules read the same rows as "Your work" on Home, so the email and Home say the same.
 // - `staffNotices` holds one record for each problem. A record is written before the email goes, so a
 //   run that stops halfway loses one email and never sends it twice. A known refusal opens it again.
-// - The run reads the work of each named account. When the lock goes, it reads each active account.
+// - A run reads the work of a person only when something about it changed (staff-notice-signals.js), a
+//   colleague's alert waits, an email was refused for now, or a read failed in the run before. The first
+//   run after 7:00 AM reads the work of all staff.
+// - Accounts of scripts and agents (automation-accounts.js) get no email.
+// - The first run of all stores when this email started. Nothing older goes out.
 
 const { randomUUID } = require("node:crypto");
 const logger = require("firebase-functions/logger");
-const { FieldValue } = require("firebase-admin/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { readAutomationAccount } = require("./lib/automation-accounts");
 const { db } = require("./lib/firebase");
 const { readAlertForEmail } = require("./lib/media-alerts");
 const { njpbsEmailLogoAttachment } = require("./lib/njpbs-email-brand");
 const { principalFromStoredUserDoc } = require("./lib/principal");
 const { PUBLISHING_STATUS_PATH } = require("./lib/publishing-status");
-const { emailsKind, isUrgent, namedStaffAccounts } = require("./lib/staff-email-choice");
+const { emailsKind, isUrgent } = require("./lib/staff-email-choice");
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
-const { inQuietHours, withReason, workNotices } = require("./lib/staff-notices");
+const { changedSince, readSignals } = require("./lib/staff-notice-signals");
+const { inQuietHours, stationDay, withReason, workNotices } = require("./lib/staff-notices");
 const {
   MEDIA_ALERT_HEADINGS,
   STAFF_EMAIL_API_TOKEN,
@@ -34,8 +39,12 @@ const {
 } = require("./staff-access-email");
 
 const NOTICES_COLLECTION = "staffNotices";
+// What the runs remember. It has no `expireAt`, so it stays when the records of the notices go.
+const JOB_ID = "job";
 const MAX_ATTEMPTS = 5;
 const MAX_WAITING_ALERTS = 100;
+// A refused email goes again in the next runs. A record that no run took for this long costs no more reads.
+const RETRY_MS = 60 * 60 * 1000;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const ALREADY_EXISTS = 6;
 // "waiting" is a colleague's alert that waits for a run. "retry" is own work after a refused email.
@@ -103,7 +112,7 @@ async function alertNotices({ firestore, uid, profile, waiting, registryFn, auth
   const notices = [];
   for (const record of waiting) {
     const { alertId } = record.data();
-    const alert = await readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn, held: true });
+    const alert = await readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn });
     // Turned off, cleared, solved in the meantime, or no longer open to this person.
     if (!alert || !emailsKind(profile, alert.kind)) await record.ref.delete();
     else
@@ -188,10 +197,16 @@ function reopenNotices(firestore, claimed) {
   });
 }
 
-async function notifyPerson({ firestore, uid, status, clock, sendEmail, adminOrigin, deps }) {
+/**
+ * `kinds` are the new kinds of notice, or null when all work must be read. `unread` says that a part of
+ * the work could not be read.
+ */
+async function notifyPerson({ firestore, uid, kinds, from, status, clock, sendEmail, adminOrigin, deps }) {
   const now = clock();
   const profile = (await firestore.collection("users").doc(uid).get()).data();
   if (!profile || profile.active === false || !profile.email) return { state: "no_account" };
+  if (kinds && !kinds.some((kind) => emailsKind(profile, kind))) return { state: "nothing" };
+  if (await readAutomationAccount(firestore, uid)) return { state: "no_account" };
   const work = await (deps.readYourWorkFn ?? require("./lib/your-work").readYourWork)({
     firestore,
     user: {
@@ -206,7 +221,8 @@ async function notifyPerson({ firestore, uid, status, clock, sendEmail, adminOri
     log: logger,
     ...(deps.registryFn ? { registryFn: deps.registryFn } : {}),
   });
-  const { due, solved } = workNotices({ work, status, profile, now });
+  const unread = work.files && work.published ? {} : { unread: true };
+  const { due, solved } = workNotices({ work, status, profile, now, from });
   if (!inQuietHours(now)) {
     const waiting = await firestore
       .collection(NOTICES_COLLECTION)
@@ -217,7 +233,7 @@ async function notifyPerson({ firestore, uid, status, clock, sendEmail, adminOri
     due.push(...(await alertNotices({ firestore, uid, profile, waiting: waiting.docs, ...deps })));
   }
   const claimed = await claimNotices({ firestore, uid, due, solved, readAt: now, clock });
-  if (!claimed.length) return { state: "nothing" };
+  if (!claimed.length) return { state: "nothing", ...unread };
   const message = renderStaffNoticeEmail({
     displayName: profile.displayName,
     notices: await Promise.all(claimed.map(({ notice }) => explain(firestore, notice))),
@@ -225,49 +241,80 @@ async function notifyPerson({ firestore, uid, status, clock, sendEmail, adminOri
   });
   try {
     await sendEmail({ to: profile.email.trim().toLowerCase(), ...message });
-    return { state: "sent", notices: claimed.length };
+    return { state: "sent", notices: claimed.length, ...unread };
   } catch (error) {
     // Only a refusal that is known to be temporary may go again. An unknown result may have arrived.
-    if (error?.kind !== "retryable") return { state: "failed" };
+    if (error?.kind !== "retryable") return { state: "failed", ...unread };
     await reopenNotices(firestore, claimed);
-    return { state: "retry" };
+    return { state: "retry", ...unread };
   }
 }
 
-/** The settings screen shows the choice to the accounts that the server names, without a request. */
-async function shareNamedAccounts(firestore, named) {
-  const users = firestore.collection("users");
-  const marked = await users.where("staffEmailChoice", "==", true).select().get();
-  const markedIds = new Set(marked.docs.map((row) => row.id));
-  await Promise.all([
-    ...marked.docs
-      .filter((row) => !named.has(row.id))
-      .map((row) => row.ref.update({ staffEmailChoice: FieldValue.delete() })),
-    ...[...named]
-      .filter((uid) => !markedIds.has(uid))
-      .map(async (uid) => {
-        const profile = await users.doc(uid).get();
-        if (profile.exists) await profile.ref.update({ staffEmailChoice: true });
-      }),
+/** Reads what the runs remember. The first run of all writes when the email started, and only that run does. */
+async function readJob(firestore, now) {
+  const ref = firestore.collection(NOTICES_COLLECTION).doc(JOB_ID);
+  let job = await ref.get();
+  if (!job.exists) {
+    try {
+      await ref.create({ startedAt: now, morning: null, seen: {}, again: [] });
+    } catch (error) {
+      if (error?.code !== ALREADY_EXISTS) throw error;
+    }
+    job = await ref.get();
+  }
+  const { startedAt, morning, seen, again } = job.data();
+  return { ref, from: startedAt.toDate(), morning, seen, again };
+}
+
+/** Account ID to the new kinds of notice, or to null when all work of that person must be read. */
+async function whoToRead({ firestore, job, signals, now, today }) {
+  const due = changedSince(job.seen, signals);
+  for (const uid of job.again) due.set(uid, null);
+  const quiet = inQuietHours(now);
+  const users = firestore.collection("users").select("active");
+  const [open, staff] = await Promise.all([
+    firestore
+      .collection(NOTICES_COLLECTION)
+      .where("state", "in", quiet ? ["retry"] : [...OPEN_STATES])
+      .select("uid", "state", "mailedAt")
+      .get(),
+    quiet || job.morning === today ? null : users.get(),
   ]);
+  for (const row of open.docs)
+    if (row.get("state") === "waiting" || now.getTime() - row.get("mailedAt")?.toMillis() < RETRY_MS)
+      due.set(row.get("uid"), null);
+  for (const row of staff?.docs ?? []) if (row.get("active") !== false) due.set(row.id, null);
+  return due;
 }
 
 async function sendStaffNotices(deps = {}) {
   const firestore = deps.firestore ?? db;
   const clock = deps.now ?? (() => new Date());
-  const named = deps.named ?? namedStaffAccounts();
-  await shareNamedAccounts(firestore, named);
-  if (!named.size) return {};
-  const status = await firestore.doc(PUBLISHING_STATUS_PATH).get();
+  const now = clock();
+  const today = stationDay(now);
+  // A failed read here ends the run before any email.
+  const job = await readJob(firestore, now);
+  const status = (await firestore.doc(PUBLISHING_STATUS_PATH).get()).data() ?? { failed: {} };
+  const signals = await (deps.readSignalsFn ?? readSignals)({
+    firestore,
+    status,
+    now,
+    from: job.from,
+    seen: job.seen,
+    log: logger,
+  });
+  const due = await whoToRead({ firestore, job, signals, now, today });
   const sendEmail = deps.sendEmail ?? createCloudflareEmailSender(deps);
   const adminOrigin = deps.adminOrigin ?? staffEmailAdminOrigin();
   const results = {};
-  for (const uid of named) {
+  for (const [uid, kinds] of due) {
     try {
       results[uid] = await notifyPerson({
         firestore,
         uid,
-        status: status.data() ?? { failed: {} },
+        kinds,
+        from: job.from,
+        status,
         clock,
         sendEmail,
         adminOrigin,
@@ -279,6 +326,17 @@ async function sendStaffNotices(deps = {}) {
       results[uid] = { state: "error" };
     }
   }
+  // A refused email is not here, because its record says so.
+  const failed = Object.keys(results).filter((uid) => results[uid].state === "error" || results[uid].unread);
+  await firestore.runTransaction(async (transaction) => {
+    // What another run added in the meantime stays.
+    const added = (await transaction.get(job.ref)).get("again").filter((uid) => !job.again.includes(uid));
+    transaction.update(job.ref, {
+      morning: inQuietHours(now) ? job.morning : today,
+      seen: Object.fromEntries(signals),
+      again: [...new Set([...failed, ...added])],
+    });
+  });
   return results;
 }
 

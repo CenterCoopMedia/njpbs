@@ -1,3 +1,4 @@
+import { newJerseyDate } from "../../../packages/content-core/src/data-hub-schedule.ts";
 import { isCalendarDay } from "../../../packages/content-core/src/editorial-dates.ts";
 
 export interface SponsorCardData {
@@ -68,12 +69,7 @@ export function sponsorCardData(
 }
 
 export function sponsorActiveOn(record: SponsorSource, now: Date): boolean {
-  const day = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  const day = newJerseyDate(now.getTime());
   const from = text(record.activeFrom);
   const until = text(record.activeUntil);
   return (!from || (isCalendarDay(from) && from <= day)) && (!until || (isCalendarDay(until) && until >= day));
