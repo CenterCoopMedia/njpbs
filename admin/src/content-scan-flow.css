@@ -427,6 +427,9 @@
   .content-library .content-index-date-inline {
     display: block;
   }
+  .content-library .content-library-last-column {
+    width: 0;
+  }
   .content-library .content-browse-table.data-table {
     min-width: calc(54.5rem + var(--content-select-width, 0rem));
   }
