@@ -118,7 +118,7 @@ The leave warning protects an unsaved review or comment draft.
 
 **Staff comments** are separate from your private note. Staff with access to the
 item can read them inside Boardwalk. Each comment shows its author and time.
-To edit or delete your own comment, open its **More actions** menu. A comment never appears on the public
+To edit or delete your own comment, open its **More actions** menu. When only one action is possible, its button stands in place of the menu. A comment never appears on the public
 site. Save comments explicitly, and confirm a deletion. If a save fails, keep
 the draft and use the available reload or retry action.
 
@@ -126,13 +126,14 @@ the draft and use the available reload or retry action.
 
 Each comment starts a thread. Staff who can comment on the item can reply. Type @ and a name to mention a colleague.
 Select **Mark resolved** when the work is done, or **Reopen** to continue. **Show** above the threads
-filters them: **Open**, **Resolved**, **Mine**, **Mentions me** or **All**. The menu beside it has
-**Export CSV**, which saves every comment that matches **Show**.
+filters them: **Open**, **Resolved**, **Mine**, **Mentions me** or **All**. The **Export CSV** button beside it
+saves every comment that matches **Show**.
 
 You can resolve, reopen or assign a thread when you wrote its first comment, uploaded the item, manage its
 media or have the thread assigned to you.
 
-To give a comment to one person, open its **More actions** menu and select **Assign**. Then choose a name under **Assign to** and select
+To give a comment to one person, open its **More actions** menu and select **Assign**, or select the
+**Assign the comment** button when assigning is the only action you can take. Then choose a name under **Assign to** and select
 **Save assignee**. The list has the active staff accounts that have a name. If a colleague is not in it,
 ask an administrator to check that the account is active and has a name. The comment then shows
 **Assigned to** with that name. Choose **No one** to take the assignment away. Boardwalk refuses a person who cannot open the item.

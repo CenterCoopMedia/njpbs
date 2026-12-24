@@ -116,6 +116,7 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
     <>
       <Menu
         label="Download"
+        directName="Download"
         icon="download"
         variant="primary"
         disabled={state === "busy"}

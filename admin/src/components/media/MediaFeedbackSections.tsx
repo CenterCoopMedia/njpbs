@@ -597,6 +597,12 @@ export function MediaFeedbackSections({
         },
       },
     ];
+    // Delete never stands alone, so the only action is Edit or the assignment.
+    const onlyAction = comment.canEdit
+      ? "Edit comment"
+      : comment.assignee
+        ? "Change assignee of the comment"
+        : "Assign the comment";
     return (
       <>
         <CommentMeta comment={comment} />
@@ -697,6 +703,7 @@ export function MediaFeedbackSections({
                 disabled={pending || locked}
                 items={moreActions}
                 label={`More actions for the comment by ${comment.authorName}`}
+                directName={`${onlyAction} by ${comment.authorName}`}
                 tooltip="More actions"
                 variant="ghost"
               />
@@ -930,6 +937,7 @@ export function MediaFeedbackSections({
                   },
                 ]}
                 label="Comment list actions"
+                directName="Export CSV"
                 tooltip="More actions"
                 variant="ghost"
               />

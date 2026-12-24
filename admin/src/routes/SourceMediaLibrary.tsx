@@ -999,6 +999,7 @@ export function VideoViewerBody({
   const downloads = (
     <Menu
       label={downloadLabel}
+      directName={downloadLabel}
       tooltip={downloadLabel}
       icon="download"
       variant="secondary"
