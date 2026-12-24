@@ -19,21 +19,22 @@ function stationDay(value: string): string {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
+const clockTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: STATION_TIME_ZONE,
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+const shortWeekday = new Intl.DateTimeFormat("en-US", { timeZone: STATION_TIME_ZONE, weekday: "short" });
+
 function time(value: string, compact = false, previous?: string): string {
   const instant = parsePublishInstant(value)!;
   const parts = zonedParts(instant, STATION_TIME_ZONE);
   const date = formatEditorialDate(`${parts.year}-${parts.month}-${parts.day}`)!;
-  const clock = new Intl.DateTimeFormat("en-US", {
-    timeZone: STATION_TIME_ZONE,
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(new Date(instant));
+  const clock = clockTime.format(new Date(instant));
   const full = `${date}, ${clock}`;
   if (!compact) return `<time datetime="${escapeHtml(value)}">${escapeHtml(full)}</time>`;
-  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: STATION_TIME_ZONE, weekday: "short" }).format(
-    new Date(instant),
-  );
+  const weekday = shortWeekday.format(new Date(instant));
   const day = stationDay(value);
   const showDay = !previous || day !== stationDay(previous);
   const dayLabel = `${weekday}., ${date.replace(/, \d{4}$/, "")} · `;

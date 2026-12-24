@@ -5,6 +5,8 @@
 // providers-feed fixture. It must be reconciled against a sanitized response
 // from the exact authenticated endpoint before schedule.js wires it.
 
+const { zoneFormatter } = require("../zone-formatter");
+
 const TVSS_TIME_ZONE = "America/New_York";
 const TVSS_WNJT_FEED_CID = "4211290e-ce30-49e5-9be1-2c412c5b3278";
 const TVSS_WNJT_FEED_SHORT_NAME = "WNJTDT";
@@ -154,16 +156,7 @@ function timeZoneOffsetMinutes(instant, timeZone) {
 }
 
 function zonedParts(instant, timeZone) {
-  const values = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  })
+  const values = zoneFormatter(timeZone)
     .formatToParts(new Date(instant))
     .reduce((result, part) => {
       if (part.type !== "literal") result[part.type] = part.value;

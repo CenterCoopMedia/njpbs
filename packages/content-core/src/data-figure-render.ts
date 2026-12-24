@@ -294,11 +294,15 @@ function matchesBlock(data: DataFigureData, projection: DatasetPublicProjection)
   );
 }
 
+// One formatter for each format, not one for each value. A formatter holds its memory outside the JavaScript heap,
+// where garbage collection does not count it: one read of all public Posts made 135,000 of them and used 200 MB (#2220).
+const standardNumber = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 21, notation: "standard" });
+const scientificNumber = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 21, notation: "scientific" });
+const longDate = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+const shortMonth = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", timeZone: "UTC" });
+
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    maximumSignificantDigits: 21,
-    notation: value !== 0 && Math.abs(value) < 0.000001 ? "scientific" : "standard",
-  }).format(value);
+  return (value !== 0 && Math.abs(value) < 0.000001 ? scientificNumber : standardNumber).format(value);
 }
 
 export function formatDatasetValue(value: number, unit: DatasetUnit): string {
@@ -358,12 +362,7 @@ function adjustmentLabel(value: DatasetRelease["adjustment"]): string {
 }
 
 export function formatDatasetDate(value: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value.length === 10 ? `${value}T00:00:00Z` : value));
+  return longDate.format(new Date(value.length === 10 ? `${value}T00:00:00Z` : value));
 }
 
 export function formatDatasetCoverage({ start, end }: DatasetPeriod): string {
@@ -387,11 +386,7 @@ function hasAnnualChartPeriods(release: PublicDatasetRelease): boolean {
 
 function formatChartPeriod(value: string, annual: boolean): string {
   if (annual) return value.slice(0, 4);
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(new Date(`${value}T00:00:00Z`));
+  return shortMonth.format(new Date(`${value}T00:00:00Z`));
 }
 
 function chartUnitLabel(unit: DatasetUnit): string {
