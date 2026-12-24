@@ -315,6 +315,12 @@ describe("media upload validation", () => {
     });
   });
 
+  it("shortens a default title when the file name is longer than a title", () => {
+    const fileName = `${"ñ".repeat(200)}.jpg`;
+    expect(normalizeUploadMetadata({}, fileName).name).toBe("ñ".repeat(180));
+    expect(() => normalizeUploadMetadata({ name: "n".repeat(181) }, fileName)).toThrow("180 characters");
+  });
+
   it("keeps the license optional and requires path-safe categories", () => {
     expect(() =>
       normalizeUploadMetadata({ category: "News/Local" }, "photo.png"),
@@ -544,7 +550,7 @@ describe("media upload validation", () => {
         `--${boundary}\r\nContent-Disposition: form-data; name="imageProcessing"\r\n\r\nwebp\r\n`,
       ),
       Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="tiny.pdf"\r\nContent-Type: application/pdf\r\n\r\n`,
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="Mayor’s día at 1.23\u202fPM.pdf"\r\nContent-Type: application/pdf\r\n\r\n`,
       ),
       Buffer.from("%PDF-1.7\n"),
       Buffer.from(`\r\n--${boundary}--\r\n`),
@@ -554,7 +560,7 @@ describe("media upload validation", () => {
       rawBody: body,
     };
     await expect(parseMultipartUpload(req, 20)).resolves.toMatchObject({
-      originalName: "tiny.pdf",
+      originalName: "Mayor’s día at 1.23\u202fPM.pdf",
       mimeType: "application/pdf",
       fields: { license: "NJ PBS owned", imageProcessing: "webp" },
     });
