@@ -116,6 +116,7 @@ it("uses the public YouTube copy of a video, then the PBS player, and leaves out
     .toBe("https://player.pbs.org/widget/partnerplayer/300/");
   const withText = html => importExclusion({ ...video({}), html });
   expect(withText("<p>The council voted.</p>")).toBeNull();
+  expect(withText('<p><a href="https://example.org/transcript">Transcript</a></p>')).toBeNull();
   expect(withText("<p>&nbsp;[video_player id=1]</p> https://example.org/v")).toBe("no-player-or-text");
 });
 
