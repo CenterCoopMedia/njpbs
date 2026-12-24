@@ -1,6 +1,6 @@
 import { build, type Plugin } from "esbuild";
 import { Miniflare, Response } from "miniflare";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,9 @@ beforeAll(async () => {
   release = await mkdtemp(path.join(tmpdir(), "release-post-check-"));
   // The release runner keeps the compiled renderer beside its prepared artifact and renders from that copy.
   await cp(fileURLToPath(new URL("../../site/.public-post-renderer", import.meta.url)), path.join(release, "renderer"), { recursive: true });
+  // Another version of a package in a folder above that copy must not be used.
+  await mkdir(path.join(release, "node_modules/parse5"), { recursive: true });
+  await writeFile(path.join(release, "node_modules/parse5/index.js"), 'throw new Error("A package from outside the release");');
   commitSha = JSON.parse(await readFile(path.join(release, "renderer/renderer-release.json"), "utf8")).rendererSha;
 });
 afterAll(() => rm(release, { recursive: true, force: true }));

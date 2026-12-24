@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +49,7 @@ export async function startReleasePostRenderer({
 }) {
   const seal = JSON.parse(await readFile(path.join(rendererDirectory, "renderer-release.json"), "utf8"));
   if (seal.rendererSha !== commitSha) throw new Error("The retained renderer belongs to another release");
-  const entry = path.join(rendererDirectory, "server/entry.mjs");
+  const retained = await realpath(rendererDirectory);
   const bundle = await runtime.build({
     entryPoints: [path.join(root, "workers/src/release-post-check-entry.ts")],
     absWorkingDir: root,
@@ -57,8 +57,6 @@ export async function startReleasePostRenderer({
     write: false,
     platform: "browser",
     format: "esm",
-    // The retained renderer is outside this checkout, but its packages are the ones of this checkout.
-    nodePaths: [path.join(root, "site/node_modules")],
     conditions: ["workerd", "worker", "browser"],
     // The same constant as the uploaded development Worker: without it a Post refuses the development media host.
     ...(environment === "development"
@@ -69,7 +67,21 @@ export async function startReleasePostRenderer({
       {
         name: "retained-renderer",
         setup(plugin) {
-          plugin.onResolve({ filter: /\.public-post-renderer\/server\/entry\.mjs$/ }, () => ({ path: entry }));
+          plugin.onResolve({ filter: /\.public-post-renderer\/server\/entry\.mjs$/ }, () => ({
+            path: path.join(retained, "server/entry.mjs"),
+          }));
+          // The retained renderer is outside this checkout, but the upload gives it the packages of `site`.
+          // A search from its own place can find another version in a folder above it (#1867).
+          const fromSite = {};
+          plugin.onResolve({ filter: /^[^./]/ }, async ({ path: name, importer, kind, pluginData }) => {
+            if (pluginData === fromSite || !importer.startsWith(retained + path.sep)) return undefined;
+            const resolveDir = path.join(root, "site");
+            const found = await plugin.resolve(name, { kind, importer, resolveDir, pluginData: fromSite });
+            if (!found.errors.length && (found.external || found.path.startsWith(root))) return found;
+            return {
+              errors: [{ text: `This checkout has no package "${name}" for the renderer. Run npm ci in site.` }],
+            };
+          });
         },
       },
     ],
