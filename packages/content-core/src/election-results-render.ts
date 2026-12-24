@@ -266,9 +266,9 @@ export function renderElectionResults(
             ? "Official results."
             : race.sourceKind === "official"
               ? "Official-source results only. No projections."
-            : race.status === "awaiting"
-              ? "Results will appear here as The Associated Press reports them."
-              : "Unofficial vote totals. No race call unless attributed to AP.";
+              : race.status === "awaiting"
+                ? "Results will appear here as The Associated Press reports them."
+                : "Unofficial vote totals. No race call unless attributed to AP.";
       const search = [
         race.office,
         race.district,

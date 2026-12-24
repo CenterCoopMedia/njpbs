@@ -159,8 +159,10 @@ describe("Published hub election results contract", () => {
   });
   it("shows official results with the state's winners, a date without a time and no AP text", () => {
     const { races } = finalResults();
-    const official = races.map(({ calledCandidateId: _candidate, apCallUrl: _url, ...race }) => ({
+    const official = races.map((race) => ({
       ...race,
+      calledCandidateId: undefined,
+      apCallUrl: undefined,
       status: "official" as const,
       sourceKind: "official" as const,
       sourceLabel: "New Jersey Division of Elections",
@@ -171,7 +173,9 @@ describe("Published hub election results contract", () => {
     const root = renderHub({ races: official, final: true });
     const winners = Array.from(root.querySelectorAll(".election-results__candidate"))
       .filter((candidate) => candidate.querySelector(".election-results__winner"))
-      .map((candidate) => candidate.querySelector(".election-results__name")!.firstElementChild!.firstChild!.textContent);
+      .map(
+        (candidate) => candidate.querySelector(".election-results__name")!.firstElementChild!.firstChild!.textContent,
+      );
     expect(winners).toEqual([
       "Cory Booker",
       "Donald Norcross",
@@ -190,7 +194,9 @@ describe("Published hub election results contract", () => {
     expect(root.querySelector("tbody th")!.textContent).toContain("(Winner)");
     expect(root.querySelector(".election-results__as-of")!.textContent).toContain("Dec 2, 2026");
     expect(root.querySelector(".election-results__final")!.textContent).toContain("Results as of December 2, 2026.");
-    expect(new Set(Array.from(root.querySelectorAll("time"), (time) => time.dateTime))).toEqual(new Set(["2026-12-02"]));
+    expect(new Set(Array.from(root.querySelectorAll("time"), (time) => time.dateTime))).toEqual(
+      new Set(["2026-12-02"]),
+    );
     expect(root.querySelector(".election-results__reporting")).toBeNull();
     expect(root.textContent).not.toMatch(/ ET|\bAP\b|Associated Press|reporting/i);
     const csv = root.querySelector<HTMLTemplateElement>("[data-election-csv]")!.content.textContent!;
