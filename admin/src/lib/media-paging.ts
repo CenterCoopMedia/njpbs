@@ -44,15 +44,6 @@ export interface CursorItems {
   total?: number | null;
 }
 
-/** "31–60 of 744". The total is left out while it is unknown, or older than the items on screen. */
-export function itemRange({ start, shown, total }: Omit<CursorItems, "pageSize">): string {
-  const end = start + shown - 1;
-  const known = total !== null && total !== undefined && total >= end;
-  const items =
-    shown === 1 ? start.toLocaleString("en-US") : `${start.toLocaleString("en-US")}–${end.toLocaleString("en-US")}`;
-  return known ? `${items} of ${total.toLocaleString("en-US")}` : items;
-}
-
 /** Cursor pages know their history and whether the current response has a next cursor. */
 export function cursorPagingRules(page: number, isLastPage: boolean, items?: CursorItems): CursorPagingRules {
   const boundedPage = positiveInteger(page);

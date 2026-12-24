@@ -1,13 +1,8 @@
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { goToPageStart } from "../../lib/list-page-start";
-import {
-  cursorPagingRules,
-  itemRange,
-  loadMorePagingRules,
-  numberedPagingRules,
-  type CursorItems,
-} from "../../lib/media-paging";
+import { itemRange } from "../../lib/media-filters";
+import { cursorPagingRules, loadMorePagingRules, numberedPagingRules, type CursorItems } from "../../lib/media-paging";
 import { ActionControl } from "../ui/ActionControl";
 import { Button, InlineMessage } from "../ui/Primitives";
 import "./MediaPaging.css";

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cursorPagingRules, itemRange, loadMorePagingRules, numberedPagingRules } from "../src/lib/media-paging";
+import { itemRange } from "../src/lib/media-filters";
+import { cursorPagingRules, loadMorePagingRules, numberedPagingRules } from "../src/lib/media-paging";
 
 describe("media paging rules", () => {
   it("keeps unknown totals honest and bounds malformed page counters", () => {

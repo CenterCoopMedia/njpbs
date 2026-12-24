@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
-import { resultStatus } from "../../lib/media-filters";
-import { itemRange, type CursorItems } from "../../lib/media-paging";
+import { itemRange, resultStatus } from "../../lib/media-filters";
+import type { CursorItems } from "../../lib/media-paging";
 import { MediaPaging } from "./MediaPaging";
 import "./MediaResultBar.css";
 

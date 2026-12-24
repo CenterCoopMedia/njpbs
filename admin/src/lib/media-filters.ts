@@ -7,6 +7,7 @@ import type {
   MediaSortField,
 } from "./functions";
 import { MEDIA_ASPECTS, type MediaMetadataBounds } from "./media-browse-metadata";
+import type { CursorItems } from "./media-paging";
 import type {
   CollectionsMediaLocationState,
   FavoritesMediaLocationState,
@@ -260,6 +261,15 @@ export function resultStatus({
   const count = `${total.toLocaleString("en-US")} ${keyword ? "keyword " : ""}${total === 1 ? "result" : "results"}`;
   const text = refreshing ? `${count}, updating` : pageCount > 1 ? `${count} · Page ${page} of ${pageCount}` : count;
   return { text, hidden: filterLabels.length ? `Filtered by ${filterLabels.join(", ")}. ` : "" };
+}
+
+/** "31–60 of 744". The total is left out while it is unknown, or older than the items on screen. */
+export function itemRange({ start, shown, total }: Omit<CursorItems, "pageSize">): string {
+  const end = start + shown - 1;
+  const known = total !== null && total !== undefined && total >= end;
+  const items =
+    shown === 1 ? start.toLocaleString("en-US") : `${start.toLocaleString("en-US")}–${end.toLocaleString("en-US")}`;
+  return known ? `${items} of ${total.toLocaleString("en-US")}` : items;
 }
 
 const EMPTY_QUERY_CHARS = 60;
