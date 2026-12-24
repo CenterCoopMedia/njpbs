@@ -63,6 +63,12 @@
   font-weight: 700;
 }
 
+.your-work-more {
+  margin-inline-start: auto;
+  color: var(--cms-brand-ink);
+  white-space: nowrap;
+}
+
 .your-work-arrow-space {
   height: var(--cms-control-height);
 }

@@ -41,4 +41,20 @@ export function yourWorkFixture(): YourWorkResponse {
   };
 }
 
+/** Six stories are not live. Two have a row, and the heading offers the other four. */
+export function notLiveFixture(): YourWorkResponse {
+  const work = yourWorkFixture();
+  const stuck = (number: number) => ({
+    ...post(`stuck-${number}`, `Storm notes, part ${number}`),
+    state: "not_live" as const,
+    at: ago(24 * number),
+    fault: true,
+  });
+  return {
+    ...work,
+    published: [stuck(1), stuck(2), ...work.published!.slice(1, 3)],
+    moreNotLive: [3, 4, 5, 6].map(stuck),
+  };
+}
+
 export const NO_WORK: YourWorkResponse = { files: [], drafts: [], published: [] };

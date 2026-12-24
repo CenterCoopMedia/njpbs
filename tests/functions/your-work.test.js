@@ -115,6 +115,13 @@ const published = (extra = {}) =>
   });
 const put = (collection, rows) =>
   Promise.all(Object.entries(rows).map(([id, row]) => firestore.collection(collection).doc(id).set(row)));
+const stuck = (hours) =>
+  published({
+    publishBuildPending: true,
+    publishBuildQueueId: "q-fail",
+    publicSourceVersion: null,
+    published: { ...published().published, publishedAt: ago(hours) },
+  });
 const states = (rows) => Object.fromEntries(rows.map((row) => [row.id, row.state]));
 
 beforeEach(() =>
@@ -198,6 +205,16 @@ describe("files in Your work", () => {
     expect(files.map((row) => row.id)).not.toContain("old");
   });
 
+  it("shows every new fault before newer files, because Home has no list of the others", async () => {
+    await put("mediaSourceUploads", {
+      s1: upload({ stoppedAt: ago(5) }),
+      s2: upload({ stoppedAt: ago(6) }),
+      s3: upload({ stoppedAt: ago(7) }),
+    });
+    await put("mediaSourceAssets", { n1: asset("n1", { createdAt: ago(1) }), n2: asset("n2", { createdAt: ago(2) }) });
+    expect((await read()).files.map((row) => row.id)).toEqual(["s1", "s2", "s3", "n1"]);
+  });
+
   it("lists the person's images, and leaves images out while their index is not ready", async () => {
     await put("media_assets", {
       mine: image("mine"),
@@ -262,6 +279,22 @@ describe("stories in Your work", () => {
     expect(row("waiting")).toMatchObject({ update: true });
     expect(row("waiting").fault).toBeUndefined();
     expect(row("older").path).toBeUndefined();
+  });
+
+  it("gives stories that are not live two rows at most, and names the others", async () => {
+    await put("cmsPosts", { a: stuck(500), b: stuck(501), c: stuck(502), d: stuck(503), new1: published(), new2: published() });
+    await put("cmsPublishQueue", { "q-fail": { status: "failed" } });
+    const work = await read();
+    expect(work.published.map((row) => row.id)).toEqual(["a", "b", "new1", "new2"]);
+    expect(work.moreNotLive.map((row) => [row.id, row.state])).toEqual([["c", "not_live"], ["d", "not_live"]]);
+  });
+
+  it("sends no list of others when every story has a row", async () => {
+    await put("cmsPosts", { a: stuck(500), b: stuck(501), c: stuck(502), new1: published() });
+    await put("cmsPublishQueue", { "q-fail": { status: "failed" } });
+    const work = await read();
+    expect(work.published.map((row) => row.id)).toEqual(["a", "b", "new1", "c"]);
+    expect(work).not.toHaveProperty("moreNotLive");
   });
 
   it("does not claim live when the check of the public page failed", async () => {

@@ -91,6 +91,74 @@ describe("Your work rows", () => {
 });
 
 describe("the Your work section", () => {
+  it("opens the other stories that are not live in the card", async () => {
+    const stuck = (id: string) => story({ id, title: `Stuck ${id}`, state: "not_live", fault: true });
+    show({ published: [stuck("a"), stuck("b")], moreNotLive: [stuck("c")] });
+    const more = await screen.findByRole("button", { name: "1 more not live" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Stuck c" })).toBeNull();
+    fireEvent.click(more);
+    expect(screen.getByRole("link", { name: "Stuck c" })).toBeVisible();
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(more).toHaveTextContent("Show fewer");
+    fireEvent.click(more);
+    expect(screen.queryByRole("link", { name: "Stuck c" })).toBeNull();
+  });
+
+  it("notes the height of the closed card only, also when Home reads again while it is open", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return 100 * this.querySelectorAll("li").length;
+    });
+    const stuck = (id: string) => story({ id, title: `Stuck ${id}`, state: "not_live", fault: true });
+    const loadYourWork = vi.fn(async () => ({ ...nothing, published: [stuck("a"), stuck("b")], moreNotLive: [stuck("c")] }));
+    const section = (refresh: number) => (
+      <MemoryRouter>
+        <YourWork start refresh={refresh} userId="staff-1" canViewPublishActivity={false} loadYourWork={loadYourWork} now={() => now} />
+      </MemoryRouter>
+    );
+    const noted = () => JSON.parse(localStorage.getItem("njpbs-admin-your-work-shape:staff-1")!).height;
+    const { container, rerender } = render(section(0));
+    fireEvent.click(await screen.findByRole("button", { name: "1 more not live" }));
+    expect(noted()).toBe(200);
+    rerender(section(1));
+    await waitFor(() => expect(loadYourWork).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(noted()).toBe(200);
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(noted()).toBe(200);
+    expect(container.querySelector<HTMLElement>(".your-work > div")!.style.minHeight).toBe("");
+    height.mockRestore();
+  });
+
+  it("closes the card when a later read finds no other story", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(500);
+    const stuck = (id: string) => story({ id, title: `Stuck ${id}`, state: "not_live", fault: true });
+    const loadYourWork = vi
+      .fn<() => Promise<YourWorkResponse>>()
+      .mockResolvedValueOnce({ ...nothing, published: [stuck("a")], moreNotLive: [stuck("b")] })
+      .mockResolvedValueOnce({ ...nothing, published: [stuck("a")] })
+      .mockResolvedValue({ ...nothing, published: [stuck("a")], moreNotLive: [stuck("b")] });
+    const section = (refresh: number) => (
+      <MemoryRouter>
+        <YourWork start refresh={refresh} userId="staff-1" canViewPublishActivity={false} loadYourWork={loadYourWork} now={() => now} />
+      </MemoryRouter>
+    );
+    const { container, rerender } = render(section(0));
+    fireEvent.click(await screen.findByRole("button", { name: "1 more not live" }));
+    rerender(section(1));
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+    expect(container.querySelector<HTMLElement>(".your-work > div")!.style.minHeight).toBe("");
+    rerender(section(2));
+    expect(await screen.findByRole("button", { name: "1 more not live" })).toHaveAttribute("aria-expanded", "false");
+    height.mockRestore();
+  });
+
+  it("offers nothing more when every story that is not live has a row", async () => {
+    show({ published: [story({ state: "not_live", fault: true })] });
+    await row("Tides");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("shows one line and no cards to a person with nothing", async () => {
     const { container } = show({});
     expect(await screen.findByText("Your uploads, drafts and published stories will show here.")).toBeVisible();

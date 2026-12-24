@@ -56,6 +56,39 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1440, 390, 320]) {
+  test(`the other stories that are not live open in the card at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript(watchShifts);
+    await page.goto(address("stuck"));
+    const work = page.getByRole("region", { name: "Your work" });
+    const card = work.getByRole("group", { name: "Published lately" });
+    const below = page.getByRole("heading", { name: "The whole newsroom" });
+    await expect(card.getByRole("listitem")).toHaveCount(4);
+    // On a phone long titles wrap, so the second visit is the one that knows the height.
+    await page.reload();
+    await expect(work.getByRole("status")).toHaveText("Loading your work");
+    const waiting = (await below.boundingBox())!.y;
+    const more = card.getByRole("button", { name: "4 more not live" });
+    await expect(more).toBeVisible();
+    expectSamePlace((await below.boundingBox())!.y, waiting);
+    expect(await page.evaluate(shifts)).toBeLessThan(0.01);
+
+    // Measured from the card, because focus can scroll the page.
+    const inCard = async (button: typeof more) => (await button.boundingBox())!.y - (await card.boundingBox())!.y;
+    const place = await inCard(more);
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(card.getByRole("listitem")).toHaveCount(8);
+    const fewer = card.getByRole("button", { name: "Show fewer" });
+    await expect(fewer).toBeFocused();
+    expectSamePlace(await inCard(fewer), place);
+    expect(await page.evaluate(noOverflow)).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(card.getByRole("listitem")).toHaveCount(4);
+  });
+}
+
 test("one group can fail alone", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(address("files", 0));
