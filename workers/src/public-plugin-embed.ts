@@ -4,7 +4,7 @@
  * only then does the CMS API read. Every response has the embed policy, whose `sandbox` keeps plugin files away from
  * the cookies and storage of this site, also when someone opens the address outside a frame.
  */
-import { formatDatasetDate, renderDatasetChart } from "../../packages/content-core/src/data-figure-render";
+import { renderDatasetChart } from "../../packages/content-core/src/data-figure-render";
 import type { DatasetPublicProjection } from "../../packages/content-core/src/data-figure";
 import {
   parsePluginEmbedUrl,
@@ -23,10 +23,13 @@ import { withUnavailableReason } from "./public-unavailable-reason";
 export const PLUGIN_EMBED_CACHE = "public, max-age=60";
 
 const STYLE = `html{color-scheme:light}body{margin:0;padding:12px;background:#fff;color:#1c1c1c;font:16px/1.4 system-ui,sans-serif}
-h1{margin:0;font-size:1rem}p{margin:0}
+h1{margin:0;font-size:1rem}p{margin:0}summary{width:fit-content;min-height:24px;margin-top:8px;cursor:pointer;font-weight:700}
+summary:focus-visible,.cms-data-figure__table-scroll:focus-visible{outline:3px solid #0b5cad;outline-offset:2px}
+.cms-data-figure__table-scroll{overflow-x:auto}table{border-collapse:collapse}caption{padding:8px 0;font-weight:700;text-align:left}
+th,td{padding:4px 12px 4px 0;text-align:left;vertical-align:top}.cms-data-figure__scroll-cue{display:none}
 .cms-data-figure__unit,.cms-data-figure__value-axis,.cms-data-figure__axis-labels{font-size:.875rem;font-weight:700}
 .cms-data-figure__plot{display:grid;grid-template-columns:fit-content(6rem) minmax(0,1fr);gap:8px;margin-top:8px}
-.cms-data-figure__plot svg{display:block;width:100%;height:clamp(5rem,calc(100vh - 10rem),24rem);overflow:visible}
+.cms-data-figure__plot svg{display:block;width:100%;height:clamp(5rem,calc(100vh - 11.5rem),24rem);overflow:visible}
 .cms-data-figure__value-axis{display:grid;grid-template-rows:7.5% 78.75% 13.75%;text-align:right}
 .cms-data-figure__value-axis>span{align-self:start;grid-row:2;transform:translateY(-50%)}
 .cms-data-figure__value-axis>span+span,.cms-data-figure__value-axis--baseline>span{grid-row:3}
@@ -43,9 +46,8 @@ const page = (title: string, body: string) =>
 
 /** The approved data as Boardwalk draws it, with no file of the plugin. */
 export function pluginEmbedFigure(projection: DatasetPublicProjection): string {
-  const { label, period } = projection.release;
-  const dates = `${period.label}. Approved ${formatDatasetDate(projection.approvedAt)}.`;
-  return page(label, `<h1>${escapeHtml(label)}</h1><p>${escapeHtml(dates)}</p>${renderDatasetChart(projection)}`);
+  const { label } = projection.release;
+  return page(label, `<h1>${escapeHtml(label)}</h1>${renderDatasetChart(projection)}`);
 }
 const UNAVAILABLE = page("Figure unavailable", "<p>This figure is unavailable.</p>");
 

@@ -459,9 +459,11 @@ describe("plugin embeds", () => {
   const embeds = [{ id: "price", title: "Price", entry: "embeds/number.html", datasets: ["electricity"], scripted: false },
     { id: "live", title: "Live", entry: "embeds/number.html", datasets: ["electricity"], scripted: true },
     { id: "large", title: "Large", entry: "embeds/large.html", datasets: ["electricity"], scripted: false },
+    { id: "grows", title: "Grows", entry: "embeds/grows.html", datasets: ["electricity"], scripted: false },
     { id: "two", title: "Two", entry: "embeds/number.html", datasets: ["electricity", "gas"], scripted: false }];
   const bytes = gzipSync(tar({ "./embeds/number.html": html, "./embeds/number.css": "p{}", "./embeds/sub/a.svg": "<svg/>", "./screens/secret.css": "x{}",
-    "./embeds/big.css": "a".repeat(1024 * 1024 + 1), "./embeds/large.html": "a".repeat(1024 * 1024 + 1) }));
+    "./embeds/big.css": "a".repeat(1024 * 1024 + 1), "./embeds/large.html": "a".repeat(1024 * 1024 + 1),
+    "./embeds/grows.html": "{{electricity:chartText}}".repeat(30_000) }));
   const digest = sha256(bytes);
   const pluginRef = db.doc(`cmsPlugins/${id}`);
   const versionRef = db.doc(`cmsPluginVersions/${id}-${BASE}`);
@@ -520,7 +522,7 @@ describe("plugin embeds", () => {
     await changed(versionRef, { "build.digest": "0".repeat(64) }, figure);
     await changed(connection, { authorizedConfigRevision: 1 }, figure);
     await changed(connection, { "config.datasetId": "another" }, figure);
-    for (const embed of ["live", "two", "large", "removed"]) await figure({ embed });
+    for (const embed of ["live", "two", "large", "grows", "removed"]) await figure({ embed });
     await figure({ plugin: "never-installed" });
   });
   it("shows nothing of a dataset that readers may not see", async () => {

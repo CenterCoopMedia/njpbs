@@ -50,6 +50,7 @@ import {
 import type { DatasetDownloadReply } from "../../packages/content-core/src/dataset-downloads";
 import {
   isPluginEmbedRequest,
+  MAX_PLUGIN_EMBED_REPLY_BYTES,
   type PluginEmbedReply,
   type PluginEmbedRequest,
 } from "../../packages/content-core/src/plugin-embed";
@@ -495,8 +496,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Plugin embed service is unavailable");
-    // A file of 1 MiB is a third larger in base64.
-    const value = (await boundedJson(response, 1536 * 1024)) as Record<string, unknown> | null;
+    const value = (await boundedJson(response, MAX_PLUGIN_EMBED_REPLY_BYTES)) as Record<string, unknown> | null;
     const { kind, projection, html, base64 } = value ?? {};
     if (kind === "missing" || kind === "gone") return { kind };
     if (request.file !== null) {

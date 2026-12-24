@@ -97,6 +97,8 @@ describe("serving a plugin embed", () => {
     expect(html).not.toContain("<script");
     expect(html).toContain("September 2026. Approved October 20, 2026.");
     expect(html).toContain("<svg");
+    // Every value is also text, with the reason for a missing one.
+    for (const text of ["August 31, 2026", "Not reported", "<td>4.1%</td>"]) expect(html).toContain(text);
     expectSealed(response);
   });
   it("serves a style, image or font with its type and with the same seal", async () => {

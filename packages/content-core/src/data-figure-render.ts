@@ -638,11 +638,19 @@ function renderDetails(ids: FigureIds, release: PublicDatasetRelease, data: Data
   return `${chart}<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View source values</summary>${table}</details>${noteDetails}`;
 }
 
-/** Only the chart of an approved release, for a page that Boardwalk draws in place of a plugin embed. */
+/** The chart of an approved release with its values and dates, for a page that Boardwalk draws in place of a plugin embed. */
 export function renderDatasetChart(projection: DatasetPublicProjection): string {
-  return isDatasetPublicProjection(projection)
-    ? renderChart(figureIds(projection.datasetId), projection.release)
-    : FAILURE_MARKUP;
+  if (!isDatasetPublicProjection(projection)) return FAILURE_MARKUP;
+  const { release, approvedAt, datasetId } = projection;
+  const tables = [
+    renderTable(release),
+    ...(release.breakdowns ?? []).map((breakdown) => renderBreakdown(breakdown, release.unit)),
+  ];
+  return (
+    renderChart(figureIds(datasetId), release) +
+    `<details><summary>Values and dates</summary>` +
+    `<p>${escapeHtml(release.period.label)}. Approved ${escapeHtml(formatDatasetDate(approvedAt))}.</p>${tables.join("")}</details>`
+  );
 }
 
 /** Render one admitted public projection. Invalid or mismatched input emits no dataset fields. */
