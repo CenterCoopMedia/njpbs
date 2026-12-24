@@ -145,11 +145,21 @@ function metadataDocumentWithSeed(pageId: PublicPageId, document: Record<string,
   return merged;
 }
 
-// A page stored without a title shows its registry title in Details, but publishing refuses it.
-// The next block save stores the title that the form already shows.
-function unsavedPageTitle(pageId: PublicPageId, document: Record<string, unknown>): Record<string, unknown> {
+// A page stored without a title shows its registry title and seeded metadata in Details, but
+// publishing refuses it. The next block save stores the shown values that the page lacks.
+// Stored keys win, including an intentional blank description.
+function metadataMissingFromUntitledPage(
+  pageId: PublicPageId,
+  document: Record<string, unknown>,
+): Record<string, unknown> {
   if (typeof document.title === "string" && document.title.trim() !== "") return {};
-  return { title: pageMetadataFromDocument(pageId, metadataDocumentWithSeed(pageId, document)).title };
+  const shown = pageMetadataSaveDocument(pageMetadataFromDocument(pageId, metadataDocumentWithSeed(pageId, document)));
+  // The seo and social groups already hold the stored keys merged over the seeded ones.
+  return Object.fromEntries(
+    Object.entries(shown).filter(
+      ([key]) => key === "title" || key === "seo" || key === "social" || document[key] === undefined,
+    ),
+  );
 }
 
 // The Content tab is the editor workspace, built on the decision core (issue #201).
@@ -526,7 +536,7 @@ export function ContentTab({
       // load-error state instead (full document schema validation is tracked in #531).
       const storedPage = storedPageContentFromDocument(pageId, data);
       storedPageBlocks.current.set(pageId, storedPage);
-      unsavedPageMetadata.current.set(pageId, unsavedPageTitle(pageId, data));
+      unsavedPageMetadata.current.set(pageId, metadataMissingFromUntitledPage(pageId, data));
       return {
         blocks: enforcePublicPageOwnership
           ? editableBlocksForPublicPage(pageId, storedPage.blocks, storedPage.homeCompositionVersion)
@@ -606,7 +616,7 @@ export function ContentTab({
       const saved = response.document;
       const persisted = storedPageContentFromDocument(pageId, saved);
       storedPageBlocks.current.set(pageId, persisted);
-      unsavedPageMetadata.current.set(pageId, unsavedPageTitle(pageId, saved));
+      unsavedPageMetadata.current.set(pageId, metadataMissingFromUntitledPage(pageId, saved));
       return {
         blocks: enforcePublicPageOwnership
           ? editableBlocksForPublicPage(pageId, persisted.blocks, persisted.homeCompositionVersion)
@@ -673,13 +683,13 @@ export function ContentTab({
               blocks,
               enforcePublicPageOwnership,
               storedPage: storedPageContentFromDocument(pageId, document),
-              unsavedMetadata: unsavedPageTitle(pageId, document),
+              unsavedMetadata: metadataMissingFromUntitledPage(pageId, document),
             }).document,
           storedPage,
         );
         baseVersion = reviewed.version;
         storedPage = storedPageContentFromDocument(pageId, reviewed.document);
-        unsavedMetadata = unsavedPageTitle(pageId, reviewed.document);
+        unsavedMetadata = metadataMissingFromUntitledPage(pageId, reviewed.document);
         assertReviewActive = reviewed.assertActive;
       }
       const request = pageBlocksSaveRequest({

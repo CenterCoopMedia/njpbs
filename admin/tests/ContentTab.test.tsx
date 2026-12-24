@@ -1651,6 +1651,40 @@ describe("ContentTab", () => {
     expect(request.document.title).toBe(sentTitle);
   });
 
+  it("stores the shown search settings of an untitled page and keeps its stored values", async () => {
+    const document = {
+      id: "contact",
+      blocks: [storedHeadline],
+      template: "genericPage",
+      version: 2,
+      status: "draft",
+      description: "",
+      seo: { description: "Stored search text" },
+    };
+    functionsMocks.cmsGetContent.mockResolvedValue({ success: true, found: true, document });
+    functionsMocks.cmsSaveContent.mockResolvedValue({
+      success: true,
+      collection: "cmsPages",
+      id: "contact",
+      created: false,
+      document: { ...document, title: "Contact", version: 3 },
+    });
+    render(
+      <ContentTab
+        principal={editor}
+        surface={{ kind: "page", pageId: "contact", section: "genericPage" }}
+      />,
+    );
+    const headline = await screen.findByDisplayValue("Existing headline");
+    fireEvent.change(headline, { target: { value: "New headline" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save page" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(1));
+    const saved = functionsMocks.cmsSaveContent.mock.calls[0]![1].document;
+    expect(saved.title).toBeTruthy();
+    expect(saved.seo).toMatchObject({ description: "Stored search text", noindex: true });
+    expect(saved).not.toHaveProperty("description");
+  });
+
   it("keeps transient optional legacy-seed failures retryable", async () => {
     functionsMocks.cmsGetContent
       .mockResolvedValueOnce({ success: true, found: false, document: null })
