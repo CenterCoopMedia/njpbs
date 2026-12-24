@@ -10,7 +10,8 @@ The run counts and leaves out these stories:
 - WordPress drafts, private items and other statuses (`status:<status>`). Staff
   decide them when the site moves (#1414).
 - Stories whose WordPress address sends readers to another page (`redirect`).
-- Videos with no player (`no-playable-video`).
+- Videos with no player and no text (`no-player-or-text`). A video with text but no
+  player imports as an article.
 - Stories outside a `--post` selection (`not-selected`).
 
 ```sh

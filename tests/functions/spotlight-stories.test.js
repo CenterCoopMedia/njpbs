@@ -53,13 +53,15 @@ it("fills the database with the stories that readers see", async () => {
   await archive("wp-example-news-3", "post", {});
   await post("wp-example-news-3", false, {});
   await firestore.doc("wordpressArchivePosts/wp-example-news-2").set({ postId: "replacement", postType: "njt_video", postDateUtc: "2020-01-02T05:00:00Z" });
-  await post("replacement", true, { spotlightNews: true, title: "Replacement" });
+  await post("replacement", true, { spotlightNews: true, title: "Replacement",
+    leadMedia: { kind: "embed", data: { url: "https://player.pbs.org/widget/partnerplayer/300/", title: "Replacement" } } });
   await post("new-story", true, { spotlightNews: true, title: "New story" });
   await post("nj-pbs-story", true, { spotlightNews: false });
   // This story was a draft in Posts before the archive existed, so the archive has no copy.
   await firestore.doc("wordpressArchivePosts/wp-example-news-4").set({ postId: "early", postType: "post", postDateUtc: null });
   await post("early", true, { spotlightNews: true, title: "Early" });
-  await archive("wp-example-news-5", "post", { title: "No time" });
+  // The player of this video is gone, so it is an article.
+  await archive("wp-example-news-5", "njt_video", { title: "No time" });
   await firestore.doc("spotlightArchiveStories/wp-example-news-5").update({
     "record.postDateUtc": null, "published.publishedAt": "2026-02-02T00:00:00Z" });
   const { rows, save, titles } = database();
@@ -72,7 +74,7 @@ it("fills the database with the stories that readers see", async () => {
   expect(body.split(/\s+/).filter(Boolean)).toEqual(["Water", "rises", "One", "Two", "A", "river", "First", "Peña", "won", "Big", "Day", "Votes", "\"County\"", "\"Essex\""]);
   expect(rows.get("wp-example-news-2")).toMatchObject({ video: true, image: null,
     guid: "https://www.njspotlightnews.org/?post_type=njt_video&p=2" });
-  expect(rows.get("wp-example-news-5").publishedAt).toBe("2026-02-02T00:00:00Z");
+  expect(rows.get("wp-example-news-5")).toMatchObject({ publishedAt: "2026-02-02T00:00:00Z", video: false });
   expect(rows.get("new-story")).toMatchObject({ publishedAt: "2026-01-01T10:00:00Z", video: false,
     guid: "urn:njpbs:content:post:new-story" });
   // A database with a story that readers do not see is an error, not a success.
