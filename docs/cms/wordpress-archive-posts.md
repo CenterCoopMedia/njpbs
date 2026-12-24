@@ -46,6 +46,12 @@ published Post has. It leaves out stories that are already Posts.
 - `--gone-players gone.json` is a JSON list of video, recording and chart ids that their services no
   longer have. The story shows its other player or its text, and no empty box. A story that has
   nothing else says in one line that the video, recording or chart is no longer available.
+- `--tables tables.json` puts small data tables into their stories. The search tables of the old site
+  are not in the WordPress export: a story has only the code `[datatable slug="hospice"]`. The file is a
+  JSON list of `{ "slug", "title", "csv" }`, with the old name of the table and CSV text with a header
+  row. The code becomes a data table block, which readers can search and sort. The limits of that block
+  apply: 12 columns, 100 rows and 80,000 characters. The import stops and names a larger table. A
+  table that the file does not name stays out of its story.
 - The public site serves an archive story at `/njspotlight/<slug>/` when no Post
   answers there.
 - In Boardwalk, **Posts > NJ Spotlight archive** searches titles, bylines and dates.

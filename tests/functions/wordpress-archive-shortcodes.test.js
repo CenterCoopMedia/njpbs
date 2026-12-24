@@ -24,7 +24,7 @@ const photo = (postId, path, fields = {}) => ({
   excerpt: "", guid: "", parentPostId: null, meta: {}, ...fields,
 });
 
-function convert(target, others = []) {
+function convert(target, others = [], more = {}) {
   const rows = [target, ...others];
   const stories = rows.filter(row => row.kind === "story");
   const media = mediaIndex(rows.filter(row => row.kind === "attachment").map(row => ({
@@ -32,7 +32,7 @@ function convert(target, others = []) {
     publicUrl: `https://media.example.org/${row.postId}.jpg`, altText: "", description: row.excerpt,
   })));
   const links = linkIndex({ stories, slugs: new Map(stories.map(row => [row.postId, row.slug])), media });
-  return convertStory(target, { source: "example-news", lookup: storyLookup(rows), media, links });
+  return convertStory(target, { source: "example-news", lookup: storyLookup(rows), media, links, ...more });
 }
 
 it("turns NJ Spotlight shortcodes into the blocks their page shows", () => {
@@ -400,4 +400,20 @@ it("shows the district, party and election of a candidate", () => {
     completeStories([incomplete]);
     expect(importExclusion(incomplete)).toBe("no-district-or-party");
   }
+});
+
+it("shows a small table of the old site inside its story", () => {
+  const table = { title: "Hospital data", csv: "Hospital,County\nMercy,Essex" };
+  const html = '<p>Before.</p>\n[datatable slug="Hospital stats"]After.\n[datatable slug="sal17"]';
+  const { blocks, report } = convert(story("1", { html }), [], { tables: new Map([["hospitalstats", table]]) });
+  expect(blocks.map(({ type }) => type)).toEqual(["prose", "data_table", "prose"]);
+  expect(blocks[1].data).toEqual({ ...table, source: "", sourceHref: "" });
+  // The other table has no data in the list. Its code does not reach the page, and the report counts it.
+  expect(JSON.stringify(blocks)).not.toContain("sal17");
+  expect(report.issues.map(({ code }) => code)).toEqual(["shortcode"]);
+  // The text of a theme block is in its comment, as JSON.
+  const box = JSON.stringify({ data: { title: "Data", content: 'Before. [datatable slug="Hospital stats"] After.' } });
+  const boxed = convert(story("1", { html: `<!-- wp:acf/spotlight-content-sidebar ${box} /-->` }), [], { tables: new Map([["hospitalstats", table]]) });
+  expect(boxed.blocks.map(({ type }) => type)).toEqual(["prose", "data_table", "prose"]);
+  expect(JSON.stringify(boxed.blocks)).toMatch(/Before\..*Mercy.*After\./);
 });
