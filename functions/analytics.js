@@ -373,7 +373,7 @@ async function fetchGa4(days, now, config, fetchFn = fetch, advertisers = new Ma
   const underwritingParsed = underwritingRows(reports[11], advertisers);
   const underwritingNotes = [
     "Google Analytics counts these views and clicks on njpbs.org and www.njpbs.org (view_promotion and select_promotion events).",
-    "The table covers the 12 months before this one, and this month through yesterday. The reporting period above does not change it.",
+    "The table covers the 12 months before this one, and this month through yesterday.",
     "Readers who decline analytics, send Global Privacy Control, or block Google Analytics are not counted. Pages with video or children's content show no sponsor spots.",
   ];
   if (underwritingParsed.truncated) {

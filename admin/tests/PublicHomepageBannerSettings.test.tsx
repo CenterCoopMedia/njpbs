@@ -483,6 +483,17 @@ describe("Public homepage banner settings", () => {
     expect(start).toHaveValue("2026-03-08T03:30");
   });
 
+  it("shows the saved date again after Discard changes drops a half-typed one", async () => {
+    render(<PublicHomepageBannerSettings {...transport()} />);
+    const saved = ((await screen.findByLabelText("Start date and time")) as HTMLInputElement).value;
+    fireEvent.change(screen.getByLabelText("Start date and time"), { target: { value: "0202-08-01T13:00" } });
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+
+    expect(screen.getByLabelText("Start date and time")).toHaveValue(saved);
+  });
+
   it("publishes the exact saved version in one settings operation", async () => {
     const publish = vi.fn(async () =>
       mutationResponse(values(), 5, {

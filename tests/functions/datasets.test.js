@@ -31,7 +31,8 @@ async function save(release = datasetRelease(), actor = owner, existing = null) 
   return response.body.dataset;
 }
 async function transition(record, action, actor = owner, extra = {}) {
-  return call({ action, id: record.id, baseVersion: record.version, requestId: randomUUID(), ...extra }, actor);
+  return call({ action, id: record.id, baseVersion: record.version, requestId: randomUUID(),
+    ...(action === "discard" ? { reason: "Started by mistake" } : {}), ...extra }, actor);
 }
 beforeAll(async () => {
   if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("Use Auth and Firestore emulators.");
@@ -154,6 +155,21 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
       record = (await transition(draft, "discard", editor)).body.dataset;
     }
   });
+  it("names who approved the current revision of each release, when, and the approved note", async () => {
+    await db.doc(`users/${owner.uid}`).update({ displayName: "Pat Publisher" });
+    let record = await save();
+    record = (await transition(record, "approve", owner, { expectedUseCount: 0 })).body.dataset;
+    const releases = async () => (await call({ action: "releases", id: record.id })).body.releases;
+    expect(await releases()).toMatchObject([{ approvedRevision: 1, approvedByName: "Pat Publisher", approvedAt: record.updatedAt, changeNote: "" }]);
+    record = await save({ ...datasetRelease(), value: 4.4, changeKind: "correction", changeNote: "The agency revised September." }, owner, record);
+    record = (await transition(record, "approve", owner, { expectedUseCount: 0 })).body.dataset;
+    expect(await releases()).toMatchObject([{ approvedRevision: 2, approvedAt: record.updatedAt, changeNote: "The agency revised September." }]);
+    const revision = db.doc(`cmsDatasets/${record.id}/releases/${record.approvedReleaseId}/revisions/2`);
+    await revision.update({ approvedBy: "system:plugin:data-hub" });
+    expect((await releases())[0].approvedByName).toBe("the data-hub plugin");
+    await revision.update({ approvedBy: "removed-account" });
+    expect((await releases())[0].approvedByName).toBe("a staff member");
+  });
   it("discards a draft and returns the dataset to its approved release", async () => {
     let record = await save(datasetRelease(), contributor);
     record = (await transition(record, "review", contributor)).body.dataset;
@@ -164,16 +180,19 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect(record.workingReleaseId).not.toBe(approvedReleaseId);
     expect((await transition(record, "discard", stranger)).status).toBe(403);
     record = (await transition(record, "review", contributor)).body.dataset;
-    const discarded = await transition(record, "discard", contributor);
+    for (const reason of [undefined, "  ", "x".repeat(501), 5])
+      expect((await transition(record, "discard", contributor, { reason })).status).toBe(400);
+    const discarded = await transition(record, "discard", contributor, { reason: " Wrong month in the source table. " });
     expect(discarded.status, discarded.body.error).toBe(200);
     expect(discarded.body.dataset).toMatchObject({ state: "approved", approvedReleaseId, workingReleaseId: approvedReleaseId, workingRelease, version: record.version + 1 });
     expect((await db.collection(`cmsDatasets/${record.id}/releases`).get()).size).toBe(1);
     const log = await db.collection("admin_logs").where("target", "==", `cmsDatasets/${record.id}`).where("action", "==", "dataset.discard").get();
-    expect(log.size).toBe(1);
+    expect(log.docs.map(row => row.data().after.reason)).toEqual(["Wrong month in the source table."]);
     // The discarded draft stays in the dataset's private history.
     expect(discarded.body.dataset.discardedDraftCount).toBe(1);
     const history = await call({ action: "discardedDrafts", id: record.id }, contributor);
-    expect(history.body.drafts).toEqual([{ version: record.version, label: "Started by mistake", period: datasetRelease().period.label, discardedAt: expect.any(String), discardedByName: expect.any(String) }]);
+    expect(history.body.drafts).toEqual([{ version: record.version, label: "Started by mistake", period: datasetRelease().period.label, discardedAt: expect.any(String), discardedByName: expect.any(String),
+      reason: "Wrong month in the source table." }]);
     const kept = await call({ action: "discardedDraft", id: record.id, draftVersion: record.version }, contributor);
     expect(kept.body).toMatchObject({ title: record.title, release: record.workingRelease });
     expect((await call({ action: "discardedDraft", id: record.id, draftVersion: 999 }, contributor)).status).toBe(404);

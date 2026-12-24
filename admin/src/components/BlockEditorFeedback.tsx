@@ -93,6 +93,8 @@ export function BlockEditorFeedback({
       {conflict ? (
         <InlineMessage
           className="block-editor-error"
+          data-save-conflict
+          tabIndex={-1}
           tone="warning"
           // Announced, because this arrives asynchronously: the person pressed Save, focus is
           // still on Save, and the answer is that the save did not happen and the button is now

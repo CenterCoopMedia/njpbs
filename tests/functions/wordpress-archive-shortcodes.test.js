@@ -1,10 +1,12 @@
 // Functions test group: unit
 import { expect, it } from "vitest";
 import {
+  completeStories,
   convertStory,
   importExclusion,
   linkIndex,
   mediaIndex,
+  preferredSlug,
   storyCredits,
   storyLookup,
 } from "../../scripts/lib/wordpress-archive-posts.mjs";
@@ -22,7 +24,7 @@ const photo = (postId, path, fields = {}) => ({
   excerpt: "", guid: "", parentPostId: null, meta: {}, ...fields,
 });
 
-function convert(target, others = []) {
+function convert(target, others = [], more = {}) {
   const rows = [target, ...others];
   const stories = rows.filter(row => row.kind === "story");
   const media = mediaIndex(rows.filter(row => row.kind === "attachment").map(row => ({
@@ -30,7 +32,7 @@ function convert(target, others = []) {
     publicUrl: `https://media.example.org/${row.postId}.jpg`, altText: "", description: row.excerpt,
   })));
   const links = linkIndex({ stories, slugs: new Map(stories.map(row => [row.postId, row.slug])), media });
-  return convertStory(target, { source: "example-news", lookup: storyLookup(rows), media, links });
+  return convertStory(target, { source: "example-news", lookup: storyLookup(rows), media, links, ...more });
 }
 
 it("turns NJ Spotlight shortcodes into the blocks their page shows", () => {
@@ -336,4 +338,82 @@ it("drops a first line that only repeats the byline", () => {
   }).blocks[0].data.content.content[0].content[0].text;
   expect(first("— Ann Reed, Lee Park and Sam Cole")).toBe("Text.");
   expect(first("Ann Reed and Lee Park report")).toBe("Ann Reed and Lee Park report");
+});
+
+it("keeps the parts of a special together", () => {
+  const special = (postId, slug, fields = {}) => story(postId, {
+    postType: "special", slug, title: `Title ${postId}`, permalink: `${site}/special/${slug}/`, parentPostId: null,
+    postDate: "2019-07-16T10:00:00", postDateUtc: "2019-07-16T14:00:00Z", ...fields,
+  });
+  const event = special("1", "water-event", {
+    postDate: "2014-07-02T10:00:00", postDateUtc: "2014-07-02T14:00:00Z", permalink: "https://www.njspotlight.com/special/water-event/",
+    taxonomy: [{ taxonomy: "category", slug: "roundtables", label: "Roundtables" }], html: '[toc]<p>Watch <a href="/water-video1/">one</a>.</p>',
+  });
+  const part = special("2", "water-video1", {
+    parentPostId: "1", permalink: "https://www.njspotlight.com/special/water-event/water-video1/", html: "<p>https://www.youtube.com/watch?v=abcdefghijk</p>",
+  });
+  const draft = special("3", "water-video2", { parentPostId: "1", sourceStatus: "draft" });
+  completeStories([event, part, draft]);
+  expect(part).toMatchObject({ postDate: "2014-07-02T10:00:00", postDateUtc: "2014-07-02T14:00:00Z", excerpt: "Title 1", taxonomy: event.taxonomy });
+  expect([special("4", "clean_water-video1"), special("5", "budget")].map(preferredSlug)).toEqual(["clean-water-video1", "title-5"]);
+
+  const [text, ...none] = convert(event, [part, draft]).blocks;
+  expect(none).toEqual([]);
+  expect(JSON.stringify(text)).not.toContain("toc");
+  expect(JSON.stringify(text)).not.toContain("Title 3");
+  // The link in the text and the link in the list.
+  expect(JSON.stringify(text).split("/njspotlight/water-video1/")).toHaveLength(3);
+  const shown = convert(part, [event, draft]).blocks;
+  expect(shown.map(({ type }) => type)).toEqual(["embed", "prose"]);
+  expect(JSON.stringify(shown[1])).toContain("/njspotlight/water-event/");
+  part.lostVideo = true;
+  part.html = "<p>Words.</p>";
+  expect(JSON.stringify(convert(part, [event]).blocks[0])).toContain("This video is no longer available.");
+
+  // Nothing of a special that was never published reaches the page of its part.
+  const hidden = special("6", "hidden-event", { title: "Unannounced", sourceStatus: "draft" });
+  const orphan = special("7", "hidden-video1", { parentPostId: "6", html: "<p>Words.</p>" });
+  completeStories([hidden, orphan]);
+  expect(orphan).toMatchObject({ excerpt: "", taxonomy: [] });
+  expect(JSON.stringify(convert(orphan, [hidden]).blocks)).not.toMatch(/Unannounced|hidden-event/);
+});
+
+it("shows the district, party and election of a candidate", () => {
+  const term = (taxonomy, label) => ({ taxonomy, slug: label.toLowerCase(), label });
+  const candidate = (postId, district, status) => story(postId, {
+    postType: "in-the-seat", html: "<strong>Hometown:</strong> Trenton", authorLogin: "editor",
+    taxonomy: [term("district", district), term("political-party", "Democrat")],
+    meta: { _coveam_cove_player_id: "3001", _coveam_covestatus: status, transcript: "My name is Ann Reed." },
+  });
+  const [ann, lee] = [candidate("1", "24", "available"), candidate("2", "1-Senate", "not_published")];
+  completeStories([ann, lee]);
+  expect(ann.taxonomy.slice(2).map(({ label }) => label)).toEqual(["Elections 2019", "In the Seat", "Legislative District 24"]);
+  expect(storyCredits(ann, { users: new Map([["editor", "Ed Itor"]]), guests: new Map() }).credits).toEqual([]);
+  const shown = convert(ann);
+  expect(shown.leadMedia.data.url).toContain("3001");
+  expect(JSON.stringify(shown.blocks)).toMatch(/District:.*24.*Political party:.*Democrat.*Election:.*General Assembly, November 5, 2019.*Hometown:.*Transcript.*My name is Ann Reed/);
+  expect(convert(lee).leadMedia).toBeNull();
+  expect(JSON.stringify(convert(lee).blocks)).toMatch(/District:.*"text":" 1".*State Senate, November 5, 2019/);
+  // An incomplete record goes to review and does not stop the import of the others.
+  for (const taxonomy of [[], [term("district", "24")], [term("political-party", "Democrat")]]) {
+    const incomplete = { ...candidate("3", "24", "available"), taxonomy };
+    completeStories([incomplete]);
+    expect(importExclusion(incomplete)).toBe("no-district-or-party");
+  }
+});
+
+it("shows a small table of the old site inside its story", () => {
+  const table = { title: "Hospital data", csv: "Hospital,County\nMercy,Essex" };
+  const html = '<p>Before.</p>\n[datatable slug="Hospital stats"]After.\n[datatable slug="sal17"]';
+  const { blocks, report } = convert(story("1", { html }), [], { tables: new Map([["hospitalstats", table]]) });
+  expect(blocks.map(({ type }) => type)).toEqual(["prose", "data_table", "prose"]);
+  expect(blocks[1].data).toEqual({ ...table, source: "", sourceHref: "" });
+  // The other table has no data in the list. Its code does not reach the page, and the report counts it.
+  expect(JSON.stringify(blocks)).not.toContain("sal17");
+  expect(report.issues.map(({ code }) => code)).toEqual(["shortcode"]);
+  // The text of a theme block is in its comment, as JSON.
+  const box = JSON.stringify({ data: { title: "Data", content: 'Before. [datatable slug="Hospital stats"] After.' } });
+  const boxed = convert(story("1", { html: `<!-- wp:acf/spotlight-content-sidebar ${box} /-->` }), [], { tables: new Map([["hospitalstats", table]]) });
+  expect(boxed.blocks.map(({ type }) => type)).toEqual(["prose", "data_table", "prose"]);
+  expect(JSON.stringify(boxed.blocks)).toMatch(/Before\..*Mercy.*After\./);
 });

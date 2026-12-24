@@ -1,7 +1,7 @@
 import { PostsBrowseEditor } from "./PostsBrowseEditor";
 import type { PostsBrowseConfig } from "../../../packages/content-core/src/posts-browse";
 import { canonicalPostsBrowse } from "../lib/posts-browse-draft";
-import { SettingsInspector, useSettingsDirty, useSettingsSectionActive } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty, useSettingsSectionActive } from "./SettingsWorkspace";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import { useReorder } from "../hooks/useReorder";
 import { ReorderHandle } from "./ReorderHandle";
@@ -17,6 +17,7 @@ import {
 } from "../lib/site-navigation-presentation";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_SITE_NAVIGATION,
@@ -186,6 +187,16 @@ function draftFromValues(values: SiteNavigationValues): Draft {
   return JSON.parse(JSON.stringify(values)) as Draft;
 }
 
+// Navigation versions published before Posts browsing was arranged do not hold that arrangement, and
+// the server refuses a save that drops it. A restored version keeps the saved arrangement it lacks.
+function keepSavedPostsBrowse(next: Draft, saved: SiteNavigationValues): Draft {
+  const browse = draftFromValues(saved).postsBrowse;
+  if (!browse) return next;
+  if (!next.postsBrowse) return { ...next, postsBrowse: browse };
+  if (!browse.archiveLayout || next.postsBrowse.archiveLayout) return next;
+  return { ...next, postsBrowse: { ...next.postsBrowse, archiveLayout: browse.archiveLayout } };
+}
+
 function valuesEqual(left: SiteNavigationValues, right: SiteNavigationValues): boolean {
   return (
     JSON.stringify(canonicalValues(draftFromValues(left))) === JSON.stringify(canonicalValues(draftFromValues(right)))
@@ -338,7 +349,8 @@ function linkFieldError(link: DraftLink): string | null {
   return null;
 }
 
-function hrefFieldError(link: DraftLink): string | null {
+function targetFieldError(link: DraftLink): string | null {
+  if (link.target.type === "page") return link.target.pageId ? null : "Choose a page.";
   if (link.target.type !== "href") return null;
   const href = link.target.href.trim();
   if (!href) return "Enter a web address.";
@@ -365,15 +377,16 @@ function nextId(draft: Draft, prefix: string): string {
   }
 }
 
+// A new link starts empty. A filled-in label or page could be published by mistake.
 function newLink(id: string): DraftLink {
-  return { id, label: "New link", target: { type: "page", pageId: "about" }, external: false };
+  return { id, label: "", target: { type: "page", pageId: "" }, external: false };
 }
 
 function targetForChoice(choice: TargetChoice, current: SiteNavigationTarget): SiteNavigationTarget {
   if (choice === choiceFor(current)) return current;
   switch (choice) {
     case "page":
-      return { type: "page", pageId: "about" };
+      return { type: "page", pageId: "" };
     case "route:postsIndex":
       return { type: "route", key: "postsIndex" };
     case "route:inTheNews":
@@ -655,7 +668,7 @@ export function SiteNavigationSettings({
     const linkId = nextId({ ...draft, footer: [...draft.footer, { id: columnId, heading: "", links: [] }] }, "link");
     update((current) => ({
       ...current,
-      footer: [...current.footer, { id: columnId, heading: "New column", links: [newLink(linkId)] }],
+      footer: [...current.footer, { id: columnId, heading: "", links: [newLink(linkId)] }],
     }));
     setSelectedKey(`footer:${linkId}`);
     setPendingFocus([`column:${columnId}:heading`]);
@@ -792,7 +805,7 @@ export function SiteNavigationSettings({
     const base = `site-nav-${scope}-${link.id}`;
     const locked = LOCKED_LINK_IDS.has(link.id);
     const labelError = linkFieldError(link);
-    const hrefError = hrefFieldError(link);
+    const targetError = targetFieldError(link);
     const warning = linkWarning(link, pageOptions);
     const labelBytes = utf8Bytes(link.label.trim());
     const target = link.target;
@@ -857,19 +870,31 @@ export function SiteNavigationSettings({
               Page
             </label>
             <Select
-              aria-describedby={locked ? `${base}-locked` : undefined}
+              aria-describedby={describedBy(locked && `${base}-locked`, targetError && `${base}-target-error`)}
+              aria-invalid={targetError ? "true" : undefined}
               disabled={disabled || locked}
               id={`${base}-page`}
               onChange={(event) => editLink(area, link.id, { target: { type: "page", pageId: event.target.value } })}
               value={target.pageId}
             >
-              {!knownPage ? <option value={target.pageId}>Unpublished page</option> : null}
+              {!target.pageId ? (
+                <option disabled value="">
+                  Choose a page
+                </option>
+              ) : !knownPage ? (
+                <option value={target.pageId}>Unpublished page</option>
+              ) : null}
               {pageOptions.map((page) => (
                 <option key={page.id} value={page.id}>
                   {page.title} ({page.path})
                 </option>
               ))}
             </Select>
+            {targetError ? (
+              <small className="field-error" id={`${base}-target-error`}>
+                {targetError}
+              </small>
+            ) : null}
           </div>
         ) : null}
 
@@ -903,8 +928,8 @@ export function SiteNavigationSettings({
               Web address
             </label>
             <TextInput
-              aria-describedby={describedBy(hrefError && `${base}-href-error`, warning && `${base}-warning`)}
-              aria-invalid={hrefError ? "true" : undefined}
+              aria-describedby={describedBy(targetError && `${base}-target-error`, warning && `${base}-warning`)}
+              aria-invalid={targetError ? "true" : undefined}
               autoCapitalize="none"
               disabled={disabled}
               id={`${base}-href`}
@@ -913,9 +938,9 @@ export function SiteNavigationSettings({
               spellCheck={false}
               value={target.href}
             />
-            {hrefError ? (
-              <small className="field-error" id={`${base}-href-error`}>
-                {hrefError}
+            {targetError ? (
+              <small className="field-error" id={`${base}-target-error`}>
+                {targetError}
               </small>
             ) : null}
           </div>
@@ -955,7 +980,7 @@ export function SiteNavigationSettings({
     const name = link.label.trim() || "link";
     const locked = LOCKED_LINK_IDS.has(link.id);
     const labelError = linkFieldError(link);
-    const hrefError = hrefFieldError(link);
+    const targetError = targetFieldError(link);
     const warning = linkWarning(link, pageOptions);
     // Use the public resolver's rule so the row matches the site and preview.
     const summary = siteNavigationLinkSummary(link, pageOptions);
@@ -1035,9 +1060,9 @@ export function SiteNavigationSettings({
           </div>
         </div>
 
-        {labelError || hrefError ? (
+        {labelError || targetError ? (
           <p className="field-error">
-            {labelError || hrefError}
+            {labelError || targetError}
             {open ? " Correct this link in Link settings." : ` Select Edit ${name} to correct it.`}
           </p>
         ) : null}
@@ -1067,7 +1092,7 @@ export function SiteNavigationSettings({
           other.heading.trim().replace(/\s+/g, " ").toLowerCase() ===
             column.heading.trim().replace(/\s+/g, " ").toLowerCase(),
       ) ||
-      column.links.some((link) => Boolean(linkFieldError(link) || hrefFieldError(link))),
+      column.links.some((link) => Boolean(linkFieldError(link) || targetFieldError(link))),
   );
   const selectedArea: Area | null = selectedKey?.startsWith("header:")
     ? { kind: "header" }
@@ -1399,6 +1424,16 @@ export function SiteNavigationSettings({
               {actionState.message ?? "The site navigation could not be published. Try again."}
             </InlineMessage>
           ) : null}
+          <SettingsVersions
+            settingsId={SITE_NAVIGATION_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={draftFromValues}
+            onReplace={(next) => update(() => keepSavedPostsBrowse(next, loadState.values))}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}
@@ -1408,7 +1443,7 @@ export function SiteNavigationSettings({
             disabled={pending !== null}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft keeps your changes as a draft. The public site does not change. Publish updates the public site
             from the saved draft.
@@ -1434,7 +1469,7 @@ export function SiteNavigationSettings({
               variant="primary"
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

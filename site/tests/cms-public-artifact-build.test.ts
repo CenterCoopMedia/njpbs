@@ -218,11 +218,7 @@ function databaseFixture({
             id,
             path: `${collectionPath}/${id}`,
             async get() {
-              if (
-                !["system/publicDeployment/buildBatches", "system/publicReleasePreparations/entries"].includes(
-                  collectionPath,
-                )
-              ) {
+              if (collectionPath !== "system/publicDeployment/buildBatches") {
                 throw new Error(`Unexpected direct read ${collectionPath}/${id}`);
               }
               return snapshot(id, storedReservation);
@@ -236,98 +232,6 @@ function databaseFixture({
 }
 
 describe("public artifact Firestore build read", () => {
-  it("reads detached preparation content at its exact cutoff without a live build reservation", async () => {
-    const preparationId = "Release0000000000001";
-    const stored = {
-      schemaVersion: 1,
-      preparationId,
-      commitSha: COMMIT_SHA,
-      proposedGeneration: 8,
-      cutoffAt: CUTOFF,
-      predecessor: {
-        generation: 7,
-        deploymentId: "deployment-seven",
-        commitSha: "b".repeat(40),
-        buildBatchId: "batch-seven",
-        contextRevision: 11,
-      },
-    };
-    const { database, runTransaction } = databaseFixture({ storedReservation: stored });
-    const collection = vi.spyOn(database, "collection");
-    const read = await readPublicArtifactContentFromDatabase(
-      database as never,
-      { buildBatchId: `cms-${preparationId}`, commitSha: COMMIT_SHA, preparationId },
-      new Date(CUTOFF_MILLIS + 30_000),
-    );
-    expect(read.reservation).toMatchObject({
-      buildBatchId: `cms-${preparationId}`,
-      generation: 8,
-      commitSha: COMMIT_SHA,
-      reservedAgainstGeneration: 7,
-      reservedAgainstCommitSha: "b".repeat(40),
-    });
-    expect(read.admissionTime).toEqual(new Date(CUTOFF_MILLIS));
-    expect(runTransaction.mock.calls[0][1]).toEqual({ readOnly: true, readTime: CUTOFF });
-    expect(collection.mock.calls.map(([name]) => name)).not.toContain("system/publicDeployment/buildBatches");
-    expect(projectPublicArtifactContent(read).receipt).toMatchObject({
-      buildBatchId: `cms-${preparationId}`,
-      generation: 8,
-      commitSha: COMMIT_SHA,
-      cutoffAt: { seconds: CUTOFF.seconds, nanoseconds: 0 },
-    });
-  });
-
-  it.each([
-    { preparationId: "invalid" },
-    { commitSha: "c".repeat(40) },
-    { proposedGeneration: 9 },
-    { unexpected: true },
-    { cutoffAt: { ...CUTOFF, toMillis: () => CUTOFF_MILLIS - 60_001 } },
-  ])("rejects invalid or stale detached preparation before a content read (%j)", async (patch) => {
-    const preparationId = "Release0000000000001";
-    const { database, runTransaction } = databaseFixture({
-      storedReservation: {
-        schemaVersion: 1,
-        preparationId,
-        commitSha: COMMIT_SHA,
-        proposedGeneration: 8,
-        cutoffAt: CUTOFF,
-        predecessor: {
-          generation: 7,
-          deploymentId: "deployment-seven",
-          commitSha: "b".repeat(40),
-          buildBatchId: "batch-seven",
-          contextRevision: 11,
-        },
-        ...patch,
-      },
-    });
-    await expect(
-      readPublicArtifactContentFromDatabase(
-        database as never,
-        { buildBatchId: `cms-${preparationId}`, commitSha: COMMIT_SHA, preparationId },
-        new Date(CUTOFF_MILLIS + 30_000),
-      ),
-    ).rejects.toThrow();
-    expect(runTransaction).not.toHaveBeenCalled();
-  });
-
-  it("refuses mixed preparation and background modes before database access", async () => {
-    const { database } = databaseFixture();
-    await expect(
-      readPublicArtifactContentFromDatabase(
-        database as never,
-        {
-          buildBatchId: "build-one",
-          commitSha: COMMIT_SHA,
-          preparationId: "Release0000000000001",
-          batchMode: "background",
-        },
-        new Date(CUTOFF_MILLIS),
-      ),
-    ).rejects.toThrow("detached");
-  });
-
   it("exports approved library fields, media and receipt versions after draft edits", async () => {
     const sponsor = approvedLibraryRecord({
       type: "sponsor",

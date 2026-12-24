@@ -16,6 +16,7 @@ export default defineConfig({
       "tests/public-archive-lists.test.ts",
       "tests/public-archive-search.test.ts",
       "tests/public-archive-topic.test.ts",
+      "tests/public-copy-addresses.test.ts",
     ],
   },
 });

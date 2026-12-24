@@ -4,7 +4,9 @@ import { setMediaSourceCount } from "../../lib/media-session-cache";
 import { mediaVideosPath } from "../../lib/routes";
 import { registerVideoClip, type VideoIdentity } from "../../lib/video-production";
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
+import { whenItsTurn } from "../../lib/wait-for-turn";
 import { Button, InlineMessage } from "../ui/Primitives";
+import { failureMessage } from "../../lib/upload-failure";
 
 export function RegisterClipButton({
   identity,
@@ -23,6 +25,7 @@ export function RegisterClipButton({
 }) {
   const request = useRef<AbortController>();
   const [pending, setPending] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [asset, setAsset] = useState<{ id: string; name: string }>();
   const [error, setError] = useState("");
   useEffect(() => () => request.current?.abort(), []);
@@ -35,10 +38,12 @@ export function RegisterClipButton({
     setError("");
     try {
       while (!controller.signal.aborted) {
-        const token = await getIdToken();
+        const result = await whenItsTurn(
+          async () => registerVideoClip(await getIdToken(), identity, clipId, attemptId, controller.signal),
+          { signal: controller.signal, onWait: () => setWaiting(true) },
+        );
         if (controller.signal.aborted) return;
-        const result = await registerVideoClip(token, identity, clipId, attemptId, controller.signal);
-        if (controller.signal.aborted) return;
+        setWaiting(false);
         if ("asset" in result) {
           setAsset(result.asset);
           invalidateVideoSearchCorpus(identity.sourceId);
@@ -48,11 +53,11 @@ export function RegisterClipButton({
         }
       }
     } catch (failure) {
-      if (!controller.signal.aborted)
-        setError(failure instanceof Error ? failure.message : "The clip could not be saved. Try again.");
+      if (!controller.signal.aborted) setError(failureMessage(failure, "The clip could not be saved. Try again."));
     } finally {
       request.current = undefined;
-      if (!controller.signal.aborted) setPending(false);
+      setPending(false);
+      setWaiting(false);
     }
   }
 
@@ -63,8 +68,23 @@ export function RegisterClipButton({
         aria-busy={pending || undefined}
         onClick={() => void register()}
       >
-        {pending ? "Saving clip" : asset ? "Saved to video library" : "Save clip to video library"}
+        {waiting
+          ? "Waiting for its turn"
+          : pending
+            ? "Saving clip"
+            : asset
+              ? "Saved to video library"
+              : "Save clip to video library"}
       </Button>
+      {waiting ? (
+        <>
+          <p role="status">
+            Other videos are still being processed. This clip is saved by itself when a place is free. Keep this tab
+            open.
+          </p>
+          <Button onClick={() => request.current?.abort()}>Stop waiting</Button>
+        </>
+      ) : null}
       {asset ? (
         <p role="status">
           Saved{" "}

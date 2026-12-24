@@ -17,6 +17,7 @@ import {
   type HomeSourceCard,
   type HomeCardSnapshot,
 } from "../../../packages/content-core/src/home-source-curation.ts";
+import { SPOTLIGHT_HOME } from "../../../packages/content-core/src/media-origin.ts";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render.ts";
 
 export interface RecoveryCard extends ContentLinkMetadata {
@@ -192,7 +193,7 @@ export function selectNotFoundCards(input: {
           slot: "spotlight-story",
           sourceLabel: "NJ Spotlight News",
           title: "More New Jersey reporting",
-          href: "https://www.njspotlightnews.org/",
+          href: SPOTLIGHT_HOME,
           kind: "News articles",
           action: "Visit NJ Spotlight News",
           fallback: true,

@@ -31,7 +31,7 @@ const connection = (datasetKey: string, patch: object) => ({
   paused: false, lastCheckAt: "2026-12-03T15:10:00Z", lastSourceSuccessAt: "2026-12-03T15:10:00Z", lastGoodAt: null,
   lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10), pendingDigest: "5c".repeat(32),
   pendingGeneratedAt: "2026-12-03T14:55:00Z", pendingPointCount: 24,
-  pendingRelease: feedFigures(0.4), currentRelease: null, ...patch,
+  pendingRelease: feedFigures(0.4), currentRelease: null, reviewFeeds: false, declined: null, ...patch,
 });
 const PLUGINS = [
   status("electricity", "NJ electricity", true, [
@@ -57,7 +57,7 @@ export async function answerPlugins(page: Page, delay = 0) {
   const icon = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
     <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb400"/><stop offset="1" stop-color="#f06400"/></linearGradient></defs>
     <rect width="256" height="256" rx="56" fill="url(#g)"/><path d="M142 36 76 144h46l-12 76 70-112h-48z" fill="#fff"/></svg>`)).png().toBuffer();
-  const state = { sourceOnly: false, updateUnavailable: false, emptyDatasets: false, intake: "none" as "none" | "requested" | "notFound" | "running" | "reviewing" };
+  const state = { sourceOnly: false, updateUnavailable: false, emptyDatasets: false, intake: "none" as "none" | "requested" | "notFound" | "running" | "reviewing" | "failed" | "stopped" };
   const jobUrl = "https://github.com/example-org/boardwalk-host/actions/runs/123";
   const plugins = PLUGINS.map((item) => ({ ...item }));
   const iconData = { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") };
@@ -99,19 +99,36 @@ export async function answerPlugins(page: Page, delay = 0) {
       return route.fulfill({ json: { success: true, update: body.pluginId === "electricity" && commit !== UPDATE_COMMIT
         ? update : { state: "current", release: UPDATE, commit } } });
     }
+    if (body.action === "reviewFeeds" || body.action === "decline") {
+      const { datasetKey, reason, reviewFeeds } = body as { datasetKey?: string; reason?: string; reviewFeeds?: boolean };
+      const row = plugins.findIndex(({ plugin }) => plugin.id === body.pluginId);
+      plugins[row] = { ...plugins[row], connections: plugins[row].connections.map((item) =>
+        (item as { datasetKey: string }).datasetKey !== datasetKey ? item : { ...item, ...(body.action === "decline"
+          ? { pendingCommit: null, pendingDigest: null, pendingRelease: undefined, declined: { reason, at: "2026-12-03T16:00:00Z", byName: "Sample Publisher" } }
+          : { reviewFeeds }) }) };
+      return route.fulfill({ json: { success: true, connection: {} } });
+    }
     if (body.action === "startUpdateBuild") {
       if (body.commit !== UPDATE_COMMIT) throw new Error("Build must use the reviewed commit.");
       state.intake = "requested";
-      return route.fulfill({ json: { success: true, run: { state: "requested", url: null } } });
+      return route.fulfill({ json: { success: true, run: { state: "requested", url: null, request: "r1" } } });
+    }
+    if (body.action === "stopUpdateBuild") {
+      if (body.commit !== UPDATE_COMMIT) throw new Error("Stop must name the reviewed commit.");
+      state.intake = "stopped";
+      return route.fulfill({ json: { success: true, run: { state: "stopped", url: null, request: "r1" } } });
     }
     if (body.action === "reviewUpdate") {
       const versionId = `electricity-${UPDATE_COMMIT}`;
       return route.fulfill({ json: { success: true, update: { ...update, versionId },
         review: { source: state.sourceOnly ? "github" : "build",
-          build: { state: state.sourceOnly ? state.intake === "reviewing" ? "reviewing" : "none" : "ready", reason: null },
-          canStartBuild: state.sourceOnly && ["none", "notFound"].includes(state.intake),
-          run: state.intake === "running" ? { state: "running", url: jobUrl } :
-            state.intake === "notFound" ? { state: "notFound", url: null } : null, versionId,
+          build: { state: state.sourceOnly ? ["reviewing", "failed"].includes(state.intake) ? state.intake : "none" : "ready", reason: null },
+          canStartBuild: state.sourceOnly && ["none", "notFound", "failed", "stopped"].includes(state.intake),
+          canStopBuild: ["running", "notFound"].includes(state.intake),
+          problems: state.intake === "failed" ? [{ path: "samples/rates.json", message: "data/value: must be <= 50" }] : [],
+          run: state.intake === "running" ? { state: "running", url: jobUrl, request: "r1" } :
+            state.intake === "failed" ? { state: "sent", url: jobUrl, request: "r1" } :
+            state.intake === "notFound" || state.intake === "stopped" ? { state: state.intake, url: null, request: "r1" } : null, versionId,
           digest: state.sourceOnly ? null : "d4".repeat(32), baseVersion: PLUGINS[0].plugin.version,
           accessIncrease: state.sourceOnly ? [] : ["permission screens"], preview: { ...preview, installed: true,
             pluginId: "electricity", repository: "njpbs/electricity", commit: UPDATE_COMMIT,

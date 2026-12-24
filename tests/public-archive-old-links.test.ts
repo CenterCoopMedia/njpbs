@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { oldStoryPath } from "../packages/content-core/src/spotlight-archive-paths";
-import { oldListPath } from "../packages/content-core/src/spotlight-old-lists";
+import { OLD_PAGES, oldListPath } from "../packages/content-core/src/spotlight-old-lists";
+import { PUBLIC_PAGES } from "../packages/content-core/src/public-pages";
+import { SPOTLIGHT_ARCHIVE_SEARCH_PATH } from "../site/src/lib/spotlight-archive";
 import { oldLinkResponse } from "../workers/src/public-archive-old-links";
 
 const missing = () => new Response("Not found", { status: 404 });
@@ -10,17 +12,20 @@ const authors: Record<string, unknown> = {
   "/authors/staff-person/": { moved: "/authors/staff-person/njspotlight/", temporary: true },
 };
 const lists = {
+  boardwalk: "https://boardwalk.example.org",
   topicOfTag: async (tag: string) => (tag === "n-j" ? "nj" : null),
   readAuthor: async (path: string) => authors[path] ?? null,
+  readPage: async () => new Response(null),
 };
 const get = (path: string, storyAt: (path: string) => Promise<string | null>, response = missing(), method = "GET") =>
   oldLinkResponse(new Request(`https://example.org${path}`, { method }), response, { storyAt, ...lists });
 
 it("knows the address of each kind of story on the old site", () => {
   const paths = ["/2012/06/12-0614-0121/", "/stories/11/1102/0028/", "/stories/15/06/18/state-board/", "/video/caf%c3%a9",
-    "/podcast/episode-5/", "/special-report/guide/", "/blog-post/note/"];
+    "/podcast/episode-5/", "/special-report/guide/", "/blog-post/note/", "/in-the-seat/ann-reed/",
+    "/special/clean_water/", "/special/clean_water/clean_water-video1/"];
   expect(paths.map(oldStoryPath)).toEqual([...paths.slice(0, 3), "/video/caf%C3%A9/", ...paths.slice(4)]);
-  const others = ["/", "/2012/06/", "/video/", "/video/a/b/", "/tag/water/", "/njspotlight/story/", "/video/a%2Fb/", undefined];
+  const others = ["/", "/2012/06/", "/video/", "/video/a/b/", "/special/", "/special/a/b/c/", "/tag/water/", "/njspotlight/story/", "/video/a%2Fb/", undefined];
   expect(others.map(oldStoryPath)).toEqual(others.map(() => null));
 });
 
@@ -56,9 +61,14 @@ it("knows the address of each kind of list on the old site", () => {
     "/podcast/page/2/": { topic: "podcasts" },
     "/video/page/2/": { page: "/watch/" },
     "/about/contact": { page: "/contact/" },
+    "/special/": { page: "/search/spotlight-archive/" },
+    "/district/24/page/2/": { topic: "legislative-district-24" },
+    "/district/1-senate/": { topic: "legislative-district-1" },
+    "/political-party/democrat/": { topic: "in-the-seat" },
+    "/nj-decides/nj-decides-in-the-seat/": { topic: "in-the-seat" },
   };
   expect(Object.keys(known).map(oldListPath)).toEqual(Object.values(known));
-  const others = ["/", "/about/", "/about/education/", "/politics/unknown/", "/page/2/", "/category/video/", "/welcome/", "/tag/", "/tag/water/feed/", "/tag/%/",
+  const others = ["/", "/about/", "/about/education/", "/politics/unknown/", "/page/2/", "/category/video/", "/tag/district/24/", "/district/", "/welcome/", "/tag/", "/tag/water/feed/", "/tag/%/",
     "/author/first-person/feed/", "/author/..%2F/"];
   expect(others.map(oldListPath)).toEqual(others.map(() => null));
 });
@@ -81,4 +91,44 @@ it("leads an address that the old site sent on to the story it named", async () 
   const storyAt = async (path: string) => (path === "/2020/08/gas-tax-50-cents-gallon-increase/" ? "gas-tax" : null);
   const response = await get("/2020/08/nj-gas-tax-jumps-to-over-50-cents-a-gallon", storyAt);
   expect(response!.headers.get("location")).toBe("/njspotlight/gas-tax/");
+});
+
+it("leads a standing page only to a page that exists", async () => {
+  // The pages in the code. Staff make the others, or they are on development first.
+  const built = new Set<string>([...PUBLIC_PAGES.map((page) => page.path), SPOTLIGHT_ARCHIVE_SEARCH_PATH]);
+  const lead = async (path: string, status: (path: string) => number, headers = {}) => {
+    const readPage = async (to: string) => new Response(null, { status: status(to), headers });
+    const readers = { storyAt: async () => null, ...lists, readPage };
+    return oldLinkResponse(new Request(`https://example.org/${path}/`), missing(), readers);
+  };
+  expect(OLD_PAGES.size).toBeGreaterThan(0);
+  for (const [path, page] of OLD_PAGES) {
+    expect((await lead(path, () => 200))!.headers.get("location"), path).toBe(page);
+    const location = (await lead(path, (to) => (built.has(to) ? 200 : 404)))!.headers.get("location")!;
+    expect(built.has(location), `/${path}/ leads to ${location}`).toBe(true);
+  }
+  const weather = await lead("weather", (to) => (built.has(to) ? 200 : 404));
+  expect(weather!.headers.get("location")).toBe("/search/spotlight-archive/");
+  // Without the page in the code, the address stays "not found".
+  expect(await lead("weather", () => 404)).toBeNull();
+  // A renamed page sends its readers on.
+  expect((await lead("weather", () => 301))!.headers.get("location")).toBe("/njspotlight/");
+  // A page that is too busy for this visitor exists.
+  expect((await lead("weather", () => 429))!.headers.get("location")).toBe("/njspotlight/");
+  // No answer is not "not found".
+  for (const unsure of [await lead("weather", () => 503), await lead("weather", () => 404, { "x-njpbs-publication-refresh": "pending" })])
+    expect([unsure!.status, unsure!.headers.get("location"), unsure!.headers.get("cache-control")]).toEqual([503, null, "no-store"]);
+});
+
+it("leads the old staff addresses to Boardwalk and leaves their query behind", async () => {
+  const storyAt = vi.fn(async () => "new-slug");
+  for (const path of ["/wp-login.php?redirect_to=https%3A%2F%2Fexample.org&_wpnonce=1", "/wp-admin", "/wp-admin/", "/wp-admin/post.php?post=1"]) {
+    const response = await get(path, storyAt);
+    expect([response!.status, response!.headers.get("location"), response!.headers.get("cache-control")])
+      .toEqual([302, "https://boardwalk.example.org/?from=njspotlight", "no-store"]);
+  }
+  for (const path of ["/wp-admin/admin-ajax.php", "/wp-admin/admin-post.php", "/wp-admin/css/login.css", "/wp-login.php/x", "/wp-administrator/", "/xmlrpc.php"])
+    expect(await get(path, storyAt), path).toBeNull();
+  expect(await get("/wp-login.php", storyAt, missing(), "POST")).toBeNull();
+  expect(storyAt).not.toHaveBeenCalled();
 });

@@ -82,7 +82,7 @@ function approvedElectionBlocks(document, { preview = false } = {}) {
         }
         return structuredClone(approval.race);
       });
-      return [{ ...block, data: { races } }];
+      return [{ ...block, data: { ...block.data, races } }];
     })
     .map((block, order) => ({ ...block, order }));
 }

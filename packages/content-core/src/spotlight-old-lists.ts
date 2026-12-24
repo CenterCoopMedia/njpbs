@@ -27,7 +27,7 @@ const RENAMED_SECTIONS = new Map([
 ]);
 
 /** The standing pages and other lists of the old site, with the page here that serves their readers. */
-const PAGES = new Map([
+export const OLD_PAGES: ReadonlyMap<string, string> = new Map([
   ["about/about-press-releases", "/about/"],
   ["about/business-and-advertising", "/sponsorship/"],
   ["about/contact", "/contact/"],
@@ -50,10 +50,18 @@ const PAGES = new Map([
   ["frequently-asked-questions", "/faq/"],
   ["member-benefits", "/support/"],
   ["most-read", "/njspotlight/"],
+  ["special", "/search/spotlight-archive/"],
   ["special-report", "/search/spotlight-archive/"],
   ["video", "/watch/"],
   ["weather", "/njspotlight/"],
 ]);
+
+/**
+ * The page that takes the readers when the page above does not exist on this site. Staff can remove
+ * a page, and a new one is on development first.
+ */
+export const oldPageStandIn = (page: string): string =>
+  page.startsWith("/njspotlight/") ? "/search/spotlight-archive/" : "/contact/";
 
 /** /politics/, /politics/elections/, /category/politics/, /tag/water/ or /author/name/, also with /page/2/. */
 const OLD_LIST_PATH = /^\/(?:(tag|author|category)\/)?((?:[^/]+\/)*?[^/]+)(?:\/page\/\d+)?\/?$/;
@@ -78,8 +86,13 @@ export function oldListPath(
       return null;
     }
   }
-  const page = kind ? undefined : PAGES.get(names);
+  const page = kind ? undefined : OLD_PAGES.get(names);
   if (page) return { page };
+  // The candidate profiles of 2019, by district or by party.
+  const district = /^district\/(\d{1,2})(?:-senate)?$/.exec(names);
+  if (district && !kind) return { topic: `legislative-district-${district[1]}` };
+  if (!kind && /^(?:political-party\/[a-z]+|nj-decides\/nj-decides-in-the-seat)$/.test(names))
+    return { topic: "in-the-seat" };
   // Every part must be a section, so /about/education/ stays an unknown address.
   const topics = names.split("/").map(sectionTopic);
   const topic = topics.at(-1);

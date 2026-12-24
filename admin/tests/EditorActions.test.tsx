@@ -71,13 +71,13 @@ describe("Editor actions", () => {
   });
 
   it("keeps disabled actions explained without removing their labels", async () => {
-    render(<Editor disabledReason="Save or revert your content edits before changing lifecycle." />);
+    render(<Editor disabledReason="Save or undo your edits first. Then you can use these actions." />);
     const publishing = screen.getByText("Publishing", { selector: "summary" });
     await waitFor(() => expect(publishing).toBeVisible());
     fireEvent.click(publishing);
     expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Schedule publish" })).toBeDisabled();
-    const reason = "Save or revert your content edits before changing lifecycle.";
+    const reason = "Save or undo your edits first. Then you can use these actions.";
     for (const name of ["Publish", "Schedule publish"]) {
       expect(screen.getByRole("button", { name })).toHaveAccessibleDescription(reason);
     }

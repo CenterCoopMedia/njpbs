@@ -128,8 +128,10 @@ export interface PluginBuildState {
 }
 
 export interface PluginIntakeRun {
-  state: "requested" | "running" | "sent" | "failed" | "refused" | "unknown" | "notFound";
+  state: "requested" | "running" | "sent" | "failed" | "refused" | "stopped" | "unknown" | "notFound";
   url: string | null;
+  /** Names the one build a stop may end. */
+  request: string;
 }
 
 export interface PluginUpdateReview {
@@ -140,6 +142,9 @@ export interface PluginUpdateReview {
     build: PluginBuildState;
     run: PluginIntakeRun | null;
     canStartBuild: boolean;
+    canStopBuild: boolean;
+    /** What Boardwalk's file checks found in the last build, when it failed them. */
+    problems: { path: string; message: string }[];
     versionId: string;
     digest: string | null;
     baseVersion: number;
@@ -185,6 +190,10 @@ export interface PluginConnection {
   /** When the plugin made the waiting feed, and how many data points it carries. */
   pendingGeneratedAt: string | null;
   pendingPointCount: number | null;
+  /** Every feed waits for approval, not only the first. */
+  reviewFeeds: boolean;
+  /** The last feed that staff declined. Only a feed the plugin made later can wait or publish. */
+  declined: { reason: string; at: string; byName: string } | null;
   /** Sent only with one plugin's own status while a feed waits; currentRelease is null before the first release. */
   pendingRelease?: PluginFeedFigures;
   currentRelease?: PluginFeedFigures | null;
@@ -239,6 +248,7 @@ export interface PluginDatasetSample {
 }
 
 export type ConnectionAction = "approve" | "pause" | "resume";
+type ConnectionTarget = { pluginId: string; datasetKey: string; baseVersion: number };
 
 export interface PluginApi {
   list(cursor: string | null): Promise<{ plugins: PluginStatus[]; nextCursor: string | null }>;
@@ -259,6 +269,7 @@ export interface PluginApi {
   checkUpdate(pluginId: string): Promise<PluginUpdateCheck>;
   reviewUpdate(input: { pluginId: string; tag: string; commit: string }): Promise<PluginUpdateReview>;
   startUpdateBuild(input: { pluginId: string; tag: string; commit: string }): Promise<PluginIntakeRun>;
+  stopUpdateBuild(input: { pluginId: string; commit: string; buildRequest: string }): Promise<PluginIntakeRun>;
   applyUpdate(input: {
     pluginId: string;
     versionId: string;
@@ -283,6 +294,8 @@ export interface PluginApi {
     baseVersion: number;
     pendingDigest?: string;
   }): Promise<PluginConnection>;
+  decline(input: ConnectionTarget & { pendingDigest: string; reason: string }): Promise<PluginConnection>;
+  reviewFeeds(input: ConnectionTarget & { reviewFeeds: boolean }): Promise<PluginConnection>;
 }
 
 export function pluginApi(getToken: () => Promise<string>): PluginApi {
@@ -316,6 +329,8 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     reviewUpdate: (input) => request<PluginUpdateReview>({ action: "reviewUpdate", ...input }),
     startUpdateBuild: (input) =>
       request<{ run: PluginIntakeRun }>({ action: "startUpdateBuild", ...input }, true).then((result) => result.run),
+    stopUpdateBuild: (input) =>
+      request<{ run: PluginIntakeRun }>({ action: "stopUpdateBuild", ...input }, true).then((result) => result.run),
     applyUpdate: (input) =>
       request<{ plugin: PluginRecord }>({ action: "applyUpdate", ...input }, true).then((result) => result.plugin),
     ask: (input) =>
@@ -333,6 +348,14 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
         (result) => result.connection,
       ),
     connection: (input) => request<{ connection: PluginConnection }>(input, true).then((result) => result.connection),
+    decline: (input) =>
+      request<{ connection: PluginConnection }>({ action: "decline", ...input }, true).then(
+        (result) => result.connection,
+      ),
+    reviewFeeds: (input) =>
+      request<{ connection: PluginConnection }>({ action: "reviewFeeds", ...input }, true).then(
+        (result) => result.connection,
+      ),
   };
 }
 
@@ -342,7 +365,7 @@ export function awaitsApproval(connection: PluginConnection): boolean {
     Boolean(connection.pendingCommit) &&
     !connection.paused &&
     !connection.lastHoldReason &&
-    connection.authorizedConfigRevision !== connection.configRevision
+    (connection.reviewFeeds || connection.authorizedConfigRevision !== connection.configRevision)
   );
 }
 

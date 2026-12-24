@@ -3,7 +3,7 @@ import { publicPage, publicPagePath } from "../../../packages/content-core/src/p
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { BlockEditor } from "./BlockEditor";
 import type { AdminBlock } from "../lib/block-factory";
-import { editorSectionCount } from "../lib/content-outline";
+import { sectionCountLabel } from "../lib/content-outline";
 import type { livePublishedSourceVersion } from "../lib/content-status";
 import { EditorActionSlot } from "./EditorActions";
 import { EditorBento, type BentoPanel } from "./EditorBento";
@@ -44,6 +44,7 @@ export type PageWorkspaceRevisions = Pick<
   | "receiptHolder"
   | "refreshKey"
   | "restoreDisabledReason"
+  | "restoreStartsDraft"
   | "restoreRevision"
 >;
 
@@ -67,6 +68,7 @@ export type PageBlockEditorControls = Omit<
   | "pageId"
   | "pageTitle"
   | "pageDescription"
+  | "contentFields"
   | "homeCompositionVersion"
   | "section"
 >;
@@ -217,7 +219,7 @@ export function EditorWorkspacePagePanels({
     presentation: inWorkspace ? "canvas" : undefined,
     outlineLabel: "Page content",
     subtitle: inWorkspace
-      ? `${editorSectionCount(visiblePageBlocks, pageSurface.pageId)} sections · Select to inspect, pencil to edit`
+      ? `${sectionCountLabel(visiblePageBlocks, pageSurface.pageId)} · Select to inspect, pencil to edit`
       : pageSurface.pageId === "staff"
         ? "Edit authored blocks. The published roster stays generated and locked."
         : "Edit page blocks.",
@@ -370,6 +372,7 @@ export function EditorWorkspacePagePanels({
             pageTitle={typeof initialMetadata.title === "string" ? initialMetadata.title : undefined}
             pageDescription={typeof initialMetadata.description === "string" ? initialMetadata.description : undefined}
             homeCompositionVersion={content.homeCompositionVersion}
+            contentFields={initialMetadata}
             section={pageSurface.section}
           />
         </div>

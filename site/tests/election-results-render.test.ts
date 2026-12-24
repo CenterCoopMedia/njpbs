@@ -4,6 +4,7 @@ import { parseBlocks } from "../../packages/content-core/src/content-model";
 import { renderBlock } from "../../packages/content-core/src/content-render";
 import type { ElectionResultsData } from "../../packages/content-core/src/election-results";
 import hub from "./fixtures/election-results-hub.json";
+import { finalResults } from "./fixtures/final-election-results";
 
 export function renderHub(data = hub.data as ElectionResultsData, publicResults = true) {
   const parsed = parseBlocks([{ ...hub, data }]);
@@ -139,5 +140,21 @@ describe("Published hub election results contract", () => {
     expect(root.querySelector("tbody th")?.textContent).toContain(race.candidates[0].name);
     expect(root.querySelector("tbody td:nth-child(3)")?.textContent).toBe("1,000");
     expect(root.querySelector(".election-results__votes")?.textContent).toBe("1,000 votes");
+  });
+
+  it("shows a final section as finished, with its date and without update controls", () => {
+    const data = finalResults();
+    const html = renderElectionResults(hub.id, data, 2, undefined, true);
+    document.body.innerHTML = html;
+    expect(document.querySelector(".election-results__final")!.textContent).toContain(
+      "Results as of November 16, 2026. These results are no longer updated.",
+    );
+    expect(document.querySelector("[data-election-live], [data-election-results-update]")).toBeNull();
+    expect(document.querySelector("[data-election-status-input]")).toBeNull();
+    expect(html).not.toMatch(/Awaiting results|can change|Checking for updates|every minute/);
+    expect(document.querySelector("[data-election-csv]")).not.toBeNull();
+    expect(document.querySelector(".election-results__ap")!.textContent).toContain(
+      "Race called by The Associated Press.",
+    );
   });
 });

@@ -42,6 +42,7 @@ it.each([
   ["euros", 'Name,Value\nLower,€900.50\nHigher,"€1,000.25"', ["Lower€900.50", "Higher€1,000.25"]],
   ["percentages", "Name,Value\nLower,9.5%\nHigher,10%", ["Lower9.5%", "Higher10%"]],
   ["signed decimals", "Name,Value\nLower,-1.5\nHigher,+0.5", ["Lower-1.5", "Higher+0.5"]],
+  ["numbers with an empty cell", "Name,Value\nNone,\nHigher,99.4\nLower,99.35", ["Lower99.35", "Higher99.4", "None"]],
 ])("sorts %s by normalized numeric value", (_label, csv, expected) => {
   expect(ascendingRows(csv)).toEqual(expected);
 });

@@ -141,6 +141,12 @@ export function isRichTextDoc(value: unknown): value is RichTextDoc {
   return isRichTextNode(value) && value.type === "doc" && Array.isArray(value.content);
 }
 
+/** The first number of an ordered list that does not start at 1. */
+function orderedListStart(node: RichTextNode): number | null {
+  const start = node.type === "orderedList" ? node.attrs?.start : undefined;
+  return Number.isSafeInteger(start) && start !== 1 ? (start as number) : null;
+}
+
 /** Only attributes consumed by the public renderer leave the trusted boundary. */
 export function publicRichText(node: RichTextDoc): RichTextDoc;
 export function publicRichText(node: RichTextNode): RichTextNode;
@@ -153,6 +159,7 @@ export function publicRichText(node: RichTextNode): RichTextNode {
     type: node.type,
     ...(node.text === undefined ? {} : { text: node.text }),
     ...(node.type === "heading" && node.attrs?.level !== undefined ? { attrs: attrs(node.attrs, ["level"]) } : {}),
+    ...(orderedListStart(node) === null ? {} : { attrs: attrs(node.attrs, ["start"]) }),
     ...(node.content ? { content: node.content.map((child) => publicRichText(child)) } : {}),
     ...(node.marks
       ? {
@@ -272,8 +279,10 @@ function renderNode(node: RichTextNode, options: RenderRichTextOptions): string 
     }
     case "bulletList":
       return `<ul>${renderChildren(node.content, options)}</ul>`;
-    case "orderedList":
-      return `<ol>${renderChildren(node.content, options)}</ol>`;
+    case "orderedList": {
+      const start = orderedListStart(node);
+      return `<ol${start === null ? "" : ` start="${start}"`}>${renderChildren(node.content, options)}</ol>`;
+    }
     case "listItem":
       return `<li>${renderChildren(node.content, options)}</li>`;
     case "blockquote":
@@ -857,6 +866,10 @@ export type BlockType = (typeof BLOCK_TYPES)[number];
 
 const BLOCK_TYPE_SET: ReadonlySet<string> = new Set(BLOCK_TYPES);
 export const NESTED_MEDIA_COLLECTION_MAX = 12;
+/** The save takes at most 100 different media files for each post (`MAX_MEDIA_USAGE_ASSETS`, functions/lib/media-usage.js). */
+export const IMAGE_GALLERY_MAX = 100;
+/** A build of the public pages copies every full-size gallery image and stops at 96 MiB, so a page takes fewer. */
+export const PAGE_IMAGE_GALLERY_MAX = 12;
 
 /**
  * The envelope every catalog block shares. `id` is the immutable, server-generated

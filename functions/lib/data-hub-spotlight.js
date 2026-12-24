@@ -2,10 +2,13 @@
 /* eslint-disable no-control-regex -- reject control characters at the remote boundary. */
 const { parseReportingMapping, reportingStoryUrl } = require("./data-hub-reporting");
 const ORIGIN = "https://www.njspotlightnews.org/wp-json/wp/v2/";
+const boardwalk = require("./spotlight-story-reader");
+const { spotlightArchiveEnabled } = boardwalk;
 const termCache = new Map();
 const {
   reportingQueryKey,
   reportingPinsKey,
+  parseReportingStory,
   parseSpotlightReportingSnapshot,
 } = require("./data-hub-reporting-sources");
 const queryIdentity = (mapping) => ({
@@ -121,7 +124,11 @@ function projectStories(rows, now) {
     ];
   });
 }
-async function readSpotlightTerms(taxonomy, search, { fetchImpl = fetch, clock = Date.now, signal } = {}) {
+async function readSpotlightTerms(
+  taxonomy,
+  search,
+  { fetchImpl = fetch, clock = Date.now, signal, fromBoardwalk = spotlightArchiveEnabled() } = {},
+) {
   if (
     !["tags", "categories"].includes(taxonomy) ||
     typeof search !== "string" ||
@@ -132,6 +139,7 @@ async function readSpotlightTerms(taxonomy, search, { fetchImpl = fetch, clock =
     throw Object.assign(new Error("Enter a term name from 2 to 80 characters."), { status: 400 });
   }
   const query = search.trim();
+  if (fromBoardwalk) return boardwalk.readTerms(query, { fetchImpl, signal });
   const key = `${taxonomy}:${query.toLowerCase()}`;
   const cached = termCache.get(key);
   if (cached && cached.expires > clock()) return structuredClone(cached.value);
@@ -185,8 +193,23 @@ async function readSpotlightTerms(taxonomy, search, { fetchImpl = fetch, clock =
   return structuredClone(terms);
 }
 
+/** The Data Hub leaves out a story that its rules refuse, such as a story in Spanish. */
+async function readBoardwalkStories(query, options) {
+  return (await boardwalk.readStories(query, options)).filter((story) => {
+    try {
+      return parseReportingStory(story);
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** The existing external-refresh owner supplies the only scheduled writer. */
-async function refreshSpotlightReporting(mappings, previous, { fetchImpl = fetch, clock = Date.now, signal } = {}) {
+async function refreshSpotlightReporting(
+  mappings,
+  previous,
+  { fetchImpl = fetch, clock = Date.now, signal, fromBoardwalk = spotlightArchiveEnabled() } = {},
+) {
   if (!Array.isArray(mappings) || mappings.length > 19) throw new Error("Reporting mappings exceed their bound.");
   mappings.forEach(parseReportingMapping);
   previous = parseSpotlightReportingSnapshot(previous);
@@ -211,22 +234,27 @@ async function refreshSpotlightReporting(mappings, previous, { fetchImpl = fetch
       return;
     }
     try {
-      const rows = await readJson(
-        "posts",
-        {
-          status: "publish",
-          orderby: "date",
-          order: "desc",
-          per_page: 25,
-          tax_relation: "OR",
-          tags: query.tags.join(","),
-          categories: query.categories.join(","),
-          exclude: query.exclude.join(","),
-          _fields: fields,
-        },
-        { fetchImpl, signal: deadline, budget },
-      );
-      const stories = projectStories(rows, clock()).filter(
+      const found = fromBoardwalk
+        ? await readBoardwalkStories({ mapping, clock }, { fetchImpl, signal: deadline })
+        : projectStories(
+            await readJson(
+              "posts",
+              {
+                status: "publish",
+                orderby: "date",
+                order: "desc",
+                per_page: 25,
+                tax_relation: "OR",
+                tags: query.tags.join(","),
+                categories: query.categories.join(","),
+                exclude: query.exclude.join(","),
+                _fields: fields,
+              },
+              { fetchImpl, signal: deadline, budget },
+            ),
+            clock(),
+          );
+      const stories = found.filter(
         (story) =>
           !query.exclude.includes(Number(story.id)) &&
           (story.tags.some((id) => query.tags.includes(id)) ||
@@ -244,16 +272,21 @@ async function refreshSpotlightReporting(mappings, previous, { fetchImpl = fetch
   if (pins.length)
     work.push(async () => {
       try {
-        const rows = await readJson(
-          "posts",
-          { status: "publish", per_page: 100, include: pins.join(","), _fields: fields },
-          { fetchImpl, signal: deadline, budget },
-        );
+        const found = fromBoardwalk
+          ? await readBoardwalkStories({ pins, clock }, { fetchImpl, signal: deadline })
+          : projectStories(
+              await readJson(
+                "posts",
+                { status: "publish", per_page: 100, include: pins.join(","), _fields: fields },
+                { fetchImpl, signal: deadline, budget },
+              ),
+              clock(),
+            );
         pinResult = {
           key: pinKey,
           checkedAt: new Date(clock()).toISOString(),
           failed: false,
-          stories: projectStories(rows, clock()).filter((story) => pins.includes(Number(story.id))),
+          stories: found.filter((story) => pins.includes(Number(story.id))),
         };
       } catch {
         pinResult = {

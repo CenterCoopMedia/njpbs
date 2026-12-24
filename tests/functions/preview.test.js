@@ -179,7 +179,7 @@ describe("CMS preview request", () => {
   const cloudDeps = () => ({ ...configuredPreviewPipeline(), firestore: db,
     getTransport: () => "serializer", serializerReady: true });
 
-  it.each([1, 2])("previews incomplete election drafts with ready reader %s", async version => {
+  it.each([1, 2, 3])("previews incomplete election drafts with ready reader %s", async version => {
     const partial = electionRace({ office: "", sourceLabel: "", sourceUrl: "", asOf: "" });
     partial.candidates[0].votes = null; partial.candidates[0].share = null;
     await db.doc("system/cmsPreviewRuntime").set({ ...readyRuntime, electionResultsVersion: version });
@@ -190,12 +190,12 @@ describe("CMS preview request", () => {
       expect((await db.doc(`cmsPreviewQueue/${result.queueId}`).get()).data().snapshot.blocks[0].data).toEqual(data);
     }
   });
-  it.each([1, 2, 3])("requires the exact reader version for an incomplete expected-vote draft (%s)", async version => {
+  it.each([1, 2, 3])("requires a reader with expected-vote support for an incomplete expected-vote draft (%s)", async version => {
     const block = electionBlock(electionRace({ office: "", expectedVoteShare: 0 }));
     await db.doc("cmsPages/contact").set(page({ blocks: [block] }));
     await db.doc("system/cmsPreviewRuntime").set({ ...readyRuntime, electionResultsVersion: version });
     const result = enqueuePreview(cloudFields, cloudDeps());
-    if (version === 2) {
+    if (version >= 2) {
       const row = await result;
       expect((await db.doc(`cmsPreviewQueue/${row.queueId}`).get()).data().snapshot.blocks[0]).toEqual(block);
     } else await expect(result).rejects.toMatchObject({ status: 503, code: "preview-renderer-updating" });

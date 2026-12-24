@@ -2317,6 +2317,45 @@ function EditorWorkspaceContent({
     setRecordReloadCount((count) => count + 1);
   }
 
+  // The content on screen was read before somebody else could save it. When their session ends, or
+  // when this tab lost its own lease (a closed laptop) and nobody holds it now, read again before
+  // the first edit. Otherwise a handed-over story shows the old text and the first save is refused.
+  // Unsaved work stays as it is: its version guard still asks before it replaces anything.
+  const heldLeaseKey = useRef<string | null>(null);
+  const rereadLeaseKey = useRef<string | null>(null);
+  useEffect(() => {
+    const key = activeEditorLockSurfaceKey;
+    if (heldLeaseKey.current !== key) heldLeaseKey.current = null;
+    if (rereadLeaseKey.current !== key) rereadLeaseKey.current = null;
+    if (!key || !editorLock.ready || saving) return;
+    if (editorLock.blockingLock) {
+      // Right after a move between documents this can still be the lease of the previous one.
+      if (editorLock.blockingLock.surfaceKey === key) rereadLeaseKey.current = key;
+      return;
+    }
+    const lostLease = heldLeaseKey.current === key && !editorLock.ownsLock && !editorLock.yielded;
+    heldLeaseKey.current = editorLock.ownsLock ? key : null;
+    if (rereadLeaseKey.current !== key && !lostLease) return;
+    // Reading again closes an open media picker, so wait until its files and details are done.
+    if (mediaPickerDirty) {
+      rereadLeaseKey.current = key;
+      return;
+    }
+    rereadLeaseKey.current = null;
+    if (activeSurfaceDirty) return;
+    if (surface.kind === "page") reloadPage();
+    else reloadRecord();
+  }, [
+    activeEditorLockSurfaceKey,
+    activeSurfaceDirty,
+    editorLock.blockingLock,
+    editorLock.ownsLock,
+    editorLock.ready,
+    editorLock.yielded,
+    mediaPickerDirty,
+    saving,
+  ]);
+
   const loadPageWithPreview = useMemo<typeof loadPage>(() => {
     if (!loadPage) return undefined;
     return (pageId, section) => {
@@ -2544,18 +2583,15 @@ function EditorWorkspaceContent({
         : saving
           ? "Wait for the current content change to finish before changing assignment."
           : editorLockSaveDisabledReason);
-    const historyRestoreDisabledReason =
-      recordStatus === "published"
-        ? "Save your edits as a draft before restoring a saved version."
-        : !saveDecision.allowed
-          ? saveDecision.reason
-          : activeSurfaceDirty
-            ? "Save or revert your unsaved work before restoring a version."
-            : saving
-              ? "Wait for the current content change to finish before restoring a version."
-              : canSaveInActiveEditor
-                ? undefined
-                : editorLockSaveDisabledReason;
+    const historyRestoreDisabledReason = !saveDecision.allowed
+      ? saveDecision.reason
+      : activeSurfaceDirty
+        ? "Save or revert your unsaved work before restoring a version."
+        : saving
+          ? "Wait for the current content change to finish before restoring a version."
+          : canSaveInActiveEditor
+            ? undefined
+            : editorLockSaveDisabledReason;
     const recordLifecycleResourceValue = recordLifecycleResource(initial ?? {});
     // Editor access may publish live blog entries and coverage state directly on a
     // public live blog. The server enforces the same rule and refuses other changes.
@@ -2601,9 +2637,9 @@ function EditorWorkspaceContent({
       can(principal, "content.create", duplicateResource) &&
       (can(principal, "content.edit.any", duplicateResource) || can(principal, "content.edit.own", duplicateResource));
     const lifecycleDisabledReason = activeSurfaceDirty
-      ? "Save or revert your content edits before changing lifecycle."
+      ? "Save or undo your edits first. Then you can use these actions."
       : saving && !changingLifecycle
-        ? "Wait for the current content change to finish before changing lifecycle."
+        ? "Wait for the current change to finish. Then you can use these actions."
         : editorLockLifecycleDisabledReason;
     function assertRecordPresentation() {
       if (recordSurface.record !== "post" || !initial) return;
@@ -3136,6 +3172,7 @@ function EditorWorkspaceContent({
             onRestoringChange={onRevisionRestoringChange}
             refreshKey={recordHistoryRevision}
             restoreDisabledReason={historyRestoreDisabledReason}
+            restoreStartsDraft={recordStatus === "published"}
             restoreRevision={restoreRevision ? restoreFromHistory : undefined}
           />
         ) : null}
@@ -3163,23 +3200,20 @@ function EditorWorkspaceContent({
     const pageViewOnly = viewOnlyReason(canSave, saveDecision);
     const pageSaveDisabledReason = saveDecision.allowed ? editorLockSaveDisabledReason : saveDecision.reason;
     const pageCurrentVersion = Math.max(blockBaseVersion.current ?? 0, metadataBaseVersion.current ?? 0) || undefined;
-    const historyRestoreDisabledReason =
-      content.pageStatus === "published"
-        ? "Save your edits as a draft before restoring a saved version."
-        : !saveDecision.allowed
-          ? saveDecision.reason
-          : activeSurfaceDirty
-            ? "Save or revert your unsaved work before restoring a version."
-            : saving
-              ? "Wait for the current content change to finish before restoring a version."
-              : canSaveInActiveEditor
-                ? undefined
-                : editorLockSaveDisabledReason;
+    const historyRestoreDisabledReason = !saveDecision.allowed
+      ? saveDecision.reason
+      : activeSurfaceDirty
+        ? "Save or revert your unsaved work before restoring a version."
+        : saving
+          ? "Wait for the current content change to finish before restoring a version."
+          : canSaveInActiveEditor
+            ? undefined
+            : editorLockSaveDisabledReason;
     const pageLifecycleResourceValue = pageLifecycleResource(pageSurface.pageId, content);
     const lifecycleDisabledReason = activeSurfaceDirty
-      ? "Save or revert your content edits before changing lifecycle."
+      ? "Save or undo your edits first. Then you can use these actions."
       : saving && !changingLifecycle
-        ? "Wait for the current content change to finish before changing lifecycle."
+        ? "Wait for the current change to finish. Then you can use these actions."
         : editorLockLifecycleDisabledReason;
     const initialMetadata: Record<string, unknown> = {
       ...(pageSurface.pageId === "home"
@@ -3616,6 +3650,7 @@ function EditorWorkspaceContent({
             receiptHolder: restoreReceipt,
             refreshKey: pageSaveRevision,
             restoreDisabledReason: historyRestoreDisabledReason,
+            restoreStartsDraft: content.pageStatus === "published",
             restoreRevision: restoreRevision ? restoreFromHistory : undefined,
           }
         : null;

@@ -44,6 +44,18 @@ describe("video processing evidence", () => {
     expect(screen.getByText("AWS MediaConvert")).toBeInTheDocument();
   });
 
+  it.each(["processing_unconfirmed", "processing_timeout"])("says that Boardwalk checks an unconfirmed export again: %s", (statusCode) => {
+    const processing = { ...details, stage: "needs_attention" as const, statusCode };
+    const { rerender } = render(<VideoProcessingStatus kind="Export" state="failed" processing={processing} />);
+    const status = within(screen.getByRole("status"));
+    expect(status.getByText("Checking the result")).toBeVisible();
+    expect(status.getByText(/You do not need to do anything/)).toBeVisible();
+    expect(status.queryByText(/administrator/)).not.toBeInTheDocument();
+    // A transcript is not checked again, so its text stays.
+    rerender(<VideoProcessingStatus kind="Transcript" state="failed" processing={processing} />);
+    expect(status.getByText("Needs attention")).toBeVisible();
+  });
+
   it("does not expose unrecognized provider errors or unsafe references", () => {
     render(<VideoProcessingStatus kind="Transcript" state="needs_reconciliation" processing={{ ...details, stage: "needs_attention", statusCode: "https://private.example.test/token" }} reference="secret?token=value" />);
     expect(screen.getByText("Needs attention")).toBeInTheDocument();

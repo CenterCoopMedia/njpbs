@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The privacy page always has its choice button",
+  "body": "Readers can again change their analytics and newsletter choice from the privacy page. The button appears by itself below Your privacy choices, so you do not add it in Boardwalk. If you remove that section, the button moves to the end of the page.",
+  "prs": []
+}

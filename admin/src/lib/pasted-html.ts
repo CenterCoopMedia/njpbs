@@ -11,7 +11,9 @@
 // A <br> with text on either side is a Shift+Enter line break and stays, so a selection copied from
 // the start of a line keeps its leading break. Inline styles are left
 // alone: the schema's parse rules read bold and italic from them (Docs writes font-weight:700 on
-// a span) and drop everything else. HTML the editor itself copied (data-pm-slice) is already in
+// a span) and drop everything else. Word writes each list item as a paragraph with a typed marker;
+// those become real lists. A link that works only inside the source document (a comment or footnote
+// anchor, a file on that computer) keeps its text and loses the link. HTML the editor itself copied (data-pm-slice) is already in
 // the schema's shape, so it passes through untouched.
 
 const BLOCK_TAGS = new Set([
@@ -81,7 +83,51 @@ function textBeside(node: Node, direction: "previousSibling" | "nextSibling"): b
   return false;
 }
 
-export function cleanPastedHtml(html: string): string {
+// "mso-list:l0 level2 lfo1" names the list ("l0 lfo1") and the level of an item.
+const WORD_LIST_ITEM = /mso-list:\s*(l\d+)\s+level(\d+)\s+(lfo\d+)/i;
+// "1.", "(2)", "1.1.", "b)" or "iv." number a list. Every other marker is a bullet, such as "·", "§" or "o".
+const ORDERED_MARKER = /^\(?(?:(?:\d+\.)*(\d+)[.)]?|[a-z]{1,8}[.)])$/i;
+
+function wordListMarker(paragraph: Element): Element | undefined {
+  return Array.from(paragraph.querySelectorAll("span[style]")).find((span) =>
+    /mso-list:\s*ignore/i.test(span.getAttribute("style") ?? ""),
+  );
+}
+
+function convertWordLists(body: HTMLElement): void {
+  // The lists open at the last item, outermost first. An item joins the list of its own level only when
+  // it follows directly and both have the same Word list name. A sub-list can have a name of its own.
+  let open: { level: number; name: string; list: Element }[] = [];
+  for (const paragraph of Array.from(body.querySelectorAll("p[style*='mso-list' i]"))) {
+    const listItem = WORD_LIST_ITEM.exec(paragraph.getAttribute("style") ?? "");
+    const marker = wordListMarker(paragraph);
+    if (!listItem || !marker) continue;
+    const level = Number(listItem[2]);
+    const name = `${listItem[1]} ${listItem[3]}`;
+    const markerText = (marker.textContent ?? "").trim();
+    marker.remove();
+    if (paragraph.previousElementSibling !== open[0]?.list) open = [];
+    const ordered = ORDERED_MARKER.exec(markerText);
+    const tag = ordered ? "OL" : "UL";
+    open = open.filter(
+      (entry) => entry.level < level || (entry.level === level && entry.name === name && entry.list.tagName === tag),
+    );
+    if (open.at(-1)?.level !== level) {
+      const list = body.ownerDocument.createElement(tag);
+      if (ordered?.[1] && Number(ordered[1]) !== 1) list.setAttribute("start", ordered[1]);
+      const parent = open.at(-1)?.list.lastElementChild;
+      if (parent) parent.append(list);
+      else paragraph.before(list);
+      open.push({ level, name, list });
+    }
+    const item = body.ownerDocument.createElement("li");
+    open[open.length - 1].list.append(item);
+    item.append(paragraph);
+  }
+}
+
+/** With `hasLists` false the field has no lists, so Word numbers and bullets stay as typed text. */
+export function cleanPastedHtml(html: string, hasLists = true): string {
   const document = new DOMParser().parseFromString(html, "text/html");
   const body = document.body;
   if (body.querySelector("[data-pm-slice]")) return html;
@@ -92,6 +138,10 @@ export function cleanPastedHtml(html: string): string {
   // Reverse document order empties a list item before its list is checked.
   for (const block of Array.from(body.querySelectorAll(REMOVABLE_WHEN_EMPTY)).reverse()) {
     if (!hasText(block) && !block.querySelector("hr, pre, table")) block.remove();
+  }
+  if (hasLists) convertWordLists(body);
+  for (const link of Array.from(body.querySelectorAll("a[href^='#'], a[href^='file:' i]"))) {
+    link.replaceWith(...Array.from(link.childNodes));
   }
   // Pages and Word write bold and italic as class rules in a head <style>. ProseMirror applies
   // pasted style sheets before it parses, so they travel with the body.

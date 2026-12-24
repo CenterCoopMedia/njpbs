@@ -203,8 +203,8 @@ describe("page composition seeds", () => {
   });
 
   it("preserves public-page indexing, schedule order, and representative contact behavior", () => {
-    expect(pageCompositionSeed("contact")?.metadata.seo).toMatchObject({ noindex: true });
-    expect(pageCompositionSeed("faq")?.metadata.seo).toMatchObject({ noindex: true });
+    expect(pageCompositionSeed("contact")?.metadata.seo).toMatchObject({ noindex: false });
+    expect(pageCompositionSeed("faq")?.metadata.seo).toMatchObject({ noindex: false });
 
     const scheduleCopy = pageCompositionSeed("schedule")?.blocks.find(
       (block) => block.section === "body-copy",

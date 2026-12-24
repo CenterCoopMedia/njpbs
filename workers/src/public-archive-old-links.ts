@@ -1,16 +1,23 @@
 import { withUnavailableReason } from "./public-unavailable-reason";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
-import { oldListPath } from "../../packages/content-core/src/spotlight-old-lists";
+import { oldListPath, oldPageStandIn } from "../../packages/content-core/src/spotlight-old-lists";
 
 interface OldLinkReaders {
+  /** The origin of the Boardwalk that belongs to this site. */
+  boardwalk: string;
   /** The slug of the story that had this path. */
   storyAt(path: string): Promise<string | null>;
   /** The address name of the topic page for an old tag. */
   topicOfTag(tag: string): Promise<string | null>;
   /** The author page at this path, or the address that it moved to. */
   readAuthor(path: string): Promise<unknown>;
+  /** What this site answers for the page at this path. */
+  readPage(path: string): Promise<Response>;
 }
+
+/** The sign-in and admin screens of the old site, and not what its pages load in the background. */
+const OLD_STAFF_PATH = /^\/(?:wp-login\.php|wp-admin(?:\/(?:(?!admin-(?:ajax|post)\.php$)[a-z0-9-]+\.php)?)?)$/;
 
 /** Addresses that the old site sent to another of its stories, with the address of that story. */
 const SENT_ON = new Map([
@@ -26,7 +33,10 @@ const SENT_ON = new Map([
   ["/2020/09/tracking-the-coronavirus-in-new-jersey/", "/2023/06/live-updates-tracking-the-coronavirus-in-new-jersey/"],
 ]);
 
-async function newPath(pathname: string, { storyAt, topicOfTag, readAuthor }: OldLinkReaders): Promise<string | null> {
+async function newPath(
+  pathname: string,
+  { storyAt, topicOfTag, readAuthor, readPage }: OldLinkReaders,
+): Promise<string | null> {
   const storyPath = oldStoryPath(pathname);
   if (storyPath) {
     const slug = await storyAt(SENT_ON.get(storyPath) ?? storyPath);
@@ -34,7 +44,19 @@ async function newPath(pathname: string, { storyAt, topicOfTag, readAuthor }: Ol
   }
   const list = oldListPath(pathname);
   if (!list) return null;
-  if ("page" in list) return list.page;
+  if ("page" in list) {
+    // A redirect that leads to "not found" is worse than none, so the page must answer first.
+    // A page that staff renamed answers with its new address.
+    for (const page of [list.page, oldPageStandIn(list.page)]) {
+      const { status, headers } = await readPage(page);
+      // While the CMS gives no answer, a page that is newer than the build shows as a pending 404.
+      if (status >= 500 || (status === 404 && headers.get("x-njpbs-publication-refresh") === "pending"))
+        throw new Error("The page gives no answer");
+      // A page that is too busy for this visitor exists.
+      if (status < 400 || status === 429) return page;
+    }
+    return null;
+  }
   if ("author" in list) {
     const path = `/authors/${list.author}/`;
     const author = (await readAuthor(path)) as { moved?: string; temporary?: true } | null;
@@ -47,7 +69,7 @@ async function newPath(pathname: string, { storyAt, topicOfTag, readAuthor }: Ol
 
 /**
  * An address of the old NJ Spotlight site that finds no page here leads to the same story, topic or
- * author on this site. Development only until management approves the move (#1395).
+ * author on this site, and an old staff address leads to Boardwalk. Development only until management approves the move (#1395).
  */
 export async function oldLinkResponse(
   request: Request,
@@ -57,6 +79,13 @@ export async function oldLinkResponse(
   if (response.status !== 404 || !["GET", "HEAD"].includes(request.method)) return null;
   const { pathname, search } = new URL(request.url);
   const headers = new Headers({ ...SECURITY_HEADER_BASELINE, "cache-control": "public, max-age=0, must-revalidate" });
+  if (OLD_STAFF_PATH.test(pathname)) {
+    // The old query can hold a sign-in token or an address to return to, so it stays behind.
+    headers.set("cache-control", "no-store");
+    // Boardwalk shows a line about the move on its sign-in screen for this marker.
+    headers.set("location", `${readers.boardwalk}/?from=njspotlight`);
+    return new Response(null, { status: 302, headers });
+  }
   try {
     const path = await newPath(pathname, readers);
     if (!path) return null;

@@ -1,7 +1,8 @@
-import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { type FormEvent, useEffect, useState } from "react";
 import {
   DEFAULT_PUBLIC_SITE_CHROME_SETTINGS,
@@ -468,6 +469,19 @@ export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChro
               {actionState.message ?? "The public header could not be published. Try again."}
             </InlineMessage>
           ) : null}
+          <SettingsVersions
+            settingsId={PUBLIC_SITE_CHROME_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={(values) => values}
+            onReplace={(next) => {
+              setDraft(next);
+              edit({});
+            }}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}
@@ -477,7 +491,7 @@ export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChro
             disabled={pending !== null}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft stores these fields without changing the public site. Publish updates the public site from the
             saved draft.
@@ -503,7 +517,7 @@ export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChro
               variant="primary"
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

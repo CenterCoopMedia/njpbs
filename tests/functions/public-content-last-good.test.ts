@@ -1,7 +1,7 @@
 // Functions test group: unit
 import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
-import { createPublicContentLastGood, reportLastGoodRetentionFailure } from "../../workers/src/public-content-last-good";
+import { createPublicContentLastGood, lastGoodObjectKey, reportLastGoodRetentionFailure } from "../../workers/src/public-content-last-good";
 import { createNoBuildPageWorker } from "../../workers/src/no-build-page-worker";
 import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
@@ -115,8 +115,7 @@ it.each(["body", "digest", "path", "renderer", "schema", "generation"])("refuses
 });
 
 it.each([
-  { method: "POST" }, { headers: { authorization: "synthetic" } }, { headers: { cookie: "synthetic=1" } },
-  { headers: { range: "bytes=0-10" } },
+  { method: "POST" }, { headers: { authorization: "synthetic" } }, { headers: { range: "bytes=0-10" } },
 ])("does not retain or read unsafe requests (%j)", async init => {
   const { lastGood, entries } = setup();
   await lastGood.store(request(init), response());
@@ -132,6 +131,27 @@ it.each(["https://preview.example.test/contact/", `${target.origin}/contact/?pre
     expect(entries.size).toBe(0);
     expect(await lastGood.read(new Request(url), 1)).toBeNull();
   });
+
+// Consent and analytics cookies and referral queries do not change a public page (#1771).
+it("gives readers with a cookie or a referral query the copy, under the plain address", async () => {
+  const { lastGood, entries } = setup();
+  const campaign = () => new Request(`${target.origin}/contact/?utm_source=newsletter`, { headers: { cookie: "_ga=GA1.1.1.1" } });
+  await lastGood.store(campaign(), response());
+  expect([...entries.keys()]).toEqual([lastGoodObjectKey(target, rendererSha, 1, "/contact/")]);
+  expect(await (await lastGood.read(campaign(), 1))!.text()).toBe(html);
+  expect(await (await lastGood.read(request(), 1))!.text()).toBe(html);
+});
+
+it("gives such a reader the copy of a Post in an outage, and no copy of a withdrawn one", async () => {
+  const { lastGood } = setup();
+  await seedPost(lastGood);
+  const read = async (options = {}) => (await postWorker(lastGood, options).worker.fetch(
+    new Request(`${target.origin}${postPath}?utm_source=newsletter`, { headers: { cookie: "_ga=GA1.1.1.1" } })))!;
+  const kept = await read();
+  expect([kept.status, kept.headers.get("x-njpbs-content-source")]).toEqual([200, "r2-last-good"]);
+  const withdrawn = await read({ readWithdrawal: async () => postMarker });
+  expect([withdrawn.status, withdrawn.headers.get("x-njpbs-content-source")]).toEqual([503, null]);
+});
 
 it("keeps routes and renderer releases in separate storage identities", async () => {
   const { lastGood, store } = setup();

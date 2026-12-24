@@ -3,6 +3,7 @@ import { AsyncActionButton, Button } from "../ui/Primitives";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { createSourceMediaRead, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { chooseVideoReplacement, type VideoReplacementCandidate } from "../../lib/source-video-replacement";
+import { failureMessage } from "../../lib/upload-failure";
 
 export type WaitingVideoVersion = VideoReplacementCandidate & { copyOnly: boolean };
 
@@ -64,8 +65,7 @@ export function VideoReplacementReview({
         const access = await createSourceMediaRead(token, asset.sourceId, asset.id, "preview", candidate.id);
         if (current) setUrl(access.url);
       } catch (cause) {
-        if (current)
-          setPlaybackError(cause instanceof Error ? cause.message : `The new ${version} could not be opened.`);
+        if (current) setPlaybackError(failureMessage(cause, `The new ${version} could not be opened.`));
       }
     })();
     return () => {
@@ -86,7 +86,7 @@ export function VideoReplacementReview({
       const result = await chooseVideoReplacement(await getIdToken(), asset.id, candidate.id, action);
       if (alive.current) onChosen(action, result.asset);
     } catch (cause) {
-      if (alive.current) setError(cause instanceof Error ? cause.message : "The request failed. Try again.");
+      if (alive.current) setError(failureMessage(cause, "The request failed. Try again."));
     } finally {
       inFlight.current = false;
       if (alive.current) setBusy(false);

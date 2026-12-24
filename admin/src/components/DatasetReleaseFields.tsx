@@ -14,6 +14,7 @@ import {
   type DatasetRelease,
   type DatasetSource,
 } from "../../../packages/content-core/src/datasets";
+import { DATASET_FIELD_PATHS } from "../lib/dataset-error-text";
 import { TextInput, Textarea, Select } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import "./DatasetEditor.css";
@@ -30,39 +31,10 @@ const label = (value: string) => {
   const words = value.replaceAll("_", " ");
   return UNIT_LABELS[value] ?? words.charAt(0).toUpperCase() + words.slice(1);
 };
-const FIELD_PATHS: Record<string, string> = {
-  "Measure label": "label",
-  Unit: "unit",
-  Value: "value",
-  "Margin of error (optional)": "marginOfError",
-  Adjustment: "adjustment",
-  "Period start": "period.start",
-  "Period end": "period.end",
-  "Period label": "period.label",
-  "Geography level": "geography.level",
-  "Geography code": "geography.code",
-  "Geography name": "geography.label",
-  "Source publisher": "source.publisher",
-  "Source title": "source.title",
-  "Source HTTPS address": "source.url",
-  "Source series (optional)": "source.seriesId",
-  "Released on": "releasedOn",
-  "Verified on": "verifiedOn",
-  "Next review (optional)": "nextReviewOn",
-  "Next release date (optional)": "nextReleaseOn",
-  "Chart text": "chartText",
-  Method: "methodNote",
-  "Display rights": "reuse.display",
-  "Export rights": "reuse.exports",
-  "Private permission evidence": "reuse.evidence",
-  "Public credit or reuse note": "reuse.note",
-  "Public download license": "reuse.license",
-  "Change note": "changeNote",
-};
 function Field({ name, children, path }: { name: string; children: ReactNode; path?: string }) {
   const id = useId();
   return (
-    <div className="dataset-field" data-dataset-path={path ?? FIELD_PATHS[name]}>
+    <div className="dataset-field" data-dataset-path={path ?? DATASET_FIELD_PATHS[name]}>
       <label htmlFor={id}>{name}</label>
       {cloneElement(children as ReactElement<{ id?: string }>, { id })}
     </div>
@@ -363,7 +335,7 @@ function CategoryFields({
                   variant="secondary"
                   label="Add category"
                   disabled={rows.length >= MAX_BREAKDOWN_ROWS}
-                  onClick={() => edit(listIndex, { rows: [...rows, { label: "", value: 0 }] })}
+                  onClick={() => edit(listIndex, { rows: [...rows, { label: "", value: NaN }] })}
                 />
                 <ActionControl
                   action="remove-item"
@@ -383,7 +355,7 @@ function CategoryFields({
         variant="secondary"
         label="Add category list"
         disabled={lists.length >= MAX_BREAKDOWNS}
-        onClick={() => change([...lists, { title: "", rows: [{ label: "", value: 0 }] }])}
+        onClick={() => change([...lists, { title: "", rows: [{ label: "", value: NaN }] }])}
       />
     </details>
   );
@@ -546,7 +518,7 @@ export function DatasetReleaseFields({
                               ? item
                               : event.target.value === "missing"
                                 ? { period: item.period, value: null, missingReason: "" }
-                                : { period: item.period, value: 0 },
+                                : { period: item.period, value: NaN },
                           ),
                         )
                       }
@@ -642,7 +614,7 @@ export function DatasetReleaseFields({
           action="add-item"
           label="Add observation"
           disabled={value.points.length >= 240}
-          onClick={() => change("points", [...value.points, { period: "", value: 0 }])}
+          onClick={() => change("points", [...value.points, { period: "", value: NaN }])}
         />
         <Field name="Chart text">
           <Textarea
@@ -749,7 +721,7 @@ export function DatasetReleaseFields({
               {
                 label: "",
                 unit: value.unit,
-                value: 0,
+                value: NaN,
                 period: { ...value.period },
                 geography: { ...value.geography },
                 adjustment: value.adjustment,

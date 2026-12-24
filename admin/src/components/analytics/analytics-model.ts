@@ -86,6 +86,8 @@ export interface Metric {
   source: string;
   detail: string;
   change?: Delta;
+  /** The period the value covers, when it is not the reporting period. */
+  period?: string;
 }
 export function audienceMetrics(audience: AnalyticsAudience | null, compare: boolean): Metric[] {
   const t = audience?.totals;
@@ -489,6 +491,19 @@ export function underwritingRuleNote(underwriting: AnalyticsUnderwriting): strin
     : null;
 }
 
+export function underwritingMonthLabel(month: string): string {
+  if (!month) return "All months";
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${month}-01T12:00:00Z`),
+  );
+}
+
+const clickRateFormat = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
+/** Sponsor click rates are often below 1%, so they keep two decimals when those say something. */
+export function underwritingClickRate(rate: number | null, missing: string): string {
+  return rate === null ? missing : clickRateFormat.format(rate);
+}
+
 /** A month is complete when the report reaches past its last day. */
 export function underwritingMonthComplete(month: string, periodEnd: string): boolean {
   const next = new Date(`${periodEnd}T12:00:00Z`);
@@ -540,12 +555,12 @@ export function filterUnderwritingRows(
     );
 }
 
-export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[] | null): Metric[] {
+export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[] | null, month = ""): Metric[] {
   const impressions = rows ? rows.reduce((sum, row) => sum + row.impressions, 0) : null;
   const clicks = rows ? rows.reduce((sum, row) => sum + row.clicks, 0) : null;
   const ctr = impressions !== null && clicks !== null && impressions > 0 ? clicks / impressions : null;
   const bookings = rows ? new Set(rows.map((row) => row.bookingId)).size : null;
-  return [
+  const metrics: Metric[] = [
     {
       key: "uw-impressions",
       label: "Views",
@@ -564,7 +579,7 @@ export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[] | 
     {
       key: "uw-ctr",
       label: "Click rate",
-      value: ctr === null ? "—" : percent(ctr),
+      value: underwritingClickRate(ctr, "—"),
       source: "GA4",
       detail: "Clicks divided by views for the shown rows.",
     },
@@ -576,6 +591,7 @@ export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[] | 
       detail: "Bookings with at least one view or click in the shown rows.",
     },
   ];
+  return metrics.map((metric) => ({ ...metric, period: underwritingMonthLabel(month) }));
 }
 
 function underwritingExportScope(report: AnalyticsReport, audience: AnalyticsAudience | null): string {
@@ -624,7 +640,7 @@ export function exportUnderwritingProofOfPerformance(
       underwritingSpotLabel(row.spot),
       row.impressions,
       row.clicks,
-      row.clickThroughRate === null ? "Unavailable" : `${(row.clickThroughRate * 100).toFixed(2)}%`,
+      underwritingClickRate(row.clickThroughRate, "Unavailable"),
       "GA4",
       period?.start ?? "",
       period?.end ?? "",

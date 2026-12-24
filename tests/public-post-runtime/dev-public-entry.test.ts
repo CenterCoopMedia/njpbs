@@ -22,11 +22,18 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
     ownedSlugs: ["post-2"], visible: true, contextDigest: "b".repeat(64) } };
   const authority = `import { WorkerEntrypoint } from 'cloudflare:workers';
     const calls = [];
+    const newsReads = {};
     export class PublicContentEntrypoint extends WorkerEntrypoint {
       getSpotlightMainStory(slug) { return slug.endsWith('-2') ? slug.slice(0, -2) : null; }
       getSpotlightStoryAtOldPath(path) { return path === '/2012/06/old-rail/' ? 'rail-2' : null; }
       getSpotlightTopicOfOldTag(tag) { return tag === 'n-j' ? 'nj' : null; }
       getArchiveAuthor(path) { return path === '/authors/first-person/' ? { name: 'First Person' } : null; }
+      // The archive lets each visitor read 60 pages at once.
+      getSpotlightNews(page, address) {
+        newsReads[address] = (newsReads[address] ?? 0) + 1;
+        if (newsReads[address] > 60) return { retryAfterSeconds: 1 };
+        return { total: 1, page, pages: 1, lead: [], stories: [{ slug: 'rail', title: 'Rail', byline: '', date: '2024-01-02T00:00:00.000Z', spanish: false }] };
+      }
       getArchiveStory(path) { return path === '/njspotlight/rail-2/' ? ${JSON.stringify(read("rail-2"))} : null; }
       getNoBuildPost(path, sha, method, probe) {
         if (path === '/njspotlight/post-2/') return ${JSON.stringify(post)};
@@ -37,13 +44,15 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
         return { kind: 'baseline-probe' };
       }
     }
-    export default { fetch() { return Response.json(calls); } };`;
+    export default { fetch(request) { return Response.json(request.url.endsWith('/news-reads') ? newsReads : calls); } };`;
   const runtime = new Miniflare({ workers: [
     { config: { name: "dev-public-entry", type: "worker", compatibilityDate: "2026-07-09",
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
       env: { NO_BUILD_POST_RENDERER_SHA: { type: "text", value: rendererSha }, PUBLICATION_ENVIRONMENT: { type: "text", value: "development" },
         CMS_API: { type: "worker", worker: "authority", exportName: "PublicContentEntrypoint" },
-        ASSETS: { type: "fetcher", handler: (request: { url: string }) => new URL(request.url).pathname.match(/^\/(njspotlight|2012|tag|author|politics)\//)
+        ASSETS: { type: "fetcher", handler: (request: { url: string }) => new URL(request.url).pathname === "/404/"
+          ? new WorkerResponse('<title></title><main id="main"></main>', { headers: { "content-type": "text/html" } })
+          : new URL(request.url).pathname.match(/^\/(njspotlight|2012|tag|author|politics|sponsorship|most-read|about\/[^/]+)\//)
           ? new WorkerResponse(null, { status: 404 })
           : new WorkerResponse(body, { headers: { "content-type": "application/json" } }) } } } },
     { config: { name: "authority", type: "worker", compatibilityDate: "2026-07-09",
@@ -78,10 +87,21 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
     const old = await runtime.dispatchFetch("https://dev-public.example.org/2012/06/old-rail?from=mail", { redirect: "manual" });
     expect([old.status, old.headers.get("location")]).toEqual([301, "/njspotlight/rail-2/?from=mail"]);
     expect((await runtime.dispatchFetch("https://dev-public.example.org/2012/06/never-there/")).status).toBe(404);
-    for (const [path, target] of [["politics", "njspotlight/topics/politics"], ["tag/n-j", "njspotlight/topics/nj"], ["author/first-person", "authors/first-person"]]) {
+    for (const [path, target] of [["politics", "njspotlight/topics/politics"], ["tag/n-j", "njspotlight/topics/nj"], ["author/first-person", "authors/first-person"],
+      // Staff exists here. Sponsorship finds nothing, so its readers get the page in the code.
+      ["about/team", "staff"], ["about/business-and-advertising", "contact"]]) {
       const list = await runtime.dispatchFetch(`https://dev-public.example.org/${path}/`, { redirect: "manual" });
       expect([list.status, list.headers.get("location")]).toEqual([301, `/${target}/`]);
     }
+    // On the day of the move, many visitors open old links at once. Each has a count of their own.
+    const visitors = Array.from({ length: 200 }, (_, index) => `192.0.2.${index + 1}`);
+    const moved = await Promise.all(visitors.map(async (address) => {
+      const answer = await runtime.dispatchFetch("https://dev-public.example.org/most-read/", { redirect: "manual", headers: { "cf-connecting-ip": address } });
+      return `${answer.status} ${answer.headers.get("location")}`;
+    }));
+    expect([...new Set(moved)]).toEqual(["301 /njspotlight/"]);
+    expect(await (await authorityWorker.fetch("https://fixture.example.org/news-reads")).json()).toEqual(
+      Object.fromEntries(visitors.map((address) => [address, 1])));
     // A Post keeps the exact bytes that its header proves, or its release stops.
     const own = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/post-2/");
     const bytes = Buffer.from(await own.arrayBuffer());

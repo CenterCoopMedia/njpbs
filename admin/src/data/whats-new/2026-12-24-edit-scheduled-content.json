@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Boardwalk asks before Edit cancels a schedule",
+  "body": "Edit on scheduled content cancels the scheduled publication. Boardwalk now says so and asks first. After you confirm, a message reminds you to schedule the content again.",
+  "prs": []
+}

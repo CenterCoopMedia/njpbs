@@ -3,6 +3,7 @@ import { postFunction } from "../../lib/functions";
 import { videoTime } from "../../lib/video-production";
 import { MediaCollectionPicker } from "../MediaCollectionPicker";
 import { Button, InlineMessage, TextInput } from "../ui/Primitives";
+import { failureMessage } from "../../lib/upload-failure";
 
 interface Range {
   inMs: number;
@@ -66,8 +67,7 @@ export function VideoSubclips({
           return result.subclips;
         }
       } catch (error) {
-        if (!signal.aborted)
-          setError(error instanceof Error ? error.message : "The saved subclip request failed. Try again.");
+        if (!signal.aborted) setError(failureMessage(error, "The saved subclip request failed. Try again."));
       } finally {
         if (!signal.aborted) setBusy(false);
       }

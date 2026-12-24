@@ -71,8 +71,8 @@ describe("LifecycleActionsPanel", () => {
   });
 
   it.each([
-    ["post-no-build-v1", "The public site has not confirmed this version yet; no public build is needed."],
-    ["public-context-no-build-v1", "The public site has not confirmed this version yet; no public build is needed."],
+    ["post-no-build-v1", "The public site has not confirmed this version yet. Check again shortly."],
+    ["public-context-no-build-v1", "The public site has not confirmed this version yet. Check again shortly."],
     ["serializer", "The saved version is queued for a public build."],
   ] as const)("reports pending %s publication truthfully", async (transport, message) => {
     render(<LifecycleActionsPanel
@@ -987,7 +987,7 @@ describe("LifecycleActionsPanel", () => {
     }
   });
 
-  it("opens scheduled content for editing on the first click", async () => {
+  it("asks before Edit cancels a scheduled publication", async () => {
     const transition = vi.fn(async () => ({
       success: true as const,
       collection: "cmsPages" as const,
@@ -1021,6 +1021,9 @@ describe("LifecycleActionsPanel", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(/^This content is scheduled\. Editing cancels the scheduled publication/)).toBeInTheDocument();
+    expect(transition).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel schedule and edit" }));
 
     await waitFor(() =>
       expect(transition).toHaveBeenCalledWith({
@@ -1031,7 +1034,7 @@ describe("LifecycleActionsPanel", () => {
       }),
     );
     expect(
-      screen.queryByRole("button", { name: "Confirm edit" }),
+      screen.queryByRole("button", { name: "Cancel schedule and edit" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Confirm cancellation" }),
@@ -1355,7 +1358,7 @@ describe("LifecycleActionsPanel", () => {
         canRestore={false}
         canUnpublish
         collection="cmsPages"
-        disabledReason="Save or revert your content edits before changing lifecycle."
+        disabledReason="Save or undo your edits first. Then you can use these actions."
         documentId="watch"
         onTransition={vi.fn()}
         publicationSupported
@@ -1365,8 +1368,8 @@ describe("LifecycleActionsPanel", () => {
 
     expect(screen.getByRole("button", { name: "Unpublish" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
-    expect(screen.getByText(/save or revert your content edits/i)).toBeInTheDocument();
-    expect(screen.getByText(/save or revert your content edits/i).closest('[aria-live="polite"]'))
+    expect(screen.getByText(/save or undo your edits first/i)).toBeInTheDocument();
+    expect(screen.getByText(/save or undo your edits first/i).closest('[aria-live="polite"]'))
       .toBeNull();
   });
 

@@ -103,6 +103,7 @@
         "workers/src/no-build-page-worker.ts",
         "workers/src/no-build-post-worker.ts",
         "workers/src/public-content-baseline.ts",
+        "workers/src/public-no-build-entry.ts",
         "workers/src/staff-site-worker.ts"
       ]
     },
@@ -126,7 +127,7 @@
         "cms-api/wrangler.dev.jsonc",
         "functions/lib/current-public-code-source.js",
         "functions/lib/current-public-code-v2.js",
-        "functions/lib/spotlight-stories.js",
+        "functions/lib/spotlight-story-reader.js",
         "scripts/assert-dev-cms-targets.mjs",
         "scripts/fixtures/dev-targets.json",
         "scripts/smoke-cms-functions.mjs",

@@ -17,7 +17,7 @@ import { storyUnavailableResponse } from "../workers/src/public-story-unavailabl
 
 const EXPECTED_SECURITY_HEADERS = {
   "content-security-policy-report-only":
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-eXKMS8gR/WCZpNe9ah+6h86pPn7rAz4PSKuJbosPg+s=' 'sha256-f6qfXcfeGLPOYyLb+E4yR2pfjr1RyKEXacWvlNLi7O0=' 'sha256-2iXQgK0tm/MZAdRGuIGYlPuE3zlK4/UiGOv/CJY676Y=' 'sha256-wkxTM8qI7GQhmkl2NPjStz9yEuZH2lOZWGTgoRE5xU0=' 'sha256-3BhNI4yT19JkMHhgXozMSueNyEavqWlRTGFvG/TZecM=' 'sha256-TwP35UxT8v0VuQTvU/IdzCXzfzlzUXHMS2OtJH7R5rY=' 'sha256-qDpFwvvGJJJrd2AxvYdlGxs5ESTDpDkB9/gHgz/Z8p0=' 'sha256-M3ZEmlP9XH1WETkvGCKaQgUmW8UrKjMw+pv2kZZthQY=' 'sha256-GpfnIqd3/SzgaQiHnE9tKG3Rl/Ub7ysAKsMjxIelhj0=' jaws-prod.cdn.pbs.org public.flourish.studio challenges.cloudflare.com static.cloudflareinsights.com *.app-us1.com www.googletagmanager.com chimpstatic.com cdn.wisepops.com app.getwisp.co wisepops.net cdn.wisepops.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: public.flourish.studio image.pbs.org media.njpbs.org *.google-analytics.com www.googletagmanager.com cdn.wisepops.com tracking.wisepops.com dx4nr741tfc02.cloudfront.net wisp-production-storage.s3.amazonaws.com cdn.wisepops.net assets.wisepops.net; media-src 'self' media.njpbs.org; font-src 'self' media.njpbs.org; frame-src 'self' flo.uri.sh datawrapper.dwcdn.net interactives.apelections.org docs.google.com/forms/ e.infogram.com www.podbean.com w.soundcloud.com embed.documentcloud.org player.pbs.org www.youtube-nocookie.com www.youtube.com player.vimeo.com www.tiktok.com www.instagram.com www.facebook.com challenges.cloudflare.com notifications.wisepops.com wisepops.net; connect-src 'self' huggingface.co us.aws.cdn.hf.co challenges.cloudflare.com report.njpbs.org intake.njpbs.org https://uploads.example.org *.google-analytics.com *.analytics.google.com www.google.com www.googletagmanager.com activity.wisepops.com tracking.wisepops.com app.getwisp.co wisepops.net; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-eXKMS8gR/WCZpNe9ah+6h86pPn7rAz4PSKuJbosPg+s=' 'sha256-45dKX8V+UmoWa6jEMQHn6ssQ4aOcRd+KdjKTw/HSnY4=' 'sha256-2iXQgK0tm/MZAdRGuIGYlPuE3zlK4/UiGOv/CJY676Y=' 'sha256-wkxTM8qI7GQhmkl2NPjStz9yEuZH2lOZWGTgoRE5xU0=' 'sha256-3BhNI4yT19JkMHhgXozMSueNyEavqWlRTGFvG/TZecM=' 'sha256-TwP35UxT8v0VuQTvU/IdzCXzfzlzUXHMS2OtJH7R5rY=' 'sha256-qDpFwvvGJJJrd2AxvYdlGxs5ESTDpDkB9/gHgz/Z8p0=' 'sha256-M3ZEmlP9XH1WETkvGCKaQgUmW8UrKjMw+pv2kZZthQY=' 'sha256-GpfnIqd3/SzgaQiHnE9tKG3Rl/Ub7ysAKsMjxIelhj0=' jaws-prod.cdn.pbs.org public.flourish.studio challenges.cloudflare.com static.cloudflareinsights.com *.app-us1.com www.googletagmanager.com chimpstatic.com cdn.wisepops.com app.getwisp.co wisepops.net cdn.wisepops.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: public.flourish.studio image.pbs.org media.njpbs.org *.google-analytics.com www.googletagmanager.com cdn.wisepops.com tracking.wisepops.com dx4nr741tfc02.cloudfront.net wisp-production-storage.s3.amazonaws.com cdn.wisepops.net assets.wisepops.net; media-src 'self' media.njpbs.org; font-src 'self' media.njpbs.org; frame-src 'self' flo.uri.sh datawrapper.dwcdn.net interactives.apelections.org docs.google.com/forms/ e.infogram.com www.podbean.com w.soundcloud.com embed.documentcloud.org player.pbs.org www.youtube-nocookie.com www.youtube.com player.vimeo.com www.tiktok.com www.instagram.com www.facebook.com challenges.cloudflare.com notifications.wisepops.com wisepops.net; connect-src 'self' huggingface.co us.aws.cdn.hf.co challenges.cloudflare.com report.njpbs.org intake.njpbs.org https://uploads.example.org *.google-analytics.com *.analytics.google.com www.google.com www.googletagmanager.com activity.wisepops.com tracking.wisepops.com app.getwisp.co wisepops.net; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'",
   "permissions-policy":
     'geolocation=(self "https://player.pbs.org"), encrypted-media=(self "https://player.pbs.org" "https://www.youtube-nocookie.com" "https://www.youtube.com" "https://player.vimeo.com" "https://www.facebook.com"), camera=(), microphone=(), payment=(), usb=()',
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -301,6 +301,11 @@ const WITHDRAWN = {
   pageId: "contact",
 } satisfies PublicPageProjection;
 
+function breadcrumbNames(html: string): string[] {
+  const [, data] = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/) ?? [];
+  return JSON.parse(data).itemListElement.map((item: { name: string }) => item.name);
+}
+
 async function expectCommittedFallback(response: Response): Promise<void> {
   const html = await response.text();
   expect(html).toContain("Contact NJ PBS");
@@ -308,8 +313,8 @@ async function expectCommittedFallback(response: Response): Promise<void> {
   expect(html).toContain("Call 800-882-6622");
   expect(html).not.toContain("Withdrawn CMS");
   expect(html).not.toContain("Withdrawn CMS private detail");
-  expect(html).not.toContain('type="application/ld+json"');
-  expect(html.match(/name="robots"/g)).toHaveLength(1);
+  expect(breadcrumbNames(html)).toEqual(["Home", "Contact NJ PBS"]);
+  expect(html).not.toContain('name="robots"');
   expect(response.headers.get("cache-control")).toBe("no-cache");
   expect(response.headers.get("x-njpbs-content-source")).toBe(
     "committed-fallback",
@@ -972,6 +977,16 @@ describe("public Contact runtime projection", () => {
     expectContactBoundaryHeaders(response);
   });
 
+  it("names the live title in the breadcrumb of an older build", async () => {
+    const page = { ...LIVE, page: { ...LIVE.page, title: "Reach </script> us", noindex: false } };
+    const response = await servePublicRequest(new Request("https://njpbs.org/contact/"), {
+      fetchAsset: vi.fn(async () => asset(STALE_CMS_CONTACT)),
+      getPublishedPage: vi.fn(async () => page),
+    });
+
+    expect(breadcrumbNames(await response.text())).toEqual(["Home", "Reach </script> us"]);
+  });
+
   it.each(["unpublish", "archive"])(
     "replaces a stale CMS asset with the committed fallback after %s",
     async () => {
@@ -1006,6 +1021,19 @@ describe("public Contact runtime projection", () => {
       "x-njpbs-source-version",
     );
     expectContactBoundaryHeaders(response);
+  });
+
+  it.each([
+    ["failed lookup", async () => { throw new Error("unavailable"); }, true],
+    ["withdrawal", async () => WITHDRAWN, false],
+  ])("handles a hidden built Contact page after a %s", async (_name, getPublishedPage, hidden) => {
+    const response = await servePublicRequest(new Request("https://njpbs.org/contact/"), {
+      fetchAsset: async () => asset(STATIC_CONTACT),
+      getPublishedPage,
+    });
+    const html = await response.text();
+    expect(html.match(/<meta name="robots"/g)?.length ?? 0).toBe(hidden ? 1 : 0);
+    expect(html).toContain("Email NJ PBS");
   });
 
   it("replaces a stale CMS asset with the committed fallback on lookup timeout", async () => {

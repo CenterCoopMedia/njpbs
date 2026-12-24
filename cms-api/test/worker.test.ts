@@ -1472,8 +1472,7 @@ describe("CMS API edge", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const worker = handler();
 
-    await expect(worker.fetch(request("not-a-function"), fakeEnv())).resolves.toMatchObject({ status: 404 });
-    await expect(worker.fetch(request("cmsSetMediaLifecycle"), fakeEnv())).resolves.toMatchObject({ status: 404 });
+    await expect(worker.fetch(request("not-a-function"), fakeEnv())).resolves.toMatchObject({ status: 410 });
     await expect(
       worker.fetch(request("cmsListContent", { method: "GET", body: undefined }), fakeEnv()),
     ).resolves.toMatchObject({ status: 405 });
@@ -1485,6 +1484,25 @@ describe("CMS API edge", () => {
         fakeEnv(),
       ),
     ).resolves.toMatchObject({ status: 403 });
+  });
+
+  it("asks a tab from an earlier release to reload when a release removed its route", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const fetchOrigin = vi.fn<typeof fetch>();
+    const worker = handler(fetchOrigin);
+    // Without a passing preflight, the browser reports a lost connection and hides the message.
+    const preflight = await worker.fetch(
+      request("cmsSetMediaLifecycle", { method: "OPTIONS", body: undefined }),
+      fakeEnv(),
+    );
+    const answer = await worker.fetch(request("cmsSetMediaLifecycle"), fakeEnv());
+    expect([preflight.status, answer.status]).toEqual([204, 410]);
+    for (const response of [preflight, answer])
+      expect(response.headers.get("access-control-allow-origin")).toBe("https://admin.njpbs.org");
+    expect(await answer.json()).toEqual({
+      error: "Boardwalk was updated while this page was open. Reload the page to load the new version.",
+    });
+    expect(fetchOrigin).not.toHaveBeenCalled();
   });
 
   it("answers an approved CORS preflight without a bearer token", async () => {

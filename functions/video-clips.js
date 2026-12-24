@@ -30,6 +30,7 @@ const { previewProcessorConfig } = require("./video-previews");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
 const { cloudClientConfig } = require("./lib/cloud-client-limits");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
+const { WAIT_FOR_TURN } = require("./lib/wait-for-turn");
 const { executionName, executionArn } = require("./lib/video-preview-processor");
 const {
   CLIP_JOBS,
@@ -61,7 +62,10 @@ const ORIGINAL_COPIES_ENABLED = defineString("CMS_MEDIA_ORIGINAL_COPIES_ENABLED"
 // Web MP4 clips use no editor time, so a daily count bounds them. Every other format is bounded by editor time only.
 const USER_WEB_CLIPS_PER_DAY = 300;
 const GLOBAL_WEB_CLIPS_PER_DAY = 1200;
-const USER_UNFINISHED_EXPORTS = 5;
+// Exports and viewing copies share one converter that does one job at a time, in order of arrival. So the exports of
+// one person start five at a time and the others wait here. Without this, the viewing copy of a colleague's new video
+// waits behind all of them.
+const USER_STARTED_EXPORTS = 5;
 const CLIP_TICK_PAGE_SIZE = 120;
 const USER_EDITOR_SECONDS_PER_DAY = 24 * 60 * 60;
 const GLOBAL_EDITOR_SECONDS_PER_DAY = 4 * USER_EDITOR_SECONDS_PER_DAY;
@@ -79,13 +83,25 @@ const EDITOR_INPUT_CODES = {
   avid_video_format_unsupported: "avid_video_unsupported",
   clip_range_outside_input: "export_source_mismatch",
 };
-function workflowFailure(result, job) {
-  let reason = null;
+// The container of an original-range copy stops itself after 3600 seconds, also when the workflow is
+// gone. This is that limit with the margin that the workflow uses.
+const COPY_CONTAINER_LIMIT_MS = 3900 * 1000;
+/** Stopping a workflow asks its container to stop, but AWS does not promise that it does. */
+function copyContainerEnded(result, cause, now) {
+  // The service reports the stopped container, or the check that runs only after it.
+  if (result.status === "FAILED" && (cause?.LastStatus === "STOPPED" || typeof cause?.errorMessage === "string"))
+    return true;
+  const stoppedAt = new Date(result.stopDate ?? NaN).getTime();
+  return now - stoppedAt >= COPY_CONTAINER_LIMIT_MS;
+}
+function workflowFailure(result, job, now) {
+  let cause = null;
   try {
-    reason = JSON.parse(result.cause ?? "null")?.errorMessage;
+    cause = JSON.parse(result.cause ?? "null");
   } catch {
-    reason = null;
+    cause = null;
   }
+  const reason = cause?.errorMessage;
   if (jobFormat(job) === "original_copy") {
     if (
       result.status === "FAILED" &&
@@ -93,8 +109,9 @@ function workflowFailure(result, job) {
     ) {
       return { retryable: false, errorCode: reason };
     }
-    // An integration failure does not prove that its container stopped consuming compute.
-    return { phase: "needs_reconciliation", retryable: false, errorCode: "processing_unconfirmed" };
+    if (!copyContainerEnded(result, cause, now))
+      return { phase: "needs_reconciliation", retryable: false, errorCode: "processing_unconfirmed" };
+    return { retryable: true, errorCode: "conversion_failed" };
   }
   const editor = jobFormat(job) !== "web_mp4";
   // MP4 retries reuse the same pinned web copy and range, so this rejection is final too.
@@ -261,19 +278,12 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
         throw problem(409, "A saved retryable export is required for a legacy frame rate retry");
       }
       const limit = limitSnapshot.data() ?? {};
-      // A record from before #2044 holds one activeId.
-      const heldIds = (limit.activeIds ?? (limit.activeId ? [limit.activeId] : [])).filter((heldId) => heldId !== id);
-      const heldJobs = await Promise.all(heldIds.map((heldId) => tx.get(firestore.collection(CLIP_JOBS).doc(heldId))));
-      const unfinishedIds = heldIds.filter((_, index) => {
-        const held = heldJobs[index].data();
-        return held?.active || held?.phase === "needs_reconciliation";
-      });
-      if (unfinishedIds.length >= USER_UNFINISHED_EXPORTS)
-        throw problem(429, "Wait for one of your video exports to finish");
       const webClips = jobFormat(request) === "web_mp4" ? 1 : 0;
       const userCount = limit.day === day ? (limit.count ?? 0) : 0;
       let originalLimitRef = null;
       if (jobFormat(request) === "original_copy") {
+        // One container for the station. When its result is unknown, it may still run and cost money, so a second one does
+        // not start until a person has checked the first. Boardwalk has no button for this format.
         originalLimitRef = firestore.collection("mediaSourceClipLimits").doc("original-active");
         const originalLimit = (await tx.get(originalLimitRef)).data();
         if (originalLimit?.activeId && originalLimit.activeId !== id) {
@@ -333,7 +343,6 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
         day,
         count: userCount + webClips,
         editorSeconds: userEditorSeconds + editorSeconds,
-        activeIds: [...unfinishedIds, id],
       });
       tx.set(dayRef, { count: globalCount + webClips, editorSeconds: globalEditorSeconds + editorSeconds });
       stationPassedNotice =
@@ -457,7 +466,7 @@ async function cancelClip(firestore, source, request, actor, now = Date.now()) {
     }
     if (job.phase === "cancelled") return clipSummary(job, now);
     if (job.phase !== "pending" || job.leaseOwner || job.executionArn) {
-      throw problem(409, "This export was already claimed for processing and cannot be cancelled safely");
+      throw problem(409, "This export is already being processed, so it cannot be canceled.");
     }
     const cancelled = {
       ...job,
@@ -743,10 +752,13 @@ function clipHandler(action, deps = {}) {
       });
     } catch (error) {
       const status = Number.isInteger(error.status) ? error.status : 500;
-      if (action === "register" && status >= 500) logger.warn("Clip registration failed", safeStorageDiagnostic(error));
+      const wait = error?.details === WAIT_FOR_TURN;
+      if (action === "register" && status >= 500 && !wait)
+        logger.warn("Clip registration failed", safeStorageDiagnostic(error));
       res.status(status).json({
+        ...(wait ? WAIT_FOR_TURN : {}),
         error:
-          status < 500
+          status < 500 || wait
             ? error.message
             : action === "register"
               ? "The clip could not be saved to the video library. Try again."
@@ -780,6 +792,81 @@ function providerInput(job) {
   ];
   return Object.fromEntries(fields.flatMap((key) => (job[key] === undefined ? [] : [[key, job[key]]])));
 }
+// Nobody can use or repeat an export in "needs_reconciliation", and an original-range copy keeps the one
+// place of all staff. So each one is asked about again until the workflow says how it ended (#2350). The time below is only the pace of the questions; it decides nothing.
+const UNCONFIRMED_CHECK_MS = 15 * 60 * 1000;
+async function unconfirmedExports(firestore, now) {
+  const rows = await firestore.collection(CLIP_JOBS).where("phase", "==", "needs_reconciliation").get();
+  return rows.docs.filter((row) => (row.data().leaseUntil ?? 0) <= now);
+}
+async function settledExport(aws, config, job, now) {
+  let result;
+  try {
+    result = await aws.send(new DescribeExecutionCommand({ executionArn: executionArn(config.workflowArn, job) }));
+  } catch (error) {
+    if (error.name !== "ExecutionDoesNotExist") throw error;
+    // The start never arrived, or the end is so old that the service forgot it. Nothing runs.
+    return { phase: "failed", active: false, retryable: true, errorCode: "conversion_failed" };
+  }
+  if (result.status === "SUCCEEDED") {
+    try {
+      const output = validateClipOutput(job, JSON.parse(result.output ?? "null"));
+      return { phase: "ready", active: false, output, failures: 0, errorCode: null };
+    } catch {
+      return { phase: "failed", active: false, retryable: true, errorCode: "conversion_failed" };
+    }
+  }
+  if (!["FAILED", "TIMED_OUT", "ABORTED"].includes(result.status)) return null;
+  const ended = { phase: "failed", active: false, ...workflowFailure(result, job, now) };
+  return ended.phase === "needs_reconciliation" ? null : ended;
+}
+async function settleUnconfirmedExport({ firestore, aws, config, now, snapshot }) {
+  const job = snapshot.data();
+  let changes = null;
+  try {
+    changes = await settledExport(aws, config, job, now());
+  } catch (error) {
+    logger.warn("Video export is still unconfirmed", { clipId: job.id, error: error.name });
+  }
+  await firestore.runTransaction(async (tx) => {
+    const current = (await tx.get(snapshot.ref)).data();
+    if (current?.phase !== "needs_reconciliation" || current.attemptId !== job.attemptId) return;
+    if (!changes) {
+      tx.update(snapshot.ref, { leaseUntil: now() + UNCONFIRMED_CHECK_MS });
+      return;
+    }
+    const row = await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId));
+    const asset = row.exists ? parseSourceMediaAsset(row.id, row.data()) : null;
+    // A finished file stays good when only the viewing copy changed in between.
+    const sameSource = changes.phase === "ready" ? sameClipOriginal : sameClipSource;
+    const ended = sameSource(asset, job)
+      ? changes
+      : { phase: "failed", active: false, retryable: false, errorCode: "source_unavailable" };
+    tx.update(snapshot.ref, {
+      ...processingChanges(current, ended, now()),
+      completedAt: new Date(now()).toISOString(),
+      leaseUntil: 0,
+      leaseOwner: null,
+      purgeAt: new Date(now() + 30 * 86400 * 1000),
+    });
+  });
+}
+function neverDispatched(job) {
+  return job.phase === "pending" && !job.leaseOwner && !job.executionArn && (job.failures ?? 0) === 0;
+}
+/** The exports of one person that may start now: the oldest ones, up to the places that are free. */
+async function nextExports(firestore, requestedBy) {
+  const { docs } = await firestore
+    .collection(CLIP_JOBS)
+    .where("requestedBy", "==", requestedBy)
+    .where("active", "==", true)
+    .get();
+  const waiting = docs
+    .filter((document) => neverDispatched(document.data()))
+    .sort((left, right) => Date.parse(left.data().requestedAt) - Date.parse(right.data().requestedAt));
+  const free = Math.max(0, USER_STARTED_EXPORTS - (docs.length - waiting.length));
+  return new Set(waiting.slice(0, free).map(({ id }) => id));
+}
 async function processClipTick({
   firestore = db,
   config = clipConfig(),
@@ -801,7 +888,8 @@ async function processClipTick({
   const hasCursor = after && Number.isFinite(afterLeaseUntil);
   let snapshots = await (hasCursor ? query.startAfter(afterLeaseUntil, after) : query).get();
   if (hasCursor && snapshots.docs.length === 0) snapshots = await query.get();
-  if (snapshots.docs.length === 0) return;
+  const unconfirmed = await unconfirmedExports(firestore, now());
+  if (snapshots.docs.length === 0 && unconfirmed.length === 0) return;
   const aws =
     client ??
     new SFNClient(
@@ -817,15 +905,37 @@ async function processClipTick({
   const originalStorage = createOriginalStorage(config, { client: originalClient });
   // Stop leasing well inside the 240-second timeout; the next tick resumes after the last visited job.
   const deadline = now() + 180000;
+  for (const snapshot of unconfirmed) {
+    if (now() > deadline) break;
+    await settleUnconfirmedExport({ firestore, aws, config, now, snapshot });
+  }
+  const next = new Map();
+  let skipped = null;
   for (const snapshot of snapshots.docs) {
     if (now() > deadline) break;
+    const listed = snapshot.data();
+    if (neverDispatched(listed)) {
+      if (!next.has(listed.requestedBy)) next.set(listed.requestedBy, await nextExports(firestore, listed.requestedBy));
+      if (!next.get(listed.requestedBy).has(snapshot.id)) {
+        skipped = { after: snapshot.id, afterLeaseUntil: listed.leaseUntil };
+        continue;
+      }
+    }
+    skipped = null;
     const owner = randomUUID();
     const job = await firestore.runTransaction(async (tx) => {
       const current = (await tx.get(snapshot.ref)).data();
       // Save the query position before provider work so a timeout does not pin the scan.
       tx.set(cursorRef, { after: snapshot.id, afterLeaseUntil: snapshot.data().leaseUntil });
       if (!current?.active || current.leaseUntil > now()) return null;
-      tx.update(snapshot.ref, { leaseUntil: now() + 300000, leaseOwner: owner });
+      tx.update(snapshot.ref, {
+        leaseUntil: now() + 300000,
+        leaseOwner: owner,
+        // The storage deletes the file seven days after it is made, so the days count from the start, not from the request.
+        ...(neverDispatched(current)
+          ? { dispatchedAt: new Date(now()).toISOString(), expiresAt: new Date(now() + CLIP_TTL_MS).toISOString() }
+          : {}),
+      });
       return current;
     });
     if (!job) continue;
@@ -863,14 +973,10 @@ async function processClipTick({
       });
     try {
       await getClip(firestore, config.source, { assetId: job.assetId, clipId: job.id });
-      const maximumAge =
-        job.phase === "running"
-          ? 49 * 60 * 60 * 1000
-          : jobScope(job) === "source"
-            ? 47 * 60 * 60 * 1000
-            : 24 * 60 * 60 * 1000;
-      const ageBasis = job.phase === "running" ? (job.startedAt ?? job.requestedAt) : job.requestedAt;
-      if (now() - Date.parse(ageBasis) > maximumAge || !Number.isFinite(Date.parse(ageBasis))) {
+      // The workflow stops by itself after 48 hours. An export that waits to start has no time limit. One that may have
+      // started must not start again later: the provider forgets its name, and the conversion is paid twice.
+      const age = now() - Date.parse(job.startedAt ?? job.dispatchedAt ?? job.requestedAt);
+      if (!neverDispatched(job) && !(age <= 49 * 60 * 60 * 1000)) {
         await save(
           { phase: "needs_reconciliation", active: false, retryable: false, errorCode: "processing_timeout" },
           true,
@@ -879,7 +985,7 @@ async function processClipTick({
       }
       const arn = executionArn(config.workflowArn, job);
       if (job.phase === "pending") {
-        const knownNeverDispatched = !job.leaseOwner && !job.executionArn && (job.failures ?? 0) === 0;
+        const knownNeverDispatched = neverDispatched(job);
         try {
           await assertBillingEnabledFn(firestore);
         } catch {
@@ -941,7 +1047,7 @@ async function processClipTick({
           const output = validateClipOutput(job, JSON.parse(result.output ?? "null"));
           await save({ phase: "ready", active: false, output, failures: 0 }, true);
         } else if (["FAILED", "TIMED_OUT", "ABORTED"].includes(result.status)) {
-          await save({ phase: "failed", active: false, ...workflowFailure(result, job) }, true);
+          await save({ phase: "failed", active: false, ...workflowFailure(result, job, now()) }, true);
         } else throw new Error("clip_execution_status_unknown");
       }
     } catch {
@@ -954,6 +1060,7 @@ async function processClipTick({
       });
     }
   }
+  if (skipped) await cursorRef.set(skipped);
 }
 const options = { cors: true, timeoutSeconds: 60, maxInstances: 10, serviceAccount: FUNCTION_SERVICE_ACCOUNT };
 const cmsRequestVideoClip = cmsOnRequest(options, clipHandler("request"));
@@ -976,7 +1083,7 @@ const onVideoClipTick = onSchedule(
 module.exports = {
   USER_WEB_CLIPS_PER_DAY,
   GLOBAL_WEB_CLIPS_PER_DAY,
-  USER_UNFINISHED_EXPORTS,
+  USER_STARTED_EXPORTS,
   cmsRequestVideoClip,
   cmsGetVideoClip,
   cmsCreateVideoClipRead,

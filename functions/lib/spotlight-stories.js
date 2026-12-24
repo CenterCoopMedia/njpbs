@@ -11,8 +11,7 @@ const { visibleLayoutBlocks } = require("./content-layout");
 const { admittedMediaThumbnails } = require("./media-library");
 const { readArchiveMedia } = require("./spotlight-archive-media");
 const { IMPORT_RECORDS, STORIES, STORY_ID, bylineText, takenOver } = require("./spotlight-archive");
-
-const API_ORIGIN = "https://dev-api.example.org";
+const { API_ORIGIN } = require("./spotlight-story-reader");
 
 const richText = (node) => {
   if (node.type === "text") return node.text;

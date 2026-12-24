@@ -536,7 +536,7 @@ describe("Election source Auth/HTTP/Firestore and publication boundaries", () =>
     let race = (await content().get()).data().published.blocks[0].data.races[0];
     expect(race.reportingShare).toBe(50); expect(race).not.toHaveProperty("expectedVoteShare");
     const path = collection === "cmsPages" ? pageOwnership.PAGE_CAPABILITY_PATH : postOwnership.CAPABILITY_PATH;
-    await db.doc(path).update({ electionResultsVersion: 2 });
+    await db.doc(path).update({ electionResultsVersion: 3 });
     await makeDue(current.id); await db.doc("system/electionResultApBudget").delete();
     expect(await poll(current.id)).toMatchObject({ published: true });
     race = (await content().get()).data().published.blocks[0].data.races[0];

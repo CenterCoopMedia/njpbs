@@ -198,10 +198,13 @@
   justify-content: flex-start;
   gap: var(--cms-space-2);
   min-width: 0;
+  /* As high as the icon beside it, so the name stands on the icon's middle line. */
+  min-height: 2rem;
   padding-inline-end: 9rem;
 }
 
 .activity-card-heading h4 {
+  margin: 0;
   overflow-wrap: anywhere;
   color: var(--cms-ink);
   font-size: var(--cms-font-base);
@@ -213,6 +216,8 @@
   align-items: baseline;
   gap: var(--cms-space-1) var(--cms-space-2);
   min-width: 0;
+  /* The open button stands at the end of this line, so the text wraps before it. */
+  padding-inline-end: 3.25rem;
   overflow-wrap: anywhere;
   color: var(--cms-ink-muted);
   font-size: var(--cms-font-sm);

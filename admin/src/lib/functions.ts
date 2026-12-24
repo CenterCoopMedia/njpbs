@@ -173,11 +173,10 @@ function connectionError(error: unknown): unknown {
   return error instanceof TypeError ? new TypeError(CONNECTION_FAILED_MESSAGE, { cause: error }) : error;
 }
 
-// An answer without the server's own message, such as a Function that stopped or a gateway page.
+// An answer without the server's own message, such as a Function that stopped or a gateway page. Staff do not
+// see the status. It stays on the error and in the request list of a problem report.
 function unexplainedFailure(status: number): string {
-  return status >= 500
-    ? `The server could not finish this request (error ${status}). Try again.`
-    : `The server refused this request (error ${status}).`;
+  return status >= 500 ? "The server could not finish this request. Try again." : "The server refused this request.";
 }
 
 // This 409 means the public deployment fence stopped publication, not that another editor
@@ -2359,6 +2358,20 @@ export function cmsGetSettings<TValues = unknown>(
   body: { id: string },
 ): Promise<GetSettingsResponse<TValues>> {
   return postFunction<GetSettingsResponse<TValues>>("cmsGetSettings", idToken, body);
+}
+
+export interface PublishedSettingsVersion<TValues = unknown> {
+  version: number;
+  publishedAt: string;
+  publishedBy: string | null;
+  values: TValues;
+}
+
+export function cmsListPublishedSettingsVersions(
+  idToken: string,
+  id: string,
+): Promise<{ success: true; id: string; versions: PublishedSettingsVersion[] }> {
+  return postFunction("cmsGetSettings", idToken, { id, publishedVersions: true });
 }
 
 export function cmsSaveSettings<TValues = unknown>(

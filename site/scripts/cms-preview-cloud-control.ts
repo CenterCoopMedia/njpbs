@@ -15,7 +15,7 @@ export type PreviewRuntimeControl = {
   serializerId: string;
   dataHubCompositionVersion?: 1;
   liveBlogVersion?: 1;
-  electionResultsVersion?: 1 | 2;
+  electionResultsVersion?: 1 | 2 | 3;
 };
 
 export function parsePreviewRuntimeControl(value: unknown): PreviewRuntimeControl {
@@ -30,7 +30,7 @@ export function parsePreviewRuntimeControl(value: unknown): PreviewRuntimeContro
     !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(control.serializerId ?? "") ||
     (control.dataHubCompositionVersion !== undefined && control.dataHubCompositionVersion !== 1) ||
     (control.liveBlogVersion !== undefined && control.liveBlogVersion !== 1) ||
-    (control.electionResultsVersion !== undefined && ![1, 2].includes(control.electionResultsVersion))
+    (control.electionResultsVersion !== undefined && ![1, 2, 3].includes(control.electionResultsVersion))
   ) {
     throw new Error("Cloud preview release control is invalid");
   }

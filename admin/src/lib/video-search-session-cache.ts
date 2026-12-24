@@ -6,6 +6,7 @@ export type VideoSearchChunk = {
   transcriptId: string;
   editRevision: number;
   segmentIndex: number;
+  partIndex?: number;
   startSeconds: number;
   endSeconds: number;
   text: string;

@@ -25,7 +25,7 @@ const connection = (patch: Partial<PluginConnection>): PluginConnection => ({
   pluginId: "data-hub", datasetKey: "electricity", config: { datasetId: "rates" }, version: 3, configRevision: 1,
   authorizedConfigRevision: null, paused: false, lastCheckAt: "2026-12-03T12:00:00Z", lastSourceSuccessAt: "2026-12-03T12:00:00Z",
   lastGoodAt: null, lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "b".repeat(40), pendingDigest: "f".repeat(64),
-  pendingGeneratedAt: "2026-12-03T11:00:00Z", pendingPointCount: 12, ...patch,
+  pendingGeneratedAt: "2026-12-03T11:00:00Z", pendingPointCount: 12, reviewFeeds: false, declined: null, ...patch,
 });
 const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus => ({
   plugin: { id: "data-hub", name: "Data Hub", repository: "owner/data-hub", enabled, version: 4, activeVersionId: `data-hub-${COMMIT}`,
@@ -60,11 +60,13 @@ function installReview(link: string) {
   releases: empty ? [] : RELEASES };
 }
 const NEXT = "7".repeat(40);
+const BUILD_REQUEST = "11111111-1111-4111-8111-111111111111";
 const available = { state: "available", release: { tag: "v1.3.0", name: null, publishedAt: "2026-12-01T00:00:00Z", prerelease: false }, commit: NEXT };
 function updateReview(source: "build" | "github") {
   const { manifest, manifestDigest, schemaDigests } = status(true, []).activeVersion;
   return { update: { ...available, versionId: `data-hub-${NEXT}` }, review: { source, versionId: `data-hub-${NEXT}`,
     build: source === "build" ? { state: "ready", reason: null } : { state: "reviewing", reason: null },
+    run: null, canStartBuild: false, canStopBuild: false, problems: [],
     digest: source === "build" ? "8".repeat(64) : null, baseVersion: 4, accessIncrease: source === "build" ? ["permission datasets:read"] : [],
     preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit: NEXT, installed: true,
       manifest: { ...manifest, version: "1.3.0" }, manifestDigest, schemaDigests, icon: null } } };
@@ -96,7 +98,8 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
       return { update: mocks.update ?? { state: "current", release: RELEASES[1], commit: COMMIT } };
     }
     if (body.action === "reviewUpdate") return mocks.updateReview ?? updateReview("build");
-    if (body.action === "startUpdateBuild") return { run: { state: "requested", url: null } };
+    if (body.action === "startUpdateBuild") return { run: { state: "requested", url: null, request: BUILD_REQUEST } };
+    if (body.action === "stopUpdateBuild") return { run: { state: "stopped", url: null, request: BUILD_REQUEST } };
     if (body.action === "applyUpdate") return { plugin: { ...status(true, []).plugin, version: 5 } };
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "requests") {
@@ -147,8 +150,8 @@ describe("plugin library", () => {
     expect(within(card).getByText("Figures for New Jersey stories.")).toBeInTheDocument();
     expect(within(card).getByText("Off")).toBeInTheDocument();
     expect(within(card).getByText("DH")).toBeInTheDocument();
-    // One plugin leaves room for the steps that explain plugins.
-    const steps = screen.getByText("How plugins work").closest("details")!;
+    // The steps that explain plugins come after the staff requests answer, so they never move.
+    const steps = (await screen.findByText("How plugins work")).closest("details")!;
     expect(steps).not.toHaveAttribute("open");
     expect(within(steps).getByText("Boardwalk data plugin template on GitHub"))
       .toHaveAttribute("href", "https://github.com/CenterCoopMedia/boardwalk-plugin-template");
@@ -271,6 +274,44 @@ describe("plugin library", () => {
     expect(within(dialog).getByText("2 numbers in the table differ from the published release. 1 published date is not in this feed.")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /Example agency: Monthly prices/ })).toHaveAttribute("href", "https://example.org/prices");
     expect(calls("approve")).toHaveLength(0);
+  });
+
+  it("declines a waiting feed only with a reason, and lets a publisher approve each feed", async () => {
+    serve([status(true, [connection({ authorizedConfigRevision: 1, reviewFeeds: true })])]);
+    const view = renderAt("/plugins?plugin=data-hub");
+    let detail = await screen.findByRole("article", { name: "Data Hub" });
+    // The setting stays while a feed waits for a decision.
+    expect(within(detail).getByRole("checkbox", { name: "Approve each feed before it publishes" })).toBeChecked();
+    expect(within(detail).getByRole("checkbox")).toBeDisabled();
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "Approve" })).toBeEnabled());
+    fireEvent.click(within(detail).getByRole("button", { name: "Decline" }));
+    const dialog = screen.getByRole("dialog", { name: "Decline the waiting feed for Electricity rates?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Decline feed" }));
+    expect(await within(dialog).findByText("Say why you decline this feed.")).toBeVisible();
+    expect(calls("decline")).toHaveLength(0);
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Reason" }), { target: { value: " The table shows a sum. " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Decline feed" }));
+    await waitFor(() => expect(calls("decline").map((item) => item[2])).toEqual([{ action: "decline", pluginId: "data-hub",
+      datasetKey: "electricity", baseVersion: 3, pendingDigest: "f".repeat(64), reason: "The table shows a sum." }]));
+    view.unmount();
+
+    serve([status(true, [connection({ authorizedConfigRevision: 1, pendingCommit: null, pendingDigest: null, pendingGeneratedAt: null,
+      lastGoodAt: "2026-12-02T12:00:00Z", declined: { reason: "The table shows a sum.", at: "2026-12-03T13:00:00Z", byName: "Pat Publisher" } })])]);
+    renderAt("/plugins?plugin=data-hub");
+    detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).getByText(/^Feed declined .* by Pat Publisher: The table shows a sum\.$/)).toBeVisible();
+    fireEvent.click(within(detail).getByRole("checkbox", { name: "Approve each feed before it publishes" }));
+    await waitFor(() => expect(calls("reviewFeeds").map((item) => item[2])).toEqual([{ action: "reviewFeeds", pluginId: "data-hub",
+      datasetKey: "electricity", baseVersion: 3, reviewFeeds: true }]));
+  });
+
+  it("lets a publisher decline a waiting feed while its source is held", async () => {
+    serve([status(true, [connection({ authorizedConfigRevision: 1, lastHoldReason: "The source is not answering.", holdKind: "source" })])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).queryByRole("button", { name: "Approve" })).toBeNull();
+    fireEvent.click(within(detail).getByRole("button", { name: "Decline" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("The next feed publishes on its own.");
   });
 
   it("lets a publisher approve, pause a held connection and change a connection's dataset at its version", async () => {
@@ -844,6 +885,41 @@ describe("plugin updates", () => {
     expect(await within(dialog).findByText(/waits for its code review/)).toBeVisible();
     expect(calls("reviewUpdate")[1][2]).toEqual({ action: "reviewUpdate", pluginId: "data-hub", tag: "v1.3.0", commit: NEXT });
     expect(within(dialog).queryByRole("button", { name: "Install update" })).toBeNull();
+  });
+
+  it("stops a requested build, offers a new start, and names the files of a failed one", async () => {
+    const unbuilt = updateReview("github");
+    const withBuild = (review: object) => ({ ...unbuilt, review: { ...unbuilt.review, ...review } });
+    mocks.update = available;
+    mocks.updateReview = withBuild({ build: { state: "none", reason: null }, canStartBuild: true });
+    serve([status(true, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    fireEvent.click(await within(detail).findByRole("button", { name: "Review update" }));
+    const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
+    const steps = () => within(within(dialog).getByRole("list", { name: "Trusted build" })).getAllByRole("listitem")
+      .map((item) => item.lastElementChild!.textContent);
+    const start = await within(dialog).findByRole("button", { name: "Start trusted build" });
+    const stop = within(dialog).getByRole("button", { name: "Stop build" });
+    expect(steps()).toEqual(["Not started", "Not started", "Not started", "Not started"]);
+    expect(stop).toBeDisabled();
+    fireEvent.click(start);
+    await waitFor(() => expect(stop).toBeEnabled());
+    expect(steps()).toEqual(["In progress", "Not started", "Not started", "Not started"]);
+
+    fireEvent.click(stop);
+    fireEvent.click(stop);
+    expect(await within(dialog).findByText(/Boardwalk will not use the stopped one/)).toBeVisible();
+    expect(calls("stopUpdateBuild").map((call) => call[2])).toEqual([{ action: "stopUpdateBuild", pluginId: "data-hub", commit: NEXT, buildRequest: BUILD_REQUEST }]);
+    expect(steps()).toEqual(["Done", "Stopped", "Not started", "Not started"]);
+    expect(start).toBeEnabled();
+    expect(stop).toBeDisabled();
+
+    mocks.updateReview = withBuild({ build: { state: "failed", reason: null }, canStartBuild: true, run: { state: "sent", url: null },
+      problems: [{ path: "samples/rates.json", message: "data/value: must be <= 50" }] });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check build status" }));
+    expect(await within(dialog).findByText("samples/rates.json")).toBeVisible();
+    expect(steps()).toEqual(["Done", "Done", "Failed", "Not started"]);
   });
 
   it("keeps the page usable when GitHub cannot be checked, and never checks for staff who do not manage plugins", async () => {

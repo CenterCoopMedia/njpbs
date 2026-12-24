@@ -1,5 +1,5 @@
 import { SettingsBannerPreview } from "./SettingsBannerPreview";
-import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -29,6 +29,7 @@ import {
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { FieldRenderer } from "./FieldRenderer";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
@@ -465,10 +466,14 @@ export function NjDecidesSettings({
     loadState.status === "ready"
       ? `${loadState.version ?? "new"}:${assetIds(loadState.values).join(",")}`
       : "not-ready";
+  // An earlier published version can bring images that the saved draft does not use.
+  const previewAssetKey = [
+    ...new Set([...(loadState.status === "ready" ? assetIds(loadState.values) : []), ...assetIds(draft)]),
+  ].join(",");
 
   useEffect(() => {
     if (loadState.status !== "ready" || !loadMedia) return;
-    const ids = assetIds(loadState.values);
+    const ids = previewAssetKey ? previewAssetKey.split(",") : [];
     const missing = ids.filter((id) => !resolvedAssetIdsRef.current.has(id));
     if (missing.length === 0) {
       setMediaError(false);
@@ -500,7 +505,7 @@ export function NjDecidesSettings({
     return () => {
       cancelled = true;
     };
-  }, [loadMedia, mediaAttempt, savedAssetKey]);
+  }, [loadMedia, mediaAttempt, savedAssetKey, previewAssetKey]);
 
   const cachedLoadMedia = useCallback<MediaChooserLoader>(
     async (query, options) => {
@@ -859,6 +864,16 @@ export function NjDecidesSettings({
             <InlineMessage tone="error">{actionState.message}</InlineMessage>
           ) : null}
 
+          <SettingsVersions
+            settingsId={NJ_DECIDES_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={draftFromValues}
+            onReplace={edit}
+          />
           <SettingsPublicationStatus
             disabled={pending !== null}
             needsRefresh={needsRefresh}
@@ -868,7 +883,7 @@ export function NjDecidesSettings({
             retrying={retrying}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Reset changes only this local draft. Save draft stores these fields without changing the public site.
             Publish updates the public site from the saved draft.
@@ -899,7 +914,7 @@ export function NjDecidesSettings({
               variant="primary"
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

@@ -5,6 +5,7 @@ import { cmsImageSourceAttributes } from "./cms-image-variants.ts";
 import { renderShelfFullText } from "./shelf-full-text";
 import { homeLinkAttributes } from "./home-section-render";
 import { spotlightCardImage, spotlightImageAttributes } from "./spotlight-image.mjs";
+import { SPOTLIGHT_HOME } from "./media-origin.ts";
 import { homeSourceImage, type HomeSourceImage } from "./home-source-curation.ts";
 
 export interface HomeProgramRailCard {
@@ -175,13 +176,15 @@ export function renderHomeProgramRail(
   </section>`;
 }
 
+const isExternal = (href: string) => !href.startsWith("/");
+
 function newsCard(card: HomeNewsCard): string {
   const image = spotlightCardImage(card);
-  return `<a class="spotlight-card" draggable="false"${homeLinkAttributes(card.href, true)}>
+  return `<a class="spotlight-card" draggable="false"${homeLinkAttributes(card.href, isExternal(card.href))}>
     <span class="spotlight-card__media" aria-hidden="true"><img class="spotlight-card__image" src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, "auto, 230px")} alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${spotlightImageAttributes(image.url, image.fallbackUrl)} /></span>
     <span class="spotlight-card__kicker">${escapeHtml(card.category)}</span>
     <span class="spotlight-card__title">${escapeHtml(card.title)}</span>
-    <span class="spotlight-card__meta">${escapeHtml(card.dateLabel ?? "Latest coverage")}</span>${externalNotice}
+    <span class="spotlight-card__meta">${escapeHtml(card.dateLabel ?? "Latest coverage")}</span>${isExternal(card.href) ? externalNotice : ""}
   </a>`;
 }
 
@@ -192,7 +195,7 @@ export function renderHomeNewsRail(cards: readonly HomeNewsCard[], settings?: Ho
       .map((card) => {
         const image = spotlightCardImage(card);
         const artwork = `<span class="home-shelf__media" aria-hidden="true"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, sizes)} alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${spotlightImageAttributes(image.url, image.fallbackUrl)} /></span>`;
-        return `<li><a class="home-shelf__card" draggable="false"${homeLinkAttributes(card.href, true)}>${artwork}<span class="home-shelf__meta">${escapeHtml(card.category)}</span><span class="home-shelf__title">${escapeHtml(card.title)}</span>${card.dateLabel ? `<span class="home-shelf__meta">${escapeHtml(card.dateLabel)}</span>` : ""}${externalNotice}</a></li>`;
+        return `<li><a class="home-shelf__card" draggable="false"${homeLinkAttributes(card.href, isExternal(card.href))}>${artwork}<span class="home-shelf__meta">${escapeHtml(card.category)}</span><span class="home-shelf__title">${escapeHtml(card.title)}</span>${card.dateLabel ? `<span class="home-shelf__meta">${escapeHtml(card.dateLabel)}</span>` : ""}${isExternal(card.href) ? externalNotice : ""}</a></li>`;
       })
       .join("");
     return gridSection(
@@ -200,23 +203,23 @@ export function renderHomeNewsRail(cards: readonly HomeNewsCard[], settings?: Ho
       "spot-h",
       settings.title,
       settings.moreLabel,
-      "https://www.njspotlightnews.org/",
-      true,
+      SPOTLIGHT_HOME,
+      isExternal(SPOTLIGHT_HOME),
       items,
       settings.columns,
     );
   }
-  // Headlines still leave the NJ PBS site. This is not a local news archive.
-  const link = homeLinkAttributes("https://www.njspotlightnews.org/", true);
+  const link = homeLinkAttributes(SPOTLIGHT_HOME, isExternal(SPOTLIGHT_HOME));
+  const notice = isExternal(SPOTLIGHT_HOME) ? externalNotice : "";
   const title = escapeHtml(settings?.title ?? "NJ Spotlight News");
   const moreLabel = escapeHtml(settings?.moreLabel ?? "More news");
   return `<section class="spotlight rail" aria-labelledby="spot-h">
-    <div class="rail__head"><h2 id="spot-h">${title}</h2><a${link}>${moreLabel}${externalNotice}</a></div>
+    <div class="rail__head"><h2 id="spot-h">${title}</h2><a${link}>${moreLabel}${notice}</a></div>
     <div class="rail__frame">
       ${renderHomeRailArrow("prev", "spotlight-rail", "NJ Spotlight News")}
       <div class="rail__track spotlight__track" id="spotlight-rail" role="group" aria-label="NJ Spotlight News headlines" tabindex="0">
         ${cards.map(newsCard).join("")}
-        <a class="spotlight-card spotlight-card--cta" draggable="false"${link}><span class="spotlight-card__media spotlight-card__media--cta" aria-hidden="true"></span><span class="spotlight-card__kicker">NJ Spotlight News</span><span class="spotlight-card__title">${moreLabel}</span><span class="spotlight-card__meta">Open the full site</span>${externalNotice}</a>
+        <a class="spotlight-card spotlight-card--cta" draggable="false"${link}><span class="spotlight-card__media spotlight-card__media--cta" aria-hidden="true"></span><span class="spotlight-card__kicker">NJ Spotlight News</span><span class="spotlight-card__title">${moreLabel}</span><span class="spotlight-card__meta">Open the full site</span>${notice}</a>
       </div>
       ${renderHomeRailArrow("next", "spotlight-rail", "NJ Spotlight News")}
     </div>
@@ -224,7 +227,7 @@ export function renderHomeNewsRail(cards: readonly HomeNewsCard[], settings?: Ho
       settings?.title ?? "NJ Spotlight News",
       cards.map((card) => ({
         ...card,
-        external: true,
+        external: isExternal(card.href),
         metadata: [card.category, card.dateLabel ?? "Latest coverage"].filter(Boolean).join(" · "),
       })),
     )}

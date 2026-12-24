@@ -71,6 +71,28 @@ describe("dataset release trust boundary", () => {
   it("keeps incomplete drafts separate from approved data", () => {
     expect(() => validateDatasetRelease(emptyDatasetRelease())).not.toThrow();
     expect(() => validateDatasetRelease(emptyDatasetRelease(), { complete: true })).toThrow();
+  });
+  it("keeps an empty number in a draft and refuses it at approval, and takes a typed 0", () => {
+    const release = { ...datasetRelease(), breakdowns: [{ title: "By industry", rows: [{ label: "Construction", value: 1 }] }],
+      comparators: [{ ...comparator(undefined), marginOfError: undefined }] };
+    delete release.comparators[0].marginOfError;
+    expect(() => validateDatasetRelease(release, { complete: true })).not.toThrow();
+    const empty: [string, object][] = [
+      ["value", { value: NaN }],
+      ["breakdowns.0.rows.0.value", { breakdowns: [{ title: "By industry", rows: [{ label: "Construction", value: NaN }] }] }],
+      ["comparators.0.value", { comparators: [{ ...release.comparators[0], value: NaN }] }],
+    ];
+    for (const [path, change] of empty) {
+      const draft = { ...release, ...change };
+      // The browser sends an empty number as null.
+      for (const sent of [draft, JSON.parse(JSON.stringify(draft))]) {
+        expect(() => validateDatasetRelease(sent)).not.toThrow();
+        expect(() => validateDatasetRelease(sent, { complete: true })).toThrow(`${path}: Enter a number.`);
+      }
+    }
+    expect(() => validateDatasetRelease({ ...release, value: 0 }, { complete: true })).not.toThrow();
+    // An observation without a number would be stored as missing, so a draft refuses it too.
+    expect(() => validateDatasetRelease({ ...release, points: [{ period: "2026-09-30", value: NaN }] })).toThrow("points.0.value: Enter a number.");
     expect(() => validateDatasetRelease(datasetRelease(), { complete: true })).not.toThrow();
   });
   it.each([

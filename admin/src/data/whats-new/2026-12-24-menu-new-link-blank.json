@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A new menu link starts empty",
+  "body": "A new header or footer link now starts without a label and a page. You choose both before you can save. Before, a new link was called “New link” and went to the About page, and it could be published like that.",
+  "prs": []
+}

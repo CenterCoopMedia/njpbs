@@ -263,23 +263,25 @@ it("opens the sponsor report on the newest complete month, filters it, and expor
   render(<AnalyticsSurface load={vi.fn().mockResolvedValue(report())} initialDays={30} />);
   await screen.findByRole("heading", { name: "Your audience at a glance" });
   fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
-  expect(screen.getByRole("heading", { name: "What sponsors got" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Sponsor views and clicks" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Download CSV" })).toBeEnabled();
   expect(screen.getByText(/^These numbers are a minimum: readers who decline analytics are not counted\. The one-second rule started in December 2026\./)).toBeInTheDocument();
   const table = screen.getByRole("region", { name: "Sponsor views and clicks by month and booking" });
   // The fixture ends on Sept. 15, so August is the newest complete month.
-  expect(screen.getByRole("combobox", { name: "Underwriting month" })).toHaveValue("2026-08");
-  expect(screen.getByText("Aug 2026 is complete. Download the file to send to a sponsor.")).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Month" })).toHaveValue("2026-08");
+  expect(screen.getByText("August 2026 is complete. Download the file to send to a sponsor.")).toBeInTheDocument();
   expect(within(table).getAllByRole("row")).toHaveLength(2);
-  expect(within(table).getByRole("rowheader")).toHaveTextContent("Example SponsorStandard right rail · NJ PBS · sponsor-2026");
+  expect(within(table).getByRole("rowheader")).toHaveTextContent(/^Example SponsorStandard right rail · NJ PBS$/);
+  expect(screen.queryByRole("combobox", { name: "Reporting period" })).not.toBeInTheDocument();
+  expect([...document.querySelectorAll(".bw-metric .bw-change-context")].map((node) => node.textContent)).toEqual(Array(4).fill("August 2026"));
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Underwriting month" }), { target: { value: "" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Month" }), { target: { value: "" } });
   expect(within(table).getAllByRole("row")).toHaveLength(4);
-  expect(within(table).getAllByRole("rowheader")[2]).toHaveTextContent("Aug 2026 · Standard right rail");
+  expect(within(table).getAllByRole("rowheader")[2]).toHaveTextContent("August 2026 · Standard right rail");
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Underwriting month" }), { target: { value: "2026-09" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Month" }), { target: { value: "2026-09" } });
   expect(within(table).getAllByRole("row")).toHaveLength(3);
-  expect(screen.getByText("Sep 2026 is not complete. It has counts through Sep 15, 2026.")).toBeInTheDocument();
+  expect(screen.getByText("September 2026 is not complete. It has counts through Sep 15, 2026.")).toBeInTheDocument();
 
   fireEvent.change(screen.getByRole("searchbox", { name: "Filter underwriting bookings" }), { target: { value: "In-article" } });
   expect(within(table).getAllByRole("row")).toHaveLength(2);
@@ -298,6 +300,25 @@ it("opens the sponsor report on the newest complete month, filters it, and expor
   expect(String(csvRows[1][12])).toContain("TRUNCATED");
   expect(String(csvRows[1][12])).toContain("sampled data");
   expect(analyticsCsv(csvRows)).toContain('"\'=HYPERLINK(1)"');
+});
+
+it("shows a source notice only on the tabs that use the source, and a booking ID only when a sponsor has two", async () => {
+  const mixed = structuredClone(report());
+  mixed.cloudflare = { status: "not_configured", data: null, message: "" };
+  const rows = mixed.ga4.data!.underwriting!.rows;
+  rows.push({ ...rows[2], bookingId: "sponsor-summer", impressions: 200, clicks: 200, clickThroughRate: 1 });
+  render(<AnalyticsSurface load={vi.fn().mockResolvedValue(mixed)} initialDays={30} />);
+  await screen.findByRole("heading", { name: "Your audience at a glance" });
+  expect(screen.getByText("Cloudflare is not configured.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
+  expect(screen.queryByText("Cloudflare is not configured.")).not.toBeInTheDocument();
+  const table = screen.getByRole("region", { name: "Sponsor views and clicks by month and booking" });
+  expect(within(table).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual([
+    "Example SponsorStandard right rail · NJ PBS · sponsor-2026",
+    "Example SponsorStandard right rail · NJ PBS · sponsor-summer",
+  ]);
+  expect(within(table).getByText("100%")).toBeInTheDocument();
+  expect(within(table).getByText("0.76%")).toBeInTheDocument();
 });
 
 it("counts the last day of a month as a complete month", () => {

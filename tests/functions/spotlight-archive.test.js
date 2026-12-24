@@ -229,6 +229,47 @@ it("shows the other player or the text of a story whose video is gone", async ()
   await rm(folder, { recursive: true });
 });
 
+it("puts small tables in their stories and names what a person must look at", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-archive-"));
+  const file = join(folder, "tables.ndjson");
+  const load = (rows) => importSpotlightArchive({
+    firestore, file, apply: true, only: new Set(["62"]),
+    tables: [{ slug: "hospital-stats", title: "Hospital data", csv: ["Hospital", ...Array(rows).fill("Mercy")].join("\n") }],
+  });
+  await writeChanged(file, { 62: { html: '<p>Text.</p>[datatable slug="Hospital stats"]' } });
+  await expect(load(100)).resolves.toMatchObject({ archived: 1, review: {} });
+  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  expect(published.blocks.map(({ type }) => type)).toEqual(["prose", "data_table"]);
+  await expect(load(101)).rejects.toThrow("Table hospital-stats: Add 1–100 data rows");
+  await writeChanged(file, { 62: { postType: "in-the-seat", taxonomy: [] } });
+  await expect(load(1)).resolves.toMatchObject({ archived: 0, review: { "no-district-or-party": 1 } });
+  await rm(folder, { recursive: true });
+});
+
+it("links to a video that plays only on vimeo.com", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-archive-"));
+  const file = join(folder, "linked-video.ndjson");
+  const player = (video) => `<iframe src="https://player.vimeo.com/video/${video}"></iframe>`;
+  const by = '<a href="https://vimeo.com/user1">Ann</a> on <a href="https://vimeo.com">Vimeo</a>.</p>';
+  const credited = `<!-- wp:html -->${player("7600003?h=77c76bed21")}\n<p><a href="https://vimeo.com/7600003">Vote</a> from ${by}<!-- /wp:html -->`;
+  // Vimeo's credit line keeps the address as it is, with the key in any position.
+  const captioned = `<figure>${player("7600001?h=aB12cd34ef")}<figcaption>The first forum</figcaption></figure><!-- wp:html -->${player("7600001?color=fff&amp;h=aB12cd34ef")}\n<p><a href="https://vimeo.com/7600001">Forum</a> from ${by}<!-- /wp:html -->`;
+  await writeChanged(file, { 62: { meta: {}, html: captioned + player(7600002) + credited } });
+  await importSpotlightArchive({ firestore, file, apply: true, gonePlayers: new Set(["7600003"]),
+    linkedVideos: new Map([["7600001", "Water forum"]]) });
+  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  const [first, second, other, ...rest] = published.blocks;
+  expect(rest).toEqual([]);
+  const line = [
+    { type: "text", text: "Water forum: " },
+    { type: "text", text: "Watch on Vimeo", marks: [{ type: "link", attrs: { href: "https://vimeo.com/7600001/aB12cd34ef" } }] },
+  ];
+  expect(first.data.content.content.map(({ content }) => content)).toEqual([line, [{ type: "text", text: "The first forum" }]]);
+  expect(second.data.content.content.map(({ content }) => content)).toEqual([line]);
+  expect(other.data.url).toContain("7600002");
+  await rm(folder, { recursive: true });
+});
+
 it("splits the search rows below the document size limit", () => {
   const rows = Array.from({ length: 4_100 }, (_, n) =>
     [`wp-example-news-${n}`, "Título ".repeat(30), "2020-01-01", "Ann Writer, ".repeat(20), `a-slug-${n}`]);

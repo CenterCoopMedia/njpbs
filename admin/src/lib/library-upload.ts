@@ -25,7 +25,7 @@ import {
   type UploadCollection,
 } from "./upload-batch-store";
 import { placeLibraryUpload } from "./upload-collections";
-import { uploadFailureMessage, uploadNeedsChanges, uploadUnanswered } from "./upload-failure";
+import { failureMessage, uploadNeedsChanges, uploadUnanswered } from "./upload-failure";
 import { dropUploadFile, noteUploadFailure, type RecoveredUpload } from "./upload-file-store";
 
 export type MediaUploader = (
@@ -71,7 +71,18 @@ export function libraryUploader(getIdToken: () => Promise<string>): MediaUploade
     );
     if (signal.aborted) {
       if (!asset) throw new Error(STOPPED_MESSAGE);
-      return { success: true, asset, ...(canDelete ? { recycle: () => recycle(getIdToken, asset) } : {}) };
+      return {
+        success: true,
+        asset,
+        ...(canDelete
+          ? {
+              recycle: () =>
+                recycle(getIdToken, asset).catch((error) => {
+                  throw new Error(failureMessage(error, "Try again."));
+                }),
+            }
+          : {}),
+      };
     }
     if (!asset) throw failure;
     return { success: true, asset, answerLost: true };
@@ -126,7 +137,7 @@ export function uploadFailure(error: unknown, stopped: boolean): { message: stri
     return { message: unchecked ? STOP_UNCHECKED_MESSAGE : STOPPED_MESSAGE, needsChanges: false };
   }
   return {
-    message: uploadFailureMessage(error, "The upload did not finish. Try again."),
+    message: failureMessage(error, "The upload did not finish. Try again."),
     needsChanges: uploadNeedsChanges(error),
   };
 }

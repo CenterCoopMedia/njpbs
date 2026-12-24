@@ -719,7 +719,7 @@ To publish:
 
 1. Raise `version` in the manifest and merge into the default branch. Add your commits after the commit of the installed release, and do not rewrite that history.
 2. Publish a GitHub release with a tag such as `v<version>`.
-3. An admin opens the installed plugin in Boardwalk, chooses **Review update**, and selects **Start trusted build**. Boardwalk sends the exact commit shown in the review. The admin selects **Check build status** to see the build and code review result. If Boardwalk needs help starting the build, ask the NJ PBS release owner.
+3. An admin opens the installed plugin in Boardwalk, chooses **Review update**, and selects **Start trusted build**. Boardwalk sends the exact commit shown in the review. The admin selects **Check build status** to see each step, the files to fix after a failed check, and the code review result. **Stop build** ends a build that is not needed. If Boardwalk needs help starting the build, ask the NJ PBS release owner.
 4. The host builds the version and checks its files.
 5. The code review starts after the build. The update review shows whether staff can install the update.
 6. When the build and code review pass, Boardwalk activates the version if the plugin is on and the version needs no admin approval. Otherwise Boardwalk keeps the current version. To apply the update, turn on the plugin if needed, then open **Review update** and confirm. **Recent activity** on the plugin's page shows the code review result and the update.

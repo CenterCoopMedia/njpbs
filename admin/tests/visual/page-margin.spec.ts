@@ -110,3 +110,77 @@ for (const [id, inner] of BOXES) {
     for (const side of sides) expect(side).toEqual(["0px", "0px", "0px"]);
   });
 }
+
+test("the record cards of a phone list lie on the page, without a white box behind them", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/gallery.html?embed=browsing-family-shell&family=record-list&frame=shell");
+  const table = page.locator(".record-list .browse-table");
+  await expect(table).toBeVisible();
+  for (const box of [table, page.locator(".record-list .table-frame")]) {
+    await expect(box).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  }
+  expect((await table.locator(".content-index-row").first().boundingBox())!.x).toBeCloseTo(16, 0);
+});
+
+for (const width of [390, 1440]) {
+  test(`an activity name stands on the middle line of its icon at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/gallery.html?embed=activity-populated&frame=shell");
+    const middle = async (selector: string) => {
+      const box = (await page.locator(selector).first().boundingBox())!;
+      return box.y + box.height / 2;
+    };
+    await expect(page.locator(".activity-card").first()).toBeVisible();
+    expect(Math.abs((await middle(".activity-card h4")) - (await middle(".activity-event-icon")))).toBeLessThan(2);
+  });
+}
+
+test("no text of an activity card runs under its open button on any phone width", async ({ page }) => {
+  await page.goto("/gallery.html?embed=activity-populated&frame=shell");
+  await expect(page.locator(".activity-card").first()).toBeVisible();
+  for (let width = 360; width <= 480; width += 10) {
+    await page.setViewportSize({ width, height: 900 });
+    const covered = await page.locator(".activity-card").evaluateAll((cards) => cards.map((card) => {
+      const button = card.querySelector("summary")!.getBoundingClientRect();
+      return [...card.querySelectorAll("h4, .activity-context-item, .activity-event-time")].filter((part) => {
+        const box = part.getBoundingClientRect();
+        return box.right > button.left && box.left < button.right && box.bottom > button.top && box.top < button.bottom;
+      }).length;
+    }));
+    expect(covered, `${width}px`).toEqual([0, 0]);
+  }
+});
+
+test("the names of All content have room on every laptop width", async ({ page }) => {
+  await page.goto("/gallery.html?embed=browsing-family-shell&family=library&frame=shell");
+  const name = page.locator(".content-library .content-browse-table").getByRole("columnheader", { name: "Name" });
+  await expect(name).toBeVisible();
+  // The name column was 148px at 1366px, so titles broke inside words.
+  for (let width = 1280; width <= 1920; width += 40) {
+    await page.setViewportSize({ width, height: 900 });
+    expect((await name.boundingBox())!.width, `${width}px`).toBeGreaterThanOrEqual(300);
+  }
+});
+
+test("the details of a Post move no column of All content", async ({ page }) => {
+  await page.goto("/gallery.html?embed=browsing-family-shell&family=library&frame=shell");
+  const table = page.locator(".content-library .content-browse-table");
+  await expect(table).toBeVisible();
+  const columns = () =>
+    table.locator("thead th").evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().width)));
+  const closed = new Map<number, number[]>();
+  const widths = [1280, 1366, 1440, 1600, 1920];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    closed.set(width, await columns());
+  }
+  // The row shows its commands on hover or focus.
+  const details = table.getByRole("button", { name: /^Show details for/ }).first();
+  await details.focus();
+  await details.press("Enter");
+  await expect(table.locator(".content-index-detail-row:not([hidden])")).toHaveCount(1);
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await columns(), `${width}px`).toEqual(closed.get(width));
+  }
+});

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Button, EmptyState, InlineMessage, TableFrame } from "../components/ui/Primitives";
+import { Button, EmptyState, InlineMessage, Select, TableFrame } from "../components/ui/Primitives";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import type { PreviewCoverage, UsageFriction, UsageJobs, UsageReport } from "../lib/boardwalk-usage";
 import { postFunction } from "../lib/functions";
@@ -42,7 +42,9 @@ export function BoardwalkUsageSurface({ load }: { load: UsageLoader }) {
     <div className="boardwalk-usage">
       <header className="layout-heading">
         <div>
-          <Link to={ROUTE_PATHS.reports}>Back to problem reports</Link>
+          <Link className="layout-back" to={ROUTE_PATHS.reports}>
+            Back to problem reports
+          </Link>
           <h2>Boardwalk usage analytics</h2>
           <p>
             See which destinations and tools staff rely on. These are aggregate counts; no person or content details
@@ -52,11 +54,11 @@ export function BoardwalkUsageSurface({ load }: { load: UsageLoader }) {
         <div className="boardwalk-usage-toolbar">
           <label>
             Reporting period{" "}
-            <select value={days} onChange={(event) => setDays(Number(event.target.value) as Days)}>
+            <Select value={days} onChange={(event) => setDays(Number(event.target.value) as Days)}>
               <option value={7}>Last 7 days</option>
               <option value={30}>Last 30 days</option>
               <option value={90}>Last 90 days</option>
-            </select>
+            </Select>
           </label>
           <Button disabled={pending} onClick={() => setRefresh((value) => value + 1)}>
             Refresh

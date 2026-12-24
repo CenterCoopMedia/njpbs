@@ -68,3 +68,29 @@ it("reports pin-only lookup failure with its original successful check",async()=
  const failed=await provider.refreshSpotlightReporting([config],good,{clock:()=>now+3600000,fetchImpl:async()=>new Response(null,{status:503})});
  expect(sources.spotlightReportingFor(config,failed)).toMatchObject({failed:true,checkedAt:new Date(now).toISOString(),stories:[{id:"42"}]});
 });
+
+it("reads the stories and topics of Boardwalk, and never the old site",async()=>{
+ const config=mapping();config.pins=[{source:"spotlight",id:"43"}];config.hidden=[{source:"spotlight",id:"99"}];
+ const story=(number,changes={})=>({number,slug:`story-${number}`,title:"Wages",publishedAt:"2026-10-20T12:00:00Z",labels:["Minimum wage"],...changes});
+ const requests=[];
+ const fetchImpl=async(url)=>{requests.push(url);
+  if(url.pathname==="/spotlight/topics")return Response.json([{number:7,slug:"minimum-wage",name:"Minimum wage"}]);
+  return Response.json(url.searchParams.has("pin")?[story(43,{labels:[]})]:[
+   story(42),story(281474976710656),story(44,{publishedAt:"2027-01-01T00:00:00Z"}),story(99),
+   story(45,{slug:"es/salario"}),story(46,{title:"W".repeat(301)})]);};
+ const result=await provider.refreshSpotlightReporting([config],undefined,{clock:()=>now,fetchImpl,fromBoardwalk:true});
+ expect(sources.parseSpotlightReportingSnapshot(result)).toEqual(result);
+ const {stories,failed}=sources.spotlightReportingFor(config,result);
+ expect(failed).toBe(false);
+ expect(stories.map(({href})=>href)).toEqual(["42","281474976710656","43"].map(name=>`https://njpbs.org/njspotlight/story-${name}/`));
+ expect(stories.map(({id})=>id)).toEqual(["42","281474976710656","43"]);
+ expect(requests[0].searchParams.getAll("topic")).toEqual(["Minimum wage"]);
+ expect(requests[0].searchParams.getAll("hidden")).toEqual(["99"]);
+ const [term]=await provider.readSpotlightTerms("tags","wage",{fetchImpl,fromBoardwalk:true});
+ expect(term).toMatchObject({id:7,slug:"minimum-wage",label:"Minimum wage"});
+ expect(()=>contract.parseReportingMapping({...contract.emptyReportingMapping(),spotlight:{tags:[term],categories:[]}})).not.toThrow();
+ expect(requests.some(({hostname})=>hostname.includes("njspotlightnews"))).toBe(false);
+ expect(requests.find(({searchParams})=>searchParams.has("pin")).searchParams.getAll("pin")).toEqual(["43"]);
+ const broken=await provider.refreshSpotlightReporting([config],result,{clock:()=>now,fetchImpl:async()=>new Response(null,{status:503}),fromBoardwalk:true});
+ expect(sources.spotlightReportingFor(config,broken)).toMatchObject({failed:true,stories:[{id:"42"},{},{id:"43"}]});
+});

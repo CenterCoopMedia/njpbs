@@ -234,20 +234,24 @@ function fields(value: unknown, keys: string[], path: string): asserts value is 
   if (unknown !== undefined) fail(`${path}.${unknown.slice(0, 60)}`, "Unknown field.");
 }
 function text(value: unknown, limit: number, path: string, required = true): asserts value is string {
-  if (typeof value !== "string" || value.length > limit || (required && !value.trim()))
-    fail(path, `Use ${required ? "1" : "0"} to ${limit} characters.`);
+  if (required && (typeof value !== "string" || !value.trim())) fail(path, "Fill in this field.");
+  if (typeof value !== "string" || value.length > limit) fail(path, `Use up to ${limit} characters.`);
 }
 function choice(value: unknown, choices: readonly string[], path: string) {
   if (typeof value !== "string" || !choices.includes(value)) fail(path, "Choose a listed value.");
 }
 function date(value: unknown, path: string, required: boolean) {
   if (value === "" && !required) return;
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(path, "Use a real ISO date.");
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(path, "Enter a date.");
   const parsed = new Date(`${value}T00:00:00Z`);
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value)
-    fail(path, "Use a real ISO date.");
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) fail(path, "Enter a date.");
 }
-function number(value: unknown, unit: unknown, path: string) {
+/** A draft can hold an empty number: NaN in the form, null in the stored draft. Approval needs every number. */
+function number(value: unknown, unit: unknown, path: string, complete = true) {
+  if (value === null || Number.isNaN(value)) {
+    if (!complete) return;
+    fail(path, "Enter a number.");
+  }
   if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 1e15)
     fail(path, "Use a finite number within 1 quadrillion.");
   if (unit === "percent" && (value < 0 || value > 100)) fail(path, "A proportion must be between 0 and 100.");
@@ -307,7 +311,7 @@ function breakdown(value: unknown, unit: unknown, list: string, complete: boolea
     const path = `${list}.rows.${index}`;
     fields(row, ["label", "value", "marginOfError"], path);
     text(row.label, MAX_BREAKDOWN_LABEL, `${path}.label`, complete);
-    number(row.value, unit, `${path}.value`);
+    number(row.value, unit, `${path}.value`, complete);
     margin(row.marginOfError, unit, `${path}.marginOfError`);
     const label = row.label.trim();
     if (label && labels.has(label)) fail(`${path}.label`, "Use each category once.");
@@ -361,7 +365,7 @@ export function validateDatasetRelease(
     fail("release", "The release exceeds 200 KiB.");
   text(value.label, 300, "label", complete);
   choice(value.unit, DATASET_UNITS, "unit");
-  number(value.value, value.unit, "value");
+  number(value.value, value.unit, "value", complete);
   margin(value.marginOfError, value.unit, "marginOfError");
   period(value.period, "period", complete);
   geography(value.geography, "geography", complete);
@@ -380,7 +384,7 @@ export function validateDatasetRelease(
   choice(value.changeKind, ["new_release", "correction"], "changeKind");
   text(value.changeNote, 2000, "changeNote", complete && value.changeKind === "correction");
   if (!Array.isArray(value.points) || value.points.length > 240 || (complete && !value.points.length))
-    fail("points", "Use 1 to 240 ordered observations.");
+    fail("points", "Add 1 to 240 observations.");
   let previous = "";
   for (const [index, point] of value.points.entries()) {
     const path = `points.${index}`;
@@ -409,7 +413,7 @@ export function validateDatasetRelease(
     );
     text(comparator.label, 300, `${path}.label`, complete);
     if (comparator.unit !== value.unit) fail(path, "Comparisons must use the same unit.");
-    number(comparator.value, comparator.unit, `${path}.value`);
+    number(comparator.value, comparator.unit, `${path}.value`, complete);
     margin(comparator.marginOfError, comparator.unit, `${path}.marginOfError`);
     period(comparator.period, `${path}.period`, complete);
     geography(comparator.geography, `${path}.geography`, complete);
@@ -441,7 +445,7 @@ export function emptyDatasetRelease(): DatasetRelease {
   return {
     label: "",
     unit: "number",
-    value: 0,
+    value: NaN,
     period: { start: "", end: "", label: "" },
     geography: { level: "state", code: "NJ", label: "New Jersey" },
     adjustment: "not_applicable",

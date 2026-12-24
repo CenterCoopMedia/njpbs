@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AsyncActionButton, Button } from "../ui/Primitives";
-import { HttpError } from "../../lib/functions";
+import { HttpError, RequestNotDispatchedError } from "../../lib/functions";
 import {
   cancelVideoUpload,
   startVideoUpload,
   transferVideo,
+  VideoPartRequestError,
   VideoUploadCompletedError,
   VideoUploadValidationError,
   type VideoUploadSession,
@@ -20,9 +21,11 @@ import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cach
 import { videoVersionFailure } from "../../lib/video-version-text";
 import { videoFilePeriods } from "../../lib/file-history";
 import { focusAfterReply } from "../../lib/focus-after-reply";
+import { whenItsTurn } from "../../lib/wait-for-turn";
 import { FileHistoryList } from "./FileHistoryList";
 import { VideoReplacementReview, type WaitingVideoVersion } from "./VideoReplacementReview";
 import "./MediaReplaceButton.css";
+import { failureMessage, uploadUnanswered } from "../../lib/upload-failure";
 
 const ACCEPT = ".mp4,.m4v,.mov,.webm,.mpeg,.mpg,.mkv,.avi,.wmv,.mxf";
 const restoreTime = new Intl.DateTimeFormat("en-US", {
@@ -36,6 +39,19 @@ const videoVersion = (asset: SourceMediaAssetSummary) =>
   JSON.stringify([asset.fileVersion, asset.approvalVersions?.viewingCopy]);
 const observedState = (asset: SourceMediaAssetSummary) =>
   JSON.stringify([videoVersion(asset), asset.replacement?.state, asset.replacement?.errorCode]);
+const UPLOAD_GONE_MESSAGE =
+  "The saved upload is no longer available. Choose Replace file to start again. The current file is unchanged.";
+/** A failed file upload names the button that continues it. Another failed action keeps its own reason. */
+function replacementFailure(cause: unknown, uploading: boolean, saved: boolean): string {
+  // Before the upload started, these answers are about the video itself, and the server says what is wrong.
+  if (uploading && saved && cause instanceof HttpError && [404, 410].includes(cause.status)) return UPLOAD_GONE_MESSAGE;
+  const stopped =
+    cause instanceof VideoPartRequestError ||
+    (!(cause instanceof HttpError) && !(cause instanceof RequestNotDispatchedError) && uploadUnanswered(cause));
+  if (uploading && saved && stopped)
+    return "The new video did not finish uploading. Choose Resume replacement, then select the same file.";
+  return failureMessage(cause, "The request failed. The current video is unchanged.");
+}
 interface SavedTransfer {
   requestId: string;
   expectedVersion: number;
@@ -99,6 +115,7 @@ export function VideoReplaceButton({
   callbacks.current = { onUpdated, onBusyChange };
   const [file, setFile] = useState<File | null>(null),
     [busy, setBusy] = useState(false);
+  const [waitingForTurn, setWaitingForTurn] = useState(false);
   const [confirming, setConfirming] = useState<"rollback" | "viewing_copy" | null>(null),
     [error, setError] = useState("");
   const [statusError, setStatusError] = useState(""),
@@ -222,6 +239,10 @@ export function VideoReplaceButton({
     setFile(null);
     setConfirming(null);
   }
+  function cancelDialog() {
+    if (waitingForTurn) controller.current?.abort();
+    else if (!inFlight.current) finishDialog();
+  }
   async function showHistory() {
     if (historyRequest.current) return;
     historyRequest.current = true;
@@ -254,7 +275,15 @@ export function VideoReplaceButton({
     try {
       if (confirming) {
         const send = confirming === "rollback" ? rollbackVideoReplacement : requestVideoViewingCopy;
-        const result = await send(await getIdToken(), asset.id, expectedVersion);
+        const { signal } = controller.current;
+        const result = await whenItsTurn(
+          async () => {
+            const token = await getIdToken();
+            signal.throwIfAborted();
+            return send(token, asset.id, expectedVersion);
+          },
+          { signal, onWait: () => setWaitingForTurn(true) },
+        );
         if (alive.current) callbacks.current.onUpdated(result.asset);
       } else if (file) {
         const requireActiveSession = Boolean(transfer.current);
@@ -338,12 +367,14 @@ export function VideoReplaceButton({
         if (typeof upload.sessionId === "string" && upload.assetId === asset.id)
           store({ ...transfer.current, session: upload });
       }
+      if (confirming && controller.current.signal.aborted) {
+        finishDialog();
+        return;
+      }
       setError(
         controller.current.signal.aborted
           ? "Upload paused. Choose the same file to resume, or cancel the saved replacement."
-          : cause instanceof Error
-            ? cause.message
-            : "The request failed. The current video is unchanged.",
+          : replacementFailure(cause, Boolean(file), Boolean(transfer.current?.session)),
       );
       if (
         file &&
@@ -358,6 +389,7 @@ export function VideoReplaceButton({
       inFlight.current = false;
       if (alive.current) {
         setBusy(false);
+        setWaitingForTurn(false);
         callbacks.current.onBusyChange(false);
       }
     }
@@ -373,7 +405,7 @@ export function VideoReplaceButton({
     try {
       const saved = transfer.current;
       if (!saved?.session)
-        throw Error("Choose the original file again to recover the upload session before canceling.");
+        throw Error("Choose Resume replacement and select the original file again. Then you can cancel this upload.");
       await cancelVideoUpload(getIdToken, asset.sourceId, saved.session);
       store();
       setError("");
@@ -388,10 +420,8 @@ export function VideoReplaceButton({
       } else if (cause instanceof HttpError && [404, 410].includes(cause.status)) {
         store();
         setError("");
-        setMessage(
-          "The saved upload is no longer available. Choose Replace file to start again. The current file is unchanged.",
-        );
-      } else setError(cause instanceof Error ? cause.message : "Cancellation failed. Try again.");
+        setMessage(UPLOAD_GONE_MESSAGE);
+      } else setError(failureMessage(cause, "Cancellation failed. Try again."));
     } finally {
       inFlight.current = false;
       if (alive.current) {
@@ -509,11 +539,11 @@ export function VideoReplaceButton({
         aria-describedby={descriptionId}
         onKeyDown={(event) => {
           event.stopPropagation();
-          if (event.key === "Escape" && inFlight.current) event.preventDefault();
+          if (event.key === "Escape" && inFlight.current && !waitingForTurn) event.preventDefault();
         }}
         onCancel={(event) => {
           event.preventDefault();
-          if (!inFlight.current) finishDialog();
+          cancelDialog();
         }}
         onClose={() => {
           if (inFlight.current) dialog.current?.showModal();
@@ -553,10 +583,10 @@ export function VideoReplaceButton({
                   : "Confirm replacement"
             }
             pending={busy}
-            pendingLabel="Sending…"
+            pendingLabel={waitingForTurn ? "Waiting for its turn" : "Sending…"}
             onClick={() => void run()}
           />
-          <Button ref={cancel} disabled={busy} onClick={finishDialog}>
+          <Button ref={cancel} disabled={busy && !waitingForTurn} onClick={cancelDialog}>
             Cancel
           </Button>
         </div>
@@ -569,7 +599,11 @@ export function VideoReplaceButton({
         ) : null}
         {busy && confirming ? (
           <p role="status">
-            {confirming === "rollback" ? `Restoring the previous ${previousName}…` : "Requesting a new viewing copy…"}
+            {confirming === "rollback"
+              ? `Restoring the previous ${previousName}…`
+              : waitingForTurn
+                ? "Other videos are still being processed. This copy starts by itself when a place is free. Keep this tab open."
+                : "Requesting a new viewing copy…"}
           </p>
         ) : null}
       </dialog>

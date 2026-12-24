@@ -4283,6 +4283,68 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(2));
   });
 
+  it("offers an earlier version of a published page that has no edits", async () => {
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={admin}
+          editorLockActor={lockActor}
+          editorLockClient={fakeEditorLockClient().client}
+          loadPage={async () => ({ ...(await storedPage()), status: "published" })}
+          loadRevisions={async () => ({
+            success: true,
+            nextCursor: null,
+            entries: [{
+              id: "revision-2",
+              action: "update",
+              actorUid: "editor-1",
+              actorEmail: "editor@example.com",
+              at: "2026-08-12T20:15:00.000Z",
+              beforeVersion: 1,
+              version: 2,
+              beforeStatus: "draft",
+              status: "draft",
+              beforeBlockCount: 1,
+              blockCount: 1,
+              mediaReferenceCount: 0,
+              mediaReferencesAdded: 0,
+              mediaReferencesRemoved: 0,
+              beforeTruncated: false,
+              diffAvailable: true,
+              changedFields: ["title"],
+              changedFieldCount: 1,
+              changedFieldsTruncated: false,
+            }],
+          })}
+          loadRevision={async () => ({
+            success: true,
+            revision: {
+              id: "revision-2",
+              collection: "cmsPages",
+              documentId: "home",
+              action: "update",
+              actorUid: "editor-1",
+              actorEmail: "editor@example.com",
+              at: "2026-08-12T20:15:00.000Z",
+              beforeTruncated: false,
+              before: { title: "Earlier home", version: 1 },
+              after: { title: "Historical home", version: 2 },
+            },
+          })}
+          restoreRevision={vi.fn()}
+          surface={{ kind: "page", pageId: "home", section: "home" }}
+        />
+      </MemoryRouter>,
+    );
+
+    await screen.findByDisplayValue("Original headline");
+    fireEvent.click(screen.getByRole("button", { name: "Revision history" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Inspect version 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore version 2" }));
+
+    expect(screen.getByText(/^This starts a draft with the content of version 2\./)).toBeInTheDocument();
+  });
+
   it("reserves a clean editor for restore and freezes both page editors until reload", async () => {
     const locks = fakeEditorLockClient();
     const pendingRestore = deferred<RestoreRevisionResponse>();
@@ -5855,6 +5917,44 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     // Asking never takes the record; the holder is still the holder.
     expect(locks.currentLock()?.ownerId).toBe("fixture-editor");
     expect(screen.queryByRole("button", { name: "Ask to edit" })).toBeNull();
+  });
+
+  it.each([
+    { label: "shows the latest text", edited: false, expected: "Saved by Jordan" },
+    { label: "keeps unsaved work", edited: true, expected: "My unsaved words" },
+  ])("$label when the other person's session ends", async ({ edited, expected }) => {
+    globalThis.localStorage.clear();
+    const locks = fakeEditorLockClient();
+    let headline = "Original headline";
+    const loadPage = vi.fn(async (...args: Parameters<typeof storedPage>) => {
+      const stored = await storedPage(...args);
+      return JSON.parse(
+        JSON.stringify(stored).replaceAll("Original headline", headline),
+      ) as typeof stored;
+    });
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={admin}
+          editorLockActor={lockActor}
+          editorLockClient={locks.client}
+          loadPage={loadPage}
+          surface={{ kind: "page", pageId: "home", section: "home" }}
+        />
+      </MemoryRouter>,
+    );
+    const heading = await findHeadingField();
+    await waitFor(() => expect(locks.currentLock()?.ownerId).toBe(lockActor.id));
+    if (edited) fireEvent.change(heading, { target: { value: expected } });
+
+    act(() => locks.emit(courtesyLock("fixture-editor", "Jordan Editor")));
+    await screen.findByText("Jordan Editor took over this record");
+    headline = "Saved by Jordan";
+    const reads = loadPage.mock.calls.length;
+    await act(async () => locks.emit(null));
+
+    expect(await screen.findByDisplayValue(expected)).toBeTruthy();
+    expect(loadPage.mock.calls.length > reads).toBe(!edited);
   });
 
   it("shows the holder an incoming ask and hands the record over on request", async () => {

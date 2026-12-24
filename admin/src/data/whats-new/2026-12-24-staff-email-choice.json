@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "new",
   "title": "Get an email when something needs you",
-  "body": "Boardwalk now sends you an email when your story does not go live, your upload stops, your transcript does not finish, or a colleague assigns you a comment or mentions you. Only a story that does not go live comes at night; the rest waits until 7:00 AM and comes as one email. You can choose Everything, Only urgent or None under Email me about in Account settings.",
+  "body": "Boardwalk now sends you an email when your story does not go live, your upload stops, your transcript does not finish, or a colleague assigns you a comment or mentions you. No email comes from midnight to 7:00 AM ET. What still needs you then comes in one email. You can choose Everything, Only urgent or None under Email me about in Account settings.",
   "prs": []
 }

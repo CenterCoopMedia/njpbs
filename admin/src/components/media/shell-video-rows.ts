@@ -102,11 +102,11 @@ export function shellVideoRows(
             : canceling
               ? { message: "Canceling upload." }
               : phase === "finishing"
-                ? { message: "Bytes uploaded. Verifying the upload." }
+                ? { message: "Uploaded. Checking the file." }
                 : phase === "waiting"
                   ? { message: "Waiting for its turn. Keep this tab open." }
                   : queued
-                    ? { message: "Approved and waiting for an upload slot." }
+                    ? { message: "Waiting for another upload to finish." }
                     : {}),
           ...actions,
         };

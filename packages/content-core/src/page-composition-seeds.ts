@@ -884,7 +884,7 @@ const FAQ_SEED = seed(
       proseWithLink(["Members should go to njpbs.org for updates."], "NJ PBS", "https://njpbs.org/"),
     ),
   ],
-  { noindex: true },
+  { noindex: false },
 );
 
 const ACCESSIBILITY_SEED = seed(

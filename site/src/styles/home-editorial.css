@@ -21,7 +21,6 @@
 /* Optional Home presentations. The existing carousel and horizontal shelves keep
    their own styles; the same bytes are imported by the Boardwalk preview frame. */
 .home-editorial {
-  box-sizing: border-box;
   max-width: var(--wrap);
   margin-inline: auto;
   padding: 0 var(--gutter) var(--home-section-gap);
@@ -271,7 +270,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--home-shelf-row-gap) var(--home-shelf-gap);
-  box-sizing: border-box;
   max-width: var(--wrap);
   margin: 0 auto;
   padding: 0 var(--gutter);

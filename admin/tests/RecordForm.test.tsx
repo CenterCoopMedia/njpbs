@@ -839,11 +839,15 @@ describe("RecordForm", () => {
     );
   });
 
-  it("shows the search title as the social title of an NJ Spotlight story, as the shared link does", () => {
+  // The public page shows an archived Post as an NJ Spotlight story, also without the label.
+  it.each([
+    ["the label", { spotlightNews: true }],
+    ["the archive", { published: { metadata: { spotlightArchive: true } } }],
+  ])("shows the search title as the social title of an NJ Spotlight story by %s", (_name, mark) => {
     render(
       <RecordForm
         kind="post"
-        initial={{ title: "5", spotlightNews: true, seo: { title: "Primary spending is low" } }}
+        initial={{ title: "5", ...mark, seo: { title: "Primary spending is low" } }}
         initialIsClean
         onSave={() => {}}
         canSave

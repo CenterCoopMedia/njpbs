@@ -35,12 +35,14 @@ import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { FieldRenderer } from "./FieldRenderer";
 import { NewsletterSignupEditor } from "./NewsletterSignupEditor";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { FittedSettingsPreview, SettingsPreviewSummary, SettingsPreviewWidthControls } from "./SettingsBannerPreview";
 import {
   SettingsInspector,
   useSettingsDirty,
   useSettingsPreviewWidth,
   useSettingsSectionActive,
+  SettingsActions,
 } from "./SettingsWorkspace";
 import { ActionControl } from "./ui/ActionControl";
 import { Checkbox } from "./ui/Checkbox";
@@ -736,6 +738,20 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
         <SettingsInspector label="Story CTA sample preview and publication">
           <h3>Sample story preview</h3>
           <SampleStoryPreview rules={draft.rules} />
+          <SettingsVersions
+            settingsId={STORY_CTAS_SETTINGS_ID}
+            savedVersion={ready.version}
+            draft={draft}
+            saved={ready.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={(values) => values}
+            onReplace={(next) => {
+              setDraft(next);
+              setSelectedId(next.rules[0]?.id);
+              setMessage(undefined);
+            }}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}
@@ -746,7 +762,7 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
           />
         </SettingsInspector>
 
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft keeps changes private. Publish updates automatic CTAs on story pages through the existing fast
             settings publication.
@@ -774,7 +790,7 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
               onClick={publishSaved}
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

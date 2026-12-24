@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Upload messages say what to do",
+  "body": "When an upload or a media change fails, the message now uses plain words and names the button to choose.",
+  "prs": []
+}

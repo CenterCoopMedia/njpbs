@@ -80,6 +80,7 @@ import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/function
 import {
   COVERAGE_LIST_LIMITS,
   GALLERY_PRESENTATION_SPECS,
+  IMAGE_GALLERY_MAX,
   NESTED_MEDIA_COLLECTION_MAX,
   galleryPresentation,
   isRichTextDoc,
@@ -282,6 +283,10 @@ interface BlockSurfaceProps {
   onRemoveImage?: (trigger: HTMLButtonElement) => void;
   onConvertCoverage?: (entries: CoverageEntry[]) => void;
   coverageCardCapacity?: number;
+  /** The different media files the whole post or page uses now. */
+  usedMediaIds?: ReadonlySet<string>;
+  /** The most images one gallery holds in this post or page. */
+  galleryMax?: number;
   showPageSeedAssets?: boolean;
   textLinkActions?: boolean;
   homeShelf?: boolean;
@@ -303,6 +308,8 @@ export function InlineBlockSurface({
   onRemoveImage,
   onConvertCoverage,
   coverageCardCapacity = Number.POSITIVE_INFINITY,
+  usedMediaIds = NO_MEDIA_IDS,
+  galleryMax = IMAGE_GALLERY_MAX,
   showPageSeedAssets = false,
   textLinkActions = false,
   homeShelf = false,
@@ -451,6 +458,8 @@ export function InlineBlockSurface({
       return (
         <InlineImageGallery
           block={block}
+          usedMediaIds={usedMediaIds}
+          galleryMax={galleryMax}
           hasError={hasError}
           errorId={errorId}
           loadMedia={loadMedia}
@@ -1404,8 +1413,12 @@ function InlineCtaRow({ block, hasError, errorId, onChange, textLinkActions = fa
 // There is no parallel render-only identity layer: the id travels through save, reorder,
 // undo, redo, and reload (#1127).
 
+const NO_MEDIA_IDS: ReadonlySet<string> = new Set();
+
 function InlineImageGallery({
   block,
+  usedMediaIds = NO_MEDIA_IDS,
+  galleryMax = IMAGE_GALLERY_MAX,
   hasError,
   errorId,
   loadMedia,
@@ -1419,20 +1432,37 @@ function InlineImageGallery({
   const storedImages: readonly unknown[] = Array.isArray(block.data.images) ? block.data.images : [];
   const images = storedImages.map(imageFromValue);
   const noticeRemoval = useRemovalNotice();
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const room = Math.max(0, galleryMax - images.length);
+  const limitText =
+    galleryMax < IMAGE_GALLERY_MAX
+      ? `A gallery on a page holds ${galleryMax} images. A gallery in a post holds ${IMAGE_GALLERY_MAX}.`
+      : `A gallery holds ${galleryMax} images.`;
+
+  function refuseImages(chosen: readonly { id: string }[]): string | null {
+    if (chosen.length > room)
+      return `You can add ${room} more ${room === 1 ? "image" : "images"}. ${limitText} The last images were not selected.`;
+    // The save counts each different file once, wherever the post or page uses it.
+    const newFiles = Math.max(0, IMAGE_GALLERY_MAX - usedMediaIds.size);
+    if (chosen.filter(({ id }) => !usedMediaIds.has(id)).length > newFiles)
+      return `You can add ${newFiles} more new ${newFiles === 1 ? "file" : "files"}. A post or page holds ${IMAGE_GALLERY_MAX} different files. The last images were not selected.`;
+    return null;
+  }
 
   function commit(next: readonly unknown[]) {
     onChange({ ...block.data, images: next });
   }
 
-  function addImage() {
+  function addImages(assetIds: readonly string[]) {
     // Seeded from the gallery's own item descriptors, so a sub-field added to the item
     // shape reaches a new image without a second hand-written literal to remember.
     commit([
       ...storedImages,
-      {
+      ...assetIds.map((assetId) => ({
         ...imageFromValue(emptyItem(GALLERY_ITEM_FIELDS)),
+        assetId,
         itemId: mintCollectionItemId(),
-      },
+      })),
     ]);
   }
 
@@ -1533,11 +1563,26 @@ function InlineImageGallery({
       </div>
       <Button
         className="inline-collection-add"
-        disabled={images.length >= NESTED_MEDIA_COLLECTION_MAX}
-        onClick={addImage}
+        disabled={room === 0}
+        onClick={() => (loadMedia ? setChooserOpen(true) : addImages([""]))}
       >
-        Add image
+        {loadMedia ? "Add images" : "Add image"}
       </Button>
+      {room === 0 ? <p className="field-hint">{limitText} Remove an image to add another.</p> : null}
+      {chooserOpen && loadMedia ? (
+        <MediaChooserDialog
+          open
+          title="Choose images"
+          confirmLabel="Add images"
+          types={["image"]}
+          description="For the image gallery. They are added in the order in which you choose them."
+          loadMedia={loadMedia}
+          categories={mediaCategories}
+          onClose={() => setChooserOpen(false)}
+          refuseChoice={refuseImages}
+          onChooseMany={(assets) => addImages(assets.map((asset) => asset.id))}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1928,6 +1973,13 @@ function coverageConversionCopy(inspection: CoverageProseInspection, cardCapacit
       `Link cards can keep titles up to ${COVERAGE_LIST_LIMITS.title} characters, sources up to ${COVERAGE_LIST_LIMITS.outlet}, and links up to ${COVERAGE_LIST_LIMITS.url}. This text is longer. Shorten it, or keep it as text.`,
     );
   }
+  // Conversion replaces the whole block, so it is never offered over text that no card would hold.
+  // One link line in an ordinary story gets no message.
+  if (inspection.convertible && inspection.leftover && inspection.entries.length > 1) {
+    messages.push(
+      `This text has ${inspection.entries.length} outside articles and other sentences. To turn the articles into link cards, first move the other sentences into their own text block.`,
+    );
+  }
   if (inspection.entries.length > cardCapacity) {
     messages.push(
       `This page has room for ${cardCapacity} more link ${cardCapacity === 1 ? "card" : "cards"}. This text has ${inspection.entries.length} articles. Remove other content or split the list before converting.`,
@@ -2002,7 +2054,8 @@ function InlineProse({
   }
   const inspection = inspectCoverageProse(content);
   const blockedCopy = onConvertCoverage ? coverageConversionCopy(inspection, coverageCardCapacity) : [];
-  const canConvert = inspection.convertible && inspection.entries.length <= coverageCardCapacity;
+  const canConvert =
+    inspection.convertible && !inspection.leftover && inspection.entries.length <= coverageCardCapacity;
   return (
     <div className="inline-block-surface inline-prose">
       <RichTextEditor
@@ -2019,9 +2072,6 @@ function InlineProse({
             This text looks like {inspection.entries.length}{" "}
             {inspection.entries.length === 1 ? "outside article" : "outside articles"}. Link cards let you edit, move,
             show, or hide each title, source, date, and link.
-            {inspection.leftover
-              ? " Other sentences in this block will be removed. Move any introduction into its own text block first."
-              : ""}
           </p>
           <Button onClick={() => onConvertCoverage(inspection.entries)}>Turn into link cards</Button>
         </div>

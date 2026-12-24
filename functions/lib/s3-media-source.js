@@ -116,7 +116,7 @@ async function verifyTarget(client, target, options) {
   } catch (error) {
     if (missingObject(error)) {
       if (target.kind === "original") {
-        throw new SourceObjectError(404, "Media asset not found");
+        throw new SourceObjectError(404, "This video is no longer in the library.");
       }
       throw new SourceObjectError(409, "The requested rendition is not available");
     }

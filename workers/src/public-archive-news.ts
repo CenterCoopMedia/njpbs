@@ -1,6 +1,7 @@
 import type { SpotlightNewsPage } from "../../cms-api/src/spotlight-stories";
 import { cardImage, type ImageFrame } from "../../packages/content-core/src/cms-image-variants";
 import { formatEditorialDate } from "../../packages/content-core/src/editorial-date-format";
+import { pageLinksHtml } from "../../packages/content-core/src/page-links";
 import { escapeHtml } from "./public-archive-author";
 import type { ShellPage } from "./public-shell";
 
@@ -25,7 +26,7 @@ const OTHER_FRAMES: ImageFrame[] = [{ media: "(max-width: 600px)", width: "7rem"
 function picture(image: NonNullable<LeadStory["image"]>, first: boolean): string {
   const { src, srcset, sizes, width, height } = cardImage(image, first ? FIRST_FRAMES : OTHER_FRAMES);
   const small = srcset ? ` srcset="${escapeHtml(srcset)}" sizes="${escapeHtml(sizes!)}"` : "";
-  return `<span class="news-section__picture"><img src="${escapeHtml(src)}"${small} width="${width}" height="${height}" alt=""${first ? ' fetchpriority="high"' : ""}></span>`;
+  return `<span class="news-section__picture"><img src="${escapeHtml(src)}"${small} width="${width}" height="${height}" alt=""${first ? ' fetchpriority="high"' : ' loading="lazy"'}></span>`;
 }
 
 const language = ({ spanish }: { spanish: boolean }) => (spanish ? ' lang="es"' : "");
@@ -38,9 +39,6 @@ function leadStory(story: LeadStory, index: number): string {
   return `<li><a href="/njspotlight/${escapeHtml(story.slug)}/">${story.image ? picture(story.image, index === 0) : ""}<h2${language(story)}>${escapeHtml(story.title)}</h2></a><div>${summary}${credit(story)}</div></li>`;
 }
 
-const pageLink = (page: number, label: string, rel: string) =>
-  `<a class="btn" rel="${rel}" href="/njspotlight/${page > 1 ? `page/${page}/` : ""}">${label}</a>`;
-
 /** The home of NJ Spotlight News: the newest articles, the main topics, and then all other stories. */
 export function newsPage({ total, page, pages, lead, stories }: SpotlightNewsPage): Omit<ShellPage, "address"> {
   const topics = TOPICS.map(
@@ -50,10 +48,13 @@ export function newsPage({ total, page, pages, lead, stories }: SpotlightNewsPag
     (story) =>
       `<li><a href="/njspotlight/${escapeHtml(story.slug)}/"${language(story)}>${escapeHtml(story.title)}</a>${story.video ? " <span>Video</span>" : ""}${credit(story)}</li>`,
   );
-  const links =
-    pages > 1
-      ? `<nav class="archive-author__pages" aria-label="Pages">${page > 1 ? pageLink(page - 1, "Newer stories", "prev") : ""}<span>Page ${page.toLocaleString("en-US")} of ${pages.toLocaleString("en-US")}</span>${page < pages ? pageLink(page + 1, "Older stories", "next") : ""}</nav>`
-      : "";
+  const links = pageLinksHtml({
+    page,
+    pages,
+    href: (to) => `/njspotlight/${to > 1 ? `page/${to}/` : ""}`,
+    previous: "Newer stories",
+    next: "Older stories",
+  });
   return {
     title: page > 1 ? `NJ Spotlight News, page ${page}` : "NJ Spotlight News",
     description: "News about the issues that matter to New Jersey, from NJ Spotlight News.",

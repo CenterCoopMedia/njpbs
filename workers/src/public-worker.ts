@@ -2,6 +2,7 @@ import { escapeHtml } from "../../packages/content-core/src/content-model";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
 import { serveSpotlightArchiveRedirect } from "./spotlight-archive-redirect";
+import { servePostsPage } from "./public-posts-pages";
 import { servePublicRssRoutes } from "./public-rss-routes";
 import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS } from "../../packages/content-core/src/spotlight-archive-paths";
 export { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
@@ -10,6 +11,7 @@ import { generatedHeadingLevelAt, renderBlock } from "../../packages/content-cor
 import { contentBlockHtml, renderContentGroups } from "../../packages/content-core/src/content-row-render";
 import { createReadingSections } from "../../packages/content-core/src/reading-sections";
 import { contactPageFallback } from "../../packages/content-core/src/contact-page-fallback";
+import { breadcrumbJsonLd, jsonLdHtml } from "../../site/src/lib/structured-data";
 import {
   groupLinkCardDirectories,
   renderLinkCardDirectory,
@@ -73,7 +75,7 @@ type ContactRenderPage = Pick<
   | "heroBackgroundPosition"
   | "publishedLayout"
 >;
-type ContactRenderSource = { kind: "cms"; sourceVersion: number } | { kind: "fallback" };
+type ContactRenderSource = { kind: "cms"; sourceVersion: number } | { kind: "fallback"; keepBuiltRobots?: boolean };
 
 let projectionLookup: Promise<PublicPageProjection> | undefined;
 let refreshBackoffUntil = 0;
@@ -397,12 +399,18 @@ function transformedContact(response: Response, page: ContactRenderPage, source:
     })
     .on('meta[name="robots"]', {
       element(element) {
-        element.remove();
+        // After a failed lookup, only the built page knows the saved search setting.
+        if (source.kind === "cms" || !source.keepBuiltRobots) element.remove();
       },
     })
     .on('script[type="application/ld+json"]', {
       element(element) {
         if (page.noindex) element.remove();
+        // The built breadcrumb can name an older or withdrawn title.
+        else
+          element.setInnerContent(jsonLdHtml(breadcrumbJsonLd(page.title, "/contact/", "https://njpbs.org")), {
+            html: true,
+          });
       },
     })
     .on('[data-cms-runtime-hero="contact"]', {
@@ -444,7 +452,9 @@ function transformedContact(response: Response, page: ContactRenderPage, source:
 }
 
 export function servePublicRequest(request: Request, deps: PublicWorkerDependencies): Promise<Response> {
-  return servePublicRssRoutes(request, (routed) => servePublicPageRequest(routed, deps));
+  return servePublicRssRoutes(request, (routed) =>
+    servePostsPage(routed, (list) => servePublicPageRequest(list, deps)),
+  );
 }
 
 async function servePublicPageRequest(request: Request, deps: PublicWorkerDependencies): Promise<Response> {
@@ -506,7 +516,9 @@ async function servePublicPageRequest(request: Request, deps: PublicWorkerDepend
     return withContactReceiptCors(withSecurityHeaderBaseline(response));
   } catch {
     return withContactReceiptCors(
-      withSecurityHeaderBaseline(transformedContact(asset, committedContactPage(), { kind: "fallback" })),
+      withSecurityHeaderBaseline(
+        transformedContact(asset, committedContactPage(), { kind: "fallback", keepBuiltRobots: true }),
+      ),
     );
   }
 }

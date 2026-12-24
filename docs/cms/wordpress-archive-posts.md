@@ -2,7 +2,8 @@
 
 `scripts/import-wordpress-archive-posts.mjs` reads a version 2 interchange file
 from the [extractor](wordpress-archive-interchange.md) and creates one draft
-Post for each published article, special report, video and podcast episode. It
+Post for each published article, special report, video, podcast episode, special and
+candidate profile. It
 publishes nothing. `--apply` works on a local emulator only, because thousands
 of archive stories in `cmsPosts` slow down the site (#2068). Load an archive with
 `scripts/import-spotlight-archive.mjs`, which has its own collection.
@@ -45,6 +46,14 @@ published Post has. It leaves out stories that are already Posts.
 - `--gone-players gone.json` is a JSON list of video, recording and chart ids that their services no
   longer have. The story shows its other player or its text, and no empty box. A story that has
   nothing else says in one line that the video, recording or chart is no longer available.
+- `--linked-videos linked.json` is a JSON object with the ids and titles of Vimeo videos that play only
+  on vimeo.com. The story shows the title and a link "Watch on Vimeo" in place of the player.
+- `--tables tables.json` puts small data tables into their stories. The search tables of the old site
+  are not in the WordPress export: a story has only the code `[datatable slug="hospice"]`. The file is a
+  JSON list of `{ "slug", "title", "csv" }`, with the old name of the table and CSV text with a header
+  row. The code becomes a data table block, which readers can search and sort. The limits of that block
+  apply: 12 columns, 100 rows and 80,000 characters. The import stops and names a larger table. A
+  table that the file does not name stays out of its story.
 - The public site serves an archive story at `/njspotlight/<slug>/` when no Post
   answers there.
 - In Boardwalk, **Posts > NJ Spotlight archive** searches titles, bylines and dates.
@@ -91,6 +100,12 @@ published Post has. It leaves out stories that are already Posts.
 - The lead of a video is its player: the public YouTube copy, or the PBS
   player, with the featured photo as the poster. The lead of another story is
   its featured photo. A copy of that photo in the body is dropped, unless it has a link.
+- A `special` is an event or a report with parts. Each page ends with the list of all pages. A part
+  shows the title of its special as the summary, and takes its section. It also takes the date of the special
+  when that is earlier, because WordPress gave most parts the day of an old import.
+- An `in-the-seat` story is the profile of a candidate in the elections of 2019. It opens with the district, the
+  party and the election, and its video when PBS has one. Its tags are "In the Seat" and the legislative
+  district, and the old district and party lists lead to those topic pages.
 - A link to another imported story goes to that story's new address.
 - Categories and tags come from the [category and tag map](wordpress-archive-interchange.md#category-and-tag-map).
 - Bylines are custom credits named from the story's Co-Authors Plus terms:
@@ -98,8 +113,8 @@ published Post has. It leaves out stories that are already Posts.
   guest profile linked to the account), then `--byline-map` entries
   (a JSON object mapping WordPress logins or `cap-<login>` slugs to display
   names for accounts omitted from the WXR export). A story with no byline term
-  uses its WordPress author. A "Number of the day" item has no byline, as on
-  its WordPress page.
+  uses its WordPress author. A "Number of the day" item, a special and a
+  candidate profile have no byline, as on their WordPress pages.
 - `spotlightNews` is on and the draft is unassigned, so staff choose its
   section. `date` is the original station-local day.
 - The slug is the WordPress slug when Boardwalk accepts it, otherwise one made

@@ -248,6 +248,10 @@ function SignedOutView({
       </div>
 
       {sessionEnded && <InlineMessage tone="warning">{SESSION_ENDED_MESSAGE}</InlineMessage>}
+      {/* The old WordPress staff addresses lead here (workers/src/public-archive-old-links.ts). */}
+      {new URLSearchParams(window.location.search).get("from") === "njspotlight" && (
+        <InlineMessage tone="info">NJ Spotlight News stories are now written in Boardwalk.</InlineMessage>
+      )}
       <UploadsLeftBehind />
 
       {emulatorMode && (

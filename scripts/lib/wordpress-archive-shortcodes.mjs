@@ -17,8 +17,8 @@ const HTML_BLOCK_MAX = 50_000;
 const ROW_CARDS_MAX = 12;
 const LINK_SUMMARY_MAX = 500;
 // Advertising, sharing, search and tracking slots of the WordPress page, and names that
-// no plugin registers. They hold no story content.
-const DROPPED = "inline-support|subscribe|share|search|ad|spotlight-ad-\\d+|propublica|inbar-end|related|mc-survey";
+// no plugin registers. They hold no story content. The list for "toc" comes after the text of a special.
+const DROPPED = "inline-support|subscribe|share|search|ad|spotlight-ad-\\d+|propublica|inbar-end|related|mc-survey|toc";
 const ACTIVE_MARKUP = /<(?:script|iframe|style|object|embed|form|svg|canvas|audio|video)\b/i;
 
 const escape = (value) =>
@@ -71,7 +71,7 @@ export function isFileLabel(caption, { title, attachmentUrl }) {
     .replace(/\.\w+$/, "");
   return (
     [title, file].some((name) => letters(name) === letters(caption)) &&
-    /^\p{Ll}|_|(?:^|\s)\d/u.test(caption) &&
+    /^\p{Ll}|_|(?:^|\s)\d|\p{L}\d{3}/u.test(caption) &&
     !/[,;]/.test(caption)
   );
 }
@@ -99,13 +99,53 @@ export const hidesPhotos = (story) => !isVideo(story) && story.postDate < PHOTOS
 const isVideo = (story) => story.postType === "njt_video" && Boolean(storyVideoUrl(story));
 
 /** The player a WordPress video entry shows: the public YouTube copy first, then PBS. */
-export function storyVideoUrl({ meta }) {
+export function storyVideoUrl({ postType, meta }) {
+  // Many candidate profiles have the number of a video that PBS never published.
+  if (postType === "in-the-seat" && meta._coveam_covestatus !== "available") return null;
   const youtube = meta._coveam_youtube_id;
   if (/^[\w-]{11}$/.test(youtube ?? "") && ["public", "unlisted", undefined].includes(meta._coveam_youtubestatus)) {
     return `https://www.youtube.com/watch?v=${youtube}`;
   }
   const pbs = meta._coveam_cove_player_id;
   return /^\d+$/.test(pbs ?? "") ? `https://player.pbs.org/widget/partnerplayer/${pbs}/` : null;
+}
+
+/**
+ * The district, chamber and party of a candidate for the elections of 2019, or null when the record
+ * has no district or no party. A district is "24", or "1-Senate".
+ */
+export function candidacy({ taxonomy }) {
+  const label = (name) => taxonomy.find((term) => term.taxonomy === name)?.label;
+  const party = label("political-party");
+  const [number, senate] = label("district")?.split("-") ?? [];
+  return number && party ? { number, chamber: senate ? "State Senate" : "General Assembly", party } : null;
+}
+
+/** The facts that the page of a candidate shows above the text. */
+function candidateFacts(story) {
+  if (story.postType !== "in-the-seat") return "";
+  const { number, chamber, party } = candidacy(story);
+  return Object.entries({ District: number, "Political party": party, Election: `${chamber}, November 5, 2019` })
+    .map(([name, value]) => `<p><strong>${name}:</strong> ${escape(value)}</p>`)
+    .join("");
+}
+
+/** The special that a part belongs to. Readers may not see anything of one that was never published. */
+export function publishedSpecial(story, find) {
+  const special = story.postType === "special" ? find(story.parentPostId) : null;
+  return special?.sourceStatus === "publish" ? special : null;
+}
+
+/** The list of the parts of a special, which each of its pages shows. */
+function specialContents(story, lookup) {
+  if (story.postType !== "special") return "";
+  const special = publishedSpecial(story, lookup.story) ?? story;
+  const parts = lookup.parts(special.postId);
+  if (!parts.length) return "";
+  const pages = (special === story ? parts : [special, ...parts]).map(({ postId, permalink, title }) =>
+    postId === story.postId ? `<li>${title}</li>` : `<li><a href="${escape(permalink)}">${title}</a></li>`,
+  );
+  return `<h3>Table of contents</h3>\n\n<ul>${pages.join("")}</ul>`;
 }
 
 /** The summary under the headline: the WordPress dek, or the excerpt when it has none. */
@@ -259,6 +299,13 @@ function themeBlocks(html, { lookup, insert, linkedCard, storyCard }) {
   );
 }
 
+/** The data of the old search tables is not in the export. A table that the list does not name stays out. */
+const dataTables = (html, { tables }, insert) =>
+  replaceShortcode(html, "datatable", false, ({ slug }) => {
+    const table = tables?.get(letters(slug));
+    return table ? `\n\n${insert("data_table", { ...table, source: "", sourceHref: "" })}\n\n` : null;
+  });
+
 const wordSet = (text) =>
   new Set(
     plainHtml(text)
@@ -339,7 +386,7 @@ export function storyBodyHtml(story, lookup) {
       url: target.permalink,
       photo: !hidesPhotos(target) && target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
     });
-  let html = chartFrames(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }))
+  let html = chartFrames(dataTables(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }), lookup, insert))
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )
@@ -478,7 +525,9 @@ export function storyBodyHtml(story, lookup) {
     after.push(insert("html", { html: `<audio controls src="${src}"></audio>`, title: "Story audio" }));
   }
   if (meta.podcast_credits) after.push(`<h2>Credits</h2>\n\n${meta.podcast_credits}`);
-  if (meta.podcast_transcript) after.push(`<h2>Transcript</h2>\n\n${meta.podcast_transcript}`);
+  const transcript = meta.podcast_transcript || (story.postType === "in-the-seat" && meta.transcript);
+  if (transcript) after.push(`<h2>Transcript</h2>\n\n${transcript}`);
   for (const card of authorCards(story, lookup)) after.push(insert("bio_card", card));
-  return { html: wordpressTypography([...before, html, ...after].filter(Boolean).join("\n\n")), inserts };
+  const parts = [...before, candidateFacts(story), html, ...after, specialContents(story, lookup)];
+  return { html: wordpressTypography(parts.filter(Boolean).join("\n\n")), inserts };
 }

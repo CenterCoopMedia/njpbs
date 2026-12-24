@@ -3,7 +3,7 @@ const ARCHIVE_PATH =
 
 /** Each address that a story had on the old site, also those that no redirect file covers. */
 const OLD_STORY_PATH =
-  /^\/(?:\d{4}\/\d\d\/|stories\/(?:\d+\/)+|(?:video|podcast|special-report|blog-post)\/)(?:[A-Za-z0-9_-]|%[0-9a-fA-F]{2})+\/?$/;
+  /^\/(?:\d{4}\/\d\d\/|stories\/(?:\d+\/)+|(?:video|podcast|special-report|blog-post|in-the-seat|special(?:\/[\w-]+)?)\/)(?:[A-Za-z0-9_-]|%[0-9a-fA-F]{2})+\/?$/;
 
 export const SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS = "/_spotlight-archive-redirects/";
 

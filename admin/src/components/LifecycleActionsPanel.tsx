@@ -209,6 +209,15 @@ const ACTIONS: Record<PanelAction, ActionDefinition> = {
   },
 };
 
+// Edit returns scheduled content to draft, which cancels its schedule. Ask first.
+const SCHEDULED_EDIT: ActionDefinition = {
+  ...ACTIONS.edit,
+  confirmLabel: "Cancel schedule and edit",
+  description:
+    "This content is scheduled. Editing cancels the scheduled publication and returns the content to draft. Schedule it again when your edits are done.",
+  successTitle: "Scheduled publication cancelled",
+};
+
 const TRANSLATION_REVIEW_ACTIONS = {
   ...ACTIONS,
   approve: {
@@ -286,7 +295,8 @@ export function LifecycleActionsPanel({
   const secondaryMenu = workspaceActions && !groupedActions && secondaryActionsAvailable;
   const publication = usePublicationMetadata(collection, documentId, baseVersion);
   const cardReceipt = publication?.data?.libraryCardPublication;
-  const definitions = cardPublication
+  const editCancelsSchedule = status === "scheduled";
+  const baseDefinitions = cardPublication
     ? {
         ...ACTIONS,
         approve: {
@@ -297,6 +307,7 @@ export function LifecycleActionsPanel({
     : translationReview
       ? TRANSLATION_REVIEW_ACTIONS
       : ACTIONS;
+  const definitions = editCancelsSchedule ? { ...baseDefinitions, edit: SCHEDULED_EDIT } : baseDefinitions;
   const workspaceFeedbackAvailable = useWorkspaceFeedbackAvailable();
   const editorView = useEditorWorkspaceView();
   const successNotice = useSuccessNotice();
@@ -479,7 +490,7 @@ export function LifecycleActionsPanel({
           response.transport === "public-context-no-build-v1"
         ) {
           successMessage =
-            "Publication requested. The public site has not confirmed this version yet; no public build is needed.";
+            "Publication requested. The public site has not confirmed this version yet. Check again shortly.";
         } else {
           successMessage = "Publication requested. The saved version is queued for a public build.";
         }
@@ -504,9 +515,11 @@ export function LifecycleActionsPanel({
           : await onTransition!(request);
         document = response.document;
         successMessage =
-          action === "approve" && publicationSupported
-            ? "The content is now approved. Approval does not publish it."
-            : `The content is now ${displayContentStatus(response.toStatus).toLowerCase()}.`;
+          action === "edit" && editCancelsSchedule
+            ? "The scheduled publication is cancelled. Schedule the content again when your edits are done."
+            : action === "approve" && publicationSupported
+              ? "The content is now approved. Approval does not publish it."
+              : `The content is now ${displayContentStatus(response.toStatus).toLowerCase()}.`;
         if (response.publication) {
           removalDidNotStart = action === "unpublish" && response.publication.status === "failed";
           successMessage =
@@ -537,7 +550,12 @@ export function LifecycleActionsPanel({
       focusTitleBeforeControlsLeave();
       // The editor reloads the committed snapshot and unmounts this panel. Keep
       // the accepted-request receipt visible while live metadata takes over.
-      if (action === "publish" || action === "schedule" || action === "unpublish") {
+      if (
+        action === "publish" ||
+        action === "schedule" ||
+        action === "unpublish" ||
+        (action === "edit" && editCancelsSchedule)
+      ) {
         successNotice.show(successMessage, removalDidNotStart ? { tone: "error" } : undefined);
       }
       onChanged?.(document);
@@ -622,7 +640,7 @@ export function LifecycleActionsPanel({
         ) : null}
       </Fragment>
     );
-    if (action === "edit" || action === "publish") {
+    if ((action === "edit" && !editCancelsSchedule) || action === "publish") {
       return withReason(
         <AsyncActionButton
           key={action}

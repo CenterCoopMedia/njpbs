@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Turn into link cards no longer removes story text",
+  "body": "Boardwalk now offers \"Turn into link cards\" only when every word in the text block fits into the cards. If a list of articles also has other sentences, a note asks you to move those sentences into their own text block first.",
+  "prs": []
+}

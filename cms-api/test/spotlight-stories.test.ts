@@ -88,7 +88,7 @@ it("saves, replaces and removes stories, so the search finds only the present te
 it("refuses a request without the server credential, and has no such address without the binding", async () => {
   expect((await post([], {})).status).toBe(403);
   expect((await post([], { "x-njpbs-cms-edge": "fixture-edge", origin: "https://admin.njpbs.org" })).status).toBe(403);
-  expect((await post([], undefined, false)).status).toBe(404);
+  expect((await post([], undefined, false)).status).toBe(410);
 });
 
 const reader = (changes = {}) =>
@@ -268,6 +268,59 @@ it("opens the section with the newest articles, and lists every other story on i
   expect(await news(first.pages + 1)).toMatchObject({ lead: [], stories: [] });
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightNews(1, "192.0.2.9")).toBeNull();
   await post(Array.from({ length: 16 }, (_, n) => ({ id: `news-${n + 10}`, row: null })));
+});
+
+const DEVELOPMENT = {
+  CMS_DEPLOYMENT_ENVIRONMENT: "development",
+  FIREBASE_PROJECT_ID: "njpbs-site-dev",
+  FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site-dev.cloudfunctions.net",
+  ADMIN_ORIGIN: "https://dev-admin.example.org",
+  ALLOW_LOCAL_ORIGINS: "false",
+};
+it("gives the Data Hub stories by topic or ID, and topics by name", async () => {
+  const id = (n: number) => `wp-njspotlight-news-${n}`;
+  await post([
+    { id: id(901), row: { ...row(id(901), "First"), publishedAt: "2041-01-01T05:00:00Z", tags: ["Minimum-Wage Law"] } },
+    {
+      id: id(902),
+      row: { ...row(id(902), "Second"), publishedAt: "2041-01-02T05:00:00Z", categories: ["Tide pools"] },
+    },
+    { id: id(903), row: { ...row(id(903), "Third"), publishedAt: "2041-01-03T05:00:00Z", tags: ["Tide pools"] } },
+  ]);
+  const get = async (path: string, changes = {}) =>
+    createCmsApiHandler().fetch(
+      new Request(`https://api.example.org/spotlight/${path}`, { headers: { "cf-connecting-ip": "192.0.2.30" } }),
+      { ...workerEnv, SPOTLIGHT_STORIES, ...DEVELOPMENT, ...changes } as unknown as CmsApiEnv,
+    );
+  const topics = "stories?topic=Minimum%20wage%20law&topic=Tide%20pools";
+  const found = async (path: string) =>
+    ((await (await get(path)).json()) as { slug: string }[]).map(({ slug }) => slug);
+  expect(await found(topics)).toEqual([id(903), id(902), id(901)]);
+  expect(await found(`${topics}&hidden=903`)).toEqual([id(902), id(901)]);
+  expect(await found("stories?pin=901&pin=999999")).toEqual([id(901)]);
+  // A pin of a story from Boardwalk stays when staff change the address.
+  const written = { ...row("written", "Written here"), publishedAt: "2041-01-04T05:00:00Z", tags: ["Tide pools"] };
+  await post([{ id: "written", row: written }]);
+  const [{ number }] = (await (await get(topics)).json()) as { number: number }[];
+  await post([{ id: "written", row: { ...written, slug: "new-address" } }]);
+  expect(await found(`stories?pin=${number}`)).toEqual(["new-address"]);
+  expect(await found(`${topics}&hidden=${number}`)).toEqual([id(903), id(902), id(901)]);
+  await post([{ id: "written", row: null }]);
+  expect(await (await get(topics)).json()).toMatchObject([
+    { number: 903, labels: ["Tide pools"], slug: id(903) },
+    {},
+    { labels: ["Minimum wage law"] },
+  ]);
+  expect(await (await get("topics?search=tide")).json()).toEqual([
+    { number: expect.any(Number), slug: "tide-pools", name: "Tide pools" },
+  ]);
+  expect(await (await get("topics?search=%3F")).json()).toEqual([]);
+  expect((await (await get("newest")).json()) as object[]).toHaveLength(10);
+  expect((await get("other")).status).toBe(404);
+  expect(
+    (await get("newest", { CMS_DEPLOYMENT_ENVIRONMENT: "production", FIREBASE_PROJECT_ID: "njpbs-site" })).status,
+  ).toBe(410);
+  await post([901, 902, 903].map((n) => ({ id: id(n), row: null })));
 });
 
 it("finds a story by each address of the old site", async () => {

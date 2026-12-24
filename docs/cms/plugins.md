@@ -132,6 +132,14 @@ The builder does not control the build or the review that Boardwalk trusts.
   identifies the exact request in GitHub. When GitHub shows no matching
   run, the admin can start the build again. Boardwalk only accepts the
   latest request.
+- **Stop build** marks the request stopped, and Boardwalk refuses a build that
+  still arrives for it. Boardwalk then sends a `plugin-intake-stop` event to the
+  same workflow. That run joins the concurrency group of the same request, cancels
+  its build and runs no job, so the App needs no Actions permission. A late stop
+  cannot cancel a build that started after it, and an event from another actor
+  gets its own group and cancels nothing. Builds that somebody starts by hand
+  share one group for each plugin and environment. Boardwalk refuses a stop after the
+  build arrived.
 - The workflow's `build` job checks out that exact commit and runs
   `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
   pinned by digest, so plugin code cannot reach the runner's cache token. It then packs
@@ -434,7 +442,14 @@ a feed until a private signed-in channel exists.
    `approve-once` mode (`functions/lib/election-source-connections.js:136`,
    `:164-166`; hold at `functions/lib/election-source-poller.js:161-163`).
 6. After that, each valid feed publishes through the system publication
-   operation below.
+   operation below. **Approve each feed before it publishes** changes this for
+   one connection (`reviewFeeds`): every valid feed waits as pending. The
+   approved revision stays, so public embeds of the approved data keep working.
+   Boardwalk refuses to turn the setting off while a feed waits.
+   A staff member with `datasets.approve` can decline a waiting feed with a
+   reason of at most 500 characters. The public release stays, and the connection
+   keeps the reason, the time and the person's name. Only a feed that the plugin
+   generated after the declined one can wait or publish.
 7. Pause and resume work per dataset, like election connections
    (`election-source-connections.js:151-160`).
 
@@ -640,17 +655,17 @@ its datasets again and approve the first feed of each.
 
 Every action writes one entry with the existing helpers
 (`functions/lib/audit.js:15`, `:41`, collection `admin_logs`, `audit.js:7`):
-`plugin.install`, `plugin.version.build.request`, `plugin.version.build` (actor `plugin-intake`, with the
+`plugin.install`, `plugin.version.build.request`, `plugin.version.build.stop`, `plugin.version.build` (actor `plugin-intake`, with the
 workflow run id), `plugin.version.review`, `plugin.version.activate`,
 `plugin.version.rollback`,
-`plugin.enable`, `plugin.disable`, `plugin.remove`, `plugin.connection.approve`, `.pause`,
-`.resume`, `plugin.data.publish`, `plugin.request`, `plugin.request.dismiss`. An automatic action records
+`plugin.enable`, `plugin.disable`, `plugin.remove`, `plugin.connection.approve`, `.decline`,
+`.reviewFeeds`, `.pause`, `.resume`, `plugin.data.publish`, `plugin.request`, `plugin.request.dismiss`. An automatic action records
 the actor `plugin:<id>` and the authorizing staff member, as election
 connections record `authorizedBy` (`election-source-connections.js:137`).
 
 **Recent activity** on a plugin's page reads the six newest of these entries that staff can use, in plain
-words (`readPluginActivity` in `functions/plugins.js`): installs, on and off, the first approved feed,
-published feeds, version updates and returns, and code review results. Reviews are logged on the version
+words (`readPluginActivity` in `functions/plugins.js`): installs, on and off, approved and
+declined feeds, changes to the feed review setting, published feeds, version updates and returns, and code review results. Reviews are logged on the version
 they read, so the list also follows each version from the plugin's current repository. Version and review
 rows start at the current install, because the same id can come back from another repository. Builds,
 connects and pauses stay in the audit log only.

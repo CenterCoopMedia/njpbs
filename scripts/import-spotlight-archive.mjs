@@ -62,6 +62,8 @@ export async function importSpotlightArchive({
   extraBylines = null,
   keptPhotos = [],
   gonePlayers = new Set(),
+  linkedVideos = new Map(),
+  tables = [],
   only = null,
   report = async () => {},
 }) {
@@ -75,6 +77,8 @@ export async function importSpotlightArchive({
     extraBylines,
     keptPhotos,
     gonePlayers,
+    linkedVideos,
+    tables,
     only,
     linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
@@ -86,8 +90,8 @@ export async function importSpotlightArchive({
   for (const story of context.stories) {
     const id = archivePostId(context.source, story.postId);
     const exclusion = importExclusion(story, only);
-    // Without a player and a text there is nothing to show. A person decides about it.
-    if (exclusion === "no-player-or-text") {
+    // The page would have nothing to show, or not the facts of its candidate. A person decides about it.
+    if (["no-player-or-text", "no-district-or-party"].includes(exclusion)) {
       counts.review[exclusion] = (counts.review[exclusion] ?? 0) + 1;
       await report({ postId: story.postId, action: "review", reason: exclusion });
     }
@@ -183,13 +187,15 @@ async function main() {
         "byline-map": { type: "string" },
         "kept-photos": { type: "string" },
         "gone-players": { type: "string" },
+        "linked-videos": { type: "string" },
+        tables: { type: "string" },
         post: { type: "string", multiple: true },
         apply: { type: "boolean", default: false },
       },
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--post <id>]... [--apply]",
+        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--linked-videos <file.json>] [--tables <file.json>] [--post <id>]... [--apply]",
       );
     }
     assertDevArchiveProject(values.project);
@@ -203,6 +209,12 @@ async function main() {
       keptPhotos: values["kept-photos"] ? JSON.parse(await readFile(values["kept-photos"], "utf8")) : [],
       // The ids of videos, recordings and charts that their services no longer have.
       gonePlayers: new Set(values["gone-players"] ? JSON.parse(await readFile(values["gone-players"], "utf8")) : []),
+      // The ids and titles of the Vimeo videos that play only on vimeo.com.
+      linkedVideos: new Map(
+        values["linked-videos"] ? Object.entries(JSON.parse(await readFile(values["linked-videos"], "utf8"))) : [],
+      ),
+      // The small tables that a story shows, each with its old name, a title and CSV text.
+      tables: values.tables ? JSON.parse(await readFile(values.tables, "utf8")) : [],
       only: values.post ? new Set(values.post) : null,
       report: writeArchiveReportRow,
     });

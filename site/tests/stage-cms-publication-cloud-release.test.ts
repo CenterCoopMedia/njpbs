@@ -7,11 +7,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promi
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { GetObjectCommand, HeadBucketCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createCmsPublicationCloudStorage } from "../scripts/cms-publication-cloud-storage";
-import { createPublicArtifactInventoryReceipt } from "../src/lib/public-artifact-inventory";
 import {
   assertReleaseRendererSeals,
   cloudReleaseTarget,
@@ -33,7 +29,6 @@ const publicBuildValues = {
   PUBLIC_SHARE_INTAKE_ENDPOINT: "https://intake.example.org/",
   PUBLIC_TURNSTILE_SITEKEY: "1x00000000000000000000AA",
 };
-const publicBuildSettings = { schemaVersion: 1, commitSha: release, values: publicBuildValues, overridesAbsent: true };
 let root: string;
 let distDirectory: string;
 let rendererDirectory: string;
@@ -77,12 +72,10 @@ async function writeSeals(
   renderer: string,
   dist: string,
   publicSeal: object = { schemaVersion: 1, rendererSha: release },
-  settings: unknown = publicBuildSettings,
   server = serverSeal,
 ) {
   await mkdir(renderer, { recursive: true });
   await writeFile(path.join(renderer, "renderer-release.json"), server);
-  if (settings !== null) await writeFile(path.join(renderer, "public-build-settings.json"), JSON.stringify(settings));
   await mkdir(path.join(dist, "posts/_no-build-assets"), { recursive: true });
   await writeFile(path.join(dist, "posts/_no-build-assets/renderer-release.json"), JSON.stringify(publicSeal));
 }
@@ -132,36 +125,20 @@ it("accepts the gated production compiler seal and rejects unknown capability ve
   }
 });
 
-function storage({
-  frozen = null as Buffer | null,
-  restored = false,
-  publicSeal = undefined as object | undefined,
-  settings = publicBuildSettings as unknown,
-} = {}) {
+function storage({ frozen = null as Buffer | null } = {}) {
   let input = frozen;
   return {
     assertReady: vi.fn(async () => undefined),
     readInput: vi.fn(async () => input),
     freezeInput: vi.fn(async (_queueId: string, bytes: Buffer) => (input = bytes)),
-    restoreArtifact: vi.fn(async (_identity: object, directory: string) => {
-      if (restored)
-        await writeSeals(path.join(directory, "renderer"), path.join(directory, "dist"), publicSeal, settings);
-      return restored;
-    }),
   };
 }
 
-function dependencies({
-  generation = 298,
-  publicSeal = undefined as object | undefined,
-  server = serverSeal,
-  settings = publicBuildSettings as unknown,
-} = {}) {
+function dependencies({ generation = 298, publicSeal = undefined as object | undefined, server = serverSeal } = {}) {
   const prepared = { commitSha: release, buildBatchId, generation, artifactDigest: "c".repeat(64) };
   return {
     assertSourceCheckout: vi.fn(async () => undefined),
     reserveBatch: vi.fn(async () => ({ batch: { generation: 298, cutoffAt: { toMillis: () => cutoff } } })),
-    prepareDetached: vi.fn(async () => ({ generation: 298, cutoffAt: { toMillis: () => cutoff } })),
     readContent: vi.fn(async () => Buffer.from("frozen content")),
     freezeExternalInputs: vi.fn(async () => []),
     build: vi.fn(
@@ -176,15 +153,13 @@ function dependencies({
         const content = await readFile(path.join(retainedInputDirectory ?? "", "input.json"), "utf8");
         await mkdir(path.join(distDirectory, "posts"), { recursive: true });
         await writeFile(path.join(distDirectory, "posts/index.html"), `built from ${content}`);
-        await writeSeals(rendererDirectory, distDirectory, publicSeal, settings, server);
+        await writeSeals(rendererDirectory, distDirectory, publicSeal, server);
         await writeFile(artifactReceiptPath, "{}");
         return { receipt: true };
       },
     ),
     prepareArtifact: vi.fn(async () => prepared),
     readPreparedArtifact: vi.fn(async () => prepared),
-    checkpoint: vi.fn(async () => ({ prepared, artifactCheckpointDigest: "d".repeat(64) })),
-    recordCheckpoint: vi.fn(async () => undefined),
   };
 }
 
@@ -196,7 +171,6 @@ const run = (
     stateDirectory?: string;
     now?: () => number;
     interrupted?: () => boolean;
-    prepareAgainstCommitSha?: string;
     buildEnvironment?: Record<string, string>;
     target?: ReturnType<typeof cloudReleaseTarget>;
     seedVectors?: (distDirectory: string) => Promise<void>;
@@ -213,350 +187,15 @@ const run = (
     buildEnvironment: overrides.buildEnvironment ?? publicBuildValues,
     now: overrides.now ?? (() => cutoff + 1_000),
     ...(overrides.interrupted ? { interrupted: overrides.interrupted } : {}),
-    ...(overrides.prepareAgainstCommitSha ? { prepareAgainstCommitSha: overrides.prepareAgainstCommitSha } : {}),
     ...(overrides.target ? { target: overrides.target } : {}),
     ...(overrides.seedVectors ? { seedVectors: overrides.seedVectors } : {}),
     dependencies: (overrides.dependencies ?? dependencies()) as never,
   });
 
-it("builds and checkpoints NEW while OLD stays pinned, without creating executable release work", async () => {
-  const fakes = dependencies();
-  const result = await run({
-    firestore: database({ cloudCommit: active }),
-    dependencies: fakes,
-    prepareAgainstCommitSha: active,
-  });
-  expect(result).toEqual({
-    queueId,
-    buildBatchId,
-    commitSha: release,
-    generation: 298,
-    artifactDigest: "c".repeat(64),
-    artifactCheckpointDigest: "d".repeat(64),
-    status: "prepared",
-  });
-  expect(await readFile(path.join(stateDirectory, "releases", queueId, "dist/posts/index.html"), "utf8")).toBe(
-    "built from frozen content",
-  );
-  expect(fakes.prepareDetached).toHaveBeenCalledWith(
-    expect.objectContaining({ preparationId: queueId, commitSha: release, oldCommitSha: active }),
-  );
-  expect(fakes.readContent).toHaveBeenCalledWith(
-    expect.anything(),
-    { buildBatchId, commitSha: release, preparationId: queueId },
-    stateDirectory,
-  );
-  expect(fakes.reserveBatch).not.toHaveBeenCalled();
-  await expect(readFile(path.join(stateDirectory, "releases", `${queueId}.complete`))).rejects.toThrow();
-  expect(fakes.recordCheckpoint).toHaveBeenCalledWith(
-    expect.objectContaining({
-      publicBuildSettings,
-      artifactCheckpointDigest: "d".repeat(64),
-      preparedArtifact: expect.objectContaining({ artifactDigest: "c".repeat(64) }),
-    }),
-  );
-  // Production calls the shared release records exactly as before.
-  expect(fakes.prepareDetached).toHaveBeenCalledWith(expect.not.objectContaining({ target: expect.anything() }));
-  expect(fakes.recordCheckpoint).toHaveBeenCalledWith(expect.not.objectContaining({ target: expect.anything() }));
-  expect(fakes.build).toHaveBeenCalledWith(
-    expect.objectContaining({
-      buildEnvironment: expect.objectContaining({ CMS_DEPLOYMENT_ENVIRONMENT: "production" }),
-    }),
-  );
-});
-
-it("builds and checkpoints a development release against development records only", async () => {
-  const development = cloudReleaseTarget({ CMS_DEPLOYMENT_ENVIRONMENT: "development" });
-  const seal = { schemaVersion: 1, rendererSha: release, environment: "development" };
-  // The development compiler records an empty development settings receipt.
-  const settings = {
-    schemaVersion: 1,
-    commitSha: release,
-    environment: "development",
-    values: {},
-    overridesAbsent: true,
-  };
-  const developmentSeals = () =>
-    dependencies({ publicSeal: seal, server: JSON.stringify({ ...seal, files: {} }), settings });
-  const fakes = developmentSeals();
-  const result = await run({
-    firestore: database({ cloudCommit: active, serializerId: "cloudflare-dev-publisher" }),
-    dependencies: fakes,
-    prepareAgainstCommitSha: active,
-    target: development,
-  });
-  expect(result).toMatchObject({ queueId, commitSha: release, status: "prepared" });
-  expect(fakes.build).toHaveBeenCalledWith(
-    expect.objectContaining({
-      buildEnvironment: expect.objectContaining({ CMS_DEPLOYMENT_ENVIRONMENT: "development" }),
-    }),
-  );
-  expect(fakes.prepareDetached).toHaveBeenCalledWith(expect.objectContaining({ target: development }));
-  expect(fakes.recordCheckpoint).toHaveBeenCalledWith(
-    expect.objectContaining({ target: development, publicBuildSettings: settings }),
-  );
-  // The production publisher pin and a production seal both refuse a development release.
-  const production = developmentSeals();
-  await expect(
-    run({
-      firestore: database({ cloudCommit: active }),
-      dependencies: production,
-      prepareAgainstCommitSha: active,
-      target: development,
-    }),
-  ).rejects.toThrow("not pinned to this release");
-  expect(production.prepareDetached).not.toHaveBeenCalled();
-  const productionSeal = dependencies();
-  await expect(
-    run({
-      firestore: database({ cloudCommit: active, serializerId: "cloudflare-dev-publisher" }),
-      dependencies: productionSeal,
-      prepareAgainstCommitSha: active,
-      target: development,
-    }),
-  ).rejects.toThrow();
-  expect(productionSeal.checkpoint).not.toHaveBeenCalled();
-});
-
-it("reuses the retained detached build and never stages it on a retry", async () => {
-  const fakes = dependencies();
-  const result = await run({
-    firestore: database({ cloudCommit: active }),
-    dependencies: fakes,
-    prepareAgainstCommitSha: active,
-    storage: storage({ frozen: Buffer.from("first attempt"), restored: true }),
-  });
-  expect(result.status).toBe("prepared");
-  expect(fakes.readContent).not.toHaveBeenCalled();
-  expect(fakes.build).not.toHaveBeenCalled();
-  expect(fakes.reserveBatch).not.toHaveBeenCalled();
-  await expect(readFile(path.join(stateDirectory, "releases", `${queueId}.complete`))).rejects.toThrow();
-  expect(fakes.recordCheckpoint).toHaveBeenCalledWith(expect.objectContaining({ publicBuildSettings }));
-});
-
-it.each([
-  ["input freeze", "Request failed (HTTP 403)"],
-  ["build", "Error"],
-  ["checkpoint upload", "Request failed (HTTP 503)"],
-  ["checkpoint restore", "Request failed (HTTP 502)"],
-  ["checkpoint record RPC", "PERMISSION_DENIED"],
-  ["checkpoint record", "The detached release checkpoint cannot change"],
-])("reports a controlled prepare failure at %s", async (failure, detail) => {
-  const providerError = (fields: object) =>
-    Object.assign(new Error("private body https://objects.example.org/?token=fixture"), {
-      name: "PrivateProviderError",
-      headers: { Authorization: "Bearer fixture" },
-      ...fields,
-    });
-  const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-  const objects = new Map<string, { input: PutObjectCommand["input"]; bytes: Buffer }>();
-  const prefix = `publication/${queueId}`;
-  let storedManifestReads = 0;
-  const send = async (command: GetObjectCommand | HeadBucketCommand | PutObjectCommand) => {
-    if (command instanceof HeadBucketCommand) return {};
-    const key = command.input.Key!;
-    if (command instanceof PutObjectCommand) {
-      if (failure === "input freeze" && key === `${prefix}/input.json`) throw providerError({ statusCode: 403 });
-      if (failure === "checkpoint upload" && key.startsWith(`${prefix}/files/`)) {
-        throw providerError({ $metadata: { httpStatusCode: 503 } });
-      }
-      if (objects.has(key)) throw { $metadata: { httpStatusCode: 412 } };
-      objects.set(key, { input: command.input, bytes: Buffer.from(command.input.Body as Buffer) });
-      return {};
-    }
-    const stored = objects.get(key);
-    if (!stored) throw { $metadata: { httpStatusCode: 404 } };
-    if (key === `${prefix}/manifest.json` && ++storedManifestReads === 2 && failure === "checkpoint restore") {
-      throw providerError({ $metadata: { httpStatusCode: 502 } });
-    }
-    return { ...stored.input, Body: { transformToWebStream: () => Readable.toWeb(Readable.from([stored.bytes])) } };
-  };
-  const store = createCmsPublicationCloudStorage({ includeRenderer: true, client: { send } as never });
-  const cutoffAt = { seconds: cutoff / 1_000, nanoseconds: 0, toMillis: () => cutoff };
-  const predecessor = {
-    generation: 297,
-    deploymentId: "deployment-297",
-    commitSha: active,
-    buildBatchId: "predecessor-batch",
-    contextRevision: 1,
-  };
-  const reservation = {
-    schemaVersion: 1,
-    buildBatchId,
-    generation: 298,
-    status: "reserved",
-    commitSha: release,
-    cutoffAt,
-    reservedAt: cutoffAt,
-    reservedAgainstGeneration: predecessor.generation,
-    reservedAgainstDeploymentId: predecessor.deploymentId,
-    reservedAgainstCommitSha: active,
-  };
-  const preparedDirectory = path.join(stateDirectory, "releases", queueId);
-  const create = vi.fn();
-  const db = database({ cloudCommit: active });
-  const firestore = {
-    doc: (name: string) => ({ ...db.doc(name), collection: () => ({ doc: () => ({}) }) }),
-    runTransaction: async (transaction: (rpc: object) => Promise<unknown>) => {
-      if (failure === "checkpoint record RPC") throw providerError({ code: 7, status: 800 });
-      const preparedArtifact = JSON.parse(await readFile(path.join(preparedDirectory, "prepared-worker.json"), "utf8"));
-      const prepared = {
-        schemaVersion: 1,
-        preparationId: queueId,
-        commitSha: release,
-        proposedGeneration: 298,
-        cutoffAt,
-        predecessor,
-      };
-      const existing = {
-        schemaVersion: 1,
-        preparationId: queueId,
-        inputSha256: "f".repeat(64),
-        artifactCheckpointDigest: digest(objects.get(`${prefix}/manifest.json`)!.bytes),
-        preparedArtifact,
-        publicBuildSettings,
-      };
-      return transaction({
-        getAll: async () => [{ data: () => prepared }, { exists: true, data: () => existing }],
-        create,
-      });
-    },
-  };
-  const fakes = dependencies();
-  const build = async ({ artifactReceiptPath }: { artifactReceiptPath: string }) => {
-    if (failure === "build") throw providerError({ code: "private-code", status: "503" });
-    const inventory = createPublicArtifactInventoryReceipt({
-      reservation,
-      pages: [],
-      posts: [],
-      programs: [],
-      authors: [],
-      settings: [],
-    });
-    await writeSeals(rendererDirectory, distDirectory);
-    await mkdir(path.join(rendererDirectory, "server"));
-    await writeFile(path.join(rendererDirectory, "server/entry.mjs"), "export {};");
-    await writeFile(artifactReceiptPath, JSON.stringify(inventory));
-    await writeFile(path.join(preparedDirectory, "public-context.json"), "{}");
-    return inventory;
-  };
-
-  const stage = failure === "checkpoint record RPC" ? "checkpoint record" : failure;
-  const result = run({
-    firestore,
-    storage: store,
-    prepareAgainstCommitSha: active,
-    dependencies: {
-      assertSourceCheckout: fakes.assertSourceCheckout,
-      prepareDetached: fakes.prepareDetached,
-      readContent: fakes.readContent,
-      freezeExternalInputs: fakes.freezeExternalInputs,
-      build,
-    },
-  });
-  await expect(result).rejects.toMatchObject({
-    message: `${stage}: ${detail}`,
-    diagnostic: `${stage}: ${failure === "checkpoint record" ? "PreparedPublicReleaseError" : detail}`,
-    refusalMessage: failure === "checkpoint record" ? detail : undefined,
-  });
-  expect(create).not.toHaveBeenCalled();
-});
-
-it.each([null, { ...publicBuildSettings, values: { ...publicBuildValues, PUBLIC_GA4_MEASUREMENT_ID: "G-OTHER123" } }])(
-  "rejects absent or changed restored compiler settings before checkpoint writes",
-  async (settings) => {
-    const fakes = dependencies();
-    await expect(
-      run({
-        firestore: database({ cloudCommit: active }),
-        dependencies: fakes,
-        prepareAgainstCommitSha: active,
-        storage: storage({ frozen: Buffer.from("original input"), restored: true, settings }),
-      }),
-    ).rejects.toThrow("missing or differ");
-    expect(fakes.build).not.toHaveBeenCalled();
-    expect(fakes.checkpoint).not.toHaveBeenCalled();
-    expect(fakes.recordCheckpoint).not.toHaveBeenCalled();
-  },
-);
-
-it("rechecks the settings after checkpoint restores the first complete build", async () => {
-  const fakes = dependencies();
-  fakes.checkpoint.mockImplementationOnce(async () => {
-    await writeFile(
-      path.join(stateDirectory, "releases", queueId, "renderer/public-build-settings.json"),
-      JSON.stringify({
-        ...publicBuildSettings,
-        values: { ...publicBuildValues, PUBLIC_REPORT_ENDPOINT: "https://other.example.org/" },
-      }),
-    );
-    return { prepared: await fakes.readPreparedArtifact(), artifactCheckpointDigest: "d".repeat(64) };
-  });
-  await expect(
-    run({ firestore: database({ cloudCommit: active }), dependencies: fakes, prepareAgainstCommitSha: active }),
-  ).rejects.toThrow("missing or differ");
-  expect(fakes.recordCheckpoint).not.toHaveBeenCalled();
-});
-
-it("rejects a detached renderer seal failure before checkpoint or staging", async () => {
-  const fakes = dependencies({ publicSeal: { schemaVersion: 1, rendererSha: release, liveBlogVersion: 2 } });
-  await expect(
-    run({ firestore: database({ cloudCommit: active }), dependencies: fakes, prepareAgainstCommitSha: active }),
-  ).rejects.toThrow("not a production release");
-  expect(fakes.checkpoint).not.toHaveBeenCalled();
-  expect(fakes.reserveBatch).not.toHaveBeenCalled();
-  await expect(readFile(path.join(stateDirectory, "releases", `${queueId}.complete`))).rejects.toThrow();
-});
-
-it("abandons an expired detached operation without asking for a live reservation retirement", async () => {
-  const fakes = dependencies();
-  await expect(
-    run({
-      firestore: database({ cloudCommit: active }),
-      dependencies: fakes,
-      prepareAgainstCommitSha: active,
-      now: () => cutoff + 60_001,
-    }),
-  ).rejects.toThrow("The preparation expired before its input was frozen; use a new operation id");
-  expect(fakes.reserveBatch).not.toHaveBeenCalled();
-  await expect(readFile(path.join(stateDirectory, "releases", `${queueId}.complete`))).rejects.toThrow();
-});
-
-it.each(["prepare", "apply"])(
-  "refuses %s input owned by the other mode before storage or reservation",
-  async (mode) => {
-    const fakes = dependencies(),
-      store = storage();
-    const prepareAgainstCommitSha = mode === "prepare" ? active : undefined;
-    const path =
-      mode === "prepare"
-        ? `system/publicDeployment/buildBatches/${buildBatchId}`
-        : `system/publicReleasePreparations/entries/${queueId}`;
-    await expect(
-      run({
-        firestore: database({ extra: { [path]: { schemaVersion: 1 } } }),
-        storage: store,
-        dependencies: fakes,
-        prepareAgainstCommitSha,
-      }),
-    ).rejects.toThrow("other release mode");
-    expect(store.assertReady).not.toHaveBeenCalled();
-    expect(fakes.reserveBatch).not.toHaveBeenCalled();
-    expect(fakes.prepareDetached).not.toHaveBeenCalled();
-  },
-);
-
 it("stages a development release for the runner on the active control, with no checkpoint or request", async () => {
   const development = cloudReleaseTarget({ CMS_DEPLOYMENT_ENVIRONMENT: "development" });
   const seal = { schemaVersion: 1, rendererSha: release, environment: "development" };
-  const settings = {
-    schemaVersion: 1,
-    commitSha: release,
-    environment: "development",
-    values: {},
-    overridesAbsent: true,
-  };
-  const fakes = dependencies({ publicSeal: seal, server: JSON.stringify({ ...seal, files: {} }), settings });
+  const fakes = dependencies({ publicSeal: seal, server: JSON.stringify({ ...seal, files: {} }) });
   const result = await run({
     firestore: database({ cloudCommit: active, serializerId: "cloudflare-dev-publisher" }),
     dependencies: fakes,
@@ -575,11 +214,10 @@ it("stages a development release for the runner on the active control, with no c
   expect(fakes.reserveBatch).toHaveBeenCalledWith(
     expect.objectContaining({ runtime: { owner: "cloudflare", release } }),
   );
-  expect(fakes.checkpoint).not.toHaveBeenCalled();
   expect(await readFile(path.join(directory, "dist/posts/index.html"), "utf8")).toBe("built from frozen content");
 
   // A retry keeps the first complete build of the frozen input instead of building again.
-  const retry = dependencies({ publicSeal: seal, server: JSON.stringify({ ...seal, files: {} }), settings });
+  const retry = dependencies({ publicSeal: seal, server: JSON.stringify({ ...seal, files: {} }) });
   expect(
     await run({
       firestore: database({ cloudCommit: active, serializerId: "cloudflare-dev-publisher" }),
@@ -625,7 +263,6 @@ it("stages a production release for the runner on the production publisher's act
     directory: path.join(stateDirectory, "releases", queueId),
     status: "staged-for-runner",
   });
-  expect(fakes.checkpoint).not.toHaveBeenCalled();
   // The development publisher's control never stages a production release.
   await rm(path.join(stateDirectory, "releases", `${queueId}.complete`), { force: true });
   await expect(
@@ -715,18 +352,6 @@ it("builds a late retry from the input frozen by the first attempt, with no data
   );
 });
 
-it("stages the stored build on a retry and does not build again", async () => {
-  const fakes = dependencies();
-  const store = storage({ frozen: Buffer.from("first attempt"), restored: true });
-  const result = await run({ storage: store, dependencies: fakes });
-
-  const directory = path.join(stateDirectory, "releases", queueId);
-  expect(store.restoreArtifact).toHaveBeenCalledWith(expect.objectContaining({ queueId, buildBatchId }), directory);
-  expect(fakes.freezeExternalInputs).not.toHaveBeenCalled();
-  expect(fakes.build).not.toHaveBeenCalled();
-  expect(result).toMatchObject({ artifactDigest: "c".repeat(64), directory, status: "staged-for-runner" });
-});
-
 it("refuses when the reservation expired before its input was frozen", async () => {
   const fakes = dependencies();
   await expect(run({ dependencies: fakes, now: () => cutoff + 60_001 })).rejects.toThrow("retire it");
@@ -745,15 +370,13 @@ it.each([
   expect(fakes.build).not.toHaveBeenCalled();
 });
 
-it.each([
-  ["built", false],
-  ["stored", true],
-])("does not stage a %s artifact that differs from its reservation", async (_kind, restored) => {
-  const fakes = dependencies({ generation: 299 });
-  await expect(run({ storage: storage({ restored }), dependencies: fakes })).rejects.toThrow(
-    "differs from its reservation",
-  );
+it("does not stage a built or kept artifact that differs from its reservation", async () => {
+  const other = dependencies({ generation: 299 });
+  await expect(run({ dependencies: other })).rejects.toThrow("differs from its reservation");
   await expect(readFile(path.join(stateDirectory, "releases", `${queueId}.complete`))).rejects.toThrow();
+  const store = storage();
+  await run({ storage: store });
+  await expect(run({ storage: store, dependencies: other })).rejects.toThrow("differs from its reservation");
 });
 
 it("does not stage when the build produced no compiled renderer", async () => {
@@ -763,17 +386,16 @@ it("does not stage when the build produced no compiled renderer", async () => {
   await expect(readFile(path.join(stateDirectory, "releases", `${queueId}.complete`))).rejects.toThrow();
 });
 
-it.each([
-  ["built", false],
-  ["stored", true],
-])("does not stage a %s renderer that is not a production release", async (_kind, restored) => {
+it("does not stage a built or kept renderer that is not a production release", async () => {
   // The compiler writes this seal when a development target reaches the build.
   const publicSeal = { schemaVersion: 1, rendererSha: release, environment: "development" };
-  const fakes = dependencies({ publicSeal });
-  await expect(run({ storage: storage({ restored, publicSeal }), dependencies: fakes })).rejects.toThrow(
-    "not a production release",
-  );
+  await expect(run({ dependencies: dependencies({ publicSeal }) })).rejects.toThrow("not a production release");
   await expect(readFile(path.join(stateDirectory, "releases", `${queueId}.complete`))).rejects.toThrow();
+  const store = storage();
+  await run({ storage: store });
+  const kept = path.join(stateDirectory, "releases", queueId);
+  await writeSeals(path.join(kept, "renderer"), path.join(kept, "dist"), publicSeal);
+  await expect(run({ storage: store })).rejects.toThrow("not a production release");
 });
 
 it("selects the release target only from the explicit deployment environment", () => {
@@ -861,26 +483,6 @@ it("accepts exact stage, retire and default-dry-run recovery commands", () => {
     queueId,
     commitSha: release,
   });
-  expect(parseReleaseArguments(["--prepare", queueId, release, active])).toEqual({
-    action: "prepare",
-    queueId,
-    commitSha: release,
-    oldCommitSha: active,
-  });
-  expect(parseReleaseArguments(["--retry", queueId, release, active])).toEqual({
-    action: "retry",
-    queueId,
-    commitSha: release,
-    oldCommitSha: active,
-    apply: false,
-  });
-  expect(parseReleaseArguments(["--retry", queueId, release, active, "--apply"])).toEqual({
-    action: "retry",
-    queueId,
-    commitSha: release,
-    oldCommitSha: active,
-    apply: true,
-  });
   expect(parseReleaseArguments(["--supersede-upload-exhausted", queueId, release])).toEqual({
     action: "supersede-upload-exhausted",
     queueId,
@@ -917,11 +519,6 @@ it("accepts exact stage, retire and default-dry-run recovery commands", () => {
     ["--apply-runner", "short", release],
     ["--plan", queueId, release],
     ["--retire", queueId, release.toUpperCase()],
-    ["--retry", queueId, release],
-    ["--retry", queueId, release, release],
-    ["--retry", queueId, release, active, "--force"],
-    ["--retry", queueId, release, active, "--apply", "extra"],
-    ["--retry", queueId, release, active.toUpperCase()],
   ]) {
     expect(() => parseReleaseArguments(args)).toThrow("Usage");
   }

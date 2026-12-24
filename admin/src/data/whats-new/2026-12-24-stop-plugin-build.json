@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Follow and stop a plugin build",
+  "body": "When you update a plugin, Review update now shows each step of the trusted build. It names the files to fix when a build fails its checks. Select Stop build to end a build that you do not need, then start it again at any time.",
+  "prs": []
+}

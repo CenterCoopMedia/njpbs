@@ -4,6 +4,7 @@ import { privateAudio, saveFile } from "../../lib/media-download";
 import { Button, InlineMessage } from "../ui/Primitives";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { formatMediaDuration, formatMediaUpdated } from "../../lib/media-format";
+import { failureMessage } from "../../lib/upload-failure";
 
 export type AudioToken = () => Promise<string>;
 
@@ -35,7 +36,7 @@ function useAudioFile(asset: MediaAssetSummary, getIdToken?: AudioToken) {
       return url;
     } catch (error) {
       if (!request.signal.aborted)
-        setState({ id: asset.id, error: error instanceof Error ? error.message : "Audio could not be loaded." });
+        setState({ id: asset.id, error: failureMessage(error, "Audio could not be loaded.") });
       return null;
     }
   }

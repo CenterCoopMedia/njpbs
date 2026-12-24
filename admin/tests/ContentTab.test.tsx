@@ -2464,8 +2464,8 @@ describe("ContentTab records (cmsPosts)", () => {
   });
 
   it.each([
-    ["post-no-build-v1", "The public site has not confirmed this version yet; no public build is needed."],
-    ["public-context-no-build-v1", "The public site has not confirmed this version yet; no public build is needed."],
+    ["post-no-build-v1", "The public site has not confirmed this version yet. Check again shortly."],
+    ["public-context-no-build-v1", "The public site has not confirmed this version yet. Check again shortly."],
     ["serializer", "The saved version is queued for a public build."],
   ] as const)("retains the accepted %s transport in publication feedback", async (transport, message) => {
     const document = { id: "post-1", type: "post", version: 6, status: "approved",

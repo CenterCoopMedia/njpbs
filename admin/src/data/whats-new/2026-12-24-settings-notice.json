@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The saved message no longer covers Publish in settings",
+  "body": "After Save draft in a site setting, the message moves above the Save draft and Publish buttons.",
+  "prs": []
+}

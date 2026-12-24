@@ -26,7 +26,7 @@ function firestore() {
   let auto = 0;
   const ref = (collection, id) => ({ id, key: `${collection}/${id}`, async get() {
     return { id, exists: records.has(this.key), data: () => records.get(this.key), ref: this };
-  } });
+  }, async set(value) { records.set(this.key, value); } });
   return { records, doc(path) { const [collection, id] = path.split("/"); return ref(collection, id); }, collection(name) {
     const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
     const query = (filters = [], maximum = Infinity, order = [], after = []) => ({
@@ -139,6 +139,51 @@ describe("private clip exports", () => {
     }
     expect(getJob(db, first.id).phase).toBe("needs_reconciliation");
     expect(getJob(db, first.id)).not.toHaveProperty("purgeAt");
+  });
+  describe("an export that could not be confirmed (#2350)", () => {
+    const config = { source, workflowArn: "arn:aws:states:us-east-2:123456789012:stateMachine:preview" };
+    const tick = (db, send, at = now) => clips.processClipTick({ firestore: db, config, client: { send }, now: () => at });
+    const named = name => vi.fn(async () => { throw Object.assign(new Error(name), { name }); });
+    async function unconfirmed() {
+      const db = firestore(); const { id } = await submit(db);
+      const job = { ...getJob(db, id), phase: "needs_reconciliation", active: false, leaseUntil: 0, retryable: false, errorCode: "processing_unconfirmed" };
+      db.records.set(`${contract.CLIP_JOBS}/${id}`, job);
+      return { db, id, job };
+    }
+    it("becomes ready when the conversion did finish", async () => {
+      const { db, id, job } = await unconfirmed();
+      await tick(db, async () => ({ status: "SUCCEEDED", output: JSON.stringify({ id, attemptId: job.attemptId, web: ready(job).output }) }));
+      expect(getJob(db, id)).toMatchObject({ phase: "ready", active: false, errorCode: null, purgeAt: new Date(now + 30 * 86400 * 1000) });
+    });
+    it("becomes ready when only the viewing copy changed in between, with the time of the result", async () => {
+      const { db, id, job } = await unconfirmed();
+      getJob(db, id).completedAt = new Date(now).toISOString();
+      db.records.get("mediaSourceAssets/asset").rendition.web.objectVersionId = "new-viewing-copy";
+      const later = now + 3 * 3600_000;
+      await tick(db, async () => ({ status: "SUCCEEDED", output: JSON.stringify({ id, attemptId: job.attemptId, web: ready(job).output }) }), later);
+      expect(getJob(db, id)).toMatchObject({ phase: "ready", completedAt: new Date(later).toISOString() });
+    });
+    it.each([
+      ["failed", async () => ({ status: "FAILED" })],
+      ["never started", named("ExecutionDoesNotExist")],
+      ["finished without a usable file", async () => ({ status: "SUCCEEDED", output: "{}" })],
+    ])("frees its place and can be tried again when the conversion %s", async (_state, send) => {
+      const { db, id } = await unconfirmed();
+      await tick(db, send);
+      expect(getJob(db, id)).toMatchObject({ phase: "failed", active: false, retryable: true, errorCode: "conversion_failed" });
+      expect(contract.clipSummary(getJob(db, id), now).canRetry).toBe(true);
+    });
+    it.each([
+      ["runs", vi.fn(async () => ({ status: "RUNNING" }))],
+      ["cannot be read", named("ThrottlingException")],
+    ])("keeps its place while the conversion %s, and is asked about again later", async (_state, send) => {
+      const { db, id } = await unconfirmed();
+      await tick(db, send); await tick(db, send, now + 60_000);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(getJob(db, id)).toMatchObject({ phase: "needs_reconciliation", errorCode: "processing_unconfirmed" });
+      await tick(db, send, now + 16 * 60_000);
+      expect(send).toHaveBeenCalledTimes(2);
+    });
   });
   it("preserves the legacy default identity and separates every output setting", async () => {
     const db=firestore();const first=await submit(db);const job=getJob(db,first.id);
@@ -326,34 +371,60 @@ describe("private clip exports", () => {
     db.records.get("mediaSourceAssets/asset").lifecycle = "deleted";
     await expect(submit(db)).rejects.toMatchObject({ status: 404 });
   });
-  it("holds five unfinished exports per person and frees a place when one finishes", async () => {
-    const db = firestore(); const held = [];
-    // A record from before #2044 names one export.
-    const userKey = `mediaSourceClipLimits/${createHash("sha256").update("staff").digest("hex")}`;
-    const first = await submit(db); held.push(first.id);
-    db.records.set(userKey, { day: "2026-09-15", count: 1, editorSeconds: 0, activeId: first.id });
-    for (let index = 2; index <= clips.USER_UNFINISHED_EXPORTS; index++) held.push((await submit(db, { inMs: 1000 + index })).id);
-    expect(clips.USER_UNFINISHED_EXPORTS).toBe(5);
-    expect(db.records.get(userKey).activeIds).toEqual(held);
-    const refusal = { status: 429, message: "Wait for one of your video exports to finish" };
-    await expect(submit(db, { inMs: 2000 })).rejects.toMatchObject(refusal);
-    // An unconfirmed export may still use the converter, so it keeps its place.
-    Object.assign(getJob(db, held[0]), { phase: "needs_reconciliation", active: false });
-    await expect(submit(db, { inMs: 2000 })).rejects.toMatchObject(refusal);
-    await clips.requestClip({ firestore: db, actor: { uid: "other" }, source, request: { ...request, inMs: 3000 }, now });
-    Object.assign(getJob(db, held[1]), { phase: "ready", active: false });
-    const next = await submit(db, { inMs: 2000 });
-    expect(db.records.get(userKey).activeIds).toEqual([held[0], ...held.slice(2), next.id]);
-  });
-  it("starts five exports of one person in one tick", async () => {
-    const db = firestore();
-    for (let index = 0; index < 5; index++) await submit(db, { inMs: 1000 + index });
-    const client = { send: vi.fn(async () => ({})) };
-    await clips.processClipTick({ firestore: db, config: { source, workflowArn: "arn:aws:states:us-east-2:123456789012:stateMachine:x" },
-      client, originalClient: { send: vi.fn() }, now: () => now + 1, assertBillingEnabledFn: async () => {} });
-    expect(client.send).toHaveBeenCalledTimes(5);
-    const jobs = [...db.records].filter(([key]) => key.startsWith(`${contract.CLIP_JOBS}/`)).map(([, job]) => job);
-    expect(jobs.map(job => job.phase)).toEqual(Array(5).fill("running"));
+  describe("a person's line of exports", () => {
+    const tick = (db, client, at = now) => clips.processClipTick({ firestore: db,
+      config: { source, workflowArn: "arn:aws:states:us-east-2:123456789012:stateMachine:x" },
+      client, originalClient: { send: vi.fn() }, now: () => at, assertBillingEnabledFn: async () => {} });
+    const starts = () => ({ send: vi.fn(async command => command.constructor.name === "StartExecutionCommand" ? {} : { status: "RUNNING" }) });
+    const phase = (db, id) => getJob(db, id).phase;
+    async function submitAt(db, index, uid = "staff") {
+      return (await clips.requestClip({ firestore: db, source, actor: { uid }, request: { ...request, inMs: 1000 + index }, now: now + index })).id;
+    }
+
+    it("accepts every export, starts five, and starts the oldest waiting one when a place is free", async () => {
+      const db = firestore(); const ids = [];
+      for (let index = 0; index < 8; index++) ids.push(await submitAt(db, index));
+      expect(clips.USER_STARTED_EXPORTS).toBe(5);
+      const other = await submitAt(db, 50, "other");
+      await tick(db, starts(), now + 100);
+      expect(ids.map(id => phase(db, id))).toEqual([...Array(5).fill("running"), ...Array(3).fill("pending")]);
+      expect(phase(db, other)).toBe("running");
+      await tick(db, starts(), now + 200);
+      expect(ids.filter(id => phase(db, id) === "running")).toHaveLength(5);
+      Object.assign(getJob(db, ids[2]), { phase: "ready", active: false });
+      // An unconfirmed export is no longer active, so it cannot hold the line.
+      Object.assign(getJob(db, ids[3]), { phase: "needs_reconciliation", active: false });
+      await tick(db, starts(), now + 300); await tick(db, starts(), now + 400);
+      expect(ids.slice(5).map(id => phase(db, id))).toEqual(["running", "running", "pending"]);
+    });
+
+    it("counts an export that may have started, and sends it again", async () => {
+      const db = firestore(); const ids = [];
+      for (let index = 0; index < 6; index++) ids.push(await submitAt(db, index));
+      Object.assign(getJob(db, ids[5]), { failures: 1, leaseOwner: "earlier" });
+      await tick(db, starts(), now + 100);
+      expect(ids.map(id => phase(db, id))).toEqual([...Array(4).fill("running"), "pending", "running"]);
+    });
+
+    it("reaches a colleague's export behind a full page of waiting ones", async () => {
+      const db = firestore();
+      for (let index = 0; index < 130; index++) await submitAt(db, index);
+      const other = await submitAt(db, 500, "other");
+      for (let count = 0; count < 3; count++) await tick(db, starts(), now + 1000 + count);
+      expect(phase(db, other)).toBe("running");
+      const running = [...db.records.values()].filter(row => row.phase === "running" && row.requestedBy === "staff");
+      expect(running).toHaveLength(5);
+    });
+
+    it("starts an export that waited for days, and keeps its file for seven days from then", async () => {
+      const db = firestore(); const id = await submitAt(db, 0); const start = now + 72 * 3600 * 1000;
+      await tick(db, starts(), start);
+      expect(getJob(db, id)).toMatchObject({ phase: "running", expiresAt: new Date(start + 7 * 86400 * 1000).toISOString() });
+      await tick(db, starts(), start + 48 * 3600 * 1000);
+      expect(phase(db, id)).toBe("running");
+      await tick(db, starts(), start + 50 * 3600 * 1000);
+      expect(getJob(db, id)).toMatchObject({ phase: "needs_reconciliation", errorCode: "processing_timeout" });
+    });
   });
   it("counts web clips only: 300 per person, and no count stops an editor export", async () => {
     expect(clips.USER_WEB_CLIPS_PER_DAY).toBe(300);
@@ -560,7 +631,7 @@ describe("private clip exports", () => {
   it("reaches every active export in one tick when more than twenty people export at once", async () => {
     const db = firestore(); const first = await submit(db); db.records.get("mediaSourceAssets/asset").lifecycle = "deleted";
     const ids = Array.from({ length: 25 }, (_, index) => `concurrent-${index}`);
-    for (const id of ids) db.records.set(`${contract.CLIP_JOBS}/${id}`, structuredClone(getJob(db, first.id)));
+    for (const id of ids) db.records.set(`${contract.CLIP_JOBS}/${id}`, { ...structuredClone(getJob(db, first.id)), requestedBy: id });
     await clips.processClipTick({ originalClient: { send: async () => ({ VersionId: "original-v1", ContentLength: 1000 }) }, firestore: db, config: { source }, client: { send: vi.fn() }, now: () => now });
     for (const id of [first.id, ...ids]) expect(getJob(db, id)).toMatchObject({ active: false, errorCode: "source_unavailable" });
   });
@@ -723,9 +794,13 @@ describe("private clip exports", () => {
       .rejects.toMatchObject({ status: 400 });
   });
   it("never replays an old pending start after provider name retention", async () => {
-    const db = firestore(); await submit(db); const client = { send: vi.fn() };
-    await clips.processClipTick({ originalClient: { send: async () => ({ VersionId: "original-v1", ContentLength: 1000 }) }, firestore: db, config: { source }, client, now: () => now + 108 * 86400000 });
-    expect(client.send).not.toHaveBeenCalled();
+    const db = firestore(); await submit(db); const client = { send: vi.fn(async () => { throw new Error("Connection lost after dispatch"); }) };
+    const run = at => clips.processClipTick({ originalClient: { send: async () => ({ VersionId: "original-v1", ContentLength: 1000 }) }, firestore: db,
+      config: { source, workflowArn: "arn:aws:states:us-east-2:123456789012:stateMachine:x" }, client, now: () => at, assertBillingEnabledFn: async () => {} });
+    await run(now);
+    expect(client.send).toHaveBeenCalledTimes(1);
+    await run(now + 108 * 86400000);
+    expect(client.send).toHaveBeenCalledTimes(1);
     expect([...db.records.values()].find(job => job.kind === "clip").phase).toBe("needs_reconciliation");
   });
   it("does not release a new download URL after deletion during storage signing", async () => {

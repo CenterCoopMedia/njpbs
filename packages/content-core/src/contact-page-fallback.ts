@@ -57,7 +57,7 @@ export function contactPageFallback(): ContactPageFallback {
     title: "Contact NJ PBS",
     description: "Email or call NJ PBS for viewer, member, Passport, donation, and site questions.",
     seoDescription: "Contact NJ PBS for viewer, member, Passport, donation, and website help.",
-    noindex: true,
+    noindex: false,
     blocks: [
       proseBlock(
         "body-copy",

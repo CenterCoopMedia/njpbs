@@ -35,11 +35,12 @@ import {
 import { FieldRenderer } from "./FieldRenderer";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon, type IconName } from "./ui/Icon";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
-import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
+import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import "./CoverageLabelsSettings.css";
 import "./UnderwritingSettings.css";
 
@@ -147,6 +148,8 @@ export function UnderwritingSettings({
   const [ready, setReady] = useState<Ready>();
   const [draft, setDraft] = useState<PublicUnderwritingSettingsValues>(EMPTY);
   const [tagDraft, setTagDraft] = useState("");
+  // A new number mounts the date fields again, which drops half-typed text they hold.
+  const [dateFields, setDateFields] = useState(0);
   const [dateErrors, setDateErrors] = useState<Partial<Record<"startsAt" | "endsAt", string>>>({});
   const [selectedId, setSelectedId] = useState<string>();
   const [loadError, setLoadError] = useState(false);
@@ -518,7 +521,7 @@ export function UnderwritingSettings({
                 </fieldset>
                 {(["startsAt", "endsAt"] as const).map((key) => (
                   <FieldRenderer
-                    key={`${selected.id}-${key}`}
+                    key={`${selected.id}-${key}-${dateFields}`}
                     field={DATE_FIELDS[key]}
                     fieldId={`underwriting-${key}`}
                     value={selected[key]}
@@ -602,6 +605,23 @@ export function UnderwritingSettings({
           ) : null}
         </div>
         <SettingsInspector label="Underwriting publication">
+          <SettingsVersions
+            settingsId={PUBLIC_UNDERWRITING_SETTINGS_ID}
+            savedVersion={ready.version}
+            draft={draft}
+            saved={ready.values}
+            dirty={dirty || dateDraft}
+            disabled={pending !== null}
+            toDraft={(values) => values}
+            onReplace={(next) => {
+              setDraft(next);
+              setSelectedId(next.items[0]?.id);
+              setTagDraft(tagsText(next.items[0]?.excludedTags ?? []));
+              setDateErrors({});
+              setDateFields((current) => current + 1);
+              setMessage(undefined);
+            }}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}
@@ -611,7 +631,7 @@ export function UnderwritingSettings({
             disabled={pending !== null}
           />
         </SettingsInspector>
-        <div className="settings-section-actions">
+        <SettingsActions>
           <p className="admin-settings-save-note">
             Save draft keeps changes private. Publish updates the public site. Pausing or removing a booking takes
             effect when you publish.
@@ -639,7 +659,7 @@ export function UnderwritingSettings({
               onClick={publishSaved}
             />
           </div>
-        </div>
+        </SettingsActions>
       </form>
     </Panel>
   );

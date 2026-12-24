@@ -295,3 +295,27 @@
     outline-offset: -2px;
   }
 }
+
+/* One line, as in the loading rows. The full reason shows with the draft. */
+.dataset-discard-reason {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dataset-release-approval {
+  flex-basis: 100%;
+  color: var(--cms-ink-secondary);
+}
+
+/* A set height, so the fields below stay still when the releases arrive. */
+.dataset-release-scroll {
+  block-size: 18rem;
+  margin-top: var(--space-4);
+  overflow-y: auto;
+}
+
+.dataset-decision {
+  display: grid;
+  gap: var(--space-3);
+}
