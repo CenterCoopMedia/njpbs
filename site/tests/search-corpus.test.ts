@@ -9,6 +9,13 @@ describe("search corpus text boundaries", () => {
       "Open Edit transcript. Recheck it. First second link, then save.",
     );
   });
+  it("separates neighboring elements that the design keeps apart", () => {
+    const html =
+      "<html><body><main data-pagefind-body><h1>Guide</h1><p><span>The Founding of Maryland</span><span>Special</span><time>July 1</time></p></main></body></html>";
+    expect(extractPassages(html, "/watch/programs/a/b/", "public")[0].text).toBe(
+      "The Founding of Maryland Special July 1",
+    );
+  });
   it("keeps ignored controls and script text out of the corpus", () => {
     const html =
       "<html><body><main data-pagefind-body><h1>Guide</h1><p>Read <span data-pagefind-ignore>ignore me</span><strong>this</strong>.<button>Action</button><script>secret()</script></p></main></body></html>";

@@ -13,6 +13,7 @@ import { preparePublicArtifactBundle } from "../src/lib/public-artifact-build.ts
 import { retainPublicContext } from "../src/lib/retained-public-context.ts";
 import { finalizePublicArtifactInventoryReceipt } from "../src/lib/public-artifact-inventory.ts";
 import { PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION, readPublicArtifactBundle } from "../src/lib/public-artifact-bundle.ts";
+import { separateElements } from "../src/search/separate-elements.ts";
 
 const distDir = fileURLToPath(new URL("../dist", import.meta.url));
 const siteRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -148,7 +149,7 @@ export async function buildSearchIndex(directory = distDir) {
   for (const page of await htmlPages(directory)) {
     const { errors: addErrors } = await index.addHTMLFile({
       sourcePath: page,
-      content: await readFile(path.join(directory, page), "utf8"),
+      content: separateElements(await readFile(path.join(directory, page), "utf8")),
     });
     if (addErrors?.length) {
       throw new Error(`pagefind: could not read ${page}: ${addErrors.join("; ")}`);
