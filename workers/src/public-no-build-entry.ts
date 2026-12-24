@@ -290,11 +290,11 @@ async function serve(
   const page = await storyUnavailableResponse(request, author, fetchAsset);
   if (!spotlight) return page;
   const oldLink = await oldLinkResponse(request, page, {
-    boardwalk: target.environment === "development" ? "https://dev-admin.example.org" : "https://admin.njpbs.org",
     storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
     topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
     readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
     readPage: (path) => serve(new Request(new URL(path, request.url), { method: "HEAD" }), env, ctx, target, false),
+    boardwalk: target.environment === "development" ? "https://dev-admin.example.org" : "https://admin.njpbs.org",
   });
   if (oldLink) return oldLink;
   return withSpotlightAddresses(request, page, spotlightMoved(target.environment), env);
