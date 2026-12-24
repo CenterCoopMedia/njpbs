@@ -304,6 +304,8 @@ it("shows no photo in an article before 2020, except a map that the newsroom mad
   expect(convert({ ...old, ...player })).toMatchObject({ leadMedia: { kind: "embed", posterAssetId: asset("2", "").assetId },
     blocks: "prose,prose" });
   expect(convert({ ...old, ...player, postType: "njt_video" }).blocks).toContain("image");
+  // A video entry whose player is gone is an article.
+  expect(convert({ ...old, postType: "njt_video" })).toMatchObject({ leadMedia: null, blocks: "prose,prose" });
   const gallery = { html: `<figure class="wp-block-gallery"><img src="${file("photo.jpg")}"><img src="${file("map.png")}"><figcaption>Two pictures</figcaption></figure><p>Text.</p>` };
   expect(convert({ postDate: "2020-01-01T00:00:00", ...gallery }).blocks).toBe("image_gallery,prose");
   expect(convert({ ...old, ...gallery })).toMatchObject({ leadMedia: null, blocks: "prose" });

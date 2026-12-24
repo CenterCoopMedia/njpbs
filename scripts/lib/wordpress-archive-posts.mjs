@@ -9,6 +9,7 @@ import {
   inCategory,
   isFileLabel,
   letters,
+  plainHtml,
   storyBodyHtml,
   wholeSentences,
   storySummary,
@@ -53,7 +54,8 @@ export function importExclusion(story, only = null) {
   if (story.sourceStatus !== "publish") return `status:${story.sourceStatus}`;
   // WordPress sends readers of these stories to another page.
   if (story.meta._redirect) return "redirect";
-  if (story.postType === "njt_video" && !storyVideoUrl(story)) return "no-playable-video";
+  const text = plainHtml(story.html.replace(/\[[^\]]*\]|https?:\/\/\S+/g, " "));
+  if (story.postType === "njt_video" && !storyVideoUrl(story) && !letters(text)) return "no-player-or-text";
   return null;
 }
 

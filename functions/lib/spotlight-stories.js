@@ -104,7 +104,8 @@ async function storyChanges(firestore, ids) {
         summary: summary ?? "",
         publishedAt,
         modifiedAt: source?.published.publishedAt ?? publishedAt,
-        video: postType ? postType === "njt_video" : Boolean(leadMedia && leadMedia.kind !== "image"),
+        // A video entry of the old site whose player is gone is an article here.
+        video: Boolean(leadMedia && leadMedia.kind !== "image") && (!postType || postType === "njt_video"),
         image: image ? { url: image.url, mimeType: image.mimeType, width: image.width, height: image.height } : null,
         categories,
         tags,
