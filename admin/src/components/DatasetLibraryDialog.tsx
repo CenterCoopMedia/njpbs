@@ -23,6 +23,7 @@ import {
 import { pluginApi, type PluginDatasetSample } from "../lib/plugins";
 import { DATASET_DIALOG_PARAMS, SAVED_DATASET_STATE } from "../lib/routes";
 import { putBackRelease } from "../lib/dataset-changes";
+import { datasetErrorText } from "../lib/dataset-error-text";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { DatasetChangedValues } from "./DatasetChangedValues";
 import { DatasetDownloads } from "./DatasetDownloads";
@@ -40,6 +41,11 @@ async function readCorrected(api: DatasetApi, dataset: DatasetRecord): Promise<D
     (result) => result.release,
     () => null,
   );
+}
+
+/** The end of the approval button: the uses that change with it, or nothing. */
+function useCountText(count: number): string {
+  return count ? ` and update ${count} ${count === 1 ? "use" : "uses"}` : "";
 }
 
 export function DatasetLibraryDialog({
@@ -562,8 +568,8 @@ export function DatasetLibraryDialog({
                   onClick={() => void transition("approve")}
                 >
                   {release.changeKind === "correction"
-                    ? `Approve correction and update ${useCount} uses`
-                    : `Approve release and update ${useCount} latest uses`}
+                    ? `Approve correction${useCountText(useCount)}`
+                    : `Approve release${useCountText(useCount)}`}
                 </Button>
               ) : null}
             </>
@@ -572,7 +578,7 @@ export function DatasetLibraryDialog({
       >
         {error ? (
           <div id={errorId} ref={errorBox} tabIndex={-1}>
-            <InlineMessage tone="error">{error}</InlineMessage>
+            <InlineMessage tone="error">{datasetErrorText(error)}</InlineMessage>
           </div>
         ) : null}
         {notice ? <InlineMessage tone="success">{notice}</InlineMessage> : null}

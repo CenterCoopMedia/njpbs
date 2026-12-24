@@ -2601,9 +2601,9 @@ function EditorWorkspaceContent({
       can(principal, "content.create", duplicateResource) &&
       (can(principal, "content.edit.any", duplicateResource) || can(principal, "content.edit.own", duplicateResource));
     const lifecycleDisabledReason = activeSurfaceDirty
-      ? "Save or revert your content edits before changing lifecycle."
+      ? "Save or undo your edits first. Then you can use these actions."
       : saving && !changingLifecycle
-        ? "Wait for the current content change to finish before changing lifecycle."
+        ? "Wait for the current change to finish. Then you can use these actions."
         : editorLockLifecycleDisabledReason;
     function assertRecordPresentation() {
       if (recordSurface.record !== "post" || !initial) return;
@@ -3177,9 +3177,9 @@ function EditorWorkspaceContent({
                 : editorLockSaveDisabledReason;
     const pageLifecycleResourceValue = pageLifecycleResource(pageSurface.pageId, content);
     const lifecycleDisabledReason = activeSurfaceDirty
-      ? "Save or revert your content edits before changing lifecycle."
+      ? "Save or undo your edits first. Then you can use these actions."
       : saving && !changingLifecycle
-        ? "Wait for the current content change to finish before changing lifecycle."
+        ? "Wait for the current change to finish. Then you can use these actions."
         : editorLockLifecycleDisabledReason;
     const initialMetadata: Record<string, unknown> = {
       ...(pageSurface.pageId === "home"

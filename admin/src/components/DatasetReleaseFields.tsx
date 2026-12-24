@@ -14,6 +14,7 @@ import {
   type DatasetRelease,
   type DatasetSource,
 } from "../../../packages/content-core/src/datasets";
+import { DATASET_FIELD_PATHS } from "../lib/dataset-error-text";
 import { TextInput, Textarea, Select } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import "./DatasetEditor.css";
@@ -30,39 +31,10 @@ const label = (value: string) => {
   const words = value.replaceAll("_", " ");
   return UNIT_LABELS[value] ?? words.charAt(0).toUpperCase() + words.slice(1);
 };
-const FIELD_PATHS: Record<string, string> = {
-  "Measure label": "label",
-  Unit: "unit",
-  Value: "value",
-  "Margin of error (optional)": "marginOfError",
-  Adjustment: "adjustment",
-  "Period start": "period.start",
-  "Period end": "period.end",
-  "Period label": "period.label",
-  "Geography level": "geography.level",
-  "Geography code": "geography.code",
-  "Geography name": "geography.label",
-  "Source publisher": "source.publisher",
-  "Source title": "source.title",
-  "Source HTTPS address": "source.url",
-  "Source series (optional)": "source.seriesId",
-  "Released on": "releasedOn",
-  "Verified on": "verifiedOn",
-  "Next review (optional)": "nextReviewOn",
-  "Next release date (optional)": "nextReleaseOn",
-  "Chart text": "chartText",
-  Method: "methodNote",
-  "Display rights": "reuse.display",
-  "Export rights": "reuse.exports",
-  "Private permission evidence": "reuse.evidence",
-  "Public credit or reuse note": "reuse.note",
-  "Public download license": "reuse.license",
-  "Change note": "changeNote",
-};
 function Field({ name, children, path }: { name: string; children: ReactNode; path?: string }) {
   const id = useId();
   return (
-    <div className="dataset-field" data-dataset-path={path ?? FIELD_PATHS[name]}>
+    <div className="dataset-field" data-dataset-path={path ?? DATASET_FIELD_PATHS[name]}>
       <label htmlFor={id}>{name}</label>
       {cloneElement(children as ReactElement<{ id?: string }>, { id })}
     </div>

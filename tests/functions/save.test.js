@@ -1562,7 +1562,7 @@ describe("cmsSaveContent function", () => {
     ["an unknown collection", { collection: "widgets", document: {} }, "Unknown collection"],
     ["a non-object document", { collection: "cmsPages", id: "home", document: "nope" }, "Document must be an object"],
     ["a new page without a URL slug", { collection: "cmsPages", document: { title: "x" } },
-      "A new page requires an available URL slug."],
+      "Choose an address of at most 80 lowercase letters, numbers and single hyphens. The site must not reserve it."],
     ["a page id outside the canonical public-page registry",
       { collection: "cmsPages", id: "genericPage", document: { template: "genericPage", blocks: [] } },
       "Unknown public page id genericPage"],
