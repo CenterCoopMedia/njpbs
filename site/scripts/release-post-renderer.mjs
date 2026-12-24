@@ -30,6 +30,8 @@ export async function startReleasePostRenderer({
     write: false,
     platform: "browser",
     format: "esm",
+    // The retained renderer is outside this checkout, but its packages are the ones of this checkout.
+    nodePaths: [path.join(root, "site/node_modules")],
     conditions: ["workerd", "worker", "browser"],
     // The same constant as the uploaded development Worker: without it a Post refuses the development media host.
     ...(environment === "development"
@@ -45,6 +47,8 @@ export async function startReleasePostRenderer({
     ],
   });
   const runtime = new Miniflare({
+    // Without this, Miniflare asks Cloudflare for example request data.
+    cf: false,
     workers: [
       {
         config: {
