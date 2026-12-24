@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The privacy choice no longer hides the end of a public page",
+  "body": "While the privacy choice is open, readers can scroll the whole footer above it, including the text size button and the last links. The extra space goes when the reader makes a choice.",
+  "prs": []
+}
