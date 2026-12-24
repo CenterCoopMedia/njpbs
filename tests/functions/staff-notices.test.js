@@ -174,6 +174,19 @@ describe("publishing is down", () => {
     expect(await run()).toEqual({ "staff-1": { state: "nothing" } });
   });
 
+  it("tells about the next outage, also when no run saw the end of the first", async () => {
+    await down(before(NOON, 60));
+    work.published = [story({ state: "live", fault: undefined, at: before(NOON, 30) })];
+    await run();
+    const hour = before(NOON, -60);
+    await down(before(NOON, -40), before(hour, 2));
+    work.published = [story({ state: "live", fault: undefined, at: before(NOON, -35) })];
+    expect(await run(hour)).toEqual({ "staff-1": { state: "nothing" } });
+    work.published = [story({ state: "live", fault: undefined, at: before(NOON, -50) })];
+    expect(await run(hour)).toMatchObject({ "staff-1": { state: "sent" } });
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
+
   it("comes at any hour", async () => {
     const night = "2026-12-23T08:00:00.000Z";
     await down(before(night, 60), before(night, 2));
@@ -217,6 +230,30 @@ describe("one problem, one email", () => {
       "Your story did not go live: Harbor story",
       "Your update did not go live: Harbor story",
     ]);
+  });
+
+  it("counts a page that failed its check as the same problem, until a later version was live", async () => {
+    work.published = [story({ liveVersion: 4, pageFailed: true })];
+    await run();
+    work.published = [story({ liveVersion: 5, pageFailed: true })];
+    await run(later(10));
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    work.published = [story({ liveVersion: 5 })];
+    await run(later(20));
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not open a notice again that a later run sent", async () => {
+    work.published = [story({ liveVersion: 3 })];
+    sendEmail.mockImplementationOnce(async () => {
+      // While the provider thinks, the story goes live, fails again, and another run tells the person.
+      work.published = [story({ liveVersion: 4 })];
+      await run(later(10));
+      throw new mail.EmailDeliveryError("busy", { kind: "retryable", status: 503 });
+    });
+    await run();
+    await run(later(20));
+    expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 
   it("does not let a slow run forget what a later run sent", async () => {

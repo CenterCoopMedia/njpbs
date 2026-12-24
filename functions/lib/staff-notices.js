@@ -4,8 +4,8 @@
 //
 // - `key` names the problem and not the attempt, so a retry that fails again is the same problem.
 // - `solved` lists the problems that are over. The next failure of that story is a new problem.
-// - A story can recover and fail again between two runs. `liveVersion` shows that, because it is higher
-//   than at the failure before.
+// - A problem can end and start again between two runs. For a story, a higher `liveVersion` than at the
+//   failure before shows that. For publishing, a start after the last email shows it.
 
 const { emailsKind, isUrgent } = require("./staff-email-choice");
 
@@ -49,6 +49,7 @@ function storyNotice(row, nowMs) {
     key,
     storyId: row.id,
     liveVersion: row.liveVersion,
+    pageFailed: row.pageFailed === true,
     title: row.title,
     path: storyPath(row),
     at: row.at,
@@ -110,6 +111,7 @@ function storyNotices({ drafts, published, status, nowMs }) {
     due.push({
       key: "publishing",
       kind: "publishing_down",
+      startedAt: since,
       heading: "Publishing is behind",
       title: behind.length === 1 ? behind[0].title : `${behind[0].title}, and ${behind.length - 1} more`,
       note: "Your story has its own page. The homepage or the story lists do not show it yet. You do not need to publish it again.",

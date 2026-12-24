@@ -11,6 +11,7 @@
 //   run that stops halfway loses one email and never sends it twice. A known refusal opens it again.
 // - The run reads the work of each named account. When the lock goes, it reads each active account.
 
+const { randomUUID } = require("node:crypto");
 const logger = require("firebase-functions/logger");
 const { FieldValue } = require("firebase-admin/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
@@ -127,23 +128,32 @@ async function explain(firestore, notice) {
   }
 }
 
+/** The problem of this record ended, and this is the next one. */
+function isNewProblem(notice, record) {
+  if (!record.exists) return false;
+  if (notice.startedAt !== undefined) return notice.startedAt > record.get("mailedAt").toMillis();
+  return notice.pageFailed === false && notice.liveVersion > record.get("liveVersion");
+}
+
 /** Marks what goes into this email, in one step with the end of the problems that are over. */
 function claimNotices({ firestore, uid, due, solved, readAt, clock }) {
   const ref = (key) => firestore.collection(NOTICES_COLLECTION).doc(noticeId(uid, key));
+  const claimId = randomUUID();
   return firestore.runTransaction(async (transaction) => {
     if (!due.length && !solved.length) return [];
     const records = await transaction.getAll(...[...due.map((notice) => notice.key), ...solved].map(ref));
     const now = clock();
     const claimed = due.flatMap((notice, index) => {
       const record = records[index];
-      const recovered = notice.liveVersion > record.get("liveVersion");
-      if (record.exists && !recovered && !OPEN_STATES.has(record.get("state"))) return [];
-      return [{ notice, record, attempts: recovered ? 1 : (record.get("attempts") ?? 0) + 1 }];
+      const isNew = isNewProblem(notice, record);
+      if (record.exists && !isNew && !OPEN_STATES.has(record.get("state"))) return [];
+      return [{ notice, record, claimId, attempts: isNew ? 1 : (record.get("attempts") ?? 0) + 1 }];
     });
     for (const { notice, record, attempts } of claimed)
       transaction.set(record.ref, {
         ...newRecord(uid, now),
         state: "mailed",
+        claimId,
         attempts,
         mailedAt: now,
         ...(notice.liveVersion === undefined ? {} : { liveVersion: notice.liveVersion }),
@@ -152,6 +162,20 @@ function claimNotices({ firestore, uid, due, solved, readAt, clock }) {
     for (const record of records.slice(due.length))
       if (record.exists && record.get("mailedAt").toMillis() < readAt.getTime()) transaction.delete(record.ref);
     return claimed;
+  });
+}
+
+/** Lets the next run send these again. A record that a later run took in the meantime stays as it is. */
+function reopenNotices(firestore, claimed) {
+  return firestore.runTransaction(async (transaction) => {
+    const records = await transaction.getAll(...claimed.map(({ record }) => record.ref));
+    claimed.forEach(({ notice, attempts, claimId }, index) => {
+      if (records[index].get("claimId") !== claimId) return;
+      transaction.update(records[index].ref, {
+        state: attempts >= MAX_ATTEMPTS ? "failed" : notice.alertId ? "waiting" : "retry",
+        ...(notice.alertId ? { alertId: notice.alertId } : {}),
+      });
+    });
   });
 }
 
@@ -196,14 +220,7 @@ async function notifyPerson({ firestore, uid, status, clock, sendEmail, adminOri
   } catch (error) {
     // Only a refusal that is known to be temporary may go again. An unknown result may have arrived.
     if (error?.kind !== "retryable") return { state: "failed" };
-    const batch = firestore.batch();
-    for (const { notice, record, attempts } of claimed) {
-      batch.update(record.ref, {
-        state: attempts >= MAX_ATTEMPTS ? "failed" : notice.alertId ? "waiting" : "retry",
-        ...(notice.alertId ? { alertId: notice.alertId } : {}),
-      });
-    }
-    await batch.commit();
+    await reopenNotices(firestore, claimed);
     return { state: "retry" };
   }
 }
