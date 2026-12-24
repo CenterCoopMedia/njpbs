@@ -160,6 +160,36 @@ section.support-appeal--dark .support-appeal__button {
   text-wrap: balance;
 }
 
+/* One rhythm for editor text on Pages and in every Post format: a heading sits
+   close to its text, and list items sit closer together than paragraphs. */
+.cms-block.cms-block--prose > :is(h2, h3, h4, h5, h6) + :not(h2, h3, h4, h5, h6),
+.cms-page__blocks .cms-block--prose > :is(h2, h3, h4, h5, h6) + :is(h2, h3, h4, h5, h6),
+.live-blog :is(.live-blog__body, .live-blog-follow-up__body) > :is(h4, h5, h6) + :not(h4, h5, h6) {
+  margin-top: 0.5rem;
+}
+
+:is(.cms-block--prose, .cms-block--faq_item, .cms-block--card_grid, .live-blog__body, .live-blog-follow-up__body)
+  li:not([class])
+  > p {
+  margin-block: 0;
+}
+
+:is(.cms-block--prose, .cms-block--faq_item, .cms-block--card_grid, .live-blog__body, .live-blog-follow-up__body)
+  li:not([class])
+  + li:not([class]),
+:is(.cms-block--prose, .cms-block--faq_item, .cms-block--card_grid, .live-blog__body, .live-blog-follow-up__body)
+  li:not([class])
+  > p
+  + p {
+  margin-top: 0.5rem;
+}
+
+:is(.cms-block--prose, .cms-block--faq_item, .cms-block--card_grid, .live-blog__body, .live-blog-follow-up__body)
+  li:not([class])
+  > :is(ul, ol) {
+  margin-block: 0.5rem 0;
+}
+
 .cms-page__blocks > .cms-block hr {
   border: 0;
   border-top: 1px solid var(--line);
