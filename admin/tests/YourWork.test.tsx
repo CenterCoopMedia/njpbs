@@ -67,6 +67,17 @@ describe("Your work rows", () => {
     [{ state: "scheduled", at: at(20, 6, 0) }, "Was set to go live on Dec 20, 6:00 AM", null],
     [{ state: "published" }, "Published, 9:48 AM", null],
     [{ state: "live", path: "/posts/tides/" }, "Live, published 9:48 AM.", "Open the page"],
+    [
+      { state: "draft", scheduleFailedAt: at(23, 11, 0), schedulePlannedFor: at(23) },
+      "Did not go live, planned for 9:48 AM.",
+      "See why",
+    ],
+    [
+      { state: "draft", scheduleFailedAt: at(23), schedulePlannedFor: at(22) },
+      "Did not go live, planned for yesterday.",
+      "See why",
+    ],
+    [{ state: "draft", scheduleFailedAt: at(23) }, "Did not go live.", "See why"],
     [{ state: "not_live" }, "Not live yet, sent 9:48 AM", null],
     [{ state: "not_live", update: true }, "Update not live yet, sent 9:48 AM", null],
     [{ state: "not_live", fault: true }, "Not live yet, sent 9:48 AM.", "See why"],
