@@ -24,4 +24,11 @@ describe("media paging rules", () => {
     expect(cursorPagingRules(2, false, { ...items, total: 59 }).announcement).toBe("Page 2");
     expect(cursorPagingRules(2, false, items).announcement).toBe("Page 2");
   });
+
+  it("names no page count after a page lost items, on that page and on the pages after it", () => {
+    const favorites = { pageSize: 24, total: 80 };
+    expect(cursorPagingRules(1, false, { ...favorites, start: 1, shown: 4 }).announcement).toBe("Page 1");
+    expect(cursorPagingRules(2, false, { ...favorites, start: 5, shown: 24 }).announcement).toBe("Page 2");
+    expect(cursorPagingRules(4, true, { ...favorites, start: 73, shown: 8 }).announcement).toBe("Page 4 of 4");
+  });
 });
