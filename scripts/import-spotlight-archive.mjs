@@ -84,8 +84,14 @@ export async function importSpotlightArchive({
   const loaded = [];
   const writer = apply ? firestore.bulkWriter() : null;
   for (const story of context.stories) {
-    if (importExclusion(story, only)) continue;
     const id = archivePostId(context.source, story.postId);
+    const exclusion = importExclusion(story, only);
+    // An earlier load can hold this story with a video that is gone now. A person decides about it.
+    if (exclusion === "no-player-or-text") {
+      counts.review[exclusion] = (counts.review[exclusion] ?? 0) + 1;
+      await report({ postId: story.postId, action: "review", reason: exclusion });
+    }
+    if (exclusion) continue;
     if (posts.has(id)) {
       counts.alreadyPosts++;
       continue;

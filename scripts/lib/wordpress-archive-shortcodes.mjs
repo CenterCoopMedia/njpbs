@@ -170,7 +170,7 @@ function chartFrames(html) {
       },
     )
     .replace(
-      /<div class="flourish-embed[^>]*\bdata-src="((?:visualisation|story)\/\d+)"[^>]*>(?:\s*<(?:script|img)\b[^>]*>(?:\s*<\/script>)?)*\s*<\/div>(?:\s*<div class="flourish-fallback"[\s\S]*?<\/div>)?/g,
+      /<div class="flourish-embed[^>]*\bdata-src="((?:visualisation|story)\/\d+)"[^>]*>(?:(?!<\/?div\b)[\s\S])*<\/div>(?:\s*<div class="flourish-fallback"[\s\S]*?<\/div>)?/g,
       (match, id) =>
         `<iframe src="https://flo.uri.sh/${id}/embed" width="100%" height="600" style="border:0" title="Chart"></iframe>`,
     );
@@ -292,9 +292,9 @@ export function storyBodyHtml(story, lookup) {
   function customHtml(source) {
     const html = source.trim();
     // Styles alone show nothing, and they do not reach the page from inside the block.
-    if (!html.replace(/<style\b[\s\S]*?<\/style\s*>/gi, "").trim()) return "";
-    // This live blog loads with a script, which the sandboxed block refuses.
-    if (html.includes("//v.24liveblog.com/")) return "";
+    if (/^(?:<style\b[^>]*>[^<]*<\/style>\s*)*$/i.test(html)) return "";
+    // The live blog 24liveblog loads with a script, which the sandboxed block refuses.
+    if (/ id="24lb_thread"/.test(html)) return "";
     if (!ACTIVE_MARKUP.test(html)) return html;
     const lone = /^<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/iframe>$/i.exec(html);
     if (lone && (embedPlayer(lone[1], false) || mediaFrame(lone[1]))) return html;
