@@ -139,7 +139,6 @@ import { SourceMediaLibraryBrowse } from "./SourceMediaLibraryBrowse";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { continuationRestartRequired } from "../lib/media-continuation";
 import {
-  DEFAULT_VIDEO_MEDIA_QUERY,
   parseVideoMediaLocation,
   encodeVideoMediaLocation,
   type VideoMediaLocationQuery,
@@ -2488,7 +2487,6 @@ export function SourceMediaLibrary({
     }
     if (uploader?.uid && uploader.name?.trim()) uploaderNames.set(uploader.uid, uploader.name);
   }
-  const currentSort = search ? "name_asc" : videoQuery.sort;
   const toolbar: MediaToolbarSurfaceConfiguration = {
     surface: "video",
     ...videoToolbarControls({

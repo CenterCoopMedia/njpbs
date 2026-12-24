@@ -41,8 +41,10 @@
   background: var(--cms-surface);
 }
 
-/* One row at every width: many sources scroll sideways instead of moving the grid down. */
+/* One row at every width: many sources scroll sideways instead of moving the grid down. It is the
+   containing block, so a hidden button label scrolls with its button and cannot widen the page. */
 .media-search-all-links {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   align-items: center;
