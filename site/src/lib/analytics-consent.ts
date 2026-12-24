@@ -14,6 +14,10 @@ const CONSENT_GRANTED_EVENT = "njpbs-analytics-consent-granted";
 const UNDERWRITING_BOOKING_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const UNDERWRITING_SPOTS = new Set(["banner", "rail", "in-article"]);
 const UNDERWRITING_SITES = new Set(["njpbs", "spotlight"]);
+/** How long at least half of a creative must stay on screen to count as a view. */
+const UNDERWRITING_VIEW_MS = 1000;
+/** Pages whose sponsor click is already counted, per booking, spot and site. */
+const countedUnderwritingClicks = new WeakMap<Document, Set<string>>();
 
 type ConsentDecision = "granted" | "denied" | null;
 type Gtag = (...args: unknown[]) => void;
@@ -166,21 +170,27 @@ function underwritingPromotionParams(booking: string, spot: string, site: string
   };
 }
 
+/** Count one click per booking, spot and site per page view, so a double click is one click. */
 export function recordUnderwritingClick(event: MouseEvent, windowRef: AnalyticsWindow = window): void {
   if (event.type === "auxclick" && event.button !== 1) return;
   if (event.type === "click" && typeof event.button === "number" && event.button !== 0) return;
   const anchor = (event.target as Element | null)?.closest?.("a.underwriting__link[href]") as HTMLAnchorElement | null;
   if (!anchor) return;
   const target = readUnderwritingTarget(anchor.closest<HTMLElement>("aside[data-underwriting-booking]"));
-  if (!target) return;
+  if (!target || !canTrackAnalytics(windowRef)) return;
+  const counted = countedUnderwritingClicks.get(windowRef.document) ?? new Set<string>();
+  countedUnderwritingClicks.set(windowRef.document, counted);
+  const key = `${target.booking}|${target.spot}|${target.site}`;
+  if (counted.has(key)) return;
+  counted.add(key);
   trackEvent("select_promotion", underwritingPromotionParams(target.booking, target.spot, target.site), windowRef);
 }
 
 /**
- * Count rendered-in-view underwriting impressions once per booking, spot and site
- * per page view through the existing consented GA4 path. Measures the loaded
- * creative image itself (at least half visible with non-zero layout box and
- * naturalWidth > 0).
+ * Count underwriting views once per booking, spot and site per page view through
+ * the existing consented GA4 path. A view is the loaded creative image itself, at
+ * least half on screen for one second without a break. The second starts only when
+ * the page is visible and analytics is allowed, and starts again after a break.
  */
 export function initUnderwritingImpressions(windowRef: AnalyticsWindow = window): () => void {
   const documentRef = windowRef.document;
@@ -193,23 +203,40 @@ export function initUnderwritingImpressions(windowRef: AnalyticsWindow = window)
   const inView = new Set<HTMLImageElement>();
   const loadListeners = new Map<HTMLImageElement, () => void>();
 
+  const timers = new Map<HTMLImageElement, number>();
+
   let io: IntersectionObserver | null = null;
+  const viewedTarget = (img: HTMLImageElement) => {
+    if (!inView.has(img) || documentRef.visibilityState !== "visible" || !canTrackAnalytics(windowRef)) return null;
+    const rect = img.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0 || !img.complete || img.naturalWidth <= 0) return null;
+    return readUnderwritingTarget(img.closest<HTMLElement>("aside[data-underwriting-booking]"));
+  };
+  const recordView = (img: HTMLImageElement): void => {
+    timers.delete(img);
+    const target = viewedTarget(img);
+    if (!target) return;
+    const key = `${target.booking}|${target.spot}|${target.site}`;
+    if (!recorded.has(key)) {
+      recorded.add(key);
+      trackEvent("view_promotion", underwritingPromotionParams(target.booking, target.spot, target.site), windowRef);
+    }
+    inView.delete(img);
+    io?.unobserve(img);
+  };
+  // Start the second for each creative that now qualifies; stop it for each that no longer does.
   const flush = (): void => {
-    if (documentRef.visibilityState !== "visible" || !canTrackAnalytics(windowRef)) return;
-    for (const img of [...inView]) {
-      const aside = img.closest<HTMLElement>("aside[data-underwriting-booking]");
-      const target = readUnderwritingTarget(aside);
-      if (!target) continue;
-      const rect = img.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) continue;
-      if (!img.complete || img.naturalWidth <= 0) continue;
-      const key = `${target.booking}|${target.spot}|${target.site}`;
-      if (!recorded.has(key)) {
-        recorded.add(key);
-        trackEvent("view_promotion", underwritingPromotionParams(target.booking, target.spot, target.site), windowRef);
+    for (const img of images) {
+      const timer = timers.get(img);
+      if (!viewedTarget(img)) {
+        windowRef.clearTimeout(timer);
+        timers.delete(img);
+      } else if (timer === undefined) {
+        timers.set(
+          img,
+          windowRef.setTimeout(() => recordView(img), UNDERWRITING_VIEW_MS),
+        );
       }
-      inView.delete(img);
-      io?.unobserve(img);
     }
   };
 
@@ -248,10 +275,7 @@ export function initUnderwritingImpressions(windowRef: AnalyticsWindow = window)
     }
   }
 
-  const onVisible = (): void => {
-    if (documentRef.visibilityState === "visible") flush();
-  };
-  documentRef.addEventListener("visibilitychange", onVisible);
+  documentRef.addEventListener("visibilitychange", flush);
   windowRef.addEventListener(CONSENT_GRANTED_EVENT, flush);
 
   return () => {
@@ -259,7 +283,9 @@ export function initUnderwritingImpressions(windowRef: AnalyticsWindow = window)
     mutationObserver?.disconnect();
     for (const [img, onLoad] of loadListeners) img.removeEventListener("load", onLoad);
     loadListeners.clear();
-    documentRef.removeEventListener("visibilitychange", onVisible);
+    for (const timer of timers.values()) windowRef.clearTimeout(timer);
+    timers.clear();
+    documentRef.removeEventListener("visibilitychange", flush);
     windowRef.removeEventListener(CONSENT_GRANTED_EVENT, flush);
   };
 }

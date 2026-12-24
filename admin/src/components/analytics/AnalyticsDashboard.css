@@ -669,6 +669,11 @@
   max-width: 400px;
   overflow-wrap: anywhere;
 }
+.bw-analytics tbody th > small {
+  display: block;
+  color: var(--bw-muted);
+  font-size: 11px;
+}
 .bw-analytics tbody td {
   white-space: nowrap;
 }

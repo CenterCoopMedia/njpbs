@@ -3,6 +3,7 @@ import type {
   AnalyticsPeriod,
   AnalyticsReport,
   AnalyticsSource,
+  AnalyticsUnderwriting,
   AnalyticsUnderwritingRow,
 } from "../../../../packages/content-core/src/analytics";
 import { postSlugForPath } from "../../../../packages/content-core/src/post-slugs";
@@ -474,6 +475,34 @@ export function exportFilteredPages(report: AnalyticsReport, pages: PageRow[]): 
     ]),
   ];
 }
+/** Staff and sponsors read this next to the counts, on screen and in the file. */
+export const UNDERWRITING_MINIMUM_NOTE = "These numbers are a minimum: readers who decline analytics are not counted.";
+export const UNDERWRITING_COUNT_RULE =
+  "A view is at least half of the sponsor image on screen for one second. Each page visit counts at most one view and one click per spot.";
+
+/** The first full month that counts by the one-second rule. Before it, a view needed no minimum time. */
+const UNDERWRITING_RULE_FIRST_MONTH = "2027-01";
+/** Shown while the report still reaches back to months with the earlier count. */
+export function underwritingRuleNote(underwriting: AnalyticsUnderwriting): string | null {
+  return underwriting.period.start.slice(0, 7) < UNDERWRITING_RULE_FIRST_MONTH
+    ? "The one-second rule started in December 2026. January 2027 is its first full month. Do not compare views from before and after."
+    : null;
+}
+
+/** A month is complete when the report reaches past its last day. */
+export function underwritingMonthComplete(month: string, periodEnd: string): boolean {
+  const next = new Date(`${periodEnd}T12:00:00Z`);
+  if (!Number.isFinite(next.getTime())) return false;
+  next.setUTCDate(next.getUTCDate() + 1);
+  return month < next.toISOString().slice(0, 7);
+}
+
+/** The month a sponsor file is due for: the newest complete month, or the newest month with counts. */
+export function underwritingDefaultMonth(underwriting: AnalyticsUnderwriting): string {
+  const months = [...new Set(underwriting.rows.map((row) => row.month))].sort((a, b) => b.localeCompare(a));
+  return months.find((month) => underwritingMonthComplete(month, underwriting.period.end)) ?? months[0] ?? "";
+}
+
 export function underwritingSiteLabel(site: string): string {
   if (site === "njpbs") return "NJ PBS";
   if (site === "spotlight") return "NJ Spotlight News";
@@ -519,40 +548,40 @@ export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[] | 
   return [
     {
       key: "uw-impressions",
-      label: "Rendered-in-view impressions",
+      label: "Views",
       value: count(impressions),
       source: "GA4",
-      detail: "Consented GA4 view_promotion counts when at least 50% of the creative is in the visible viewport.",
+      detail:
+        "At least half of the sponsor image was on screen for one second. A minimum: readers who decline analytics are not counted.",
     },
     {
       key: "uw-clicks",
-      label: "Creative clicks",
+      label: "Clicks",
       value: count(clicks),
       source: "GA4",
-      detail: "Consented GA4 select_promotion clicks on rendered underwriting creatives.",
+      detail: "Clicks on the sponsor image, at most one per spot in each page visit.",
     },
     {
       key: "uw-ctr",
-      label: "Click-through rate",
+      label: "Click rate",
       value: ctr === null ? "—" : percent(ctr),
       source: "GA4",
-      detail: "Creative clicks divided by rendered-in-view impressions for the shown rows.",
+      detail: "Clicks divided by views for the shown rows.",
     },
     {
       key: "uw-bookings",
-      label: "Bookings reported",
+      label: "Bookings with counts",
       value: count(bookings),
       source: "GA4",
-      detail: "Distinct underwriting booking IDs with reported activity in the shown rows.",
+      detail: "Bookings with at least one view or click in the shown rows.",
     },
   ];
 }
 
 function underwritingExportScope(report: AnalyticsReport, audience: AnalyticsAudience | null): string {
-  const parts = [
-    `Public hosts: ${report.hosts.join(", ")}`,
-    "consented GA4 view_promotion (50% of loaded creative in view) and select_promotion",
-  ];
+  const parts = [`Public hosts: ${report.hosts.join(", ")}`, UNDERWRITING_MINIMUM_NOTE, UNDERWRITING_COUNT_RULE];
+  const ruleNote = audience?.underwriting && underwritingRuleNote(audience.underwriting);
+  if (ruleNote) parts.push(ruleNote);
   if (audience?.underwriting?.truncated) {
     parts.push("TRUNCATED (GA4 row limit reached; older rows may be omitted)");
   }
@@ -577,9 +606,9 @@ export function exportUnderwritingProofOfPerformance(
       "Advertiser",
       "Site",
       "Spot",
-      "Impressions",
+      "Views",
       "Clicks",
-      "CTR",
+      "Click rate",
       "Source",
       "Period start",
       "Period end",
