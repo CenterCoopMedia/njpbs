@@ -209,8 +209,23 @@ it("shows the other player or the text of a story whose video is gone", async ()
   expect(await load("AbC123xYz_0", "8500001", "chart-1")).toEqual([pbs, "prose,embed,prose,html"]);
   expect(await load("AbC123xYz_0", "3000000001", "8500001", "7600001", "9900001", "chart-1")).toEqual([undefined, "prose,prose"]);
   await writeChanged(file, { 62: { meta: { _coveam_cove_player_id: "3000000001" }, postType: "njt_video", html: "" } });
-  await expect(importSpotlightArchive({ firestore, file, gonePlayers: new Set(["3000000001"]) }))
-    .resolves.toMatchObject({ review: { "no-player-or-text": 1 } });
+  // A story that was only a lost player says so in one line.
+  const line = async (gone) => {
+    await load(gone);
+    const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+    return JSON.stringify(published.blocks).match(/"text":"([^"]*)"/g);
+  };
+  expect(await line("3000000001")).toEqual(['"text":"This video is no longer available."']);
+  for (const [src, gone, kind] of [
+    ["https://www.youtube.com/embed/AbC123xYz_0", "AbC123xYz_0", "video"],
+    [`https://w.soundcloud.com/player/?url=${track}`, "8500001", "recording"],
+    ["https://e.infogram.com/chart-1?src=embed", "chart-1", "chart"],
+  ]) {
+    await writeChanged(file, { 62: { meta: {}, html: `<iframe src="${src}"></iframe>` } });
+    expect(await line(gone)).toEqual([`"text":"This ${kind} is no longer available."`]);
+  }
+  await writeChanged(file, { 62: { meta: {}, postType: "njt_video", html: "" } });
+  await expect(importSpotlightArchive({ firestore, file })).resolves.toMatchObject({ review: { "no-player-or-text": 1 } });
   await rm(folder, { recursive: true });
 });
 

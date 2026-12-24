@@ -86,7 +86,7 @@ export async function importSpotlightArchive({
   for (const story of context.stories) {
     const id = archivePostId(context.source, story.postId);
     const exclusion = importExclusion(story, only);
-    // An earlier load can hold this story with a video that is gone now. A person decides about it.
+    // Without a player and a text there is nothing to show. A person decides about it.
     if (exclusion === "no-player-or-text") {
       counts.review[exclusion] = (counts.review[exclusion] ?? 0) + 1;
       await report({ postId: story.postId, action: "review", reason: exclusion });
