@@ -8,6 +8,7 @@ import { spotlightTopicImage, spotlightImageUrl } from "../../packages/content-c
 import { spotlightDisplayByline } from "../../packages/content-core/src/spotlight-byline.mjs";
 
 const { readNewest } = createRequire(import.meta.url)("../../functions/lib/spotlight-story-reader");
+const { spotlightMoved } = createRequire(import.meta.url)("../../functions/lib/spotlight-move");
 const DEFAULT_FEED_URL = "https://www.njspotlightnews.org/feed/";
 const DEFAULT_OUTPUT_PATH = "src/data/spotlight-news.json";
 // Bound the feed response time.
@@ -173,7 +174,7 @@ export async function writeSpotlightNews(config, xml, cards = parseSpotlightFeed
 
 export async function main(env = process.env, fetchImpl = fetch, options = {}) {
   const config = buildSpotlightConfig(env);
-  if (env.CMS_DEPLOYMENT_ENVIRONMENT === "development") {
+  if (spotlightMoved(env.CMS_DEPLOYMENT_ENVIRONMENT)) {
     const cards = (await readNewest({ fetchImpl })).slice(0, config.limit).map(boardwalkCard);
     if (!cards.length) throw new Error("The NJ Spotlight story database has no stories");
     return writeSpotlightNews(config, "", cards);

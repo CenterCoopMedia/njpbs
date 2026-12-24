@@ -389,6 +389,7 @@
         "cms-api/wrangler.jsonc",
         "functions/lib/current-public-code-source.js",
         "functions/lib/current-public-code-v2.js",
+        "functions/lib/spotlight-story-reader.js",
         "infrastructure/boardwalk-transcription-worker/worker.py",
         "scripts/alt-text-sweep.mjs",
         "scripts/assert-dev-cms-targets.mjs",
