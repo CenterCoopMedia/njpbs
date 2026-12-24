@@ -27,6 +27,7 @@ import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } fro
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { createDatasetDownloadReader } from "./public-dataset-download";
 import { admitReleaseAuthority, admitReleaseIngress } from "./public-release-rate-control";
+import { storyUnavailableResponse } from "./public-story-unavailable";
 import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
 
 type PublicEnv = Omit<Env, "CMS_API"> & {
@@ -240,10 +241,11 @@ async function serve(
       ? (search, address) => env.CMS_API.searchSpotlight(search, address)
       : undefined,
   );
-  const page = await pendingAuthorResponse(request, response, {
+  const author = await pendingAuthorResponse(request, response, {
     rendererSha,
     fetchAsset,
     readStaff: (path) => env.CMS_API.getNoBuildPage(path, rendererSha, "HEAD"),
   });
+  const page = await storyUnavailableResponse(request, author, fetchAsset);
   return target.environment === "development" ? withArchiveSitemap(request, withTopicLinks(request, page)) : page;
 }

@@ -13,6 +13,7 @@ import {
 import type { NoBuildPageReply } from "../cms-api/src/index";
 import type { PublicPageProjection } from "../cms-api/src/public-page-projection";
 import { pendingAuthorResponse } from "../workers/src/public-author-pending";
+import { storyUnavailableResponse } from "../workers/src/public-story-unavailable";
 
 const EXPECTED_SECURITY_HEADERS = {
   "content-security-policy-report-only":
@@ -24,6 +25,43 @@ const EXPECTED_SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "x-frame-options": "SAMEORIGIN",
 } as const;
+
+describe("page of a story that cannot be shown", () => {
+  const shell = () => new Response('<!doctype html><html lang="en"><head><title>Page not found</title></head><body><header>NJ PBS navigation</header><main id="main"><h1>Page not found</h1></main><footer>NJ PBS footer</footer></body></html>',
+    { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+  const failed = () => new Response("Content is being updated.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8",
+    "cache-control": "no-store", "retry-after": "1", "x-njpbs-unavailable-reason": "post-refused", "x-njpbs-withdrawal-state": "unknown" } });
+
+  it.each([
+    ["/posts/broken-story/", "GET", "en", "This story cannot be shown right now."],
+    ["/njspotlight/broken-story/", "GET", "en", "This story cannot be shown right now."],
+    ["/es/posts/broken-story/", "GET", "es", "Esta noticia no se puede mostrar en este momento."],
+    ["/posts/broken-story/", "HEAD", "en", ""],
+  ])("keeps the site around the message at %s (%s, %s)", async (path, method, language, title) => {
+    const fetchAsset = vi.fn(async () => shell());
+    const result = await storyUnavailableResponse(new Request(`https://njpbs.org${path}`, { method }), failed(), fetchAsset);
+    expect([result.status, result.headers.get("cache-control"), result.headers.get("retry-after"),
+      result.headers.get("x-njpbs-unavailable-reason"), result.headers.get("x-njpbs-withdrawal-state"), result.headers.get("x-robots-tag")])
+      .toEqual([503, "no-store", "1", "post-refused", "unknown", "noindex, nofollow"]);
+    expect(result.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    const html = await result.text();
+    if (method === "HEAD") return expect(html).toBe("");
+    expect(html).toContain("NJ PBS navigation");
+    expect(html).toContain("NJ PBS footer");
+    expect(html).toContain(`lang="${language}" aria-labelledby`);
+    expect(html).toContain(title);
+    expect(html).toContain('href="/posts/"');
+    expect(html).not.toContain("Page not found");
+  });
+
+  it("leaves every other response alone, and keeps the plain 503 when the site shell cannot be read", async () => {
+    const unread = async () => { throw new Error("No Assets read"); };
+    for (const [path, response] of [["/posts/", failed()], ["/programs/kept/", failed()], ["/posts/kept/", new Response("Story")],
+      ["/posts/gone/", new Response(null, { status: 410 })], ["/posts/broken-story/", failed()]] as const) {
+      expect(await storyUnavailableResponse(new Request(`https://njpbs.org${path}`), response, unread)).toBe(response);
+    }
+  });
+});
 
 describe("pending author page", () => {
   const rendererSha = "a".repeat(40);
