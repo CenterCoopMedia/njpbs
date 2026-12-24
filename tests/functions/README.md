@@ -20,5 +20,6 @@ Functions over HTTP and run with background triggers off. Add a file here only
 when it needs the Functions emulator.
 
 Hosted CI runs the in-process files in eight shards, one file at a time per
-shard. The unit job also runs the served group. The sealed Docker contract
-runs in its own hosted job.
+shard. The unit job also runs the served group. The
+`release-plan` job runs the release plan and Functions graph tests, which need the
+full Git history.

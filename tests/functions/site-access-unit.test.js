@@ -77,6 +77,11 @@ describe("preview Function record boundary", () => {
     expect(await h.run()).toMatchObject({ code: 204, headers: { "x-njpbs-preview-access": "1" } });
     expect(h.reads).toEqual(["users/staff-1", "system/staffAccessActivation", `cmsPreviewQueue/${queueId}`, "cmsPosts/story"]);
   });
+  // The gateway and API of v2.28.0 send this body. They can run beside a later Function during a release.
+  it("admits the preview identity that the v2.28.0 gateway sends", async () => {
+    expect(await previewHarness().run({ preview: { schemaVersion: 1, queueId, persistent: false } }))
+      .toMatchObject({ code: 204, headers: { "x-njpbs-preview-access": "1" } });
+  });
   it("reads only queue and current record access fields", async () => {
     const h = previewHarness();
     expect((await h.run()).code).toBe(204);

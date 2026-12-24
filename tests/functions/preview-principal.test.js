@@ -232,6 +232,56 @@ describe.each(targets)("preview authorization through stored principals: $collec
   });
 });
 
+// Release v2.28.0 sends these bodies and headers from `admin/src/lib/functions.ts`. Its open tabs
+// call the Functions of a later release.
+describe.each(targets)("the preview requests of the v2.28.0 Admin: $collection", target => {
+  const send = (handler, body) => {
+    const response = {
+      statusCode: null, body: null, headersSent: false,
+      set() { return this; },
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.body = value; this.headersSent = true; return this; },
+    };
+    return handler({ method: "POST", body, headers: {
+      "content-type": "application/json", authorization: "Bearer writer",
+    } }, response).then(() => response);
+  };
+  const pagePath = target.collection === "cmsPosts" ? "/posts/preview-fixture/" : "/preview-fixture/";
+
+  it("get the answers that the v2.28.0 Functions gave", async () => {
+    const requestBody = { ...target, persistent: false, sourceVersion: 7 };
+    const first = await send(preview.createCmsPreviewHandler(deps()), requestBody);
+    const queueId = first.body.queueId;
+    expect(first).toMatchObject({ statusCode: 202 });
+    expect(first.body).toEqual({
+      success: true, queueId, ...target, sourceVersion: 7, rendererSha, dispatched: false, status: "pending",
+      transport: "serializer", pagePath, previewUrl: null,
+    });
+
+    const pending = {
+      success: true, queueId, status: "pending", ...target, pagePath, sourceVersion: 7, rendererSha,
+      transport: "serializer", previewUrl: null, error: null, requestedAt: new Date(NOW).toISOString(),
+      completedAt: null, expiresAt: new Date(NOW + 24 * 60 * 60 * 1000).toISOString(),
+    };
+    expect(await status("writer", { queueId })).toMatchObject({ statusCode: 200, body: pending });
+
+    const previewUrl = `https://preview.njpbs.org/p/${queueId}/`;
+    await db.doc(`cmsPreviewQueue/${queueId}`).update({ status: "ready", previewUrl,
+      completedAt: admin.firestore.Timestamp.fromMillis(NOW) });
+    const ready = { ...pending, status: "ready", previewUrl, completedAt: new Date(NOW).toISOString() };
+    const waited = await send(preview.createCmsPreviewStatusHandler(deps()),
+      { queueId, waitMs: 5000, observedStatus: "pending" });
+    expect(waited.statusCode).toBe(200);
+    expect(waited.body).toEqual(ready);
+
+    // v2.28.0 also sent `retryAfterMs: 0` here. Its Admin names the field in a type and never reads it.
+    const again = await send(preview.createCmsPreviewHandler(deps()), requestBody);
+    expect(again.statusCode).toBe(202);
+    const { retryAfterMs: _, ...reused } = again.body;
+    expect(reused).toEqual({ ...ready, dispatched: false, reused: true });
+  });
+});
+
 describe("an open editor's request for a warm renderer", () => {
   async function wake(uid) {
     const headers = {};
