@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The upload list shows all its buttons",
+  "body": "When one upload failed, a long file name could push the Cancel button out of the upload list. All buttons now stay in view.",
+  "prs": []
+}

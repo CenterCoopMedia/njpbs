@@ -1,5 +1,7 @@
 .media-upload-tray {
   display: grid;
+  /* A long file name in the title row does not make the tray wider than the dock. */
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   max-height: min(28rem, calc(100dvh - var(--cms-space-8)));
   overflow: auto;
