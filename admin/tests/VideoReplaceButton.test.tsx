@@ -766,6 +766,7 @@ describe("choosing the new file of a video that is on the site", () => {
     expect(use).toHaveAttribute("aria-disabled", "true");
     expect(use).not.toBeDisabled();
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("You do not have permission to publish this video");
+    expect(use).toBeEnabled();
     expect(use).not.toHaveAttribute("aria-disabled");
     expect(use).toHaveFocus();
     expect(onUpdated).not.toHaveBeenCalled();
