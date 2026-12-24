@@ -150,3 +150,14 @@ test("no text of an activity card runs under its open button on any phone width"
     expect(covered, `${width}px`).toEqual([0, 0]);
   }
 });
+
+test("the names of All content have room on every laptop width", async ({ page }) => {
+  await page.goto("/gallery.html?embed=browsing-family-shell&family=library&frame=shell");
+  const name = page.locator(".content-library .content-browse-table").getByRole("columnheader", { name: "Name" });
+  await expect(name).toBeVisible();
+  // The name column was 148px at 1366px, so titles broke inside words.
+  for (let width = 1280; width <= 1920; width += 40) {
+    await page.setViewportSize({ width, height: 900 });
+    expect((await name.boundingBox())!.width, `${width}px`).toBeGreaterThanOrEqual(300);
+  }
+});
