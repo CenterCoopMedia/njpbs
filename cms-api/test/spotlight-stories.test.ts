@@ -164,6 +164,38 @@ it("gives the sitemap each year with its last change, and the stories of one yea
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightSitemapYears("192.0.2.6")).toBeNull();
 });
 
+it("lists the stories of a topic, and the topics with at least ten stories", async () => {
+  const story = (n: number, categories: string[], tags: string[] = []) => {
+    const id = `topic-${n}`;
+    return { id, row: { ...row(id, id), publishedAt: `2033-01-${n}T05:00:00Z`, categories, tags } };
+  };
+  await post([
+    ...Array.from({ length: 9 }, (_, n) => story(n + 10, ["Arts & Sound"], ["arts and sound", "Drums"])),
+    story(19, [], ["arts and sound"]),
+  ]);
+  // A new fill corrects an address that an earlier rule gave.
+  const stories = SPOTLIGHT_STORIES.getByName("published");
+  await runInDurableObject(stories, (_, { storage }) => {
+    storage.sql.exec("UPDATE topic_name SET slug = 'old-address' WHERE topic = 'Drums'");
+  });
+  await post([story(10, ["Arts & Sound"], ["arts and sound", "Drums"])]);
+  expect(await reader().getSpotlightTopic("old-address", 1, "192.0.2.7")).toMatchObject({ total: 0 });
+  const topic = (slug: string, page = 1) => reader().getSpotlightTopic(slug, page, "192.0.2.7");
+  expect(await topic("arts-and-sound")).toMatchObject({ name: "Arts & Sound", total: 10, pages: 1, listed: true });
+  const drums = await topic("drums");
+  expect(drums).toMatchObject({ name: "Drums", total: 9, listed: false });
+  expect((drums as { stories: { slug: string }[] }).stories[0].slug).toBe("topic-18");
+  expect(await topic("drums", 2)).toMatchObject({ total: 9, stories: [] });
+  const slugs = await reader().getSpotlightTopicSlugs("192.0.2.7");
+  expect(slugs).toContain("arts-and-sound");
+  expect(slugs).not.toContain("drums");
+  const section = { slug: "arts-and-sound", name: "Arts & Sound", total: 10 };
+  expect(await reader().getSpotlightTopicSections("192.0.2.7")).toContainEqual(section);
+  await post(Array.from({ length: 9 }, (_, n) => ({ id: `topic-${n + 10}`, row: null })));
+  expect(await topic("drums")).toMatchObject({ total: 0, stories: [] });
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopic("drums", 1, "192.0.2.7")).toBeNull();
+});
+
 it("limits the searches of one connection, and has no answer outside development", async () => {
   const replies = await Promise.all(Array.from({ length: 70 }, () => reader().searchSpotlight(all, "192.0.2.2")));
   expect(replies.filter((reply) => reply && "retryAfterSeconds" in reply).length).toBeGreaterThan(5);
