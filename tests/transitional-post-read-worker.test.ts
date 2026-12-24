@@ -576,6 +576,7 @@ describe("transitional public Post authority", () => {
         }
         return structuredClone(next);
       });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       // A second reader arrives during the first read.
       const both = Promise.all([h.request(), h.request()]);
       await vi.advanceTimersByTimeAsync(3_000);
@@ -584,6 +585,8 @@ describe("transitional public Post authority", () => {
         expect(await response!.text()).toContain("New published version");
       }
       expect(reads).toBeLessThanOrEqual(3);
+      expect(warn).toHaveBeenCalledWith("republished-post-second-read", { path, answered: true });
+      warn.mockRestore();
       expect(h.assetPaths).not.toContain(path);
       await h.drain();
     });
@@ -592,7 +595,10 @@ describe("transitional public Post authority", () => {
       const h = harness();
       republished(h);
       h.authority(async () => { throw new Error("Authority unavailable"); });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       expect((await h.request())!.status).toBe(503);
+      expect(warn).toHaveBeenCalledWith("republished-post-second-read", { path, answered: false });
+      warn.mockRestore();
       expect(h.calls).toHaveLength(2);
       expect((await h.request())!.status).toBe(503);
       expect(h.calls).toHaveLength(2);

@@ -908,8 +908,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let authority = await withdrawalAuthority(path, withdrawal, slug, verifiedVisible);
       // Any Post's publication ends this read's fence, and a busy CMS can miss the time limit. One more read decides
       // before the reader gets a 503 (#114). A stored failure has not expired, so it still answers at once.
-      if (!verifiedVisible && authority.expiresAt <= now())
+      if (!verifiedVisible && authority.expiresAt <= now()) {
         authority = await withdrawalAuthority(path, withdrawal, slug, true);
+        console.warn("republished-post-second-read", {
+          path,
+          answered: Boolean(authority.reply) && authority.expiresAt > now(),
+        });
+      }
       const { reply } = authority;
       if (!reply || authority.expiresAt <= now()) return unavailableWithoutCopy(request, "tombstone-authority-retry");
       const { receipt } = reply;
