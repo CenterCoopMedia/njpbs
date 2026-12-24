@@ -42,6 +42,7 @@ const { pageReuseUntil, keepPageReuse } = require("./lib/public-page-reuse");
 const { timePublicRead, timeStage, noteReadSource } = require("./lib/public-read-timing");
 
 const SHARED_REBUILD_MS = 5_000;
+const BACKGROUND_READ_ATTEMPTS = 3;
 
 async function readPublicPageProjection({ firestore, pageId, now = new Date() }) {
   const selected = await readSelectedNoBuildPageProjection({ firestore, pageId, now });
@@ -195,7 +196,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
     return result;
   };
 
-  const serve = async (req, res) => {
+  const serve = async (req, res, attempt = 1) => {
     res.set("Cache-Control", "private, no-store");
     if (req.method !== "POST") {
       res.status(405).json({ error: "Method not allowed" });
@@ -543,8 +544,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
             current.backgroundBucket !== result.backgroundBucket ||
             JSON.stringify(current.record ?? null) !== JSON.stringify(result.record ?? null) ||
             JSON.stringify(current.recordIndex ?? null) !== JSON.stringify(result.recordIndex ?? null)
-          )
+          ) {
+            // A publish or a withdrawal came during this read. The next read starts from the new state (#2154).
+            if (attempt < BACKGROUND_READ_ATTEMPTS) return await serve(req, res, attempt + 1);
             throw new Error("Background admission changed");
+          }
           // A manifest reference is only an asset candidate. After every eligible
           // family declines the path, retain the original static asset route.
           if (isBackgroundAssetPath(path) && response.status === 404) return reply(req, res, { kind: "pass" });

@@ -308,13 +308,16 @@ it("answers the Programs list from the accepted Programs while the prepared list
   expect((await list()).body).toMatchObject({ kind: "background", status: 200 });
   expect((await request("/shows/", sha, { liveRecords: true })).body.kind).toBe("background");
 });
-it("refuses a live Programs list when a paused withdrawal commits during the read", async () => {
+it("reads the live Programs list again when a paused withdrawal commits during the read", async () => {
   await admit(); await saveArt(); await prepareWithArt([], { grid: [] }); await edit();
   await db.doc(context.PUBLIC_CONTEXT_PATH).set({ recordRevisions: { programs: 5 } }, { merge: true });
-  const list = () => request("/programs/", sha, { liveRecords: true });
-  duringRead = async () => { await db.doc(context.PUBLIC_CONTEXT_PATH).set({ deferredRecordRemovals: { programs: 1 } }, { merge: true }); };
-  expect((await list()).statusCode).toBe(503);
-  expect((await list()).body).toMatchObject({ kind: "record", status: 200 });
+  duringRead = async () => {
+    await db.doc("cmsPosts/program-one").update({ publiclyVisible: false });
+    await db.doc(`${ownership.RECORD_OWNER_COLLECTION}/program-one`).update({ visible: false });
+    await db.doc(context.PUBLIC_CONTEXT_PATH).set({ deferredRecordRemovals: { programs: 1 } }, { merge: true });
+  };
+  const { body } = await request("/programs/", sha, { liveRecords: true });
+  expect(body, JSON.stringify(body)).toMatchObject({ kind: "record", status: 200, published: { documents: [] } });
 });
 it("answers the Programs list without a withdrawn Program while the prepared list waits", async () => {
   const { document } = fixture();

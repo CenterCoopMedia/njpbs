@@ -122,6 +122,8 @@ it("refuses bytes from memory when a Post is taken down after they are chosen", 
   const raced = await read("/posts/", { withdrawnAddresses: true });
   expect(fileReads).toHaveLength(1);
   expect(raced).toMatchObject({ status: 503, text: null });
+  // A change in each of the three reads ends the attempts.
+  expect(decisions).toBe(2 + 6);
 });
 
 it("does not keep the style and script files of a list page", async () => {
