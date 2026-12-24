@@ -8,12 +8,14 @@ const logger = require("firebase-functions/logger");
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { db } = require("./lib/firebase");
 const { ALERTS_SUBCOLLECTION, MEDIA_ALERTS_COLLECTION, VIDEO_VERSION, wantsAlertEmail } = require("./lib/media-alerts");
+const { namedStaffAccounts } = require("./lib/staff-email-choice");
 const {
   MEDIA_ALERT_EVENT,
   STAFF_EMAIL_API_TOKEN,
   deliverStaffAccessEmail,
   queueStaffAccessEmail,
 } = require("./staff-access-email");
+const { holdAlertNotice } = require("./staff-notices");
 
 const ALREADY_EXISTS = 6;
 
@@ -23,7 +25,9 @@ async function emailMediaAlert({ uid, alertId, kind }, deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
   const profile = (await firestore.collection("users").doc(uid).get()).data();
-  if (!wantsAlertEmail(profile) || !profile.email) return { state: "not_wanted" };
+  if (!wantsAlertEmail(uid, profile) || !profile.email) return { state: "not_wanted" };
+  // These accounts get one email for all their news, and none at night.
+  if (namedStaffAccounts().has(uid)) return holdAlertNotice({ firestore, uid, alertId, now: now() });
   const id = `${uid}--${alertId}--${MEDIA_ALERT_EVENT}`;
   try {
     await firestore.runTransaction(async (transaction) =>

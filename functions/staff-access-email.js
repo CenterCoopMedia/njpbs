@@ -99,11 +99,16 @@ function renderDetails(details, title) {
   if (details.length === 0) return "";
   const rows = details
     .map(
-      ({ label, value }) => `
+      ({ label, value, note, url }) => `
     <tr>
       <td style="padding:12px 16px;border-top:1px solid #dfe3f2;">
         <div style="margin:0 0 3px;color:#59617a;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.04em;line-height:16px;text-transform:uppercase;">${escapeHtml(label)}</div>
-        <div style="margin:0;color:#090f2f;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:23px;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(value)}</div>
+        <div style="margin:0;color:#090f2f;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:23px;overflow-wrap:anywhere;word-break:break-word;">${url ? `<a href="${escapeHtml(url)}" style="color:#2638c4;font-weight:700;">${escapeHtml(value)}</a>` : escapeHtml(value)}</div>${
+          note
+            ? `
+        <div style="margin:4px 0 0;color:#29304a;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;">${escapeHtml(note)}</div>`
+            : ""
+        }
       </td>
     </tr>`,
     )
@@ -174,6 +179,7 @@ function renderEmailHtml({
 </html>`;
 }
 
+/** @param {Record<string, any>} content */
 function renderEmailText({
   serviceLabel = "Staff services",
   heading,
@@ -186,7 +192,9 @@ function renderEmailText({
 }) {
   const blocks = ["NJ PBS", serviceLabel, heading, ...paragraphs];
   if (details.length > 0) {
-    blocks.push(`${detailsTitle}\n${details.map(({ label, value }) => `${label}: ${value}`).join("\n")}`);
+    blocks.push(
+      `${detailsTitle}\n${details.map(({ label, value, note, url }) => [`${label}: ${value}`, note, url].filter(Boolean).join("\n")).join(details.some(({ url }) => url) ? "\n\n" : "\n")}`,
+    );
   }
   blocks.push(`${ctaLabel}: ${ctaUrl}`, closing, "NJ PBS\nMontclair State University");
   return `${blocks.filter(Boolean).join("\n\n")}\n`;
@@ -201,6 +209,10 @@ const MEDIA_ALERT_HEADINGS = {
   collection_shared: (name) => `${name} shared a collection with you`,
 };
 
+/**
+ * @param {any} message
+ * @param {{ adminOrigin?: string }} [options]
+ */
 function renderStaffAccessEmail(message, { adminOrigin } = {}) {
   const origin = (adminOrigin || "https://admin.njpbs.org").replace(/\/$/, "");
   const hello = greeting(message.displayName);
@@ -322,6 +334,8 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
     attachments: [njpbsEmailLogoAttachment()],
   };
 }
+
+const staffEmailAdminOrigin = () => configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
 
 function staffEmailIdentity(deps = {}) {
   return {
@@ -532,7 +546,7 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   const candidate = await readDeliverableOutboxMessage(firestore, id, now());
   if (!candidate) return { state: "skipped" };
 
-  const adminOrigin = deps.adminOrigin ?? configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
+  const adminOrigin = deps.adminOrigin ?? staffEmailAdminOrigin();
   // A retry can come an hour later, so the choice and access are read again for each attempt. A failed
   // read throws here and leaves the message pending.
   const isAlert = candidate.eventType === MEDIA_ALERT_EVENT;
@@ -676,6 +690,7 @@ const onStaffAccessEmailRetry = onSchedule(
 module.exports = {
   MEDIA_ALERT_EVENT,
   EmailDeliveryError,
+  MEDIA_ALERT_HEADINGS,
   MAX_JSON_REQUEST_BYTES,
   OUTBOX_COLLECTION,
   STAFF_EMAIL_ACCOUNT_ID,
@@ -686,11 +701,15 @@ module.exports = {
   claimOutboxMessage,
   createCloudflareEmailSender,
   deliverStaffAccessEmail,
+  greeting,
   onStaffAccessEmailRetry,
   outboxId,
   queueStaffAccessEmail,
   recoverExpiredSendingEmails,
+  renderEmailHtml,
+  renderEmailText,
   renderStaffAccessEmail,
   retryPendingStaffAccessEmails,
+  staffEmailAdminOrigin,
   staffEmailIdentity,
 };

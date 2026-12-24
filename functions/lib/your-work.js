@@ -82,6 +82,7 @@ const STORY_FIELDS = [
   "published.metadata.slug",
   "published.metadata.spotlightNews",
   "published.metadata.spotlightArchive",
+  "scheduledPublishFailure.failedAt",
 ];
 const TRANSCRIPT_FIELDS = [
   "assetId",
@@ -101,10 +102,10 @@ const newestFirst = (left, right) => time(right.at) - time(left.at) || left.id.l
 
 // Faults come first. After `firstForMs` a fault gives its place back to newer work, and no more
 // than `places` faults come first.
-function shownRows(rows, nowMs, { firstForMs = Infinity, places = ROWS_PER_GROUP }) {
+function shownRows(rows, nowMs, { firstForMs = Infinity, places = ROWS_PER_GROUP, limit }) {
   const byDate = [...rows].sort(newestFirst);
   const first = byDate.filter((row) => row.fault === true && nowMs - time(row.at) < firstForMs).slice(0, places);
-  return [...first, ...byDate.filter((row) => !first.includes(row))].slice(0, ROWS_PER_GROUP);
+  return [...first, ...byDate.filter((row) => !first.includes(row))].slice(0, limit);
 }
 
 // One video can have several jobs. A finished transcript answers the question for the person;
@@ -302,7 +303,7 @@ async function readableSources({ firestore, user, registry, isApprovedActiveAcco
   return { sources, mayRequestTranscript };
 }
 
-async function readFiles({ firestore, user, registryFn, isApprovedActiveAccountFn, now, log }) {
+async function readFiles({ firestore, user, registryFn, isApprovedActiveAccountFn, now, limit, log }) {
   const { sources, mayRequestTranscript } = await readableSources({
     firestore,
     user,
@@ -314,7 +315,7 @@ async function readFiles({ firestore, user, registryFn, isApprovedActiveAccountF
     sources.size ? videoRows({ firestore, uid: user.uid, sources, mayRequestTranscript }) : [],
     imageRows({ firestore, user, log }),
   ]);
-  return shownRows(groups.flat(), Date.parse(now), { firstForMs: FAULT_FIRST_MS });
+  return shownRows(groups.flat(), Date.parse(now), { firstForMs: FAULT_FIRST_MS, limit });
 }
 
 function storyFromDocument(document, principal, hiddenPostId) {
@@ -370,7 +371,7 @@ async function publishedRow({ summary, stored }, { queues, contractFor }) {
   return { ...row, state: "live", ...(path ? { path } : {}) };
 }
 
-async function readStories({ firestore, user, hiddenPostId, now }) {
+async function readStories({ firestore, user, hiddenPostId, now, limit }) {
   if (!mayReachContentRead(user.principal) || !mayReadSomeContentRecord(user.principal)) {
     return { drafts: [], published: [] };
   }
@@ -394,8 +395,8 @@ async function readStories({ firestore, user, hiddenPostId, now }) {
   const drafts = stories
     .filter(({ summary }) => ["draft", "approved", "scheduled"].includes(summary.status))
     .sort(({ summary: left }, { summary: right }) => time(right.updatedAt) - time(left.updatedAt))
-    .slice(0, ROWS_PER_GROUP)
-    .map(({ summary }) => {
+    .slice(0, limit)
+    .map(({ summary, stored }) => {
       const isScheduled = summary.status === "scheduled" && summary.publishAt;
       return {
         id: summary.id,
@@ -403,6 +404,10 @@ async function readStories({ firestore, user, hiddenPostId, now }) {
         title: summary.title,
         state: isScheduled ? "scheduled" : summary.status === "approved" ? "approved" : "draft",
         at: isScheduled ? summary.publishAt : (summary.updatedAt ?? null),
+        // The scheduler made it a draft again. The next save clears this.
+        ...(isoString(stored.scheduledPublishFailure?.failedAt)
+          ? { scheduleFailedAt: stored.scheduledPublishFailure.failedAt }
+          : {}),
       };
     });
 
@@ -435,7 +440,7 @@ async function readStories({ firestore, user, hiddenPostId, now }) {
   const published = await Promise.all(out.map((story) => publishedRow(story, { queues, contractFor })));
   // A failed story keeps a first place until it is on the site, whatever its age. Only two do, so
   // that old failures do not hide new stories; Home can open the others.
-  const shown = shownRows(published, Date.parse(now), { places: FAILED_STORIES_FIRST });
+  const shown = shownRows(published, Date.parse(now), { places: FAILED_STORIES_FIRST, limit });
   const moreNotLive = published.filter((row) => row.state === "not_live" && !shown.includes(row)).sort(newestFirst);
   return { drafts, published: shown, ...(moreNotLive.length ? { moreNotLive } : {}) };
 }
@@ -447,11 +452,13 @@ async function readYourWork({
   registryFn = require("./media-source-runtime").runtimeRegistry,
   isApprovedActiveAccountFn = require("./active-account").isApprovedActiveAccount,
   now = new Date().toISOString(),
+  // Home shows a few rows. The staff email (staff-notices.js) needs each problem.
+  limit = ROWS_PER_GROUP,
   log = console,
 }) {
   const [files, stories] = await Promise.allSettled([
-    readFiles({ firestore, user, registryFn, isApprovedActiveAccountFn, now, log }),
-    readStories({ firestore, user, hiddenPostId, now }),
+    readFiles({ firestore, user, registryFn, isApprovedActiveAccountFn, now, limit, log }),
+    readStories({ firestore, user, hiddenPostId, now, limit }),
   ]);
   if (files.status === "rejected") log.error("Your work could not read files", files.reason);
   if (stories.status === "rejected") log.error("Your work could not read stories", stories.reason);

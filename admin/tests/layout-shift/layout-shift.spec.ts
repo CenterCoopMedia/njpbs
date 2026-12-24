@@ -27,6 +27,7 @@ type ClickTarget = { role: "button" | "tab" | "link" | "combobox" | "radio"; nam
  * takes the first actionable tab, button or form control in the content area.
  */
 const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
+  "account-settings-email": { role: "radio", name: "Everything" },
   "analytics": { role: "tab", name: "Content performance" },
   // The row "..." menu opens over the list; the rows below must not move.
   "content-library": { role: "button", name: "Transit funding explained actions" },

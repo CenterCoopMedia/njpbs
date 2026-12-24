@@ -941,6 +941,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /staffNotices/{noticeId} {
+      allow read, write: if false;
+    }
+
     match /staffAccessNotificationOutbox/{notificationId} {
       allow read, write: if false;
     }

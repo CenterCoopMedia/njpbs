@@ -7,6 +7,7 @@ import contract from "../../functions/lib/media-feedback.js";
 import mediaAlerts from "../../functions/media-alerts.js";
 import alertStore from "../../functions/lib/media-alerts.js";
 import staffEmail from "../../functions/staff-access-email.js";
+import staffNotices from "../../functions/staff-notices.js";
 import rendition from "../../functions/lib/source-media-rendition.js";
 import sourceMedia from "../../functions/lib/source-media-contract.js";
 import mediaSources from "../../functions/lib/media-sources.js";
@@ -1840,6 +1841,27 @@ describe("media feedback API", () => {
             expect((await db.doc(`staffAccessEmailOutbox/${id}`).get()).data()).toMatchObject({ state: "pending", attemptCount: 0 });
             expect(await staffEmail.deliverStaffAccessEmail(id, {
               firestore: db, sendEmail, registryFn: () => registry, authorizeFn: async () => true })).toEqual({ state: "sent" });
+          });
+
+          it("puts the alert of a named account in the next staff notice", async () => {
+            vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-3");
+            try {
+              await setEmail(true);
+              expect(await send()).toEqual({ state: "waiting" });
+              expect(sendEmail).not.toHaveBeenCalled();
+              const run = (hour) => staffNotices.sendStaffNotices({
+                firestore: db, now: () => new Date(`2026-12-23T${hour}:00:00.000Z`), sendEmail,
+                adminOrigin: "https://admin.example.org", registryFn: () => registry, authorizeFn: async () => true });
+              expect(await run("08")).toEqual({});
+              expect(await run("12")).toEqual({ "staff-3": { state: "sent", notices: 1 } });
+              expect(await run("13")).toEqual({ "staff-3": { state: "nothing" } });
+              const [message] = sendEmail.mock.calls[0];
+              expect(message.subject).toBe("Taylor Staff mentioned you in a comment: Feedback video");
+              expect(message.text).toContain("https://admin.example.org/media/videos/video-library?asset=video-1&comment=");
+              expect(message.text + message.html).not.toContain("Private words");
+            } finally {
+              vi.unstubAllEnvs();
+            }
           });
 
           it.each([

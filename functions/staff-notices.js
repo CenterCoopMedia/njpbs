@@ -1,0 +1,246 @@
+"use strict";
+
+// Emails a person about their own work, and about what colleagues did (#2107).
+//
+// - One job runs every ten minutes from 7:00 AM to midnight ET. What happens at night waits for the
+//   7:00 AM run. That run reads the state again, so a problem that was solved by then sends nothing.
+// - Everything that is due for a person goes in one email.
+// - The rules read the same rows as "Your work" on Home, so the email and Home say the same.
+// - `staffNotices` holds one record for each problem. A record is written before the email goes, so a
+//   run that stops halfway loses one email and never sends it twice. A known refusal opens it again.
+// - The run reads the work of each named account. When the lock goes, it reads each active account.
+
+const logger = require("firebase-functions/logger");
+const { FieldValue } = require("firebase-admin/firestore");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { db } = require("./lib/firebase");
+const { readAlertForEmail } = require("./lib/media-alerts");
+const { njpbsEmailLogoAttachment } = require("./lib/njpbs-email-brand");
+const { principalFromStoredUserDoc } = require("./lib/principal");
+const { PUBLISHING_STATUS_PATH } = require("./lib/publishing-status");
+const { emailsKind, namedStaffAccounts } = require("./lib/staff-email-choice");
+const { inQuietHours, workNotices } = require("./lib/staff-notices");
+const {
+  MEDIA_ALERT_HEADINGS,
+  STAFF_EMAIL_API_TOKEN,
+  createCloudflareEmailSender,
+  greeting,
+  renderEmailHtml,
+  renderEmailText,
+  staffEmailAdminOrigin,
+} = require("./staff-access-email");
+
+const NOTICES_COLLECTION = "staffNotices";
+const MAX_ATTEMPTS = 5;
+const MAX_WAITING_ALERTS = 200;
+const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const ALREADY_EXISTS = 6;
+
+const noticeId = (uid, key) => `${uid}--${key}`;
+const newRecord = (uid, now) => ({ uid, attempts: 0, createdAt: now, expireAt: new Date(now.getTime() + KEEP_MS) });
+
+/** Keeps a colleague's alert for the next run. The alert itself is read again before the email goes. */
+async function holdAlertNotice({ firestore, uid, alertId, now }) {
+  try {
+    await firestore
+      .collection(NOTICES_COLLECTION)
+      .doc(noticeId(uid, `alert-${alertId}`))
+      .create({ ...newRecord(uid, now), alertId, state: "waiting" });
+  } catch (error) {
+    if (error?.code !== ALREADY_EXISTS) throw error;
+  }
+  return { state: "waiting" };
+}
+
+function renderStaffNoticeEmail({ displayName, notices, adminOrigin }) {
+  const origin = adminOrigin.replace(/\/$/, "");
+  const [first] = notices;
+  const single = notices.length === 1;
+  const problems = notices.filter((notice) => notice.needsMe).length;
+  const heading = single
+    ? first.heading
+    : problems === notices.length
+      ? `${problems} things need you`
+      : `${notices.length} updates about your work`;
+  const content = {
+    serviceLabel: "Your work",
+    preheader: single ? first.title : notices.map((notice) => notice.heading).join(". "),
+    heading,
+    paragraphs: [greeting(displayName), single ? first.note : null],
+    details: single
+      ? [{ label: first.titleLabel ?? "Title", value: first.title }]
+      : notices.map((notice) => ({
+          label: notice.heading,
+          value: notice.title,
+          note: notice.note,
+          url: `${origin}${notice.path}`,
+        })),
+    detailsTitle: single ? "Your work" : "What happened",
+    ctaLabel: single ? "Open it in Boardwalk" : "Open Home",
+    ctaUrl: single ? `${origin}${first.path}` : `${origin}/`,
+    closing: `To choose what comes by email, open ${origin}/account/settings.`,
+  };
+  return {
+    subject: single ? `${heading}: ${first.title}` : heading,
+    text: renderEmailText(content),
+    html: renderEmailHtml(content),
+    attachments: [njpbsEmailLogoAttachment()],
+  };
+}
+
+async function alertNotices({ firestore, uid, profile, waiting, registryFn, authorizeFn }) {
+  const notices = [];
+  for (const record of waiting) {
+    const { alertId } = record.data();
+    const alert = emailsKind(profile, "colleague")
+      ? await readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn })
+      : null;
+    // Turned off, cleared, or no longer open to this person.
+    if (!alert) await record.ref.delete();
+    else
+      notices.push({
+        key: `alert-${alertId}`,
+        kind: "colleague",
+        heading: MEDIA_ALERT_HEADINGS[alert.kind](alert.byName),
+        title: alert.itemName,
+        titleLabel: alert.kind === "collection_shared" ? "Collection" : "File",
+        path: alert.path,
+      });
+  }
+  return notices;
+}
+
+/** Marks what goes into this email, in one step with the end of the problems that are over. */
+function claimNotices({ firestore, uid, due, solved, now }) {
+  const ref = (key) => firestore.collection(NOTICES_COLLECTION).doc(noticeId(uid, key));
+  return firestore.runTransaction(async (transaction) => {
+    if (!due.length && !solved.length) return [];
+    const records = await transaction.getAll(...[...due.map((notice) => notice.key), ...solved].map(ref));
+    const claimed = due.flatMap((notice, index) => {
+      const record = records[index];
+      if (record.exists && record.get("state") !== "waiting") return [];
+      return [{ notice, record, attempts: (record.get("attempts") ?? 0) + 1 }];
+    });
+    for (const { record, attempts } of claimed)
+      transaction.set(record.ref, { ...newRecord(uid, now), state: "mailed", attempts, mailedAt: now });
+    for (const record of records.slice(due.length)) if (record.exists) transaction.delete(record.ref);
+    return claimed;
+  });
+}
+
+async function notifyPerson({ firestore, uid, waiting, status, now, sendEmail, adminOrigin, deps }) {
+  const profile = (await firestore.collection("users").doc(uid).get()).data();
+  if (!profile || profile.active === false || !profile.email) return { state: "no_account" };
+  const work = await (deps.readYourWorkFn ?? require("./lib/your-work").readYourWork)({
+    firestore,
+    user: {
+      uid,
+      // Staff sign in with a verified address.
+      emailVerified: true,
+      approvedActive: true,
+      principal: await principalFromStoredUserDoc(firestore, uid, profile),
+    },
+    limit: Infinity,
+    now: now.toISOString(),
+    log: logger,
+    ...(deps.registryFn ? { registryFn: deps.registryFn } : {}),
+  });
+  const { due, solved } = workNotices({ work, status, profile, now });
+  due.push(...(await alertNotices({ firestore, uid, profile, waiting, ...deps })));
+  const claimed = await claimNotices({ firestore, uid, due, solved, now });
+  if (!claimed.length) return { state: "nothing" };
+  const message = renderStaffNoticeEmail({
+    displayName: profile.displayName,
+    notices: claimed.map(({ notice }) => notice),
+    adminOrigin,
+  });
+  try {
+    await sendEmail({ to: profile.email.trim().toLowerCase(), ...message });
+    return { state: "sent", notices: claimed.length };
+  } catch (error) {
+    // Only a refusal that is known to be temporary may go again. An unknown result may have arrived.
+    if (error?.kind !== "retryable") return { state: "failed" };
+    const batch = firestore.batch();
+    for (const { notice, record, attempts } of claimed) {
+      batch.update(record.ref, {
+        state: attempts < MAX_ATTEMPTS ? "waiting" : "failed",
+        ...(notice.kind === "colleague" ? { alertId: notice.key.slice("alert-".length) } : {}),
+      });
+    }
+    await batch.commit();
+    return { state: "retry" };
+  }
+}
+
+/** The settings screen shows the choice to the accounts that the server names, without a request. */
+async function shareNamedAccounts(firestore, named) {
+  const users = firestore.collection("users");
+  const marked = await users.where("staffEmailChoice", "==", true).select().get();
+  const markedIds = new Set(marked.docs.map((row) => row.id));
+  await Promise.all([
+    ...marked.docs
+      .filter((row) => !named.has(row.id))
+      .map((row) => row.ref.update({ staffEmailChoice: FieldValue.delete() })),
+    ...[...named]
+      .filter((uid) => !markedIds.has(uid))
+      .map(async (uid) => {
+        const profile = await users.doc(uid).get();
+        if (profile.exists) await profile.ref.update({ staffEmailChoice: true });
+      }),
+  ]);
+}
+
+async function sendStaffNotices(deps = {}) {
+  const firestore = deps.firestore ?? db;
+  const now = (deps.now ?? (() => new Date()))();
+  const named = deps.named ?? namedStaffAccounts();
+  await shareNamedAccounts(firestore, named);
+  if (!named.size || inQuietHours(now)) return {};
+  const [status, waiting] = await Promise.all([
+    firestore.doc(PUBLISHING_STATUS_PATH).get(),
+    firestore.collection(NOTICES_COLLECTION).where("state", "==", "waiting").limit(MAX_WAITING_ALERTS).get(),
+  ]);
+  const sendEmail = deps.sendEmail ?? createCloudflareEmailSender(deps);
+  const adminOrigin = deps.adminOrigin ?? staffEmailAdminOrigin();
+  const results = {};
+  for (const uid of named) {
+    try {
+      results[uid] = await notifyPerson({
+        firestore,
+        uid,
+        waiting: waiting.docs.filter((row) => row.get("uid") === uid && row.get("alertId")),
+        status: status.data() ?? { failed: {} },
+        now,
+        sendEmail,
+        adminOrigin,
+        deps,
+      });
+    } catch (error) {
+      // One account must not stop the email of the others. The next run tries again.
+      logger.error("Staff notices could not be read", { error: error?.message });
+      results[uid] = { state: "error" };
+    }
+  }
+  return results;
+}
+
+const onStaffNoticeTick = onSchedule(
+  {
+    schedule: "*/10 7-23 * * *",
+    timeZone: "America/New_York",
+    timeoutSeconds: 300,
+    memory: "512MiB",
+    maxInstances: 1,
+    retryCount: 0,
+    secrets: [STAFF_EMAIL_API_TOKEN],
+  },
+  async () => {
+    const states = Object.values(await sendStaffNotices()).map(({ state }) => state);
+    logger.info("Staff notices processed", {
+      sent: states.filter((state) => state === "sent").length,
+      problems: states.filter((state) => ["failed", "retry", "error"].includes(state)).length,
+    });
+  },
+);
+
+module.exports = { NOTICES_COLLECTION, holdAlertNotice, onStaffNoticeTick, renderStaffNoticeEmail, sendStaffNotices };

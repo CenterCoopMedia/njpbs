@@ -13,6 +13,7 @@ const { collectionPermission, storedCollection } = require("./media-collections"
 const { mediaAlertPath } = require("./media-alert-link");
 const { mediaComments, storedMediaComment, timestampIso } = require("./media-feedback");
 const { principalFromStoredUserDoc } = require("./principal");
+const { emailsKind, namedStaffAccounts } = require("./staff-email-choice");
 const { requesterName } = require("./video-processing-status");
 
 const MEDIA_ALERTS_COLLECTION = "mediaAlerts";
@@ -232,8 +233,11 @@ async function clearMediaAlerts({ firestore, actor, alertIds }) {
 }
 
 /** Email about media alerts is off until the person turns it on in account settings. */
-function wantsAlertEmail(userDoc) {
-  return Boolean(userDoc) && userDoc.active !== false && userDoc.preferences?.mediaAlerts?.email === true;
+function wantsAlertEmail(uid, userDoc) {
+  if (!userDoc || userDoc.active === false) return false;
+  // The new choice replaces the switch for the accounts that have it (#2107).
+  if (namedStaffAccounts().has(uid)) return emailsKind(userDoc, "colleague");
+  return userDoc.preferences?.mediaAlerts?.email === true;
 }
 
 /**
@@ -246,7 +250,7 @@ async function readAlertForEmail({ firestore, uid, alertId, registryFn, authoriz
     mediaAlerts(firestore, uid).doc(alertId),
   );
   const profile = user.data();
-  if (!stored.exists || !wantsAlertEmail(profile)) return null;
+  if (!stored.exists || !wantsAlertEmail(uid, profile)) return null;
   // Staff sign in with a verified address, so a colleague's audio access follows their level.
   const actor = {
     uid,
