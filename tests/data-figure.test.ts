@@ -278,6 +278,10 @@ describe("data figure renderer", () => {
     expect(show("usd", [1, 2], [], ["2026-07-01", "2027-06-30", "Fiscal year 2027"])[0]).toBe("2026 $1 2027 $2");
     // A survey difference inside its margins is not a change.
     expect(show("usd", [107112, 107797], [1023, 1374])).toEqual(["2024 $107,112 ± $1,023 2025 $107,797 ± $1,374", "The difference of $685 between 2024 and 2025 is within the margins of error."]);
+    // Equal estimates are not a proof of no change. A margin of zero is an exact value.
+    for (const margins of [[1, 2], [1, undefined], [undefined, 0]])
+      expect(show("percent", [5, 5], margins)[1]).toBe("The estimates for 2024 and 2025 are the same, but the real values may differ.");
+    expect(show("percent", [5, 5], [0, 0])[1]).toBe("No change from 2024 to 2025.");
     // With one margin only, the sentence does not call the difference a change.
     expect(show("usd", [100, 110], [undefined, 1])).toEqual(["2024 $100 2025 $110 ± $1", "The difference between 2024 and 2025 is $10. The margin of error for 2024 is not given, so this may not be a real change."]);
     expect(show("usd", [100, 110], [1, undefined])[1]).toContain("The margin of error for 2025 is not given");

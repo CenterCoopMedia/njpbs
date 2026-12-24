@@ -539,7 +539,12 @@ function changeSentence(
   const { unit } = release;
   const [from, to] = [first, last].map(({ period }) => formatChartPeriod(period, release));
   const difference = round(last.value - first.value);
-  if (!difference) return `No change from ${from} to ${to}.`;
+  const oneMarginMissing = (first.marginOfError === undefined) !== (last.marginOfError === undefined);
+  // Equal survey estimates do not prove that the measure stayed the same.
+  if (!difference)
+    return first.marginOfError || last.marginOfError || oneMarginMissing
+      ? `The estimates for ${from} and ${to} are the same, but the real values may differ.`
+      : `No change from ${from} to ${to}.`;
   const size = Math.abs(difference);
   const rate = unit === "percent" || unit === "percent_change";
   const amount = rate
@@ -551,7 +556,7 @@ function changeSentence(
   if ((margins[0].moe || margins[1].moe) && !censusDiffers(margins[0], margins[1]))
     return `The difference of ${amount} between ${from} and ${to} is within the margins of error.`;
   // Without one of the two margins, nobody can say that the difference is outside them.
-  if ((first.marginOfError === undefined) !== (last.marginOfError === undefined))
+  if (oneMarginMissing)
     return `The difference between ${from} and ${to} is ${amount}. The margin of error for ${first.marginOfError === undefined ? from : to} is not given, so this may not be a real change.`;
   // A share of a rate, of a signed change or of a temperature says nothing.
   const share = (size / first.value) * 100;
