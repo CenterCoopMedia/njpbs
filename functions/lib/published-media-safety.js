@@ -153,17 +153,17 @@ function collectPublishedArtifactMediaOwners({ pageSnapshots, postSnapshots, aut
 }
 
 /** Reads one record at a time and keeps only its asset ids, so memory does not grow with the text of the
- * site (#1981). A transaction cannot stream, so it holds the rows of the query until they are read. */
-async function readMediaOwners(query, transaction, ownerOf) {
+ * site (#1981). */
+async function readMediaOwners(query, ownerOf) {
   const owners = [];
-  for await (const snapshot of transaction ? (await transaction.get(query)).docs : query.stream()) {
+  for await (const snapshot of query.stream()) {
     const owner = ownerOf(snapshot);
     if (owner) owners.push(owner);
   }
   return owners;
 }
 
-async function readPublishedMediaAssets({ firestore, transaction = null }) {
+async function readPublishedMediaAssets({ firestore }) {
   if (!firestore || typeof firestore.getAll !== "function") {
     throw new PublishedMediaSafetyError("Published media safety cannot read the content store.");
   }
@@ -175,9 +175,9 @@ async function readPublishedMediaAssets({ firestore, transaction = null }) {
       .select("deleted", "publiclyVisible", "status", "publishAt", "published");
   const { assetOwners, candidatePageCount, requirements } = combineMediaOwners(
     ...(await Promise.all([
-      readMediaOwners(publicRecords("cmsPages"), transaction, pageMediaOwner),
-      readMediaOwners(publicRecords("cmsPosts"), transaction, postMediaOwner),
-      readMediaOwners(firestore.collection("cmsAuthorProfilesPublic"), transaction, authorMediaOwner),
+      readMediaOwners(publicRecords("cmsPages"), pageMediaOwner),
+      readMediaOwners(publicRecords("cmsPosts"), postMediaOwner),
+      readMediaOwners(firestore.collection("cmsAuthorProfilesPublic"), authorMediaOwner),
     ])),
   );
 
@@ -186,21 +186,20 @@ async function readPublishedMediaAssets({ firestore, transaction = null }) {
     firestore.collection("media_assets").doc(assetId),
     firestore.collection("media_assets_public").doc(assetId),
   ]);
-  const assetSnapshots = await getAllBounded(transaction ?? firestore, assetRefs);
+  const assetSnapshots = await getAllBounded(firestore, assetRefs);
   return { assetIds, assetOwners, assetSnapshots, candidatePageCount, requirements };
 }
 
-async function assertPublishedMediaSafe({ firestore, transaction = null }) {
+async function assertPublishedMediaSafe({ firestore }) {
   const { assetIds, assetOwners, assetSnapshots, candidatePageCount, requirements } = await readPublishedMediaAssets({
     firestore,
-    transaction,
   });
   const uploadedMediaAssetId = assetIds.find(
     (_assetId, index) => assetSnapshots[index * 2]?.data()?.source === "upload",
   );
   let uploadedMediaReady = false;
   if (uploadedMediaAssetId !== undefined) {
-    const [deploymentSnapshot] = await getAllBounded(transaction ?? firestore, [
+    const [deploymentSnapshot] = await getAllBounded(firestore, [
       firestore.collection("system").doc("publicDeployment"),
     ]);
     try {

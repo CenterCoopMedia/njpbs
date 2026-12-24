@@ -710,7 +710,8 @@ describe("review regressions for reference scans and interrupted cancellation", 
     const block = { id: "source-video", type: "video", visible: true, order: 0, data: { sourceId: source.id, assetId } };
     await ref.set({ type: "post", status: "scheduled", blocks: [block], title: "Unrelated saved draft title",
       internalNotes: "Internal review context", published: { sourceVersion: 3, blocks: [], metadata: { type: "post", title: "Unrelated published title" } } });
-    const row = (await publication.contentRows(db)).find(row => row.id === ref.id);
+    let row;
+    for await (const read of publication.contentRows(db)) if (read.id === ref.id) row = read;
     expect(row.ref.path).toBe(ref.path);
     expect(row.data()).toMatchObject({ type: "post", status: "scheduled", blocks: [block], published: { sourceVersion: 3 } });
     expect(row.data()).not.toHaveProperty("title");

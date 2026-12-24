@@ -59,7 +59,7 @@ it("lets the site-wide check before every publish pass while a release is in fli
   await expect(assertPublishedMediaSafe({ firestore: db })).rejects.toThrow(/upload-one cannot enter public content/);
 });
 
-it.each([false, true])("reads the published copy of each public record and no other text (transaction: %s)", async (inTransaction) => {
+it("reads the published copy of each public record and no other text", async () => {
   const instant = "2026-11-01T12:00:00.000Z";
   const image = (assetId: string) => [{ id: assetId, type: "image", order: 0, visible: true, data: { assetId } }];
   const record = (assetId: string, fields: Record<string, unknown>) => ({ publishAt: instant, blocks: image(`${assetId}-working`),
@@ -83,9 +83,7 @@ it.each([false, true])("reads the published copy of each public record and no ot
     return value;
   });
   try {
-    const result = inTransaction
-      ? await db.runTransaction((transaction) => readPublishedMediaAssets({ firestore: db, transaction }))
-      : await readPublishedMediaAssets({ firestore: db });
+    const result = await readPublishedMediaAssets({ firestore: db });
     expect(result.assetIds).toEqual(["author", "legacy", "page", "revised"]);
     expect(result.candidatePageCount).toBe(1);
   } finally {

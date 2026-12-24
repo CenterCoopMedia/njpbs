@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A removal no longer stops because of an image on another page",
+  "body": "When you unpublish or archive a post, Boardwalk now checks only that post. Before, an image that was not ready on any other page or post could stop the removal.",
+  "prs": []
+}
