@@ -19,7 +19,7 @@ import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { archiveAuthorResponse } from "./public-archive-author";
 import { archiveListResponse, withArchiveSitemap } from "./public-archive-lists";
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
-import { oldStoryResponse } from "./public-archive-old-links";
+import { oldLinkResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
 import { withMainStory } from "./public-archive-double";
 import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
@@ -251,7 +251,11 @@ async function serve(
   });
   const page = await storyUnavailableResponse(request, author, fetchAsset);
   if (target.environment !== "development") return page;
-  const moved = await oldStoryResponse(request, page, (path) => env.CMS_API.getSpotlightStoryAtOldPath(path));
+  const moved = await oldLinkResponse(request, page, {
+    storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
+    topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
+    readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
+  });
   if (moved) return moved;
   const mapped = await withArchiveSitemap(request, page);
   // The header of a Post proves its exact bytes, so only a story from the archive can change here.

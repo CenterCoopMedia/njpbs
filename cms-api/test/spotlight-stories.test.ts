@@ -175,6 +175,29 @@ it("gives the sitemap each year with its last change, and the stories of one yea
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightSitemapYears("192.0.2.6")).toBeNull();
 });
 
+it("finds the topic page for a tag of the old site", async () => {
+  const names = ["N.J.", "Law & Order", "Chat Box", "Chatbox", "Title 9"];
+  await post(
+    [...names, "Chatbox"].map((topic, n) => ({
+      id: `tag-${n}`,
+      row: { ...row(`tag-${n}`, `Tag ${n}`), tags: [topic] },
+    })),
+  );
+  const of = (tag: string) => reader().getSpotlightTopicOfOldTag(tag);
+  const tags = ["nj", "n-j", "n-j-2", "law-order", "chat-box", "chat-b-o-x", "title-9", "never-there"];
+  expect(await Promise.all(tags.map(of))).toEqual([
+    "nj",
+    "nj",
+    "nj",
+    "law-and-order",
+    "chat-box",
+    "chatbox",
+    "title-9",
+    null,
+  ]);
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopicOfOldTag("nj")).toBeNull();
+});
+
 it("lists the stories of a topic, and the topics with at least ten stories", async () => {
   const story = (n: number, categories: string[], tags: string[] = []) => {
     const id = `topic-${n}`;

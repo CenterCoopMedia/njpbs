@@ -24,6 +24,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint {
   }
   getSpotlightMainStory() { return "release-check-main-story"; }
   getSpotlightStoryAtOldPath() { return null; }
+  getSpotlightTopicOfOldTag() { return null; }
   getPublicAbsence() { return null; }
   getArchiveStory() { return null; }
   getArchiveAuthor() { return null; }

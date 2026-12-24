@@ -590,6 +590,12 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return this.env.SPOTLIGHT_STORIES.getByName("published").storyAtOldPath(path);
   }
 
+  /** The address name of the topic page for a tag of the old site, or null. */
+  async getSpotlightTopicOfOldTag(tag: string): Promise<string | null> {
+    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").topicOfOldTag(tag);
+  }
+
   async #readSpotlight<T>(
     address: string,
     read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,
