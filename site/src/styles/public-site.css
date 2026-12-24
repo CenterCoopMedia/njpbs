@@ -1692,8 +1692,7 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
   font-weight: 700;
 }
 .archive-author__line a,
-.archive-author__stories a,
-.archive-author__pages a {
+.archive-author__stories a {
   color: var(--color-link);
 }
 .archive-author__stories time,
@@ -1701,12 +1700,60 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
   color: var(--text-dim);
   font-size: 0.9rem;
 }
-.archive-author__pages {
+
+/* ---- Links to the pages of a long list (page-links.ts) ---- */
+.page-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1.25rem;
-  margin-top: 1.75rem;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  margin-top: 2rem;
+}
+.page-links ol {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.page-links a,
+.page-links__gap {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target-comfortable);
+  min-height: var(--target-comfortable);
+}
+.page-links a {
+  border-radius: var(--radius-surface);
+  color: var(--color-link);
+  font-weight: 700;
+}
+.page-links__step {
+  padding-inline: 0.5rem;
+}
+.page-links ol a {
+  text-decoration: none;
+}
+.page-links ol a:hover {
+  background: var(--color-surface-elevated);
+}
+.page-links a[aria-current] {
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+}
+.page-links a:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+@media (max-width: 40rem) {
+  .page-links ol {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: center;
+  }
 }
 
 /* ---- NJ Spotlight News section ---- */

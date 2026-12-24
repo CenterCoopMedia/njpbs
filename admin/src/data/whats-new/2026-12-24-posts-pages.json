@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "The Posts page is divided into pages of 40",
+  "body": "The Posts page now shows the 40 newest posts, with links to the older pages. It says which posts you are looking at and how many there are. Category, tag and byline lists work the same way. A new post still appears first on the first page.",
+  "prs": []
+}
