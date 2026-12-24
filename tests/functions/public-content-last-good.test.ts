@@ -666,6 +666,15 @@ describe("a Post that was withdrawn once, while the CMS is silent", () => {
       .toEqual(refused);
   });
 
+  it("answers 410 when the content record says unpublished before the new withdrawal has its entry", async () => {
+    let unpublished = false;
+    const { read } = story({ readAbsence: async () => unpublished });
+    await read({ marker: postMarker, reply: publicAt(1001, 9), text: "Public again" });
+    expect((await read({ reply: null })).source).toBe("r2-last-good");
+    unpublished = true;
+    expect(await read({})).toEqual({ status: 410, text: "", source: "current-owner-withdrawal" });
+  });
+
   it("shows the copy when the page of a public Post cannot be built", async () => {
     let broken = false;
     const { read } = story({ render: async () => { if (broken) throw new Error("Renderer failed"); return page("Public again"); } });

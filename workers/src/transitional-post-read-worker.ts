@@ -756,18 +756,21 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
 
   /** The CMS gave no usable answer about a Post that was withdrawn once. Its copy may answer only when the CMS
-   * confirmed it public again after the newest withdrawal; the copy names that withdrawal (#114). */
-  async function republishedCopy(request: Request, slug: string, reason: UnavailableReason): Promise<Response> {
-    try {
-      const copy = await storedCopy(request);
-      const confirmed = copy?.headers.get(REPUBLISHED_AFTER_HEADER);
-      // Read after the copy, so a withdrawal during the storage read wins.
-      if (copy && confirmed && (await dependencies.readWithdrawal!(slug))?.operationId === confirmed) return copy;
-      void copy?.body?.cancel().catch(() => {});
-    } catch {
-      /* Unknown withdrawal state or storage never authorizes a copy. */
-    }
-    return unavailableWithoutCopy(request, reason);
+   * confirmed it public again after the newest withdrawal; the copy names that withdrawal (#114). The entry of a new
+   * withdrawal comes later than the withdrawal itself, so the content record decides first. */
+  function republishedCopy(request: Request, path: string, slug: string, reason: UnavailableReason): Promise<Response> {
+    return unlessWithdrawn(path, dependencies.readAbsence, async () => {
+      try {
+        const copy = await storedCopy(request);
+        const confirmed = copy?.headers.get(REPUBLISHED_AFTER_HEADER);
+        // Read after the copy, so a withdrawal during the storage read wins.
+        if (copy && confirmed && (await dependencies.readWithdrawal!(slug))?.operationId === confirmed) return copy;
+        void copy?.body?.cancel().catch(() => {});
+      } catch {
+        /* Unknown withdrawal state or storage never authorizes a copy. */
+      }
+      return unavailableWithoutCopy(request, reason);
+    });
   }
 
   function durableGone(withdrawal: Withdrawal, branch: string): Response {
@@ -927,7 +930,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   ): Promise<Response> {
     // A marker stays after a republish, so it cannot say alone that the Post is gone (#114).
     // Without a CMS answer for this renderer the state is unknown: only a copy from after the republish, or 503.
-    if (dependencies.rendererReady === false) return republishedCopy(request, slug, "tombstone-authority-retry");
+    if (dependencies.rendererReady === false) return republishedCopy(request, path, slug, "tombstone-authority-retry");
     // After a verified republish, only a fresh absence or a newer marker can answer 410.
     const olderMarker = (gone: string) =>
       verifiedVisible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, gone);
@@ -949,7 +952,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (!reply || authority.expiresAt <= now())
         return absenceSeen
           ? unavailableWithoutCopy(request, "tombstone-authority-retry")
-          : republishedCopy(request, slug, "tombstone-authority-retry");
+          : republishedCopy(request, path, slug, "tombstone-authority-retry");
       const { receipt } = reply;
       // The CMS answered that no Post owns this address.
       if (!receipt) return olderMarker("post-tombstone-unowned");
@@ -991,7 +994,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         // withdrawal still wins there, and a second lost fence still refuses.
         if (visible && !verifiedVisible) return resolvePostTombstone(request, path, slug, latest ?? withdrawal, true);
         return visible
-          ? republishedCopy(request, slug, "tombstone-recheck-failed")
+          ? republishedCopy(request, path, slug, "tombstone-recheck-failed")
           : olderMarker("post-tombstone-recheck");
       }
       if (response?.status === 410 && latest.operationId === receipt.operationId) {
@@ -1010,7 +1013,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     return currentAbsence
       ? olderMarker("post-tombstone-confirmed")
-      : republishedCopy(request, slug, "tombstone-render-failed");
+      : republishedCopy(request, path, slug, "tombstone-render-failed");
   }
 
   async function codeContext(request: Request): Promise<Response | null> {
