@@ -603,13 +603,15 @@ describe('words from the server', () => {
     await flush(1_000);
     expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
   });
-  it('does not keep the answer for older text when the new request hangs', async () => {
+  it('keeps that minute while staff type and every new request hangs', async () => {
     searchVideoWords.mockResolvedValueOnce(found()).mockImplementation(() => new Promise(() => {}));
     const view = mount(); await flush(200);
-    view.rerender(<VideoMeaningSearch userId="staff" sourceId="video-library" query="school f" getIdToken={getIdToken} filters={{}} disabled={false} onOpen={onOpen} />);
-    await flush(1_000);
-    expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
-    await flush(4_000);
+    for (const query of ['school f', 'school fu', 'school fun', 'school fund', 'school fundi']) {
+      await flush(11_000);
+      view.rerender(<VideoMeaningSearch userId="staff" sourceId="video-library" query={query} getIdToken={getIdToken} filters={{}} disabled={false} onOpen={onOpen} />);
+      expect(screen.getByRole('button', { name: 'Meeting at 12s' })).toBeInTheDocument();
+    }
+    await flush(5_000);
     expect(screen.queryByRole('button', { name: 'Meeting at 12s' })).not.toBeInTheDocument();
   });
   it('tries again by itself after a failure', async () => {
