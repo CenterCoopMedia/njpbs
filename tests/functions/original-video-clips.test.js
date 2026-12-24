@@ -69,11 +69,32 @@ describe("original-range admission", () => {
     now: () => at, assertBillingEnabledFn: async () => {} });
   const storedJob = async id => (await db.collection(contract.CLIP_JOBS).doc(id).get()).data();
 
-  it.each(["FAILED", "TIMED_OUT", "ABORTED"])("gives the global extraction slot back when the workflow ended: %s", async status => {
+  it.each([
+    ["the container stopped", { LastStatus: "STOPPED", StoppedReason: "Essential container in task exited" }],
+    ["the check after the container failed", { errorType: "ValueError", errorMessage: "original_output_missing" }],
+  ])("gives the global extraction slot back at once when %s", async (_state, cause) => {
     const admitted = await clips.requestClip({ firestore: db, source, actor: actors[0], request: request(1000), now });
     await tickAt(now, { send: async () => ({}) });
-    await tickAt(now, { send: async () => ({ status, cause: "unknown integration outcome" }) });
+    await tickAt(now, { send: async () => ({ status: "FAILED", cause: JSON.stringify(cause), stopDate: new Date(now) }) });
     expect(await storedJob(admitted.id)).toMatchObject({ phase: "failed", active: false, retryable: true, errorCode: "conversion_failed" });
+    await expect(clips.requestClip({ firestore: db, source, actor: actors[1], request: request(10000), now }))
+      .resolves.toMatchObject({ format: "original_copy" });
+  });
+
+  it.each(["FAILED", "TIMED_OUT", "ABORTED"])("keeps the global extraction slot while the container can still run after %s", async status => {
+    const admitted = await clips.requestClip({ firestore: db, source, actor: actors[0], request: request(1000), now });
+    const answer = { send: async () => ({ status, cause: "unknown integration outcome", stopDate: new Date(now) }) };
+    await tickAt(now, { send: async () => ({}) });
+    await tickAt(now, answer);
+    const held = { phase: "needs_reconciliation", active: false, retryable: false, errorCode: "processing_unconfirmed" };
+    expect(await storedJob(admitted.id)).toMatchObject(held);
+    await tickAt(now + 3899 * 1000, answer);
+    expect(await storedJob(admitted.id)).toMatchObject(held);
+    await expect(clips.requestClip({ firestore: db, source, actor: actors[1], request: request(10000), now }))
+      .rejects.toMatchObject({ status: 429 });
+    // The container stops itself after 3600 seconds, so it cannot run now.
+    await tickAt(now + 3900 * 1000 + 15 * 60 * 1000, answer);
+    expect(await storedJob(admitted.id)).toMatchObject({ phase: "failed", retryable: true, errorCode: "conversion_failed" });
     await expect(clips.requestClip({ firestore: db, source, actor: actors[1], request: request(10000), now }))
       .resolves.toMatchObject({ format: "original_copy" });
   });
@@ -92,7 +113,7 @@ describe("original-range admission", () => {
     await expect(clips.requestClip({ firestore: db, source, actor: actors[1], request: request(10000), now }))
       .rejects.toMatchObject({ status: 429 });
     await refs[0].update({ objectVersionId: "replacement" });
-    await tickAt(later + 3600 * 1000, { send: async () => ({ status: "ABORTED" }) });
+    await tickAt(later + 3600 * 1000, { send: async () => ({ status: "ABORTED", stopDate: new Date(now) }) });
     expect(await storedJob(admitted.id)).toMatchObject({ phase: "failed", retryable: false, errorCode: "source_unavailable" });
     await refs[0].update({ objectVersionId: "original-v1" });
     await expect(clips.requestClip({ firestore: db, source, actor: actors[1], request: request(10000), now }))
