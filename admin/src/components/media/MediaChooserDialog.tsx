@@ -29,7 +29,7 @@ import { openUploadDialog } from "../../lib/upload-dialog-store";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../../packages/content-core/src/video-block";
 import { listSourceMedia, type SourceMediaAssetSummary, type SourceMediaStatusPage } from "../../lib/source-media";
 import { useMediaProcessingPoll } from "../../lib/use-media-processing-poll";
-import { sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
+import { refreshedSourceMediaAsset, sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
 import { useMediaFavorites } from "../../lib/use-media-favorites";
 import { useOptionalShell } from "../../routes/ShellContext";
 import { ComponentEditorDialog, useOverlayOwner } from "../ComponentEditorDialog";
@@ -64,7 +64,7 @@ const TYPE_LABEL: Record<MediaChoiceType, { plural: string; one: string; pages: 
   video: { plural: "Videos", one: "video", pages: "Video pages" },
 };
 
-const PROCESSING_REASON = "Web copy still processing. It can be chosen when it is ready.";
+const READY_NOTE = "The web copy is ready. You can choose this video now.";
 
 /** Why a video cannot be chosen yet, in plain words, or null when it can. */
 export function videoUnavailableReason(video: SourceMediaAssetSummary): string | null {
@@ -72,7 +72,7 @@ export function videoUnavailableReason(video: SourceMediaAssetSummary): string |
     case "ready":
       return null;
     case "processing":
-      return PROCESSING_REASON;
+      return "Web copy still processing. It can be chosen when it is ready.";
     case "failed":
       return "The web copy failed. Open it in the media library to make a new one.";
     default:
@@ -203,6 +203,12 @@ function useLibraryList(loadMedia: MediaChooserLoader | undefined, kind: Library
   return { location, setLocation, list, pager, hasMore, restart: cursors.first, total: result?.total ?? null };
 }
 
+interface ReadyVideo {
+  poster?: string;
+  /** The card's height before it changed. The card keeps it, so no other card moves. */
+  height?: number;
+}
+
 /** Follows the processing videos of the page on screen, as the Videos page does, until each web copy settles. */
 function useReadyVideos({
   shell,
@@ -217,37 +223,49 @@ function useReadyVideos({
   load: Load<SourceMediaAssetSummary>;
   updateRecords: (change: (video: SourceMediaAssetSummary) => SourceMediaAssetSummary) => void;
 }) {
-  /** Videos that became ready in this window, with their poster once it is loaded. */
-  const [ready, setReady] = useState<ReadonlyMap<string, string | null>>(new Map());
+  /** The videos that became ready in this window. */
+  const [ready, setReady] = useState<ReadonlyMap<string, ReadyVideo>>(new Map());
+  const cards = useRef(new Map<string, HTMLElement>());
   const getIdToken = shell?.getIdToken ?? noToken;
   const pending =
     load.status === "ready" ? load.records.filter((video) => video.viewingCopy?.state === "processing") : [];
-  const loadPoster = async (assetId: string) => {
+  const change = (video: SourceMediaAssetSummary, poster?: string) => {
+    if (video.viewingCopy?.state === "ready") {
+      const height = cards.current.get(video.id)?.getBoundingClientRect().height;
+      setReady((previous) => {
+        const before = previous.get(video.id);
+        return new Map(previous).set(video.id, {
+          poster: poster ?? before?.poster,
+          height: before ? before.height : height,
+        });
+      });
+    }
+    updateRecords((current) => (current.id === video.id ? refreshedSourceMediaAsset(current, video) : current));
+  };
+  /** Reads the whole record with its poster. It also carries a file that was replaced meanwhile. */
+  const readVideo = async (assetId: string) => {
     try {
       const page = await listSourceMedia(await getIdToken(), {
         sourceId: VIDEO_BLOCK_SOURCE_ID,
         assetId,
         posters: true,
       });
-      const url = page.posters?.find((poster) => poster.assetId === assetId)?.url;
-      if (url) setReady((previous) => new Map(previous).set(assetId, url));
+      const video = page.records.find((record) => record.id === assetId);
+      if (video) change(video, page.posters?.find((poster) => poster.assetId === assetId)?.url);
     } catch {
-      /* The video can be chosen without its poster. */
+      /* A ready video can be chosen without its poster, and the next status read tries a replaced file again. */
     }
   };
   const onStatus = ({ records }: SourceMediaStatusPage) => {
-    const settled = new Map(
-      pending.flatMap((video) => {
-        const status = records.find((record) => record.id === video.id);
-        const copy = status && sourceMediaStatusMatches(video, status) ? status.viewingCopy : undefined;
-        return copy && copy.state !== "processing" ? [[video.id, copy] as const] : [];
-      }),
-    );
-    if (!settled.size) return;
-    updateRecords((video) => (settled.has(video.id) ? { ...video, viewingCopy: settled.get(video.id) } : video));
-    const readyIds = [...settled].filter(([, copy]) => copy.state === "ready").map(([id]) => id);
-    setReady((previous) => new Map([...previous, ...readyIds.map((id) => [id, null] as const)]));
-    readyIds.forEach((id) => void loadPoster(id));
+    const statuses = new Map(records.map((status) => [status.id, status]));
+    for (const video of pending) {
+      const status = statuses.get(video.id);
+      if (!status) continue;
+      const sameFile = sourceMediaStatusMatches(video, status);
+      if (sameFile && status.viewingCopy?.state === "processing") continue;
+      if (sameFile) change({ ...video, viewingCopy: status.viewingCopy });
+      void readVideo(video.id);
+    }
   };
   useMediaProcessingPoll(
     scope,
@@ -258,7 +276,19 @@ function useReadyVideos({
     undefined,
     !enabled || (load.status === "ready" && load.updating),
   );
-  return ready;
+  // A kept height is right for one window width only.
+  useEffect(() => {
+    if (!ready.size) return;
+    const release = () =>
+      setReady((previous) => new Map([...previous].map(([id, { poster }]) => [id, { poster }] as const)));
+    window.addEventListener("resize", release);
+    return () => window.removeEventListener("resize", release);
+  }, [ready.size]);
+  const cardRef = (id: string) => (card: HTMLElement | null) => {
+    if (card) cards.current.set(id, card);
+    else cards.current.delete(id);
+  };
+  return { ready, cardRef };
 }
 
 function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
@@ -290,7 +320,7 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
   );
   const page = list.page;
   const records = list.load.status === "ready" ? list.load.records : [];
-  const becameReady = useReadyVideos({
+  const { ready: becameReady, cardRef } = useReadyVideos({
     shell,
     scope: `media-chooser:${key}:${cursors.cursor ?? ""}`,
     enabled,
@@ -385,8 +415,8 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
       />
     ) : null;
   const posters = new Map([
-    ...[...becameReady].flatMap(([id, url]) => (url ? [[id, url] as const] : [])),
     ...(page?.posters ?? []).map((poster) => [poster.assetId, poster.url] as const),
+    ...[...becameReady].flatMap(([id, { poster }]) => (poster ? [[id, poster] as const] : [])),
   ]);
   const notReady = records.filter((video) => videoUnavailableReason(video)).length;
   const hasMore = !!page?.hasMore;
@@ -396,6 +426,9 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
     pager,
     posters,
     becameReady,
+    cardRef,
+    /** For screen readers: the last video that became ready. */
+    readyNews: records.find((video) => video.id === [...becameReady.keys()].at(-1))?.name,
     notReady,
     hasMore,
     restart: cursors.first,
@@ -696,6 +729,9 @@ function ChooserSession({
               total={type === "video" ? videos.total : library.total}
               notReady={type === "video" ? videos.notReady : 0}
             />
+            <p className="sr-only" role="status">
+              {type === "video" && videos.readyNews ? `${videos.readyNews}: ${READY_NOTE}` : ""}
+            </p>
             <div className="media-chooser-content">
               {favorites.loadError || favorites.saveError ? (
                 <InlineMessage tone="error" title="Favorites need attention">
@@ -756,14 +792,9 @@ function ChooserSession({
                           )
                         }
                         unavailableReason={videoUnavailableReason(asset) ?? undefined}
-                        readyNote={
-                          videos.becameReady.has(asset.id)
-                            ? {
-                                text: "The web copy is ready. You can choose this video now.",
-                                replaces: PROCESSING_REASON,
-                              }
-                            : undefined
-                        }
+                        readyNote={videos.becameReady.has(asset.id) ? READY_NOTE : undefined}
+                        cardRef={videos.cardRef(asset.id)}
+                        style={{ minBlockSize: videos.becameReady.get(asset.id)?.height }}
                         showUploaderFilter={false}
                         tabbable={tile.tabbable}
                         {...tileProps(

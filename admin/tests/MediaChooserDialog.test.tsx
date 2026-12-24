@@ -128,11 +128,11 @@ describe("choosing a video", () => {
       await act(() => vi.advanceTimersByTimeAsync(10_000));
       expect(screen.getAllByText(/Web copy still processing/).length).toBeGreaterThan(0);
       await act(() => vi.advanceTimersByTimeAsync(10_000));
-      // The old note only keeps its room. Neither the eye nor a screen reader gets it.
-      expect(screen.getAllByText(/Web copy still processing/).map((note) => note.getAttribute("aria-hidden"))).toEqual([
-        "true",
-      ]);
-      expect(screen.getByText("The web copy is ready. You can choose this video now.")).toBeTruthy();
+      expect(screen.queryByText(/Web copy still processing/)).toBeNull();
+      const note = "The web copy is ready. You can choose this video now.";
+      expect(screen.getAllByText(note).length).toBeGreaterThan(0);
+      expect(screen.getByText(`New clip: ${note}`).getAttribute("role")).toBe("status");
+      expect(open.getAttribute("aria-describedby")).toBeTruthy();
       expect(screen.getByText("2 videos")).toBeTruthy();
       // The list stays as it is: the same cards, the same choice and the same focus.
       expect(open.isConnected).toBe(true);
@@ -151,6 +151,37 @@ describe("choosing a video", () => {
       // Nothing is left to follow, so the window asks no more.
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       expect(listBodies(fetchMock)).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the new file of a video that was replaced while the window is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const old = asset({
+        id: "clip-busy",
+        name: "New clip",
+        fileVersion: "old",
+        viewingCopy: { state: "processing" },
+      });
+      const copy = { state: "ready" as const, durationSeconds: 65 };
+      const replaced = { ...old, version: old.version + 1, fileVersion: "new", viewingCopy: copy };
+      const fetchMock = stubVideoPages([
+        page([old]),
+        { body: { success: true, records: [{ id: "clip-busy", fileVersion: "new", viewingCopy: copy }] } },
+        page([replaced]),
+      ]);
+      const onChoose = vi.fn();
+      render(chooser({ onChoose }));
+      const open = await card(/^New clip, video/);
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await waitFor(() => expect(screen.queryByText(/Web copy still processing/)).toBeNull());
+      fireEvent.click(open);
+      fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
+      expect(onChoose).toHaveBeenCalledWith({ type: "video", asset: replaced });
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(listBodies(fetchMock)).toHaveLength(3);
     } finally {
       vi.useRealTimers();
     }
