@@ -31,12 +31,19 @@ it("requires key choice and paid consent, then binds the request to its revision
   expect(vi.mocked(postFunction).mock.calls.filter(([name]) => name === "cmsRequestByokVideoTranscript")).toEqual([["cmsRequestByokVideoTranscript", "token", { ...identity, provider: "elevenlabs", credentialScope: "organization", credentialRevision: 8, languageCode: "en-US", maxSpeakers: 10 }, {}, { appCheck: true }]]);
   expect(props.onRequested).toHaveBeenCalledWith({ success: true, cached: false, transcript: variant }); expect(props.onBusyChange).toHaveBeenCalledWith(true); expect(props.onBusyChange).toHaveBeenLastCalledWith(false);
 });
-it.each(["unavailable", "budget", "active", "malformed"])("blocks paid requests for %s options", async reason => {
+it.each(["unavailable", "budget", "malformed"])("blocks paid requests for %s options", async reason => {
   const original = vi.mocked(postFunction).getMockImplementation()!;
-  vi.mocked(postFunction).mockImplementation(async (...args) => args[0] !== "cmsGetTranscriptionOptions" ? original(...args) : reason === "malformed" ? {} : { ...options, enabled: reason !== "unavailable", budget: { ...options.budget, requester: { ...allowance, remainingAudioSeconds: reason === "budget" ? 1 : 3600, outstanding: reason === "active" ? 1 : 0 } } });
+  vi.mocked(postFunction).mockImplementation(async (...args) => args[0] !== "cmsGetTranscriptionOptions" ? original(...args) : reason === "malformed" ? {} : { ...options, enabled: reason !== "unavailable", budget: { ...options.budget, requester: { ...allowance, remainingAudioSeconds: reason === "budget" ? 1 : 3600 } } });
   render(<VideoTranscriptVariants {...props} />); await paid(); consent();
   expect(screen.getByRole("button", { name: "Request ElevenLabs transcript" })).toBeDisabled();
   expect(vi.mocked(postFunction).mock.calls.some(([name]) => name === "cmsRequestByokVideoTranscript")).toBe(false);
+});
+it("allows another paid request while one is unfinished, also with the reply of an older server", async () => {
+  const original = vi.mocked(postFunction).getMockImplementation()!;
+  vi.mocked(postFunction).mockImplementation(async (...args) => args[0] !== "cmsGetTranscriptionOptions" ? original(...args)
+    : { ...options, limits: { ...options.limits, requester: { audioSeconds: 14400, outstanding: 1 } }, budget: { ...options.budget, requester: { ...allowance, outstanding: 1 } } });
+  render(<VideoTranscriptVariants {...props} />); await paid(); consent();
+  expect(screen.getByRole("button", { name: "Request ElevenLabs transcript" })).toBeEnabled();
 });
 it("selects a saved result without submitting and respects edit locks", async () => {
   const view = render(<VideoTranscriptVariants {...props} />); await paid();
@@ -155,8 +162,6 @@ it.each(["failed", "needs_reconciliation", "ready"] as const)("offers a free pro
 });
 it.each([
   ["A free transcript retry is already active for this earlier request", "A free retry from this earlier transcript is already active. Check saved transcripts."],
-  ["You already have an active free transcript retry", "Your active free transcript retry must finish before another one. Check saved transcripts."],
-  ["You have reached five free transcript retries today", "You have used five free transcript retries today. This limit resets at midnight UTC."],
 ])("explains the free retry limit: %s", async (detail, message) => {
   const original = vi.mocked(postFunction).getMockImplementation()!;
   vi.mocked(postFunction).mockImplementation(async (...args) => {
@@ -167,6 +172,12 @@ it.each([
   await paid();
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Request free transcript" })); });
   expect(screen.getByText(message)).toBeInTheDocument();
+});
+it.each([[true, 1], [undefined, 0]] as const)("warns when a free retry stopped with the same error again (%s)", async (repeatedFailure, shown) => {
+  render(<VideoTranscriptVariants {...props} currentTranscript={{ ...variant, state: "failed", repeatedFailure }} requestPolicy={{ enabled: true, provider: "local-whisper", localEnabled: true, fallbackEnabled: true }} />);
+  await paid();
+  expect(screen.queryAllByText(/another free retry will probably stop too. Use a paid service, or select Report a problem/)).toHaveLength(shown);
+  expect(screen.getByRole("button", { name: "Request free transcript" })).toBeEnabled();
 });
 it("explains a retained earlier Amazon request without choosing an unrelated history row", async () => {
   const detail = "An earlier Amazon request for this video is not confirmed yet. Choose that request in the saved transcript list to try again.";
@@ -281,6 +292,18 @@ it.each([
   await waitFor(() => expect(button).toBeEnabled());
   await act(async () => { fireEvent.click(button); });
   expect(screen.getByText(message)).toBeInTheDocument();
+});
+it("keeps the repeated failure warning in place while the paid request waits", async () => {
+  const warning = /another free retry will probably stop too/;
+  const view = render(<VideoTranscriptVariants {...props} currentTranscript={{ ...freeFailure("failed"), repeatedFailure: true }} requestPolicy={localPolicy} />);
+  const button = await screen.findByRole("button", { name: "Use the paid service" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await act(async () => { fireEvent.click(button); });
+  const paidRequest = { ...freeFailure("queued"), id: "b".repeat(64) };
+  view.rerender(<VideoTranscriptVariants {...props} currentTranscript={paidRequest} requestPolicy={localPolicy} />);
+  expect(screen.getByText(warning)).toBeInTheDocument();
+  view.rerender(<VideoTranscriptVariants {...props} currentTranscript={{ ...paidRequest, state: "ready" }} requestPolicy={localPolicy} />);
+  expect(screen.queryByText(warning)).not.toBeInTheDocument();
 });
 it("keeps the notice in place while the paid request waits", async () => {
   const view = render(<VideoTranscriptVariants {...props} currentTranscript={freeFailure("failed")} requestPolicy={localPolicy} />);

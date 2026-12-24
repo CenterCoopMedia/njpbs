@@ -3,7 +3,7 @@
 const { enqueueVideoSearchShard } = require("./video-search-outbox");
 
 const { processingChanges, requesterName } = require("./video-processing-status");
-const { createHash, randomUUID } = require("node:crypto");
+const { randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { sameOriginal } = require("./video-preview-job");
 const { parseSourceMediaAsset, SourceMediaValidationError } = require("./source-media-contract");
@@ -34,8 +34,8 @@ const {
   readAttemptSlot,
   finishedAttempt,
   assertAttemptProvider,
-  readFreeRetryLimits,
-  reserveFreeRetryLimits,
+  readFreeRetrySlot,
+  reserveFreeRetrySlot,
 } = require("./video-transcript-attempt");
 const TRANSCRIPT_JOBS = "mediaSourceTranscriptJobs";
 const TRANSCRIPT_LIMITS = "mediaSourceTranscriptLimits";
@@ -43,7 +43,7 @@ const LEASE_MS = 5 * 60 * 1000;
 // Cached-export HTTP functions have a 60-second deadline. Keep a lost writer
 // fenced past that deadline; concurrent exports own separate claims.
 const EXPORT_WRITE_LEASE_MS = 15 * 60 * 1000;
-const GLOBAL_OUTSTANDING_LIMIT = 20;
+const GLOBAL_OUTSTANDING_LIMIT = 100;
 const MAX_RECOVERY_ANCESTRY_DEPTH = 20;
 
 function activeAsset(snapshot, source) {
@@ -221,10 +221,6 @@ async function requestTranscript({
   if (request.provider) paidFallbackEnabled = false;
   if (operatorCanaryId !== undefined && !/^[a-f0-9]{64}$/.test(operatorCanaryId))
     throw new Error("transcript_canary_invalid");
-  const actorLimitRef = firestore
-    .collection(TRANSCRIPT_LIMITS)
-    .doc(createHash("sha256").update(actor.uid).digest("hex"));
-  const day = new Date(now).toISOString().slice(0, 10);
   const outstandingLimitRef = firestore.collection(TRANSCRIPT_LIMITS).doc("outstanding");
   return firestore.runTransaction(async (tx) => {
     await assertTranscriptAuthority(tx, firestore, actor.uid);
@@ -246,19 +242,18 @@ async function requestTranscript({
     }
     const finished = useLocal ? null : finishedAttempt(attemptSlot, request, "amazon-transcribe");
     if (finished) return { job: finished, cached: true };
-    let freeRetryLimits = null;
-    if (request.provider === "local" && request.newAttemptOf) {
-      freeRetryLimits = await readFreeRetryLimits(tx, firestore, request.newAttemptOf, actor.uid, day);
-    }
+    const freeRetryRef =
+      request.provider === "local" && request.newAttemptOf
+        ? await readFreeRetrySlot(tx, firestore, request.newAttemptOf)
+        : null;
+    const previousErrorCode = freeRetryRef
+      ? (await tx.get(firestore.collection(TRANSCRIPT_JOBS).doc(request.newAttemptOf))).data()?.errorCode
+      : null;
     const input = transcriptInput(asset);
     const localIds = useLocal ? await readLocalQueue(tx, firestore) : null;
     let activeIds = [];
     if (!useLocal) {
-      const [actorLimitSnapshot, outstandingLimitSnapshot] = await Promise.all([
-        tx.get(actorLimitRef),
-        tx.get(outstandingLimitRef),
-      ]);
-      const actorLimit = actorLimitSnapshot.data() ?? {};
+      const outstandingLimitSnapshot = await tx.get(outstandingLimitRef);
       const outstandingIds = outstandingLimitSnapshot.exists
         ? Array.isArray(outstandingLimitSnapshot.data()?.activeIds)
           ? outstandingLimitSnapshot.data().activeIds.slice(0, GLOBAL_OUTSTANDING_LIMIT)
@@ -272,20 +267,14 @@ async function requestTranscript({
           job: outstandingJobs[index].data(),
         }))
         .filter(({ job }) => legacyPaidJob(job) && occupiesTranscriptSlot(job));
-      const actorJob = actorLimit.activeId ? (await tx.get(collection.doc(actorLimit.activeId))).data() : null;
       const directlyReplaces = (job) =>
         request.newAttemptOf &&
         job?.active === false &&
         (job.id === request.newAttemptOf || job.fallbackTranscriptId === request.newAttemptOf);
       let replacementId = null;
-      const actorSlot = legacyPaidJob(actorJob) && occupiesTranscriptSlot(actorJob);
-      if (
-        request.newAttemptOf &&
-        !(actorSlot && directlyReplaces(actorJob)) &&
-        !retained.some(({ job }) => directlyReplaces(job))
-      ) {
+      if (request.newAttemptOf && !retained.some(({ job }) => directlyReplaces(job))) {
         const held = new Map(
-          [...retained, { id: actorLimit.activeId, job: actorJob }]
+          retained
             .filter(
               ({ id, job }) =>
                 id === job?.id &&
@@ -303,22 +292,18 @@ async function requestTranscript({
         directlyReplaces(job) || (replacementId !== null && id === replacementId && job?.id === id);
       const outstanding = retained.filter(({ id, job }) => !replaces(id, job));
       activeIds = outstanding.map(({ id }) => id);
-      const actorBusy =
-        actorLimitSnapshot.exists && actorLimit.activeId
-          ? actorSlot && !replaces(actorLimit.activeId, actorJob)
-          : outstanding.some(({ job }) => job?.requestedBy === actor.uid);
-      if (actorBusy) {
-        const blocking = actorJob ?? outstanding.find(({ job }) => job?.requestedBy === actor.uid)?.job;
-        const uncertainForVideo =
-          request.newAttemptOf &&
-          blocking?.active === false &&
-          blocking.phase === "needs_reconciliation" &&
-          blocking.assetId === asset.id &&
-          savedSourceMatches(asset, blocking, source);
+      // Amazon may still charge for an unconfirmed request, so a new one for the same video can pay twice.
+      const unconfirmed = outstanding.some(
+        ({ job }) =>
+          job.requestedBy === actor.uid &&
+          job.active === false &&
+          job.phase === "needs_reconciliation" &&
+          job.assetId === asset.id &&
+          savedSourceMatches(asset, job, source),
+      );
+      if (unconfirmed) {
         throw new SourceMediaValidationError(
-          uncertainForVideo
-            ? "An earlier Amazon request for this video is not confirmed yet. Choose that request in the saved transcript list to try again."
-            : "Wait for your current transcript to finish",
+          "An earlier Amazon request for this video is not confirmed yet. Choose that request in the saved transcript list to try again.",
           429,
         );
       }
@@ -339,6 +324,7 @@ async function requestTranscript({
       maxSpeakers: request.maxSpeakers,
       engineRevision: ENGINE_REVISION,
       ...(request.provider ? { requestedProvider: request.provider, attemptGeneration: 0, ...attempt } : {}),
+      ...(previousErrorCode ? { previousErrorCode } : {}),
       provider: useLocal ? "local" : "amazon-transcribe",
       processingPolicy: paidFallbackEnabled ? PAID_FALLBACK_POLICY : useLocal ? "local-first-v1" : "amazon-only-v1",
       ...(paidFallbackEnabled
@@ -361,10 +347,9 @@ async function requestTranscript({
     if (attemptSlot) tx.set(attemptSlot.ref, { activeId: id });
     if (useLocal) {
       reserveLocalQueue(tx, firestore, localIds, id);
-      if (freeRetryLimits) reserveFreeRetryLimits(tx, freeRetryLimits, request.newAttemptOf, id);
+      if (freeRetryRef) reserveFreeRetrySlot(tx, freeRetryRef, request.newAttemptOf, id);
     } else {
       // The paid minutes per person and per station are reserved when the job is claimed.
-      tx.set(actorLimitRef, { activeId: id });
       tx.set(outstandingLimitRef, { activeIds: [...activeIds, id] });
     }
     tx.create(

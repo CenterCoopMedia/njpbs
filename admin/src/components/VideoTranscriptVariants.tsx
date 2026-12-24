@@ -82,6 +82,7 @@ export function VideoTranscriptVariants({
   const [requestError, setRequestError] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [paidSent, setPaidSent] = useState(false);
+  const [sentAfterRepeat, setSentAfterRepeat] = useState(false);
   const [provider, setProvider] = useState<"local" | "amazon-transcribe" | "elevenlabs">("local");
   const terminal =
     !!currentTranscript?.id &&
@@ -216,8 +217,7 @@ export function VideoTranscriptVariants({
     !!budget &&
     !!options &&
     budget.requester.remainingAudioSeconds >= seconds &&
-    budget.global.remainingAudioSeconds >= seconds &&
-    (budget.requester.outstanding ?? Infinity) < options.limits.requester.outstanding;
+    budget.global.remainingAudioSeconds >= seconds;
   const localAvailable = requestPolicy?.localEnabled ?? requestPolicy?.provider === "local-whisper";
   useEffect(() => {
     if (terminal && !localAvailable && provider === "local")
@@ -253,8 +253,9 @@ export function VideoTranscriptVariants({
     currentTranscript.processing?.provider === "local-whisper" &&
     !!requestPolicy?.enabled &&
     requestPolicy.fallbackEnabled;
-  // The notice stays while the paid request waits, so nothing below it moves.
+  // The notice and the warning stay while the paid request waits, so nothing below them moves.
   const paidWaiting = paidSent && activeRequest;
+  const repeatWarning = !!currentTranscript?.repeatedFailure || (paidWaiting && sentAfterRepeat);
   const paidRescueBlocked =
     paidWaiting || disabled || requestBusy || listBusy || !!listError || uncertain || (!!budget && !budgetAvailable);
   async function request(paidRescue = false) {
@@ -290,6 +291,7 @@ export function VideoTranscriptVariants({
       setConfirmed(false);
       setPaidOpen(false);
       setPaidSent(paidRescue);
+      setSentAfterRepeat(!!currentTranscript?.repeatedFailure);
       onRequested(response);
       setReload((value) => value + 1);
     } catch (error) {
@@ -312,18 +314,12 @@ export function VideoTranscriptVariants({
           rateLimitMessage(error) ??
             (detail === "A free transcript retry is already active for this earlier request"
               ? "A free retry from this earlier transcript is already active. Check saved transcripts."
-              : detail === "You already have an active free transcript retry"
-                ? "Your active free transcript retry must finish before another one. Check saved transcripts."
-                : detail === "You have reached five free transcript retries today"
-                  ? "You have used five free transcript retries today. This limit resets at midnight UTC."
-                  : detail ===
-                      "An earlier Amazon request for this video is not confirmed yet. Choose that request in the saved transcript list to try again."
-                    ? detail
-                    : detail === "One transcription request is already outstanding"
-                      ? "An existing transcription request must finish first. Check the saved transcript list."
-                      : detail === "Daily transcription budget is reserved or used"
-                        ? "The daily transcription allowance is reserved or used. Reload the remaining limits; daily limits reset at midnight UTC."
-                        : "The request limit was reached. Check saved requests and reload the remaining limits before trying again."),
+              : detail ===
+                  "An earlier Amazon request for this video is not confirmed yet. Choose that request in the saved transcript list to try again."
+                ? detail
+                : detail === "Daily transcription budget is reserved or used"
+                  ? "The daily transcription allowance is reserved or used. Reload the remaining limits; daily limits reset at midnight UTC."
+                  : "The request limit was reached. Check saved requests and reload the remaining limits before trying again."),
         );
       } else if (status === 403)
         setRequestError(
@@ -365,6 +361,12 @@ export function VideoTranscriptVariants({
   );
   return (
     <section aria-label="Transcription choices">
+      {repeatWarning ? (
+        <InlineMessage tone="warning">
+          This free retry stopped with the same error as the attempt before it, so another free retry will probably stop
+          too. Use a paid service, or select Report a problem.
+        </InlineMessage>
+      ) : null}
       {freeRequestFailed || paidWaiting ? (
         <div>
           <p>
@@ -574,13 +576,8 @@ export function VideoTranscriptVariants({
                 {Math.floor(budget.requester.remainingAudioSeconds / 60)} audio minutes remaining; the library has{" "}
                 {Math.floor(budget.global.remainingAudioSeconds / 60)} minutes remaining.
               </p>
-              <p>
-                Your outstanding paid requests: {budget.requester.outstanding ?? "Not recorded"}. Reserved work is
-                included in these limits; it is not a charge receipt.
-              </p>
-              {!budgetAvailable ? (
-                <p>This request exceeds the remaining daily allowance or an active request must finish first.</p>
-              ) : null}
+              <p>Reserved work is included in these limits; it is not a charge receipt.</p>
+              {!budgetAvailable ? <p>This video is longer than the paid minutes left today.</p> : null}
             </>
           ) : null}
           {paid ? (

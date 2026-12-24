@@ -36,7 +36,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("editor video exports", () => {
   it.each([
-    [429, { code: "clip_export_quota" }, "This export needs 40 seconds of the station's daily editor export allowance. ProRes and Avid exports count more than their length because they cost more to convert. 3 seconds remain of 345600 seconds. Resets at 00:00 UTC on 2026-10-01."],
+    [429, { code: "clip_export_quota" }, "This export needs 1 minute of the station's daily export time. Time left today: less than 1 minute. ProRes and Avid exports use more time than their length because they cost more to convert. The limit resets at 8:00 PM ET on September 30."],
     [409, { code: "original_archived" }, "The original is archived. Restore it before exporting."],
     [429, {}, "Wait for the current original-range extraction to finish"],
   ])("preserves actionable export refusal %s %s", async (status, data, message) => {

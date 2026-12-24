@@ -249,20 +249,15 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     expect((await enqueue('long-paid', { localEnabled: false })).job.provider).toBe('amazon-transcribe');
   });
 
-  it('keeps one outstanding paid request and sets no daily count per person', async () => {
+  it('starts several paid requests of one person until the daily minutes are used', async () => {
+    // Three 80-minute videos use the four hours of one person.
     const ids = [];
-    for (let i = 0; i < 7; i++) { await seed(`paid-${i}`); ids.push((await enqueue(`paid-${i}`)).job.id); }
-    const first = await amazon(ids[0]);
-    expect(first).toBeTruthy();
-    expect(await amazon(ids[1])).toBeNull();
-    expect((await jobRef(ids[1]).get()).data()).toMatchObject({ active: true, provider: 'local', phase: 'pending' });
-    await jobs.saveTranscript(firestore, jobRef(first.id), first, { active: false, phase: 'ready' });
-    for (let i = 1; i < 7; i++) {
-      const claim = await amazon(ids[i]); expect(claim).toBeTruthy();
-      await jobs.saveTranscript(firestore, jobRef(claim.id), claim, { active: false, phase: 'ready' });
-    }
+    for (let i = 0; i < 4; i++) { await seed(`paid-${i}`, 4800); ids.push((await enqueue(`paid-${i}`)).job.id); }
+    for (const id of ids.slice(0, 3)) expect(await amazon(id)).toBeTruthy();
+    expect(await amazon(ids[3])).toBeNull();
+    expect((await jobRef(ids[3]).get()).data()).toMatchObject({ active: true, provider: 'local', phase: 'pending' });
     const refs = paid.budgetRefs(firestore, actor.uid, '2026-10-20');
-    expect((await refs.requester.get()).data().consumedSubmissions).toBe(7);
+    expect((await refs.requester.get()).data()).toMatchObject({ consumedSubmissions: 3, consumedAudioSeconds: 14400 });
   });
 
   it('sets no daily count for the station', async () => {

@@ -213,14 +213,12 @@ async function settleBudget(tx, firestore, job, operation) {
     reservation.audioSeconds !== Math.ceil(job.durationSeconds) ||
     reservation.requesterRecord !== `user-${owner}-${reservation.day}` ||
     reservation.globalRecord !== `global-${reservation.day}` ||
-    reservation.slotRecord !== `slot-${owner}` ||
     !["reserved", "consumed", "released"].includes(reservation.state)
   )
     throw problem("byok_budget_invalid");
   const collection = firestore.collection("mediaTranscriptionBudgets");
   const refs = [collection.doc(reservation.requesterRecord), collection.doc(reservation.globalRecord)];
-  const slotRef = collection.doc(reservation.slotRecord);
-  const [personal, global, slot] = await Promise.all([...refs.map((ref) => tx.get(ref)), tx.get(slotRef)]);
+  const [personal, global] = await Promise.all(refs.map((ref) => tx.get(ref)));
   const records = [personal.data(), global.data()];
   for (const record of records) {
     if (
@@ -231,8 +229,7 @@ async function settleBudget(tx, firestore, job, operation) {
     )
       throw problem("byok_budget_invalid");
   }
-  if (operation === "consume" && (reservation.state !== "reserved" || slot.data()?.jobId !== job.id))
-    throw problem("byok_budget_invalid");
+  if (operation === "consume" && reservation.state !== "reserved") throw problem("byok_budget_invalid");
   if (operation === "release" && (job.submissionIntentAt || reservation.state !== "reserved"))
     throw problem("byok_budget_invalid");
   if (operation === "terminal" && reservation.state !== "consumed") throw problem("byok_budget_invalid");
@@ -249,7 +246,6 @@ async function settleBudget(tx, firestore, job, operation) {
         consumedAudioSeconds: record.consumedAudioSeconds + (operation === "consume" ? reservation.audioSeconds : 0),
       });
   }
-  if (operation !== "consume" && slot.data()?.jobId === job.id) tx.set(slotRef, { jobId: null });
   return {
     ...reservation,
     state: operation === "consume" ? "consumed" : operation === "release" ? "released" : reservation.state,

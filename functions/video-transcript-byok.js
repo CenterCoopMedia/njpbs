@@ -218,13 +218,12 @@ async function admit({
       ref = firestore.collection(TRANSCRIPT_JOBS).doc(job.id),
       refs = budgetRefs(firestore, actor.uid, day);
     if (operatorCanaryId) job.operatorCanaryId = operatorCanaryId;
-    const [billing, key, previous, personal, global, slot] = await Promise.all([
+    const [billing, key, previous, personal, global] = await Promise.all([
       tx.get(firestore.doc("system/billing")),
       tx.get(firestore.collection(CREDENTIAL_COLLECTION).doc(credential.id)),
       tx.get(ref),
       tx.get(refs.requester),
       tx.get(refs.global),
-      tx.get(refs.slot),
     ]);
     if (source.access !== "active_staff" || !source.writable) throw fail(403, "Transcript access denied");
     const available = safeCredential(key.data(), credential);
@@ -246,10 +245,6 @@ async function admit({
     }
     const finished = finishedAttempt(attemptSlot, request, PROVIDER, usedCredential);
     if (finished) return { job: finished, cached: true };
-    const outstanding = slot.data()?.jobId;
-    const held = outstanding ? await tx.get(firestore.collection(TRANSCRIPT_JOBS).doc(outstanding)) : null;
-    if (outstanding && (!held.exists || held.data().active === true))
-      throw fail(429, "One transcription request is already outstanding");
     const seconds = Math.ceil(job.durationSeconds),
       reservations = [
         [refs.requester, personal.data(), LIMITS.requester],
@@ -267,7 +262,6 @@ async function admit({
         state: "reserved",
         requesterRecord: refs.requester.id,
         globalRecord: refs.global.id,
-        slotRecord: refs.slot.id,
       },
     });
     for (const [budgetRef, record] of reservations) {
@@ -278,7 +272,6 @@ async function admit({
         reservedAudioSeconds: value.reservedAudioSeconds + seconds,
       });
     }
-    tx.set(refs.slot, { jobId: job.id });
     tx.create(ref, job);
     if (attemptSlot) tx.set(attemptSlot.ref, { activeId: job.id });
     if (parentRef) tx.update(parentRef, { paidFallbackState: "waiting", fallbackTranscriptId: job.id });
@@ -311,18 +304,18 @@ async function optionsFor({ firestore, source, request, actor, settings, now }) 
       );
     }),
   );
-  const [personal, global, slot] = await Promise.all([refs.requester.get(), refs.global.get(), refs.slot.get()]);
-  const held = slot.data()?.jobId ? await firestore.collection(TRANSCRIPT_JOBS).doc(slot.data().jobId).get() : null;
+  const [personal, global] = await Promise.all([refs.requester.get(), refs.global.get()]);
   return {
     enabled: settings.enabled === true && Boolean(settings.bucket && settings.accountId),
     credentials,
     provider: CAPABILITY,
-    limits: LIMITS,
+    // A Boardwalk tab opened before #2044 allows a paid request only below this number of unfinished requests.
+    limits: { ...LIMITS, requester: { ...LIMITS.requester, outstanding: 1 } },
     budget: {
       day,
       requester: {
         ...budgetView(personal.data(), LIMITS.requester),
-        outstanding: held && (!held.exists || held.data().active === true) ? 1 : 0,
+        outstanding: 0,
       },
       global: budgetView(global.data(), LIMITS.global),
     },
