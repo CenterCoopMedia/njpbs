@@ -488,6 +488,8 @@ export function useMediaUploadQueue({
   }
 
   function updateBatchLicense(nextLicense: string) {
+    // A space typed after a default leaves it the same, so it is still the default.
+    if (nextLicense === batchLicense) return;
     setBatchLicense(nextLicense);
     setBatchRightsTyped((typed) => ({ ...typed, license: true }));
     setItems((existing) =>
@@ -505,6 +507,7 @@ export function useMediaUploadQueue({
 
   /** Changes the credit of every waiting file, except one that staff gave its own credit. */
   function updateBatchCredit(credit: string) {
+    if (credit === batchCredit) return;
     setBatchCredit(credit);
     setBatchRightsTyped((typed) => ({ ...typed, credit: true }));
     setItems((existing) =>

@@ -202,6 +202,10 @@ describe("your own upload defaults", () => {
     const onUploaded = vi.fn();
     render(<Shell />);
     act(() => routeChosenFiles([photo()], { caller: { scope: "image", onUploaded } }));
+    await start(1);
+    await change();
+    // A space after a default does not make it a typed value.
+    type("Credit for every file", "Shore desk ");
     fireEvent.click(await start(1));
     await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
     // The empty license takes the default; the credit stays.
