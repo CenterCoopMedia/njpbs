@@ -5,7 +5,7 @@ const { parseFragment } = require("parse5");
 const { EMBED_HEIGHT_LIMITS } = require("./lib/content-blocks");
 const { isDataTableData } = require("./lib/data-table");
 const { SECTION_BLOCK_MAX, validateSection } = require("./lib/editor-section-contract");
-const { embedPlayer, xVideoLink } = require("./lib/embed-player");
+const { apResultsLayoutSrc, embedPlayer, xVideoLink } = require("./lib/embed-player");
 const { mediaFrame } = require("./lib/media-frame");
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
 const { escapeHtml, safeHref } = require("./lib/safe-href");
@@ -369,6 +369,9 @@ function convertWordPressStory({
     }
     const player = canUseUrl && oldPlayer(url);
     if (player) return [block("embed", { url: player.src }, node)];
+    // AP shows results only on a page that names its address, which the sandboxed block does not.
+    const results = canUseUrl && apResultsLayoutSrc(url);
+    if (results) return [block("embed", { url: results }, node)];
     const frame = canUseUrl && mediaFrame(url);
     if (frame) {
       const height = Number(attr(node, "height"));

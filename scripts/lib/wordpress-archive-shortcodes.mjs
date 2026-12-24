@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { parseFragment } = require("parse5");
-const { embedPlayer } = require("../../functions/lib/embed-player.js");
+const { apResultsLayoutSrc, embedPlayer } = require("../../functions/lib/embed-player.js");
 const { mediaFrame } = require("../../functions/lib/media-frame.js");
 const { archiveAuthorSlug } = require("../../functions/lib/archive-authors-contract.js");
 const { SECTION_BLOCK_MAX } = require("../../functions/lib/editor-section-contract.js");
@@ -194,11 +194,12 @@ function authorCards(story, lookup) {
   return [...cards.values()];
 }
 
-/** The scripts of Infogram and Flourish show an empty box in the sandboxed HTML block. Their frames show the same chart. */
+/** The scripts of Infogram, Flourish and AP do not work in the sandboxed HTML block. Their frames show the same chart. */
 function chartFrames(html) {
   // Infogram's old address leads to the same charts.
   return html
     .replace(/(?:https?:)?\/\/e\.infogr\.am\//g, "https://e.infogram.com/")
+    .replace(/<script\b[^>]*\bsrc="https:\/\/interactives\.apelections\.org\/[^"]*"[^>]*>\s*<\/script>/g, "")
     .replace(
       /<div class="infogram-embed"([^>]*)>\s*<\/div>\s*(?:<script>[^<]*InfogramEmbeds[\s\S]*?<\/script>)?/g,
       (match, attributes) => {
@@ -344,7 +345,7 @@ export function storyBodyHtml(story, lookup) {
     if (/ id="24lb_thread"/.test(html)) return "";
     if (!ACTIVE_MARKUP.test(html)) return html;
     const lone = /^<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/iframe>$/i.exec(html);
-    if (lone && (embedPlayer(lone[1], false) || mediaFrame(lone[1]))) return html;
+    if (lone && (embedPlayer(lone[1], false) || apResultsLayoutSrc(lone[1]) || mediaFrame(lone[1]))) return html;
     return html.length <= HTML_BLOCK_MAX ? insert("html", { html, title: "Embedded content" }) : null;
   }
   const sidebar = (id, title) => {
