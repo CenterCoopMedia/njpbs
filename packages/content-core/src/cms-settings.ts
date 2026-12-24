@@ -17,7 +17,6 @@ import {
   SITE_NAVIGATION_SETTINGS_ID,
   STORY_CTAS_SETTINGS_ID,
 } from "./cms-settings-ids.ts";
-import { DEFAULT_NEWSROOM_BANNER_HEADING, DEFAULT_NEWSROOM_MILESTONE_NUMBER } from "./newsroom-defaults.ts";
 export * from "./cms-settings-ids.ts";
 export * from "./newsroom-defaults.ts";
 export { isCoverageLabelId } from "./coverage-label-id.ts";
