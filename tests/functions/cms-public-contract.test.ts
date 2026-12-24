@@ -90,6 +90,7 @@ async function bundleClient(source: string, revision: string, name: string) {
     export * from './admin/src/lib/media-collection-pins-store.ts';
     export * from './admin/src/lib/saved-content-view-store.ts';
     export * from './admin/src/lib/saved-media-view-store.ts';
+    export * from './admin/src/lib/staff-email-store.ts';
     export {editorLockClient} from './admin/src/lib/editor-lock-store.ts';
     export {createBlock} from './admin/src/lib/block-factory.ts';
   ` }, outfile: file, bundle: true, platform: "node", format: "esm", target: "node22", packages: "external",
@@ -559,6 +560,7 @@ it("executes discovered direct SDK preference writers through unchanged real rul
   for (const client of [c1Client, c0Client]) {
     await client.saveControlPresentation(actorId, "text");
     await client.saveHomeShortcuts(actorId, null);
+    await client.saveStaffEmailLevel(actorId, "needs_me");
     await client.saveMediaCollectionPin(actorId, "a".repeat(64), true);
     await client.mutateContentLibraryViews(actorId, { type: "delete", id: "contract-view" });
     await client.mutateMediaLibraryViews(actorId, { type: "delete", id: "contract-view" });
