@@ -1701,7 +1701,7 @@ it.each(["renderer", "context", "redirect", "bytes", "static"])("refuses a %s Po
     failureReason: { code: "post_readback_failed", causes: [{ name: "Error" }] }, openPosts: { ids: ["settings-post-1"], count: 1 } });
   // The log names the Post and the line that refused it.
   expect(log.warn).toHaveBeenCalledWith("Page consumer confirmation is unavailable", { missingPosts: ["settings-post-1"], missingPostCount: 1,
-    causes: [expect.objectContaining({ source: expect.stringContaining(change === "bytes" ? "no-build-post-recovery.js" : "no-build-post-settings-confirmation.js") })] });
+    causes: [expect.objectContaining({ source: expect.stringContaining(change === "bytes" ? "post-route-readback.js" : "no-build-post-settings-confirmation.js") })] });
 });
 
 it("reads every Post beside a faulty one, then only the faulty ones, and names them until they pass (#2164)", async () => {
