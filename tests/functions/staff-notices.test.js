@@ -174,6 +174,13 @@ describe("publishing is down", () => {
     expect(await run()).toEqual({ "staff-1": { state: "nothing" } });
   });
 
+  it("comes at any hour", async () => {
+    const night = "2026-12-23T08:00:00.000Z";
+    await down(before(night, 60), before(night, 2));
+    work.published = [story({ state: "live", fault: undefined, at: before(night, 30) })];
+    expect(await run(night)).toMatchObject({ "staff-1": { state: "sent" } });
+  });
+
   it("does not use a state that went stale", async () => {
     await down(before(NOON, 60), before(NOON, 13));
     work.published = [story({ state: "live", fault: undefined, at: before(NOON, 30) })];

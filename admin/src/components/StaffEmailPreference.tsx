@@ -51,8 +51,7 @@ export function StaffEmailPreference({ profile, userId }: { profile: unknown; us
         <div>
           <h2 id="staff-email-heading">Email me about</h2>
           <p id="staff-email-times">
-            The news that your story did not go live comes at any hour, and all other email waits from midnight to 7:00
-            AM ET and comes as one email.
+            Urgent email comes at any hour. All other email waits from midnight to 7:00 AM ET and comes as one.
           </p>
         </div>
       </div>

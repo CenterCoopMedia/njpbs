@@ -7,8 +7,8 @@
 // - "everything" adds news that needs nothing from the person: finished work, replies, resolved
 //   comments and shared collections.
 // - "urgent" is only a story that did not go live, or one that publishing holds back.
-// - A story that did not go live is the one kind that also comes at night, because the person who
-//   publishes then is awake. All other kinds wait for the morning.
+// - Urgent email also comes at night, because the person who publishes then is awake. All other email
+//   waits for the morning.
 // - A person who turned on email for media alerts before this choice existed keeps it: "everything".
 
 const { defineString } = require("firebase-functions/params");
@@ -37,7 +37,6 @@ const KIND_LEVELS = {
   reopened: NEWS,
   collection_shared: NEWS,
 };
-const ANY_HOUR = new Set(["story_failed", "story_late", "schedule_failed"]);
 
 function namedStaffAccounts() {
   // config-input: CMS_STAFF_EMAIL_ACCOUNTS
@@ -58,4 +57,6 @@ function staffEmailLevel(profile) {
 
 const emailsKind = (profile, kind) => Boolean(KIND_LEVELS[kind]?.includes(staffEmailLevel(profile)));
 
-module.exports = { ANY_HOUR, emailsKind, namedStaffAccounts, staffEmailLevel };
+const isUrgent = (kind) => KIND_LEVELS[kind] === URGENT;
+
+module.exports = { isUrgent, emailsKind, namedStaffAccounts, staffEmailLevel };

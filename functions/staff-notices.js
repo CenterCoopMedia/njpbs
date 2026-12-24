@@ -2,9 +2,9 @@
 
 // Emails a person about their own work, and about what colleagues did (#2107).
 //
-// - One job runs every ten minutes. From midnight to 7:00 AM ET it sends only the news that a story
-//   did not go live. The rest waits for the 7:00 AM run. That run reads the state again, so a problem
-//   that was solved by then sends nothing.
+// - One job runs every ten minutes. From midnight to 7:00 AM ET it sends only urgent notices, which
+//   are about stories that readers cannot find. The rest waits for the 7:00 AM run. That run reads the
+//   state again, so a problem that was solved by then sends nothing.
 // - Everything that is due for a person goes in one email.
 // - The rules read the same rows as "Your work" on Home, so the email and Home say the same.
 // - `staffNotices` holds one record for each problem. A record is written before the email goes, so a

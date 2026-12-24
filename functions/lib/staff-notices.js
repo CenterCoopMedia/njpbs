@@ -7,7 +7,7 @@
 // - A story can recover and fail again between two runs. `liveVersion` shows that, because it is higher
 //   than at the failure before.
 
-const { ANY_HOUR, emailsKind } = require("./staff-email-choice");
+const { emailsKind, isUrgent } = require("./staff-email-choice");
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -187,7 +187,7 @@ function workNotices({ work, status, profile, now }) {
     due: [...stories.due, ...files.due].filter(
       (notice) =>
         emailsKind(profile, notice.kind) &&
-        (!quiet || ANY_HOUR.has(notice.kind)) &&
+        (!quiet || isUrgent(notice.kind)) &&
         nowMs - Date.parse(notice.at) < (notice.needsMe ? PROBLEM_WINDOW_MS : NEWS_WINDOW_MS),
     ),
     solved: [...stories.solved, ...files.solved],
