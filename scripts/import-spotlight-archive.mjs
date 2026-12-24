@@ -14,7 +14,7 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { archiveContext, loadBylineMap, replacedStories } from "./import-wordpress-archive-posts.mjs";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
-import { ArchiveInputError, sha256 } from "./lib/wordpress-archive-interchange.mjs";
+import { ArchiveInputError, canonicalJson, sha256 } from "./lib/wordpress-archive-interchange.mjs";
 import {
   IMPORT_ACTOR,
   archiveDraft,
@@ -55,6 +55,10 @@ export function archiveStory(story, context) {
     usage: mediaUsageDocument({ state: "published", sourceVersion: 1, usage }),
   };
 }
+
+/** The mark of what readers see of a story. Staff can give it another address, so that does not count. */
+const contentMark = (published) =>
+  sha256(canonicalJson({ ...published, metadata: { ...published.metadata, slug: null } }));
 
 export async function importSpotlightArchive({
   firestore,
@@ -128,12 +132,13 @@ export async function importSpotlightArchive({
       await report({ postId: story.postId, action: "review", reason: built.error });
       continue;
     }
-    const sha = sha256(JSON.stringify(built.story.published));
+    const sha = contentMark(built.story.published);
     if (held) {
       if (held.get(id) === sha) continue;
       // Staff have this story in Boardwalk. A person decides about the change on the old site.
       if (posts.has(id)) {
-        await name("inBoardwalk", id, story);
+        const copy = held.get(id) ? null : (await firestore.doc(`${STORIES}/${id}`).get()).data().published;
+        if (!copy || contentMark(copy) !== sha) await name("inBoardwalk", id, story);
         continue;
       }
       await name(held.has(id) ? "changed" : "new", id, story);

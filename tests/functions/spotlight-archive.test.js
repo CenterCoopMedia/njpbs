@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FieldValue } from "firebase-admin/firestore";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copySpotlightArchiveMedia } from "../../scripts/copy-spotlight-archive-media.mjs";
@@ -285,6 +286,11 @@ it("finds and loads only the stories that a new export changes", async () => {
 
   // Staff have the story in Boardwalk, and WordPress hides the other one.
   expect((await call({ action: "edit", id })).code).toBe(200);
+  // A new address from staff is not a change on the old site, also when the copy has no mark yet.
+  await firestore.doc(`cmsPosts/${id}`).update({ slug: "address-from-staff" });
+  expect(await run()).toEqual(nothing);
+  await stories.doc(id).update({ sha256: FieldValue.delete() });
+  expect(await run()).toEqual(nothing);
   await writeChanged(file, { 62: { title: "Third title" }, 64: { ...planned, sourceStatus: "private" } });
   expect(await run()).toEqual({ late: { inBoardwalk: 1, notOnOldSite: 1 }, archived: 0,
     names: ["inBoardwalk: Third title", "notOnOldSite: Planned story"] });
