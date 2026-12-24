@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Render-time auditor for the built site/dist/ output.
 
-Usage: python3 qa/audit_dist.py <dist-dir> [--coming-soon]
+Usage: python3 qa/audit_dist.py <dist-dir> [--coming-soon] [--saved-settings]
+
+Use --saved-settings for a build that reads saved CMS Pages. Staff can hide those
+Pages from search engines. A build of the committed content, such as the CI build,
+has no saved setting, so a hidden Page there is a fault.
 
 Checks the things a static build can get silently wrong — the logistical
 errors a feature catalog cares about:
 
   - head/SEO contract on every page (favicon, canonical, OG, Twitter, robots,
-    title, description, lang/charset/viewport, absolute og:image). Pages
-    that staff can hide follow their saved setting; other public pages must
-    be indexable; prototype/wiki/rollback pages must stay noindexed;
+    title, description, lang/charset/viewport, absolute og:image). Public
+    pages must be indexable; prototype/wiki/rollback pages must
+    stay noindexed;
   - internal-link integrity: every href/src that points inside the site
     resolves to a file the build actually emitted (a dangling link is a 404);
   - external-link safety: off-site links open with rel=noopener (+ noreferrer
@@ -35,14 +39,14 @@ from html.parser import HTMLParser
 
 DIST = sys.argv[1] if len(sys.argv) > 1 else "site/dist"
 COMING_SOON = "--coming-soon" in sys.argv
+SAVED_SETTINGS = "--saved-settings" in sys.argv
 SITE_ORIGIN = "https://njpbs.org"
 # Pages that exist only as published CMS Pages, so the static build never emits them.
 # /newsletters/ is the default header and Home band newsletter link (live CMS Page since Dec. 1, 2026).
 # /api/ links to /data-hub/ and /copyright/ (docs/public-api.md).
 CMS_ONLY_ROUTES = {"/newsletters/", "/data-hub/", "/copyright/"}
 
-# Staff can hide each of these pages from search engines, so either robots state
-# is valid. The paths match PUBLIC_PAGES in packages/content-core/src/public-pages.ts.
+# Staff can hide each of these pages from search engines. The paths match PUBLIC_PAGES in packages/content-core/src/public-pages.ts.
 SAVED_SETTING_PAGES = {
     "/index.html",
     "/watch/index.html",
@@ -64,6 +68,8 @@ SAVED_SETTING_PAGES = {
     "/meeting-notices/index.html",
     "/data-hub/index.html",
 }
+# The committed build has no staff profiles and no Data Hub Page.
+COMMITTED_OPEN_PAGES = SAVED_SETTING_PAGES - {"/staff/index.html", "/data-hub/index.html"}
 # Code alone decides that these pages are open.
 INDEXABLE_FULL_BUILD_PAGES = {
     "/video/index.html",
@@ -238,14 +244,14 @@ def audit():
         # A retired public URL can now point at a new canonical Page address.
         is_alias = bool(canon and canon.startswith(SITE_ORIGIN + "/")
                         and canon != SITE_ORIGIN + page.removesuffix("index.html"))
-        follows_saved_setting = page in SAVED_SETTING_PAGES and not (COMING_SOON or is_alias)
+        follows_saved_setting = SAVED_SETTINGS and page in SAVED_SETTING_PAGES and not (COMING_SOON or is_alias)
         expects_noindex = COMING_SOON or is_alias or (
-            page not in INDEXABLE_FULL_BUILD_PAGES
+            page not in INDEXABLE_FULL_BUILD_PAGES | COMMITTED_OPEN_PAGES
             and not page.startswith(INDEXABLE_FULL_BUILD_PREFIXES)
         )
         if follows_saved_setting:
             if robots is not None and "noindex" in robots:
-                finding("low", page, "head", f"hidden from search engines (got {robots!r}); check the saved setting")
+                finding("low", page, "head", f"hidden from search engines (got {robots!r}); the saved setting decides")
         elif expects_noindex:
             if robots is None or "noindex" not in robots:
                 finding("high", page, "head", f"robots not noindex (got {robots!r})")

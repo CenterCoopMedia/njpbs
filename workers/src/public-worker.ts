@@ -74,7 +74,7 @@ type ContactRenderPage = Pick<
   | "heroBackgroundPosition"
   | "publishedLayout"
 >;
-type ContactRenderSource = { kind: "cms"; sourceVersion: number } | { kind: "fallback" };
+type ContactRenderSource = { kind: "cms"; sourceVersion: number } | { kind: "fallback"; keepBuiltRobots?: boolean };
 
 let projectionLookup: Promise<PublicPageProjection> | undefined;
 let refreshBackoffUntil = 0;
@@ -398,7 +398,8 @@ function transformedContact(response: Response, page: ContactRenderPage, source:
     })
     .on('meta[name="robots"]', {
       element(element) {
-        element.remove();
+        // After a failed lookup, only the built page knows the saved search setting.
+        if (source.kind === "cms" || !source.keepBuiltRobots) element.remove();
       },
     })
     .on('script[type="application/ld+json"]', {
@@ -512,7 +513,9 @@ async function servePublicPageRequest(request: Request, deps: PublicWorkerDepend
     return withContactReceiptCors(withSecurityHeaderBaseline(response));
   } catch {
     return withContactReceiptCors(
-      withSecurityHeaderBaseline(transformedContact(asset, committedContactPage(), { kind: "fallback" })),
+      withSecurityHeaderBaseline(
+        transformedContact(asset, committedContactPage(), { kind: "fallback", keepBuiltRobots: true }),
+      ),
     );
   }
 }

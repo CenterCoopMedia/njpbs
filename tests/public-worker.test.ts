@@ -1023,6 +1023,19 @@ describe("public Contact runtime projection", () => {
     expectContactBoundaryHeaders(response);
   });
 
+  it.each([
+    ["failed lookup", async () => { throw new Error("unavailable"); }, true],
+    ["withdrawal", async () => WITHDRAWN, false],
+  ])("handles a hidden built Contact page after a %s", async (_name, getPublishedPage, hidden) => {
+    const response = await servePublicRequest(new Request("https://njpbs.org/contact/"), {
+      fetchAsset: async () => asset(STATIC_CONTACT),
+      getPublishedPage,
+    });
+    const html = await response.text();
+    expect(html.match(/<meta name="robots"/g)?.length ?? 0).toBe(hidden ? 1 : 0);
+    expect(html).toContain("Email NJ PBS");
+  });
+
   it("replaces a stale CMS asset with the committed fallback on lookup timeout", async () => {
     const response = await servePublicRequest(
       new Request("https://njpbs.org/contact/"),
