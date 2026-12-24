@@ -11,6 +11,7 @@ import type { ContentShelfBlock } from "./content-model.ts";
 import { homeCatalogJson, isHomeSelectionReceipt, type HomeSelectionReceipt } from "./home-source-selection.ts";
 export { homeCatalogJson, isHomeSelectedIds, isHomeSelectionReceipt } from "./home-source-selection.ts";
 
+import { isSpotlightHome } from "./media-origin.ts";
 import { readHomeServiceSources, type HomeServiceSources } from "./home-service-sources.ts";
 import { HOME_SPOTLIGHT_POST_LABEL } from "./home-station-posts-source.ts";
 import { adaptHomeNewsletter } from "./home-newsletter-source.ts";
@@ -188,7 +189,11 @@ export function homePostPool<T extends { id: string; href: string; sourceLabel?:
 export function resolveHomeShelf(block: ContentShelfBlock, catalog: HomeEditorialCatalog): HomeCuratedSource {
   const section = block.section as HomeSourceSection;
   const lock = Object.hasOwn(HOME_SOURCE_LOCKS, section) ? HOME_SOURCE_LOCKS[section] : undefined;
-  if (!lock || block.data.source !== lock.source || block.data.moreHref !== lock.browseHref) {
+  if (
+    !lock ||
+    block.data.source !== lock.source ||
+    (block.data.moreHref !== lock.browseHref && !(section === "home-spotlight" && isSpotlightHome(block.data.moreHref)))
+  ) {
     throw new Error("Keep the Home shelf's assigned source and approved destination.");
   }
   // Daily news lives in the NJ Spotlight News section. The automatic station

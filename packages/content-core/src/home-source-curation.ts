@@ -5,14 +5,14 @@ import { isLeadImagePlacement, type LeadImagePlacement } from "./lead-image-plac
 import { isCoverageLabelId } from "./coverage-label-id.ts";
 import { isCalendarDay } from "./editorial-dates.ts";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
-import { isCmsImageUrl } from "./media-origin.ts";
+import { isCmsImageUrl, SPOTLIGHT_HOME } from "./media-origin.ts";
 import { parsePublishInstant } from "./publish-instant.ts";
 import { spotlightCardImage, spotlightCopyImageUrl, spotlightFallbackImage } from "./spotlight-image.mjs";
 
 export const HOME_SOURCE_LOCKS = {
   "home-featured": { source: "pbs_featured", cap: 8, browseHref: "https://watch.njpbs.org/" },
   "home-more": { source: "pbs_more", cap: 16, browseHref: "https://watch.njpbs.org/" },
-  "home-spotlight": { source: "spotlight_news", cap: 8, browseHref: "https://www.njspotlightnews.org/" },
+  "home-spotlight": { source: "spotlight_news", cap: 8, browseHref: SPOTLIGHT_HOME },
   "home-posts": { source: "station_posts", cap: 24, browseHref: "/posts/" },
 } as const;
 export type HomeSourceSection = keyof typeof HOME_SOURCE_LOCKS;
@@ -106,6 +106,7 @@ export function homeSourceImage(value: unknown): HomeSourceImage | undefined {
 }
 function sourceHref(source: HomeCardSource, href: unknown): href is string {
   if (source === "station_posts") return isEnglishPostPath(href);
+  if (source === "spotlight_news" && isEnglishPostPath(href)) return href.startsWith("/njspotlight/");
   if (!isExactHttpsUrl(href, 2048) || href.includes("\\")) return false;
   const url = new URL(href);
   return (

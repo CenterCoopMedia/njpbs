@@ -2,6 +2,7 @@
 // Keep behavior aligned through the Home composition parity fixtures.
 "use strict";
 const { isHomeNewscastData } = require("./home-newscast-data");
+const SPOTLIGHT_WEBSITE = "https://www.njspotlightnews.org/";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.HOME_DESTINATIONS = exports.HOME_COMPOSITION_REGIONS = exports.HOME_COMPOSITION_VERSION = void 0;
 exports.homeDetailText = homeDetailText;
@@ -38,7 +39,7 @@ exports.HOME_DESTINATIONS = {
   schedule: "/schedule/",
   kids: "/kids/",
   passport: "https://watch.njpbs.org/passport/learn-more/",
-  spotlight: "https://www.njspotlightnews.org/",
+  spotlight: process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? "/njspotlight/" : SPOTLIGHT_WEBSITE,
 };
 // Start cards have one text detail, not a hidden rich-text surface. Refuse
 // formatting that the pathway presentation would discard.
@@ -155,7 +156,10 @@ function regionContentError(block, complete) {
           ? exports.HOME_DESTINATIONS.spotlight
           : exports.HOME_DESTINATIONS.ondemand;
     const maximum = expected === "station_posts" ? 24 : expected === "pbs_more" ? 16 : 8;
-    if (block.data.source !== expected || block.data.moreHref !== href)
+    if (
+      block.data.source !== expected ||
+      !(block.data.moreHref === href || (expected === "spotlight_news" && block.data.moreHref === SPOTLIGHT_WEBSITE))
+    )
       return "Keep the Home shelf's assigned source and approved destination.";
     if (complete && (!nonBlank(block.data.title) || !nonBlank(block.data.moreLabel)))
       return "Home shelves require a heading and a more-link label.";

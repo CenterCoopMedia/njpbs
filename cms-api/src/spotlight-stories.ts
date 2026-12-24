@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DurableObject } from "cloudflare:workers";
 import { archiveTitleKey } from "../../packages/content-core/src/archive-authors";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
@@ -86,6 +87,18 @@ export type SpotlightNewsPage = {
   stories: (Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "video"> & { spanish: boolean })[];
 };
 
+/** A story as the Data Hub reads it. `labels` holds the requested topics that the story has. */
+export type SpotlightReportingStory = Pick<SpotlightStoryRow, "slug" | "title" | "publishedAt"> & {
+  number: number;
+  labels: string[];
+};
+
+/** The Data Hub names a story with the number that WordPress gave it. A newer story gets a number from its ID. */
+const ARCHIVE_ID = "wp-njspotlight-news-";
+const numberFor = (text: string) =>
+  Number.parseInt(createHash("sha256").update(text).digest("hex").slice(0, 12), 16) + 1;
+const storyNumber = (id: string) => (id.startsWith(ARCHIVE_ID) ? Number(id.slice(ARCHIVE_ID.length)) : numberFor(id));
+
 /** The archive has 71,000 topics. Most have one or two stories. */
 const LISTED_TOPIC = 10;
 const TOPIC_PAGE_SIZE = 50;
@@ -98,6 +111,10 @@ const SPANISH = "n IN (SELECT n FROM topic WHERE is_category AND topic = 'En Esp
 
 /** The old feed had this many stories, and no videos. */
 const FEED_SIZE = 10;
+
+/** The Data Hub shows a few stories for each figure and lets staff pick from this many. */
+const REPORTING_SIZE = 25;
+const FOUND_TOPICS = 20;
 
 /** Every word must be in the story. Words in quotation marks must follow each other. */
 function matchExpression(query: string): string {
@@ -374,6 +391,57 @@ export class SpotlightStories extends DurableObject<Env> {
     return { name: this.#topicName(slug), total, page, pages, listed: total >= LISTED_TOPIC, stories };
   }
 
+  /** The newest stories with one of the topics, or the stories with these numbers. */
+  reporting(topics: string[], pins: string[], hidden: string[]): SpotlightReportingStory[] {
+    const { sql } = this.ctx.storage;
+    const slugs = topics.map(archiveTopicSlug);
+    const list = JSON.stringify;
+    // A story from Boardwalk keeps its number when staff change its address.
+    const newer =
+      pins.length + hidden.length
+        ? [...sql.exec<{ id: string }>("SELECT id FROM story WHERE id NOT GLOB ?", `${ARCHIVE_ID}*`)]
+        : [];
+    const ids = (numbers: string[]) => [
+      ...numbers.map((number) => ARCHIVE_ID + number),
+      ...newer.map(({ id }) => id).filter((id) => numbers.includes(String(storyNumber(id)))),
+    ];
+    const stories = sql.exec<Pick<SpotlightStoryRow, "id" | "slug" | "title" | "publishedAt"> & { n: number }>(
+      pins.length
+        ? "SELECT n, id, slug, title, published_at AS publishedAt FROM story WHERE id IN (SELECT value FROM json_each(?))"
+        : `SELECT n, id, slug, title, published_at AS publishedAt FROM story
+            WHERE ${this.#double().listed} AND id NOT IN (SELECT value FROM json_each(?)) AND n IN (
+              SELECT n FROM topic JOIN topic_name USING (topic)
+                WHERE topic_name.slug IN (SELECT value FROM json_each(?)))
+            ORDER BY published_at DESC, id LIMIT ${REPORTING_SIZE}`,
+      ...(pins.length ? [list(ids(pins))] : [list(ids(hidden)), list(slugs)]),
+    );
+    return [...stories].map(({ n, id, ...story }) => {
+      const own = new Set(
+        [
+          ...sql.exec<{ slug: string }>(
+            "SELECT topic_name.slug FROM topic JOIN topic_name USING (topic) WHERE topic.n = ?",
+            n,
+          ),
+        ].map(({ slug }) => slug),
+      );
+      return { number: storyNumber(id), ...story, labels: topics.filter((_label, index) => own.has(slugs[index])) };
+    });
+  }
+
+  /** The topics with this text in their name, the most used first. */
+  findTopics(text: string): { number: number; slug: string; name: string }[] {
+    const slug = archiveTopicSlug(text);
+    if (!slug) return [];
+    return this.ctx.storage.sql
+      .exec<{ slug: string }>(
+        `SELECT topic_name.slug FROM topic_name JOIN topic USING (topic) WHERE instr(topic_name.slug, ?)
+          GROUP BY topic_name.slug ORDER BY topic_name.slug = ? DESC, count(DISTINCT n) DESC, topic_name.slug LIMIT ?`,
+        ...[slug, slug, FOUND_TOPICS],
+      )
+      .toArray()
+      .map((topic) => ({ number: numberFor(topic.slug), slug: topic.slug, name: this.#topicName(topic.slug) }));
+  }
+
   /** The spelling of the section, or the most used spelling. */
   #topicName(slug: string): string {
     const [name] = this.ctx.storage.sql.exec<{ topic: string }>(
@@ -447,4 +515,25 @@ export async function handleSpotlightStories(
     );
   const total = await stories.getByName("published").save(changes);
   return Response.json({ total }, { headers: { "cache-control": "no-store" } });
+}
+
+/**
+ * The published stories as JSON for the parts of NJ PBS that read the old site before: the home
+ * shelf asks for the newest stories, and the Data Hub for stories by topic or ID and for topics by name.
+ */
+export async function readSpotlightStories(
+  url: URL,
+  stories: DurableObjectStub<SpotlightStories>,
+): Promise<object[] | null> {
+  const values = (name: string) => url.searchParams.getAll(name).slice(0, 100);
+  switch (url.pathname) {
+    case "/spotlight/newest":
+      return stories.feed();
+    case "/spotlight/stories":
+      return stories.reporting(values("topic"), values("pin"), values("hidden"));
+    case "/spotlight/topics":
+      return stories.findTopics((url.searchParams.get("search") ?? "").slice(0, 80));
+    default:
+      return null;
+  }
 }
