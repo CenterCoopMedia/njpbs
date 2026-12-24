@@ -180,6 +180,10 @@ only after you search. Filtered cards show the number on the current page.
 **All media** under the search box matches whole words in video names,
 descriptions, tags and the place where a video was shot, and also shows matching images and audio.
 
+Boardwalk first finds the exact words in all videos with one request. Search by
+meaning loads behind it on your device and can add more passages. The line above
+the results says what has been searched.
+
 Transcript results are grouped by video. Each group shows its poster, file name
 and match count. Passages show their start time and nearby words, with the search
 text highlighted. Select a passage to open the file at that time. Select the
@@ -1050,9 +1054,10 @@ resolution and quality. Selecting the same range and settings reuses its cached
 export. Different settings create a separate export. An expired clip can be
 requested again.
 
-One export per person can run at a time. The daily limits are 30 new attempts
-per person and 120 across the library. They reset at midnight UTC: 8 p.m.
-EDT or 7 p.m. EST. Only confirmed
+You can request several exports, one after another. Boardwalk starts up to five
+of yours at a time. The others stay queued and start by themselves, the oldest
+first. The daily limits for web MP4 clips are 300 per person and 1,200 across
+the library. They reset at midnight UTC: 8 p.m. EDT or 7 p.m. EST. Only confirmed
 failures offer **Retry clip**. If the result is uncertain, the clip shows
 **Checking the result**. Boardwalk checks it again every 15 minutes, and you do
 not need to do anything. Then the clip is ready, or you can retry it.

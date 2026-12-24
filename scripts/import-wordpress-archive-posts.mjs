@@ -165,6 +165,7 @@ export async function archiveContext({
   archiveMedia = false,
   keptPhotos = [],
   gonePlayers = new Set(),
+  linkedVideos = new Map(),
   tables = [],
 }) {
   for (const { slug, title, csv } of tables) {
@@ -194,6 +195,7 @@ export async function archiveContext({
     stories,
     keptPhotos,
     gonePlayers,
+    linkedVideos,
     tables: new Map(tables.map(({ slug, title, csv }) => [letters(slug), { title, csv }])),
     lookup,
     media,

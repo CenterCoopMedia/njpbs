@@ -1,6 +1,7 @@
 import type { NoBuildPageReply } from "../../cms-api/src/index";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { publicationPostCacheTag } from "../../functions/lib/publication-target";
+import { readsPublicCopy } from "./public-copy-request";
 
 const TTL_MS = 60_000;
 // The origin sends at most ten minutes (functions/lib/public-page-reuse.js).
@@ -32,15 +33,10 @@ async function digest(text: string): Promise<string> {
     byte.toString(16).padStart(2, "0"),
   ).join("");
 }
-/** A Page has the same bytes for every reader. The renderer gets no request, so a consent or
- * analytics cookie and a referral query cannot change them, and one copy serves them all. Only a
- * query that names a CMS check (`cms-…`) reads the origin. */
 export function cacheablePageRequest(request: Request, path: string): boolean {
-  const names = [...new URL(request.url).searchParams.keys()];
   return (
     request.method === "GET" &&
-    !names.some((name) => name.startsWith("cms-")) &&
-    !request.headers.has("authorization") &&
+    readsPublicCopy(request) &&
     !request.headers.has("range") &&
     (path === "/" || /^\/[a-z0-9-]+\/$/.test(path))
   );

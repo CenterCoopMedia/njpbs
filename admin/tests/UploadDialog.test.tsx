@@ -535,6 +535,19 @@ describe("upload dialog", () => {
     expect(uploadMediaReusingDuplicates).not.toHaveBeenCalled();
   });
 
+  it("asks before Cancel drops a batch whose HEIC photos are still being copied", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:photo", revokeObjectURL: () => {} }));
+    HTMLImageElement.prototype.decode = () => new Promise(() => {});
+    renderDialog();
+    await screen.findByRole("button", { name: /Start upload/ });
+    act(() => routeChosenFiles([new File(["x"], "pier.heic"), new File(["x"], "shore.jpg", { type: "image/jpeg" })]));
+    expect(await screen.findByText("Preparing 2 files…")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard files" }));
+    expect(uploadDialogRequest()).toBeNull();
+    expect(uploadRouterSnapshot()).toMatchObject({ converting: 0, library: [] });
+  });
+
   it("closes without a prompt when nothing was added", async () => {
     renderDialog();
     await screen.findByText("Choose files to add their details.");

@@ -2,6 +2,7 @@ import type {
   SpotlightFeedStory,
   SpotlightSitemapStories,
   SpotlightSitemapYears,
+  SpotlightTopicFeed,
 } from "../../cms-api/src/spotlight-stories";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { renderRssChannel, rssXmlText } from "../../packages/content-core/src/rss-feed-packet";
@@ -10,20 +11,23 @@ import { edgeCopy } from "./edge-copy";
 import { TOPICS_PATH } from "./public-archive-topic";
 
 const FEED_PATH = "/njspotlight/feed/";
+const TOPIC_FEED_PATH = /^(\/njspotlight\/topics\/([a-z0-9]+(?:-[a-z0-9]+)*)\/)feed\/$/;
 const SITEMAP_PATH = "/njspotlight/sitemap.xml";
 const AUTHORS_PATH = "/njspotlight/sitemap-authors.xml";
 const TOPICS_LIST_PATH = "/njspotlight/sitemap-topics.xml";
 
-/** The NJ Spotlight feed with the fields that the feed of the old site had. */
-function archiveFeedXml(origin: string, stories: readonly SpotlightFeedStory[]): string {
+const NEWS_FEED = {
+  title: "NJ Spotlight News",
+  path: FEED_PATH,
+  page: "/njspotlight/",
+  summary: "News about the issues that matter to New Jersey.",
+};
+
+/** An NJ Spotlight feed with the fields that the feeds of the old site had. */
+function archiveFeedXml(origin: string, channel: typeof NEWS_FEED, stories: readonly SpotlightFeedStory[]): string {
   const text = rssXmlText;
   return renderRssChannel(
-    {
-      title: "NJ Spotlight News",
-      path: FEED_PATH,
-      page: "/njspotlight/",
-      summary: "News about the issues that matter to New Jersey.",
-    },
+    channel,
     origin,
     stories.map(({ guid, slug, title, byline, summary, publishedAt, modifiedAt, image, topics }) => {
       const author = byline && `<dc:creator>${text(byline)}</dc:creator>`;
@@ -49,6 +53,7 @@ type Answer<T> = Promise<T | { retryAfterSeconds: number } | null>;
 
 export interface ArchiveListReaders {
   feed(address: string): Answer<SpotlightFeedStory[]>;
+  topicFeed(slug: string, address: string): Answer<SpotlightTopicFeed>;
   years(address: string): Answer<SpotlightSitemapYears>;
   stories(year: string, address: string): Answer<SpotlightSitemapStories>;
   authors(): Answer<string[]>;
@@ -76,9 +81,18 @@ function listAt(origin: string, pathname: string, readers: ArchiveListReaders, a
         stories.map(({ slug, modifiedAt }) => sitemapRow("url", `${origin}/njspotlight/${slug}/`, modifiedAt)),
       ),
     );
+  const [, page, slug] = TOPIC_FEED_PATH.exec(pathname) ?? [];
+  if (slug)
+    return readers.topicFeed(slug, address).then((feed) => {
+      if (!feed || "retryAfterSeconds" in feed) return feed;
+      const { name, stories } = feed;
+      const summary = `Stories about ${name} from NJ Spotlight News.`;
+      const channel = { title: `${name} | NJ Spotlight News`, path: pathname, page, summary };
+      return { xml: name ? archiveFeedXml(origin, channel, stories) : null };
+    });
   switch (pathname) {
     case FEED_PATH:
-      return write(readers.feed(address), (stories) => archiveFeedXml(origin, stories));
+      return write(readers.feed(address), (stories) => archiveFeedXml(origin, NEWS_FEED, stories));
     case SITEMAP_PATH:
       return write(readers.years(address), (years) =>
         xmlFile("sitemapindex", [
@@ -107,7 +121,7 @@ function listAt(origin: string, pathname: string, readers: ArchiveListReaders, a
 }
 
 /**
- * The feed and the sitemap of the NJ Spotlight stories, or null for another address. Without an
+ * The feeds and the sitemap of the NJ Spotlight stories, or null for another address. Without an
  * answer the reader gets a 503 and keeps what it has.
  */
 export async function archiveListResponse(
@@ -132,12 +146,12 @@ export async function archiveListResponse(
       status: list ? 429 : 503,
       headers: { "cache-control": "no-store", "retry-after": String(list?.retryAfterSeconds ?? 60) },
     });
-  // A year without stories has no page.
+  // A year or a topic without stories has no page.
   if (list.xml === null) return null;
   const response = new Response(list.xml, {
     headers: {
       ...SECURITY_HEADER_BASELINE,
-      "content-type": `${pathname === FEED_PATH ? RSS_CONTENT_TYPE : "application/xml"}; charset=utf-8`,
+      "content-type": `${pathname.endsWith("/feed/") ? RSS_CONTENT_TYPE : "application/xml"}; charset=utf-8`,
       "cache-control": kept ? AUTHORS_CACHE : "public, max-age=300",
     },
   });

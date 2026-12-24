@@ -46,6 +46,8 @@ published Post has. It leaves out stories that are already Posts.
 - `--gone-players gone.json` is a JSON list of video, recording and chart ids that their services no
   longer have. The story shows its other player or its text, and no empty box. A story that has
   nothing else says in one line that the video, recording or chart is no longer available.
+- `--linked-videos linked.json` is a JSON object with the ids and titles of Vimeo videos that play only
+  on vimeo.com. The story shows the title and a link "Watch on Vimeo" in place of the player.
 - `--tables tables.json` puts small data tables into their stories. The search tables of the old site
   are not in the WordPress export: a story has only the code `[datatable slug="hospice"]`. The file is a
   JSON list of `{ "slug", "title", "csv" }`, with the old name of the table and CSV text with a header
@@ -70,9 +72,10 @@ published Post has. It leaves out stories that are already Posts.
   one small database for the search, the feed and the sitemap (`cms-api/src/spotlight-stories.ts`). It needs
   `CMS_DEV_API_ORIGIN` and `CMS_EDGE_ORIGIN_SECRET`. Run it after each archive load. Later publishes and
   removals change the database without this script.
-- The feed is `/njspotlight/feed/`. The sitemap is `/njspotlight/sitemap.xml`, with one list for each year and one
-  for the authors with more than one story and one for the topics with at least ten. `robots.txt` names it on
-  development.
+- The feed is `/njspotlight/feed/`, and each topic has one at `/njspotlight/topics/<topic>/feed/`. Both hold the ten
+  newest stories without videos, with the IDs of the old site. The old feed of a section or tag leads there.
+- The sitemap is `/njspotlight/sitemap.xml`, with one list for each year and one for the authors with more than one
+  story and one for the topics with at least ten. `robots.txt` names it on development.
 - Each section and tag has a page at `/njspotlight/topics/<topic>/`, and `/njspotlight/topics/` lists the sections.
   A section and a tag with the same name share one page. After a change of the topic addresses
   (`archiveTopicSlug`), run `fill-spotlight-stories.mjs` again.
