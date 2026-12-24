@@ -80,6 +80,7 @@ published Post has. It leaves out stories that are already Posts.
 - Each section and tag has a page at `/njspotlight/topics/<topic>/`, and `/njspotlight/topics/` lists the sections.
   A section and a tag with the same name share one page. After a change of the topic addresses
   (`archiveTopicSlug`), run `fill-spotlight-stories.mjs` again.
+- The podcasts have pages and feeds of their own: [NJ Spotlight podcasts](spotlight-podcasts.md).
 - The collection, its endpoint, the public read and the Boardwalk screen work on
   development only until management approves the move (#1395).
 

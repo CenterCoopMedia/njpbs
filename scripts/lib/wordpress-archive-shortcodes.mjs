@@ -519,7 +519,7 @@ export function storyBodyHtml(story, lookup) {
     const track = encodeURIComponent(`https://api.soundcloud.com/tracks/${meta.soundcloud_track_id}`);
     before.push(frame(`https://w.soundcloud.com/player/?url=${track}`, 166, "SoundCloud audio player"));
   }
-  if (/^https:\/\//.test(meta.podcast_iframe_url ?? "")) {
+  if (/^https:\/\//i.test(meta.podcast_iframe_url ?? "")) {
     before.push(frame(meta.podcast_iframe_url, 175, "Podcast player"));
   }
   if (story.postType === "post" && !sidebarPlaced) after.push(sidebar("1") ?? "");

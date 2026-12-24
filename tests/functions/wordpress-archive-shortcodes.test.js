@@ -135,7 +135,7 @@ it("reads the first row of a table head as its column names", () => {
 
 it("shows a link in place of a player that publishing refuses", () => {
   const { blocks, report } = convert(story("1", {
-    postType: "podcast", html: "<p>Notes.</p>", meta: { podcast_iframe_url: "https://player.example.org/episode/7" },
+    postType: "podcast", html: "<p>Notes.</p>", meta: { podcast_iframe_url: "Https://player.example.org/episode/7" },
   }));
   expect(report.issues.map(issue => issue.code)).toEqual(["unreviewed_embed"]);
   expect(blocks.map(block => block.type)).toEqual(["prose"]);

@@ -1718,6 +1718,127 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
   color: var(--text-dim);
   font-size: 0.9rem;
 }
+.podcast-hero {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+}
+.podcast-hero img,
+.podcast-shows img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-surface);
+}
+.podcast-hero h1 {
+  margin-bottom: 0;
+  font-size: clamp(1.6rem, 4.5vw, 3.25rem);
+}
+.podcast-hero__about {
+  grid-column: 1 / -1;
+}
+.podcast-hero__about p {
+  margin: 0 0 0.6rem;
+}
+.podcast-hero p a,
+.podcast-shows a,
+.podcast-episodes a {
+  color: var(--color-link);
+}
+.podcast-apps,
+.podcast-shows,
+.podcast-episodes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.podcast-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 1rem;
+}
+.podcast-apps a {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-comfortable);
+  padding-inline: 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.podcast-apps a:hover {
+  border-color: var(--color-link);
+  color: var(--color-link);
+}
+.podcast-shows,
+.podcast-episodes {
+  display: grid;
+  gap: 1rem;
+}
+.podcast-shows li,
+.podcast-episodes li {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  background: var(--bg-1);
+}
+.podcast-shows li {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.podcast-shows h2,
+.podcast-episodes h2 {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+.podcast-shows p,
+.podcast-episodes p {
+  margin: 0.4rem 0 0;
+}
+.podcast-shows .podcast-episode__facts,
+.podcast-episodes .podcast-episode__facts {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+.podcast-episodes audio {
+  display: block;
+  width: 100%;
+  height: 54px;
+  margin-top: 0.75rem;
+}
+.podcast-episodes summary {
+  margin-top: 0.5rem;
+  padding-block: 0.25rem;
+  cursor: pointer;
+}
+@media (min-width: 48rem) {
+  .podcast-hero {
+    grid-template-columns: 10rem minmax(0, 1fr);
+    gap: 0.6rem 1.5rem;
+  }
+  .podcast-hero img {
+    grid-row: 1 / span 2;
+  }
+  .podcast-hero > div {
+    grid-column: 2;
+  }
+  .podcast-apps a {
+    padding-inline: 0.9rem;
+  }
+}
+@media (min-width: 60rem) {
+  .podcast-shows,
+  .podcast-episodes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 /* ---- Links to the pages of a long list (page-links.ts) ---- */
 .page-links {

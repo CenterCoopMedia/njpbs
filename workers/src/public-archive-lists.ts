@@ -7,6 +7,7 @@ import type {
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { renderRssChannel, rssXmlText } from "../../packages/content-core/src/rss-feed-packet";
 import { RSS_CONTENT_TYPE } from "../../packages/content-core/src/rss-feed-paths";
+import { PODCAST_SHOWS, PODCASTS_PATH } from "../../packages/content-core/src/spotlight-podcasts";
 import { edgeCopy } from "./edge-copy";
 import { TOPICS_PATH } from "./public-archive-topic";
 
@@ -112,7 +113,12 @@ function listAt(origin: string, pathname: string, readers: ArchiveListReaders, a
       return write(readers.topics(address), (slugs) =>
         xmlFile(
           "urlset",
-          ["", ...slugs.map((slug) => `${slug}/`)].map((path) => sitemapRow("url", `${origin}${TOPICS_PATH}${path}`)),
+          [
+            TOPICS_PATH,
+            ...slugs.map((slug) => `${TOPICS_PATH}${slug}/`),
+            PODCASTS_PATH,
+            ...PODCAST_SHOWS.map(({ slug }) => `${PODCASTS_PATH}${slug}/`),
+          ].map((path) => sitemapRow("url", `${origin}${path}`)),
         ),
       );
     default:
