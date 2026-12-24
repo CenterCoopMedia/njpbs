@@ -113,8 +113,26 @@ section.support-appeal--dark .support-appeal__button {
 
 .cms-page__blocks[data-cms-page-blocks] {
   display: grid;
-  gap: clamp(1.25rem, 3vw, 2.4rem);
+  gap: var(--space-6);
   padding-block: clamp(2.5rem, 6vw, 5rem);
+}
+
+/* Buttons stand closer to the text they belong to than to the next heading. */
+.cms-page__blocks > .cms-block + .cms-block--prose:has(> :is(h2, h3):first-child) {
+  margin-top: var(--space-2);
+}
+
+.cms-page__blocks > .cms-block--prose > :is(h2, h3):not(:first-child) {
+  margin-top: var(--space-8);
+}
+
+.cms-page__blocks > .cms-block--prose > :last-child,
+.cms-page__blocks > .cms-block .faq-item > :last-child {
+  margin-bottom: 0;
+}
+
+.cms-page__blocks > .cms-block--faq_item + .cms-block--faq_item {
+  margin-top: calc(-1 * var(--space-2));
 }
 
 .cms-page__blocks > .cms-block {
@@ -234,6 +252,13 @@ section.support-appeal--dark .support-appeal__button {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 1rem;
+}
+
+/* Three cards share one row on a tablet, so the third does not stand alone. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .cms-page__blocks > .cms-block .card-grid:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .cms-page__blocks > .cms-block .card-grid__card,
@@ -458,11 +483,15 @@ section.support-appeal--dark .support-appeal__button {
   margin-top: 1rem;
 }
 
-/* The provider form is about 47rem wide. The box keeps it centered under the hero. */
+/* The provider form is about 47rem wide and starts at the page edge. The box keeps its height until the form is in. */
 .newsletter-signup-embed {
   min-block-size: 12rem;
   max-inline-size: 47rem;
-  margin-inline: auto;
+}
+.newsletter-signup-embed .btn {
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
 }
 .newsletter-signup-embed [hidden] {
   display: none;

@@ -90,7 +90,29 @@ const artLoading = createPageImageLoading()(art, "lcp");
   .program {
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(2.75rem, 6vw, 4.5rem) var(--gutter) clamp(3.5rem, 8vw, 6rem);
+    padding: clamp(2.75rem, 6vw, 4.5rem) var(--gutter) clamp(2rem, 3vw, 3.5rem);
+  }
+
+  /* The picture stands beside the text, so the first screen also says what the program is and where to watch it. */
+  @media (min-width: 64rem) {
+    .program:has(> .program__art) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto auto 1fr;
+      column-gap: var(--space-8);
+    }
+
+    .program:has(> .program__art) > .program__head {
+      grid-column: 1 / -1;
+    }
+
+    .program > .program__art {
+      grid-row: 2 / span 2;
+    }
+
+    .program:has(> .program__art) > .program__body {
+      margin-top: 2rem;
+    }
   }
 
   .program__eyebrow {
@@ -105,7 +127,7 @@ const artLoading = createPageImageLoading()(art, "lcp");
   .program__head h1 {
     margin: 0;
     color: var(--text);
-    font-size: clamp(2.1rem, 5vw, 3.4rem);
+    font-size: var(--page-title-size);
     line-height: 1.06;
     text-wrap: balance;
   }
