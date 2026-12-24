@@ -33,6 +33,8 @@ const EXAMPLES = 5;
 
 const kindOf = (path) => {
   if (/^\/wp-content\/uploads\//i.test(path)) return "file";
+  // The short address of a story.
+  if (/[?&;]p=\d/.test(path)) return "page";
   if (/^\/(?:[?#]|$)/.test(path) || !path.startsWith("/")) return "home";
   if (/\/feed\/?(?:[?#]|$)/i.test(path)) return "feed";
   return "page";

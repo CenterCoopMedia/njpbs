@@ -18,6 +18,10 @@ it("knows a link to the old site in each form, and no other text", () => {
   expect(
     found(`<a href="${old}/2024/05/rail-road/">One</a> and NJSpotlight.com, http://njspotlightnews.org/feed/`),
   ).toEqual(["www.njspotlightnews.org page", "njspotlight.com home", "njspotlightnews.org feed"]);
+  expect(found(`${old}/?post_type=njt_video&amp;p=123 and ${old}/?s=water`)).toEqual([
+    "www.njspotlightnews.org page",
+    "www.njspotlightnews.org home",
+  ]);
   expect(found(`${old}/wp-content/uploads/sites/123/2024/05/rail.jpg`)).toEqual(["www.njspotlightnews.org file"]);
   expect(found(`https://share.example/?u=${encodeURIComponent(`${old}/2024/05/rail-road/`)}`)).toEqual([
     "www.njspotlightnews.org page",
