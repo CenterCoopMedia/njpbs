@@ -48,7 +48,7 @@ function renderFixture(read: any) {
 }
 
 /** The published read of the list page for these Posts. */
-function indexRead(posts: any[], authors: unknown[] = []) {
+function indexRead(posts: { document: unknown; assets: unknown }[], authors: unknown[] = []) {
   return {
     kind: "published-post-index",
     complete: true,
@@ -81,7 +81,7 @@ describe("compiled and static Post output", () => {
   ])("names the picture link of a listed Post: %s", async (_name, image, usesTitle) => {
     const read = structuredClone(
       uploadedImages.find(({ document }) => document.published.metadata.slug === "uploaded-standard-current")!,
-    ) as any;
+    );
     const { metadata } = read.document.published;
     Object.assign(metadata, image);
     const content = await projectPublishedPostIndexRead(indexRead([read]), compiled.rendererSha, now);
