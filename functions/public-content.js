@@ -355,6 +355,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           withdrawnAddresses = false,
           meaningWithdrawalSources = false,
           retainedAggregate = false,
+          held,
         } = req.body;
         if (
           typeof path !== "string" ||
@@ -429,6 +430,10 @@ function createCmsGetPublicPageHandler(deps = {}) {
             : undefined;
           /** @type {Buffer | null} */
           let taken = null;
+          // A Worker that keeps large files sends `held`: the digest of its copy, or "" without one (#2098).
+          const keeps = typeof held === "string" && !result.record;
+          /** @type {{digest: string, held: boolean} | null} */
+          let file = null;
           const response =
             result.record?.visible === false
               ? new Response(null, {
@@ -446,7 +451,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
                     meaningWithdrawalSources: meaningWithdrawalSources === true,
                     retainedAggregate: retainedAggregate === true,
                     recordAuthority,
-                    takeBytes: (value) => (taken = Buffer.from(value.buffer, value.byteOffset, value.byteLength)),
+                    ...(keeps ? { held } : {}),
+                    takeBytes: (value, { digest, size }) => {
+                      taken = value ? Buffer.from(value.buffer, value.byteOffset, value.byteLength) : Buffer.alloc(0);
+                      if (keeps && (!value || size >= LARGE_FILE_BYTES)) file = { digest, held: !value };
+                    },
                   }),
                 );
           // An owned namespace never falls back to Assets when the fence is missing.
@@ -521,6 +530,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
                   kind: "background",
                   bytes: encoded,
                   ...(withdrawn ? { withdrawn: JSON.parse(withdrawn) } : {}),
+                  ...(file ? { file } : {}),
                 }),
             status: response.status,
             // The key-art files stop with the prepared output, so a live reply keeps its deadline.
@@ -551,7 +561,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // The files in memory (fileDigest) keep their packed reply. Any other large file goes out in parts.
           if (!live && !fileDigest && bytes.length >= LARGE_FILE_BYTES)
             return await timeStage("send", () => sendLargeFile(req, res, answer(""), bytes));
-          if (!fileDigest || !acceptsGzip(req)) return reply(req, res, answer(bytes.toString("base64")));
+          if (!fileDigest || file?.held || !acceptsGzip(req)) return reply(req, res, answer(bytes.toString("base64")));
           // The digest stands for the bytes, so the key names the whole reply.
           const key = JSON.stringify([method, answer(fileDigest)]);
           const packed = await timeStage("pack", () =>

@@ -117,24 +117,27 @@ describe("dev Post reader RPC boundary", () => {
     });
   });
 
-  it.each([{ withdrawalCatalog: true }, { retainedAggregate: true }, { background: true }] as const)(
-    "passes %j without requesting an activation probe",
-    async (option) => {
-      const network = vi.fn(async (_url: string, init?: RequestInit) => {
-        expect(JSON.parse(String(init?.body))).toEqual({
-          mode: "no-build-post-v1",
-          path: "/posts/",
-          rendererSha,
-          method: "GET",
-          ...option,
-        });
-        return Response.json({ kind: "background", status: 200, bytes: "" });
+  it.each([
+    { withdrawalCatalog: true },
+    { retainedAggregate: true },
+    { background: true },
+    { held: "" },
+    { held: "d".repeat(64) },
+  ] as const)("passes %j without requesting an activation probe", async (option) => {
+    const network = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        mode: "no-build-post-v1",
+        path: "/posts/",
+        rendererSha,
+        method: "GET",
+        ...option,
       });
-      vi.stubGlobal("fetch", network);
-      await entrypoint().getNoBuildPost("/posts/", rendererSha, "GET", option);
-      expect(network).toHaveBeenCalledOnce();
-    },
-  );
+      return Response.json({ kind: "background", status: 200, bytes: "" });
+    });
+    vi.stubGlobal("fetch", network);
+    await entrypoint().getNoBuildPost("/posts/", rendererSha, "GET", option);
+    expect(network).toHaveBeenCalledOnce();
+  });
 
   it("accepts the catalog revision without a scalar Post receipt", async () => {
     vi.stubGlobal(

@@ -21,6 +21,7 @@ import { archiveListResponse, withArchiveSitemap } from "./public-archive-lists"
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
 import { archiveStoryResponse } from "./public-archive-story";
 import { pendingAuthorResponse } from "./public-author-pending";
+import { holdLargeFiles } from "./held-large-files";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { createDatasetDownloadReader } from "./public-dataset-download";
@@ -185,13 +186,18 @@ async function serve(
     readAbsence: (path) => env.CMS_API.getPublicAbsence(path),
     readCodePost:
       env.NO_BUILD_CODE_POST_RENDERER_SHA === rendererSha ? (codeRequest) => codePosts.fetch(codeRequest) : undefined,
-    getDecision: (path, method, probe) => {
-      const capability = publicRecordFamily(path) ? env.NO_BUILD_RECORD_RENDERER_SHA : env.NO_BUILD_POST_RENDERER_SHA;
-      if (capability && capability !== rendererSha) {
-        throw new Error("Public renderer release is invalid");
-      }
-      return env.CMS_API.getNoBuildPost(path, rendererSha, method, probe);
-    },
+    getDecision: holdLargeFiles(
+      target.origin,
+      caches.default,
+      (task) => ctx.waitUntil(task),
+      (path, method, probe) => {
+        const capability = publicRecordFamily(path) ? env.NO_BUILD_RECORD_RENDERER_SHA : env.NO_BUILD_POST_RENDERER_SHA;
+        if (capability && capability !== rendererSha) {
+          throw new Error("Public renderer release is invalid");
+        }
+        return env.CMS_API.getNoBuildPost(path, rendererSha, method, probe);
+      },
+    ),
   });
   const pageRequest = target.environment === "development" ? archiveSearchPageRequest(request) : request;
   const publicResponse = servePublicRequest(pageRequest, {
