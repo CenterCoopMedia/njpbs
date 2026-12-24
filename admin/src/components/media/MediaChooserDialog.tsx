@@ -22,13 +22,7 @@ import {
 } from "../../lib/media-query";
 import { clearVideoFilterChips } from "../../lib/media-filters";
 import { mediaTileActions } from "../../lib/media-tile-actions";
-import {
-  changeSelection,
-  emptySelection,
-  toggleSelection,
-  type MediaSelection,
-  type SelectionRules,
-} from "../../lib/media-selection";
+import { changeSelection, emptySelection, toggleSelection, type MediaSelection } from "../../lib/media-selection";
 import { DEFAULT_MEDIA_DISPLAY } from "../../lib/media-display";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
 import { canUploadMedia } from "../../lib/access";
@@ -538,7 +532,7 @@ function ChoiceGrid<T extends { id: string }>({
     );
   const choose = (item: T) => {
     if (unavailable(item)) return;
-    if (many) many.onChange(toggleSelection(many.selection, item, many.rules));
+    if (many) many.onChange(toggleSelection(many.selection, item));
     else onChoose(item);
   };
   return (
@@ -564,7 +558,7 @@ function ChoiceGrid<T extends { id: string }>({
           label={label}
           items={load.records}
           selection={many?.selection ?? { items: chosen ? [chosen] : [], anchor: chosen?.id ?? null, error: "" }}
-          rules={{ ...many?.rules, accepts: (item) => !unavailable(item) }}
+          rules={{ accepts: (item) => !unavailable(item) }}
           onSelectionChange={(next) => {
             if (many) return many.onChange(next);
             const added = next.items.find((item) => item.id !== chosen?.id);
@@ -588,7 +582,6 @@ function ChoiceGrid<T extends { id: string }>({
 
 interface ManyChoice<T extends { id: string }> {
   selection: MediaSelection<T>;
-  rules: SelectionRules<T>;
   onChange: (selection: MediaSelection<T>) => void;
 }
 
@@ -613,7 +606,7 @@ function ChooserSession({
   categories = [],
   onClose,
   onChoose,
-  many,
+  onChooseMany,
 }: {
   open: boolean;
   title: string;
@@ -629,8 +622,8 @@ function ChooserSession({
   categories?: readonly MediaCategoryDefinition[];
   onClose: () => void;
   onChoose?: (choice: MediaChoice) => void;
-  /** Staff choose several images, up to `max`, and get them in the order in which they chose them. */
-  many?: { max: number; onChoose: (images: readonly MediaAssetSummary[]) => void };
+  /** Lets staff choose several images. They come back in the order in which staff chose them. */
+  onChooseMany?: (images: readonly MediaAssetSummary[]) => void;
 }) {
   const shell = useOptionalShell();
   const overlayOwner = useOverlayOwner();
@@ -648,9 +641,6 @@ function ChooserSession({
   const [type, setType] = useState<MediaChoiceType>(initialType);
   const [chosen, setChosen] = useState<MediaChoice | null>(null);
   const [picked, setPicked] = useState<MediaSelection<MediaAssetSummary>>(emptySelection);
-  const pickRules: SelectionRules<MediaAssetSummary> = many
-    ? { cap: { max: many.max, message: `You can add ${countImages(many.max)} here. The last choice was not added.` } }
-    : {};
   const canUpload = Boolean(shell?.principal && canUploadMedia(shell.principal));
   const kind: LibraryKind = type === "document" ? "document" : "image";
   const library = useLibraryList(loadMedia, kind, open && type !== "video");
@@ -717,15 +707,7 @@ function ChooserSession({
       caller: {
         scope: kind,
         onUploaded: (assets) => {
-          if (many)
-            setPicked((current) => {
-              const added = assets.filter((asset) => !current.items.some((item) => item.id === asset.id));
-              const room = many.max - current.items.length;
-              const next = changeSelection(current, added.slice(0, room), true);
-              return added.length > room
-                ? { ...next, error: `You can add ${countImages(many.max)} here. The other uploads are in the library.` }
-                : next;
-            });
+          if (onChooseMany) setPicked((current) => changeSelection(current, assets, true));
           else if (assets[0]) setChosen({ type: kind, asset: assets[0] });
           library.list.retry();
         },
@@ -802,19 +784,18 @@ function ChooserSession({
                   ? `Selected: ${(picked.items[0] ?? chosen!.asset).name}`
                   : "Nothing selected"}
               {chosen ? <span>{fileLabel(chosen)}</span> : null}
-              {picked.error ? <span className="warning-text"> · {picked.error}</span> : null}
             </p>
             <Button
               variant="primary"
-              disabled={many ? picked.items.length === 0 : !chosen}
+              disabled={onChooseMany ? picked.items.length === 0 : !chosen}
               aria-describedby={selectedId}
               onClick={() => {
-                if (many) many.onChoose(picked.items);
+                if (onChooseMany) onChooseMany(picked.items);
                 else if (chosen) onChoose?.(chosen);
                 onClose();
               }}
             >
-              {many && picked.items.length > 0 ? `Add ${countImages(picked.items.length)}` : confirmLabel}
+              {picked.items.length > 0 ? `Add ${countImages(picked.items.length)}` : confirmLabel}
             </Button>
           </>
         }
@@ -854,7 +835,7 @@ function ChooserSession({
                   load={library.list.load}
                   chosen={chosen?.type === kind ? chosen.asset : null}
                   onChoose={(asset) => setChosen(asset ? { type: kind, asset } : null)}
-                  many={many ? { selection: picked, rules: pickRules, onChange: setPicked } : undefined}
+                  many={onChooseMany ? { selection: picked, onChange: setPicked } : undefined}
                   unavailable={() => null}
                   pager={library.pager}
                   hasMore={library.hasMore}

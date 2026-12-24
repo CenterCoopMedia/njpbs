@@ -584,10 +584,10 @@ describe("choosing an image", () => {
     expect(onChoose).toHaveBeenCalledWith({ type: "image", asset: fresh });
   });
 
-  it("returns several images in the order chosen, with uploads added and the limit kept", async () => {
+  it("returns several images in the order chosen, with uploads after them", async () => {
     stubVideoPages([]);
     const [one, two, three] = [image("one", "First"), image("two", "Second"), image("three", "Third")];
-    const onChoose = vi.fn();
+    const onChooseMany = vi.fn();
     render(
       <ShellProvider value={shell}>
         <MediaChooserDialog
@@ -597,7 +597,7 @@ describe("choosing an image", () => {
           types={["image"]}
           loadMedia={loader([one, two, three])}
           onClose={() => {}}
-          many={{ max: 3, onChoose }}
+          onChooseMany={onChooseMany}
         />
       </ShellProvider>,
     );
@@ -613,9 +613,8 @@ describe("choosing an image", () => {
         { reused: [] },
       ),
     );
-    expect(screen.getByText(/You can add 3 images here/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Add 3 images" }));
-    expect(onChoose.mock.calls[0][0].map((asset: { id: string }) => asset.id)).toEqual(["three", "two", "four"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add 4 images" }));
+    expect(onChooseMany.mock.calls[0][0].map((asset: { id: string }) => asset.id)).toEqual(["three", "two", "four", "five"]);
   });
 
   it("uploads a PDF from the PDF chooser and chooses it", async () => {

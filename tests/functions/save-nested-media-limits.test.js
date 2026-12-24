@@ -29,7 +29,7 @@ function collectionBlock(type, count, visible = true) {
     data: type === "image_gallery" ? { images: items } : { cards: items } };
 }
 
-describe.each([["image_gallery", 50], ["card_grid", 12]])("%s at the save boundary", (type, max) => {
+describe.each(["image_gallery", "card_grid"])("%s at the save boundary", type => {
   const collection = type === "image_gallery" ? "cmsPosts" : "cmsPages";
   const id = type === "image_gallery" ? "gallery-post" : "watch";
   const metadata = type === "image_gallery" ? { type: "post" } : { template: "programLanding" };
@@ -54,12 +54,12 @@ describe.each([["image_gallery", 50], ["card_grid", 12]])("%s at the save bounda
     return res;
   }
 
-  it.each([true, false])("refuses one item over the limit with visible=%s without changing stored state", async visible => {
+  it.runIf(type === "card_grid").each([true, false])("refuses thirteen cards with visible=%s without changing stored state", async visible => {
     const before = await seed();
-    const res = await write(max + 1, visible);
+    const res = await write(13, visible);
 
     expect(res.statusCode, JSON.stringify(res.body)).toBe(400);
-    expect(res.body.error).toBe(`${type === "image_gallery" ? "Images" : "Cards"} can hold at most ${max}. Remove 1 to save.`);
+    expect(res.body.error).toBe("Cards can hold at most 12. Remove 1 to save.");
     expect((await db.doc(`${collection}/${id}`).get()).data()).toEqual(before);
     for (const name of ["cmsVersionHistory", "admin_logs", "cmsPublishQueue"]) {
       expect((await db.collection(name).get()).empty).toBe(true);
@@ -67,13 +67,21 @@ describe.each([["image_gallery", 50], ["card_grid", 12]])("%s at the save bounda
     expect((await db.collectionGroup("mediaUsage").get()).empty).toBe(true);
   });
 
-  it.each([["no items", 0], ["one item over the limit", max + 1]])("saves a full collection when the stored one has %s", async (_name, storedCount) => {
+  it.each([0, 13])("saves twelve items when the stored collection has %s", async storedCount => {
     await seed(storedCount);
-    const res = await write(max);
+    const res = await write(12);
 
     expect(res.statusCode, JSON.stringify(res.body)).toBe(200);
     expect((await db.doc(`${collection}/${id}`).get()).data()).toMatchObject({
-      version: 4, blocks: [{ ...collectionBlock(type, max), id: expect.any(String) }],
+      version: 4, blocks: [{ ...collectionBlock(type, 12), id: expect.any(String) }],
     });
+  });
+
+  it.runIf(type === "image_gallery")("saves the photos of a large event", async () => {
+    await seed();
+    const res = await write(100);
+
+    expect(res.statusCode, JSON.stringify(res.body)).toBe(200);
+    expect((await db.doc(`${collection}/${id}`).get()).data().blocks[0].data.images).toHaveLength(100);
   });
 });

@@ -857,11 +857,6 @@ export type BlockType = (typeof BLOCK_TYPES)[number];
 
 const BLOCK_TYPE_SET: ReadonlySet<string> = new Set(BLOCK_TYPES);
 export const NESTED_MEDIA_COLLECTION_MAX = 12;
-/**
- * A gallery takes the photos of one event, often about 30. The save refuses more than this, because
- * every image adds to one stored post, and Firestore refuses a document over 1 MiB.
- */
-export const IMAGE_GALLERY_MAX = 50;
 
 /**
  * The envelope every catalog block shares. `id` is the immutable, server-generated

@@ -80,7 +80,6 @@ import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/function
 import {
   COVERAGE_LIST_LIMITS,
   GALLERY_PRESENTATION_SPECS,
-  IMAGE_GALLERY_MAX,
   NESTED_MEDIA_COLLECTION_MAX,
   galleryPresentation,
   isRichTextDoc,
@@ -1421,7 +1420,6 @@ function InlineImageGallery({
   const images = storedImages.map(imageFromValue);
   const noticeRemoval = useRemovalNotice();
   const [chooserOpen, setChooserOpen] = useState(false);
-  const room = Math.max(0, IMAGE_GALLERY_MAX - images.length);
 
   function commit(next: readonly unknown[]) {
     onChange({ ...block.data, images: next });
@@ -1535,11 +1533,7 @@ function InlineImageGallery({
           </div>
         ))}
       </div>
-      <Button
-        className="inline-collection-add"
-        disabled={room === 0}
-        onClick={() => (loadMedia ? setChooserOpen(true) : addImages([""]))}
-      >
+      <Button className="inline-collection-add" onClick={() => (loadMedia ? setChooserOpen(true) : addImages([""]))}>
         {loadMedia ? "Add images" : "Add image"}
       </Button>
       {chooserOpen && loadMedia ? (
@@ -1552,7 +1546,7 @@ function InlineImageGallery({
           loadMedia={loadMedia}
           categories={mediaCategories}
           onClose={() => setChooserOpen(false)}
-          many={{ max: room, onChoose: (assets) => addImages(assets.map((asset) => asset.id)) }}
+          onChooseMany={(assets) => addImages(assets.map((asset) => asset.id))}
         />
       ) : null}
     </div>
