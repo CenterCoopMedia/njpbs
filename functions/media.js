@@ -193,6 +193,9 @@ function parseMultipartUpload(req, maxBytes, allowedFields = ALLOWED_FIELDS) {
     try {
       parser = Busboy({
         headers: req.headers,
+        // Browsers send file names as UTF-8. The parser's Latin-1 default garbles "día" and turns
+        // the curly quote or the narrow space of a Mac screenshot name into a refused control character.
+        defParamCharset: "utf8",
         limits: {
           fileSize: maxBytes,
           files: 1,

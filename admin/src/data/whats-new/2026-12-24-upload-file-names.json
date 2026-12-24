@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Mac screenshots and Spanish file names upload correctly",
+  "body": "Images, PDF files and audio files now upload when the file name holds a curly quote, a long dash or the special space in Mac screenshot names. Accented letters such as ñ and í stay correct in the media library. When a file name is too long for a title, Boardwalk shortens the title and keeps the file name.",
+  "prs": []
+}
