@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The story editor fits the phone screen while you write",
+  "body": "On a phone, a tap into the story text no longer pushes the menu, the Details button and the text past the edge of the screen. The formatting tools have their own row, which you can swipe. A long web address in the text now wraps to the next line.",
+  "prs": []
+}

@@ -3806,6 +3806,11 @@
   font-size: var(--font-size-content-body);
   line-height: var(--line-height-content-body);
 }
+/* A long web address wraps instead of widening the block that holds the text. The second class wins
+   over the wrap rule that TipTap adds to the page. */
+.rich-text-surface.ProseMirror {
+  overflow-wrap: anywhere;
+}
 
 .rich-text-surface:focus-visible {
   outline-offset: calc(-1 * var(--focus-offset));
