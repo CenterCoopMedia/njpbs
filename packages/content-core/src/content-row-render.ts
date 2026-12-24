@@ -19,13 +19,13 @@ export function contentBlockHtml({ block, html, id }: RenderedContentGroup): str
 }
 
 /** Splits two columns that hold one photo and one text at each level, so that each photo stays with its own text on a phone. */
-function photoTextPairs(columns: RenderedContentGroup[][]): RenderedContentGroup[][][] {
+function photoTextPairs(columns: PageBlock[][]): PageBlock[][][] {
   const [left, right] = columns;
   const paired =
     columns.length === 2 &&
     left.length === right.length &&
-    left.every(({ block }, level) => {
-      const types = [block.type, right[level].block.type];
+    left.every((block, level) => {
+      const types = [block.type, right[level].type];
       return types.includes("image") && types.includes("prose");
     });
   return paired ? left.map((item, level) => [[item], [right[level]]]) : [columns];
@@ -49,10 +49,11 @@ export function renderContentGroups(
     }
     if (!isRowData(row.data)) throw new Error("Invalid row widths");
     const widths = row.data.columns.map((width) => `minmax(0, ${width}fr)`).join(" ");
-    const renderedColumns = columns.map((column) =>
-      column.map((block) => ({ block, ...renderLeaf(block, indices.get(block.id)!) })),
+    // Section links collect headings as each leaf renders, so render in page order.
+    const levels = photoTextPairs(columns).map((level) =>
+      level.map((column) => column.map((block) => ({ block, ...renderLeaf(block, indices.get(block.id)!) }))),
     );
-    const html = photoTextPairs(renderedColumns)
+    const html = levels
       .map((level) => {
         const cells = level.map(
           (column) => `<div class="cms-row__column">${column.map(contentBlockHtml).join("")}</div>`,
@@ -63,8 +64,8 @@ export function renderContentGroups(
     return {
       block: row,
       html,
-      ...(renderedColumns.some((column) => column.some((item) => item.block.type === "record_card"))
-        ? { columns: renderedColumns }
+      ...(levels[0].some((column) => column.some((item) => item.block.type === "record_card"))
+        ? { columns: levels[0] }
         : {}),
     };
   });

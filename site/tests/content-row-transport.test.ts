@@ -273,8 +273,15 @@ describe("content row transport", () => {
     const item = (id: string, type: "image" | "prose", column: number, order: number) =>
       ({ ...blocks()[1], id, type, order, layout: { rowId: "row", column } }) as PageBlock;
     const order = (children: PageBlock[]) => {
-      const [group] = renderContentGroups([blocks()[0], ...children], (block) => ({ html: block.id }));
-      return [...group.html.matchAll(/class="cms-row"|data-block-id="([^"]+)"/g)].map(([, id]) => id ?? "row");
+      const rendered: string[] = [];
+      const [group] = renderContentGroups([blocks()[0], ...children], (block) => {
+        rendered.push(block.id);
+        return { html: block.id };
+      });
+      const page = [...group.html.matchAll(/class="cms-row"|data-block-id="([^"]+)"/g)].map(([, id]) => id ?? "row");
+      // Section links follow the order in which the blocks render.
+      expect(rendered).toEqual(page.filter((id) => id !== "row"));
+      return page;
     };
     const left = [item("text-1", "prose", 0, 1), item("photo-2", "image", 0, 2)];
     expect(order([...left, item("photo-1", "image", 1, 3), item("text-2", "prose", 1, 4)])).toEqual([
