@@ -26,7 +26,8 @@ export function putBackRelease(latest: DatasetRelease, earlier: DatasetRelease, 
 }
 
 function measured(value: number | null, unit: DatasetUnit, margin?: number): string {
-  if (value === null) return "";
+  // A draft can hold an empty number.
+  if (value === null || Number.isNaN(value)) return "";
   return formatDatasetValue(value, unit) + (margin === undefined ? "" : ` ± ${formatDatasetMargin(margin, unit)}`);
 }
 

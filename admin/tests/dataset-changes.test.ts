@@ -14,6 +14,7 @@ it("names each public field that differs and nothing else", () => {
   expect(datasetChanges(percent, { ...percent, marginOfError: 0.2 })[0].after).toMatch(/% ± 0\.2 percentage points$/);
   expect(changes[1].before).toBe("");
   expect(changes[2].after).toBe("");
+  expect(datasetChanges(from, { ...datasetRelease(), value: Number.NaN })[0]).toMatchObject({ field: "Value", after: "" });
 });
 
 it("takes the permission of an earlier version only with its other source, and drops a next release date before it", () => {
