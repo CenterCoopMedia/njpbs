@@ -6,6 +6,20 @@ import {
   validateUnderwritingItems,
   type UnderwritingItem,
 } from "./public-underwriting.ts";
+import {
+  COVERAGE_LABELS_SETTINGS_ID,
+  NEWSROOM_HOME_SETTINGS_ID,
+  NEWSROOM_MILESTONE_SETTINGS_ID,
+  NJ_DECIDES_SETTINGS_ID,
+  PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+  PUBLIC_SITE_CHROME_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+  SITE_NAVIGATION_SETTINGS_ID,
+  STORY_CTAS_SETTINGS_ID,
+} from "./cms-settings-ids.ts";
+import { DEFAULT_NEWSROOM_BANNER_HEADING, DEFAULT_NEWSROOM_MILESTONE_NUMBER } from "./newsroom-defaults.ts";
+export * from "./cms-settings-ids.ts";
+export * from "./newsroom-defaults.ts";
 export { isCoverageLabelId } from "./coverage-label-id.ts";
 // Pure contract for versioned CMS settings. Each product-owned settings document
 // has one exact id and immutable schema history. Request data never defines a
@@ -22,12 +36,6 @@ export const MAX_CMS_SETTINGS_ASSET_LIST_ITEMS = 200;
 // for field names, version receipts, and Firestore encoding overhead. The write
 // boundary must still measure the complete document before it persists it.
 export const MAX_CMS_SETTINGS_VALUES_JSON_BYTES = 400_000;
-export const NEWSROOM_HOME_SETTINGS_ID = "newsroom-home";
-export const NEWSROOM_MILESTONE_SETTINGS_ID = "newsroom-milestone";
-export const NJ_DECIDES_SETTINGS_ID = "nj-decides-brand";
-export const COVERAGE_LABELS_SETTINGS_ID = "coverage-labels";
-export const STORY_CTAS_SETTINGS_ID = "story-ctas";
-export const PUBLIC_UNDERWRITING_SETTINGS_ID = "public-underwriting";
 export const DEFAULT_UNDERWRITING_LABEL = "Support provided by";
 export const MAX_COVERAGE_LABELS = 100;
 export interface CoverageLabel {
@@ -93,11 +101,6 @@ export function validateCoverageLabels(value: unknown): string | null {
   }
   return null;
 }
-export const PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID = "public-homepage-banner";
-export const SITE_NAVIGATION_SETTINGS_ID = "site-navigation";
-export const PUBLIC_SITE_CHROME_SETTINGS_ID = "public-site-chrome";
-export const DEFAULT_NEWSROOM_BANNER_HEADING = "Admin interface and user experience";
-export const DEFAULT_NEWSROOM_MILESTONE_NUMBER = 16;
 
 export interface NjDecidesSettingsValues {
   readonly backgroundColor: string;

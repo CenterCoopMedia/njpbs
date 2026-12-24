@@ -1,3 +1,6 @@
+import { validDatasetId } from "./dataset-id.ts";
+export { validDatasetId };
+
 /** Private dataset input contract. Approved revisions and digests are server-owned. */
 export const DATASET_COLLECTION = "cmsDatasets";
 export const MAX_DATASET_BYTES = 200 * 1024;
@@ -125,9 +128,6 @@ export class DatasetError extends Error {
     super(message);
     this.status = status;
   }
-}
-export function validDatasetId(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 }
 
 export type DatasetDownloadFormat = "json" | "csv";

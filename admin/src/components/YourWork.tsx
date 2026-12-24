@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { isRetiredRecordKind } from "../../../packages/content-core/src/editor-admin";
+import { isRetiredRecordKind } from "../../../packages/content-core/src/record-kinds";
 import { usageActionCollector } from "../lib/boardwalk-usage";
 import { DEFAULT_CONTENT_QUERY } from "../lib/content-query";
 import { publicSiteUrl } from "../lib/dev-origins";

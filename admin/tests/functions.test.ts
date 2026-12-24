@@ -19,7 +19,6 @@ import {
   cmsGetNewsroomBanner,
   cmsGetRevision,
   cmsGetSettings,
-  cmsGetCoverageLabels,
   cmsListAudit,
   cmsListContent,
   cmsListMedia,
@@ -48,6 +47,7 @@ import {
   submitStaffAccessRequest,
   type MediaAssetSummary,
 } from "../src/lib/functions";
+import { cmsGetCoverageLabels } from "../src/lib/coverage-labels-request";
 import { beginSessionScope, bindSessionToken, SESSION_ENDED_EVENT } from "../src/lib/session-ended";
 
 describe("ended session transport contract", () => {

@@ -4,8 +4,8 @@ import { Link, useLocation } from "react-router";
 import {
   DEFAULT_NEWSROOM_BANNER_HEADING,
   DEFAULT_NEWSROOM_MILESTONE_NUMBER,
-} from "../../../packages/content-core/src/cms-settings";
-import { isRetiredRecordKind } from "../../../packages/content-core/src/editor-admin";
+} from "../../../packages/content-core/src/newsroom-defaults";
+import { isRetiredRecordKind } from "../../../packages/content-core/src/record-kinds";
 import type { ContentRecordSummary } from "../lib/content-records";
 import type { LibrarySelection } from "../lib/content-library";
 import { DEFAULT_CONTENT_QUERY } from "../lib/content-query";

@@ -2,6 +2,7 @@ import { capturedGroup } from "./build/chunk-groups";
 import { whatsNewIdPlugin } from "./build/whats-new-id";
 import { adminAssetHeadersPlugin } from "./build/asset-headers";
 import { adminAssetLimitsPlugin } from "./build/asset-limits";
+import { firstLoadPlugin } from "./build/first-load";
 import { homeHeroCatalogPlugin } from "./build/home-hero-catalog";
 import { njDecidesAssetsPlugin } from "./build/nj-decides-assets";
 import { localPluginFilesPlugin } from "./build/plugin-files";
@@ -158,6 +159,7 @@ export default defineConfig(({ mode }) => {
       ),
       adminAssetHeadersPlugin(),
       adminAssetLimitsPlugin(),
+      firstLoadPlugin(),
     ],
     define: {
       __CANONICAL_GITHUB_REPOSITORY__: JSON.stringify(
@@ -204,13 +206,16 @@ export default defineConfig(({ mode }) => {
                 test: /packages[\\/]content-core[\\/]data[\\/]nj-town-election-trends\.json(?:\?.*)?$/,
                 priority: 31,
               }),
-              // These groups hold lazy modules that are already shared.
+              // These groups hold lazy modules that are already shared. A module that the first load
+              // imports must stay out of them: one such module brings the whole group, and the
+              // content rules behind it, into the first load (#2229). content-records needs those
+              // rules, so it stays out of route-shell, which the staff home loads.
               // Route entries that must stay one file are combined in
               // desk-chunk.tsx and profile-chunk.tsx instead, because a dynamic import
               // keeps its own chunk.
               capturedGroup({
                 name: "route-shell",
-                test: /(?:^|[\\/])(?:admin[\\/]src[\\/](?:routes[\\/]RequireCapability\.tsx|components[\\/](?:ui[\\/](?:Skeleton|AssetImage)|ContentRowThumbnail|EditorSkeleton|PublishedVersionStatus|MediaFavoriteButton)\.tsx|lib[\\/](?:admin-status|editor-back|content-status|content-nav|browse-surface-copy|content-records|media-favorites|use-media-favorites|use-media-categories|use-content-sections)\.ts)|packages[\\/]content-core[\\/]src[\\/]author-profiles\.ts)(?:\?.*)?$/,
+                test: /(?:^|[\\/])(?:admin[\\/]src[\\/](?:routes[\\/]RequireCapability\.tsx|components[\\/](?:ui[\\/](?:Skeleton|AssetImage)|ContentRowThumbnail|EditorSkeleton|PublishedVersionStatus|MediaFavoriteButton)\.tsx|lib[\\/](?:content-status|browse-surface-copy|media-favorites|use-media-favorites|use-media-categories|use-content-sections)\.ts)|packages[\\/]content-core[\\/]src[\\/]author-profiles\.ts)(?:\?.*)?$/,
                 priority: 30,
               }),
               capturedGroup({
@@ -242,12 +247,13 @@ export default defineConfig(({ mode }) => {
                 test: /admin[\\/]src[\\/](?:components[\\/](?:InlineDataFigure|Dataset(?:PickerDialog|LibraryDialog|ReleaseFields))\.tsx|lib[\\/]datasets\.ts)(?:\?.*)?$/,
                 priority: 30,
               }),
-              // The shell uses shared validation without loading dataset dialogs.
-              {
+              // The dataset rules without the dataset dialogs. The group leaves the small files it
+              // shares with the first load outside, so the first load does not take the rules (#2229).
+              capturedGroup({
                 name: "dataset-contract",
                 test: /packages[\\/]content-core[\\/]src[\\/](?:datasets|data-figure(?:-render)?|dataset-figures)\.ts(?:\?.*)?$/,
                 priority: 30,
-              },
+              }),
               // Secondary tabs and infrequent actions share one lazy facade.
               // Keep that graph out of the Images entry. The meaning-search math reaches this
               // group only through the browser-search index re-export, so it is listed here.
