@@ -15,8 +15,7 @@ out of files/assets and the offline sandbox.
 
 [upload-public-worker-candidate.ts](../../site/scripts/upload-public-worker-candidate.ts)
 binds actual source, sealed bytes, variables/bindings and immutable provider
-version. A provider upload is not active traffic or publication. In detached
-mode it remains preparation-owned until guarded promotion. Never infer an
+version. A provider upload is not active traffic or publication. Never infer an
 upload succeeded or failed solely from a lost response; read the original
 attempt/provider identity before retry.
 
