@@ -111,3 +111,35 @@ it("shows Post publication, withdrawal, alias conflict and replacement changes w
   await firestore.doc("system/publicDeployment/contexts/public").update({ revision: FieldValue.increment(1) });
   expect((await call()).body.renderContext.posts).toHaveLength(19);
 });
+it("reads the parts of Home that do not need each other at the same time", async () => {
+  await seedOwnedHomeDecisionFixture(firestore);
+  const settings = firestore.doc("cmsSettings/site-navigation").path;
+  const started = [];
+  // The settings read ends only after the Post list, the newsletters, the news Page and the two link lists have started.
+  let release;
+  const others = new Promise(resolve => { release = resolve; });
+  const run = firestore.runTransaction.bind(firestore);
+  firestore.runTransaction = (work, options) => run(transaction => work(new Proxy(transaction, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target);
+      if (typeof value !== "function") return value;
+      if (key === "get") return query => {
+        if (!query.path && started.push(query) === 5) release();
+        return value.call(target, query);
+      };
+      if (key === "getAll") return async (...refs) => {
+        const rows = await value.apply(target, refs);
+        if (refs.some(ref => ref.path === settings)) await others;
+        return rows;
+      };
+      return value.bind(target);
+    },
+  })), options);
+  try {
+    const reply = await call();
+    expect(reply.statusCode).toBe(200);
+    expect(JSON.stringify(reply.body)).toBe(golden("home-owned"));
+  } finally {
+    firestore.runTransaction = run;
+  }
+});
