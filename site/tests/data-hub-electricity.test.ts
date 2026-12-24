@@ -20,6 +20,7 @@ import { electricityProjection as projection } from "./fixtures/hub-electricity"
 import { dataHubEmbedPages } from "../src/lib/data-hub-embed-pages";
 import { dataHubSectionHtml } from "../src/lib/data-hub-composition-render";
 import { hubReleaseBinding } from "../src/lib/data-hub-figure-binding";
+import { currentSections } from "../../packages/content-core/src/section-hide";
 
 const reader = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
 const tokens = readFileSync(new URL("../src/styles/design-tokens.css", import.meta.url), "utf8");
@@ -308,6 +309,18 @@ describe("Data Hub electricity price from an approved dataset release", () => {
     expect(hubReleaseBinding(page(figure, false))).toBeUndefined();
     expect(hubReleaseBinding({ ...page(figure), datasetFigures: undefined })).toBeUndefined();
     expect(hubReleaseBinding({ ...page(figure), dataHubCompositionVersion: undefined })).toBeUndefined();
+  });
+});
+
+describe("Data Hub figure with a hide time", () => {
+  it("stays its own section, so an open tab and a kept page can remove it", () => {
+    const figure = projection();
+    const hub = page(figure);
+    const hideAfter = "2027-01-01T04:59:00.000Z";
+    const blocks = hub.blocks.map((block) => (block.id === "price" ? { ...block, hideAfter } : block));
+    // The built-in chart keeps its own numbers, and the release draws as an ordinary figure.
+    expect(hubReleaseBinding({ ...hub, blocks })).toBeUndefined();
+    expect(currentSections(blocks, Date.parse(hideAfter)).some((block) => block.id === "price")).toBe(false);
   });
 });
 

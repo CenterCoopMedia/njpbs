@@ -1,4 +1,6 @@
 import { DEFAULT_PUBLIC_SITE_CHROME_SETTINGS } from "../../packages/content-core/src/cms-settings";
+import { electricityProjection } from "../tests/fixtures/hub-electricity.ts";
+import { defaultDataHubBlocks } from "../../packages/content-core/src/data-hub-composition.ts";
 import { assertPublishedResources } from "../src/lib/published-resource-check";
 import { createHomeNewsletterBlock } from "../../packages/content-core/src/home-newsletter-section";
 import { escapeHtml, type PageBlock } from "../../packages/content-core/src/content-model";
@@ -112,6 +114,36 @@ async function checkHideAfter(render: (content: unknown) => Promise<string>) {
     assert.doesNotMatch(only, /Words of notice/);
     assert.match(only, /<h1[^>]*>[^<]*Published Page &amp; context/, "The title stays when every section has ended");
   }
+  // Only a renderer built with DATA_HUB_PUBLIC=1 has the Data Hub page.
+  if (process.env.DATA_HUB_PUBLIC !== "1") return;
+  // A timed figure on the Data Hub keeps its own section, so each reader path can remove it.
+  const release = electricityProjection();
+  const hub = async (extra: Partial<PageBlock>, at: Date) => {
+    const read = publishedPageRead("data-hub", rendererSha);
+    const { datasetId, releaseId, revision, digest } = release;
+    Object.assign(read.page, {
+      dataHubCompositionVersion: 1,
+      blocks: [
+        ...defaultDataHubBlocks(),
+        {
+          id: "price",
+          type: "data_figure",
+          order: defaultDataHubBlocks().length,
+          visible: true,
+          data: { datasetId, version: { mode: "latestApproved" }, display: "expanded" },
+          ...extra,
+        },
+      ],
+      datasetFigures: {
+        figures: [{ blockId: "price", datasetId, releaseId, revision, digest }],
+        releases: [release],
+      },
+    });
+    return render(await projectPublishedPageRead(read, "data-hub", rendererSha, at));
+  };
+  assert.doesNotMatch(await hub({}, now), /data-block-id="price"/, "Without a time it replaces the built-in chart");
+  assert.match(await hub({ hideAfter }, now), new RegExp(`data-block-id="price"[^>]*data-hide-after="${hideAfter}"`));
+  assert.doesNotMatch(await hub({ hideAfter }, ended), /data-block-id="price"|data-hide-after="/);
 }
 const reads = pageIds.map((pageId) => publishedPageRead(pageId, rendererSha));
 const sources = retainedHomeSources(rendererSha);

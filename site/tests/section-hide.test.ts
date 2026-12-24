@@ -14,6 +14,7 @@ import { mediaAsset, now as fixtureNow, pageDocument } from "./fixtures/publishe
 
 const require = createRequire(import.meta.url);
 const reader = require("../../functions/lib/page-reader-contract.js");
+const server = require("../../functions/lib/editor-section-contract.js");
 const { createPublishedSnapshot } = require("../../functions/lib/publish-snapshot.js");
 const { createPreviewSnapshot } = require("../../functions/lib/preview-snapshot.js");
 const { validateNoBuildPageSnapshot } = require("../../functions/lib/no-build-page-contract.js");
@@ -62,6 +63,10 @@ describe("hide time rules", () => {
     expect(validateSection("genericPage", blocks)).toBeNull();
     expect(validateSection("post", blocks)?.reason).toMatch(/only on Pages/);
     expect(validateSection("post", placed(text("a")))).toBeNull();
+    // The save check of the server says the same.
+    expect(server.validateSection("post", blocks)?.reason).toBe(validateSection("post", blocks)?.reason);
+    expect(server.validateSection("genericPage", blocks)).toBeNull();
+    expect(server.validateSection("post", placed(text("a")))).toBeNull();
   });
 
   it("needs the reader that knows the field", () => {
@@ -132,6 +137,23 @@ describe("sections at a time", () => {
     );
     expect(ids(currentSections(blocks, end))).toBe("d1 n2 z");
     expect(ids(currentSections(blocks, Date.parse(LATER)))).toBe("d1 z");
+  });
+
+  it("leaves one divider when a divider has its own time", () => {
+    const line = (id: string, hideAfter: string) => ({ ...divider(id), hideAfter }) as PageBlock;
+    const notice = text("n", { hideAfter: END });
+    const at = (blocks: PageBlock[], time: string) => ids(currentSections(blocks, Date.parse(time)));
+    const later = placed(text("a"), line("d1", LATER), notice, divider("d2"), text("b"));
+    expect(at(later, END)).toBe("a d2 b");
+    expect(at(later, LATER)).toBe("a d2 b");
+    const laterBelow = placed(text("a"), divider("d1"), notice, line("d2", LATER), text("b"));
+    expect(at(laterBelow, END)).toBe("a d1 b");
+    expect(at(laterBelow, LATER)).toBe("a d1 b");
+    const earlier = placed(text("a"), line("d1", END), text("n", { hideAfter: LATER }), divider("d2"), text("b"));
+    expect(at(earlier, END)).toBe("a n d2 b");
+    expect(at(earlier, LATER)).toBe("a d2 b");
+    const doubleAtEnd = placed(text("a"), divider("d1"), divider("d2"), notice);
+    expect(at(doubleAtEnd, END)).toBe("a");
   });
 });
 

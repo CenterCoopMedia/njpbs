@@ -5,7 +5,8 @@ import type { PageBlock } from "../../../packages/content-core/src/content-model
 import type { DatasetPublicProjection } from "../../../packages/content-core/src/data-figure.ts";
 
 /** The approved releases frozen with the Hub Page, one for each figure they replace. The Page blocks leave out
- * a data figure when its Hub section shows the release; otherwise that block stays as an ordinary chart. */
+ * a data figure when its Hub section shows the release; otherwise, or with a hide time, that block stays as an
+ * ordinary chart. */
 export function hubReleaseBinding(page: {
   dataHubCompositionVersion?: 1;
   datasetFigures?: unknown;
@@ -17,7 +18,8 @@ export function hubReleaseBinding(page: {
   const found = new Map<string, DatasetPublicProjection>();
   const replaced = new Set<string>();
   for (const block of visible) {
-    if (block.type !== "data_figure") continue;
+    // A figure with a hide time (#2305) must stay its own section, which can leave the page.
+    if (block.type !== "data_figure" || block.hideAfter !== undefined) continue;
     const projection = resolve(block.id, block.data);
     const figure = projection && hubReleaseFigure(projection.release);
     if (!figure || found.has(figure) || hubReleaseProblem(projection.release)) continue;

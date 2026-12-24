@@ -45,37 +45,56 @@ export function sectionHasEnded(block: { hideAfter?: string }, now: number): boo
   return instant !== null && now >= instant;
 }
 
-function latest(blocks: readonly TimedBlock[]): string | undefined {
-  // Every time has the same ISO form, so text order is time order.
-  return blocks.reduce<string | undefined>(
-    (last, block) => (last === undefined || block.hideAfter! > last ? block.hideAfter : last),
-    undefined,
-  );
+/** Dividers with no content of their own, each with the neighbor that makes it spare. */
+function spareDividers(items: readonly TimedBlock[]): Map<string, string> {
+  const spare = new Map<string, string>();
+  let last: TimedBlock | undefined;
+  let content = false;
+  for (const block of items) {
+    if (block.type !== "divider") {
+      content = true;
+      continue;
+    }
+    if (content) {
+      last = block;
+    } else if (last?.hideAfter !== undefined && block.hideAfter === undefined) {
+      // Of two that touch, the one that would leave later anyway goes first.
+      spare.set(last.id, block.id);
+      last = block;
+    } else {
+      spare.set(block.id, last?.id ?? "start");
+    }
+    content = false;
+  }
+  if (last && !content) spare.set(last.id, "end");
+  return spare;
 }
 
 /**
- * A divider next to timed sections would stand beside another divider, or at
- * the start or end of the page, after they hide. Give it the time at which that
- * happens, so every reader path removes both together.
+ * When a timed section hides, a divider can stand beside another divider, or at
+ * the start or end of the page. Give it the time at which that happens, so
+ * every reader path removes both together. Dividers that staff already placed
+ * like that stay.
  */
 function withDividerTimes<B extends TimedBlock>(blocks: readonly B[]): B[] {
   const top = blocks.filter((block) => block.layout === undefined);
+  const placed = spareDividers(top);
   const times = new Map<string, string>();
-  const isDivider = (block: B) => block.type === "divider" && block.hideAfter === undefined;
-  top.forEach((block, index) => {
-    if (!isDivider(block)) return;
-    let start = index;
-    while (start > 0 && !isDivider(top[start - 1])) start -= 1;
-    const before = top.slice(start, index);
-    const after = top.slice(index + 1).filter((item) => !isDivider(item));
-    const ends = [before, after]
-      .filter((run) => run.length > 0 && run.every((item) => item.hideAfter !== undefined))
-      .map((run) => latest(run)!);
-    if (ends.length) times.set(block.id, ends.sort()[0]);
-  });
-  return times.size === 0
-    ? [...blocks]
-    : blocks.map((block) => (times.has(block.id) ? { ...block, hideAfter: times.get(block.id) } : block));
+  // Every time has the same ISO form, so text order is time order.
+  for (const at of [...new Set(top.flatMap((block) => block.hideAfter ?? []))].sort()) {
+    for (let changed = true; changed;) {
+      changed = false;
+      const left = top.filter(
+        (block) => !times.has(block.id) && !(block.hideAfter !== undefined && block.hideAfter <= at),
+      );
+      for (const [id, neighbor] of spareDividers(left)) {
+        if (placed.get(id) === neighbor) continue;
+        times.set(id, at);
+        changed = true;
+      }
+    }
+  }
+  return blocks.map((block) => (times.has(block.id) ? { ...block, hideAfter: times.get(block.id) } : block));
 }
 
 /** The sections readers see at `now`. A page without hide times comes back as it was. */

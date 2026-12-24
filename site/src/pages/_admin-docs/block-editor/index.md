@@ -350,6 +350,8 @@ after…**, select **Remove time** or choose a later time, and publish.
   before you move it into a row.
 - Only people who can publish can change the hide time of custom HTML.
 - Posts and the fixed sections of a page do not have this setting.
+- On the Data Hub page, a data figure with a hide time shows as its own chart. It
+  does not replace the built-in chart.
 - The site search does not include a section that has a hide time.
 - A copy of a section keeps the time only when the time is in the future.
 - The page title, summary and share text do not change. Keep dates that expire
