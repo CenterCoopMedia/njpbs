@@ -45,6 +45,19 @@ describe("transition callout on the giving-family pages (#284)", () => {
     expect(text).not.toContain("July 31, 2026");
   });
 
+  it("names Friends of NJ Public Media as the payee in every built-in page text", () => {
+    for (const source of [
+      "../src/content/pages/faq.md",
+      "../../packages/content-core/src/launch-fallback.ts",
+      "../../packages/content-core/src/page-composition-seeds.ts",
+      "../../packages/content-core/src/support-page-rollout-defaults.json",
+    ]) {
+      const payees = collapse(read(source)).match(/checks payable to .{0,40}/gi) ?? [];
+      expect(payees.length, source).toBeGreaterThan(0);
+      for (const payee of payees) expect(payee, source).toContain("payable to Friends of NJ Public Media and");
+    }
+  });
+
   it("links both the full FAQ and the PBS Passport lookup from the page body", () => {
     expect(givingTransitionNotice.links).toEqual([
       { label: "See the full transition FAQ", href: "/faq/" },
