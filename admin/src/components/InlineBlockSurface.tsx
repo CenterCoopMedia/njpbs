@@ -1928,6 +1928,13 @@ function coverageConversionCopy(inspection: CoverageProseInspection, cardCapacit
       `Link cards can keep titles up to ${COVERAGE_LIST_LIMITS.title} characters, sources up to ${COVERAGE_LIST_LIMITS.outlet}, and links up to ${COVERAGE_LIST_LIMITS.url}. This text is longer. Shorten it, or keep it as text.`,
     );
   }
+  // Conversion replaces the whole block, so it is never offered over text that no card would hold.
+  // One link line in an ordinary story gets no message.
+  if (inspection.convertible && inspection.leftover && inspection.entries.length > 1) {
+    messages.push(
+      `This text has ${inspection.entries.length} outside articles and other sentences. To turn the articles into link cards, first move the other sentences into their own text block.`,
+    );
+  }
   if (inspection.entries.length > cardCapacity) {
     messages.push(
       `This page has room for ${cardCapacity} more link ${cardCapacity === 1 ? "card" : "cards"}. This text has ${inspection.entries.length} articles. Remove other content or split the list before converting.`,
@@ -2002,7 +2009,8 @@ function InlineProse({
   }
   const inspection = inspectCoverageProse(content);
   const blockedCopy = onConvertCoverage ? coverageConversionCopy(inspection, coverageCardCapacity) : [];
-  const canConvert = inspection.convertible && inspection.entries.length <= coverageCardCapacity;
+  const canConvert =
+    inspection.convertible && !inspection.leftover && inspection.entries.length <= coverageCardCapacity;
   return (
     <div className="inline-block-surface inline-prose">
       <RichTextEditor
@@ -2019,9 +2027,6 @@ function InlineProse({
             This text looks like {inspection.entries.length}{" "}
             {inspection.entries.length === 1 ? "outside article" : "outside articles"}. Link cards let you edit, move,
             show, or hide each title, source, date, and link.
-            {inspection.leftover
-              ? " Other sentences in this block will be removed. Move any introduction into its own text block first."
-              : ""}
           </p>
           <Button onClick={() => onConvertCoverage(inspection.entries)}>Turn into link cards</Button>
         </div>
