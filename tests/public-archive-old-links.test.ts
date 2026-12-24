@@ -112,6 +112,8 @@ it("leads a standing page only to a page that exists", async () => {
   expect(await lead("weather", () => 404)).toBeNull();
   // A renamed page sends its readers on.
   expect((await lead("weather", () => 301))!.headers.get("location")).toBe("/njspotlight/");
+  // A page that is too busy for this visitor exists.
+  expect((await lead("weather", () => 429))!.headers.get("location")).toBe("/njspotlight/");
   // No answer is not "not found".
   for (const unsure of [await lead("weather", () => 503), await lead("weather", () => 404, { "x-njpbs-publication-refresh": "pending" })])
     expect([unsure!.status, unsure!.headers.get("location"), unsure!.headers.get("cache-control")]).toEqual([503, null, "no-store"]);
