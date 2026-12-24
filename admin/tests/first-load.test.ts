@@ -30,6 +30,15 @@ describe("the first load of Boardwalk", () => {
     ).toEqual(["editor-admin.ts (home.js > rules.js)"]);
   });
 
+  it("finds a rule file inside the chunk of the staff home itself", () => {
+    expect(
+      rulesInFirstLoad({
+        "index.js": { type: "chunk", isEntry: true, imports: [], moduleIds: ["/repo/admin/src/main.tsx"] },
+        "home.js": { ...rules, moduleIds: ["/repo/admin/src/routes/DashboardRoute.tsx", ...rules.moduleIds] },
+      }),
+    ).toEqual(["editor-admin.ts (home.js)"]);
+  });
+
   it("accepts the small files, and rules that only a page loads later", () => {
     expect(
       rulesInFirstLoad({
