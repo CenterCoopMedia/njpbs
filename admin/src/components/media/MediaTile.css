@@ -198,8 +198,8 @@
   opacity: 1;
 }
 
-/* Quick actions share the compact fine-pointer and coarse target roles on the chrome
-   layer, top right. Each keeps the shared quiet role.
+/* Quick actions stand over the picture, top right. They use the compact target of a mouse and the
+   larger target of touch. Each keeps the shared quiet role.
    Hidden at rest. In selection mode the cluster holds only More and pointer screens hide it. */
 .media-tile-actions {
   position: absolute;

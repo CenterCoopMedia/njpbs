@@ -71,10 +71,11 @@
   container: media-library / inline-size;
 }
 
-/* The Display density override. It sets data-density on
-   this section only and re-declares every spacing variable, so an override never inherits a
-   different shell density. Comfortable restates the defaults; controls keep their 44px
-   baseline except in Loose, as in the shell. Without an override the shell's density applies. */
+/* The Display density override. It sets data-density on this section only, and it declares the
+   studio spacing, the grid gap and the card padding again. The gaps of the layout standard
+   (design-system/layout.css) are not in this list, so they keep the shell's density. Comfortable
+   restates the defaults. Controls keep their 44px baseline except in Loose, as in the shell.
+   Without an override, the shell's density applies. */
 :is(.media-library, .favorite-media-library, .media-collection-items-shell)[data-density="comfortable"] {
   --studio-control-height: var(--cms-control-height);
   --studio-icon-control: var(--cms-control-height);
@@ -119,30 +120,6 @@
   --studio-empty-height: 10rem;
   --media-grid-gap: var(--cms-space-6);
   --media-card-pad: var(--cms-space-4);
-}
-
-/* The media routes use the compact context header (styles.css .workspace-header-context): one
-   control row, the shared block padding and its border, not the full 4.5rem header. The sticky
-   toolbar, the inspector and the scroll margins below measure from that header. */
-.workspace-shell:has(> .workspace-header-context, > .workspace-chrome > .workspace-header-context)
-  :is(.media-library, .voiceover-library, .source-media-library) {
-  --workspace-header-height: calc(
-    var(--workspace-shell-control-height, var(--target-comfortable)) + (2 * var(--space-2)) + var(--border-width)
-  );
-}
-
-/* At 900px and narrower the shell header scrolls with the page and the sidebar becomes a
-   sticky top bar: one control row inside --space-4 padding (styles.css). The toolbar pins
-   under that bar. */
-@media (max-width: 900px) {
-  .workspace-shell:has(> .workspace-header-context, > .workspace-chrome > .workspace-header-context)
-    :is(.media-library, .voiceover-library, .source-media-library) {
-    --workspace-header-height: calc((2 * var(--space-4)) + var(--target-comfortable));
-    /* The open menu grows down from that bar (z-index 10), so the toolbar and the selection
-       bar stay beneath it here. */
-    --cms-z-chrome: 9;
-    --cms-z-selection-bar: 9;
-  }
 }
 
 /* Narrow libraries, such as 320px phones or enlarged text (WCAG 1.4.4). The query is in
@@ -240,7 +217,9 @@
   white-space: nowrap;
 }
 
-/* Display thumbnail size sets the shared grid's column minimum (9, 13 and 18rem) and density sets its gap. MediaGrid.css lays the columns out from these. */
+/* Display thumbnail size sets the shared grid's column minimum (9, 13 and 18rem) and density sets
+   its gap. MediaGrid.css lays the columns out from these. On phones it uses a fixed column count
+   and the standard gap. */
 :is(.media-library, .favorite-media-library, .media-collection-items-shell) .media-grid {
   --media-grid-thumb: var(--cms-thumb-md);
 }
