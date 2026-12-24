@@ -540,7 +540,7 @@ describe("transitional public Post authority", () => {
       });
       const response = await h.request();
       expect(response!.status).toBe(503);
-      expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-recheck-failed");
+      expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-authority-retry");
       expect(h.assetPaths).toEqual([]);
       await h.drain();
     });
@@ -604,15 +604,18 @@ describe("transitional public Post authority", () => {
     await h.drain();
   });
 
-  it("retries an unavailable tombstone check without serving another 410 or old Assets during backoff", async () => {
+  it.each(["no answer", "another renderer"])("never says gone or serves old Assets when a tombstone check fails: %s", async failure => {
     const h = harness();
     h.withdrawals(async () => ({ ...receipt, revision: receipt.generation, verifiedAt: 1234 }));
-    h.authority(async () => { throw new Error("Authority unavailable"); });
-    expect((await h.request())!.status).toBe(410);
-    const calls = h.calls.length;
-    h.authority(undefined);
     const next = nextVersion().post;
     next.receipt!.generation = receipt.generation + 1;
+    h.authority(async () => {
+      if (failure === "no answer") throw new Error("Authority unavailable");
+      return { ...next, receipt: { ...next.receipt!, rendererSha: "d".repeat(40) } };
+    });
+    expect((await h.request())!.status).toBe(503);
+    const calls = h.calls.length;
+    h.authority(undefined);
     h.route(next);
     expect((await h.request())!.status).toBe(503);
     expect(h.calls).toHaveLength(calls);

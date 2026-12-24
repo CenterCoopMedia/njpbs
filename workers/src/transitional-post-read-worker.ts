@@ -59,7 +59,6 @@ type WithdrawalAuthority = {
   expiresAt: number;
   purgeFence?: string;
   reply?: NoBuildPostReply;
-  retry?: true;
 };
 type WithdrawalRefresh = { task: Promise<WithdrawalAuthority>; readOrder?: number };
 type DeclaredWithdrawal = { catalog: WithdrawnSlugs; pages: string[]; links: string[] };
@@ -335,7 +334,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       } catch {
         return unavailable(request, "last-good-withdrawal-unknown");
       }
-      return marker ? resolvePostTombstone(request, path, slug, marker, "post-last-good-tombstone") : null;
+      return marker ? resolvePostTombstone(request, path, slug, marker) : null;
     }
     if (!dependencies.readRecordAuthority) throw new Error("Record withdrawal authority unavailable");
     let authority: RecordRouteAuthority | null;
@@ -805,7 +804,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           /^[a-f0-9-]{36}$/.test(entry.purgeFence) &&
           (await fencePresent(key, entry.purgeFence)) === true
         )
-          return entry.reply ? entry : { ...entry, retry: true };
+          return entry;
       }
     } catch {
       /* Live authority can still answer when Cache API is unavailable. */
@@ -845,11 +844,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, "GET")));
         if (
           !validReply(reply) ||
-          !["post", "alias", "static", "gone"].includes(reply.kind) ||
-          !reply.receipt ||
-          !Number.isSafeInteger(reply.receipt.generation) ||
-          reply.receipt.generation < 1 ||
-          reply.receipt.rendererSha !== dependencies.rendererSha
+          (reply.kind !== "pass" &&
+            (!["post", "alias", "static", "gone"].includes(reply.kind) ||
+              !reply.receipt ||
+              !Number.isSafeInteger(reply.receipt.generation) ||
+              reply.receipt.generation < 1 ||
+              reply.receipt.rendererSha !== dependencies.rendererSha))
         )
           throw new Error("Withdrawal authority unavailable");
         const text = JSON.stringify(reply);
@@ -894,21 +894,23 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     path: string,
     slug: string,
     withdrawal: Withdrawal,
-    branch: string,
     verifiedVisible = false,
   ): Promise<Response> {
-    if (dependencies.rendererReady === false) return durableGone(withdrawal, "post-tombstone-renderer");
+    // A marker stays after a republish, so it cannot say alone that the Post is gone (#114).
+    // Without a CMS answer for this renderer the state is unknown: 503, and no copy.
+    if (dependencies.rendererReady === false) return unavailableWithoutCopy(request, "tombstone-authority-retry");
     // After a verified republish, only a fresh absence or a newer marker can answer 410.
     const olderMarker = (gone: string) =>
       verifiedVisible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, gone);
-    let visible = false;
+    let currentAbsence = false;
     try {
       const authority = await withdrawalAuthority(path, withdrawal, slug);
-      const reply = authority.reply,
-        receipt = reply?.receipt;
-      if (authority.retry) return unavailableWithoutCopy(request, "tombstone-authority-retry");
-      if (!reply || !receipt || authority.expiresAt <= now()) return olderMarker(branch);
-      const currentAbsence =
+      const { reply } = authority;
+      if (!reply || authority.expiresAt <= now()) return unavailableWithoutCopy(request, "tombstone-authority-retry");
+      const { receipt } = reply;
+      // The CMS answered that no Post owns this address.
+      if (!receipt) return olderMarker("post-tombstone-unowned");
+      currentAbsence =
         reply.kind === "gone" &&
         receipt.visible === false &&
         Number.isSafeInteger(receipt.generation) &&
@@ -916,7 +918,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         receipt.postId === withdrawal.postId &&
         Array.isArray(receipt.ownedSlugs) &&
         receipt.ownedSlugs.includes(slug);
-      visible = visibleAfterWithdrawal(reply, withdrawal, slug);
+      const visible = visibleAfterWithdrawal(reply, withdrawal, slug);
       if (!visible && !currentAbsence) return olderMarker("post-tombstone-conflict");
       const worker = createNoBuildPostWorker({
         ...dependencies,
@@ -944,8 +946,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         // Any Post's publication purges the shared tag and ends this read's
         // fence (#1017). One read started after that purge decides; a newer
         // withdrawal still wins there, and a second lost fence still refuses.
-        if (visible && !verifiedVisible)
-          return resolvePostTombstone(request, path, slug, latest ?? withdrawal, branch, true);
+        if (visible && !verifiedVisible) return resolvePostTombstone(request, path, slug, latest ?? withdrawal, true);
         return visible
           ? unavailableWithoutCopy(request, "tombstone-recheck-failed")
           : olderMarker("post-tombstone-recheck");
@@ -960,7 +961,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     } catch {
       /* An accepted visible revision never falls back to an older 410. */
     }
-    return visible ? unavailableWithoutCopy(request, "tombstone-render-failed") : olderMarker(branch);
+    return currentAbsence
+      ? olderMarker("post-tombstone-confirmed")
+      : unavailableWithoutCopy(request, "tombstone-render-failed");
   }
 
   async function codeContext(request: Request): Promise<Response | null> {
@@ -1023,7 +1026,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     if (!slug || !dependencies.readWithdrawal) return unavailable(request, "code-context-unverifiable");
     try {
       const marker = await dependencies.readWithdrawal(slug);
-      if (marker) return resolvePostTombstone(request, path, slug, marker, "post-code-context-tombstone");
+      if (marker) return resolvePostTombstone(request, path, slug, marker);
       return codeWithdrawal
         ? unavailableWithoutCopy(request, "code-context-withdrawal-unconfirmed")
         : unavailable(request, "code-context-unqualified");
@@ -1227,7 +1230,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (withdrawal) {
         // A republish retains the tombstone. Qualify the current owner
         // before allowing it to decide this response.
-        return resolvePostTombstone(workerRequest, path, slug!, withdrawal, "post-tombstone-authority");
+        return resolvePostTombstone(workerRequest, path, slug!, withdrawal);
       }
       if (path.startsWith("/_astro/")) {
         const asset = await dependencies.fetchAsset(request);

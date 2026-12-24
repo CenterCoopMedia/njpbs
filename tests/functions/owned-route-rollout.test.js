@@ -24,14 +24,12 @@ function answer(renderer, status = 200, extra = {}) {
 }
 
 // The candidate's fail-closed answer while its Post authority read fails
-// (workers/src/transitional-post-read-worker.ts:378), as the 4fd60c9 release
+// (workers/src/transitional-post-read-worker.ts), as the 4fd60c9 release
 // reconcile saw for visible Posts.
 function withdrawalAnswer() {
-  return new Response(null, { status: 410, headers: {
-    "cache-control": "no-store", "x-njpbs-content-source": "durable-post-withdrawal",
-    "x-njpbs-gone-branch": "post-tombstone-authority", "x-njpbs-publication-operation": "op-0",
-    "x-njpbs-source-version": "1", "x-njpbs-withdrawal-revision": "1", "x-njpbs-durable-withdrawal-operation": "op-0",
-    "x-robots-tag": "noindex, nofollow",
+  return new Response("Content is being updated.", { status: 503, headers: {
+    "cache-control": "no-store", "retry-after": "1", "x-njpbs-withdrawal-state": "unknown",
+    "x-njpbs-unavailable-reason": "tombstone-authority-retry", "x-robots-tag": "noindex, nofollow",
   } });
 }
 
@@ -94,7 +92,7 @@ it("refuses a candidate failure that stays wrong through the settle window", asy
 it("refuses with the wrong answer when the window ends while later reads get no answer", async () => {
   const lost = () => { throw new TypeError("fetch failed"); };
   const check = verify([withdrawalAnswer, lost]);
-  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 410");
+  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 503");
   expect(check.reads()).toBe(61);
 });
 
@@ -112,7 +110,7 @@ it("ends a read still waiting for an answer when the settle window ends", async 
       headers: {}, previousRendererSha: previous, rollout }).then(() => { outcome = "resolved"; }, error => { outcome = error; });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(outcome).toBeInstanceOf(Error);
-    expect(outcome.message).toContain("status expected 200, found 410");
+    expect(outcome.message).toContain("status expected 200, found 503");
     expect(reads).toBe(2);
   } finally {
     vi.useRealTimers();
@@ -121,7 +119,7 @@ it("ends a read still waiting for an answer when the settle window ends", async 
 
 it("refuses a withdrawal answer that stays through the settle window and names the wait", async () => {
   const check = verify([withdrawalAnswer], 30_000);
-  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 410");
+  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 503");
   expect(check.reads()).toBe(61);
   expect(check.notices[0]).toMatchObject({ waitingFor: expect.stringContaining("The public route answered wrong") });
 });
@@ -177,7 +175,7 @@ it("follows a Post toggled faster than the settle window", async () => {
 it("still refuses a fail-closed withdrawal answer for an unpublished owner", async () => {
   const unpublished = { ...state, visible: false, operationId: "op-2", sourceVersion: 3 };
   const check = verify([withdrawalAnswer], 60_000, { routeState: unpublished, currentState: async () => unpublished });
-  await expect(check.run).rejects.toThrow("x-njpbs-content-source expected cms-no-build, found durable-post-withdrawal");
+  await expect(check.run).rejects.toThrow("status expected 410, found 503");
 });
 
 it("reads a route that a newer owner adds during the readback", async () => {
