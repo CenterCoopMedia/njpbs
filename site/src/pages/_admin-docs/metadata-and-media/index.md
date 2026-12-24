@@ -60,6 +60,9 @@ For a Post, Social title also uses the current Post title until you enter a cust
 title. Its override is independent from Search title. Changing or resetting one
 does not change the other.
 
+For an NJ Spotlight story with a custom Search title, Social title uses that Search
+title until you enter a social one. The field then says **Using search title**.
+
 Do not fill every field with the same sentence automatically. Each field has a
 different context, but all versions must describe the same underlying story or
 service accurately.

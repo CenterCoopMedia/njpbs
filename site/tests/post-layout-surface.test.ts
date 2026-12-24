@@ -15,7 +15,7 @@ describe("the public Post presentation", () => {
     const route = readSource("../src/components/PublicPost.astro");
 
     expect(route).toContain("seoTitle={post.seo?.title?.trim() || undefined}");
-    expect(route).toContain("socialTitle={post.social?.title?.trim() || post.title}");
+    expect(route).toContain("socialTitle={post.social?.title?.trim() || inheritedShareTitle(post).title}");
   });
 
   it("leaves out the opening photo only when it is a small NJ Spotlight archive photo", () => {
