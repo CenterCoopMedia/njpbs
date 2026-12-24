@@ -1,3 +1,4 @@
+import { spotlightMoved } from "../../packages/content-core/src/spotlight-move";
 import { publicRecordFamily, readDurableRecordAuthority } from "./durable-record-withdrawals";
 import { servePublicRequest } from "./public-worker";
 import { createNoBuildPageWorker, isPageScheduleExportPath } from "./no-build-page-worker";
@@ -124,7 +125,8 @@ async function serve(
     waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (feedImage) return feedImage;
-  if (target.environment === "development") {
+  const spotlight = spotlightMoved(target.environment);
+  if (spotlight) {
     const list = await archiveListResponse(
       request,
       {
@@ -148,7 +150,7 @@ async function serve(
         fetchAsset: assets,
       })
     : assets;
-  if (target.environment === "development") {
+  if (spotlight) {
     const topic = await archiveTopicResponse(
       request,
       {
@@ -240,7 +242,7 @@ async function serve(
       },
     ),
   });
-  const pageRequest = target.environment === "development" ? archiveSearchPageRequest(request) : request;
+  const pageRequest = spotlight ? archiveSearchPageRequest(request) : request;
   const publicResponse = servePublicRequest(pageRequest, {
     fetchAsset,
     getPublishedPage: (pageId) => env.CMS_API.getPublishedPage(pageId),
@@ -251,22 +253,20 @@ async function serve(
     waitUntil: (task) => ctx.waitUntil(task),
   });
   const served = await archiveAuthorResponse(request, publicResponse, {
-    readAuthor: target.environment === "development" ? (path) => env.CMS_API.getArchiveAuthor(path) : undefined,
+    readAuthor: spotlight ? (path) => env.CMS_API.getArchiveAuthor(path) : undefined,
     store: env.DURABLE_POST_WITHDRAWALS,
     fetchAsset,
     waitUntil: (task) => ctx.waitUntil(task),
   });
   const story = archiveStoryResponse(request, served, {
     rendererSha,
-    readStory: target.environment === "development" ? (path) => env.CMS_API.getArchiveStory(path) : undefined,
+    readStory: spotlight ? (path) => env.CMS_API.getArchiveStory(path) : undefined,
     render: renderPublishedPost,
   });
   const response = await archiveSearchResponse(
     request,
     story,
-    target.environment === "development"
-      ? (search, address) => env.CMS_API.searchSpotlight(search, address)
-      : undefined,
+    spotlight ? (search, address) => env.CMS_API.searchSpotlight(search, address) : undefined,
   );
   const author = await pendingAuthorResponse(request, response, {
     rendererSha,
@@ -274,7 +274,7 @@ async function serve(
     readStaff: (path) => env.CMS_API.getNoBuildPage(path, rendererSha, "HEAD"),
   });
   const page = await storyUnavailableResponse(request, author, fetchAsset);
-  if (target.environment !== "development") return page;
+  if (!spotlight) return page;
   const moved = await oldLinkResponse(request, page, {
     // The move changes this together with the check above: https://admin.njpbs.org on production.
     boardwalk: "https://dev-admin.example.org",

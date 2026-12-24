@@ -11,6 +11,7 @@
 // "A", "A and B", "A, B and C", with no serial comma.
 import { formatEditorialDate } from "../lib/editorial-date-format";
 import { archiveAuthorSlug } from "../../../packages/content-core/src/archive-authors";
+import { spotlightMoved } from "../../../packages/content-core/src/spotlight-move";
 import { postCreditHref } from "../lib/post-index-links";
 
 interface Credit {
@@ -42,7 +43,7 @@ const separatorBefore = (index: number): string => {
 };
 
 // The Worker answers the archive's author pages under the same condition (public-no-build-entry.ts).
-const archiveAuthorPages = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
+const archiveAuthorPages = spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
 
 const creditHref = (credit: Credit): string | null => {
   if (archive && !credit.slug) return null;

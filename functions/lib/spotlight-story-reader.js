@@ -3,10 +3,13 @@
 // The published NJ Spotlight stories, from the story database of the API Worker (spotlight-stories.js).
 // The home shelf and the Data Hub read them here instead of on the old site.
 //
-// Development only until the move is approved (#1395). The site build loads this file without the packages of Functions.
+// The site build loads this file without the packages of Functions.
 
-const API_ORIGIN = "https://dev-api.example.org";
-const spotlightArchiveEnabled = () => process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
+const { spotlightMoved } = require("./spotlight-move");
+
+const spotlightArchiveEnabled = () => spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
+const API_ORIGIN =
+  process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? "https://dev-api.example.org" : "https://api.example.org";
 
 async function read(path, params, { fetchImpl = fetch, signal = undefined }) {
   const url = new URL(`/spotlight/${path}`, API_ORIGIN);

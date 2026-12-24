@@ -2,6 +2,7 @@
 // Keep behavior aligned through the Home composition parity fixtures.
 "use strict";
 const { isHomeNewscastData } = require("./home-newscast-data");
+const { spotlightMoved } = require("./spotlight-move");
 const SPOTLIGHT_WEBSITE = "https://www.njspotlightnews.org/";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.HOME_DESTINATIONS = exports.HOME_COMPOSITION_REGIONS = exports.HOME_COMPOSITION_VERSION = void 0;
@@ -39,7 +40,7 @@ exports.HOME_DESTINATIONS = {
   schedule: "/schedule/",
   kids: "/kids/",
   passport: "https://watch.njpbs.org/passport/learn-more/",
-  spotlight: process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? "/njspotlight/" : SPOTLIGHT_WEBSITE,
+  spotlight: spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT) ? "/njspotlight/" : SPOTLIGHT_WEBSITE,
 };
 // Start cards have one text detail, not a hidden rich-text surface. Refuse
 // formatting that the pathway presentation would discard.
