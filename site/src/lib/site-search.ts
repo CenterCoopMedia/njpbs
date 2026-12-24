@@ -113,7 +113,7 @@ function resultItem(result: SearchResult): HTMLLIElement {
   }
   heading.append(link);
   const excerpt = document.createElement("p");
-  excerpt.append(pagefindExcerpt(result.excerpt, result.content));
+  excerpt.append(pagefindExcerpt(result.excerpt, result.content, result.meta.title));
   item.append(heading);
   // A special has the same title as its program, so the result says which of the two it is.
   const program = /^\/watch\/programs\/[^/]+\/([^/]+\/)?$/.exec(url.pathname);

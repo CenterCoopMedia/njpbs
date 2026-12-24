@@ -29,6 +29,21 @@ describe("search excerpts", () => {
     expect(pagefindExcerpt("the", "the budget").textContent).toBe("the …");
     expect(pagefindExcerpt("unknown", "different content").textContent).toBe("unknown");
   });
+  it("shows the text after the title when the excerpt starts inside the title", () => {
+    const page = "Congress Hall. A tour of a landmark, Congress Hall. More.";
+    const shown = (html: string, content = page, title = "Congress Hall") => pagefindExcerpt(html, content, title);
+    const result = shown("<mark>Congress</mark> <mark>Hall.</mark> A tour of");
+    expect(result.textContent).toBe("A tour of a landmark, Congress Hall. More.");
+    expect([...result.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual(["Congress", "Hall."]);
+    expect(shown("<mark>Hall.</mark> A tour").textContent).toBe("A tour of a landmark, Congress Hall. More.");
+    expect(shown("Congress Hall A tour", "Congress Hall A tour").textContent).toBe("A tour");
+    expect(shown("Who pays? The state", "Who pays? The state", "Who pays?").textContent).toBe("The state");
+    expect(shown("Congress Hall.", "Congress Hall.").textContent).toBe("");
+    expect(shown("landmark, <mark>Congress</mark>").textContent).toBe("… landmark, Congress …");
+    const script = shown("Congress Hall. &lt;img src=x&gt;", "Congress Hall. <img src=x>");
+    expect(script.textContent).toBe("<img src=x>");
+    expect(script.querySelector("*")).toBeNull();
+  });
   it("compares decoded excerpt entities with literal Pagefind content", () => {
     const result = pagefindExcerpt(
       "Arts &amp; <mark>culture</mark> &lt;guide&gt;",
