@@ -43,17 +43,19 @@ function refuse(postId, reason) {
 
 /** The published roster, not the admitted catalog or sitemap, defines coverage.
  * Private later drafts do not change this roster or its public source seal. */
-async function postSettingsCoverage({ firestore, transaction, identity, target, codeCapture }) {
+async function postSettingsCoverage({ firestore, transaction, identity, target, codeCapture, showsPost = () => true }) {
   const recordId = identity.recordId ?? identity.documentId;
   const [rows, pointer, revision] = await Promise.all([
-    transaction.get(
-      firestore
-        .collection("cmsPosts")
-        .where("published.metadata.type", "==", "post")
-        .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published")))
-        .select(...ROSTER_FIELDS, ...(recordId ? ["published.blocks"] : []))
-        .limit(MAX_POSTS + 1),
-    ),
+    showsPost
+      ? transaction.get(
+          firestore
+            .collection("cmsPosts")
+            .where("published.metadata.type", "==", "post")
+            .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published")))
+            .select(...ROSTER_FIELDS, ...(recordId ? ["published.blocks"] : []))
+            .limit(MAX_POSTS + 1),
+        )
+      : { size: 0, docs: [] },
     transaction.get(firestore.doc("system/publicDeployment")),
     readPublicContextRevisionInTransaction(transaction, firestore),
   ]);
@@ -77,6 +79,7 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
         published = document.published;
       return (
         publiclyVisible(document) &&
+        showsPost(published.metadata) &&
         (!recordId ||
           joinedRecordIds(published.blocks).includes(recordId) ||
           (published.metadata.disableStoryCtas !== true && ctaIds.includes(recordId)))
