@@ -106,8 +106,39 @@ Totals and vote shares can change as more ballots are counted or corrections are
 
 Each race lists its source and the source’s update time in Eastern time.`;
 
-function resultsExplainer(): string {
-  const text = DEFAULT_RESULTS_EXPLAINER;
+const FINAL_RESULTS_EXPLAINER = `AP calls a race when it determines the trailing candidates cannot catch the leader. A call is not official certification.
+
+Percent reporting shows how many reporting units had sent results, not how many ballots had been counted. Expected vote counted estimates the share of all votes counted.
+
+These results are no longer updated. Unless a race is marked as certified, its totals can differ from the certified results.
+
+Each race lists its source and the source’s update time in Eastern time.`;
+
+const longDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "America/New_York" });
+function finalDateLine(races: ElectionRace[]): string {
+  const latest = races.reduce(
+    (last, race) => (Date.parse(race.asOf) > Date.parse(last) ? race.asOf : last),
+    races[0].asOf,
+  );
+  return `<p class="election-results__final">Results as of <time datetime="${escapeHtml(latest)}">${escapeHtml(longDate.format(new Date(latest)))}</time>. These results are no longer updated.</p>`;
+}
+
+const STATUS_FILTERS = [
+  ["called", "AP called"],
+  ["awaiting", "Awaiting results"],
+] as const;
+/** Live results change status while the page is open; final results cannot. */
+function statusFilter(data: ElectionResultsData): string {
+  const present = [...new Set(data.races.map((race) => race.status))];
+  if (data.final && present.length < 2) return "";
+  const options = data.final
+    ? present.map((status) => [status, status === "called" ? "AP called" : ELECTION_RACE_STATUSES[status]] as const)
+    : STATUS_FILTERS;
+  return `<label>Race status<select data-election-status-input><option value="all">All races</option>${options.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
+}
+
+function resultsExplainer(final: boolean): string {
+  const text = final ? FINAL_RESULTS_EXPLAINER : DEFAULT_RESULTS_EXPLAINER;
   return `<details class="election-results__explainer"><summary>How to read these results</summary><div>${text
     .split(/\n\s*\n/)
     .map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`)
@@ -185,21 +216,24 @@ export function renderElectionResults(
   const panelLevel = Math.min(6, raceLevel + 1);
   const raceAnchor = (race: ElectionRace) => `election-${blockId}-${race.id}`;
   const jumps = `<nav class="election-results__jumps" aria-label="Jump to a race"><p>Jump to a race</p><ul role="list">${data.races.map((race) => `<li><a data-election-jump="${escapeHtml(race.id)}" href="#${escapeHtml(raceAnchor(race))}">${escapeHtml(jumpLabel(race))}</a></li>`).join("")}</ul></nav>`;
-  const filters = `<div class="election-results__filters" data-election-filters hidden><label>Search races<input type="search" data-election-search-input placeholder="Office, district or candidate" autocomplete="off" /></label><label>Race status<select data-election-status-input><option value="all">All races</option><option value="called">AP called</option><option value="awaiting">Awaiting results</option></select></label><p class="election-results__filter-count" data-election-filter-count role="status" aria-live="polite" aria-atomic="true"></p></div><p class="election-results__no-matches" data-election-no-matches hidden>No races match. Change the search or race status.</p>`;
+  const statusControl = statusFilter(data);
+  const filters = `<div class="election-results__filters" data-election-filters hidden><label>Search races<input type="search" data-election-search-input placeholder="Office, district or candidate" autocomplete="off" /></label>${statusControl}<p class="election-results__filter-count" data-election-filter-count role="status" aria-live="polite" aria-atomic="true"></p></div><p class="election-results__no-matches" data-election-no-matches hidden>No races match. Change the search${statusControl ? " or race status" : ""}.</p>`;
   const csvHelp = escapeHtml(`election-${blockId}-csv-help`);
   const download = publicResults
     ? `<div class="election-results__download" data-election-download hidden><button type="button" class="election-results__button" aria-describedby="${csvHelp}">Download CSV</button><p id="${csvHelp}">All races, including those hidden by filters. Unknown values are blank.</p></div>`
     : "";
   const liveHelp = escapeHtml(`election-${blockId}-live-help`);
-  const update = publicResults
-    ? `<div class="election-results__live" data-election-live hidden><p class="election-results__refresh" role="status" aria-live="polite" aria-atomic="true" data-election-results-update><span class="election-results__live-dot" data-election-live-dot aria-hidden="true" hidden></span><span data-election-live-text>Checking for updates</span><span data-election-update-time></span></p><button type="button" class="election-results__button" aria-describedby="${liveHelp}">Pause updates</button><p class="election-results__sr-only" id="${liveHelp}">Checks for result updates every minute. Each race shows its source time. Pause applies to all results on this page.</p></div>`
-    : '<p class="election-results__refresh election-results__sr-only" role="status" aria-live="polite" aria-atomic="true" data-election-results-update></p>';
+  const update = data.final
+    ? finalDateLine(data.races)
+    : publicResults
+      ? `<div class="election-results__live" data-election-live hidden><p class="election-results__refresh" role="status" aria-live="polite" aria-atomic="true" data-election-results-update><span class="election-results__live-dot" data-election-live-dot aria-hidden="true" hidden></span><span data-election-live-text>Checking for updates</span><span data-election-update-time></span></p><button type="button" class="election-results__button" aria-describedby="${liveHelp}">Pause updates</button><p class="election-results__sr-only" id="${liveHelp}">Checks for result updates every minute. Each race shows its source time. Pause applies to all results on this page.</p></div>`
+      : '<p class="election-results__refresh election-results__sr-only" role="status" aria-live="polite" aria-atomic="true" data-election-results-update></p>';
   // Character references retain CRLF through HTML parsing. The inert payload moves
   // atomically with its cards/tables, including when a refresh is deferred for focus.
   const csv = publicResults
     ? `<template data-election-csv>${escapeHtml(resultsCsv(data)).replaceAll("\r", "&#13;")}</template>`
     : "";
-  return `<section class="election-results" data-election-results="${escapeHtml(blockId)}" aria-label="Election results"><h${level} class="election-results__title">Election results</h${level}>${update}${filters}${download}${resultsExplainer()}<div data-election-results-content>${csv}${jumps}${data.races
+  return `<section class="election-results" data-election-results="${escapeHtml(blockId)}"${data.final ? " data-election-final" : ""} aria-label="Election results"><h${level} class="election-results__title">Election results</h${level}>${update}${filters}${download}${resultsExplainer(data.final === true)}<div data-election-results-content>${csv}${jumps}${data.races
     .map((race) => {
       const leading = leadingCandidate(race);
       const credits = race.candidates
@@ -216,7 +250,7 @@ export function renderElectionResults(
       const instant = new Date(race.asOf);
       const attribution =
         race.status === "called"
-          ? `<p class="election-results__ap"><a data-election-focus="${escapeHtml(race.id)}-ap-call" href="${escapeHtml(race.apCallUrl!)}" rel="noopener noreferrer">Race called by The Associated Press</a>. Vote totals can change.</p>`
+          ? `<p class="election-results__ap"><a data-election-focus="${escapeHtml(race.id)}-ap-call" href="${escapeHtml(race.apCallUrl!)}" rel="noopener noreferrer">Race called by The Associated Press</a>.${data.final ? "" : " Vote totals can change."}</p>`
           : "";
       const note =
         race.status === "certified"

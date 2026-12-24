@@ -43,7 +43,7 @@ function runtimeIdentity(value) {
   };
   for (const key of ["dataHubCompositionVersion", "liveBlogVersion", "electionResultsVersion"]) {
     if (value[key] !== undefined) {
-      if (key === "electionResultsVersion" ? ![1, 2].includes(value[key]) : value[key] !== 1) refuse();
+      if (key === "electionResultsVersion" ? ![1, 2, 3].includes(value[key]) : value[key] !== 1) refuse();
       result[key] = value[key];
     }
   }

@@ -20,9 +20,17 @@ export function installElectionResults(view: Window): () => void {
       return content ? [{ element, content, html: content.innerHTML, state: "checking" as const, updated: "" }] : [];
     },
   );
-  if (!blocks.length) return () => {};
-  const stopFilters = blocks.map((block) => installFilters(block.element, view));
-  const stopDownloads = blocks.map((block) => installDownload(block.element, view));
+  const stopControls = blocks.flatMap(({ element }) => [installFilters(element, view), installDownload(element, view)]);
+  const live = blocks.filter(({ element }) => !element.hasAttribute("data-election-final"));
+  const stopUpdates = live.length ? installUpdates(live, view) : undefined;
+  return () => {
+    stopUpdates?.();
+    stopControls.forEach((stop) => stop());
+  };
+}
+
+function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
+  const doc = view.document;
   let delay = INTERVAL;
   let nextCheck = Date.now() + delay;
   let timer = 0;
@@ -187,8 +195,6 @@ export function installElectionResults(view: Window): () => void {
       button?.removeEventListener("click", togglePause);
       if (control) control.hidden = true;
     }
-    stopFilters.forEach((stop) => stop());
-    stopDownloads.forEach((stop) => stop());
   };
 }
 
@@ -278,7 +284,7 @@ function installFilters(element: HTMLElement, view: Window): () => void {
   const status = element.querySelector<HTMLSelectElement>("[data-election-status-input]");
   const count = element.querySelector<HTMLElement>("[data-election-filter-count]");
   const empty = element.querySelector<HTMLElement>("[data-election-no-matches]");
-  if (!controls || !search || !status || !count || !empty) return () => {};
+  if (!controls || !search || !count || !empty) return () => {};
   function filter() {
     const query = search!.value.trim().toLocaleLowerCase("en-US");
     const races = Array.from(element.querySelectorAll<HTMLElement>("[data-election-race]"));
@@ -286,7 +292,7 @@ function installFilters(element: HTMLElement, view: Window): () => void {
     for (const race of races) {
       const matches =
         (race.dataset.electionSearch ?? "").toLocaleLowerCase("en-US").includes(query) &&
-        (status!.value === "all" || race.dataset.electionStatus === status!.value);
+        (!status || status.value === "all" || race.dataset.electionStatus === status.value);
       // A race and its jump link are one focus group during automatic updates.
       const hasFocus =
         race.contains(active) || active?.getAttribute("data-election-jump") === race.dataset.electionRace;
@@ -311,14 +317,14 @@ function installFilters(element: HTMLElement, view: Window): () => void {
   };
   controls.hidden = false;
   search.addEventListener("input", filter);
-  status.addEventListener("change", filter);
+  status?.addEventListener("change", filter);
   element.addEventListener("election-results-updated", filter);
   element.addEventListener("focusout", afterFocus);
   filter();
   return () => {
     view.clearTimeout(focusTimer);
     search.removeEventListener("input", filter);
-    status.removeEventListener("change", filter);
+    status?.removeEventListener("change", filter);
     element.removeEventListener("election-results-updated", filter);
     element.removeEventListener("focusout", afterFocus);
   };

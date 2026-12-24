@@ -327,7 +327,7 @@ export async function restoreDevPostRenderer(sourceSha, artifactDirectory = dire
   const seal = await json(path.join(retained, "renderer-release.json"));
   const clientSeal = await json(path.join(artifactDirectory, "dist/posts/_no-build-assets/renderer-release.json"));
   if (
-    ![1, 2].includes(seal?.electionResultsVersion) ||
+    ![1, 2, 3].includes(seal?.electionResultsVersion) ||
     !isDeepStrictEqual(seal, {
       schemaVersion: 1,
       rendererSha: sourceSha,

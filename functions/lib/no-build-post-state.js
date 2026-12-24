@@ -74,7 +74,7 @@ function validateCapability(value) {
     !Number.isSafeInteger(value.generation) ||
     value.generation < 1 ||
     (value.dataFigureVersion !== undefined && value.dataFigureVersion !== 1) ||
-    (value.electionResultsVersion !== undefined && ![1, 2].includes(value.electionResultsVersion)) ||
+    (value.electionResultsVersion !== undefined && ![1, 2, 3].includes(value.electionResultsVersion)) ||
     (value.liveBlogVersion !== undefined && value.liveBlogVersion !== 1) ||
     (value.spanishPostVersion !== undefined && value.spanishPostVersion !== 1) ||
     (value.spotlightRouteVersion !== undefined && value.spotlightRouteVersion !== 1)
@@ -118,7 +118,7 @@ function candidateNoBuildContract(value) {
     typeof value.enabled !== "boolean" ||
     value.authoritative !== true ||
     (value.dataFigureVersion !== undefined && value.dataFigureVersion !== 1) ||
-    (value.electionResultsVersion !== undefined && ![1, 2].includes(value.electionResultsVersion)) ||
+    (value.electionResultsVersion !== undefined && ![1, 2, 3].includes(value.electionResultsVersion)) ||
     (value.liveBlogVersion !== undefined && value.liveBlogVersion !== 1) ||
     (value.spanishPostVersion !== undefined && value.spanishPostVersion !== 1) ||
     (value.spotlightRouteVersion !== undefined && value.spotlightRouteVersion !== 1)

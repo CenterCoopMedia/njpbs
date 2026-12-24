@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installElectionResults } from "../../packages/content-core/src/election-results-dom";
 import { renderElectionResults } from "../../packages/content-core/src/election-results-render";
 import hub from "./fixtures/election-results-hub.json";
+import { finalResults } from "./fixtures/final-election-results";
 import type { ElectionResultsData } from "../../packages/content-core/src/election-results";
 
 const original = () => renderElectionResults(hub.id, hub.data as ElectionResultsData, 2, undefined, true);
@@ -465,5 +466,21 @@ describe("Published election result refresh", () => {
     await tick();
     expect(document.activeElement?.getAttribute("data-election-jump")).toBe("us-house-12");
     expect(document.querySelector<HTMLElement>(".election-results__jumps ul")?.scrollLeft).toBe(450);
+  });
+});
+
+describe("Final results", () => {
+  it("makes no requests and keeps the search without a status filter", async () => {
+    document.body.innerHTML = renderElectionResults(hub.id, finalResults(), 2, undefined, true);
+    stop = installElectionResults(window);
+    await tick(10 * 60_000);
+    hidden(true);
+    hidden(false);
+    await tick(10 * 60_000);
+    expect(fetchPage).not.toHaveBeenCalled();
+    const search = document.querySelector<HTMLInputElement>("[data-election-search-input]")!;
+    search.value = "District 7";
+    search.dispatchEvent(new Event("input"));
+    expect(document.querySelector("[data-election-filter-count]")!.textContent).toContain("1 of 13 races");
   });
 });
