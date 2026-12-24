@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DEV_TARGETS } from "../../scripts/assert-dev-cms-targets.mjs";
 import { importArchivePosts, loadBylineMap } from "../../scripts/import-wordpress-archive-posts.mjs";
 import {
@@ -569,4 +569,14 @@ it("samples deterministically by seed across multiple imported posts", async () 
   expect(resB.ok).toBe(true);
   expect(runA).toHaveLength(3);
   expect(runA).toEqual(runB);
+});
+
+it("writes no archive story to the Posts of a real project", async () => {
+  vi.stubEnv("FIRESTORE_EMULATOR_HOST", undefined);
+  try {
+    await expect(importArchivePosts({ firestore, file: fixture, apply: true })).rejects.toThrow("import-spotlight-archive.mjs");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  expect((await firestore.collection("cmsPosts").get()).size).toBe(0);
 });

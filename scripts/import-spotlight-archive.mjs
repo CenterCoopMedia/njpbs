@@ -154,7 +154,13 @@ export async function importSpotlightArchive({
       for (const doc of (await state.collection("parts").where("revision", "==", replaced).get()).docs)
         await doc.ref.delete();
   }
-  const summary = { phase: apply ? "apply-complete" : "plan-complete", ...counts };
+  const summary = {
+    phase: apply ? "apply-complete" : "plan-complete",
+    ...counts,
+    ...(apply && {
+      next: "The author lists and the story database are old. Run index-spotlight-authors.mjs, then fill-spotlight-stories.mjs.",
+    }),
+  };
   await report(summary);
   return summary;
 }
