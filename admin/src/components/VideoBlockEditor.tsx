@@ -12,6 +12,7 @@ import { Button } from "./ui/Primitives";
 import "./VideoBlockEditor.css";
 import { useVideoRightsReview } from "./useVideoRightsReview";
 import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
+import { failureMessage } from "../lib/upload-failure";
 
 /** The block data after staff choose a library video: the block keeps its own title, else takes the name. */
 export function chosenVideoData(data: Record<string, unknown>, asset: { id: string; name: string }) {
@@ -86,7 +87,7 @@ export function VideoBlockEditor({
       ]);
       setPreview({ assetId, url: video.url, ...(poster ? { poster: poster.url } : {}) });
     } catch (error) {
-      setPreviewError(error instanceof Error ? error.message : "The preview could not be loaded.");
+      setPreviewError(failureMessage(error, "The preview could not be loaded."));
     }
   }, [assetId, getIdToken]);
 

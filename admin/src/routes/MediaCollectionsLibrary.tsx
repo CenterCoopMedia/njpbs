@@ -82,6 +82,7 @@ import { CollectionStatusDialog } from "../components/media/CollectionStatusDial
 import { ShareCollectionDialog } from "../components/media/ShareCollectionDialog";
 import { mediaFullViewerKey } from "../components/media/MediaFullViewer";
 import "./MediaCollectionsLibrary.css";
+import { failureMessage } from "../lib/upload-failure";
 
 type CollectionListState =
   | { status: "loading" }
@@ -189,7 +190,7 @@ function collectionFailureMessage(error: unknown, fallback: string): string {
   if (error instanceof HttpError && (error.status === 401 || error.status === 403) && !error.data.code) {
     return "Your collection access changed. Reload the page, then sign in again if needed.";
   }
-  return error instanceof Error ? error.message : fallback;
+  return failureMessage(error, fallback);
 }
 
 /** Pinned collections first, in pin order, then by name. */

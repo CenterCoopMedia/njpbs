@@ -13,16 +13,22 @@ interface ResultsBlock {
 /** The public HTML already has the publisher's current authority and cache rules.
  * Reuse that route; do not fetch CMS data or introduce a second results feed. */
 export function installElectionResults(view: Window): () => void {
-  const doc = view.document;
-  const blocks: ResultsBlock[] = Array.from(doc.querySelectorAll<HTMLElement>("[data-election-results]")).flatMap(
-    (element) => {
-      const content = element.querySelector<HTMLElement>(CONTENT);
-      return content ? [{ element, content, html: content.innerHTML, state: "checking" as const, updated: "" }] : [];
-    },
-  );
-  if (!blocks.length) return () => {};
-  const stopFilters = blocks.map((block) => installFilters(block.element, view));
-  const stopDownloads = blocks.map((block) => installDownload(block.element, view));
+  const blocks: ResultsBlock[] = Array.from(
+    view.document.querySelectorAll<HTMLElement>("[data-election-results]"),
+  ).flatMap((element) => {
+    const content = element.querySelector<HTMLElement>(CONTENT);
+    return content ? [{ element, content, html: content.innerHTML, state: "checking" as const, updated: "" }] : [];
+  });
+  const stopControls = blocks.flatMap(({ element }) => [installFilters(element, view), installDownload(element, view)]);
+  const live = blocks.filter(({ element }) => !element.hasAttribute("data-election-final"));
+  const stopUpdates = live.length ? installUpdates(live, view) : undefined;
+  return () => {
+    stopUpdates?.();
+    stopControls.forEach((stop) => stop());
+  };
+}
+
+function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
   let delay = INTERVAL;
   let nextCheck = Date.now() + delay;
   let timer = 0;
@@ -34,12 +40,12 @@ export function installElectionResults(view: Window): () => void {
     control: block.element.querySelector<HTMLElement>("[data-election-live]"),
     button: block.element.querySelector<HTMLButtonElement>("[data-election-live] button"),
   }));
-  const canRead = () => !stopped && !doc.hidden && !paused && view.navigator.onLine !== false;
+  const canRead = () => !stopped && !view.document.hidden && !paused && view.navigator.onLine !== false;
 
   function paint() {
     for (const { block, control, button } of liveControls) {
       if (!control || !button) continue;
-      const state = doc.hidden
+      const state = view.document.hidden
         ? "background"
         : paused
           ? "paused"
@@ -89,7 +95,7 @@ export function installElectionResults(view: Window): () => void {
 
   function schedule() {
     view.clearTimeout(timer);
-    if (canRead() && !request) {
+    if (blocks.length && canRead() && !request) {
       timer = view.setTimeout(refresh, Math.max(1_000, nextCheck - Date.now()));
     }
   }
@@ -122,7 +128,7 @@ export function installElectionResults(view: Window): () => void {
       if (!canRead() || controller.signal.aborted) return;
       // Template contents cannot load the page shell's images or embeds while
       // we extract the results. Only the selected results nodes become live.
-      const published = doc.createElement("template");
+      const published = view.document.createElement("template");
       published.innerHTML = html;
       for (const block of blocks) {
         const current = Array.from(published.content.querySelectorAll<HTMLElement>("[data-election-results]")).find(
@@ -131,12 +137,22 @@ export function installElectionResults(view: Window): () => void {
         const content = current?.querySelector<HTMLElement>(CONTENT);
         if (!content?.querySelector("[data-election-race]")) throw new Error("Results block unavailable");
         const nextHtml = content.innerHTML;
-        if (nextHtml === block.html) {
+        const ended = current!.hasAttribute("data-election-final");
+        if (nextHtml === block.html && !ended) {
           block.state = "active";
           continue;
         }
-        if (!replaceResults(view, block.content, content)) {
+        // The final state removes these controls. Wait until the reader leaves them.
+        const inControls =
+          ended &&
+          block.element.contains(view.document.activeElement) &&
+          !block.content.contains(view.document.activeElement);
+        if (inControls || !replaceResults(view, block.content, content)) {
           block.state = "stale";
+          continue;
+        }
+        if (ended) {
+          showFinal(block.element, current!);
           continue;
         }
         block.html = nextHtml;
@@ -152,6 +168,7 @@ export function installElectionResults(view: Window): () => void {
           if (status) status.textContent = block.updated;
         }
       }
+      blocks = blocks.filter(({ element }) => !element.hasAttribute("data-election-final"));
       delay = INTERVAL;
     } catch {
       if (canRead() && (!controller.signal.aborted || controller.signal.reason === "timeout")) {
@@ -171,7 +188,7 @@ export function installElectionResults(view: Window): () => void {
 
   const visibility = () => environment("background");
   const network = () => environment("offline");
-  doc.addEventListener("visibilitychange", visibility);
+  view.document.addEventListener("visibilitychange", visibility);
   view.addEventListener("online", network);
   view.addEventListener("offline", network);
   paint();
@@ -180,15 +197,13 @@ export function installElectionResults(view: Window): () => void {
     stopped = true;
     view.clearTimeout(timer);
     request?.abort("stopped");
-    doc.removeEventListener("visibilitychange", visibility);
+    view.document.removeEventListener("visibilitychange", visibility);
     view.removeEventListener("online", network);
     view.removeEventListener("offline", network);
     for (const { control, button } of liveControls) {
       button?.removeEventListener("click", togglePause);
       if (control) control.hidden = true;
     }
-    stopFilters.forEach((stop) => stop());
-    stopDownloads.forEach((stop) => stop());
   };
 }
 
@@ -218,6 +233,24 @@ function installDownload(element: HTMLElement, view: Window): () => void {
     button.removeEventListener("click", download);
     control.hidden = true;
   };
+}
+
+/** Results became final while the page was open: swap the parts outside the refreshed content. */
+function showFinal(element: HTMLElement, published: HTMLElement): void {
+  element.setAttribute("data-election-final", "");
+  const status = element.querySelector<HTMLSelectElement>("[data-election-status-input]");
+  if (status) {
+    status.value = "all";
+    status.dispatchEvent(new Event("change"));
+    status.closest("label")?.remove();
+  }
+  const date = published.querySelector(".election-results__final");
+  if (date) element.querySelector("[data-election-live], [data-election-results-update]")?.replaceWith(date);
+  const explainer = element.querySelector<HTMLDetailsElement>(".election-results__explainer");
+  const finalExplainer = published.querySelector<HTMLDetailsElement>(".election-results__explainer");
+  if (!explainer || !finalExplainer) return;
+  finalExplainer.open = explainer.open;
+  explainer.replaceWith(finalExplainer);
 }
 
 /** Keep open tables, the focused control and the visible race in place. If a
@@ -278,7 +311,7 @@ function installFilters(element: HTMLElement, view: Window): () => void {
   const status = element.querySelector<HTMLSelectElement>("[data-election-status-input]");
   const count = element.querySelector<HTMLElement>("[data-election-filter-count]");
   const empty = element.querySelector<HTMLElement>("[data-election-no-matches]");
-  if (!controls || !search || !status || !count || !empty) return () => {};
+  if (!controls || !search || !count || !empty) return () => {};
   function filter() {
     const query = search!.value.trim().toLocaleLowerCase("en-US");
     const races = Array.from(element.querySelectorAll<HTMLElement>("[data-election-race]"));
@@ -286,7 +319,7 @@ function installFilters(element: HTMLElement, view: Window): () => void {
     for (const race of races) {
       const matches =
         (race.dataset.electionSearch ?? "").toLocaleLowerCase("en-US").includes(query) &&
-        (status!.value === "all" || race.dataset.electionStatus === status!.value);
+        (!status || status.value === "all" || race.dataset.electionStatus === status.value);
       // A race and its jump link are one focus group during automatic updates.
       const hasFocus =
         race.contains(active) || active?.getAttribute("data-election-jump") === race.dataset.electionRace;
@@ -311,14 +344,14 @@ function installFilters(element: HTMLElement, view: Window): () => void {
   };
   controls.hidden = false;
   search.addEventListener("input", filter);
-  status.addEventListener("change", filter);
+  status?.addEventListener("change", filter);
   element.addEventListener("election-results-updated", filter);
   element.addEventListener("focusout", afterFocus);
   filter();
   return () => {
     view.clearTimeout(focusTimer);
     search.removeEventListener("input", filter);
-    status.removeEventListener("change", filter);
+    status?.removeEventListener("change", filter);
     element.removeEventListener("election-results-updated", filter);
     element.removeEventListener("focusout", afterFocus);
   };

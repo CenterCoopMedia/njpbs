@@ -104,6 +104,35 @@ describe("video Replace file", () => {
     expect(requests.some(row => row.endpoint === "cmsStartSourceMediaUpload")).toBe(false);
   });
 
+  it("names the Resume replacement button when the connection stops a saved upload", async () => {
+    const key = `boardwalk-video-replacement:editor:${asset.id}`;
+    localStorage.setItem(key, JSON.stringify({ requestId: "stopped-request", expectedVersion: 2,
+      session: { sessionId: "stopped-session", assetId: asset.id, partSize: 16 * 1024 * 1024,
+        totalParts: 1, expiresAt: "2099-01-01T00:00:00Z", version: 1 } }));
+    answer = endpoint => {
+      if (endpoint === "cmsResumeSourceMediaUpload") throw new TypeError("Failed to fetch");
+      return Response.json(status({ state: "none", history: [] }));
+    };
+    show(); choose(); fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The new video did not finish uploading. Choose Resume replacement, then select the same file.");
+    expect(screen.getByRole("button", { name: "Resume replacement" })).toBeEnabled();
+  });
+
+  it("keeps the reason of a failed restore while an upload is saved", async () => {
+    localStorage.setItem(`boardwalk-video-replacement:editor:${asset.id}`, JSON.stringify({ requestId: "paused-request", expectedVersion: 2,
+      session: { sessionId: "paused-session", assetId: asset.id, partSize: 16 * 1024 * 1024,
+        totalParts: 1, expiresAt: "2099-01-01T00:00:00Z", version: 1 } }));
+    answer = endpoint => {
+      if (endpoint === "cmsRequestVideoViewingCopy") throw new TypeError("Failed to fetch");
+      return Response.json(status({ state: "none", history: [] }));
+    };
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Make a new viewing copy" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Confirm new viewing copy/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The connection failed. Check your internet connection, then try again.");
+  });
+
   it("uploads the next chosen file after clearing a completed transfer whose completion response was lost", async () => {
     // The server completed the previous upload, but the browser retained its
     // session because it never received the completion response.
@@ -225,6 +254,7 @@ describe("video Replace file", () => {
       if (action === "resume") { choose(); fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" })); }
       else fireEvent.click(screen.getByRole("button", { name: "Cancel saved replacement" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Replace file" })).toBeEnabled());
+      expect(screen.getByText("The saved upload is no longer available. Choose Replace file to start again. The current file is unchanged.")).toBeVisible();
       expect(localStorage.getItem(key)).toBeNull();
       expect(screen.queryByRole("button", { name: "Cancel saved replacement" })).toBeNull();
       choose(); fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
@@ -233,6 +263,12 @@ describe("video Replace file", () => {
       expect(fresh?.body.requestId).not.toBe("old-request");
       expect(onUpdated).not.toHaveBeenCalled();
     });
+  it("says that the video is gone when it was removed before the replacement started", async () => {
+    answer = () => Response.json({ error: "This video is no longer in the library." }, { status: 404 });
+    show(); choose(); fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This video is no longer in the library.");
+    expect(screen.queryByText(/saved upload is no longer available/)).toBeNull();
+  });
   it("shows the button only for permitted shared-library videos and respects dirty/busy guards", () => {
     const view = show({ canReplace: false }); expect(screen.queryByRole("button", { name: "Replace file" })).toBeNull();
     view.rerender(<VideoReplaceButton asset={asset} userId="editor" canReplace disabled getIdToken={async () => "fixture-token"} onUpdated={onUpdated} onBusyChange={onBusyChange} />);

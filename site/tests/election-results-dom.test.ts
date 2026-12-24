@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installElectionResults } from "../../packages/content-core/src/election-results-dom";
 import { renderElectionResults } from "../../packages/content-core/src/election-results-render";
 import hub from "./fixtures/election-results-hub.json";
+import { finalResults } from "./fixtures/final-election-results";
 import type { ElectionResultsData } from "../../packages/content-core/src/election-results";
 
 const original = () => renderElectionResults(hub.id, hub.data as ElectionResultsData, 2, undefined, true);
@@ -465,5 +466,41 @@ describe("Published election result refresh", () => {
     await tick();
     expect(document.activeElement?.getAttribute("data-election-jump")).toBe("us-house-12");
     expect(document.querySelector<HTMLElement>(".election-results__jumps ul")?.scrollLeft).toBe(450);
+  });
+});
+
+describe("Final results", () => {
+  it("makes no requests and keeps the search without a status filter", async () => {
+    document.body.innerHTML = renderElectionResults(hub.id, finalResults(), 2, undefined, true);
+    stop = installElectionResults(window);
+    await tick(10 * 60_000);
+    hidden(true);
+    hidden(false);
+    await tick(10 * 60_000);
+    expect(fetchPage).not.toHaveBeenCalled();
+    const search = document.querySelector<HTMLInputElement>("[data-election-search-input]")!;
+    search.value = "District 7";
+    search.dispatchEvent(new Event("input"));
+    expect(document.querySelector("[data-election-filter-count]")!.textContent).toContain("1 of 13 races");
+  });
+  it("shows the final state on a page that was open when the results became final", async () => {
+    stop = installElectionResults(window);
+    const status = document.querySelector<HTMLSelectElement>("[data-election-status-input]")!;
+    status.value = "awaiting";
+    status.dispatchEvent(new Event("change"));
+    fetchPage.mockImplementation(async () => reply(renderElectionResults(hub.id, finalResults(), 2, undefined, true)));
+    document.querySelector<HTMLDetailsElement>(".election-results__explainer")!.open = true;
+    status.focus();
+    await tick();
+    expect(document.activeElement).toBe(status);
+    status.blur();
+    await tick();
+    expect(document.querySelector<HTMLDetailsElement>(".election-results__explainer")!.open).toBe(true);
+    expect(document.querySelector(".election-results__final")!.textContent).toContain("November 16, 2026");
+    expect(document.querySelector("[data-election-live], [data-election-status-input]")).toBeNull();
+    expect(document.querySelector("[data-election-filter-count]")!.textContent).toBe("13 of 13 races");
+    expect(document.body.textContent).not.toMatch(/can change|Checking for updates/);
+    await tick(10 * 60_000);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
   });
 });

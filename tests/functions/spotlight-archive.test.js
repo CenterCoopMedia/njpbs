@@ -229,6 +229,23 @@ it("shows the other player or the text of a story whose video is gone", async ()
   await rm(folder, { recursive: true });
 });
 
+it("puts small tables in their stories and names what a person must look at", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-archive-"));
+  const file = join(folder, "tables.ndjson");
+  const load = (rows) => importSpotlightArchive({
+    firestore, file, apply: true, only: new Set(["62"]),
+    tables: [{ slug: "hospital-stats", title: "Hospital data", csv: ["Hospital", ...Array(rows).fill("Mercy")].join("\n") }],
+  });
+  await writeChanged(file, { 62: { html: '<p>Text.</p>[datatable slug="Hospital stats"]' } });
+  await expect(load(100)).resolves.toMatchObject({ archived: 1, review: {} });
+  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  expect(published.blocks.map(({ type }) => type)).toEqual(["prose", "data_table"]);
+  await expect(load(101)).rejects.toThrow("Table hospital-stats: Add 1–100 data rows");
+  await writeChanged(file, { 62: { postType: "in-the-seat", taxonomy: [] } });
+  await expect(load(1)).resolves.toMatchObject({ archived: 0, review: { "no-district-or-party": 1 } });
+  await rm(folder, { recursive: true });
+});
+
 it("splits the search rows below the document size limit", () => {
   const rows = Array.from({ length: 4_100 }, (_, n) =>
     [`wp-example-news-${n}`, "Título ".repeat(30), "2020-01-01", "Ann Writer, ".repeat(20), `a-slug-${n}`]);

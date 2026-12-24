@@ -18,14 +18,11 @@ import {
 } from "../../lib/media-collections";
 import { NO_STAFF_CHOICE, StaffPicker, staffLabel, type StaffPerson } from "./StaffPicker";
 import "./ShareCollectionDialog.css";
+import { failureMessage } from "../../lib/upload-failure";
 
 function sharingPerson({ uid, name, accessTier, email }: SharingPerson): StaffPerson {
   const level = accessTier ? ACCESS_TIER_TEXT[accessTier].name : "No access level";
   return { uid, name, detail: email ? `${level}, ${email}` : level };
-}
-
-function failureMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
 }
 
 /** Shows who can open a private collection. Each change saves at once, and the server checks it. */

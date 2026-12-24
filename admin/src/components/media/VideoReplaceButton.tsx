@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AsyncActionButton, Button } from "../ui/Primitives";
-import { HttpError } from "../../lib/functions";
+import { HttpError, RequestNotDispatchedError } from "../../lib/functions";
 import {
   cancelVideoUpload,
   startVideoUpload,
   transferVideo,
+  VideoPartRequestError,
   VideoUploadCompletedError,
   VideoUploadValidationError,
   type VideoUploadSession,
@@ -24,6 +25,7 @@ import { whenItsTurn } from "../../lib/wait-for-turn";
 import { FileHistoryList } from "./FileHistoryList";
 import { VideoReplacementReview, type WaitingVideoVersion } from "./VideoReplacementReview";
 import "./MediaReplaceButton.css";
+import { failureMessage, uploadUnanswered } from "../../lib/upload-failure";
 
 const ACCEPT = ".mp4,.m4v,.mov,.webm,.mpeg,.mpg,.mkv,.avi,.wmv,.mxf";
 const restoreTime = new Intl.DateTimeFormat("en-US", {
@@ -37,6 +39,19 @@ const videoVersion = (asset: SourceMediaAssetSummary) =>
   JSON.stringify([asset.fileVersion, asset.approvalVersions?.viewingCopy]);
 const observedState = (asset: SourceMediaAssetSummary) =>
   JSON.stringify([videoVersion(asset), asset.replacement?.state, asset.replacement?.errorCode]);
+const UPLOAD_GONE_MESSAGE =
+  "The saved upload is no longer available. Choose Replace file to start again. The current file is unchanged.";
+/** A failed file upload names the button that continues it. Another failed action keeps its own reason. */
+function replacementFailure(cause: unknown, uploading: boolean, saved: boolean): string {
+  // Before the upload started, these answers are about the video itself, and the server says what is wrong.
+  if (uploading && saved && cause instanceof HttpError && [404, 410].includes(cause.status)) return UPLOAD_GONE_MESSAGE;
+  const stopped =
+    cause instanceof VideoPartRequestError ||
+    (!(cause instanceof HttpError) && !(cause instanceof RequestNotDispatchedError) && uploadUnanswered(cause));
+  if (uploading && saved && stopped)
+    return "The new video did not finish uploading. Choose Resume replacement, then select the same file.";
+  return failureMessage(cause, "The request failed. The current video is unchanged.");
+}
 interface SavedTransfer {
   requestId: string;
   expectedVersion: number;
@@ -359,9 +374,7 @@ export function VideoReplaceButton({
       setError(
         controller.current.signal.aborted
           ? "Upload paused. Choose the same file to resume, or cancel the saved replacement."
-          : cause instanceof Error
-            ? cause.message
-            : "The request failed. The current video is unchanged.",
+          : replacementFailure(cause, Boolean(file), Boolean(transfer.current?.session)),
       );
       if (
         file &&
@@ -392,7 +405,7 @@ export function VideoReplaceButton({
     try {
       const saved = transfer.current;
       if (!saved?.session)
-        throw Error("Choose the original file again to recover the upload session before canceling.");
+        throw Error("Choose Resume replacement and select the original file again. Then you can cancel this upload.");
       await cancelVideoUpload(getIdToken, asset.sourceId, saved.session);
       store();
       setError("");
@@ -407,10 +420,8 @@ export function VideoReplaceButton({
       } else if (cause instanceof HttpError && [404, 410].includes(cause.status)) {
         store();
         setError("");
-        setMessage(
-          "The saved upload is no longer available. Choose Replace file to start again. The current file is unchanged.",
-        );
-      } else setError(cause instanceof Error ? cause.message : "Cancellation failed. Try again.");
+        setMessage(UPLOAD_GONE_MESSAGE);
+      } else setError(failureMessage(cause, "Cancellation failed. Try again."));
     } finally {
       inFlight.current = false;
       if (alive.current) {

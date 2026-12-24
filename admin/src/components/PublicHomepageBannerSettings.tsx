@@ -5,6 +5,7 @@ import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { useResolvedMediaAssets } from "./useResolvedMediaAsset";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { type ContextType, type FormEvent, useEffect, useState } from "react";
 import { ContentShelfSources } from "./ContentShelfPicker";
 import { BannerPageExclusions } from "./BannerPageExclusions";
@@ -545,6 +546,8 @@ export function PublicHomepageBannerSettings({
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [draft, setDraft] = useState<BannerDraft>(draftFromValues(DEFAULT_VALUES));
   const [dateDraftErrors, setDateDraftErrors] = useState<DateDraftErrors>({});
+  // A new number mounts the date fields again, which drops half-typed text they hold.
+  const [dateFields, setDateFields] = useState(0);
   const [pending, setPending] = useState<"save" | "publish" | null>(null);
   const [actionState, setActionState] = useState<ActionState>({ type: "idle" });
   const { publication, observe, retry, retrying, refresh, needsRefresh } = useSettingsPublication(
@@ -1005,6 +1008,7 @@ export function PublicHomepageBannerSettings({
               <legend className="sr-only">Optional schedule</legend>
               <div className="record-field-group-fields">
                 <FieldRenderer
+                  key={`startsAt-${dateFields}`}
                   additionalDescriptionId={errors.schedule ? "public-banner-schedule-error" : undefined}
                   error={errors.startsAt}
                   field={STARTS_AT_FIELD}
@@ -1015,6 +1019,7 @@ export function PublicHomepageBannerSettings({
                   value={content.startsAt}
                 />
                 <FieldRenderer
+                  key={`endsAt-${dateFields}`}
                   additionalDescriptionId={errors.schedule ? "public-banner-schedule-error" : undefined}
                   error={errors.endsAt}
                   field={ENDS_AT_FIELD}
@@ -1160,6 +1165,20 @@ export function PublicHomepageBannerSettings({
               {actionState.message ?? "The homepage banner could not be published. Try again."}
             </InlineMessage>
           ) : null}
+          <SettingsVersions
+            settingsId={PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty || !isValid(dateDraftErrors)}
+            disabled={pending !== null}
+            toDraft={(values) => draftFromValues(separateHomepageBannerContent(values))}
+            onReplace={(next) => {
+              setDateDraftErrors({});
+              setDateFields((current) => current + 1);
+              edit(() => next);
+            }}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}

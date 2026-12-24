@@ -144,7 +144,7 @@ describe("Public election results", () => {
       expect(compatibility.requiredElectionResultsVersion(document)).toBe(2);
       expect(compatibility.candidateSupportsOwnedElectionResults({ visible: true }, document, { electionResultsVersion: 1 })).toBe(false);
       expect(compatibility.candidateSupportsOwnedElectionResults({ visible: true }, document, { electionResultsVersion: 2 })).toBe(true);
-      expect(compatibility.supportsElectionResults(document, { electionResultsVersion: 3 })).toBe(false);
+      expect(compatibility.supportsElectionResults(document, { electionResultsVersion: 4 })).toBe(false);
     }
     expect(compatibility.supportsElectionResults({ blocks: [electionBlock()] }, { electionResultsVersion: 2 })).toBe(true);
   });

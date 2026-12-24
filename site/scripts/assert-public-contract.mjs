@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { checkProductionContent } from "./public-contract-mode.mjs";
 import { countSafeExternalLinks, serviceDonationLinks } from "./public-contract-links.mjs";
+import { cmsRoutedContentEnabled } from "../src/lib/build-target.ts";
+import { htmlDeclaresNoindex } from "../src/lib/sitemap-noindex.ts";
 
 const siteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(siteRoot, "..");
@@ -498,6 +500,26 @@ const sitemap = read(path.join(distRoot, "sitemap-0.xml"));
 requireText(sitemap, "https://njpbs.org/give/", "dist/sitemap-0.xml");
 forbidText(sitemap, "https://njpbs.org/donate/", "dist/sitemap-0.xml");
 
+// Code decides these pages, so a build that hides or leaks one is wrong. Contact,
+// FAQ, Schedule and Staff follow their saved search setting and are not listed here.
+const OPEN_LIST_PAGES = ["programs", "events", ...(cmsRoutedContentEnabled(process.env) ? ["posts", "feeds"] : [])];
+const HIDDEN_PAGES = ["donate", "search", "es/search", "shows"];
+for (const [pages, hidden] of [
+  [OPEN_LIST_PAGES, false],
+  [HIDDEN_PAGES, true],
+]) {
+  for (const page of pages) {
+    const file = path.join(distRoot, page, "index.html");
+    const label = `dist/${page}/index.html`;
+    const listed = sitemap.includes(`<loc>https://njpbs.org/${page}/</loc>`);
+    if (htmlDeclaresNoindex(read(file)) !== hidden) fail(`${label} must ${hidden ? "" : "not "}be noindex`);
+    if (listed === hidden) fail(`${label} must ${hidden ? "not " : ""}be in the sitemap`);
+    // A list repeats the text of its Posts, so site search would return the list and keep withdrawn text.
+    if (!hidden && read(file).includes("data-pagefind-body")) fail(`${label} must stay out of site search`);
+  }
+}
+if (!htmlDeclaresNoindex(read(path.join(distRoot, "404.html")))) fail("dist/404.html must be noindex");
+
 if (checkProductionContent("faq")) {
   const faqHtml = normalizeHtmlEntities(read(path.join(distRoot, "faq", "index.html")));
   requireText(faqHtml, "What is changing at NJ PBS?", "dist/faq/index.html");
@@ -506,7 +528,6 @@ if (checkProductionContent("faq")) {
     "Beginning July 1, 2026, Montclair State University is the new operator of NJ PBS.",
     "dist/faq/index.html",
   );
-  requireText(faqHtml, 'name="robots" content="noindex, nofollow"', "dist/faq/index.html");
   requireText(faqHtml, DONATE_URL, "dist/faq/index.html");
   requireText(faqHtml, `href="${NJPBS_EMAIL_URL}"`, "dist/faq/index.html");
   requireText(faqHtml, 'href="tel:+18008826622"', "dist/faq/index.html");
@@ -516,7 +537,6 @@ if (checkProductionContent("faq")) {
 
 if (checkProductionContent("contact")) {
   const contactHtml = read(path.join(distRoot, "contact", "index.html"));
-  requireText(contactHtml, 'name="robots" content="noindex, nofollow"', "dist/contact/index.html");
   requireText(contactHtml, `href="${NJPBS_EMAIL_URL}"`, "dist/contact/index.html");
   requireText(contactHtml, 'href="tel:+18008826622"', "dist/contact/index.html");
   requireText(contactHtml, 'href="/faq/"', "dist/contact/index.html");

@@ -235,9 +235,11 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
   const families = target.environment === "development" ? "posts" : variable("NO_BUILD_POST_FAMILIES");
   if (families !== undefined && families !== "posts") stateError("The candidate Post family metadata is invalid");
   const electionResultsMarker = variable("ELECTION_RESULTS_VERSION");
-  if (electionResultsMarker !== undefined && !["0", "1", "2"].includes(electionResultsMarker))
+  if (electionResultsMarker !== undefined && !["0", "1", "2", "3"].includes(electionResultsMarker))
     stateError("The candidate election results metadata is invalid");
-  const electionResultsVersion = ["1", "2"].includes(electionResultsMarker) ? Number(electionResultsMarker) : undefined;
+  const electionResultsVersion = ["1", "2", "3"].includes(electionResultsMarker)
+    ? Number(electionResultsMarker)
+    : undefined;
   const dataFigureMarker = variable("DATA_FIGURE_VERSION");
   if (dataFigureMarker !== undefined && dataFigureMarker !== "1")
     stateError("The candidate data figure metadata is invalid");

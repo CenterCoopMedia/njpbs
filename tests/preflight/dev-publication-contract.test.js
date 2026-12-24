@@ -238,7 +238,7 @@ describe("development renderer, version and baseline boundaries", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it.each([1, 2])("restores the exact sealed server/client graph with election version %s without a compiler", async electionResultsVersion => {
+  it.each([1, 2, 3])("restores the exact sealed server/client graph with election version %s without a compiler", async electionResultsVersion => {
     const accepted = { ...release, electionResultsVersion };
     if (electionResultsVersion === 2) expect(createHash("sha256").update(JSON.stringify(accepted) + "\n").digest("hex"))
       .toBe("c40a06f6d29f6598b486833a6e0b7fc95eafaa9d5c6ac59068dbf5fcf5ab7a7c");
@@ -298,7 +298,7 @@ describe("development renderer, version and baseline boundaries", () => {
     ...[0, 5, "2", true, null].map(value => [`pageReaderVersion=${JSON.stringify(value)}`, { ...release, pageReaderVersion: value }]),
     ...Object.keys(release).map(key => [`missing ${key}`, Object.fromEntries(Object.entries(release).filter(([name]) => name !== key))]),
     ...["liveBlogVersion", "electionResultsVersion"].flatMap(key =>
-      [0, key === "electionResultsVersion" ? 3 : 2, "1", "2", null, true].map(value =>
+      [0, key === "electionResultsVersion" ? 4 : 2, "1", "2", null, true].map(value =>
         [`${key}=${JSON.stringify(value)}`, { ...release, [key]: value }])),
   ])("refuses matching server/client seals with %s before replacing files", async (_problem, changed) => {
     const site = join(directory, "restored-site");

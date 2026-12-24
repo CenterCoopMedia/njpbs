@@ -56,8 +56,8 @@ export function publicWorkerCandidateRendererContract(rendererRelease: unknown, 
     rendererRelease !== null &&
     typeof rendererRelease === "object" &&
     "electionResultsVersion" in rendererRelease &&
-    [1, 2].includes(rendererRelease.electionResultsVersion as number)
-      ? (rendererRelease.electionResultsVersion as 1 | 2)
+    [1, 2, 3].includes(rendererRelease.electionResultsVersion as number)
+      ? (rendererRelease.electionResultsVersion as 1 | 2 | 3)
       : undefined;
   const liveBlog =
     rendererRelease !== null &&

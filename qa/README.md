@@ -22,7 +22,8 @@ npm ci
 
 - `audit_dist.py` checks built HTML, links, metadata, and the sitemap. Run
   `python3 qa/audit_dist.py site/dist`. Add `--coming-soon` for a
-  `PUBLIC_ONLY` build.
+  `PUBLIC_ONLY` build. Add `--saved-settings` for a build that reads saved CMS
+  Pages, because staff can hide those Pages from search engines.
 - `axe_scan_browser_test.py` checks full-homepage native scrolling and mobile Menu/Escape behavior, and
   coming-soon scene selection, automatic rotation, pause/resume and reduced
   motion. Run `python3 qa/axe_scan_browser_test.py --base

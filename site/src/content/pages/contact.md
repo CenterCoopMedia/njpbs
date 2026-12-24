@@ -4,7 +4,7 @@ description: "Email or call NJ PBS for viewer, member, Passport, donation, and s
 order: 22
 priority: true
 draft: false
-noindex: true
+noindex: false
 conditional: false
 sections:
   - "How to contact NJ PBS"

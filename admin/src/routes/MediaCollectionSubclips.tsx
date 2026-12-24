@@ -11,6 +11,7 @@ import type { SourceMediaAssetSummary } from "../lib/source-media";
 import { formatMediaDuration } from "../lib/media-format";
 
 import { VideoPoster, VideoPreview } from "./SourceMediaLibrary";
+import { failureMessage } from "../lib/upload-failure";
 
 const replacedMessage = "This clip belongs to a previous video file.";
 const unavailableRangeMessage = "This range is unavailable in the current viewing copy.";
@@ -69,8 +70,7 @@ export function MediaCollectionSubclips({
       if (controller.signal.aborted) return;
       setOpened(result);
     } catch (failure) {
-      if (!controller.signal.aborted)
-        setError(failure instanceof Error ? failure.message : "This collection clip could not be opened.");
+      if (!controller.signal.aborted) setError(failureMessage(failure, "This collection clip could not be opened."));
     } finally {
       if (!controller.signal.aborted) setPending(undefined);
       active.current = undefined;

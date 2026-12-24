@@ -89,7 +89,7 @@ function descriptor(raw) {
   exact(raw.capabilities, ["dataHubCompositionVersion", "liveBlogVersion", "electionResultsVersion"]);
   if (
     Object.entries(raw.capabilities).some(([key, value]) =>
-      key === "electionResultsVersion" ? ![1, 2].includes(value) : value !== 1,
+      key === "electionResultsVersion" ? ![1, 2, 3].includes(value) : value !== 1,
     )
   )
     reject();

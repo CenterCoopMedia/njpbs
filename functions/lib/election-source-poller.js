@@ -157,7 +157,7 @@ async function hold({ firestore, ref, captured, now, error, pause = false }) {
   });
 }
 function supportsExpectedVote(capability) {
-  return capability?.servingEnabled === true && capability.electionResultsVersion === 2;
+  return capability?.servingEnabled === true && capability.electionResultsVersion >= 2;
 }
 async function accept({ firestore, ref, captured, roster, source, now }) {
   return firestore.runTransaction(async (transaction) => {

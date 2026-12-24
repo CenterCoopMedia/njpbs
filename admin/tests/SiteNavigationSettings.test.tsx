@@ -12,6 +12,7 @@ import type {
   GetSettingsResponse,
   MutateSettingsResponse,
 } from "../src/lib/functions";
+import { SettingsVersionsContext } from "../src/components/SettingsVersions";
 import { DEFAULT_SITE_NAVIGATION } from "../../packages/content-core/src/cms-settings";
 
 function documentResponse(
@@ -540,6 +541,43 @@ describe("Site navigation settings", () => {
         "Save draft keeps your changes as a draft. The public site does not change. Publish updates the public site from the saved draft.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["without Posts browsing", undefined],
+    ["without an archive layout", { groups: [] }],
+  ])("keeps the saved archive layout when staff use an earlier version %s", async (_name, earlierBrowse) => {
+    const archiveLayout = { sections: ["posts", "browse"] as const, columns: 2 as const };
+    const saved: SiteNavigationValues = { ...DEFAULT_SITE_NAVIGATION, postsBrowse: { groups: [], archiveLayout } };
+    const first = { ...DEFAULT_SITE_NAVIGATION.header[0]!, label: "Earlier label" };
+    const earlier = {
+      ...DEFAULT_SITE_NAVIGATION,
+      header: [first, ...DEFAULT_SITE_NAVIGATION.header.slice(1)],
+      ...(earlierBrowse ? { postsBrowse: earlierBrowse } : {}),
+    };
+    const settings = { schemaVersion: 2, values: saved, version: 4 };
+    const props = transport({
+      load: vi.fn(async () => ({ success: true as const, found: true as const, id: SITE_NAVIGATION_SETTINGS_ID, settings })),
+    });
+    render(
+      <SettingsVersionsContext.Provider
+        value={async () => [
+          { version: 2, publishedAt: "2026-12-20T15:00:00.000Z", publishedBy: null, values: earlier },
+        ]}
+      >
+        <SiteNavigationSettings {...props} />
+      </SettingsVersionsContext.Provider>,
+    );
+    const details = (await screen.findByText("Earlier published versions")).closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    fireEvent.click(await screen.findByRole("button", { name: "Use version 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(props.save).toHaveBeenCalledTimes(1));
+    const values = vi.mocked(props.save).mock.calls[0]![0].values as SiteNavigationValues;
+    expect(values.header[0]!.label).toBe("Earlier label");
+    expect(values.postsBrowse).toEqual({ groups: [], archiveLayout });
   });
 
   it("maps validator paths to readable messages", () => {

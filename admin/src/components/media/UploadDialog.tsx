@@ -66,6 +66,7 @@ import {
 import { placeLibraryUpload } from "../../lib/upload-collections";
 import {
   draftFor,
+  MAX_ACTIVE_TRANSFERS,
   metadataFor,
   videoTransferQueue,
   type Transfer,
@@ -86,6 +87,7 @@ import { UploadStartingDetails } from "./UploadStartingDetails";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";
 import { focusIsLost } from "../../lib/focus-lost";
+import { failureMessage } from "../../lib/upload-failure";
 
 type Selection = { kind: "library"; id: string } | { kind: "video"; id: string } | null;
 
@@ -656,6 +658,10 @@ export function UploadDialogBody({
             }),
       };
     }),
+    ...sentVideoRows(video, () => {
+      // Only a caller's dialog waits for its videos. The general dialog stays ready for other files.
+      if (caller) setStarted(true);
+    }),
     ...videoRows.map((row) => ({
       key: `video-${row.id}`,
       name: row.name,
@@ -765,6 +771,7 @@ export function UploadDialogBody({
   const attentionCount =
     lookupVideos.length +
     video.restored.length +
+    video.sent.filter((row) => video.snapshot.states[row.id]?.error).length +
     rejected.length +
     libraryItems.filter((item) => item.status === "failed").length +
     videoHeld;
@@ -838,6 +845,10 @@ export function UploadDialogBody({
   // details makes it ready again.
   const libraryFailed = libraryItems.some((item) => item.status === "failed");
   const libraryStopped = finishedItems.some((item) => item.savedBeforeStop);
+  const videosStopped =
+    caller?.scope === "video" &&
+    video.snapshot.active.length === 0 &&
+    !video.snapshot.transfers.some((row) => row.queued);
   useEffect(() => {
     if (!started) return;
     const reset = () => {
@@ -847,7 +858,7 @@ export function UploadDialogBody({
     // A caller's dialog stays open while its batch runs. Once the batch has stopped with a failure,
     // Start works again, also when a stopped batch left files it never reached.
     if (caller) {
-      if ((libraryFailed || libraryStopped) && !working) reset();
+      if ((libraryFailed || libraryStopped || videosStopped) && !working) reset();
       return;
     }
     if (libraryWaiting) return;
@@ -860,7 +871,7 @@ export function UploadDialogBody({
     finish();
     // finish only reads module stores.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, caller, libraryWaiting, libraryFailed, libraryStopped, working, lookupVideos.length]);
+  }, [started, caller, libraryWaiting, libraryFailed, libraryStopped, videosStopped, working, lookupVideos.length]);
 
   const accept = !caller
     ? universalUploadAccept()
@@ -1188,10 +1199,53 @@ async function keepTypedDetails(
     tell(" The details you entered were saved to it.", saved.asset);
     return { asset: saved.asset, reuse: reuse(true) };
   } catch (error) {
-    const reason = error instanceof Error && error.message ? ` ${error.message}` : "";
-    tell(` The details you entered could not be saved to it.${reason} Add them to the existing file.`);
+    const reason = failureMessage(error, "");
+    tell(` The details you entered could not be saved to it.${reason && ` ${reason}`} Add them to the existing file.`);
     return { asset, reuse: reuse(false) };
   }
+}
+
+/** Rows for videos that run or that stopped, with progress, the reason for a stop, and Try again. */
+function sentVideoRows(video: ReturnType<typeof useVideoIntake>, onResumed: () => void): FileRow[] {
+  const { queue, sent, snapshot } = video;
+  return sent.map((row) => {
+    const state = snapshot.states[row.id];
+    const canceling = snapshot.cancelingIds.includes(row.id);
+    const running = snapshot.active.includes(row.id) || Boolean(row.queued);
+    const disabled = !snapshot.ownsQueue || snapshot.isClearing || canceling;
+    const resume = () => {
+      if (queue!.resume(row) === "started") onResumed();
+    };
+    return {
+      key: `sent-${row.id}`,
+      name: row.name,
+      icon: "video",
+      meta: canceling
+        ? "Canceling upload."
+        : state?.phase === "finishing"
+          ? "Bytes uploaded. Verifying the upload."
+          : state?.phase === "uploading"
+            ? `Uploading ${Math.min(100, Math.floor((state.bytes / row.size) * 100))}%`
+            : state?.phase === "waiting"
+              ? "Uploaded. Waiting for its turn."
+              : running
+                ? "Waiting to upload."
+                : "Upload paused.",
+      error: state?.error,
+      selection: null,
+      onRemove: disabled ? undefined : () => queue!.startCancel(row),
+      removeLabel: `Cancel ${row.name}`,
+      ...(running
+        ? {}
+        : {
+            resume: {
+              label: `Try again for ${row.name}`,
+              text: "Try again",
+              onResume: disabled || snapshot.active.length >= MAX_ACTIVE_TRANSFERS ? undefined : resume,
+            },
+          }),
+    };
+  });
 }
 
 /** The video queue for the dialog. With no video library, the dialog takes no videos. */
@@ -1206,6 +1260,7 @@ function useVideoIntake(
   queue: VideoTransferQueue | null;
   snapshot: VideoTransferSnapshot;
   prepared: readonly Transfer[];
+  sent: readonly Transfer[];
   restored: readonly Transfer[];
 } {
   const queue = sourceId ? videoTransferQueue(userId, sourceId) : null;
@@ -1253,10 +1308,12 @@ function useVideoIntake(
   const prepared = snapshot.transfers.filter(
     (row) => !row.session && row.startRequested === false && !row.queued && queue?.hasFile(row.id),
   );
+  // Videos that run, or that stopped. The shell tray does not show them while this dialog is open.
+  const sent = queue ? snapshot.transfers.filter((row) => queue.hasFile(row.id) && !prepared.includes(row)) : [];
   // Saved transfers whose file this tab no longer has. While the dialog shows the queue, the shell
   // tray does not, so the dialog offers their recovery: choose the file again, or cancel.
   const restored = queue ? snapshot.transfers.filter((row) => !queue.hasFile(row.id)) : [];
-  return { queue, snapshot, prepared, restored };
+  return { queue, snapshot, prepared, sent, restored };
 }
 
 /**

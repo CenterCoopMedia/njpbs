@@ -68,6 +68,7 @@ vi.mock("../src/lib/source-media-upload", () => ({
   VideoUploadValidationError: class extends Error {},
   startVideoUpload: vi.fn(),
   findVideoUploadSession: vi.fn(),
+  reportVideoUploadStopped: vi.fn(async () => {}),
   transferVideo: vi.fn(),
   cancelVideoUpload: vi.fn(async () => ({ success: true, canceled: true })),
 }));
@@ -401,6 +402,23 @@ describe("upload dialog", () => {
     expect(uploadBatchRows()).toEqual([
       expect.objectContaining({ name: "shore.png", status: "failed", message: "Choose a video file." }),
     ]);
+  });
+
+  it("shows a caller's video that stopped, and hands it over after Try again", async () => {
+    vi.mocked(transferVideo)
+      .mockRejectedValueOnce(new Error("The connection failed."))
+      .mockResolvedValueOnce({ id: "clip", kind: "video", name: "clip" } as never);
+    const onUploaded = vi.fn();
+    renderDialog({ videoSourceId: "video-library", caller: { scope: "video", onUploaded } });
+    act(() => routeChosenFiles([video()]));
+    fireEvent.click(await screen.findByRole("button", { name: "Start upload (1 file)" }));
+    const again = await screen.findByRole("button", { name: "Try again for clip.mp4" });
+    expect(screen.queryByText(/This closes when the upload finishes/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel clip.mp4" })).toBeEnabled();
+    await waitFor(() => expect(again).toBeEnabled());
+    fireEvent.click(again);
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+    expect(uploadDialogRequest()).toBeNull();
   });
 
   it("says files are preparing and holds Start until their queue lists them", async () => {

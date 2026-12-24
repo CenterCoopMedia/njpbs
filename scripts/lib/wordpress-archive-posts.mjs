@@ -448,7 +448,10 @@ function withLostLine(story, blocks, player) {
 }
 
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
-function convertWithPhotos(story, { source, lookup, media, links, names, hidesPhoto, gonePlayers = new Set() }) {
+function convertWithPhotos(
+  story,
+  { source, lookup, media, links, names, hidesPhoto, gonePlayers = new Set(), tables },
+) {
   const options = {
     hidesPhoto,
     permalink: story.permalink,
@@ -464,6 +467,7 @@ function convertWithPhotos(story, { source, lookup, media, links, names, hidesPh
   const address = (url) => links.get(url) ?? url;
   const { html, inserts } = storyBodyHtml(story, {
     ...lookup,
+    tables,
     imageAsset: (url) => (url ? options.mediaByUrl.get(url) : undefined),
     author: (login) => lookup.author(login, names && bylineName(names, login)),
   });

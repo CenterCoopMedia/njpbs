@@ -1,7 +1,7 @@
 import { CONNECTION_FAILED_MESSAGE, HttpError, RequestNotDispatchedError } from "./functions";
 
-// What a failed upload tells staff, and whether sending the same file again can work (#282, #1652).
-// The upload list never shows a browser's, parser's or sign-in library's own error text. Those errors
+// What a failed upload or another media request tells staff, and whether sending the same file again can work
+// (#282, #1652). Staff never see a browser's, parser's or sign-in library's own error text. Those errors
 // carry a name of their own (TypeError, SyntaxError, DOMException, FirebaseError). Boardwalk's own
 // messages are plain Errors or the server's answer, so any other error, also one nobody has seen yet,
 // gets the caller's plain sentence.
@@ -12,8 +12,8 @@ function connectionFailed(error: unknown): boolean {
   return message === CONNECTION_FAILED_MESSAGE || code === "auth/network-request-failed" || name === "NetworkError";
 }
 
-export function uploadFailureMessage(error: unknown, fallback: string): string {
-  if (error instanceof RequestNotDispatchedError) return uploadFailureMessage(error.cause, fallback);
+export function failureMessage(error: unknown, fallback: string): string {
+  if (error instanceof RequestNotDispatchedError) return failureMessage(error.cause, fallback);
   if (connectionFailed(error)) return CONNECTION_FAILED_MESSAGE;
   const written = error instanceof HttpError || (error instanceof Error && error.name === "Error");
   return (written && error.message) || fallback;

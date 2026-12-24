@@ -11,6 +11,7 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError, readWordPressArchive } from "./lib/wordpress-archive-interchange.mjs";
+import { letters } from "./lib/wordpress-archive-shortcodes.mjs";
 import { mapArchiveTaxonomy, storyTermMapper } from "./lib/wordpress-archive-taxonomy.mjs";
 import {
   IMPORT_ACTOR,
@@ -38,6 +39,7 @@ const {
 
 const { STORIES: ARCHIVE_STORIES } = require("../functions/lib/spotlight-archive.js");
 const { ARCHIVE_MEDIA } = require("../functions/lib/spotlight-archive-media.js");
+const { dataTableError } = require("../functions/lib/data-table.js");
 const RECORDS = "wordpressArchivePosts";
 const MAX_BYLINE_MAP_BYTES = 1024 * 1024;
 const { postSlugCandidate } = postSlugContract;
@@ -163,7 +165,12 @@ export async function archiveContext({
   archiveMedia = false,
   keptPhotos = [],
   gonePlayers = new Set(),
+  tables = [],
 }) {
+  for (const { slug, title, csv } of tables) {
+    const problem = dataTableError({ title, csv, source: "", sourceHref: "" });
+    if (problem) throw new ArchiveInputError(`Table ${slug}: ${problem}`);
+  }
   const { source, rows } = await readArchiveRows(file);
   const stories = rows.filter((row) => row.kind === "story");
   completeStories(stories);
@@ -187,6 +194,7 @@ export async function archiveContext({
     stories,
     keptPhotos,
     gonePlayers,
+    tables: new Map(tables.map(({ slug, title, csv }) => [letters(slug), { title, csv }])),
     lookup,
     media,
     slugs,

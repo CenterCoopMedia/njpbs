@@ -441,7 +441,7 @@ export async function assertReleaseRendererSeals(
     seal.rendererSha !== commitSha ||
     Object.hasOwn(seal, "environment") ||
     (publicSeal?.dataHubCompositionVersion !== undefined && publicSeal?.dataHubReportingVersion !== 1) ||
-    (publicSeal?.electionResultsVersion !== undefined && ![1, 2].includes(publicSeal?.electionResultsVersion)) ||
+    (publicSeal?.electionResultsVersion !== undefined && ![1, 2, 3].includes(publicSeal?.electionResultsVersion)) ||
     (publicSeal?.liveBlogVersion !== undefined && publicSeal?.liveBlogVersion !== 1) ||
     (publicSeal?.pageReaderVersion !== undefined &&
       !pageReaderContract.isPageReaderVersion(publicSeal.pageReaderVersion)) ||
@@ -454,7 +454,7 @@ export async function assertReleaseRendererSeals(
       ...(publicSeal?.spanishPostVersion === 1 ? { spanishPostVersion: 1 } : {}),
       ...(publicSeal?.spotlightRouteVersion === 1 ? { spotlightRouteVersion: 1 } : {}),
       ...(publicSeal?.pageReaderVersion !== undefined ? { pageReaderVersion: publicSeal.pageReaderVersion } : {}),
-      ...([1, 2].includes(publicSeal?.electionResultsVersion)
+      ...([1, 2, 3].includes(publicSeal?.electionResultsVersion)
         ? { electionResultsVersion: publicSeal.electionResultsVersion }
         : {}),
     })

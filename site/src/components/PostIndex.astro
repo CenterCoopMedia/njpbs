@@ -71,7 +71,14 @@ const browseConfig = navigation && "postsBrowse" in navigation ? navigation.post
 const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT;
 ---
 
-<PublicSiteLayout title="Posts" description="The latest posts from NJ PBS." preview={false} canonicalPath="/posts/">
+<PublicSiteLayout
+  title="Posts"
+  description="The latest posts from NJ PBS."
+  preview={false}
+  noindex={false}
+  searchable={false}
+  canonicalPath="/posts/"
+>
   <section class="post-index" data-post-index data-archive-layout={JSON.stringify(archiveLayout)}>
     <script is:inline set:html={POSTS_INDEX_SCRIPT} />
     <header class="post-index__head">

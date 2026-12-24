@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONNECTION_FAILED_MESSAGE, HttpError, RequestNotDispatchedError } from "../src/lib/functions";
 import { uploadThroughOutages } from "../src/lib/media-upload";
-import { uploadFailureMessage, uploadNeedsChanges } from "../src/lib/upload-failure";
+import { failureMessage, uploadNeedsChanges } from "../src/lib/upload-failure";
 import { waitsForConnection } from "../src/lib/upload-wait";
 
 const lost = () => new TypeError(CONNECTION_FAILED_MESSAGE);
@@ -27,12 +27,12 @@ describe("upload failure text", () => {
     ["a request that never left", new RequestNotDispatchedError(new TypeError("Load failed")), "Plain words."],
     ["something that is not an error", "boom", "Plain words."],
   ])("never shows the words of %s", (_source, error, shown) => {
-    expect(uploadFailureMessage(error, "Plain words.")).toBe(shown);
+    expect(failureMessage(error, "Plain words.")).toBe(shown);
   });
 
   it("keeps the server's answer and Boardwalk's own messages", () => {
-    expect(uploadFailureMessage(new HttpError(413, "This file is too large."), "Plain words.")).toBe("This file is too large.");
-    expect(uploadFailureMessage(new Error("The upload took too long. Try again."), "Plain words.")).toBe(
+    expect(failureMessage(new HttpError(413, "This file is too large."), "Plain words.")).toBe("This file is too large.");
+    expect(failureMessage(new Error("The upload took too long. Try again."), "Plain words.")).toBe(
       "The upload took too long. Try again.",
     );
   });
