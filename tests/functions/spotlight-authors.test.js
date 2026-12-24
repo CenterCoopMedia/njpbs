@@ -44,6 +44,15 @@ it("lists a person's stories on one page, and keeps organizations and staff page
     expect(await readArchiveAuthor(firestore, path)).toBeNull();
 });
 
+it("lists one of two equal stories, the first published", async () => {
+  const same = (number, title, date) => firestore.doc(`spotlightArchiveStories/wp-example-news-${number}`).set({ slug: `story-${number}`,
+    published: { metadata: { title, date, slug: `story-${number}`, credits: [{ kind: "custom", name: "Ann Reed" }] } } });
+  await Promise.all([same(1000, "Rail", "2012-01-02"), same(999, "Rail", "2012-01-02"), same(998, "Rail", "2012-01-03"), same(997, "Road", "2012-01-02")]);
+  await indexSpotlightAuthors({ firestore, map, apply: true });
+  const { total, stories } = await readArchiveAuthor(firestore, "/authors/ann-reed/");
+  expect([total, stories.map(({ slug }) => slug)]).toEqual([3, ["story-998", "story-997", "story-999"]]);
+});
+
 it("shows what readers see of a story that staff edited or removed", async () => {
   await Promise.all([1, 2, 3].map(number => save(number, "Ann Reed")));
   await indexSpotlightAuthors({ firestore, map, apply: true });

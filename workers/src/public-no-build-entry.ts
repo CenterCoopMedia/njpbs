@@ -20,6 +20,7 @@ import { archiveAuthorResponse } from "./public-archive-author";
 import { archiveListResponse, withArchiveSitemap } from "./public-archive-lists";
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
 import { archiveStoryResponse } from "./public-archive-story";
+import { withMainStory } from "./public-archive-double";
 import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { holdLargeFiles } from "./held-large-files";
@@ -247,5 +248,7 @@ async function serve(
     readStaff: (path) => env.CMS_API.getNoBuildPage(path, rendererSha, "HEAD"),
   });
   const page = await storyUnavailableResponse(request, author, fetchAsset);
-  return target.environment === "development" ? withArchiveSitemap(request, withTopicLinks(request, page)) : page;
+  if (target.environment !== "development") return page;
+  const linked = withArchiveSitemap(request, withTopicLinks(request, page));
+  return withMainStory(request, linked, (slug) => env.CMS_API.getSpotlightMainStory(slug));
 }

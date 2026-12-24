@@ -75,6 +75,14 @@ function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
   return [...[...authors.values()].map(authorDocument), ...moved];
 }
 
+/** Some stories are in the archive two times, with one title and one date. The list shows the first published. */
+function listedRows(rows) {
+  const number = ([id]) => Number(id.split("-").at(-1));
+  const first = new Map();
+  for (const row of rows.toSorted((a, b) => number(b) - number(a))) first.set(`${row[2]} ${row[1]}`, row);
+  return rows.filter((row) => first.get(`${row[2]} ${row[1]}`) === row);
+}
+
 /** The first page of each author with more than one story, for the sitemap. */
 async function archiveAuthorPaths(firestore) {
   const found = await firestore.collection(AUTHORS).where("total", ">", 1).select("slug", "staff").get();
@@ -96,9 +104,10 @@ async function readArchiveAuthor(firestore, path) {
   if (author?.staff && author.total && path === `/authors/${slug}/`)
     return { moved: authorPath(author), temporary: true };
   if (!author || author.staff !== Boolean(atStaff) || path !== authorPath(author, page)) return null;
-  const pages = Math.ceil(author.total / AUTHOR_PAGE_SIZE);
+  const listed = listedRows(JSON.parse(author.rows));
+  const pages = Math.ceil(listed.length / AUTHOR_PAGE_SIZE);
   if (page > pages) return null;
-  const rows = JSON.parse(author.rows).slice((page - 1) * AUTHOR_PAGE_SIZE, page * AUTHOR_PAGE_SIZE);
+  const rows = listed.slice((page - 1) * AUTHOR_PAGE_SIZE, page * AUTHOR_PAGE_SIZE);
   const read = async (collection, ids, fieldMask) =>
     ids.length
       ? (await firestore.getAll(...ids.map((id) => firestore.doc(`${collection}/${id}`)), { fieldMask })).map((doc) => [
@@ -119,7 +128,7 @@ async function readArchiveAuthor(firestore, path) {
     const post = takenOver(posts.get(id), owner === id ? undefined : posts.get(owner));
     return post === null ? [] : [{ title: post?.title ?? title, date, slug: post?.slug ?? storySlug }];
   });
-  return { name: author.name, path: authorPath(author), total: author.total, page, pages, stories };
+  return { name: author.name, path: authorPath(author), total: listed.length, page, pages, stories };
 }
 
 /**

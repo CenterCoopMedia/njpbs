@@ -89,6 +89,7 @@ function matchExpression(query: string): string {
  */
 export class SpotlightStories extends DurableObject<Env> {
   #filters: Pick<SpotlightSearchReply, "topics" | "years"> | null = null;
+  #doubles: { listed: string; main: Map<string, string> } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -116,6 +117,7 @@ export class SpotlightStories extends DurableObject<Env> {
   save(changes: SpotlightStoryChange[]): number {
     const { sql } = this.ctx.storage;
     this.#filters = null;
+    this.#doubles = null;
     this.ctx.storage.transactionSync(() => {
       for (const { id, row } of changes) {
         const [old] = sql.exec<{ n: number }>("SELECT n FROM story WHERE id = ?", id);
@@ -162,6 +164,32 @@ export class SpotlightStories extends DurableObject<Env> {
     return sql.exec<{ total: number }>("SELECT count(*) AS total FROM story").one().total;
   }
 
+  /**
+   * Some stories are in the archive two times, with one title and one date. Often one is a teaser of
+   * the other. Both keep their address, and the lists show one: the copy from the old site before a
+   * Post, and then the first published, which is the full story.
+   */
+  #double() {
+    if (this.#doubles) return this.#doubles;
+    const rows = this.ctx.storage.sql
+      .exec<{ n: number; slug: string; main: string }>(
+        `SELECT n, slug, main FROM (
+          SELECT n, slug, first_value(slug) OVER copies AS main, row_number() OVER copies AS place FROM story
+          WINDOW copies AS (PARTITION BY title, date ORDER BY id NOT LIKE 'wp-%', published_at, id)
+        ) WHERE place > 1`,
+      )
+      .toArray();
+    return (this.#doubles = {
+      listed: `n NOT IN (${rows.map(({ n }) => n).join(",")})`,
+      main: new Map(rows.map(({ slug, main }) => [slug, main])),
+    });
+  }
+
+  /** The address that the lists show for this story, when they show another one. */
+  mainStory(slug: string): string | null {
+    return this.#double().main.get(slug) ?? null;
+  }
+
   search({ query, topic, year, sort, page }: SpotlightSearch): SpotlightSearchReply {
     const { sql } = this.ctx.storage;
     this.#filters ??= {
@@ -179,7 +207,7 @@ export class SpotlightStories extends DurableObject<Env> {
       ...(year ? [["substr(date, 1, 4) = ?", year]] : []),
     ];
     const from = `FROM story ${query ? "JOIN story_text ON story_text.rowid = story.n" : ""}
-      WHERE ${["1", ...tests.map(([test]) => test)].join(" AND ")}`;
+      WHERE ${[this.#double().listed, ...tests.map(([test]) => test)].join(" AND ")}`;
     const values = tests.map(([, value]) => value);
     const { total } = sql.exec<{ total: number }>(`SELECT count(*) AS total ${from}`, ...values).one();
     // A word in the title counts most, then the byline and the summary.
@@ -198,7 +226,7 @@ export class SpotlightStories extends DurableObject<Env> {
     const { sql } = this.ctx.storage;
     const rows = sql.exec<Omit<SpotlightFeedStory, "topics" | "image"> & { n: number; image: string | null }>(
       `SELECT n, guid, slug, title, byline, summary, published_at AS publishedAt, modified_at AS modifiedAt, image
-        FROM story WHERE NOT video ORDER BY published_at DESC, id LIMIT ?`,
+        FROM story WHERE NOT video AND ${this.#double().listed} ORDER BY published_at DESC, id LIMIT ?`,
       FEED_SIZE,
     );
     return [...rows].map(({ n, image, ...story }) => {
@@ -213,7 +241,8 @@ export class SpotlightStories extends DurableObject<Env> {
   /** A section and a tag with the same name are one topic. */
   topic(slug: string, page: number): SpotlightTopicPage {
     const { sql } = this.ctx.storage;
-    const from = "FROM story WHERE n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)";
+    const from = `FROM story WHERE ${this.#double().listed}
+      AND n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)`;
     const { total } = sql.exec<{ total: number }>(`SELECT count(*) AS total ${from}`, slug).one();
     const stories = sql
       .exec<SpotlightTopicPage["stories"][number]>(
@@ -251,7 +280,7 @@ export class SpotlightStories extends DurableObject<Env> {
   #listedTopics() {
     return this.ctx.storage.sql.exec<{ slug: string; total: number; section: number }>(
       `SELECT slug, count(DISTINCT n) AS total, max(is_category) AS section FROM topic JOIN topic_name USING (topic)
-        WHERE slug != '' GROUP BY slug HAVING total >= ? ORDER BY slug`,
+        WHERE slug != '' AND ${this.#double().listed} GROUP BY slug HAVING total >= ? ORDER BY slug`,
       LISTED_TOPIC,
     );
   }
@@ -267,7 +296,8 @@ export class SpotlightStories extends DurableObject<Env> {
   sitemapStories(year: string): SpotlightSitemapStories {
     return this.ctx.storage.sql
       .exec<SpotlightSitemapStories[number]>(
-        "SELECT slug, modified_at AS modifiedAt FROM story WHERE substr(date, 1, 4) = ? ORDER BY published_at DESC, id",
+        `SELECT slug, modified_at AS modifiedAt FROM story WHERE substr(date, 1, 4) = ? AND ${this.#double().listed}
+          ORDER BY published_at DESC, id`,
         year,
       )
       .toArray();

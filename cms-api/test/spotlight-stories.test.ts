@@ -196,6 +196,48 @@ it("lists the stories of a topic, and the topics with at least ten stories", asy
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopic("drums", 1, "192.0.2.7")).toBeNull();
 });
 
+it("lists one of two equal stories, and names its address for the other one", async () => {
+  const story = (id: string, hour: number, title: string, changes = {}) => ({
+    id,
+    row: { ...row(id, title), date: "2034-01-02", publishedAt: `2034-01-02T0${hour}:00:00Z`, ...changes },
+  });
+  await post([
+    story("wp-teaser", 7, "Double"),
+    story("wp-full", 6, "Double"),
+    story("post", 5, "Copied"),
+    story("wp-copied", 9, "Copied"),
+    story("wp-other-day", 6, "Double", { date: "2034-01-03" }),
+    ...Array.from({ length: 6 }, (_, n) => story(`wp-single-${n}`, 1, `Single ${n}`)),
+  ]);
+  const listed = ["wp-copied", "wp-full", "wp-other-day"];
+  const slugs = (found: unknown) =>
+    (found as { slug: string }[]).map(({ slug }) => slug).filter((slug) => !slug.startsWith("wp-single"));
+  const stories = (found: unknown) => slugs((found as { stories: { slug: string }[] }).stories).sort();
+  const address = "192.0.2.8";
+  expect(stories(await reader().searchSpotlight({ ...all, query: "double" }, address))).toEqual([
+    "wp-full",
+    "wp-other-day",
+  ]);
+  expect(stories(await reader().searchSpotlight({ ...all, year: "2034" }, address))).toEqual(listed);
+  expect(stories(await reader().getSpotlightTopic("water", 1, address))).toEqual(expect.arrayContaining(listed));
+  expect(stories(await reader().getSpotlightTopic("water", 1, address))).not.toContain("wp-teaser");
+  expect(slugs(await reader().getSpotlightFeed(address))).not.toContain("wp-teaser");
+  expect(slugs(await reader().getSpotlightSitemapStories("2034", address)).sort()).toEqual(listed);
+  const main = (slug: string) => reader().getSpotlightMainStory(slug);
+  expect(await Promise.all(["wp-teaser", "post", "wp-full", "wp-other-day", "none"].map(main))).toEqual([
+    "wp-full",
+    "wp-copied",
+    null,
+    null,
+    null,
+  ]);
+  // Without the first one, the lists show the other.
+  await post([{ id: "wp-full", row: null }]);
+  expect(await main("wp-teaser")).toBeNull();
+  expect(slugs(await reader().getSpotlightSitemapStories("2034", address))).toContain("wp-teaser");
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightMainStory("post")).toBeNull();
+});
+
 it("limits the searches of one connection, and has no answer outside development", async () => {
   const replies = await Promise.all(Array.from({ length: 70 }, () => reader().searchSpotlight(all, "192.0.2.2")));
   expect(replies.filter((reply) => reply && "retryAfterSeconds" in reply).length).toBeGreaterThan(5);

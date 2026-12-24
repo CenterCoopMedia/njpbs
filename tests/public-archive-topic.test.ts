@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { archiveTopicSlug } from "../packages/content-core/src/archive-topics";
+import { withMainStory } from "../workers/src/public-archive-double";
 import { archiveTopicResponse, withTopicLinks, type ArchiveTopicReaders } from "../workers/src/public-archive-topic";
 
 const shell = '<html><head><title>Not found</title><meta name="robots" content="noindex"><link rel="canonical" href="/404/"></head><body><main id="main">Not found</main></body></html>';
@@ -55,4 +56,19 @@ it("opens the topic page from the sections and tags of a story", async () => {
   const story = await withTopicLinks(new Request("https://example.org/njspotlight/rail-road/"), page()).text();
   expect(story).toBe(html.replace("/search/spotlight-archive/?topic=Arts+%26+Entertainment", "/njspotlight/topics/arts-and-entertainment/"));
   expect(await withTopicLinks(new Request("https://example.org/posts/rail-road/"), page()).text()).toBe(html);
+});
+
+it("names the main address on the page of a story that is in the archive two times", async () => {
+  const html = '<head><link rel="canonical" href="https://www.example.org/njspotlight/rail-road-2/"></head><p>Rail</p>';
+  const page = (status = 200) => new Response(html, { status, headers: { "content-type": "text/html" } });
+  const main = vi.fn(async (slug: string) => (slug === "rail-road-2" ? "rail-road" : null));
+  const read = async (path: string, answer: Parameters<typeof withMainStory>[2] = main, status = 200) =>
+    (await withMainStory(new Request(`https://example.org${path}`), page(status), answer)).text();
+  expect(await read("/njspotlight/rail-road-2/")).toBe(html.replace("rail-road-2", "rail-road"));
+  expect(await read("/njspotlight/rail-road/")).toBe(html);
+  expect(await read("/njspotlight/rail-road-2/", async () => { throw new Error("unavailable"); })).toBe(html);
+  main.mockClear();
+  for (const path of ["/posts/rail-road-2/", "/njspotlight/topics/rail/"]) expect(await read(path), path).toBe(html);
+  expect(await read("/njspotlight/rail-road-2/", main, 404)).toBe(html);
+  expect(main).not.toHaveBeenCalled();
 });
