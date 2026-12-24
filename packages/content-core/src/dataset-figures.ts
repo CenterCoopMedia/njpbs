@@ -1,6 +1,7 @@
-import { validDatasetId } from "./datasets.ts";
-import { isDataFigureData, type DataFigureData, type DatasetPublicProjection } from "./data-figure.ts";
-import { isDatasetPublicProjection } from "./data-figure-render.ts";
+import { isPublicTableRelease, validDatasetId } from "./datasets.ts";
+import { isDataFigureData, isTableFigure, type DataFigureData, type PublicFigureRelease } from "./data-figure.ts";
+import { isDatasetPublicProjection, renderDataFigure } from "./data-figure-render.ts";
+import { renderTableLookup } from "./table-lookup-render.ts";
 
 export type DatasetFigureBinding =
   | {
@@ -13,9 +14,9 @@ export type DatasetFigureBinding =
   | { blockId: string; datasetId: string; withdrawn: true };
 export interface DatasetFigures {
   figures: DatasetFigureBinding[];
-  releases: DatasetPublicProjection[];
+  releases: PublicFigureRelease[];
 }
-const key = (release: DatasetPublicProjection) =>
+const key = (release: PublicFigureRelease) =>
   `${release.datasetId}/${release.releaseId}/${release.revision}/${release.digest}`;
 function object(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -36,7 +37,8 @@ export function isDatasetFigures(value: unknown): value is DatasetFigures {
     return false;
   const releases = new Set<string>();
   for (const release of value.releases) {
-    if (!isDatasetPublicProjection(release) || releases.has(key(release))) return false;
+    if (!(isDatasetPublicProjection(release) || isPublicTableRelease(release)) || releases.has(key(release)))
+      return false;
     releases.add(key(release));
   }
   const blocks = new Set<string>();
@@ -72,7 +74,7 @@ export function isDatasetFigures(value: unknown): value is DatasetFigures {
 /** Validate once per frozen owner, then resolve repeated figures by immutable id. */
 export function createDatasetFigureResolver(
   figures: unknown,
-): (blockId: string, data: DataFigureData) => DatasetPublicProjection | null {
+): (blockId: string, data: DataFigureData) => PublicFigureRelease | null {
   if (!isDatasetFigures(figures)) return () => null;
   const bindings = new Map(figures.figures.map((binding) => [binding.blockId, binding]));
   const releases = new Map(figures.releases.map((release) => [key(release), release]));
@@ -93,7 +95,18 @@ export function resolveDatasetFigure(
   figures: unknown,
   blockId: string,
   data: DataFigureData,
-): DatasetPublicProjection | null {
+): PublicFigureRelease | null {
   return createDatasetFigureResolver(figures)(blockId, data);
 }
-export { renderDataFigure } from "./data-figure-render.ts";
+/** One placed figure: a measure, or a table as a lookup. */
+export function renderDatasetFigure(
+  blockId: string,
+  data: DataFigureData,
+  figure: PublicFigureRelease | null | undefined,
+  headingLevel?: number,
+  downloadOrigin?: string,
+): string {
+  return isTableFigure(figure)
+    ? renderTableLookup(blockId, data, figure, headingLevel, downloadOrigin)
+    : renderDataFigure(blockId, data, figure, headingLevel, downloadOrigin);
+}

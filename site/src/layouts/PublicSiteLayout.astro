@@ -36,6 +36,8 @@ import "../../../packages/content-core/src/custom-shelf.css";
 import "../../../packages/content-core/src/town-lookup.css";
 import "../../../packages/content-core/src/data-table.css";
 import "../../../packages/content-core/src/data-figure.css";
+import "../../../packages/content-core/src/lookup-search.css";
+import "../../../packages/content-core/src/table-lookup.css";
 import "../../../packages/content-core/src/election-results.css";
 import "../../../packages/content-core/src/county-comparison.css";
 // Public "report a problem" dialog. Server-rendered on non-Kids routes;
@@ -1467,6 +1469,8 @@ const legalLinks: LayoutLink[] = [
   installElectionResults(window);
   import { installDataTableControls } from "../../../packages/content-core/src/data-table-controls";
   installDataTableControls(document);
+  import { installTableLookupControls } from "../../../packages/content-core/src/table-lookup-controls";
+  installTableLookupControls(document);
   import { installCountyComparisonControls } from "../../../packages/content-core/src/county-comparison-controls";
   installCountyComparisonControls(document);
   import { installHtmlFrameControls } from "../../../packages/content-core/src/html-frame-controls";

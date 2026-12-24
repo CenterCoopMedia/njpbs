@@ -26,6 +26,7 @@ import {
   type RssEntry,
 } from "../../../packages/content-core/src/rss-feed-packet";
 import type { PageBlock } from "../../../packages/content-core/src/content-model";
+import { isTableFigure } from "../../../packages/content-core/src/data-figure.ts";
 import type { CmsPostBuildData } from "./cms-posts-loader";
 import { newscastTitleDate } from "../../../packages/content-core/src/home-newscast-source";
 import { pbsImageAtWidth } from "../../../packages/content-core/src/home-rail-render";
@@ -318,6 +319,11 @@ function postContentHtml(post: CmsPostBuildData, pageUrl: string, cards: readonl
         const label = escapeHtml(card.title);
         const href = card.href && safeHref(card.href);
         return href ? `<p><a href="${escapeHtml(href)}">${label}</a></p>` : `<p>${label}</p>`;
+      }
+      // A list with hundreds of rows needs its search, so it stays on the site.
+      if (block.type === "data_figure" && isTableFigure(resolveDataFigure(block.id, block.data))) {
+        omitted = true;
+        return "";
       }
       const rendered = renderBlock(block, {
         generatedHeadingLevel: generatedHeadingLevelAt(blocks, index),

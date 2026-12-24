@@ -1,13 +1,11 @@
+import { lookupSearch } from "./lookup-search.ts";
 import { renderTownElectionTrends, type TrendCounts, type TrendSources } from "./town-election-trends.ts";
 
 /** Enhance the complete HTML tables; no data requests or third-party scripts. */
 export function installTownLookupControls(root: ParentNode): void {
   for (const lookup of root.querySelectorAll<HTMLElement>(".town-lookup")) {
     if (lookup.dataset.townLookupReady) continue;
-    const search = lookup.querySelector<HTMLFormElement>(".town-lookup__search");
-    const input = search?.querySelector<HTMLInputElement>("input");
-    const submit = search?.querySelector<HTMLButtonElement>('button[type="submit"]');
-    const list = search?.querySelector<HTMLDataListElement>("datalist");
+    const search = lookupSearch(lookup);
     const status = lookup.querySelector<HTMLElement>(".town-lookup__status");
     const selected = lookup.querySelector<HTMLElement>(".town-lookup__selected");
     const results = lookup.querySelector<HTMLElement>(".town-lookup__results");
@@ -17,44 +15,17 @@ export function installTownLookupControls(root: ParentNode): void {
     const path = map?.querySelector<SVGPathElement>(".town-lookup__highlight");
     const marker = map?.querySelector<SVGCircleElement>("circle");
     const caption = lookup.querySelector<HTMLElement>("figcaption");
-    if (
-      !search ||
-      !input ||
-      !submit ||
-      !list ||
-      !status ||
-      !selected ||
-      !results ||
-      !all ||
-      !map ||
-      !path ||
-      !marker ||
-      !caption
-    )
-      continue;
+    if (!search || !status || !selected || !results || !all || !map || !path || !marker || !caption) continue;
     const rows = Array.from(all.querySelectorAll<HTMLTableRowElement>("tbody tr"));
     const headings = Array.from(all.querySelectorAll<HTMLTableCellElement>("thead th")).slice(1);
-    const normalize = (text: string) => text.trim().toLocaleLowerCase("en-US");
     const labels = rows.map((row) => ({ row, label: row.dataset.townLabel ?? "" }));
-    list.replaceChildren(
-      ...labels.map(({ label }) => {
-        const option = document.createElement("option");
-        option.value = label;
-        return option;
-      }),
-    );
     function clearSelection(): void {
       selected!.hidden = true;
       results!.replaceChildren();
       trends?.replaceChildren();
       status!.textContent = "Choose a municipality and county, then select Show results.";
     }
-    const showResults = (event: Event) => {
-      event.preventDefault();
-      const query = normalize(input.value);
-      // Match the complete county-qualified identity; a partial or duplicate name
-      // never selects the first municipality with that name.
-      const town = labels.find(({ label }) => normalize(label) === query);
+    search.connect(labels, (town) => {
       if (!town) {
         clearSelection();
         status.textContent =
@@ -99,14 +70,10 @@ export function installTownLookupControls(root: ParentNode): void {
       caption.textContent = town.label;
       selected.hidden = false;
       status.textContent = `Showing past results for ${town.label}.`;
-    };
-    // The staff preview sandbox blocks native form submission. The button also
-    // handles implicit keyboard activation while leaving the sandbox in place.
-    submit.addEventListener("click", showResults);
-    search.addEventListener("submit", showResults);
-    input.addEventListener("input", clearSelection);
+    });
+    search.input.addEventListener("input", clearSelection);
     lookup.dataset.townLookupReady = "true";
-    search.hidden = false;
+    search.form.hidden = false;
     status.hidden = false;
     clearSelection();
   }

@@ -3,7 +3,11 @@
 const { visibleLayoutBlocks } = require("./content-layout");
 const { figureSelections } = require("./scroll-story");
 
-const supportsDataFigures = (capability) => capability?.dataFigureVersion === 1;
+/** Version 1 shows measures. Version 2 also shows a table with a search. */
+function supportsDataFigures(capability, snapshot) {
+  const needed = snapshot?.datasetFigures?.releases?.some?.((release) => release?.kind === "table") ? 2 : 1;
+  return [1, 2].includes(capability?.dataFigureVersion) && capability.dataFigureVersion >= needed;
+}
 
 function containsVisibleDataFigure(snapshot) {
   if (!Array.isArray(snapshot?.blocks)) return false;
@@ -14,8 +18,8 @@ function containsVisibleDataFigure(snapshot) {
   }
 }
 
-function candidateSupportsOwnedDataFigures(state, contract) {
-  return state?.visible !== true || !state.datasetFiguresDigest || supportsDataFigures(contract);
+function candidateSupportsOwnedDataFigures(state, snapshot, contract) {
+  return state?.visible !== true || !state.datasetFiguresDigest || supportsDataFigures(contract, snapshot);
 }
 
 module.exports = { supportsDataFigures, containsVisibleDataFigure, candidateSupportsOwnedDataFigures };
