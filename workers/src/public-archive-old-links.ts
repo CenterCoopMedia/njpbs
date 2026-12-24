@@ -10,8 +10,8 @@ interface OldLinkReaders {
   topicOfTag(tag: string): Promise<string | null>;
   /** The author page at this path, or the address that it moved to. */
   readAuthor(path: string): Promise<unknown>;
-  /** The status that this site gives for the page at this path. */
-  statusOf(path: string): Promise<number>;
+  /** What this site answers for the page at this path. */
+  readPage(path: string): Promise<Response>;
 }
 
 /** Addresses that the old site sent to another of its stories, with the address of that story. */
@@ -30,7 +30,7 @@ const SENT_ON = new Map([
 
 async function newPath(
   pathname: string,
-  { storyAt, topicOfTag, readAuthor, statusOf }: OldLinkReaders,
+  { storyAt, topicOfTag, readAuthor, readPage }: OldLinkReaders,
 ): Promise<string | null> {
   const storyPath = oldStoryPath(pathname);
   if (storyPath) {
@@ -43,8 +43,10 @@ async function newPath(
     // A redirect that leads to "not found" is worse than none, so the page must answer first.
     // A page that staff renamed answers with its new address.
     for (const page of [list.page, oldPageStandIn(list.page)]) {
-      const status = await statusOf(page);
-      if (status >= 500) throw new Error("The page gives no answer");
+      const { status, headers } = await readPage(page);
+      // While the CMS gives no answer, a page that is newer than the build shows as a pending 404.
+      if (status >= 500 || (status === 404 && headers.get("x-njpbs-publication-refresh") === "pending"))
+        throw new Error("The page gives no answer");
       if (status < 400) return page;
     }
     return null;

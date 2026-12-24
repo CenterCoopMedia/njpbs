@@ -277,8 +277,7 @@ async function serve(
     storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
     topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
     readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
-    statusOf: async (path) =>
-      (await serve(new Request(new URL(path, request.url), { method: "HEAD" }), env, ctx, target, false)).status,
+    readPage: (path) => serve(new Request(new URL(path, request.url), { method: "HEAD" }), env, ctx, target, false),
   });
   if (moved) return moved;
   const mapped = await withArchiveSitemap(request, page);

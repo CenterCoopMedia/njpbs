@@ -14,7 +14,7 @@ const authors: Record<string, unknown> = {
 const lists = {
   topicOfTag: async (tag: string) => (tag === "n-j" ? "nj" : null),
   readAuthor: async (path: string) => authors[path] ?? null,
-  statusOf: async () => 200,
+  readPage: async () => new Response(null),
 };
 const get = (path: string, storyAt: (path: string) => Promise<string | null>, response = missing(), method = "GET") =>
   oldLinkResponse(new Request(`https://example.org${path}`, { method }), response, { storyAt, ...lists });
@@ -89,8 +89,9 @@ it("leads an address that the old site sent on to the story it named", async () 
 it("leads a standing page only to a page that exists", async () => {
   // The pages in the code. Staff make the others, or they are on development first.
   const built = new Set<string>([...PUBLIC_PAGES.map((page) => page.path), SPOTLIGHT_ARCHIVE_SEARCH_PATH]);
-  const lead = async (path: string, status: (path: string) => number) => {
-    const readers = { storyAt: async () => null, ...lists, statusOf: async (to: string) => status(to) };
+  const lead = async (path: string, status: (path: string) => number, headers = {}) => {
+    const readPage = async (to: string) => new Response(null, { status: status(to), headers });
+    const readers = { storyAt: async () => null, ...lists, readPage };
     return oldLinkResponse(new Request(`https://example.org/${path}/`), missing(), readers);
   };
   expect(OLD_PAGES.size).toBeGreaterThan(0);
@@ -106,6 +107,6 @@ it("leads a standing page only to a page that exists", async () => {
   // A renamed page sends its readers on.
   expect((await lead("weather", () => 301))!.headers.get("location")).toBe("/njspotlight/");
   // No answer is not "not found".
-  const unsure = await lead("weather", () => 503);
-  expect([unsure!.status, unsure!.headers.get("location"), unsure!.headers.get("cache-control")]).toEqual([503, null, "no-store"]);
+  for (const unsure of [await lead("weather", () => 503), await lead("weather", () => 404, { "x-njpbs-publication-refresh": "pending" })])
+    expect([unsure!.status, unsure!.headers.get("location"), unsure!.headers.get("cache-control")]).toEqual([503, null, "no-store"]);
 });
