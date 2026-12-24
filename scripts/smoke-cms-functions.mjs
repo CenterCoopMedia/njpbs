@@ -240,11 +240,7 @@ export const WORKER_FUNCTION_NAMES = Object.freeze([
 // Pairing can create state without staff auth; probe method rejection instead.
 export const DEVICE_PAIRING_FUNCTION_NAMES = Object.freeze(["cmsPairLiveProductionDevice"]);
 
-const CLOUD_WAKE_FUNCTION_NAMES = Object.freeze([
-  "onNoBuildCloudState",
-  "onNoBuildCloudCandidate",
-  "onNoBuildCloudRelease",
-]);
+const CLOUD_WAKE_FUNCTION_NAMES = Object.freeze(["onNoBuildCloudState", "onNoBuildCloudCandidate"]);
 const BACKGROUND_FUNCTION_NAMES = Object.freeze([
   ...CLOUD_WAKE_FUNCTION_NAMES,
   "onDatasetRefresh",

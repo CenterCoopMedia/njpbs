@@ -2,9 +2,8 @@
 set -euo pipefail
 umask 077
 
-if ! [[ ( $# -eq 3 && ( $1 == "--apply-runner" || $1 == "--retire" ) ) ||
-        ( ( $# -eq 3 || ( $# -eq 4 && ${4:-} == "--apply" ) ) && ( $1 == "--supersede-upload-exhausted" || $1 == "--end-exhausted" ) ) ]]; then
-  echo "Usage: stage-cms-publication-cloud-release.sh --apply-runner|--retire <operation-id> <commit-sha> OR --supersede-upload-exhausted|--end-exhausted <operation-id> <commit-sha> [--apply]" >&2
+if ! [[ $# -eq 3 && ( $1 == "--apply-runner" || $1 == "--retire" ) ]]; then
+  echo "Usage: stage-cms-publication-cloud-release.sh --apply-runner|--retire <operation-id> <commit-sha>" >&2
   exit 64
 fi
 

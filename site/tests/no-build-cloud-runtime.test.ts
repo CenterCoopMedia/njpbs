@@ -3,7 +3,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const boundary = vi.hoisted(() => ({
   maintain: vi.fn(async () => {}),
-  release: vi.fn(async () => {}),
   pass: null as null | (() => Promise<void>),
   retainPreview: vi.fn(async () => false),
   projection: null as null | (() => void),
@@ -43,7 +42,6 @@ vi.mock("../scripts/public-worker-deployment-reconciliation-owner", () => ({
     };
   },
 }));
-vi.mock("../scripts/no-build-cloud-release", () => ({ runNoBuildCloudRelease: boundary.release }));
 vi.mock("../scripts/cloud-editorial-preview-retention", () => ({
   cloudEditorialPreviewRetention: () => boundary.retainPreview,
 }));
@@ -131,7 +129,6 @@ it.each(["already sealed", "sealed during compilation"])(
     try {
       await vi.waitFor(() => expect(boundary.retainPreview).toHaveBeenCalledOnce());
       expect(boundary.maintain).toHaveBeenCalledOnce();
-      expect(boundary.release).not.toHaveBeenCalled();
     } finally {
       owner.stop();
       release();
@@ -141,70 +138,17 @@ it.each(["already sealed", "sealed during compilation"])(
   },
 );
 
-it.each(["discovery", "maintenance"])(
-  "keeps preview and staged release available after background %s fails",
-  async (failure) => {
-    const documents = postWorkDocuments();
-    delete documents[`cmsPublishQueue/${"D".repeat(20)}`].previewContext;
-    const backgroundError = Object.assign(new Error("Fixture background failure"), { code: "ETIMEDOUT" });
-    const enumerate = vi.fn(async () => ({ docs: [] }));
-    if (failure === "discovery") enumerate.mockRejectedValueOnce(backgroundError);
-    else boundary.maintain.mockRejectedValueOnce(backgroundError);
-    const firestore = {
-      doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-      ...queries(documents, enumerate),
-    };
-    const owner = startNoBuildCloudRuntime({
-      firestore,
-      firebaseApp: {},
-      commitSha: sha,
-      serializerId: "cloud-fixture",
-      stateDirectory: "/fixture",
-      buildEnvironment: {},
-      cloudflareApiToken: "",
-      storage: { target: { backgroundBucket: "fixture-bucket" } },
-      previewStorageCredential: {},
-      mediaManagerCredential: {},
-    } as unknown as Parameters<typeof startNoBuildCloudRuntime>[0]);
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      await expect(boundary.pass!()).resolves.toBeUndefined();
-      await vi.waitFor(() => expect(boundary.retainPreview).toHaveBeenCalledOnce());
-      expect(log).toHaveBeenCalledWith(
-        `Cloud background ${failure === "discovery" ? "work discovery" : "maintenance"} failed (code ETIMEDOUT)`,
-      );
-      expect(log).toHaveBeenCalledTimes(1);
-      expect(boundary.release).toHaveBeenCalledOnce();
-      // A failed release still ends the runtime.
-      const releaseRefusal = new Error("Required release proof refused");
-      boundary.release.mockRejectedValueOnce(releaseRefusal);
-      await expect(boundary.pass!()).resolves.toBeUndefined();
-      await expect(owner.closed).rejects.toBe(releaseRefusal);
-      expect(log).toHaveBeenCalledWith("Cloud background release failed");
-      expect(boundary.maintain).toHaveBeenCalledTimes(failure === "discovery" ? 1 : 2);
-      expect(boundary.release).toHaveBeenCalledTimes(2);
-    } finally {
-      owner.stop();
-      await owner.closed.catch(() => {});
-      log.mockRestore();
-    }
-  },
-);
-
-it("keeps maintenance passes running while a release waits for Cloudflare (#1030)", async () => {
+it.each(["discovery", "maintenance"])("keeps preview available after background %s fails", async (failure) => {
   const documents = postWorkDocuments();
   delete documents[`cmsPublishQueue/${"D".repeat(20)}`].previewContext;
+  const backgroundError = Object.assign(new Error("Fixture background failure"), { code: "ETIMEDOUT" });
+  const enumerate = vi.fn(async () => ({ docs: [] }));
+  if (failure === "discovery") enumerate.mockRejectedValueOnce(backgroundError);
+  else boundary.maintain.mockRejectedValueOnce(backgroundError);
   const firestore = {
     doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-    ...queries(documents),
+    ...queries(documents, enumerate),
   };
-  let answer!: () => void;
-  boundary.release.mockImplementationOnce(
-    () =>
-      new Promise<void>((resolve) => {
-        answer = resolve;
-      }),
-  );
   const owner = startNoBuildCloudRuntime({
     firestore,
     firebaseApp: {},
@@ -217,19 +161,19 @@ it("keeps maintenance passes running while a release waits for Cloudflare (#1030
     previewStorageCredential: {},
     mediaManagerCredential: {},
   } as unknown as Parameters<typeof startNoBuildCloudRuntime>[0]);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     await expect(boundary.pass!()).resolves.toBeUndefined();
-    await expect(boundary.pass!()).resolves.toBeUndefined();
-    expect(boundary.maintain).toHaveBeenCalledTimes(2);
-    // One release at a time: the second pass does not start another.
-    expect(boundary.release).toHaveBeenCalledOnce();
-    expect(owner.isRunning()).toBe(true);
-    answer();
-    await vi.waitFor(() => expect(owner.isRunning()).toBe(false));
+    await vi.waitFor(() => expect(boundary.retainPreview).toHaveBeenCalledOnce());
+    expect(log).toHaveBeenCalledWith(
+      `Cloud background ${failure === "discovery" ? "work discovery" : "maintenance"} failed (code ETIMEDOUT)`,
+    );
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(boundary.maintain).toHaveBeenCalledTimes(failure === "discovery" ? 0 : 1);
   } finally {
     owner.stop();
-    answer?.();
-    await owner.closed;
+    await owner.closed.catch(() => {});
+    log.mockRestore();
   }
 });
 
@@ -295,7 +239,7 @@ it.each(["missing", "invalid", "excluded", "wrong-owner", "wrong-release"])(
 );
 
 it.each([false, true])(
-  "runs private retention without hiding public work or release when private refusal is %s",
+  "runs private retention without hiding public work when private refusal is %s",
   async (refuses) => {
     const documents = postWorkDocuments();
     delete documents[`cmsPublishQueue/${"D".repeat(20)}`].previewContext;
@@ -323,7 +267,6 @@ it.each([false, true])(
       await owner.closed;
       expect(boundary.retainPreview).toHaveBeenCalledOnce();
       expect(boundary.maintain).toHaveBeenCalledOnce();
-      expect(boundary.release).toHaveBeenCalledOnce();
       if (refuses) expect(JSON.stringify(log.mock.calls)).not.toContain("Fixture private refusal");
     } finally {
       owner.stop();
@@ -367,10 +310,8 @@ it("keeps public passes independent of a blocked private restore and drains its 
   await started;
   try {
     await pass;
-    expect(boundary.release).toHaveBeenCalledOnce();
     await boundary.pass!();
     expect(boundary.maintain).toHaveBeenCalledTimes(2);
-    expect(boundary.release).toHaveBeenCalledTimes(2);
     expect(boundary.retainPreview).toHaveBeenCalledOnce();
     expect(owner.isRunning()).toBe(true);
     owner.stop();
@@ -392,10 +333,9 @@ it("keeps public passes independent of a blocked private restore and drains its 
   }
 });
 
-it.each(["stopped", "deploying"])("keeps the public-release guard under %s", async (guard) => {
+it("starts no private work after a stop", async () => {
   const documents = postWorkDocuments();
   delete documents[`cmsPublishQueue/${"D".repeat(20)}`].previewContext;
-  if (guard === "deploying") documents["system/publicDeployment"].state = "deploying";
   const firestore = {
     doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
     ...queries(documents),
@@ -412,16 +352,13 @@ it.each(["stopped", "deploying"])("keeps the public-release guard under %s", asy
     previewStorageCredential: {},
     mediaManagerCredential: {},
   } as unknown as Parameters<typeof startNoBuildCloudRuntime>[0]);
-  if (guard === "stopped") owner.stop();
-  await boundary.pass!();
   owner.stop();
+  await boundary.pass!();
   await owner.closed;
-  // A stopped runtime starts no private work; the active release keeps it through a lease.
-  if (guard === "stopped") expect(boundary.retainPreview).not.toHaveBeenCalled();
-  expect(boundary.release).not.toHaveBeenCalled();
+  expect(boundary.retainPreview).not.toHaveBeenCalled();
 });
 
-it("holds maintenance, release and private retention during a billing stop, then resumes", async () => {
+it("holds maintenance and private retention during a billing stop, then resumes", async () => {
   let previewStarted!: () => void;
   const retained = new Promise<void>((resolve) => {
     previewStarted = resolve;
@@ -464,7 +401,6 @@ it("holds maintenance, release and private retention during a billing stop, then
     await boundary.pass!();
     expect(enumerate).not.toHaveBeenCalled();
     expect(boundary.maintain).not.toHaveBeenCalled();
-    expect(boundary.release).not.toHaveBeenCalled();
     expect(boundary.retainPreview).not.toHaveBeenCalled();
     documents["system/billing"].disabled = false;
     documents["system/cmsPublicationRuntime"].phase = "ready";
@@ -473,49 +409,44 @@ it("holds maintenance, release and private retention during a billing stop, then
     owner.stop();
     await owner.closed;
     expect(boundary.maintain).toHaveBeenCalledOnce();
-    expect(boundary.release).toHaveBeenCalledOnce();
     expect(boundary.retainPreview).toHaveBeenCalledOnce();
   } finally {
     owner.stop();
   }
 });
 
-it.each(["paused", "starting"])(
-  "drains accepted work and runs staged releases during %s runtime admission",
-  async (phase) => {
-    const documents = postWorkDocuments();
-    documents["system/cmsPublicationRuntime"] = {
-      schemaVersion: 1,
-      phase,
-      commitSha: sha,
-      serializerId: "cloudflare-publisher",
-    };
-    const firestore = {
-      doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-      ...queries(documents),
-    };
-    const owner = startNoBuildCloudRuntime({
-      firestore,
-      firebaseApp: {},
-      commitSha: sha,
-      serializerId: "cloud-fixture",
-      stateDirectory: "/fixture",
-      buildEnvironment: {},
-      cloudflareApiToken: "",
-      storage: { target: { backgroundBucket: "fixture-bucket" } },
-      previewStorageCredential: {},
-      mediaManagerCredential: {},
-    } as unknown as Parameters<typeof startNoBuildCloudRuntime>[0]);
-    try {
-      await boundary.pass!();
-      expect(boundary.maintain).toHaveBeenCalledOnce();
-      expect(boundary.release).toHaveBeenCalledOnce();
-    } finally {
-      owner.stop();
-      await owner.closed;
-    }
-  },
-);
+it.each(["paused", "starting"])("drains accepted work during %s runtime admission", async (phase) => {
+  const documents = postWorkDocuments();
+  documents["system/cmsPublicationRuntime"] = {
+    schemaVersion: 1,
+    phase,
+    commitSha: sha,
+    serializerId: "cloudflare-publisher",
+  };
+  const firestore = {
+    doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
+    ...queries(documents),
+  };
+  const owner = startNoBuildCloudRuntime({
+    firestore,
+    firebaseApp: {},
+    commitSha: sha,
+    serializerId: "cloud-fixture",
+    stateDirectory: "/fixture",
+    buildEnvironment: {},
+    cloudflareApiToken: "",
+    storage: { target: { backgroundBucket: "fixture-bucket" } },
+    previewStorageCredential: {},
+    mediaManagerCredential: {},
+  } as unknown as Parameters<typeof startNoBuildCloudRuntime>[0]);
+  try {
+    await boundary.pass!();
+    expect(boundary.maintain).toHaveBeenCalledOnce();
+  } finally {
+    owner.stop();
+    await owner.closed;
+  }
+});
 
 it("does not start private retention after stop while its billing read is pending", async () => {
   const documents = postWorkDocuments();

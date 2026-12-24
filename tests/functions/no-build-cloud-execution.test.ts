@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { firebaseAdminRuntime } from "../../site/scripts/firebase-admin-runtime";
-import { openCmsPublicationCloudTokenJournal } from "../../site/scripts/cms-publication-cloud-token-journal";
 import { documents, operation, preparationPath, release, runtime, taskPath } from "../no-build-cloud-contract";
 import cloudWork from "../../functions/lib/no-build-cloud-work.js";
 import dueQueries from "../../functions/lib/no-build-cloud-due-queries.js";
@@ -17,7 +16,7 @@ beforeAll(() => {
 });
 afterAll(async () => { if (app) await firebaseAdminRuntime.deleteApp(app); });
 beforeEach(async () => {
-  for (const name of ["system", "cmsPublishQueue", "cmsBackgroundOutputs", "cmsPublicationSerializerJournals"]) {
+  for (const name of ["system", "cmsPublishQueue", "cmsBackgroundOutputs"]) {
     await firestore.recursiveDelete(firestore.collection(name));
   }
   const batch = firestore.batch();
@@ -48,18 +47,6 @@ it.each(["missing", "invalid", "different-post"])("wakes an owned reserved Home 
   await firestore.doc(`cmsPublishQueue/${operation}`).update({ homeFullBuild: { status: "queued" } });
   expect(await work()).toEqual({ maintenance: false, reconcile: false });
 });
-it("retains one cloud release journal reservation across restart and refuses legacy/source crossover", async () => {
-  const input = { firestore, serializerId: "cloud-contract", runtime };
-  const journal = await openCmsPublicationCloudTokenJournal(input);
-  const reserved = await journal.reserve({ queueId: operation, buildBatchId: `cms-${operation}`, commitSha: release });
-  const restarted = await openCmsPublicationCloudTokenJournal(input);
-  expect(await restarted.read()).toEqual(reserved.job);
-  expect((await restarted.reserve({ queueId: operation, buildBatchId: `cms-${operation}`, commitSha: release })).idempotent).toBe(true);
-  await expect(openCmsPublicationCloudTokenJournal({ firestore, serializerId: "cloud-contract" }).then(value => value.read())).rejects.toThrow();
-  await expect(journal.reserve({ queueId: operation, buildBatchId: `cms-${operation}`, commitSha: "b".repeat(40) })).rejects.toThrow();
-  await journal.clear({ queueId: operation, claimToken: reserved.job.claimToken });
-  expect(await restarted.read()).toBeNull();
-});
 it("delivers an authenticated hint from current durable control without changing accepted work", async () => {
   await firestore.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: release, serializerId: "cloudflare-publisher" });
   const wakeDatabase = { projectId: "njpbs-site", doc: firestore.doc.bind(firestore) }; // Still routed only to the dedicated emulator above.
@@ -81,37 +68,4 @@ it("delivers an authenticated hint from current durable control without changing
   await wakeNoBuildCloud({ firestore: wakeDatabase, environment: "production", getDeployment, fetchImpl, getToken: () => "x".repeat(32) });
   expect(attempts).toBe(2);
   expect((await firestore.doc(taskPath).get()).data()).toEqual(before);
-});
-
-it("refuses source-mismatched release work before storage or activation and retains bounded retries", async () => {
-  const { runNoBuildCloudRelease } = await import("../../site/scripts/no-build-cloud-release");
-  const ref = firestore.doc(`cmsPublicationSerializerJournals/cloud-contract/releases/${operation}`);
-  await ref.set({ schemaVersion: 1, runtime, queueId: operation, buildBatchId: `cms-${operation}`,
-    commitSha: release, inputSha256: "b".repeat(64), artifactCheckpointDigest: "c".repeat(64),
-    status: "pending", attempts: 0, nextAttemptAt: 0 });
-  await firestore.doc(`system/publicDeployment/buildBatches/cms-${operation}`).set({ runtime, status: "reserved" });
-  // Real source guard rejects this fixture SHA before any external operation.
-  await runNoBuildCloudRelease({ firestore, serializerId: "cloud-contract", commitSha: release,
-    stateDirectory: "/tmp/cloud3057-pr3-release-unused", storage: undefined as never,
-    cloudflareApiToken: "x".repeat(32), previewStorageCredential: { accessKeyId: "fixture", secretAccessKey: "fixture" } });
-  expect((await ref.get()).data()).toMatchObject({ status: "failed", attempts: 1 });
-  expect((await ref.get()).data()!.nextAttemptAt).toBeGreaterThan(Date.now());
-  const journal = await openCmsPublicationCloudTokenJournal({ firestore, serializerId: "cloud-contract", runtime });
-  expect((await journal.read())?.queueId).toBe(operation);
-  const snapshot = (await ref.get()).data();
-  await runNoBuildCloudRelease({ firestore, serializerId: "cloud-contract", commitSha: release,
-    stateDirectory: "/tmp/cloud3057-pr3-release-unused", storage: undefined as never,
-    cloudflareApiToken: "x".repeat(32), previewStorageCredential: { accessKeyId: "fixture", secretAccessKey: "fixture" } });
-  expect((await ref.get()).data()).toEqual(snapshot);
-});
-
-it("allows an empty cloud journal to admit its next reviewed source without rebinding a retained job", async () => {
-  const first = await openCmsPublicationCloudTokenJournal({ firestore, serializerId: "cloud-rollover", runtime });
-  const reserved = await first.reserve({ queueId: operation, buildBatchId: `cms-${operation}`, commitSha: release });
-  const nextRelease = "b".repeat(40);
-  const next = await openCmsPublicationCloudTokenJournal({ firestore, serializerId: "cloud-rollover", runtime: { ...runtime, release: nextRelease } });
-  await expect(next.read()).rejects.toThrow("another runtime");
-  await first.clear({ queueId: operation, claimToken: reserved.job.claimToken });
-  expect(await next.read()).toBeNull();
-  expect((await next.reserve({ queueId: operation, buildBatchId: `cms-${operation}`, commitSha: nextRelease })).job.commitSha).toBe(nextRelease);
 });

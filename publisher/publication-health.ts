@@ -13,7 +13,7 @@ export type PublicationHealth = {
   reasons: string[];
   oldestDueAt: number | null;
 };
-export const publicationAttemptsExhausted = (record: Record<string, any> | null, now = Date.now()) =>
+const publicationAttemptsExhausted = (record: Record<string, any> | null, now = Date.now()) =>
   Boolean(
     record &&
     record.status !== "verified" &&

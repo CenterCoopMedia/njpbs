@@ -137,7 +137,7 @@ function decodeFields(fields: Record<string, unknown>): Record<string, any> {
 
 import externalRefresh from "../functions/lib/cloud-external-refresh-state.js";
 import cloudWork from "../functions/lib/no-build-cloud-work.js";
-import { readPublicationHealth, publicationAttemptsExhausted, type PublicationHealth } from "./publication-health";
+import { readPublicationHealth, type PublicationHealth } from "./publication-health";
 import targets, { type PublicationTarget } from "../functions/lib/publication-target.js";
 import runtimeControl from "../functions/lib/cms-publication-runtime-control.js";
 const CONTROL_FIELDS = [
@@ -446,27 +446,6 @@ export async function readNoBuildPublicationWork(
   if ((await read("system/billing"))?.disabled === true) {
     return { needsRuntime: false, healthy: false, diagnostics: { reasons: ["billing_disabled"], oldestDueAt: null } };
   }
-  const journal = await read(`cmsPublicationSerializerJournals/${options.serializerId}`);
-  let journalSettlement = false;
-  let retainedDue = false;
-  if (journal?.job) {
-    if (
-      journal.runtime?.owner !== "cloudflare" ||
-      journal.runtime?.release !== options.commitSha ||
-      journal.job.commitSha !== options.commitSha ||
-      !/^[A-Za-z0-9]{20}$/.test(journal.job.queueId)
-    ) {
-      throw new Error("Cloud journal requires its original owner");
-    }
-    const batch = await read(`system/publicDeployment/buildBatches/cms-${journal.job.queueId}`);
-    // Retired reservations belong to legacy history, never a cloud journal.
-    if (batch?.status === "retired") throw new Error("A retired legacy reservation cannot belong to the cloud journal");
-    journalSettlement = ["deployed", "failed", "superseded", "cancelled"].includes(batch?.status);
-    const retained = await read(
-      `cmsPublicationSerializerJournals/${options.serializerId}/releases/${journal.job.queueId}`,
-    );
-    retainedDue = cloudWork.retryDue(retained, Date.now());
-  }
   let work = { maintenance: false, reconcile: false };
   let workUnreadable = false;
   try {
@@ -482,7 +461,6 @@ export async function readNoBuildPublicationWork(
   if (admission && admission.backgroundBucket !== target.backgroundBucket)
     throw new Error("Refusing a mixed publication background bucket");
   const pointer = await read("system/publicDeployment");
-  const idle = pointer?.state === "idle";
   let refreshDue = false;
   try {
     if (
@@ -498,56 +476,6 @@ export async function readNoBuildPublicationWork(
   } catch {
     workUnreadable = true;
   }
-  // Release requests are a private subcollection of the existing cloud journal.
-  // A trusted release producer creates one only after the complete checkpoint.
-  const response =
-    journal?.job || !idle
-      ? null
-      : await request(`${documents}/cmsPublicationSerializerJournals/${options.serializerId}:runQuery`, {
-          method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
-          redirect: "manual",
-          signal: AbortSignal.timeout(10_000),
-          body: JSON.stringify({
-            structuredQuery: {
-              from: [{ collectionId: "releases" }],
-              select: { fields: [{ fieldPath: "__name__" }] },
-              limit: 1,
-              where: {
-                compositeFilter: {
-                  op: "AND",
-                  filters: [
-                    {
-                      fieldFilter: {
-                        field: { fieldPath: "runtime.owner" },
-                        op: "EQUAL",
-                        value: { stringValue: "cloudflare" },
-                      },
-                    },
-                    {
-                      fieldFilter: {
-                        field: { fieldPath: "runtime.release" },
-                        op: "EQUAL",
-                        value: { stringValue: options.commitSha },
-                      },
-                    },
-                    {
-                      fieldFilter: {
-                        field: { fieldPath: "nextAttemptAt" },
-                        op: "LESS_THAN_OR_EQUAL",
-                        value: { integerValue: String(Date.now()) },
-                      },
-                    },
-                  ],
-                },
-              },
-              orderBy: [{ field: { fieldPath: "nextAttemptAt" }, direction: "ASCENDING" }],
-            },
-          }),
-        });
-  const result = response ? await jsonResponse(response) : [];
-  if (!Array.isArray(result) || result.length > 2) throw new Error("Invalid cloud release query");
-  const releaseDue = result.some((row) => record(row).document !== undefined);
   let progress: PublicationHealth;
   try {
     progress = await readPublicationHealth({
@@ -563,43 +491,11 @@ export async function readNoBuildPublicationWork(
     progress.healthy = false;
     progress.reasons.push("state_unreadable");
   }
-  const retained =
-    journal?.job && !journalSettlement
-      ? await read(`cmsPublicationSerializerJournals/${options.serializerId}/releases/${journal.job.queueId}`)
-      : null;
-  const retainedUnreadable =
-    journal?.job &&
-    !journalSettlement &&
-    (!retained ||
-      retained.runtime?.owner !== "cloudflare" ||
-      retained.runtime?.release !== options.commitSha ||
-      !["pending", "failed"].includes(retained.status) ||
-      !Number.isSafeInteger(retained.attempts) ||
-      retained.attempts < 0 ||
-      retained.attempts > 4 ||
-      !(
-        (Number.isFinite(retained.nextAttemptAt) && retained.nextAttemptAt >= 0) ||
-        (retained.nextAttemptAt === null && retained.status === "failed" && retained.attempts === 4)
-      ));
-  if (retainedUnreadable) {
-    progress.healthy = false;
-    progress.reasons.push("state_unreadable");
-  }
-  const releaseExhausted = publicationAttemptsExhausted(retained);
-  // An interrupted final claim gets one wake to record exhaustion and clear its due time.
-  const exhaustionDue = !retainedUnreadable && releaseExhausted && Number.isFinite(retained?.nextAttemptAt);
-  if (releaseExhausted) progress.reasons.push("release_exhausted");
   if (control.phase !== "ready") progress.reasons.push("runtime_not_ready");
   const previewDue = control.phase === "ready" && "previewContext" in work && work.previewContext === true;
   return {
-    needsRuntime:
-      control.phase === "starting" ||
-      refreshDue ||
-      previewDue ||
-      work.maintenance ||
-      work.reconcile ||
-      (idle && (releaseDue || journalSettlement || retainedDue || exhaustionDue)),
-    healthy: control.phase === "ready" && progress.healthy && !releaseExhausted,
+    needsRuntime: control.phase === "starting" || refreshDue || previewDue || work.maintenance || work.reconcile,
+    healthy: control.phase === "ready" && progress.healthy,
     diagnostics: { reasons: [...new Set(progress.reasons)].sort(), oldestDueAt: progress.oldestDueAt },
   };
 }

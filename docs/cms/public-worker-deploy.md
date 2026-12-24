@@ -102,7 +102,7 @@ or content capabilities. Exact live-blog/election/Page/Data Hub contracts and
 retained old Admin/Preview requests must continue to work. Unsupported rollback
 requires a reviewed forward revert, not a marker override.
 
-For an uncertain activation: retain original lease/journal/artifact, inspect
+For an uncertain activation: retain original lease/artifact, inspect
 actual provider version and database pointer, run original reconciliation,
 then prove idle pointer, exact public root receipt, body bytes, family/withdrawal
 and media readiness. Failed proof retains the original attempt for diagnosis.
@@ -134,17 +134,14 @@ command to retry the original reconciliation.
 
 With proof of an unsent write, the lease step marks the held batch `superseded`
 with reason `reconciling_lease` (its lease receipt kept), drops its publisher
-switch intent, ends the publisher's journal job and release request for that
-batch (status `superseded`), and leases the new batch against the pointer's
-settled active release. A `deploying` lease, or a journal job for any other
-batch, still makes the release wait. The new release's own write and readback
+switch intent, and leases the new batch against the pointer's settled active
+release. A `deploying` lease still holds the next release. The new release's own write and readback
 decide what is live. A superseded run is fenced by its lease: its deployment
 write record cannot be claimed, and its settle is refused with "A newer release
 superseded this reconciling lease; nothing was recorded", logged as a
 `public_activation_fault`. The preflight diagnostics show `reconcilingAt`. The
 activation result names the superseded batch in `supersededReconciling`, and
-logs `public_deployment_reconciling_superseded`. The publisher's own release
-requests wait for idle.
+logs `public_deployment_reconciling_superseded`.
 
 A lease left `reconciling` does not pause staff more than `deploying` does.
 Unpublish keeps its normal withdrawal checks and skips the candidate check
@@ -165,17 +162,6 @@ it until then (#1075). Re-run the same activation
 command promptly: until the pointer is idle, later releases cannot start and
 public decisions other than Post and Page decisions bypass the decision cache
 (#1072).
-
-A release request whose four attempts failed before a lease keeps its publisher
-journal job, so no other release can start. The release run creates no request;
-one can remain from an earlier release. `stage-cms-publication-cloud-release.sh` ends
-it; it only reads without `--apply`. With no candidate,
-`--supersede-upload-exhausted` retires the reserved batch and clears the job, for
-any failure reason. It needs both publication phases `paused` at this release, or
-both `ready` at this release while another source is active; it never changes
-them. With a candidate, `--end-exhausted` ends the ready batch as failed, clears
-the job and makes the active release the newest eligible one.
-The next release stages under a new operation.
 
 During reconciliation, the read-only CMS diagnostics observer
 (`scripts/cms-diagnostics.mjs --firebase`) checks the candidate bound to the

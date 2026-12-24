@@ -161,7 +161,7 @@ async function runCloudPublicationStages(mode: string, environment: NodeJS.Proce
   );
   const firestore = firebaseAdminRuntime.getFirestore(app);
   progress.stage = "storage-client";
-  const storage = createCmsPublicationCloudStorage({ ...credentials, includeRenderer: true, target });
+  const storage = createCmsPublicationCloudStorage({ ...credentials, target });
   let runtime: ReturnType<typeof startNoBuildCloudRuntime> | undefined;
   let stopping = false;
   let ready = false;

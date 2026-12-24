@@ -1019,9 +1019,6 @@ export function assertProductionFirestoreRouting(environment: NodeJS.ProcessEnv)
 }
 
 export const RUNNER_RECONCILE_INTERVAL_MS = 30_000;
-type JournalJob = { queueId: string | null; commitSha: string | null; createdAt: string | null };
-const journalJob = (result: ActivationResult): JournalJob | null =>
-  plainObject(result.journal) ? (result.journal as JournalJob) : null;
 export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
 
 /** The release runner owns its lease until it settles: no publisher can
@@ -1037,14 +1034,12 @@ export async function runRunnerActivation({
   now = Date.now,
   intervalMs = RUNNER_RECONCILE_INTERVAL_MS,
   boundMs = RUNNER_RECONCILE_BOUND_MS,
-  log = (line) => process.stderr.write(`${line}\n`),
 }: {
   activate: () => Promise<ActivationResult>;
   sleep?: (ms: number) => Promise<unknown>;
   now?: () => number;
   intervalMs?: number;
   boundMs?: number;
-  log?: (line: string) => void;
 }): Promise<ActivationResult> {
   const deadline = now() + boundMs;
   // A later attempt finds its own lease; the attempt that took over names what it superseded.
@@ -1056,18 +1051,7 @@ export async function runRunnerActivation({
   };
   let result = await attempt();
   let failed: unknown;
-  // A lease refused while the publisher's journal holds a release job is
-  // asked again; that job ends on its own (#1047).
-  const waiting = () => result.outcome === "reconciling" || (result.outcome === "busy" && journalJob(result) !== null);
-  while (waiting() && now() + intervalMs <= deadline) {
-    const job = journalJob(result);
-    if (job) {
-      const created = Date.parse(job.createdAt ?? "");
-      log(
-        `The lease waits: the publisher's journal holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}` +
-          (Number.isFinite(created) ? `, ${Math.round((now() - created) / 1000)} s old` : ""),
-      );
-    }
+  while (result.outcome === "reconciling" && now() + intervalMs <= deadline) {
     await sleep(intervalMs);
     try {
       result = await attempt();
@@ -1119,7 +1103,6 @@ export function reportActivation(
   result: {
     outcome: string;
     receipt?: Record<string, unknown>;
-    journal?: unknown;
     reconcilingWrite?: unknown;
     reconcilingBuildBatchId?: unknown;
     failedPosts?: FailedPost[];
@@ -1136,11 +1119,8 @@ export function reportActivation(
         `Recheck with node scripts/check-release-drift.mjs ${environment}\n`,
     );
   } else if (runner && (result.outcome === "reconciling" || result.outcome === "busy")) {
-    const job = plainObject(result.journal) ? (result.journal as JournalJob) : null;
     process.stderr.write(
-      (job
-        ? `Nothing was leased: the publisher's journal still holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}. `
-        : `The public deployment lease is still ${result.outcome}. `) +
+      `The public deployment lease is still ${result.outcome}. ` +
         `Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`,
     );
   }

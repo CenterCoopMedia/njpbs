@@ -3,7 +3,7 @@
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { publicationTarget } = require("./publication-target");
-const CLOUD_WAKE_FUNCTIONS = Object.freeze(["onNoBuildCloudState", "onNoBuildCloudCandidate", "onNoBuildCloudRelease"]);
+const CLOUD_WAKE_FUNCTIONS = Object.freeze(["onNoBuildCloudState", "onNoBuildCloudCandidate"]);
 const DEPLOYMENT_PATH = join(__dirname, "..", "cloud-publication-wake.generated.json");
 
 // Firebase discovery excludes shell and functions dotenv flags. The same

@@ -189,7 +189,7 @@ test("a missing export fails after a release, except the cloud wake Functions", 
   const { lines } = await run(provider(), { after: true });
   assert.match(line(lines, "FAIL Functions: "), /^FAIL Functions: differs: live not live: .*cmsGetContent/);
   assert.doesNotMatch(line(lines, "FAIL Functions: "), /onNoBuildCloudState/);
-  assert.match(line(lines, "Cloud wake Functions not live"), /^info Cloud wake Functions not live: onNoBuildCloudCandidate, onNoBuildCloudRelease, onNoBuildCloudState$/);
+  assert.match(line(lines, "Cloud wake Functions not live"), /^info Cloud wake Functions not live: onNoBuildCloudCandidate, onNoBuildCloudState$/);
 });
 
 test("after a release every part that differs fails", async () => {

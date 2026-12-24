@@ -795,48 +795,15 @@ describe("a release that superseded a reconciling lease (#1072)", () => {
       { outcome: "deployed", idempotent: true, receipt: { buildBatchId: "build-two" } }];
     let clock = 0;
     const result = await runRunnerActivation({ activate: async () => results.shift() as never,
-      sleep: async ms => { clock += ms as number; }, now: () => clock, log: () => {} });
+      sleep: async ms => { clock += ms as number; }, now: () => clock });
     expect(projectActivationOperatorResult(result)).toEqual({ outcome: "deployed", idempotent: true,
       buildBatchId: "build-two", supersededReconciling: superseded });
   });
-
-  it("names that lease when a retry after a busy journal took over", async () => {
-    const job = { queueId: "OLDJOB", commitSha: "a".repeat(40), createdAt: "2026-12-03T18:00:00.000Z" };
-    const results = [{ outcome: "busy", idempotent: false, journal: job },
-      { outcome: "reconciling", idempotent: false, supersededReconciling: superseded },
-      { outcome: "deployed", idempotent: true, receipt: { buildBatchId: "build-two" } }];
-    let clock = 0;
-    const result = await runRunnerActivation({ activate: async () => results.shift() as never,
-      sleep: async ms => { clock += ms as number; }, now: () => clock, log: () => {} });
-    expect(result).toMatchObject({ outcome: "deployed", supersededReconciling: superseded });
-  });
 });
 
-describe("the runner's lease while the publisher's journal holds a release job (#1047)", () => {
-  const job = { queueId: "OLDJOB", commitSha: "a".repeat(40), createdAt: "2026-12-02T20:00:00.000Z" };
-  it("asks again while the journal is busy, logging the job's age, then takes the lease", async () => {
-    const results = [{ outcome: "busy", idempotent: false, journal: job }, { outcome: "busy", idempotent: false, journal: job },
-      { outcome: "deployed", idempotent: false }];
-    const lines: string[] = [];
-    let clock = Date.parse(job.createdAt) + 5_000;
-    const result = await runRunnerActivation({ activate: async () => results.shift() as never,
-      sleep: async ms => { clock += ms as number; }, now: () => clock, log: line => lines.push(line) });
-    expect(result).toMatchObject({ outcome: "deployed" });
-    expect(lines).toEqual([
-      "The lease waits: the publisher's journal holds job OLDJOB of " + "a".repeat(40) + ", 5 s old",
-      "The lease waits: the publisher's journal holds job OLDJOB of " + "a".repeat(40) + ", 35 s old",
-    ]);
-  });
-
-  it("stops at its bound with the journal still busy, and never waits on another batch's lease", async () => {
-    let clock = 0;
-    const busy = await runRunnerActivation({ activate: async () => ({ outcome: "busy", idempotent: false, journal: job }),
-      sleep: async ms => { clock += ms as number; }, now: () => clock, log: () => {} });
-    expect(busy).toMatchObject({ outcome: "busy", journal: job });
-    expect(clock).toBe(600_000);
-    let calls = 0;
-    expect(await runRunnerActivation({ activate: async () => { calls += 1; return { outcome: "busy", idempotent: false }; },
-      sleep: async () => { throw new Error("another batch's lease is not waited on"); } })).toMatchObject({ outcome: "busy" });
-    expect(calls).toBe(1);
-  });
+it("never waits on another batch's lease", async () => {
+  let calls = 0;
+  expect(await runRunnerActivation({ activate: async () => { calls += 1; return { outcome: "busy", idempotent: false }; },
+    sleep: async () => { throw new Error("another batch's lease is not waited on"); } })).toMatchObject({ outcome: "busy" });
+  expect(calls).toBe(1);
 });

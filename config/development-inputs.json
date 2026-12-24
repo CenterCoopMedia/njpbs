@@ -18,7 +18,6 @@
         "functions/lib/no-build-post-withdrawal.js",
         "functions/lib/home-source-selection-admission.js",
         "site/scripts/activate-public-worker-candidate.ts",
-        "site/scripts/cms-publication-cloud-token-journal.ts",
         "site/scripts/no-build-post-background.ts",
         "site/scripts/no-build-preparation-storage.ts",
         "site/scripts/public-worker-deployment-reconciliation-owner.ts",
