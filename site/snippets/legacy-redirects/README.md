@@ -291,5 +291,6 @@ The drift check after the release compares the live Snippet with the source
 
 Revert the rule change on main and release it. To act before that release, open
 the zone's Snippet rules in Cloudflare and point `NJ PBS legacy URL map (#260)` at
-an earlier `legacy_redirects_260_` Snippet; earlier versions stay stored. The next
-release deploys its own source again.
+an earlier `legacy_redirects_260_` Snippet. A deployment keeps the newest three
+versions and the one that was live before it. The next release deploys its own
+source again.
