@@ -102,6 +102,10 @@
 .settings-workspace .panel-heading {
   padding: var(--cms-editor-content-padding) 0;
 }
+/* That padding and the panel's own gap already set its heading apart. */
+.settings-workspace .admin-settings-panel:not(.settings-public-panel) > .panel-heading {
+  padding: 0;
+}
 .settings-workspace .panel-heading > .button {
   flex: none;
 }
@@ -167,10 +171,6 @@
 .settings-section-inspector .public-banner-status {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-}
-.settings-section-inspector .public-banner-status > div {
-  border-bottom: 1px solid var(--cms-section-border);
-  padding-bottom: var(--space-2);
 }
 .settings-section-inspector .public-banner-status dd {
   margin: 0;
@@ -525,6 +525,7 @@
   grid-column: 1;
   grid-row: 1;
   padding: var(--cms-editor-content-padding);
+  padding-block-end: 0;
 }
 .settings-workspace .settings-section-layout {
   display: contents;
@@ -581,10 +582,10 @@
   .settings-workspace .settings-section-fields {
     overflow: visible;
   }
+  /* Below the form the panel is a part of the page. Its preview keeps its own box, so the panel has none. */
   .settings-workspace .settings-section-inspector {
-    margin: var(--cms-editor-content-padding);
-    border: 1px solid var(--cms-section-border);
-    border-radius: var(--cms-radius-panel);
+    border: 0;
+    background: transparent;
     overflow: visible;
   }
   .settings-section-inspector > .ui-inspector-resize {
@@ -609,7 +610,7 @@
   }
   .settings-section-selector-costs {
     grid-row: 2;
-    margin: 0 var(--cms-editor-content-padding) var(--space-2);
+    margin: 0 var(--cms-editor-content-padding);
     justify-self: start;
   }
 }
@@ -702,7 +703,7 @@ body:has(.settings-workspace) {
     padding-top: 0;
   }
   .settings-workspace .admin-settings-internal-grid {
-    padding-inline: var(--page-margin);
+    padding: var(--page-margin) var(--page-margin) 0;
   }
   .settings-workspace .settings-section-actions {
     border-width: 1px 0 0;

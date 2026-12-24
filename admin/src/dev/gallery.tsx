@@ -2831,7 +2831,9 @@ function LoadingUsersGallery() {
   return loaded ? (
     <StaffLevelsTable users={USERS} canManage onSetLevel={async () => {}} onDeactivate={() => {}} />
   ) : (
-    <UsersTableSkeleton canManage />
+    <section className="users-surface" aria-label="Staff directory">
+      <UsersTableSkeleton canManage />
+    </section>
   );
 }
 

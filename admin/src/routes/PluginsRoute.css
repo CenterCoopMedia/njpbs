@@ -198,7 +198,7 @@
   }
   .plugins-grid {
     display: grid;
-    gap: var(--cms-space-3);
+    gap: var(--group-gap);
   }
   .plugins-card {
     grid-template-columns: repeat(2, minmax(0, 1fr));
