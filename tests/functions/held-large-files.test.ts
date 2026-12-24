@@ -66,7 +66,7 @@ it("replaces the copy when the file changed", async () => {
 });
 
 it("asks for the full file when the copy is damaged, gone, unreadable or slow", async () => {
-  const at = edge(full("T25l", one), full("T25l", one), full("T25l", one), full("T25l", one), full("T25l", one));
+  const at = edge(full("T25l", one), without(one), full("T25l", one), full("T25l", one), full("T25l", one), full("T25l", one));
   await at.read();
   const [[key, copy]] = [...at.kept];
   at.kept.set(key, new Response("T25x", copy));
@@ -77,7 +77,41 @@ it("asks for the full file when the copy is damaged, gone, unreadable or slow", 
   expect((await at.read()).bytes).toBe("T25l");
   at.cache.match.mockReturnValueOnce(new Promise(() => {}));
   expect((await at.read()).bytes).toBe("T25l");
-  expect(at.held()).toEqual(["", "", "", "", ""]);
+  expect(at.held()).toEqual(["", one, "", "", "", ""]);
+});
+
+// The cache can answer at once and still need longer than its time limit for 5 MB (#2098).
+it("offers the copy before its bytes arrive, and waits for them", async () => {
+  const at = edge(full("T25l", one), without(one));
+  await at.read();
+  const [copy] = [...at.kept.values()];
+  let send!: () => void;
+  const arrived = new Promise<void>((resolve) => {
+    send = resolve;
+  });
+  const slow = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await arrived;
+      controller.enqueue(new TextEncoder().encode("T25l"));
+      controller.close();
+    },
+  });
+  at.cache.match.mockResolvedValueOnce(new Response(slow, copy));
+  const reply = at.read();
+  await vi.waitFor(() => expect(at.decide).toHaveBeenCalledTimes(2));
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  send();
+  expect((await reply).bytes).toBe("T25l");
+  expect(at.held()).toEqual(["", one]);
+});
+
+it("never serves a damaged copy, also when the second answer has no bytes", async () => {
+  const at = edge(full("T25l", one), without(one), without(one));
+  await at.read();
+  const [[key, copy]] = [...at.kept];
+  at.kept.set(key, new Response("T25x", copy));
+  await expect(at.read()).rejects.toThrow("does not hold");
+  expect(at.held()).toEqual(["", one, ""]);
 });
 
 it("never uses the copy without an answer that names it", async () => {
