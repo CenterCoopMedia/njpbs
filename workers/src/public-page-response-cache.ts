@@ -10,6 +10,8 @@ const REVISION_HEADER = "x-njpbs-page-cache-revision";
 const EXPIRY_HEADER = "x-njpbs-page-cache-until";
 const DIGEST_HEADER = "x-njpbs-page-cache-digest";
 const REUSE_HEADER = "x-njpbs-page-cache-reuse-until";
+const REMOVAL_HEADER = "x-njpbs-page-cache-removal-digest";
+const PAGE_ID_HEADER = "x-njpbs-page-cache-page-id";
 const HOME_FRESH_MS = 10_000;
 const HOME_FENCE_HEADER = "x-njpbs-home-cache-fence";
 const HOME_FRESH_HEADER = "x-njpbs-home-cache-until";
@@ -22,6 +24,7 @@ export function pageDecisionIdentity(reply: NoBuildPageReply): string {
   delete decision.decisionCacheUntil;
   delete decision.decisionDigest;
   delete decision.decisionReuseUntil;
+  delete decision.decisionRemovalDigest;
   return JSON.stringify(decision);
 }
 async function digest(text: string): Promise<string> {
@@ -29,13 +32,15 @@ async function digest(text: string): Promise<string> {
     byte.toString(16).padStart(2, "0"),
   ).join("");
 }
+/** A Page has the same bytes for every reader. The renderer gets no request, so a consent or
+ * analytics cookie and a referral query cannot change them, and one copy serves them all. Only a
+ * query that names a CMS check (`cms-…`) reads the origin. */
 export function cacheablePageRequest(request: Request, path: string): boolean {
-  const url = new URL(request.url);
+  const names = [...new URL(request.url).searchParams.keys()];
   return (
     request.method === "GET" &&
-    !url.search &&
+    !names.some((name) => name.startsWith("cms-")) &&
     !request.headers.has("authorization") &&
-    !request.headers.has("cookie") &&
     !request.headers.has("range") &&
     (path === "/" || /^\/[a-z0-9-]+\/$/.test(path))
   );
@@ -141,6 +146,10 @@ export function createPublicPageResponseCache({
           expiresAt > now() + TTL_MS
         )
           return;
+        const removal = {
+          digest: response.headers.get(REMOVAL_HEADER) ?? "",
+          pageId: response.headers.get(PAGE_ID_HEADER) ?? "",
+        };
         const body = await response.text();
         if (
           new TextEncoder().encode(body).length > MAX_BYTES ||
@@ -156,6 +165,8 @@ export function createPublicPageResponseCache({
         headers.delete(EXPIRY_HEADER);
         headers.delete(DIGEST_HEADER);
         headers.delete(REUSE_HEADER);
+        headers.delete(REMOVAL_HEADER);
+        headers.delete(PAGE_ID_HEADER);
         headers.delete(HOME_FENCE_HEADER);
         headers.delete(HOME_FRESH_HEADER);
         headers.delete("Cache-Tag");
@@ -166,7 +177,13 @@ export function createPublicPageResponseCache({
           expiresAt,
           homeFence,
           homeFreshUntil,
-          reuse: reusable ? { digest: storedDigest, until: storedReuse } : null,
+          reuse: reusable
+            ? {
+                digest: storedDigest,
+                until: storedReuse,
+                removal: /^[a-f0-9]{64}$/.test(removal.digest) && removal.pageId ? removal : undefined,
+              }
+            : null,
           response: new Response(body, { status: 200, headers }),
         };
       } catch {
@@ -202,6 +219,10 @@ export function createPublicPageResponseCache({
         if (reply.decisionDigest && reply.decisionReuseUntil) {
           cacheHeaders.set(DIGEST_HEADER, reply.decisionDigest);
           cacheHeaders.set(REUSE_HEADER, String(reply.decisionReuseUntil));
+          if (reply.decisionRemovalDigest && reply.receipt) {
+            cacheHeaders.set(REMOVAL_HEADER, reply.decisionRemovalDigest);
+            cacheHeaders.set(PAGE_ID_HEADER, reply.receipt.pageId);
+          }
           keepUntil = Math.max(keepUntil, reply.decisionReuseUntil);
         }
         cacheHeaders.set("cache-control", `public, max-age=${Math.ceil((keepUntil - now()) / 1000)}`);

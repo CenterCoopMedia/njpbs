@@ -860,7 +860,7 @@ function createCmsPublishSettingsHandler(deps = {}) {
           sourceVersion: published.sourceVersion,
           usage,
         });
-        bumpPublicContextRevision(transaction, firestore);
+        bumpPublicContextRevision(transaction, firestore, { settingsPublication: true });
         transaction.set(settingsRef, next);
         transaction.set(usageWrite.ref, usageWrite.document);
         transaction.set(historyRef, historyEntry);

@@ -86,7 +86,7 @@ it.each(Object.keys(fixtures))("keeps the actual marked %s client publish and re
   expect(retried.publication).toMatchObject({ queueId: ref.id, status: "pending", sourceVersion: 1, contextRevision: 2 });
   expect(retried.settings).toEqual(saved.settings);
   expect(retried.settings.published).toEqual(accepted.settings.published);
-  expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data().revision).toBe(2);
+  expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toMatchObject({ revision: 2, settingsRevision: 1 });
   expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   expect((await ref.get()).data().changes).toEqual([]);
   expect(requests.map(row => row.name)).toEqual(["cmsPublishSettings", "cmsSaveSettings", "cmsPublishSettings"]);

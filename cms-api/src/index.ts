@@ -256,6 +256,8 @@ export interface NoBuildPageReply {
   decisionDigest?: string;
   /** No finished page serves past this time without a full decision, even under a current digest. */
   decisionReuseUntil?: number;
+  /** Stays the same through an edit elsewhere, but not through a withdrawal, a setting, a control or this Page's own publication. */
+  decisionRemovalDigest?: string;
   kind:
     | "pass"
     | "page"
@@ -697,6 +699,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     delete value.decisionCacheUntil;
     delete value.decisionDigest;
     delete value.decisionReuseUntil;
+    delete value.decisionRemovalDigest;
     const until = Number(response.headers.get("x-njpbs-public-decision-valid-until"));
     // The origin's existing cache owns the lifetime. Missing, expired or
     // implausible metadata cannot authorize an edge response-cache hit.
@@ -721,26 +724,38 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
       ) {
         value.decisionDigest = digest;
         value.decisionReuseUntil = Math.min(reuseUntil, now + PAGE_REUSE_MAX_MS);
+        const removalDigest = response.headers.get("x-njpbs-public-decision-removal-digest") ?? "";
+        if (value.kind === "page" && /^[a-f0-9]{64}$/.test(removalDigest)) value.decisionRemovalDigest = removalDigest;
       }
     }
     return value;
   }
 
-  /** Whether the control documents behind a stored page are unchanged. Only a plain yes counts. */
-  async isPublicDecisionCurrent(digest: string): Promise<boolean> {
+  /** Whether the control documents behind a stored page are unchanged. Only a plain yes counts.
+   * With `removal`, "renewable" says that only an edit elsewhere changed them. */
+  async isPublicDecisionCurrent(
+    digest: string,
+    removal?: { digest: string; pageId: string },
+  ): Promise<boolean | "renewable"> {
     pageReaderEnvironment(this.env);
     if (!this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !/^[a-f0-9]{64}$/.test(digest))
       throw new PublicContentRpcError("Public decision request was refused");
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
       method: "POST",
       headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "public-decision-current-v1", digest }),
+      body: JSON.stringify({ mode: "public-decision-current-v1", digest, ...(removal ? { removal } : {}) }),
       redirect: "manual",
       signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public decision service is unavailable");
-    const value = (await boundedJson(response, 1024)) as { kind?: unknown; current?: unknown } | null;
-    return value?.kind === "decision-current" && value.current === true;
+    const value = (await boundedJson(response, 1024)) as {
+      kind?: unknown;
+      current?: unknown;
+      renewable?: unknown;
+    } | null;
+    if (value?.kind !== "decision-current") return false;
+    if (value.current === true) return true;
+    return removal !== undefined && value.renewable === true ? "renewable" : false;
   }
 
   async getNoBuildPost(
