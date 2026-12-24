@@ -155,9 +155,9 @@ async function reserveReplacement({ firestore, transaction, session, actor, sour
   const assetRef = firestore.collection("mediaSourceAssets").doc(session.assetId);
   const [row, pending] = await transaction.getAll(assetRef, ref);
   const asset = row.exists ? parseSourceMediaAsset(row.id, row.data()) : null;
-  if (!asset || asset.sourceId !== source.id) refuse("Media asset not found", 404);
+  if (!asset || asset.sourceId !== source.id) refuse("This video is no longer in the library.", 404);
   if (asset.version !== session.replacement.expectedVersion)
-    refuse("Media asset changed; reload it and confirm the replacement again");
+    refuse("This video changed. Reload it, then confirm the new file again.");
   const publicRecord = (await transaction.get(firestore.doc(`cmsPublicVideos/${asset.id}`))).data();
   await requirePublicationPermission({ firestore, transaction, actor, assetId: asset.id, publicRecord });
   const existing = pending.data();
@@ -406,7 +406,8 @@ async function chooseReplacement({ firestore, actor, source, assetId, replacemen
     const [row, assetRow, publicRow] = await tx.getAll(ref, assetRef, firestore.doc(`cmsPublicVideos/${assetId}`));
     const record = row.data();
     const asset = assetRow.data();
-    if (asset?.lifecycle !== "active" || asset.sourceId !== source.id) refuse("Media asset not found", 404);
+    if (asset?.lifecycle !== "active" || asset.sourceId !== source.id)
+      refuse("This video is no longer in the library.", 404);
     const detail = (changes) => sourceMediaAssetDetail(parseSourceMediaAsset(assetId, { ...asset, ...changes }));
     const waiting = record?.sessionId === replacementId && record.state === "review";
     if (!waiting) {
@@ -479,13 +480,13 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
     const [row, assetRow] = await tx.getAll(ref, assetRef);
     const record = row.data(),
       asset = assetRow.data();
-    if (!record || asset?.lifecycle !== "active") refuse("Media asset not found", 404);
+    if (!record || asset?.lifecycle !== "active") refuse("This video is no longer in the library.", 404);
     if (record.sessionId === sessionId && record.state === "complete") return asset;
     const rollback = Boolean(record.rollbackPreviousId);
     const previousRef = record.previousId ? ref.collection("versions").doc(record.previousId) : null;
     const previous = previousRef ? (await tx.get(previousRef)).data() : null;
     if (rollback && (!previous || previous.state !== "restoring" || previousRef.id !== record.rollbackPreviousId))
-      refuse("The previous file is no longer available for rollback");
+      refuse("The previous file can no longer be restored.");
     if (record.sessionId !== sessionId || record.state !== "promoting" || !sameBinary(asset, record.base))
       refuse("Replacement changed before promotion");
     // The video became public after its replacement was ready, so staff did not watch it yet.
@@ -679,14 +680,16 @@ async function requestVideoRollback({
     const [row, assetRow] = await tx.getAll(ref, assetRef);
     const record = row.data(),
       asset = assetRow.data();
-    if (asset?.lifecycle !== "active" || asset.sourceId !== "video-library") refuse("Media asset not found", 404);
-    if (asset.version !== expectedVersion) refuse("Media asset changed; reload it before rolling back");
+    if (asset?.lifecycle !== "active" || asset.sourceId !== "video-library")
+      refuse("This video is no longer in the library.", 404);
+    if (asset.version !== expectedVersion)
+      refuse("This video changed. Reload it, then restore the previous file again.");
     if (replacementBusy(record, now) || (record?.migrationPending && !record.migrationError))
       refuse("Wait for the current replacement to finish");
     const previousRef = record?.previousId ? ref.collection("versions").doc(record.previousId) : null;
     const previous = previousRef ? (await tx.get(previousRef)).data() : null;
     if (!previous || previous.state !== "retained" || previous.expiresAt <= now)
-      refuse("The previous file is no longer available for rollback");
+      refuse("The previous file can no longer be restored.");
     if (previous.binary?.rendition?.state !== "ready")
       refuse("The previous file has no ready viewing copy and cannot be restored");
     const publicRecord = (await tx.get(firestore.doc(`cmsPublicVideos/${assetId}`))).data();

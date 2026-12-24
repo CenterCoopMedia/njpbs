@@ -114,8 +114,8 @@ it("registers one durable library asset for concurrent saves and keeps the rende
 });
 
 it.each([
-  ["this person's places", 2, "staff", 429, "Wait for your viewing copies to finish"],
-  ["all places", 20, "other", 503, "Viewing-copy processing is at capacity"],
+  ["this person's places", 2, "staff", 429, "Your other videos are still being processed. Try again in a few minutes."],
+  ["all places", 20, "other", 503, "Many videos are being processed now. Try again in a few minutes."],
 ])("asks Boardwalk to wait when %s are taken, and saves nothing", async (_name, busy, actorUid, status, error) => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(now);
   try {

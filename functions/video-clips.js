@@ -471,7 +471,7 @@ async function cancelClip(firestore, source, request, actor, now = Date.now()) {
     }
     if (job.phase === "cancelled") return clipSummary(job, now);
     if (job.phase !== "pending" || job.leaseOwner || job.executionArn) {
-      throw problem(409, "This export was already claimed for processing and cannot be cancelled safely");
+      throw problem(409, "This export is already being processed, so it cannot be canceled.");
     }
     const cancelled = {
       ...job,
