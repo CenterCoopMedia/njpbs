@@ -1,6 +1,20 @@
+/** Stories that another newsroom published first, and whose text names the page there as the original. */
+const ORIGINAL_PAGES = new Map([
+  [
+    "14-06-12-medicare-taken-for-a-ride-by-ambulance-companies-in-new-jersey",
+    "https://www.propublica.org/article/medicare-taken-for-a-ride-by-ambulance-companies-in-new-jersey",
+  ],
+  ["19-05-01-norcross", "https://www.propublica.org/article/george-norcross-democratic-donor-tax-breaks"],
+  [
+    "hoboken-other-cities-now-use-laws-that-took-down-mobster-against-big-oil",
+    "https://grist.org/accountability/hoboken-rico-lawsuit-oil-companies/",
+  ],
+]);
+
 /**
  * Some NJ Spotlight stories are in the archive two times. Both addresses stay, and the page of the
- * second one names the first as the main address, so that search engines show one story.
+ * second one names the first as the main address, so that search engines show one story. A story
+ * from another newsroom names the original page there.
  */
 export async function withMainStory(
   request: Request,
@@ -11,12 +25,13 @@ export async function withMainStory(
   const isHtml = response.headers.get("content-type")?.startsWith("text/html");
   if (!slug || response.status !== 200 || !response.body || !isHtml) return response;
   // The story does not wait for a good answer: without one, it keeps its own address as the main one.
-  const main = await mainStory(slug).catch(() => null);
+  const story = ORIGINAL_PAGES.has(slug) ? null : await mainStory(slug).catch(() => null);
+  const main = ORIGINAL_PAGES.get(slug) ?? (story && `/njspotlight/${story}/`);
   if (!main) return response;
   return new HTMLRewriter()
     .on('link[rel="canonical"]', {
       element(link) {
-        link.setAttribute("href", new URL(`/njspotlight/${main}/`, link.getAttribute("href")!).href);
+        link.setAttribute("href", new URL(main, link.getAttribute("href")!).href);
       },
     })
     .transform(response);
