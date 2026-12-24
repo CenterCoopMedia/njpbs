@@ -458,6 +458,75 @@ describe("external released-content feeds", () => {
     expect(rss).not.toContain("i.ytimg.com");
   });
 
+  it("gives an older newscast Post the PBS episode of its date with its run time (#1197)", () => {
+    const window = { start: null, end: null };
+    const episode = (date: string, durationSeconds?: number) => ({
+      slug: `episode-${durationSeconds ?? "none"}`,
+      title: `NJ PBS News with Rob Nelson | ${date}`,
+      description: "A public episode.",
+      kind: "episode" as const,
+      seasonTitle: null,
+      seasonNumber: null,
+      episodeNumber: null,
+      // PBS states the day of the upload here, so only the title has the air date.
+      premieredOn: "2026-12-23",
+      playerSrc: `https://player.pbs.org/partnerplayer/${durationSeconds ?? "none"}/`,
+      image: "https://image.pbs.org/video-assets/example.jpg",
+      durationSeconds,
+      hasCaptions: false,
+      captionLanguages: [],
+      window,
+    });
+    const rss = (summary: string) =>
+      renderExternalContentRss(
+        createExternalContentManifest({
+          site: "https://njpbs.org/",
+          posts: [
+            {
+              ...post,
+              summary,
+              blocks: [
+                {
+                  id: "video",
+                  type: "embed",
+                  order: 0,
+                  visible: true,
+                  data: { url: "https://www.youtube.com/watch?v=R1y3n7rpgSM", caption: "Evening newscast" },
+                },
+              ],
+            },
+          ],
+          programs: [],
+          authors: [],
+          rssProvider: {
+            newscast: null,
+            videoCatalog: {
+              checkedAt: "2026-12-23T12:00:00.000Z",
+              programs: [
+                {
+                  slug: "nj-pbs-news-with-rob-nelson",
+                  title: "NJ PBS News with Rob Nelson",
+                  description: "The newscast.",
+                  genre: null,
+                  episodes: [episode("December 17, 2026", 1606), episode("December 16, 2026")],
+                },
+              ],
+            },
+          },
+        }),
+      );
+    const timed = rss("NJ PBS News with Rob Nelson | Dec. 17, 2026");
+    expect(timed).toContain(
+      '<media:content medium="video" duration="1606"><media:player url="https://player.pbs.org/partnerplayer/1606/"/>',
+    );
+    expect(timed).not.toContain('<media:player url="https://www.youtube.com');
+    const untimed = rss("NJ PBS News with Rob Nelson | Dec. 16, 2026");
+    expect(untimed).toContain('<media:player url="https://player.pbs.org/partnerplayer/none/"/>');
+    expect(untimed).not.toContain("duration=");
+    for (const summary of ["NJ PBS News with Rob Nelson | Dec. 15, 2026", "A story of Dec. 17, 2026"])
+      expect(rss(summary)).toContain('<media:player url="https://www.youtube.com/watch?v=R1y3n7rpgSM"/>');
+  });
+
   it("derives subscription feeds only from released Posts and the admitted program roster", () => {
     const catalog = (posts: CmsPostBuildData[]) =>
       createExternalRssCatalog(

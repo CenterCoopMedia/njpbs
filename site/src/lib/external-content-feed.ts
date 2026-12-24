@@ -27,6 +27,8 @@ import {
 } from "../../../packages/content-core/src/rss-feed-packet";
 import type { PageBlock } from "../../../packages/content-core/src/content-model";
 import type { CmsPostBuildData } from "./cms-posts-loader";
+import { newscastTitleDate } from "../../../packages/content-core/src/home-newscast-source";
+import { pbsImageAtWidth } from "../../../packages/content-core/src/home-rail-render";
 import type { ExternalRssProvider } from "./external-rss-provider";
 import type { CmsProgramBuildData } from "./cms-programs-loader";
 import { resolveRecordCard, type RecordCardPayload } from "./record-card-resolution";
@@ -377,22 +379,41 @@ function imageRenditions(image: Parameters<typeof cmsImageThumbnails>[0]): Exter
   return renditions.length ? renditions : undefined;
 }
 
+/** The PBS episodes of the newscast by the date in their titles. The newest one comes before the program catalog. */
+function newscastsByDate(provider: ExternalRssProvider | undefined): ReadonlyMap<string, ExternalContentVideo> {
+  const episodes = new Map<string, ExternalContentVideo>();
+  const newest = provider?.newscast;
+  if (newest?.episodeDate)
+    episodes.set(newest.episodeDate, {
+      url: newest.playerSrc ?? newest.href,
+      kind: "player",
+      title: newest.title,
+      durationSeconds: newest.durationSeconds,
+      thumbnailUrl: newest.poster.url,
+    });
+  for (const program of provider?.videoCatalog?.programs ?? [])
+    for (const episode of program.episodes) {
+      const date = newscastTitleDate(episode.title);
+      if (!date || episodes.has(date)) continue;
+      const poster = episode.image ?? program.image;
+      episodes.set(date, {
+        url: episode.playerSrc,
+        kind: "player",
+        title: episode.title,
+        durationSeconds: episode.durationSeconds,
+        thumbnailUrl: poster ? pbsImageAtWidth(poster, 960) : undefined,
+      });
+    }
+  return episodes;
+}
+
 function matchedNewscast(
   post: CmsPostBuildData,
-  episode: ExternalRssProvider["newscast"],
+  newscasts: ReadonlyMap<string, ExternalContentVideo>,
 ): ExternalContentVideo | undefined {
-  if (!episode?.episodeDate || !/^NJ PBS News with Rob Nelson\s*\|/i.test(post.summary.trim())) return undefined;
-  const label = post.summary.split("|", 2)[1]?.trim();
-  const airDate = Date.parse(`${label} UTC`);
-  if (!Number.isFinite(airDate) || new Date(airDate).toISOString().slice(0, 10) !== episode.episodeDate)
-    return undefined;
-  return {
-    url: episode.playerSrc ?? episode.href,
-    kind: "player",
-    title: episode.title,
-    durationSeconds: episode.durationSeconds,
-    thumbnailUrl: episode.poster.url,
-  };
+  if (!/^NJ PBS News with Rob Nelson\s*\|/i.test(post.summary.trim())) return undefined;
+  const airDate = Date.parse(`${post.summary.split("|", 2)[1]?.trim()} UTC`);
+  return Number.isFinite(airDate) ? newscasts.get(new Date(airDate).toISOString().slice(0, 10)) : undefined;
 }
 
 function postItem(
@@ -401,7 +422,7 @@ function postItem(
   authors: readonly PublicAuthorLinkInput[],
   cards: readonly RecordCardPayload[],
   contentLinks: readonly ContentLinkEntry[],
-  newscast: ExternalRssProvider["newscast"],
+  newscasts: ReadonlyMap<string, ExternalContentVideo>,
 ): ExternalContentItem {
   const modifiedAt = publishedInstant(post.publishedAt, `Post ${post.postId}`);
   const publishedAt =
@@ -409,7 +430,7 @@ function postItem(
   const url = new URL(contentLink(post, post.path).href, site).toString();
   const selectedImage = postCardImage(post);
   const title = collapsedText(post.title);
-  const video = matchedNewscast(post, newscast) ?? postVideo(post);
+  const video = matchedNewscast(post, newscasts) ?? postVideo(post);
   const renditions = selectedImage ? imageRenditions(selectedImage.image) : undefined;
   return {
     id: `urn:njpbs:content:post:${post.postId}`,
@@ -473,6 +494,7 @@ function programItem(program: CmsProgramBuildData, site: URL): ExternalContentIt
 
 export function createExternalContentManifest(input: ExternalContentInput): ExternalContentManifest {
   const site = siteRoot(input.site);
+  const newscasts = newscastsByDate(input.rssProvider);
   const items = [
     ...input.posts
       .filter((post) => !post.noindex && !post.spotlightArchive)
@@ -483,7 +505,7 @@ export function createExternalContentManifest(input: ExternalContentInput): Exte
           input.authors,
           input.recordCards ?? [],
           [...input.posts, ...(input.contentLinks ?? [])],
-          input.rssProvider?.newscast ?? null,
+          newscasts,
         ),
       ),
     ...input.programs.map((program) => programItem(program, site)),
