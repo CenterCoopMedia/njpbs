@@ -72,7 +72,9 @@ interface Props {
   articlePublishedTime?: string;
   preview?: boolean;
   canonicalPath?: string;
-  noindex?: boolean;
+  /** Whether search engines leave this page out. No default: a list page once
+      forgot to set it and stayed hidden. */
+  noindex: boolean;
   searchable?: boolean;
   /** The indexed body takes its Page and Post text from this path alone. */
   meaningSearchSource?: string;
@@ -114,7 +116,7 @@ const {
   articlePublishedTime,
   preview = true,
   canonicalPath,
-  noindex = true,
+  noindex,
   searchable = true,
   meaningSearchSource,
   hasNjDecidesPageHeading = false,
