@@ -175,13 +175,13 @@ function parseRequest(body) {
     fail(`Give the reason in ${MAX_DISCARD_REASON} characters or fewer.`);
   return body;
 }
-const discardedView = ({ version, release, discardedAt, discardedByName, reason = "" }) => ({
-  version,
-  label: release.label,
-  period: release.period.label,
-  discardedAt,
-  discardedByName,
-  reason,
+const discardedView = (draft) => ({
+  version: draft.version,
+  label: draft.release.label,
+  period: draft.release.period.label,
+  discardedAt: draft.discardedAt,
+  discardedByName: draft.discardedByName,
+  reason: draft.reason ?? "",
 });
 
 /**
