@@ -39,6 +39,7 @@ import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
 import {
   isVerifiedLastGoodResponse,
   readAssetCodeGeneration,
+  REPUBLISHED_AFTER_HEADER,
   reportLastGoodRetentionFailure,
   type PublicContentLastGood,
 } from "./public-content-last-good";
@@ -60,6 +61,8 @@ type WithdrawalAuthority = {
   expiresAt: number;
   purgeFence?: string;
   reply?: NoBuildPostReply;
+  /** The CMS did not confirm the Post public, but another publication ended this read before it could count. */
+  absenceSeen?: true;
 };
 type WithdrawalRefresh = { task: Promise<WithdrawalAuthority>; readOrder?: number };
 type DeclaredWithdrawal = { catalog: WithdrawnSlugs; pages: string[]; links: string[] };
@@ -350,17 +353,21 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     if (!authority.owned) throw new Error("Record namespace unavailable");
     return null;
   }
+  async function storedCopy(request: Request): Promise<Response | null> {
+    if (!lastGoodPath(request) || !dependencies.lastGood) return null;
+    const generation = await timed(
+      readAssetCodeGeneration(dependencies.fetchAsset, target, dependencies.rendererSha),
+      500,
+    );
+    return timed(dependencies.lastGood.read(request, generation), 500);
+  }
   async function lastGoodFallback(request: Request): Promise<Response | null> {
     const path = lastGoodPath(request);
     if (!path || !dependencies.lastGood) return null;
     try {
       const withdrawn = await lastGoodWithdrawal(request, path);
       if (withdrawn) return withdrawn;
-      const generation = await timed(
-        readAssetCodeGeneration(dependencies.fetchAsset, target, dependencies.rendererSha),
-        500,
-      );
-      const retained = await timed(dependencies.lastGood.read(request, generation), 500);
+      const retained = await storedCopy(request);
       return retained ? ((await lastGoodWithdrawal(request, path)) ?? retained) : null;
     } catch {
       return null;
@@ -748,6 +755,21 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     return response;
   }
 
+  /** The CMS gave no usable answer about a Post that was withdrawn once. Its copy may answer only when the CMS
+   * confirmed it public again after the newest withdrawal; the copy names that withdrawal (#114). */
+  async function republishedCopy(request: Request, slug: string, reason: UnavailableReason): Promise<Response> {
+    try {
+      const copy = await storedCopy(request);
+      const confirmed = copy?.headers.get(REPUBLISHED_AFTER_HEADER);
+      // Read after the copy, so a withdrawal during the storage read wins.
+      if (copy && confirmed && (await dependencies.readWithdrawal!(slug))?.operationId === confirmed) return copy;
+      void copy?.body?.cancel().catch(() => {});
+    } catch {
+      /* Unknown withdrawal state or storage never authorizes a copy. */
+    }
+    return unavailableWithoutCopy(request, reason);
+  }
+
   function durableGone(withdrawal: Withdrawal, branch: string): Response {
     return new Response(null, {
       status: 410,
@@ -862,7 +884,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         entry = { schemaVersion: 1, expiresAt: now() + FAILURE_TTL_MS };
       }
       if (witnessed) {
-        if ((await fencePresent(key, purgeFence)) !== true) return { schemaVersion: 1, expiresAt: now() };
+        if ((await fencePresent(key, purgeFence)) !== true)
+          return {
+            schemaVersion: 1,
+            expiresAt: now(),
+            ...(entry.reply && !visibleAfterWithdrawal(entry.reply, withdrawal, slug) ? { absenceSeen: true } : {}),
+          };
         entry.purgeFence = purgeFence;
         if (!entry.reply || visibleAfterWithdrawal(entry.reply, withdrawal, slug))
           try {
@@ -899,14 +926,15 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     verifiedVisible = false,
   ): Promise<Response> {
     // A marker stays after a republish, so it cannot say alone that the Post is gone (#114).
-    // Without a CMS answer for this renderer the state is unknown: 503, and no copy.
-    if (dependencies.rendererReady === false) return unavailableWithoutCopy(request, "tombstone-authority-retry");
+    // Without a CMS answer for this renderer the state is unknown: only a copy from after the republish, or 503.
+    if (dependencies.rendererReady === false) return republishedCopy(request, slug, "tombstone-authority-retry");
     // After a verified republish, only a fresh absence or a newer marker can answer 410.
     const olderMarker = (gone: string) =>
       verifiedVisible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, gone);
     let currentAbsence = false;
     try {
       let authority = await withdrawalAuthority(path, withdrawal, slug, verifiedVisible);
+      let absenceSeen = authority.absenceSeen;
       // Any Post's publication ends this read's fence, and a busy CMS can miss the time limit. One more read decides
       // before the reader gets a 503 (#114). A stored failure has not expired, so it still answers at once.
       if (!verifiedVisible && authority.expiresAt <= now()) {
@@ -917,7 +945,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         });
       }
       const { reply } = authority;
-      if (!reply || authority.expiresAt <= now()) return unavailableWithoutCopy(request, "tombstone-authority-retry");
+      absenceSeen ||= authority.absenceSeen;
+      if (!reply || authority.expiresAt <= now())
+        return absenceSeen
+          ? unavailableWithoutCopy(request, "tombstone-authority-retry")
+          : republishedCopy(request, slug, "tombstone-authority-retry");
       const { receipt } = reply;
       // The CMS answered that no Post owns this address.
       if (!receipt) return olderMarker("post-tombstone-unowned");
@@ -959,13 +991,17 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         // withdrawal still wins there, and a second lost fence still refuses.
         if (visible && !verifiedVisible) return resolvePostTombstone(request, path, slug, latest ?? withdrawal, true);
         return visible
-          ? unavailableWithoutCopy(request, "tombstone-recheck-failed")
+          ? republishedCopy(request, slug, "tombstone-recheck-failed")
           : olderMarker("post-tombstone-recheck");
       }
       if (response?.status === 410 && latest.operationId === receipt.operationId) {
         response = new Response(null, response);
         response.headers.set("x-njpbs-durable-withdrawal-operation", latest.operationId);
         response.headers.set("x-njpbs-withdrawal-revision", String(latest.revision));
+      }
+      if (visible && response?.status === 200) {
+        response = new Response(response.body, response);
+        response.headers.set(REPUBLISHED_AFTER_HEADER, latest.operationId);
       }
       if (response && (visible ? [200, 301, 302, 308].includes(response.status) : response.status === 410))
         return response;
@@ -974,7 +1010,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     return currentAbsence
       ? olderMarker("post-tombstone-confirmed")
-      : unavailableWithoutCopy(request, "tombstone-render-failed");
+      : republishedCopy(request, slug, "tombstone-render-failed");
   }
 
   async function codeContext(request: Request): Promise<Response | null> {

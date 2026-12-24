@@ -84,6 +84,8 @@ Last-good Page/Post bytes and their asset/media references are immutable and
 sealed for their original accepted operation. Readback must precede making a
 copy usable. Code generation, per-record source version and operation generation
 are distinct. A copied last-good object cannot authorize a withdrawal that it did not observe.
+A Post that was withdrawn once shows its copy only when the copy names the newest
+withdrawal of that Post, which means that the CMS confirmed the Post public after it.
 After final namespace handoff, absent owned output fails closed rather than
 returning to static Assets. Cold recovery still observes withdrawal/alias and
 asset rules. Approved auxiliary outputs keep exact-path/source coverage.
