@@ -96,6 +96,8 @@ for (const width of [390, 1440]) {
       } as typeof post;
     });
     await use.click();
+    await expect(use).toHaveAttribute("aria-disabled", "true");
+    await expect(use, "the button keeps the focus while the choice is sent").toBeFocused();
     await expect(dialog).toBeHidden();
     await expect(versions.getByRole("heading", { name: "File versions" })).toBeFocused();
     expect(choices).toEqual([{ sourceId: "video-library", assetId: current.id, replacementId: "waiting-1", action: "use" }]);

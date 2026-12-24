@@ -50,7 +50,10 @@ describe("video Replace file", () => {
     answer = endpoint => endpoint === "cmsGetSourceVideoReplacement"
       ? Response.json(status({ state: "none", history: [] }))
       : Response.json({ error: "Upload session changed", code }, { status: 409 });
-    show(); fireEvent.click(screen.getByRole("button", { name: "Cancel saved replacement" }));
+    show();
+    const cancel = screen.getByRole("button", { name: "Cancel saved replacement" });
+    cancel.focus(); fireEvent.click(cancel);
+    expect(screen.getByRole("heading", { name: "File versions" })).toHaveFocus();
     expect(await screen.findByRole("alert")).toHaveTextContent(code === "upload_completed" ? "already finished and cannot be canceled" : "Upload session changed");
     expect(requests.filter(row => row.endpoint === "cmsCancelSourceMediaUpload")).toHaveLength(1);
     expect(localStorage.getItem(key)).toBe(code === "upload_completed" ? null : JSON.stringify(saved));
@@ -249,6 +252,19 @@ describe("video Replace file", () => {
     } });
     expect(requests[0].body).not.toHaveProperty("metadata");
     expect(onUpdated).not.toHaveBeenCalled(); expect(onBusyChange).toHaveBeenCalledWith(false);
+  });
+  it("keeps the focus on the button while the replacement is sent", async () => {
+    let reply!: (response: Response) => void;
+    answer = () => new Promise<Response>(resolve => { reply = resolve; });
+    show(); choose();
+    const confirm = screen.getByRole("button", { name: "Confirm replacement" });
+    confirm.focus(); fireEvent.click(confirm);
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    expect(confirm).not.toBeDisabled();
+    expect(confirm).toHaveFocus();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    reply(Response.json({ error: "The current file stays live" }, { status: 409 }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Replace file" })).toHaveFocus());
   });
   it("canceling confirmation does not start an upload", () => {
     show(); choose(); fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -518,7 +534,7 @@ describe("new viewing copy", () => {
   const current = { ...asset, approvalVersions: { original: "original-1", viewingCopy: "copy-1" } };
   const converting = { ...current, replacement: { scope: "viewing_copy" as const, state: "processing" as const, requestedAt: null, requestedBy: "Editor" } };
   const open = () => fireEvent.click(screen.getByRole("button", { name: "Make a new viewing copy" }));
-  const confirm = () => fireEvent.click(screen.getByRole("button", { name: "Confirm new viewing copy" }));
+  const confirm = () => fireEvent.click(screen.getByRole("button", { name: /^Confirm new viewing copy/ }));
 
   it("sends one confirmed request for a double click and reports that the current copy stays available", async () => {
     let started = false;
@@ -733,7 +749,10 @@ describe("choosing the new file of a video that is on the site", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
     expect(within(dialog).getByRole("button", { name: "Go back" })).toHaveFocus();
     expect(sent("cmsChooseSourceVideoReplacement")).toEqual([]);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Discard new file" }));
+    const discard = within(dialog).getByRole("button", { name: "Discard new file" });
+    fireEvent.click(discard); fireEvent.click(discard);
+    expect(discard).not.toBeDisabled();
+    expect(discard).toHaveAttribute("aria-disabled", "true");
     await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(asset));
     expect(sent("cmsChooseSourceVideoReplacement")).toEqual([expect.objectContaining({ action: "discard" })]);
   });
@@ -742,9 +761,14 @@ describe("choosing the new file of a video that is on the site", () => {
     answers.cmsChooseSourceVideoReplacement = () => Response.json({ error: "You do not have permission to publish this video" }, { status: 403 });
     const dialog = await open();
     fireEvent.playing(await within(dialog).findByLabelText("New file of County meeting"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Use this file" }));
+    const use = within(dialog).getByRole("button", { name: "Use this file" });
+    use.focus(); fireEvent.click(use);
+    expect(use).toHaveAttribute("aria-disabled", "true");
+    expect(use).not.toBeDisabled();
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("You do not have permission to publish this video");
-    expect(within(dialog).getByRole("button", { name: "Use this file" })).toBeEnabled();
+    expect(use).toBeEnabled();
+    expect(use).not.toHaveAttribute("aria-disabled");
+    expect(use).toHaveFocus();
     expect(onUpdated).not.toHaveBeenCalled();
   });
 
