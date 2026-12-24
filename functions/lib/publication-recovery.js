@@ -3,7 +3,7 @@
 const { can, canEditContent } = require("./rbac");
 const { contentResourceSection } = require("./content-authorization");
 const { addressedPublishChanges } = require("./publish-build-state");
-const { fullBuildRetiredRefusal } = require("./build-free-refusal");
+const { DISABLED_MESSAGE, fullBuildRetiredRefusal } = require("./build-free-refusal");
 
 function reject(status, message) {
   const error = new Error(message);
@@ -19,7 +19,7 @@ async function refusePublicationRetry({
   actor,
   changes,
   baseVersion,
-  message,
+  message = DISABLED_MESSAGE,
   assertInTransactionFn = null,
   authorizeInTransactionFn = null,
 }) {
