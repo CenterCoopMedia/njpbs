@@ -130,7 +130,7 @@ function HideAfterForm({
         {message}
       </p>
       <p id={`${id}-help`} className="muted">
-        Publish once to set the time. The section then hides without another publish.
+        Publish the page once. The section then hides by itself.
       </p>
       <div className="button-row">
         <Button

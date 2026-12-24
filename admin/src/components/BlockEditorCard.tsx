@@ -494,9 +494,8 @@ export const BlockCard = memo(function BlockCard({
                   Hidden from page
                 </span>
               ) : null}
-              {hideAfterLabel}
             </>
-          ) : separateTitle || !block.visible || block.hideAfter ? (
+          ) : separateTitle || !block.visible ? (
             <>
               {separateTitle ? (
                 <span className="block-card-title" id={regionId} title={staffTitle}>
@@ -508,10 +507,10 @@ export const BlockCard = memo(function BlockCard({
                   Hidden from page
                 </span>
               ) : null}
-              {hideAfterLabel}
             </>
           ) : undefined
         }
+        note={hideAfterLabel}
         actions={
           <ControlSizingProvider size={view?.kind ? "compact" : "legacy"}>
             {view?.kind ? (

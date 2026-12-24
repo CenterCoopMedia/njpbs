@@ -381,10 +381,6 @@ export function ContentRowCanvas({
                     <>
                       {view?.kind ? "Row" : "Span"} {rowNumber}
                       {!row.visible ? <span className="content-row-hidden-label">Hidden</span> : null}
-                      {row.hideAfter ? " " : null}
-                      {row.hideAfter ? (
-                        <HideAfterLabel hideAfter={row.hideAfter} className="block-card-hidden-flag" />
-                      ) : null}
                     </>
                   }
                   meta={
@@ -394,6 +390,11 @@ export function ContentRowCanvas({
                         ? widths.map((width) => `${Math.round((width / 12) * 100)}%`).join(" / ")
                         : `${blockCount} ${blockCount === 1 ? "plank" : "planks"}`}
                     </>
+                  }
+                  note={
+                    row.hideAfter ? (
+                      <HideAfterLabel hideAfter={row.hideAfter} className="block-card-hidden-flag" />
+                    ) : null
                   }
                   actions={
                     <ControlSizingProvider size={view?.kind ? "compact" : "legacy"}>
