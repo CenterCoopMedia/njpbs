@@ -22,7 +22,13 @@ import {
 } from "../../lib/media-query";
 import { clearVideoFilterChips } from "../../lib/media-filters";
 import { mediaTileActions } from "../../lib/media-tile-actions";
-import { changeSelection, emptySelection, toggleSelection, type MediaSelection } from "../../lib/media-selection";
+import {
+  changeSelection,
+  emptySelection,
+  toggleSelection,
+  type MediaSelection,
+  type SelectionCap,
+} from "../../lib/media-selection";
 import { DEFAULT_MEDIA_DISPLAY } from "../../lib/media-display";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
 import { canUploadMedia } from "../../lib/access";
@@ -532,7 +538,7 @@ function ChoiceGrid<T extends { id: string }>({
     );
   const choose = (item: T) => {
     if (unavailable(item)) return;
-    if (many) many.onChange(toggleSelection(many.selection, item));
+    if (many) many.onChange(toggleSelection(many.selection, item, { cap: many.cap }));
     else onChoose(item);
   };
   return (
@@ -558,7 +564,7 @@ function ChoiceGrid<T extends { id: string }>({
           label={label}
           items={load.records}
           selection={many?.selection ?? { items: chosen ? [chosen] : [], anchor: chosen?.id ?? null, error: "" }}
-          rules={{ accepts: (item) => !unavailable(item) }}
+          rules={{ cap: many?.cap, accepts: (item) => !unavailable(item) }}
           onSelectionChange={(next) => {
             if (many) return many.onChange(next);
             const added = next.items.find((item) => item.id !== chosen?.id);
@@ -582,6 +588,7 @@ function ChoiceGrid<T extends { id: string }>({
 
 interface ManyChoice<T extends { id: string }> {
   selection: MediaSelection<T>;
+  cap?: SelectionCap;
   onChange: (selection: MediaSelection<T>) => void;
 }
 
@@ -607,6 +614,7 @@ function ChooserSession({
   onClose,
   onChoose,
   onChooseMany,
+  chooseLimit,
 }: {
   open: boolean;
   title: string;
@@ -624,6 +632,7 @@ function ChooserSession({
   onChoose?: (choice: MediaChoice) => void;
   /** Lets staff choose several images. They come back in the order in which staff chose them. */
   onChooseMany?: (images: readonly MediaAssetSummary[]) => void;
+  chooseLimit?: SelectionCap;
 }) {
   const shell = useOptionalShell();
   const overlayOwner = useOverlayOwner();
@@ -707,7 +716,7 @@ function ChooserSession({
       caller: {
         scope: kind,
         onUploaded: (assets) => {
-          if (onChooseMany) setPicked((current) => changeSelection(current, assets, true));
+          if (onChooseMany) setPicked((current) => changeSelection(current, assets, true, { cap: chooseLimit }));
           else if (assets[0]) setChosen({ type: kind, asset: assets[0] });
           library.list.retry();
         },
@@ -784,6 +793,7 @@ function ChooserSession({
                   ? `Selected: ${(picked.items[0] ?? chosen!.asset).name}`
                   : "Nothing selected"}
               {chosen ? <span>{fileLabel(chosen)}</span> : null}
+              {picked.error ? <span className="warning-text"> · {picked.error}</span> : null}
             </p>
             <Button
               variant="primary"
@@ -835,7 +845,7 @@ function ChooserSession({
                   load={library.list.load}
                   chosen={chosen?.type === kind ? chosen.asset : null}
                   onChoose={(asset) => setChosen(asset ? { type: kind, asset } : null)}
-                  many={onChooseMany ? { selection: picked, onChange: setPicked } : undefined}
+                  many={onChooseMany ? { selection: picked, cap: chooseLimit, onChange: setPicked } : undefined}
                   unavailable={() => null}
                   pager={library.pager}
                   hasMore={library.hasMore}

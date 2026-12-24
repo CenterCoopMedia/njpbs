@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "improved",
   "title": "Add many photos to a gallery at once",
-  "body": "In an image gallery, choose Add images and select all the photos you want. Boardwalk adds them in the order in which you select them. Photos you upload from that window are selected for you. Hold Shift to select a range. A gallery is no longer limited to 12 images.",
+  "body": "In an image gallery, choose Add images and select all the photos you want. Boardwalk adds them in the order in which you select them. Photos you upload from that window are selected for you. Hold Shift to select a range. A gallery now holds up to 100 images; before, it held 12. In the picture and video choosers, the arrow keys now move between the cards and the space bar selects one.",
   "prs": []
 }

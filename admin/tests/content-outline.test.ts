@@ -15,7 +15,7 @@ describe("derived content outline", () => {
   it("names a gallery without captions by its number of images, not by an item ID", () => {
     const gallery = (count: number): AdminBlock => ({
       ...createBlock("image_gallery", "gallery"),
-      data: { images: Array.from({ length: count }, (_, i) => ({ itemId: `collection-item-${i}`, assetId: `a${i}`, alt: "" })) },
+      data: { presentation: "carousel", images: Array.from({ length: count }, (_, i) => ({ itemId: `collection-item-${i}`, assetId: `a${i}`, alt: "" })) },
     });
     expect(outlineSummary(gallery(1))).toBe("1 image");
     expect(outlineSummary(gallery(30))).toBe("30 images");

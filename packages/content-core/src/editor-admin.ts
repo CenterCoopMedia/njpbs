@@ -24,6 +24,7 @@ import type { RecordKind } from "./record-kinds.ts";
 import { GOOGLE_FORM_DEFAULT_HEIGHT, GOOGLE_FORM_HEIGHT_LIMITS } from "./google-form.ts";
 import {
   BLOCK_TYPES,
+  IMAGE_GALLERY_MAX,
   NESTED_MEDIA_COLLECTION_MAX,
   SCROLL_STORY_LIMITS,
   type BlockType,
@@ -1482,7 +1483,7 @@ const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } =
       help: "Add images to the gallery, each with its own alt text.",
       kind: "list",
       required: true,
-      // No count here: the save refuses a post that is too large (functions/lib/document-size.js).
+      maxItems: IMAGE_GALLERY_MAX,
       itemFields: IMAGE_ITEM_FIELDS,
     },
   ],

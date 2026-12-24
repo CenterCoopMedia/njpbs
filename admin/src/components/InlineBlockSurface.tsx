@@ -80,6 +80,7 @@ import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/function
 import {
   COVERAGE_LIST_LIMITS,
   GALLERY_PRESENTATION_SPECS,
+  IMAGE_GALLERY_MAX,
   NESTED_MEDIA_COLLECTION_MAX,
   galleryPresentation,
   isRichTextDoc,
@@ -1533,7 +1534,11 @@ function InlineImageGallery({
           </div>
         ))}
       </div>
-      <Button className="inline-collection-add" onClick={() => (loadMedia ? setChooserOpen(true) : addImages([""]))}>
+      <Button
+        className="inline-collection-add"
+        disabled={images.length >= IMAGE_GALLERY_MAX}
+        onClick={() => (loadMedia ? setChooserOpen(true) : addImages([""]))}
+      >
         {loadMedia ? "Add images" : "Add image"}
       </Button>
       {chooserOpen && loadMedia ? (
@@ -1546,6 +1551,10 @@ function InlineImageGallery({
           loadMedia={loadMedia}
           categories={mediaCategories}
           onClose={() => setChooserOpen(false)}
+          chooseLimit={{
+            max: IMAGE_GALLERY_MAX - images.length,
+            message: `A gallery holds up to ${IMAGE_GALLERY_MAX} images. The last images were not selected.`,
+          }}
           onChooseMany={(assets) => addImages(assets.map((asset) => asset.id))}
         />
       ) : null}
