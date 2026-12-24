@@ -323,7 +323,7 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
 
   it("keeps the CMS edge allowlist equal to the deployed client Functions", () => {
     // In production the Admin app reaches Cloud Functions only through the CMS
-    // API worker, whose endpointPolicy 404s any path it does not know.
+    // API worker, whose endpointPolicy refuses any path it does not know.
     // A missing route is unreachable; an extra route targets an undeployed
     // Function. The production manifest check above binds this list to exports.
     expect(Object.keys(ENDPOINTS).sort()).toEqual(
