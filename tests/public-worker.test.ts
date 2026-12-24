@@ -309,7 +309,7 @@ async function expectCommittedFallback(response: Response): Promise<void> {
   expect(html).not.toContain("Withdrawn CMS");
   expect(html).not.toContain("Withdrawn CMS private detail");
   expect(html).not.toContain('type="application/ld+json"');
-  expect(html.match(/name="robots"/g)).toHaveLength(1);
+  expect(html).not.toContain('name="robots"');
   expect(response.headers.get("cache-control")).toBe("no-cache");
   expect(response.headers.get("x-njpbs-content-source")).toBe(
     "committed-fallback",

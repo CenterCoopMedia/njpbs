@@ -402,7 +402,8 @@ function transformedContact(response: Response, page: ContactRenderPage, source:
     })
     .on('script[type="application/ld+json"]', {
       element(element) {
-        if (page.noindex) element.remove();
+        // The fallback replaces a page whose stored search data can name withdrawn text.
+        if (page.noindex || source.kind !== "cms") element.remove();
       },
     })
     .on('[data-cms-runtime-hero="contact"]', {
