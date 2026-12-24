@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Firestore } from "firebase-admin/firestore";
-import { contentLink } from "../../packages/content-core/src/content-link";
+import { contentLink, type ContentLinkMetadata } from "../../packages/content-core/src/content-link";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 
 const requireModule = createRequire(import.meta.url);
@@ -219,7 +219,11 @@ export async function unservedReason({
       slug === receipt.slug ? { ...decision, receipt } : { kind: "alias", location: canonical, receipt },
     ]),
   );
-  const { metadata } = (decision.published as { document: { published: { metadata: unknown } } }).document.published;
+  const { metadata } = (
+    decision.published as {
+      document: { published: { metadata: ContentLinkMetadata } };
+    }
+  ).document.published;
   const started = Date.now();
   // A fault of the check itself says nothing about the Post, so it stops the command.
   let fault: unknown;
