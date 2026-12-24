@@ -225,6 +225,35 @@ describe("your own upload defaults", () => {
     expect(cmsUpdateMediaMetadata).toHaveBeenCalledWith("token", asset, { credit: "Beach desk" });
   });
 
+  it("keeps the credit staff typed for one of two files that are the same photo, whichever comes first", async () => {
+    const asset = { id: "old", name: "Old", kind: "image", credit: null, license: "Free", altText: null };
+    vi.mocked(uploadMediaReusingDuplicates).mockResolvedValue({ success: true, asset, reusedDuplicate: true } as never);
+    vi.mocked(cmsUpdateMediaMetadata).mockResolvedValue({ success: true, changed: true, asset } as never);
+    const onUploaded = vi.fn();
+    render(<Shell />);
+    act(() => routeChosenFiles([photo("one.png"), photo("two.png")], { caller: { scope: "image", onUploaded } }));
+    await start(2);
+    // The first file is open; the second file keeps the account default.
+    type("Credit", "Beach desk");
+    fireEvent.click(await start(2));
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+    expect(cmsUpdateMediaMetadata).toHaveBeenCalledWith("token", asset, { credit: "Beach desk" });
+    expect(screen.queryByText(/was replaced by the one entered/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the keyboard's place when the save button goes away", async () => {
+    render(<Shell />);
+    act(() => openUploadDialog());
+    await change();
+    type("Credit for every file", "Beach desk");
+    const save = screen.getByRole("button", { name: "Save as my defaults" });
+    save.focus();
+    fireEvent.click(save);
+    expect(save).toHaveFocus();
+    const line = await screen.findByText(/These are your defaults/);
+    await waitFor(() => expect(line).toHaveFocus());
+  });
+
   it.each([
     ["photo", photo],
     ["video", video],
