@@ -15,8 +15,7 @@ out of files/assets and the offline sandbox.
 
 [upload-public-worker-candidate.ts](../../site/scripts/upload-public-worker-candidate.ts)
 binds actual source, sealed bytes, variables/bindings and immutable provider
-version. A provider upload is not active traffic or publication. In detached
-mode it remains preparation-owned until guarded promotion. Never infer an
+version. A provider upload is not active traffic or publication. Never infer an
 upload succeeded or failed solely from a lost response; read the original
 attempt/provider identity before retry.
 
@@ -163,15 +162,14 @@ public decisions other than Post and Page decisions bypass the decision cache
 
 A release request whose four attempts failed before a lease keeps its publisher
 journal job, so no other release can start. The release run creates no request;
-one comes from a promoted detached preparation or from an earlier release. `stage-cms-publication-cloud-release.sh` ends
+one can remain from an earlier release. `stage-cms-publication-cloud-release.sh` ends
 it; it only reads without `--apply`. With no candidate,
 `--supersede-upload-exhausted` retires the reserved batch and clears the job, for
 any failure reason. It needs both publication phases `paused` at this release, or
 both `ready` at this release while another source is active; it never changes
 them. With a candidate, `--end-exhausted` ends the ready batch as failed, clears
 the job and makes the active release the newest eligible one.
-The next release stages under a new operation; `--prepare` refuses until that
-release is active, because the ended reservation keeps its generation.
+The next release stages under a new operation.
 
 During reconciliation, the read-only CMS diagnostics observer
 (`scripts/cms-diagnostics.mjs --firebase`) checks the candidate bound to the

@@ -147,7 +147,6 @@ export async function buildFrozenPublication({
   buildEnvironment = {},
   mediaManagerCredential,
   retainedInputDirectory,
-  forwardBuildOutput = true,
 }: {
   buildBatchId: string;
   commitSha: string;
@@ -155,7 +154,6 @@ export async function buildFrozenPublication({
   buildEnvironment?: Record<string, string | undefined>;
   mediaManagerCredential?: MediaManagerCredential;
   retainedInputDirectory?: string;
-  forwardBuildOutput?: boolean;
 }): Promise<PublicArtifactInventoryReceipt> {
   await assertCmsPublicationSourceCheckout(commitSha);
   const environment = publicationBuildEnvironment({ buildBatchId, commitSha, artifactReceiptPath, buildEnvironment });
@@ -175,6 +173,6 @@ export async function buildFrozenPublication({
       mediaManagerCredential,
     });
   }
-  await runBuild(environment, forwardBuildOutput);
+  await runBuild(environment);
   return readArtifactReceipt(artifactReceiptPath);
 }
