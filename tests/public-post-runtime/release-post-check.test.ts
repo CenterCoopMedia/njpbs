@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prose, video } from "../../site/tests/fixtures/shadow-posts/fixtures";
 import { startReleasePostRenderer } from "../../scripts/lib/release-post-renderer.mjs";
-import { unservedReason } from "../../site/scripts/release-post-check";
+import { unservedReason } from "../../site/scripts/release-post-serving";
 import publicationTargets from "../../functions/lib/publication-target.js";
 
 let release: string, commitSha: string;

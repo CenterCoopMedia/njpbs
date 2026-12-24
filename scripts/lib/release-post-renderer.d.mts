@@ -1,4 +1,4 @@
-import type { ReleasePostRenderer } from "../../site/scripts/release-post-check";
+import type { ReleasePostRenderer } from "../../site/scripts/release-post-serving";
 
 export function startReleasePostRenderer(input: {
   rendererDirectory: string;
