@@ -436,8 +436,10 @@ function bylineLine(story, names) {
     .replace(/, ([^,]*)$/, " and $1");
 }
 
-const playerUrl = ({ type, data }) =>
-  type === "embed" ? data.url : type === "html" && /^<iframe src="([^"]+)"[^>]*><\/iframe>$/.exec(data.html)?.[1];
+// Vimeo adds a line under its player with the title and the account. It goes with the player.
+const PLAYER =
+  /^<iframe src="?([^"\s>]+)"?[^>]*><\/iframe>(?:\s*<p><a [^>]*>[^<]*<\/a> from <a [^>]*>[^<]*<\/a> on <a [^>]*>Vimeo<\/a>\.<\/p>)?$/;
+const playerUrl = ({ type, data }) => (type === "embed" ? data.url : type === "html" && PLAYER.exec(data.html)?.[1]);
 
 /** Whether a block is the player of a video, recording or chart that no longer exists. */
 function playsGone(block, gonePlayers) {
