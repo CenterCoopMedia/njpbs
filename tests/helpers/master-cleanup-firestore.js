@@ -22,6 +22,7 @@ export function fakeFirestore() {
       return collection(path, [...filters, [key, op, value]], cap, cursor, group);
     },
     orderBy: () => collection(path, filters, cap, cursor, group),
+    select: () => collection(path, filters, cap, cursor, group),
     startAfter: (id) => collection(path, filters, cap, id, group),
     limit: (limit) => collection(path, filters, limit, cursor, group),
     get: async () => read(collection(path, filters, cap, cursor, group)),
