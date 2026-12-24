@@ -1035,6 +1035,16 @@ it.each([
   expect(Object.keys(receipts).sort()).toEqual(["home", "pages", "posts"]);
 });
 
+it.each([
+  [{ coverageLabelId: "climate" }, true],
+  [{ liveBlog: { branding: "nj-decides-2026" } }, true],
+  [{ liveBlog: {} }, false],
+  [{}, false],
+])("checks a Post with %j after a coverage label publish: %s", (metadata, expected) => {
+  const { settingsProofScope } = require("../../functions/lib/settings-proof-scope.js");
+  expect(settingsProofScope({ settingsPublication: { id: "coverage-labels" } }).showsPost(metadata)).toBe(expected);
+});
+
 it.each(["context", "provider-refresh"])("confirms every settings alias behind an anonymous %s follow-up", async reason => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   await seedSettingsPosts(2);

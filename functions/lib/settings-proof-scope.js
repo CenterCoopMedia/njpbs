@@ -13,7 +13,8 @@ const EVERYTHING = Object.freeze({ homeOnly: false, showsPost: everyPost });
 // site/tests/settings-proof-scope.test.ts fails when another Page component starts to read one of them.
 const HOME_AND_POSTS = Object.freeze({
   [STORY_CTAS_SETTINGS_ID]: (metadata) => metadata.disableStoryCtas !== true,
-  [COVERAGE_LABELS_SETTINGS_ID]: (metadata) => Boolean(metadata.coverageLabelId),
+  // An older live blog names its label in its branding (published-post-reader.js).
+  [COVERAGE_LABELS_SETTINGS_ID]: (metadata) => Boolean(metadata.coverageLabelId || metadata.liveBlog?.branding),
   [PUBLIC_UNDERWRITING_SETTINGS_ID]: (metadata) => !metadata.liveBlog,
 });
 
