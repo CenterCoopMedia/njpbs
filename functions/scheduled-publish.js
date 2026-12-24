@@ -69,8 +69,16 @@ const SCHEDULED_FAILURE_REASONS = {
   noBuild: "This Post cannot use its scheduled build-free publication. Check its settings, then schedule it again.",
 };
 
+// Many checks answer in a plain sentence, and that tells staff what to change. Other checks name a
+// field or a rule in code, which says nothing to an editor, so those get the general sentence.
+function editorSentence(message) {
+  const plain =
+    /^[A-Z][^{}<>_`\n]{0,298}\.$/.test(message) && !/\b[a-z]+[A-Z]|\b(?:schema|JSON|undefined|null)\b/.test(message);
+  return plain ? message : SCHEDULED_FAILURE_REASONS.invalidContent;
+}
+
 class ScheduledCandidateRejection extends Error {
-  constructor(message, editorMessage = SCHEDULED_FAILURE_REASONS.invalidContent) {
+  constructor(message, editorMessage = editorSentence(message)) {
     super(message);
     this.name = "ScheduledCandidateRejection";
     this.editorMessage = editorMessage;
@@ -498,7 +506,10 @@ function createScheduledPublishRunner(deps = {}) {
               if (section !== null) {
                 const sectionError = validateSectionFn(section, parsed.blocks);
                 if (sectionError) {
-                  throw new ScheduledCandidateRejection(`${sectionError.reason} (${sectionError.detail})`);
+                  throw new ScheduledCandidateRejection(
+                    `${sectionError.reason} (${sectionError.detail})`,
+                    editorSentence(sectionError.reason),
+                  );
                 }
               }
               const after = {

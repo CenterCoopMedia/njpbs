@@ -1081,7 +1081,8 @@ describe("scheduled publish snapshot", () => {
       scheduledPublishFailure: {
         failedAt: NOW,
         failedBy: SCHEDULER_ACTOR,
-        reason: "Some required content is missing or incorrect.",
+        reason:
+          "An Interactive/Data Lab Post must include at least one complete data figure or table, custom HTML block, or approved media or interactive link.",
       },
     });
     expect(
@@ -1091,7 +1092,8 @@ describe("scheduled publish snapshot", () => {
         action: "cms.schedule-publish-failed",
         target: "cmsPosts/interactive-post",
         after: expect.objectContaining({
-          reason: "Some required content is missing or incorrect.",
+          reason:
+          "An Interactive/Data Lab Post must include at least one complete data figure or table, custom HTML block, or approved media or interactive link.",
           detail:
             "An Interactive/Data Lab Post must include at least one complete data figure or table, custom HTML block, or approved media or interactive link.",
         }),
