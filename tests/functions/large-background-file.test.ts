@@ -187,6 +187,20 @@ it("names a withdrawal with a large file, and refuses one that is damaged or cha
   });
 });
 
+it("reads a search file again when a publish or a withdrawal comes during the read", async () => {
+  race = () => db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 2, homeRevision: 1 });
+  const published = await read(meaning);
+  expect(published.response.status).toBe(200);
+  expect(Buffer.from(published.reply.bytes, "base64").equals(large)).toBe(true);
+  expect(decisions).toBe(4);
+  // The second read names the withdrawal, so the Worker takes the Post out of the file.
+  race = takeDown;
+  const withdrawn = await read(meaning);
+  expect(withdrawn.reply).toMatchObject({ status: 200, withdrawn: { posts: [taken] } });
+  expect(decisions).toBe(4);
+  expect(errors).toEqual([]);
+});
+
 it("leaves out the bytes only for the digest of the current file", async () => {
   const digest = createHash("sha256").update(large).digest("hex");
   const plain = (await read(meaning)).reply;
