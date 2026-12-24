@@ -19,8 +19,8 @@ mail app automatically.
 
 ## How to contact NJ PBS
 
-- Email: [njpbs@montclair.edu](mailto:njpbs@montclair.edu?subject=NJ%20PBS%20question)
-- Phone: [800-882-6622](tel:+18008826622)
+Email: [njpbs@montclair.edu](mailto:njpbs@montclair.edu?subject=NJ%20PBS%20question).
+Phone: [800-882-6622](tel:+18008826622).
 
 Mailing address:<br />
 NJ PBS<br />
@@ -35,13 +35,10 @@ For press and media inquiries, contact [njpbs@montclair.edu](mailto:njpbs@montcl
 
 ## When to use this page
 
-Contact NJ PBS if you need help with:
-
-- Watching NJ PBS live or on demand.
-- PBS Passport access or account lookup.
-- Renewing, starting, or changing a donation.
-- Finding the right page for schedule, public file, accessibility, or captioning
-  information.
+Contact NJ PBS if you need help with watching NJ PBS live or on demand; PBS
+Passport access or account lookup; renewing, starting, or changing a donation;
+or finding the right page for schedule, public file, accessibility, or
+captioning information.
 
 If your question involves a PBS-hosted service, such as the video player,
 Passport sign-in, the PBS app, or the donation form, NJ PBS will help route the
