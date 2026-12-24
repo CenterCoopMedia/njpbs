@@ -167,6 +167,8 @@ export function usePublishedTitles(
     void (async () => {
       try {
         const entries = await loadPublishedTitles(await getIdToken(), missing);
+        // An answer from before a refresh may hold an old title, so only the present attempt counts.
+        if (lastAttempt.current !== attempt) return;
         setFound((current) => {
           const next = new Map(current);
           missing.forEach((target) => next.delete(target));
@@ -176,7 +178,7 @@ export function usePublishedTitles(
       } catch {
         // The row keeps its kind. Refresh asks again.
       } finally {
-        setSettled((current) => new Set([...current, ...missing]));
+        if (lastAttempt.current === attempt) setSettled((current) => new Set([...current, ...missing]));
       }
     })();
   }, [attempt, getIdToken, key]);

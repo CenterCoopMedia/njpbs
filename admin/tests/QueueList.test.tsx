@@ -2,7 +2,7 @@ import { fireEvent, render as renderPage, screen, waitFor, within } from "@testi
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { publishedBy } from "../src/lib/publish-activity-titles";
+import { publishedAt, publishedBy } from "../src/lib/publish-activity-titles";
 import { QueueList } from "../src/components/QueueList";
 import type { PublishedTitle, PublishedTitles } from "../src/lib/publish-activity-titles";
 
@@ -205,5 +205,18 @@ describe("the person of a row", () => {
     ["a clear word when nobody is known", {}, "Unresolved account"],
   ])("shows %s", (_case, item, name) => {
     expect(publishedBy(item, people).name).toBe(name);
+  });
+});
+
+describe("the time of a row", () => {
+  const now = new Date(2026, 11, 24, 9, 0);
+  it.each([
+    ["today", new Date(2026, 11, 24, 3, 17), "3:17 AM"],
+    ["yesterday, also less than a day ago", new Date(2026, 11, 23, 23, 59), "Yesterday, 11:59 PM"],
+    ["this year", new Date(2026, 11, 21, 3, 17), "Dec 21, 3:17 AM"],
+    ["another year", new Date(2025, 11, 24, 15, 5), "Dec 24, 2025, 3:05 PM"],
+    ["no date", null, "Time unavailable"],
+  ])("shows %s", (_case, date, expected) => {
+    expect(publishedAt(date, now).replace(/\s/g, " ")).toBe(expected);
   });
 });

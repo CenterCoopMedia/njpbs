@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueueTab } from "../src/components/QueueTab";
-import { publishedAt } from "../src/lib/publish-activity-titles";
 import type { PublishActivitySummary } from "../src/lib/publish-activity";
 
 const authMocks = vi.hoisted(() => ({
@@ -190,6 +189,27 @@ describe("QueueTab titles", () => {
     });
   });
 
+  it("ignores an answer from before a refresh, so an old title never comes back", async () => {
+    const answers: Array<(value: unknown) => void> = [];
+    publishMocks.postFunction.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const sends = listen();
+    renderQueue();
+    const show = () => act(() => sends.forEach((send, index) => send({ docs: index % 3 === 0 ? [row("a", "p1")] : [] })));
+    await waitFor(() => expect(sends.length).toBeGreaterThanOrEqual(3));
+    show();
+    await waitFor(() => expect(answers).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh publish activity" }));
+    await waitFor(() => expect(sends.length).toBeGreaterThanOrEqual(6));
+    show();
+    await waitFor(() => expect(answers).toHaveLength(2));
+    const named = (title: string) => ({ success: true, titles: [{ target: "cmsPosts/p1", kind: "post", title }] });
+    await act(async () => answers[1](named("New title")));
+    expect(screen.getByRole("link", { name: "New title" })).toBeVisible();
+    await act(async () => answers[0](named("Old title")));
+    expect(screen.getByRole("link", { name: "New title" })).toBeVisible();
+    expect(screen.queryByText("Old title")).not.toBeInTheDocument();
+  });
+
   it("keeps the kind and the page when the title read fails, and asks again on refresh", async () => {
     publishMocks.postFunction.mockRejectedValueOnce(new Error("offline"));
     const sends = listen();
@@ -314,7 +334,7 @@ describe("QueueTab", () => {
       );
     });
     expect(screen.getByRole("heading", { name: "Publish activity" })).toBeVisible();
-    expect(screen.getAllByText(publishedAt(triggeredAt.date))).toHaveLength(3);
+    expect(screen.getAllByText(/^Jul 7(, 2026)?, \d{1,2}:00\s[AP]M$/)).toHaveLength(3);
     // The server's recovery count is shown above the table.
     expect(screen.getByText("1 publishing")).toBeVisible();
     expect(await screen.findByText("1 needs attention")).toHaveClass(
@@ -351,7 +371,7 @@ describe("QueueTab", () => {
     renderQueue();
 
     expect(await screen.findByText("Time unavailable")).toBeInTheDocument();
-    expect(screen.queryByText(publishedAt(createdAt.date))).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Jul 6/)).not.toBeInTheDocument();
   });
 
   it("restarts a failed publish subscription for an administrator", async () => {
