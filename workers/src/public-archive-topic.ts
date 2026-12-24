@@ -81,15 +81,16 @@ export async function archiveTopicResponse(
   }
 }
 
-/** On the page of a story, a section or tag opens its topic page and not a search. */
+/** On the page of a story, a section or tag opens its topic page, not the list of Posts or a search. */
 export function withTopicLinks(request: Request, response: Response): Response {
   const { origin, pathname } = new URL(request.url);
   const isHtml = response.headers.get("content-type")?.startsWith("text/html");
   if (!pathname.startsWith("/njspotlight/") || response.status !== 200 || !response.body || !isHtml) return response;
   return new HTMLRewriter()
-    .on('.post-topics a[href^="/search/spotlight-archive/?topic="]', {
+    .on(".post-topics a", {
       element(element) {
-        const label = new URL(element.getAttribute("href")!, origin).searchParams.get("topic") ?? "";
+        const { searchParams } = new URL(element.getAttribute("href") ?? "", origin);
+        const label = searchParams.get("category") ?? searchParams.get("tag") ?? "";
         const slug = archiveTopicSlug(label);
         if (slug) element.setAttribute("href", `${TOPICS_PATH}${slug}/`);
       },
