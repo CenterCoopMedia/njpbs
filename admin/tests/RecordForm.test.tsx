@@ -351,7 +351,7 @@ describe("RecordForm", () => {
     const lead = screen.getByRole("dialog", { name: "Lead media" });
     expect(within(lead).getByLabelText("Lead media type")).toBeDisabled();
     expect(within(lead).getByLabelText("Lead media type")).toHaveValue("image");
-    expect(within(lead).getByRole("button", { name: "Choose lead image" })).toBeDisabled();
+    expect(within(lead).getByRole("button", { name: "Choose image: lead image" })).toBeDisabled();
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(onSave).not.toHaveBeenCalled();
   });
@@ -1045,7 +1045,7 @@ describe("RecordForm", () => {
     const heroImage = screen.getByRole("group", { name: "Hero image" });
     expect(within(heroImage).queryByPlaceholderText("Asset id")).toBeNull();
     fireEvent.click(
-      within(heroImage).getByRole("button", { name: "Choose lead image" }),
+      within(heroImage).getByRole("button", { name: "Choose image: lead image" }),
     );
     fireEvent.click(
       await screen.findByRole("button", { name: /^Garden State newsroom/ }),
@@ -1065,7 +1065,7 @@ describe("RecordForm", () => {
     );
 
     fireEvent.click(
-      within(heroImage).getByRole("button", { name: "Remove lead image" }),
+      within(heroImage).getByRole("button", { name: "Remove image: lead image" }),
     );
     expect(screen.queryByLabelText("Lead image alt text")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -1103,7 +1103,7 @@ describe("RecordForm", () => {
     render(<RecordForm kind="post" initial={{ title: "Station update", date: "2026-08-13", tags: [],
       heroImage: initialAsset, heroImageAlt: "The newsroom desk", heroImageCaption: "Photo: NJ PBS" }}
       loadMedia={vi.fn(async () => pickerResult)} onSave={onSave} canSave allowIncomplete />);
-    fireEvent.click(screen.getByRole("button", { name: "Change lead image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change image: lead image" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Garden State newsroom/ }));
     fireEvent.click(screen.getByRole("button", { name: "Use as lead media" }));
     const expected = initialAsset === "asset-garden" ? "Photo: NJ PBS" : "";
@@ -1112,7 +1112,7 @@ describe("RecordForm", () => {
     await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining(initialAsset === "asset-garden"
       ? { heroImage: "asset-garden", heroImageAlt: "The newsroom desk", heroImageCaption: expected }
       : { leadMedia: { kind: "image", data: { assetId: "asset-garden", alt: "" } } })));
-    fireEvent.click(screen.getByRole("button", { name: "Remove lead image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove image: lead image" }));
     expect(screen.queryByRole("textbox", { name: "Lead image caption" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ leadMedia: null })));
@@ -1126,7 +1126,7 @@ describe("RecordForm", () => {
         onSave={onSave} canSave allowIncomplete />
     </ShellProvider>);
     fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "image" } });
-    fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose lead image" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose image: lead image" }));
     const picker = await screen.findByRole("dialog", { name: "Choose lead media" });
     await within(picker).findByRole("button", { name: /^Garden State newsroom, image/ });
     // Upload media hands off to the shell's shared upload dialog; the upload comes back selected.
@@ -1156,7 +1156,7 @@ describe("RecordForm", () => {
         onSave={() => {}} canSave allowIncomplete />
     </ShellProvider>);
     fireEvent.change(screen.getByLabelText("Lead media type"), { target: { value: "image" } });
-    fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose lead image" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Hero image" })).getByRole("button", { name: "Choose image: lead image" }));
     const picker = await screen.findByRole("dialog", { name: "Choose lead media" });
     await within(picker).findByRole("button", { name: /^Garden State newsroom, image/ });
     expect(within(picker).queryByRole("button", { name: "Upload media" })).toBeNull();

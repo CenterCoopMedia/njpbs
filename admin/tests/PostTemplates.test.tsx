@@ -305,7 +305,7 @@ describe("Post template selection and management", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save template" }));
     await screen.findByText("Template saved. Future Posts will use this version.");
     expect(api.change.mock.calls[0][0].document).toMatchObject({ leadMedia: { kind: "image", data: { caption: "Inside the newsroom. Photo: NJ PBS", alt: "The newsroom desk" } } });
-    fireEvent.click(screen.getByRole("button", { name: "Remove lead image" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove image: lead image" }));
     expect(screen.queryByRole("textbox", { name: "Lead image caption" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save template" }));
     await waitFor(() => expect(api.change).toHaveBeenCalledTimes(2));

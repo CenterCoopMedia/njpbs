@@ -1665,7 +1665,7 @@ function InlineCardImage({
             <div className="inline-image-picker-actions">
               <Button
                 ref={chooseButton}
-                aria-label={`${assetId ? "Change" : "Choose"} card image ${itemNumber}`}
+                aria-label={`${assetId ? "Change" : "Choose"} image: card ${itemNumber}`}
                 onClick={() => setPickerOpen(true)}
               >
                 {assetId ? "Change image" : "Choose image"}
@@ -1673,7 +1673,7 @@ function InlineCardImage({
               {assetId ? (
                 <Button
                   variant="ghost"
-                  aria-label={`Remove card image ${itemNumber}`}
+                  aria-label={`Remove image: card ${itemNumber}`}
                   onClick={() => {
                     // The same one-click media removal the image block and the gallery make, so
                     // it reports itself the same way and gets the same way back (#1035).

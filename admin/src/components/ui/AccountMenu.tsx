@@ -124,7 +124,8 @@ export function AccountMenu({
         aria-controls={menuId}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Account menu for ${displayName}`}
+        // The words on the button come first, so voice control finds it by the name that people see.
+        aria-label={`${displayName}, ${email}, account menu`}
         className="account-menu-toggle"
         id={toggleId}
         onClick={() => (open ? onOpenChange(false) : openAt(0))}

@@ -1168,7 +1168,7 @@ describe("EditorWorkspace surfaces", () => {
 
     closeComponentEditor();
     fireEvent.click(
-      screen.getByRole("button", { name: "Choose social image" }),
+      screen.getByRole("button", { name: "Choose image: social image" }),
     );
     expectImageUpload(await screen.findByRole("button", { name: "Upload media" }));
   });

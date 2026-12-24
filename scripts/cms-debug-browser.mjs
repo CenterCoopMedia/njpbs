@@ -273,7 +273,7 @@ export async function openAuthenticatedCmsBrowser({
       async () => credential,
       () =>
         page
-          .getByRole("button", { name: /^Account menu for / })
+          .getByRole("button", { name: /^Account menu for |, account menu$/ })
           .waitFor({ state: "visible", timeout: SIGN_IN_TIMEOUT_MS }),
     );
     if (new URL(page.url()).origin !== adminOrigin) {

@@ -141,7 +141,7 @@ test(`${width}px Home hero artwork picker uses its modal layer with the same can
   await pane.getByRole('button', { name: 'Add a story with a URL', exact: true }).click();
   const image = pane.getByRole('textbox', { name: 'Story image', exact: true });
   await image.evaluate(element => { (window as any).__heroImageField = element; });
-  await pane.getByRole('button', { name: /Choose story image/i }).click();
+  await pane.getByRole('button', { name: /^Choose image: story image/i }).click();
   const { picker } = await expectUsablePicker(width === 390 ? pane : page, page, width);
   await chooseStoryImage(picker);
   await expect(picker).toHaveCount(0);

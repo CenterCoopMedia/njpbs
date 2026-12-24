@@ -276,7 +276,7 @@ describe("primary navigation in a phone editor", () => {
     renderEditor();
     const trigger = screen.getByRole("button", { name: "Open navigation" });
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: /^Account menu for / }));
+    fireEvent.click(screen.getByRole("button", { name: /, account menu$/ }));
 
     // The destination is a lazy route, so the drawer must not wait for the route to commit.
     const hold = (event: Event) => event.preventDefault();

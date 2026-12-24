@@ -175,7 +175,7 @@ describe("CMS debug browser", () => {
     expect(fake.ariaSnapshot.mock.invocationCallOrder[0]).toBeLessThan(fake.locator.fill.mock.invocationCallOrder[0]);
     expect(fake.locator.fill.mock.calls).toEqual([[credential.email], [credential.password], [""]]);
     expect(fake.page.getByRole).toHaveBeenCalledWith("button", {
-      name: /^Account menu for /,
+      name: /^Account menu for |, account menu$/,
     });
     expect(session).toMatchObject({
       browser: fake.browser,

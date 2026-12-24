@@ -393,7 +393,7 @@ describe("NJ Decides brand settings", () => {
     }
     fireEvent.click(retry);
     await waitFor(() => expect(screen.getByRole("button", {
-      name: reset ? "Choose background artwork" : "Change background artwork",
+      name: reset ? "Choose image: background artwork" : "Change image: background artwork",
     })).toBeEnabled());
     expect(loadMedia).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: "Retry artwork load" }))
@@ -426,7 +426,7 @@ describe("NJ Decides brand settings", () => {
       loadMedia,
     })} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Change custom logo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change image: custom logo" }));
     const picker = await screen.findByRole("dialog", { name: "Choose an image" });
     fireEvent.click(await within(picker).findByRole("button", { name: /^Replacement logo, image/ }));
     fireEvent.click(within(picker).getByRole("button", { name: "Use this image" }));
@@ -482,7 +482,7 @@ describe("NJ Decides brand settings", () => {
     }));
     render(<NjDecidesSettings {...transport({ loadMedia })} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Choose custom logo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose image: custom logo" }));
     const picker = await screen.findByRole("dialog", { name: "Choose an image" });
     fireEvent.click(await within(picker).findByRole("button", { name: /^Custom logo, image/ }));
     fireEvent.click(within(picker).getByRole("button", { name: "Use this image" }));

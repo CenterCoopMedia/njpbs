@@ -1570,7 +1570,7 @@ describe("BlockEditor component fields", () => {
 
     expect(screen.queryByPlaceholderText("Asset id")).not.toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "Choose card image 1" }),
+      screen.getByRole("button", { name: "Choose image: card 1" }),
     );
     await chooseNewsDesk();
     expect(screen.getByText("News desk")).toBeVisible();

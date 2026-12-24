@@ -516,7 +516,7 @@ describe("admin routing shell", () => {
     // Account actions live behind the avatar's menu now, so they are reached by
     // operating that control rather than by a link that is always on screen.
     fireEvent.click(
-      screen.getByRole("button", { name: "Account menu for Test User" }),
+      screen.getByRole("button", { name: /^Test User, .*, account menu$/ }),
     );
     expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute(
       "href",
@@ -550,7 +550,7 @@ describe("admin routing shell", () => {
     renderRouted(shellFor(contributorPrincipal), ["/"]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Account menu for Test User" }),
+      screen.getByRole("button", { name: /^Test User, .*, account menu$/ }),
     );
     const profile = screen.getByRole("menuitem", { name: "Profile" });
     expect(profile).toHaveAttribute("href", "/account/profile");
@@ -795,7 +795,7 @@ describe("admin routing shell", () => {
     ).toBeVisible();
     expect(
       within(utilities).getByRole("button", {
-        name: "Account menu for Test User",
+        name: /^Test User, .*, account menu$/,
       }),
     ).toBeVisible();
     expect(utilities.querySelectorAll(".account-avatar")).toHaveLength(1);
@@ -2376,7 +2376,7 @@ describe("navigation protection", () => {
 describe("editor exit contract", () => {
   function openSignOut() {
     fireEvent.click(
-      screen.getByRole("button", { name: "Account menu for Test User" }),
+      screen.getByRole("button", { name: /^Test User, .*, account menu$/ }),
     );
     fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
   }
