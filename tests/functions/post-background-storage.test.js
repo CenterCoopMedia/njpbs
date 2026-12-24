@@ -78,3 +78,15 @@ it.each(["cms-publication-serializer-operator", undefined])(
     }
   },
 );
+
+it("reads into one buffer of the receipt's size and refuses a file of another size", async () => {
+  requests = [];
+  stored = true;
+  const app = firebaseAdminRuntime.initializeApp({ projectId: "demo-njpbs" }, "background-size");
+  const artifacts = storage.createPostBackgroundStorage(bucket, app);
+  expect(await artifacts.get(key, { size: bytes.length })).toEqual(bytes);
+  await expect(artifacts.get(key, { size: bytes.length - 1 })).rejects.toThrow("larger than its receipt");
+  await expect(artifacts.get(key, { size: bytes.length + 1 })).rejects.toThrow("smaller than its receipt");
+  await expect(artifacts.get(key, { size: 17 * 1024 * 1024 })).rejects.toThrow("Invalid background read size");
+  await firebaseAdminRuntime.deleteApp(app);
+});

@@ -33,6 +33,7 @@ const {
   readPublicDecisionValidator,
   sendJson,
 } = require("./lib/public-decision-cache");
+const { LARGE_FILE_BYTES, sendLargeFile } = require("./lib/large-file-reply");
 const { pageReuseUntil, keepPageReuse } = require("./lib/public-page-reuse");
 const { timePublicRead, timeStage, noteReadSource } = require("./lib/public-read-timing");
 
@@ -426,6 +427,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
                 rendererSha: result.context.rendererSha,
               }
             : undefined;
+          /** @type {Buffer | null} */
+          let taken = null;
           const response =
             result.record?.visible === false
               ? new Response(null, {
@@ -443,6 +446,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
                     meaningWithdrawalSources: meaningWithdrawalSources === true,
                     retainedAggregate: retainedAggregate === true,
                     recordAuthority,
+                    takeBytes: (value) => (taken = Buffer.from(value.buffer, value.byteOffset, value.byteLength)),
                   }),
                 );
           // An owned namespace never falls back to Assets when the fence is missing.
@@ -470,7 +474,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
               if (!live) throw new Error("Record output predates its accepted source");
             }
           }
-          const bytes = Buffer.from(await response.arrayBuffer());
+          const bytes = taken ?? Buffer.from(await response.arrayBuffer());
           if (bytes.length > 16 * 1024 * 1024) throw new Error("Background output is too large");
           // An aggregate catalog reply compares only its admission revision, so
           // the check reads that authority, not every Post again (#1140).
@@ -544,6 +548,9 @@ function createCmsGetPublicPageHandler(deps = {}) {
               "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background"),
             },
           });
+          // The files in memory (fileDigest) keep their packed reply. Any other large file goes out in parts.
+          if (!live && !fileDigest && bytes.length >= LARGE_FILE_BYTES)
+            return await timeStage("send", () => sendLargeFile(req, res, answer(""), bytes));
           if (!fileDigest || !acceptsGzip(req)) return reply(req, res, answer(bytes.toString("base64")));
           // The digest stands for the bytes, so the key names the whole reply.
           const key = JSON.stringify([method, answer(fileDigest)]);
