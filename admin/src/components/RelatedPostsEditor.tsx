@@ -59,14 +59,19 @@ export function RelatedPostsEditor({
     (buttons?.[Math.min(target, buttons.length - 1)] ?? group.current)?.focus();
   }, [ids]);
 
-  const label = (id: string) =>
-    id in titles ? (titles[id] ?? "Post that is not published") : "Loading the Post title";
+  // An NJ Spotlight story can name stories that are only in the archive, which readers can open.
+  const unknown = (id: string) => {
+    const story = /^wp-njspotlight-news-(\d+)$/.exec(id);
+    return story ? `NJ Spotlight story ${story[1]}` : "Post that is not published";
+  };
+  const label = (id: string) => (id in titles ? (titles[id] ?? unknown(id)) : "Loading the Post title");
 
   return (
     <fieldset ref={group} tabIndex={-1} className="record-field-group related-posts-editor" disabled={disabled}>
       <legend>Related links</legend>
       <p className="muted">
-        Shown after the body in the Reading layout. A Post that is withdrawn or not published is left out automatically.
+        Shown after the body in the Reading layout{ownId?.startsWith("wp-njspotlight-news-") && " and in this story"}. A
+        Post that is withdrawn or not published is left out automatically.
       </p>
       {ids.length > 0 && (
         <ol>
