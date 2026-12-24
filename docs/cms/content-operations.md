@@ -101,9 +101,9 @@ shows exactly the saved version. The reply (HTTP 202) carries a `queueId` and a
 `status` of `pending` or `building`. Repeat requests for the same version reuse
 the accepted job. Send `POST /cmsPreviewStatus` with `{ "queueId": "…" }` until
 `status` is `ready`, `failed` or `expired`, and wait a few seconds between
-checks. `cmsPreview` requests share a budget of five per account, refilling one
-each minute; status checks use the read budget. A ready reply has a private `previewUrl` that only signed-in staff can
-open. Give that link to the person who sent the staff request.
+checks. `cmsPreview` requests share a budget of 60 per account, and one comes
+back each second; status checks use the read budget. A ready reply has a private
+`previewUrl` that only signed-in staff can open. Give that link to the person who sent the staff request.
 
 A preview needs no editing lease and changes no record. The CMS accepts it only
 from preview staff: the automation account's staff profile email must match its
