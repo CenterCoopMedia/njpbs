@@ -56,6 +56,9 @@ describe("two people on one Page while one restores an earlier version", () => {
   beforeEach(async () => {
     clock = 0;
     await clearEmulatorFirestore(`http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" }, db);
+    // Ann has a name in Boardwalk. Ben has only an address.
+    await db.doc("users/ann").set({ displayName: "Ann Reyes", email: "ann@example.com" });
+    await db.doc("users/ben").set({ displayName: " ", email: "ben@example.com" });
     const created = await saveAs("ann", "one", null);
     expect(created.body).toMatchObject({ success: true });
     expect((await saveAs("ann", "two", 1)).statusCode).toBe(200);
@@ -67,7 +70,7 @@ describe("two people on one Page while one restores an earlier version", () => {
     const late = await saveAs("ben", "ben", 2);
     expect(late.statusCode).toBe(409);
     // Ben is told who did what.
-    expect(late.body).toMatchObject({ versionConflict: true, currentChange: { kind: "restored", by: "ann@example.com", restoredVersion: 1 } });
+    expect(late.body).toMatchObject({ versionConflict: true, currentChange: { kind: "restored", by: "Ann Reyes", restoredVersion: 1 } });
     expect((await list())[0]).toMatchObject({ action: "restore", actorEmail: "ann@example.com", restoredVersion: 1 });
     await expectNothingLost(["one", "two", "one"]);
     // Ben reads the current version and saves over it on purpose.

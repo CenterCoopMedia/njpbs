@@ -1,7 +1,20 @@
 "use strict";
 const { AUDIT_COLLECTIONS } = require("./audit");
+const { requesterName } = require("./video-processing-status");
 
 const CHANGE_KINDS = { create: "saved", update: "saved", restore: "restored", publish: "published" };
+
+/** The name that staff have in Boardwalk, or the address of the history row when there is none. */
+async function staffName(firestore, { userId, userEmail }) {
+  const address = typeof userEmail === "string" ? userEmail : null;
+  if (typeof userId !== "string" || !userId || userId.includes("/")) return address;
+  const profile = await firestore
+    .collection("users")
+    .doc(userId)
+    .get()
+    .catch(() => null);
+  return requesterName(profile?.data()?.displayName) ?? address;
+}
 
 /**
  * Who made the saved version that refused this request, and how, for the message that staff see.
@@ -17,7 +30,7 @@ async function currentVersionChange({ firestore, collection, id, version, log })
       .where("after.version", "==", version)
       .limit(1)
       // A history row holds two whole documents. This reads none of their content.
-      .select("action", "userEmail", "sourceRevisionId", "sourceContentVersion")
+      .select("action", "userId", "userEmail", "sourceRevisionId", "sourceContentVersion")
       .get();
     const row = rows.docs[0]?.data();
     if (!row) return null;
@@ -25,7 +38,7 @@ async function currentVersionChange({ firestore, collection, id, version, log })
     const kind = row.action === "restore" && !row.sourceRevisionId ? "changed" : CHANGE_KINDS[row.action];
     return {
       kind: kind ?? "changed",
-      by: typeof row.userEmail === "string" ? row.userEmail : null,
+      by: await staffName(firestore, row),
       ...(kind === "restored" && Number.isSafeInteger(row.sourceContentVersion)
         ? { restoredVersion: row.sourceContentVersion }
         : {}),

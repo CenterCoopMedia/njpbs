@@ -6,7 +6,7 @@ const refusal = (currentChange?: unknown) => ({ status: 409, data: { versionConf
 describe("what staff read about a version conflict", () => {
   it.each([
     [{ kind: "saved", by: "ben@example.org" }, "ben@example.org saved this page"],
-    [{ kind: "restored", by: "ann@example.org", restoredVersion: 3 }, "ann@example.org restored version 3 of this page"],
+    [{ kind: "restored", by: "Ann Reyes", restoredVersion: 3 }, "Ann Reyes restored version 3 of this page"],
     [{ kind: "restored", by: null }, "Someone else restored an earlier version of this page"],
     [{ kind: "published", by: "ann@example.org" }, "ann@example.org published this page"],
     [undefined, "Someone else saved this page"],

@@ -1,6 +1,7 @@
 /** The saved version that made the server refuse a save or a restore. Mirrors functions/lib/version-conflict.js. */
 export interface VersionChange {
   kind: "saved" | "restored" | "published" | "changed";
+  /** The name of the person, or the address when there is no name. */
   by: string | null;
   /** The number of the earlier version that a restore brought back. */
   restoredVersion?: number;
@@ -25,7 +26,7 @@ export function versionChange(error: unknown): VersionChange | null {
   };
 }
 
-/** "ann@example.org restored version 3 of this page". An unknown change reads as a save by someone else. */
+/** "Ann Reyes restored version 3 of this page". An unknown change reads as a save by someone else. */
 export function versionChangeText(change: VersionChange | null, noun: "page" | "record"): string {
   const who = change?.by ?? "Someone else";
   if (change?.kind !== "restored") return `${who} ${change?.kind ?? "saved"} this ${noun}`;
