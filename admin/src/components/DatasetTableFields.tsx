@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   DATASET_UNITS,
   isTableRelease,
@@ -16,6 +16,7 @@ import {
   readTableFile,
   readTableNumber,
   tableNumberChanges,
+  tableRowName,
   tableSampleRows,
   TableFileError,
   type TableFile,
@@ -34,7 +35,6 @@ import { Button, InlineMessage, Select, Textarea } from "./ui/Primitives";
 
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString("en-US")} ${value === 1 ? one : many}`;
-const place = (row: DatasetTableRow) => (row.group ? `${row.name}, ${row.group}` : row.name);
 const number = (value: number | null, unit: Parameters<typeof measured>[1]) => measured(value, unit) || "No number";
 
 function problemsOf(error: unknown): string[] {
@@ -47,18 +47,11 @@ async function openFile(file: File): Promise<TableFile> {
     throw new TableFileError(["The file is larger than 2 MB. Save only the sheet with the rows."]);
   return readTableFile(await file.text());
 }
-/** A title fits a number column when most of its first filled cells are numbers. */
+/** The titles with at least one number below them. An estimate can be missing for most rows. */
 function numberTitles(file: TableFile): string[] {
-  return file.titles.filter((title, index) => {
-    if (!title) return false;
-    const cells = file.rows
-      .map((row) => row.cells[index] ?? "")
-      .filter(Boolean)
-      .slice(0, 20);
-    return (
-      cells.length > 0 && cells.filter((cell) => typeof readTableNumber(cell) === "number").length * 2 > cells.length
-    );
-  });
+  return file.titles.filter(
+    (title, index) => title && file.rows.some((row) => typeof readTableNumber(row.cells[index] ?? "") === "number"),
+  );
 }
 /** The value with new source columns. Its rows came from other columns, so they go. */
 function withoutRows(value: DatasetTableRelease): DatasetTableRelease {
@@ -162,7 +155,7 @@ function RowsTable({ value, rows, caption }: { value: DatasetTableRelease; rows:
           {rows.map((row) => (
             <tr key={row.id}>
               <td>{row.id}</td>
-              <th scope="row">{place(row)}</th>
+              <th scope="row">{tableRowName(row)}</th>
               {value.columns.map((column, index) => (
                 <td key={column.key}>{number(row.values[index], column.unit)}</td>
               ))}
@@ -245,11 +238,11 @@ function ColumnChoices({
 function ColumnList({
   value,
   onChange: change,
-  onRemove: remap,
+  onRemove,
 }: {
   value: DatasetTableRelease;
   onChange: TableChange;
-  onRemove: TableChange;
+  onRemove: (index: number) => void;
 }) {
   const { upload } = value;
   return (
@@ -273,15 +266,7 @@ function ColumnList({
               options={DATASET_UNITS}
               onChange={(unit) => update({ unit: unit as typeof column.unit })}
             />
-            <Button
-              aria-label={`Remove column ${index + 1}`}
-              onClick={() =>
-                remap({
-                  columns: value.columns.filter((_, at) => at !== index),
-                  upload: { ...upload, values: upload.values.filter((_, at) => at !== index) },
-                })
-              }
-            >
+            <Button aria-label={`Remove column ${index + 1}`} data-remove-column onClick={() => onRemove(index)}>
               Remove
             </Button>
             <p>From the file column “{upload.values[index]}”.</p>
@@ -295,12 +280,12 @@ function ColumnList({
 /** The form of a table release. Its rows only come from a file, so nobody types 564 towns. */
 export function DatasetTableFields({
   value,
-  approved = null,
+  comparison,
   onChange,
 }: {
   value: DatasetTableRelease;
-  /** The approved release that this draft is compared with. The result stands below the file, so a new file moves nothing above it. */
-  approved?: AnyDatasetRelease | null;
+  /** The approved release of this draft, or null when it could not be read. The result stands below the file, so a new file moves nothing above it. */
+  comparison?: { approved: AnyDatasetRelease | null; busy: boolean; onRetry: () => void };
   onChange: (value: DatasetTableRelease) => void;
 }) {
   const [file, setFile] = useState<TableFile | null>(null);
@@ -310,6 +295,28 @@ export function DatasetTableFields({
   const { upload } = value;
   const ready = Boolean(upload.id && upload.name && value.columns.length);
   const change = (next: Partial<DatasetTableRelease>) => onChange({ ...value, ...next });
+  // A person can edit the form while a file is read, so its result goes into the latest value.
+  const latest = useRef(value);
+  useLayoutEffect(() => {
+    latest.current = value;
+  }, [value]);
+  const reading = useRef(0);
+  // A file that finishes after this form closed belongs to no release.
+  useEffect(
+    () => () => {
+      reading.current += 1;
+    },
+    [],
+  );
+  const section = useRef<HTMLFieldSetElement>(null);
+  const removed = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (removed.current === null) return;
+    const buttons = section.current?.querySelectorAll<HTMLElement>("[data-remove-column]") ?? [];
+    const next = buttons[Math.min(removed.current, buttons.length - 1)] ?? section.current?.querySelector("button");
+    removed.current = null;
+    next?.focus();
+  }, [value.columns.length]);
   const remap = (next: Partial<DatasetTableRelease>) => {
     setNotes([]);
     onChange(withoutRows({ ...value, ...next }));
@@ -317,34 +324,40 @@ export function DatasetTableFields({
 
   function fill(source: TableFile) {
     try {
-      const { rows, total, notes } = fillTable(value, source);
+      const { rows, total, notes } = fillTable(latest.current, source);
       setProblems([]);
       setNotes(notes);
-      change({ rows, total, groups: undefined });
+      onChange({ ...latest.current, rows, total, groups: undefined });
     } catch (error) {
       setProblems(problemsOf(error));
     }
   }
   async function choose(chosen: File) {
+    const turn = ++reading.current;
     setNotes([]);
     setGroupProblems([]);
     try {
       const source = await openFile(chosen);
+      if (turn !== reading.current) return;
       setFile(source);
       setProblems([]);
       // A later file has the same columns, so it fills the table at once.
-      if (ready) fill(source);
+      const { upload, columns } = latest.current;
+      if (upload.id && upload.name && columns.length) fill(source);
     } catch (error) {
-      setProblems(problemsOf(error));
+      if (turn === reading.current) setProblems(problemsOf(error));
     }
   }
   async function chooseGroups(chosen: File) {
+    const turn = ++reading.current;
     try {
-      const groups = fillTableGroups(value, await openFile(chosen));
+      const source = await openFile(chosen);
+      if (turn !== reading.current) return;
+      const groups = fillTableGroups(latest.current, source);
       setGroupProblems([]);
-      change({ groups });
+      onChange({ ...latest.current, groups });
     } catch (error) {
-      setGroupProblems(problemsOf(error));
+      if (turn === reading.current) setGroupProblems(problemsOf(error));
     }
   }
   const groupCount = new Set(value.rows.map((row) => row.group)).size;
@@ -366,7 +379,7 @@ export function DatasetTableFields({
         <GeographyFields value={value.geography} onChange={(geography) => change({ geography })} />
       </fieldset>
       <SourceAndDateFields value={value} onChange={change} />
-      <fieldset data-dataset-path="rows">
+      <fieldset ref={section} data-dataset-path="rows">
         <legend>Rows from a file</legend>
         <FileField
           name="Choose a CSV file"
@@ -376,7 +389,19 @@ export function DatasetTableFields({
         />
         {problems.length ? <Problems problems={problems} /> : null}
         {file ? <ColumnChoices value={value} file={file} onChange={remap} /> : null}
-        {value.columns.length ? <ColumnList value={value} onChange={change} onRemove={remap} /> : null}
+        {value.columns.length ? (
+          <ColumnList
+            value={value}
+            onChange={change}
+            onRemove={(index) => {
+              removed.current = index;
+              remap({
+                columns: value.columns.filter((_, at) => at !== index),
+                upload: { ...upload, values: upload.values.filter((_, at) => at !== index) },
+              });
+            }}
+          />
+        ) : null}
         {file ? (
           <Button className="dataset-table-read" disabled={!ready} onClick={() => fill(file)}>
             Read the rows
@@ -430,7 +455,7 @@ export function DatasetTableFields({
           ) : null}
         </fieldset>
       ) : null}
-      {approved && isTableRelease(approved) ? <DatasetTableChanges approved={approved} release={value} /> : null}
+      {comparison ? <DatasetTableChanges {...comparison} release={value} /> : null}
       <Field name="Method">
         <Textarea
           rows={3}
@@ -446,13 +471,50 @@ export function DatasetTableFields({
 
 const FIRST_CHANGES = 12;
 /** What differs from the last approved table: first the rows and columns, then the largest changes in the numbers. */
-function DatasetTableChanges({ approved, release }: { approved: DatasetTableRelease; release: DatasetTableRelease }) {
-  const structure = useMemo(() => tableStructureChanges(approved, release), [approved, release]);
-  const numbers = useMemo(() => tableNumberChanges(approved, release), [approved, release]);
-  if (!release.rows.length) return null;
+function DatasetTableChanges({
+  approved,
+  release,
+  busy,
+  onRetry,
+}: {
+  approved: AnyDatasetRelease | null;
+  release: DatasetTableRelease;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
   return (
     <section className="dataset-changes" aria-label="Compared with the last approved release">
-      <h3>Compared with the last approved release</h3>
+      <h3 ref={heading} tabIndex={-1}>
+        Compared with the last approved release
+      </h3>
+      {!approved || !isTableRelease(approved) ? (
+        <>
+          <p>The approved version could not be read, so the changes are not shown.</p>
+          {/* The comparison replaces this button, so the focus goes to the heading, which stays. */}
+          <Button
+            disabled={busy}
+            onClick={() => {
+              heading.current?.focus();
+              onRetry();
+            }}
+          >
+            Try again
+          </Button>
+        </>
+      ) : release.rows.length ? (
+        <TableComparison approved={approved} release={release} />
+      ) : (
+        <p>The changes show here after you choose a file.</p>
+      )}
+    </section>
+  );
+}
+function TableComparison({ approved, release }: { approved: DatasetTableRelease; release: DatasetTableRelease }) {
+  const structure = useMemo(() => tableStructureChanges(approved, release), [approved, release]);
+  const numbers = useMemo(() => tableNumberChanges(approved, release), [approved, release]);
+  return (
+    <>
       {structure.length ? (
         <InlineMessage
           tone="warning"
@@ -488,8 +550,8 @@ function DatasetTableChanges({ approved, release }: { approved: DatasetTableRele
             </thead>
             <tbody>
               {numbers.slice(0, FIRST_CHANGES).map((change) => (
-                <tr key={`${change.row.id} ${change.column}`}>
-                  <th scope="row">{place(change.row)}</th>
+                <tr key={`${change.id} ${change.column}`}>
+                  <th scope="row">{change.name}</th>
                   <td>{change.column}</td>
                   <td>{number(change.before, change.unit)}</td>
                   <td>{number(change.after, change.unit)}</td>
@@ -504,6 +566,6 @@ function DatasetTableChanges({ approved, release }: { approved: DatasetTableRele
       ) : (
         <p>No number changed.</p>
       )}
-    </section>
+    </>
   );
 }

@@ -15,7 +15,7 @@ const { captureDatasetRefresh, affectedUse, siteWideUpdateRunning } = require(".
 const { fingerprint, writeApprovedRelease } = require("./lib/dataset-release-approval");
 const {
   DATASET_COLLECTION,
-  MAX_TABLE_BYTES,
+  MAX_DATASET_REQUEST_BYTES,
   DatasetError,
   validDatasetId,
   validateAnyDatasetRelease,
@@ -29,8 +29,6 @@ const DISCARDED_DRAFTS_PAGE = 20;
 const MAX_DISCARD_REASON = 500;
 /** The approver that plugin publication records (functions/lib/plugin-connections.js). */
 const PLUGIN_ACTOR = "system:plugin:";
-/** The request with the largest release. The release has its own limit, which is lower for a measure than for a table. */
-const MAX_REQUEST_BYTES = MAX_TABLE_BYTES + 4096;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (message, status = 400) => {
   throw new DatasetError(message, status);
@@ -446,8 +444,8 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     try {
       const actor = await requirePrincipalFn(req, { includeAccountStatus: true });
-      validateBoundedJsonRequest(req, MAX_REQUEST_BYTES);
-      if (Buffer.byteLength(JSON.stringify(req.body) ?? "") > MAX_REQUEST_BYTES)
+      validateBoundedJsonRequest(req, MAX_DATASET_REQUEST_BYTES);
+      if (Buffer.byteLength(JSON.stringify(req.body) ?? "") > MAX_DATASET_REQUEST_BYTES)
         fail("The dataset request is too large.", 413);
       const request = parseRequest(req.body);
       let result;

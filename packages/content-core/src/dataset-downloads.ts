@@ -128,7 +128,7 @@ const cell = (value: string | number | null | undefined) =>
 
 /**
  * One line for each row, then the figures of each group and the total. `row_type` tells them apart. Each line repeats
- * the period, source, dates and license, so a CSV shared alone keeps them.
+ * the period, source, dates, method note, credit and license, so a CSV shared alone keeps them.
  */
 function tableDownloadCsv(table: PublicTableRelease): string {
   const shared = [
@@ -137,8 +137,12 @@ function tableDownloadCsv(table: PublicTableRelease): string {
     table.releaseId,
     table.revision,
     table.source.publisher,
+    table.source.title,
     table.source.url,
     table.releasedOn,
+    table.verifiedOn,
+    table.methodNote,
+    table.reuse.note,
     table.reuse.license?.trim() ?? "",
   ];
   const line = (type: string, id: string, name: string, group: string, values: (number | null)[]) => [
@@ -161,8 +165,12 @@ function tableDownloadCsv(table: PublicTableRelease): string {
       "release_id",
       "revision",
       "source_publisher",
+      "source_title",
       "source_url",
       "released_on",
+      "verified_on",
+      "method_note",
+      "credit",
       "license",
     ],
     ...table.rows.map((row) => line("row", row.id, row.name, row.group ?? "", row.values)),

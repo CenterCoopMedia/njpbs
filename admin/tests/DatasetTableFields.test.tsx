@@ -76,7 +76,42 @@ it("lists the rows that differ and the largest changes", () => {
   const next = datasetTable();
   next.rows[0].name = "Absecon";
   next.rows[1].values = [2500, null];
-  render(<DatasetTableFields value={next} approved={datasetTable()} onChange={() => {}} />);
+  render(<DatasetTableFields value={next} comparison={{ approved: datasetTable(), busy: false, onRetry: () => {} }} onChange={() => {}} />);
   expect(screen.getByText("Renamed: Absecon City (Atlantic), code 0101, now Absecon (Atlantic), code 0101")).toBeInTheDocument();
   expect(screen.getByRole("row", { name: "Washington Township, Atlantic Average tax $5,000 $2,500 -50.0%" })).toBeInTheDocument();
+});
+
+it("keeps the focus in the comparison when the approved release arrives after a retry", () => {
+  const view = (approved: DatasetTableRelease | null) => (
+    <DatasetTableFields value={datasetTable()} comparison={{ approved, busy: false, onRetry: () => {} }} onChange={() => {}} />
+  );
+  const { rerender } = render(view(null));
+  const button = screen.getByRole("button", { name: "Try again" });
+  button.focus();
+  fireEvent.click(button);
+  rerender(view(datasetTable()));
+  expect(screen.getByRole("heading", { name: "Compared with the last approved release" })).toHaveFocus();
+  expect(screen.getByText("The rows and columns are the same.")).toBeInTheDocument();
+});
+
+it("keeps what a person types while a file is read", async () => {
+  render(<Form start={{ ...datasetTable(), rows: [], groups: undefined, total: undefined }} />);
+  let finish: (text: string) => void = () => {};
+  const file = new File([""], "towns.csv");
+  Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Table title"), { target: { value: "Typed during the read" } });
+  finish(TOWN_CSV);
+  await waitFor(() => expect(latest.rows).toHaveLength(3));
+  expect(latest.label).toBe("Typed during the read");
+});
+
+it("moves the focus to the next column when one is removed", () => {
+  render(<Form start={datasetTable()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Remove column 1" }));
+  expect(screen.getByRole("button", { name: "Remove column 1" })).toHaveFocus();
+  expect(latest.columns.map((column) => column.key)).toEqual(["average-value"]);
+  expect(latest.upload.values).toEqual(["Average Value"]);
+  fireEvent.click(screen.getByRole("button", { name: "Remove column 1" }));
+  expect(screen.getByRole("button", { name: "Choose a CSV file" })).toHaveFocus();
 });

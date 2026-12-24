@@ -1,7 +1,5 @@
-import { tableRowSlug } from "../../packages/content-core/src/datasets.ts";
-
 // Synthetic towns with real problems: one name in two groups, a code that starts with 0. No production data.
-const row = (id, name, group, values) => ({ id, slug: tableRowSlug(name, group), name, group, values });
+const row = (id, slug, name, group, values) => ({ id, slug, name, group, values });
 export function datasetTable() {
   return {
     kind: "table",
@@ -22,9 +20,9 @@ export function datasetTable() {
       { key: "average-value", label: "Average value", unit: "usd" },
     ],
     rows: [
-      row("0101", "Absecon City", "Atlantic", [6047.98, 171986]),
-      row("0122", "Washington Township", "Atlantic", [5000, null]),
-      row("2122", "Washington Township", "Warren", [10168.73, 247444]),
+      row("0101", "absecon-city-atlantic", "Absecon City", "Atlantic", [6047.98, 171986]),
+      row("0122", "washington-township-atlantic", "Washington Township", "Atlantic", [5000, null]),
+      row("2122", "washington-township-warren", "Washington Township", "Warren", [10168.73, 247444]),
     ],
     groups: [
       { name: "Atlantic", values: [5500, 180000] },

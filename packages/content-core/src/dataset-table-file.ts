@@ -52,17 +52,19 @@ export function readTableFile(csv: string): TableFile {
   // The header is the first of the rows with the most text. Titles above it fill fewer cells, and data rows hold numbers.
   const filled = all
     .slice(0, HEADER_SEARCH)
-    .map((row) => row.filter((cell) => cell && typeof readTableNumber(cell) !== "number").length);
+    .map((row) => row.filter((cell) => cell && readTableNumber(cell) === undefined).length);
   const most = Math.max(0, ...filled);
   if (most < 2) throw new TableFileError(["No row with column titles was found in the first 20 rows."]);
   const header = filled.indexOf(most);
-  const counts = new Map<string, number>();
-  const titles = all[header].map((cell) => {
-    const title = cell.replace(/\s+/g, " ").slice(0, 280);
+  const originals = all[header].map((cell) => cell.replace(/\s+/g, " ").slice(0, 280));
+  const used = new Set<string>();
+  const titles = originals.map((title) => {
     if (!title) return "";
-    const count = (counts.get(title) ?? 0) + 1;
-    counts.set(title, count);
-    return count === 1 ? title : `${title} (${count})`;
+    let name = title;
+    for (let copy = 2; used.has(name) || (name !== title && originals.includes(name)); copy += 1)
+      name = `${title} (${copy})`;
+    used.add(name);
+    return name;
   });
   const rows = all
     .map((cells, index) => ({ line: index + 1, cells }))
@@ -234,7 +236,8 @@ export function fillTableGroups(release: DatasetTableRelease, file: TableFile): 
 }
 
 export interface TableNumberChange {
-  row: DatasetTableRow;
+  id: string;
+  name: string;
   column: string;
   unit: DatasetTableRelease["columns"][number]["unit"];
   before: number | null;
@@ -242,20 +245,40 @@ export interface TableNumberChange {
   /** The change in percent, or null when one side has no number or the first is 0. */
   percent: number | null;
 }
-/** The changed numbers of rows that both releases have. A number that appears, disappears or leaves 0 comes first. */
+/** Every line of numbers by a key that is the same in both releases: the rows, the group figures and the total. */
+function tableLines({ rows, groups, total }: DatasetTableRelease): Map<string, DatasetTableFigures> {
+  return new Map<string, DatasetTableFigures>([
+    ...rows.map((row) => [`row ${row.id}`, { ...row, name: tableRowName(row) }] as const),
+    ...(groups ?? []).map(
+      (group) => [`group ${group.name}`, { ...group, name: `${group.name}, group figure` }] as const,
+    ),
+    ...(total ? [["total", { ...total, name: `${total.name}, total` }] as const] : []),
+  ]);
+}
+export const tableRowName = (row: Pick<DatasetTableRow, "name" | "group">) =>
+  row.group ? `${row.name}, ${row.group}` : row.name;
+/** The changed numbers that both releases have. A number that appears, disappears or leaves 0 comes first. */
 export function tableNumberChanges(from: DatasetTableRelease, to: DatasetTableRelease): TableNumberChange[] {
-  const before = new Map(from.rows.map((row) => [row.id, row]));
+  const before = tableLines(from);
   const columns = to.columns.map((column) => from.columns.findIndex((item) => item.key === column.key));
   const changes: TableNumberChange[] = [];
-  for (const row of to.rows) {
-    const old = before.get(row.id);
+  for (const [id, line] of tableLines(to)) {
+    const old = before.get(id);
     if (!old) continue;
     to.columns.forEach((column, index) => {
       if (columns[index] < 0) return;
-      const [left, right] = [old.values[columns[index]], row.values[index]];
+      const [left, right] = [old.values[columns[index]], line.values[index]];
       if (left === right) return;
       const percent = left === null || right === null || !left ? null : (100 * (right - left)) / Math.abs(left);
-      changes.push({ row, column: column.label, unit: column.unit, before: left, after: right, percent });
+      changes.push({
+        id,
+        name: line.name,
+        column: column.label,
+        unit: column.unit,
+        before: left,
+        after: right,
+        percent,
+      });
     });
   }
   const size = (change: TableNumberChange) => (change.percent === null ? Infinity : Math.abs(change.percent));

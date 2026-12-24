@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   emptyDatasetTableRelease,
   isPublicTableRelease,
+  MAX_TABLE_BYTES,
   MAX_TABLE_ROWS,
   publicTableRelease,
   tableRowSlug,
@@ -86,6 +87,25 @@ describe("table release", () => {
     const long = large(MAX_TABLE_ROWS).rows.map((row) => { const name = `${row.name} ${"x".repeat(140)}`; return { ...row, name, slug: tableRowSlug(name) }; });
     expect(() => validateDatasetTableRelease({ ...large(1), rows: long })).toThrow("The table exceeds 512 KiB");
   });
+  it("opens the public copy of the largest table that approval accepts", () => {
+    const privateFields = ["upload", "reuse", "changeKind", "changeNote"];
+    const content = Object.fromEntries(Object.entries(table()).filter(([key]) => !privateFields.includes(key)));
+    const at = (padding: number, note: number) => ({
+      ...content, groupLabel: undefined, groups: undefined, methodNote: "x".repeat(note),
+      rows: Array.from({ length: 2000 }, (_, index) => {
+        const name = `Town ${String(index).padStart(4, "0")} ${"x".repeat(padding)}`;
+        return { id: String(index).padStart(4, "0"), slug: name.toLowerCase().replaceAll(" ", "-"), name, values: [1, 2] };
+      }),
+    });
+    // The padding stands in the name and in the slug of each row. The method note takes the rest, up to the last byte.
+    const free = MAX_TABLE_BYTES - JSON.stringify(at(1, 0)).length;
+    const padding = 1 + Math.floor(free / 4000);
+    const note = MAX_TABLE_BYTES - JSON.stringify(at(padding, 0)).length;
+    const release = (size: number) => ({ ...table(), ...at(padding, size) });
+    expect(() => validateDatasetTableRelease(release(note), { complete: true })).not.toThrow();
+    expect(() => validateDatasetTableRelease(release(note + 1), { complete: true })).toThrow("The table exceeds 512 KiB");
+    expect(isPublicTableRelease(approved(release(note)))).toBe(true);
+  });
   it("publishes only the named public fields", () => {
     const shown = approved({ ...table(), nextReviewOn: "2026-05-01" });
     expect(isPublicTableRelease(shown)).toBe(true);
@@ -103,6 +123,11 @@ describe("table release", () => {
     expect(lines[2]).toContain('"row","0122","Washington Township","Atlantic","5000","","2025"');
     expect(lines[4]).toContain('"group","","Atlantic","Atlantic","5500"');
     expect(lines[6]).toContain('"total","","New Jersey","","10569.58"');
+    const noted = datasetDownloadCsv(approved({ ...table(), methodNote: "Two bills a year.", reuse: { ...table().reuse, note: "Credit the state." } }));
+    const { publisher, title, url } = table().source;
+    expect(lines[0]).toContain('"source_publisher","source_title","source_url","released_on","verified_on","method_note","credit","license"');
+    for (const line of noted.trimEnd().split("\r\n").slice(1))
+      expect(line).toContain(`"${publisher}","${title}","${url}","${table().releasedOn}","${table().verifiedOn}","Two bills a year.","Credit the state.",`);
     expect(datasetDownloadCsv(approved({ ...table(), columns: [{ ...table().columns[0], label: "=1+1" }, table().columns[1]] }))).toContain("\"'=1+1 (usd)\"");
     const json = JSON.parse(datasetDownloadJson(approved()));
     expect(json).toMatchObject({ schemaVersion: 1, license: null, kind: "table", rows: table().rows });
@@ -154,6 +179,11 @@ describe("table file", () => {
   });
   it("tells repeated column titles apart", () => {
     expect(readTableFile("Code,County,County\n1,A,B").titles).toEqual(["Code", "County", "County (2)"]);
+    // A made title never repeats a title that the file already has.
+    expect(readTableFile("Code,Name,Value,Value,Value (2)\n1,A,10,20,30").titles).toEqual(["Code", "Name", "Value", "Value (3)", "Value (2)"]);
+  });
+  it("finds the titles above a row of missing numbers", () => {
+    expect(readTableFile("Code,Name,2024,2025\n01,Alpha,N/A,N/A")).toMatchObject({ titles: ["Code", "Name", "2024", "2025"], rows: [{ line: 2 }] });
   });
   it("reads the figures of each group from the column that names them all", () => {
     const csv = ["MuniCode,County,County,Average Total Taxes,Average Value", "0100,Atlantic County,Atlantic,5500,180000",
@@ -169,12 +199,14 @@ describe("table comparison", () => {
     expect(tableStructureChanges(table(), next)).toEqual([]);
     next.rows[0].name = "Absecon";
     next.rows[2] = { ...next.rows[2], id: "2199" };
+    next.columns[0].label = "Median tax";
     next.columns[1].key = "other";
     next.total = undefined;
     expect(tableStructureChanges(table(), next)).toEqual([
       "Missing: Washington Township (Warren), code 2122",
       "Renamed: Absecon City (Atlantic), code 0101, now Absecon (Atlantic), code 0101",
       "New: Washington Township (Warren), code 2199",
+      "Renamed column: Average tax, now Median tax",
       "Missing column: Average value",
       "New column: Average value",
       "Missing: the total",
@@ -185,9 +217,13 @@ describe("table comparison", () => {
     next.rows[0].values = [6652.778, 171986];
     next.rows[1].values = [2500, 1];
     const changes = tableNumberChanges(table(), next);
-    expect(changes.map(({ row, column }) => `${row.id} ${column}`)).toEqual(["0122 Average value", "0122 Average tax", "0101 Average tax"]);
+    expect(changes.map(({ id, column }) => `${id} ${column}`)).toEqual(["row 0122 Average value", "row 0122 Average tax", "row 0101 Average tax"]);
     expect(changes[1].percent).toBe(-50);
     expect(changes[2].percent).toBeCloseTo(10);
+    const figures = structuredClone(table());
+    figures.groups![1].values[0] = 9900;
+    figures.total!.values[0] = null;
+    expect(tableNumberChanges(table(), figures).map(({ name, after }) => [name, after])).toEqual([["New Jersey, total", null], ["Warren, group figure", 9900]]);
   });
   it("samples rows from the whole table", () => {
     const rows = Array.from({ length: 564 }, (_, index) => ({ ...table().rows[0], id: String(index) }));

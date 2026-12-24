@@ -5,6 +5,8 @@ import ConnectedDatasetLibrary, { DatasetLibraryDialog } from "../src/components
 import { datasetApi } from "../src/lib/datasets";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import templateFeed from "../../tests/fixtures/plugins/electricity-feed.json";
+// @ts-expect-error The shared fixture is plain JavaScript.
+import { datasetTable, TOWN_CSV } from "../../tests/fixtures/dataset-table.js";
 
 const publisher: Principal = { id: "pu", grants: [{ role: "editor", tier: "publisher" }] };
 const mocks = vi.hoisted(() => ({ post: vi.fn(), getIdToken: async () => "token" }));
@@ -390,4 +392,30 @@ it("shows an approver what a saved correction changes, and hides the table for a
   openReleases("review", { ...latestRelease, value: 5 });
   expect(await screen.findByLabelText("Dataset title")).toBeVisible();
   expect(screen.queryByRole("region", { name: "Changed values" })).toBeNull();
+});
+
+it("forgets the last file when the next release of a table starts", async () => {
+  let record = { id: "tax", title: "Tax", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined }, workingReleaseId: "r1", approvedReleaseId: null as string | null,
+    version: 1, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action === "release") return { release: record.workingRelease };
+    if (body.action === "save") record = { ...record, workingRelease: JSON.parse(JSON.stringify(body.release)), version: record.version + 1 };
+    if (body.action === "approve") record = { ...record, state: "approved", approvedReleaseId: "r1", version: record.version + 1 };
+    return { dataset: record, useCount: 0, affectedUseCount: 0, uses: [] };
+  });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  await screen.findByLabelText("Table title");
+  const file = new File([TOWN_CSV], "towns.csv");
+  Object.defineProperty(file, "text", { value: async () => TOWN_CSV });
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
+  expect(await screen.findByRole("button", { name: "Read the rows" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Approve release" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start next reporting release" })).toBeEnabled());
+  expect(screen.getByText("This table is ready for a lookup on a page. No page shows it yet.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Start next reporting release" }));
+  expect(await screen.findByText("The table has no rows.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Read the rows" })).toBeNull();
+  expect(screen.getByText("The changes show here after you choose a file.")).toBeInTheDocument();
 });

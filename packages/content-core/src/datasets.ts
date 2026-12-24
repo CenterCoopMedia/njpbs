@@ -13,6 +13,8 @@ export const MAX_BREAKDOWN_LABEL = 160;
  * document, where a number can take more space than its text.
  */
 export const MAX_TABLE_BYTES = 512 * 1024;
+/** The largest dataset request: a table with its private notes. The gateway (`cms-api/src/config.ts`) uses it too. */
+export const MAX_DATASET_REQUEST_BYTES = MAX_TABLE_BYTES + 32 * 1024;
 export const MAX_TABLE_ROWS = 3000;
 export const MAX_TABLE_COLUMNS = 10;
 export const MAX_TABLE_GROUPS = 100;
@@ -598,7 +600,9 @@ const TABLE_CONTENT = [
 /** Everything that readers can see in a table, for a stored release and for its public copy. */
 function tableContent(value: Record<string, unknown>, complete: boolean) {
   if (value.kind !== "table") fail("kind", "Use a table release.");
-  if (new TextEncoder().encode(JSON.stringify(value)).length > MAX_TABLE_BYTES)
+  // Only what both copies hold counts, so an approved table never outgrows the limit of its public copy.
+  const content = Object.fromEntries(TABLE_CONTENT.map((key) => [key, value[key]]));
+  if (new TextEncoder().encode(JSON.stringify(content)).length > MAX_TABLE_BYTES)
     fail("release", "The table exceeds 512 KiB. Use fewer columns.");
   text(value.label, 300, "label", complete);
   period(value.period, "period", complete);
@@ -777,7 +781,10 @@ export function tableStructureChanges(from: DatasetTableRelease, to: DatasetTabl
   for (const column of from.columns) {
     const next = columns.get(column.key);
     if (!next) changes.push(`Missing column: ${column.label}`);
-    else if (next.unit !== column.unit) changes.push(`Different unit: ${next.label}`);
+    else {
+      if (next.label !== column.label) changes.push(`Renamed column: ${column.label}, now ${next.label}`);
+      if (next.unit !== column.unit) changes.push(`Different unit: ${next.label}`);
+    }
     columns.delete(column.key);
   }
   for (const column of columns.values()) changes.push(`New column: ${column.label}`);

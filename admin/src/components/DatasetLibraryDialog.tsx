@@ -87,6 +87,8 @@ export function DatasetLibraryDialog({
   const [release, setRelease] = useState<AnyDatasetRelease>(emptyDatasetRelease);
   /** The approved version that the open draft is compared with. */
   const [corrected, setCorrected] = useState<AnyDatasetRelease | null>(null);
+  /** Each new release of a table starts without the last file, so its rows cannot come back with a new date. */
+  const [uploadSession, setUploadSession] = useState(0);
   const [title, setTitle] = useState("");
   const [useCount, setUseCount] = useState(0);
   const [totalUseCount, setTotalUseCount] = useState(0);
@@ -148,6 +150,7 @@ export function DatasetLibraryDialog({
   const canEdit = !record || record.canEdit;
   const viewingDiscarded = discardedDrafts === "viewing";
   const comparedId = record ? comparedReleaseId(record, release) : null;
+  const comparing = Boolean(comparedId && !viewingDiscarded && (draftStarted || record?.state !== "approved"));
   const rightsReminder = datasetRightsReminder(release.reuse);
   // Without an approved release to go back to, a discard archives the dataset. The server names who may do that.
   const discardArchives = Boolean(record && !record.approvedReleaseId);
@@ -522,7 +525,15 @@ export function DatasetLibraryDialog({
       );
     }, action);
   }
+  function retryComparison() {
+    if (!record || !comparedId) return;
+    void read(
+      () => api.release(record.id, comparedId),
+      (result) => setCorrected(result.release),
+    );
+  }
   function startNew(next: AnyDatasetRelease) {
+    setUploadSession((session) => session + 1);
     setRecord(null);
     setDiscardedDrafts(null);
     setTitle("");
@@ -541,6 +552,7 @@ export function DatasetLibraryDialog({
     setDraftStarted(true);
   }
   function startCorrection(releaseId: string, approved: AnyDatasetRelease, next: AnyDatasetRelease) {
+    setUploadSession((session) => session + 1);
     setCorrected(approved);
     setRecord((current) => (current ? { ...current, workingReleaseId: releaseId } : current));
     setRelease(next);
@@ -799,7 +811,13 @@ export function DatasetLibraryDialog({
                 This dataset has {totalUseCount} published figures. This approval will update {useCount} uses.
               </p>
             ) : (
-              <p className="dataset-use-summary">No published figures use this record.</p>
+              <p className="dataset-use-summary">
+                {!isTableRelease(release)
+                  ? "No published figures use this record."
+                  : record?.approvedReleaseId
+                    ? "This table is ready for a lookup on a page. No page shows it yet."
+                    : "No page shows this table yet."}
+              </p>
             )}
             {refresh ? (
               <InlineMessage
@@ -908,6 +926,7 @@ export function DatasetLibraryDialog({
                         // The last release's next date is this release, so the owner sets a new one.
                         const next = { nextReleaseOn: undefined, changeKind: "new_release", changeNote: "" } as const;
                         setCorrected(latest.release);
+                        setUploadSession((session) => session + 1);
                         // A table keeps its columns, not its rows, so last year's numbers cannot get a new date.
                         setRelease(
                           isTableRelease(latest.release)
@@ -1070,22 +1089,8 @@ export function DatasetLibraryDialog({
                 ) : null}
               </div>
             ) : null}
-            {record &&
-            comparedId &&
-            !viewingDiscarded &&
-            (draftStarted || record.state !== "approved") &&
-            (release.changeKind === "correction" || !corrected) ? (
-              <DatasetChangedValues
-                approved={corrected}
-                release={release}
-                busy={busy}
-                onRetry={() =>
-                  void read(
-                    () => api.release(record.id, comparedId),
-                    (result) => setCorrected(result.release),
-                  )
-                }
-              />
+            {comparing && release.changeKind === "correction" ? (
+              <DatasetChangedValues approved={corrected} release={release} busy={busy} onRetry={retryComparison} />
             ) : null}
             <fieldset ref={editorFields} disabled={busy || !canChange} className="dataset-fields">
               <label className="dataset-field" data-dataset-path="title">
@@ -1106,9 +1111,12 @@ export function DatasetLibraryDialog({
               </p>
               {isTableRelease(release) ? (
                 <DatasetTableFields
+                  key={uploadSession}
                   value={release}
-                  approved={
-                    comparedId && !viewingDiscarded && (draftStarted || record?.state !== "approved") ? corrected : null
+                  comparison={
+                    comparing && (release.changeKind === "new_release" || corrected)
+                      ? { approved: corrected, busy, onRetry: retryComparison }
+                      : undefined
                   }
                   onChange={(next) => {
                     setRelease(next);
