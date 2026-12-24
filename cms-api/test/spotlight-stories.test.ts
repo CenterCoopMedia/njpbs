@@ -145,6 +145,25 @@ it("gives the ten newest stories without videos to the feed, sections before tag
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightFeed("192.0.2.5")).toBeNull();
 });
 
+it("gives the sitemap each year with its last change, and the stories of one year", async () => {
+  const story = (id: string, date: string, modifiedAt: string) => ({
+    id,
+    row: { ...row(id, id), date, publishedAt: `${date}T05:00:00Z`, modifiedAt },
+  });
+  await post([
+    story("map-1", "2031-01-01", "2031-03-01T00:00:00Z"),
+    story("map-2", "2031-02-01", "2031-02-01T00:00:00Z"),
+    story("map-3", "2032-01-01", "2032-01-01T00:00:00Z"),
+  ]);
+  const years = await reader().getSpotlightSitemapYears("192.0.2.6");
+  expect(years).toEqual(expect.arrayContaining([{ year: "2031", modifiedAt: "2031-03-01T00:00:00Z" }]));
+  expect(await reader().getSpotlightSitemapStories("2031", "192.0.2.6")).toEqual([
+    { slug: "map-2", modifiedAt: "2031-02-01T00:00:00Z" },
+    { slug: "map-1", modifiedAt: "2031-03-01T00:00:00Z" },
+  ]);
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightSitemapYears("192.0.2.6")).toBeNull();
+});
+
 it("limits the searches of one connection, and has no answer outside development", async () => {
   const replies = await Promise.all(Array.from({ length: 70 }, () => reader().searchSpotlight(all, "192.0.2.2")));
   expect(replies.filter((reply) => reply && "retryAfterSeconds" in reply).length).toBeGreaterThan(5);

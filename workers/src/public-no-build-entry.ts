@@ -17,7 +17,7 @@ import { createNoBuildCodePostWorker } from "./no-build-code-post-worker";
 import { createPublicContentLastGood } from "./public-content-last-good";
 import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { archiveAuthorResponse } from "./public-archive-author";
-import { archiveFeedResponse } from "./public-archive-lists";
+import { archiveListResponse, withArchiveSitemap } from "./public-archive-lists";
 import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archive-search";
 import { archiveStoryResponse } from "./public-archive-story";
 import { pendingAuthorResponse } from "./public-author-pending";
@@ -97,8 +97,17 @@ async function serve(
   })(request);
   if (download) return download;
   if (target.environment === "development") {
-    const feed = await archiveFeedResponse(request, (address) => env.CMS_API.getSpotlightFeed(address));
-    if (feed) return feed;
+    const list = await archiveListResponse(
+      request,
+      {
+        feed: (address) => env.CMS_API.getSpotlightFeed(address),
+        years: (address) => env.CMS_API.getSpotlightSitemapYears(address),
+        stories: (year, address) => env.CMS_API.getSpotlightSitemapStories(year, address),
+        authors: () => env.CMS_API.getArchiveAuthorPaths(),
+      },
+      caches.default,
+    );
+    if (list) return list;
   }
   const assets = (assetRequest: Request) => env.ASSETS.fetch(assetRequest);
   const fetchAsset = env.DURABLE_POST_WITHDRAWALS
@@ -211,9 +220,10 @@ async function serve(
       ? (search, address) => env.CMS_API.searchSpotlight(search, address)
       : undefined,
   );
-  return pendingAuthorResponse(request, response, {
+  const page = await pendingAuthorResponse(request, response, {
     rendererSha,
     fetchAsset,
     readStaff: (path) => env.CMS_API.getNoBuildPage(path, rendererSha, "HEAD"),
   });
+  return target.environment === "development" ? withArchiveSitemap(request, page) : page;
 }

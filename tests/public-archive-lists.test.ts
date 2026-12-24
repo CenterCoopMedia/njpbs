@@ -1,13 +1,16 @@
 import { expect, it, vi } from "vitest";
-import { archiveFeedResponse } from "../workers/src/public-archive-lists";
+import { archiveListResponse, withArchiveSitemap, type ArchiveListReaders } from "../workers/src/public-archive-lists";
 
 const story = {
   guid: "https://www.njspotlightnews.org/?post_type=podcast&p=12", slug: "rail-road", title: 'Rail & "road" <2026>', summary: "One line.",
   byline: "Ann Reed, Bo Lee", publishedAt: "2026-12-23T18:36:00Z", modifiedAt: "2026-12-23T20:30:24.000Z", topics: ["Transportation", "Rail & bus"],
   image: { url: "https://media.example.org/a.jpg", mimeType: "image/jpeg", width: 1920, height: 1080 },
 };
-const get = (path: string, read: Parameters<typeof archiveFeedResponse>[1], method = "GET") =>
-  archiveFeedResponse(new Request(`https://example.org${path}`, { method }), read);
+const none = async () => null;
+const cache = { match: async () => undefined, put: async () => {} };
+const list = (path: string, readers: Partial<ArchiveListReaders>, method = "GET", kept: Pick<Cache, "match" | "put"> = cache) =>
+  archiveListResponse(new Request(`https://example.org${path}`, { method }), { feed: none, years: none, stories: none, authors: none, ...readers }, kept);
+const get = (path: string, feed: ArchiveListReaders["feed"], method = "GET") => list(path, { feed }, method);
 
 it("writes the fields of the old feed, with the old IDs and the new addresses", async () => {
   const response = await get("/njspotlight/feed/", async () => [story, { ...story, byline: "", image: null }]);
@@ -25,11 +28,52 @@ it("writes the fields of the old feed, with the old IDs and the new addresses", 
 });
 
 it("asks a feed reader to come back when there is no answer, and leaves other addresses alone", async () => {
-  const none = [async () => null, async () => { throw new Error("unavailable"); }, async () => ({ retryAfterSeconds: 9 })];
-  const answers = await Promise.all(none.map(read => get("/njspotlight/feed/", read)));
-  expect(answers.map(answer => [answer!.status, answer!.headers.get("retry-after")])).toEqual([[503, "60"], [503, "60"], [429, "9"]]);
+  const failures = [async () => null, async () => [], async () => { throw new Error("unavailable"); }, async () => ({ retryAfterSeconds: 9 })];
+  const answers = await Promise.all(failures.map(read => get("/njspotlight/feed/", read)));
+  expect(answers.map(answer => [answer!.status, answer!.headers.get("retry-after")])).toEqual([[503, "60"], [503, "60"], [503, "60"], [429, "9"]]);
   const read = vi.fn(async () => [story]);
   expect(await get("/njspotlight/rail-road/", read)).toBeNull();
   expect(await get("/njspotlight/feed/", read, "POST")).toBeNull();
   expect(read).not.toHaveBeenCalled();
+});
+
+it("lists the years and the authors, and the stories of one year", async () => {
+  const index = await list("/njspotlight/sitemap.xml", { years: async () => [{ year: "2026", modifiedAt: story.modifiedAt }] });
+  expect(index!.headers.get("content-type")).toBe("application/xml; charset=utf-8");
+  const head = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  const space = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+  expect(await index!.text()).toBe(`${head}<sitemapindex ${space}><sitemap><loc>https://example.org/njspotlight/sitemap-2026.xml</loc>`
+    + "<lastmod>2026-12-23T20:30:24.000Z</lastmod></sitemap><sitemap><loc>https://example.org/njspotlight/sitemap-authors.xml</loc></sitemap></sitemapindex>\n");
+  const stories = vi.fn(async (year: string) => year === "2026" ? [story] : []);
+  expect(await (await list("/njspotlight/sitemap-2026.xml", { stories }))!.text()).toBe(`${head}<urlset ${space}>`
+    + "<url><loc>https://example.org/njspotlight/rail-road/</loc><lastmod>2026-12-23T20:30:24.000Z</lastmod></url></urlset>\n");
+  expect(stories).toHaveBeenCalledWith("2026", "missing");
+  expect(await list("/njspotlight/sitemap-1999.xml", { stories })).toBeNull();
+});
+
+it("reads the authors once a day", async () => {
+  const copies = new Map<string, Response>();
+  const kept = {
+    match: async (key: RequestInfo | URL) => copies.get((key as Request).url)?.clone(),
+    put: async (key: RequestInfo | URL, response: Response) => void copies.set((key as Request).url, response),
+  };
+  const authors = vi.fn(async () => ["/authors/ann-reed/", "/authors/lee-park/njspotlight/"]);
+  const path = "/njspotlight/sitemap-authors.xml";
+  const first = await list(`${path}?a=1`, { authors }, "GET", kept);
+  expect(first!.headers.get("cache-control")).toBe("public, max-age=86400");
+  const xml = await first!.text();
+  expect(xml).toContain("<url><loc>https://example.org/authors/ann-reed/</loc></url><url><loc>https://example.org/authors/lee-park/njspotlight/</loc></url>");
+  expect(await (await list(`${path}?a=2`, { authors }, "GET", kept))!.text()).toBe(xml);
+  expect(authors).toHaveBeenCalledTimes(1);
+  expect((await list(path, { authors: none }))!.status).toBe(503);
+  const broken = async () => { throw new Error("no cache"); };
+  expect((await list(path, { authors }, "GET", { match: broken, put: broken }))!.status).toBe(200);
+});
+
+it("names the sitemap in robots.txt and leaves other pages as they are", async () => {
+  const robots = await withArchiveSitemap(new Request("https://example.org/robots.txt"), new Response("User-agent: *\nAllow: /\n", { headers: { etag: "a" } }));
+  expect(await robots.text()).toBe("User-agent: *\nAllow: /\nSitemap: https://example.org/njspotlight/sitemap.xml\n");
+  expect(robots.headers.has("etag")).toBe(false);
+  const page = new Response("page");
+  expect(await withArchiveSitemap(new Request("https://example.org/about/"), page)).toBe(page);
 });

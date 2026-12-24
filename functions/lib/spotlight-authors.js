@@ -75,6 +75,12 @@ function authorDocuments(stories, { same = {}, staff = {} }, staffSlugs) {
   return [...[...authors.values()].map(authorDocument), ...moved];
 }
 
+/** The first page of each author with more than one story, for the sitemap. */
+async function archiveAuthorPaths(firestore) {
+  const found = await firestore.collection(AUTHORS).where("total", ">", 1).select("slug", "staff").get();
+  return found.docs.map((doc) => authorPath(doc.data())).sort();
+}
+
 /** One page of an author's stories as readers see them now, or null. */
 async function readArchiveAuthor(firestore, path) {
   const [, slug, atStaff, number = "1"] = AUTHOR_PATH.exec(path) ?? [];
@@ -170,4 +176,12 @@ async function followStory(firestore, postId) {
   });
 }
 
-module.exports = { AUTHORS, authorDocuments, customNames, followStory, authorPath, readArchiveAuthor };
+module.exports = {
+  AUTHORS,
+  authorDocuments,
+  customNames,
+  followStory,
+  archiveAuthorPaths,
+  authorPath,
+  readArchiveAuthor,
+};
