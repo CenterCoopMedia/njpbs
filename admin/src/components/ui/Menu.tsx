@@ -231,9 +231,10 @@ export function Menu({
   // An open menu stays a menu, also when its other items go away.
   const direct = directName && openAt === null && visible.length === 1 ? visible[0] : null;
   const available = !disabled && visible.length > 0 && !direct?.disabledReason;
-  const help = direct
-    ? [direct.label, direct.disabledReason ?? direct.description].filter(Boolean).join(". ")
-    : tooltip;
+  // The hint stays short: the action, and the reason when it cannot run. The longer explanation
+  // that the menu item showed is the description that screen readers read.
+  const help = direct ? [direct.label, direct.disabledReason].filter(Boolean).join(". ") : tooltip;
+  const description = direct ? (direct.disabledReason ?? direct.description) : undefined;
   const close = useCallback((returnFocus: boolean) => {
     setOpenAt(null);
     if (returnFocus) triggerRef.current?.focus();
@@ -244,6 +245,7 @@ export function Menu({
     <Trigger
       {...(variant ? { variant } : {})}
       aria-controls={openAt === null ? undefined : menuId}
+      aria-describedby={description ? `${menuId}-description` : undefined}
       aria-disabled={available ? undefined : true}
       aria-expanded={direct ? undefined : openAt !== null}
       aria-haspopup={direct ? undefined : "menu"}
@@ -278,6 +280,11 @@ export function Menu({
   return (
     <>
       {help ? <Tooltip content={help}>{trigger}</Tooltip> : trigger}
+      {description ? (
+        <span className="sr-only" id={`${menuId}-description`}>
+          {description}
+        </span>
+      ) : null}
       {openAt !== null ? (
         <MenuSurface
           getAnchor={() => triggerRef.current?.getBoundingClientRect() ?? null}

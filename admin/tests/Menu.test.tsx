@@ -83,6 +83,7 @@ describe("Menu", () => {
 
     rerender(menu([{ ...edit, disabledReason: "Save or cancel the comment you are editing first." }]));
     expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription("Save or cancel the comment you are editing first.");
     fireEvent.click(button);
     expect(onSelect).toHaveBeenCalledOnce();
 

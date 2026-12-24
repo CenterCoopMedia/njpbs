@@ -51,7 +51,9 @@ describe("comment CSV download", () => {
     const exported = { ...comment, id: "b".repeat(64), parentId: comment.id, text: "Reply beyond first page" };
     const { requests, blobs, click } = install(() => new Promise(resolve => { reply = resolve; }));
     render(<Harness />);
-    await screen.findByRole("button", { name: "Export CSV" });
+    expect(await screen.findByRole("button", { name: "Export CSV" })).toHaveAccessibleDescription(
+      "All saved comments that match Show, with replies and comments not yet loaded.",
+    );
     expect(requests.filter(request => request.export)).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("Show"), { target: { value: "resolved" } });
     await chooseExport();
