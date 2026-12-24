@@ -128,7 +128,7 @@ async function refuseFirstMismatch(response, message, checks, details) {
   const mismatch = firstMismatch(checks);
   if (!mismatch) return;
   await response.body?.cancel();
-  throw Object.assign(new Error(`${message}: ${mismatch}`), details);
+  throw Object.assign(new Error(`${message}: ${mismatch}`), { wrongAnswer: true }, details);
 }
 
 // A Post that must be public gets an error answer that no cache keeps: readers miss that Post, and
@@ -341,7 +341,10 @@ async function verifyOwnedPostRoutes({
           response,
           `The public candidate did not preserve its instant Post routes (${postRoutePath(slug, section)})`,
           judged.list,
-          { postNotShown: postNotShown(judged.expected, response) },
+          {
+            postNotShown: postNotShown(judged.expected, response),
+            withdrawnServed: judged.expected === 410 && response.status < 400,
+          },
         );
         if (judged.expected === 200) await verifyPublicHtml(response);
         else await response.body?.cancel();

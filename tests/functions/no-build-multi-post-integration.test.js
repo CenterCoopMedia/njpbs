@@ -726,6 +726,17 @@ describe("independent public routes, catalog and confirmation", () => {
       ["x-njpbs-source-version", "99"], ["x-njpbs-admission-revision", "2"], ["x-njpbs-renderer-sha", "f".repeat(40)]])
       await expect(read({ [name]: value })).rejects.toThrow(`${name} expected`);
   });
+  it("names every wrong answer at the end of the release run, and still fails for a fault of the check itself", async () => {
+    for (const id of ["first", "second"]) expect((await publish(id)).code).toBe(200);
+    const candidate = { commitSha: sha, workerVersionId: "fixture-version", noBuildPost: {
+      schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
+    const read = fetchPublic => recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target: targets.publicationTarget("production"),
+      posts: new Set(["first", "second"]), nameWrongAnswers: true, rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 }, fetchPublic });
+    const failed = await read(async () => new Response("page", { headers: { "cache-control": "public, max-age=60" } }));
+    expect(failed.map(({ postId }) => postId).sort()).toEqual(["first", "second"]);
+    for (const post of failed) expect(post).toEqual({ postId: post.postId, slug: post.slug, reason: expect.stringContaining("cache-control expected a no-store directive") });
+    await expect(read(async () => { throw new Error("The check itself broke"); })).rejects.toThrow("The check itself broke");
+  });
   it.each([
     ["a withdrawn Post is still served", true, { status: 200, headers: { "cache-control": "no-store" } }, "status expected 410, found 200"],
     ["a cache may keep the error answer", false, { status: 404, headers: { "cache-control": "public, max-age=60" } }, "status expected 200, found 404"],
@@ -750,11 +761,14 @@ describe("independent public routes, catalog and confirmation", () => {
       schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
     const paths = [];
     // No Post is chosen, as when nothing changed since the last release.
-    const read = answer => recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target: targets.publicationTarget("production"),
-      posts: new Set(), knownFailures: new Map([["first", state.operationId]]), rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 },
+    const read = (answer, options = {}) => recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target: targets.publicationTarget("production"),
+      ...options, posts: new Set(), knownFailures: new Map([["first", state.operationId]]), rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 },
       fetchPublic: async url => { paths.push(new URL(url).pathname); return answer(); } });
     await expect(read(() => new Response("page", { headers: { "cache-control": "no-store" } }))).rejects.toThrow("status expected 410, found 200");
     expect(new Set(paths)).toEqual(new Set([`/posts/${state.slug}/`]));
+    // At the end of the release run no lease is held, so the read names the Post in place of an error.
+    expect(await read(() => new Response("page", { headers: { "cache-control": "no-store" } }), { nameWrongAnswers: true }))
+      .toEqual([{ postId: "first", slug: state.slug, reason: expect.stringContaining("status expected 410, found 200"), withdrawnServed: true }]);
     expect(await read(() => new Response("", { status: 410, headers: { "cache-control": "no-store", "x-njpbs-content-source": "cms-no-build",
       "x-njpbs-publication-operation": state.operationId, "x-njpbs-source-version": String(state.sourceVersion),
       "x-njpbs-admission-revision": "1", "x-njpbs-renderer-sha": sha } }))).toEqual([]);
