@@ -61,6 +61,7 @@ export async function importSpotlightArchive({
   apply = false,
   extraBylines = null,
   keptPhotos = [],
+  gonePlayers = new Set(),
   only = null,
   report = async () => {},
 }) {
@@ -73,6 +74,7 @@ export async function importSpotlightArchive({
     file,
     extraBylines,
     keptPhotos,
+    gonePlayers,
     only,
     linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
@@ -174,13 +176,14 @@ async function main() {
         project: { type: "string" },
         "byline-map": { type: "string" },
         "kept-photos": { type: "string" },
+        "gone-players": { type: "string" },
         post: { type: "string", multiple: true },
         apply: { type: "boolean", default: false },
       },
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--post <id>]... [--apply]",
+        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--post <id>]... [--apply]",
       );
     }
     assertDevArchiveProject(values.project);
@@ -192,6 +195,8 @@ async function main() {
       extraBylines: values["byline-map"] ? await loadBylineMap(values["byline-map"]) : null,
       // The WordPress ids of the pictures that articles before 2020 may show.
       keptPhotos: values["kept-photos"] ? JSON.parse(await readFile(values["kept-photos"], "utf8")) : [],
+      // The ids of videos, recordings and charts that their services no longer have.
+      gonePlayers: new Set(values["gone-players"] ? JSON.parse(await readFile(values["gone-players"], "utf8")) : []),
       only: values.post ? new Set(values.post) : null,
       report: writeArchiveReportRow,
     });

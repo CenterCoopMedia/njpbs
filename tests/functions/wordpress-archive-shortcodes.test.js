@@ -152,6 +152,30 @@ it("shows the chart in place of an Infogram script", () => {
   ]);
 });
 
+it("shows the chart in place of a Flourish script or thumbnail", () => {
+  const { blocks, report } = convert(story("1", {
+    html: '[custom_html id="1"] [custom_html id="2"]',
+    meta: {
+      _custom_html_embed_0_html: '<div class="flourish-embed flourish-table" data-src="visualisation/12" data-url="https://flo.uri.sh/visualisation/12/embed">' +
+        '<script src="https://public.flourish.studio/resources/embed.js"></script></div>',
+      _custom_html_embed_1_html: '<div class="flourish-embed flourish-chart" data-src="visualisation/34">' +
+        '<img src="https://public.flourish.studio/visualisation/34/thumbnail" width="100%" alt="chart visualization" /></div>' +
+        '<div class="flourish-fallback" data-for="visualisation/34"><a href="https://public.flourish.studio/34.json">https://public.flourish.studio/34.json</a></div>',
+    },
+  }));
+  expect(report.issues).toEqual([]);
+  const chart = (id) => `<iframe src="https://flo.uri.sh/visualisation/${id}/embed" width="100%" height="600" style="border:0" title="Chart"></iframe>`;
+  expect(blocks.map(block => [block.type, block.data.html])).toEqual([["html", chart(12)], ["html", chart(34)]]);
+});
+
+it("shows no empty box for a custom HTML block with only styles or an old live blog", () => {
+  const { blocks } = convert(story("1", {
+    html: '<!-- wp:html --><style> .ad {display: none;} </style><!-- /wp:html --><p>Text.</p><!-- wp:html --><div id="24lb_thread"></div>' +
+      '<script>s.src = "//v.24liveblog.com/embed/24.js?id=1";</script><!-- /wp:html -->',
+  }));
+  expect(blocks.map(block => block.type)).toEqual(["prose"]);
+});
+
 it("keeps the text and the approved player around a frame that publishing refuses", () => {
   const { blocks } = convert(story("1", {
     html: '<!-- wp:html --><h3>Income by town</h3><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe>' +

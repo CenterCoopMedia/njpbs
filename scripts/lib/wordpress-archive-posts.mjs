@@ -374,8 +374,14 @@ function bylineLine(story, names) {
     .replace(/, ([^,]*)$/, " and $1");
 }
 
+/** Whether an address plays one of the videos, recordings or charts that no longer exist. */
+const playsGone = (url, gonePlayers) =>
+  decodeURIComponent(url)
+    .split(/[^\w-]+/)
+    .some((id) => gonePlayers.has(id));
+
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
-function convertWithPhotos(story, { source, lookup, media, links, names, hidesPhoto }) {
+function convertWithPhotos(story, { source, lookup, media, links, names, hidesPhoto, gonePlayers = new Set() }) {
   const options = {
     hidesPhoto,
     permalink: story.permalink,
@@ -404,7 +410,9 @@ function convertWithPhotos(story, { source, lookup, media, links, names, hidesPh
     }),
   });
   const ordered = (list) => list.map((block, order) => ({ ...block, order }));
-  const blocks = ordered(withoutRepeatedLine(converted, [storyTitle(story), bylineLine(story, names)].filter(letters)));
+  // A player with nothing to play is an empty box.
+  const shown = converted.filter(({ type, data }) => type !== "embed" || !playsGone(data.url, gonePlayers));
+  const blocks = ordered(withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters)));
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
   const featured = attachment ? media.find(attachment.attachmentUrl) : null;
   const image = featured?.kind === "image" ? featured : null;
