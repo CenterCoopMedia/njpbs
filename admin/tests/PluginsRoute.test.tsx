@@ -653,6 +653,19 @@ it("links a connected dataset with an approved release to the page picker before
   expect(screen.getByRole("button", { name: "Pause" })).toBeVisible();
 });
 
+it("offers placement after a failed dataset read only when a feed has published", async () => {
+  const waiting = { pendingCommit: null, pendingDigest: null, pendingPointCount: null };
+  for (const [lastGoodAt, links] of [[null, 0], ["2026-12-03T12:00:00Z", 1]] as const) {
+    mocks.datasetFailures = 1;
+    serve([status(true, [connection({ ...waiting, lastGoodAt })])]);
+    const view = renderAt("/plugins?plugin=data-hub");
+    await screen.findByRole("button", { name: "Pause" });
+    await waitFor(() => expect(mocks.datasetFailures).toBe(0));
+    await waitFor(() => expect(screen.queryAllByRole("link", { name: /^Place on a page for / })).toHaveLength(links));
+    view.unmount();
+  }
+});
+
 it("offers approval, not placement, while the first feed waits", async () => {
   serve([status(true, [connection({})])]);
   renderAt("/plugins?plugin=data-hub");
