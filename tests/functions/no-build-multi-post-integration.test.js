@@ -710,6 +710,21 @@ describe("independent public routes, catalog and confirmation", () => {
       knownFailures: new Map([[slugs.get(broken), "an-earlier-publication"]]) })).toHaveLength(1);
     expect(reads).toBe(ids.length);
   });
+  it.each([
+    ["a withdrawn Post is still served", true, { status: 200, headers: { "cache-control": "no-store" } }, "status expected 410, found 200"],
+    ["a cache may keep the error answer", false, { status: 404, headers: { "cache-control": "public, max-age=60" } }, "status expected 200, found 404"],
+    ["a cache may keep the page", false, { status: 200, headers: { "cache-control": "public, max-age=60" } }, "cache-control expected a no-store directive"],
+  ])("keeps the proof of the release open when %s", async (_case, withdraw, answer, reason) => {
+    expect((await publish("first")).code).toBe(200);
+    if (withdraw) {
+      const transition = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
+      expect((await invoke(transition, { collection: "cmsPosts", id: "first", baseVersion: 2, action: "unpublish" })).code).toBe(200);
+    }
+    const candidate = { commitSha: sha, workerVersionId: "fixture-version", noBuildPost: {
+      schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
+    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target: targets.publicationTarget("production"),
+      fetchPublic: async () => new Response("page", answer), rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 } })).rejects.toThrow(reason);
+  });
   it("keeps the proof of the release open when the content database fails, and ends the other waits", async () => {
     for (const id of ["first", "second"]) expect((await publish(id)).code).toBe(200);
     const target = targets.publicationTarget("production");

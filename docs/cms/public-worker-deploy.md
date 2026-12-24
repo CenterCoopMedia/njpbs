@@ -47,14 +47,15 @@ artifact.
 
 After the switch the same selection is read on the public site, and no longer
 the address of every instant Post. The traffic is on the new release by then, so
-a Post with a wrong answer does not hold the lease: the record settles, and the
+a Post with an error answer does not hold the lease: the record settles, and the
 command names the Post and ends well, because the publisher of the new release
 must be deployed next. [check-release-posts.sh](../../scripts/check-release-posts.sh)
 reads the list again at the end of the release run, with the Posts that staff
 changed since then. It fails and names each Post that the site does not show. A
 Post that readers did not see before the release does not fail it. A newer
 publication of that Post is read like any other. The receipt,
-provider version, privacy and lease checks still hold the record open.
+provider version, privacy and lease checks still hold the record open, and so do
+a withdrawn Post that is still served and an answer that a cache may keep.
 
 Read public receipt and provider active version before and after ordinary-route
 proof. Matching source alone cannot establish exact generation/context/body.

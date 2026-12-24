@@ -33,7 +33,7 @@ interface PostOwner {
 interface PostDecision {
   kind: string;
   published?: unknown;
-  receipt?: { slug: string; spotlight?: boolean };
+  receipt?: { slug: string; operationId: string; spotlight?: boolean };
 }
 export interface UnshownPost {
   postId: string;
@@ -228,18 +228,21 @@ export async function checkReleasePosts({
     const decision = await readDecision(slug);
     let address = postRoutePath(slug, false);
     let reason: string | null;
+    // Staff can publish the Post again after the owners were read.
+    let publication = operationId!;
     if (decision instanceof Error) reason = `The content service refuses this Post: ${message(decision)}`;
     // Another kind is a Post that staff withdrew or moved after the owners were read.
     else if (decision.kind !== "post") return;
     else {
       address = postRoutePath(decision.receipt!.slug, decision.receipt!.spotlight === true);
+      publication = decision.receipt!.operationId;
       reason = await renderer.render(decision.published, decision.receipt!.slug);
     }
     if (reason === null) return;
     const shown = await shownNow(`${target.origin}${address}`, headers, fetchPublic, wait);
     (shown ? broken : alreadyBroken).push({
       postId,
-      operationId: operationId!,
+      operationId: publication,
       path: address,
       reason,
       selected: reasons.get(postId)!,

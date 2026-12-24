@@ -862,11 +862,23 @@ function firstMismatch(checks) {
   return null;
 }
 
-async function refuseFirstMismatch(response, message, checks) {
+async function refuseFirstMismatch(response, message, checks, details) {
   const mismatch = firstMismatch(checks);
   if (!mismatch) return;
   await response.body?.cancel();
-  throw new Error(`${message}: ${mismatch}`);
+  throw Object.assign(new Error(`${message}: ${mismatch}`), details);
+}
+
+// A Post that must be public gets an error answer that no cache keeps: readers miss that Post, and
+// nothing else is wrong. A withdrawn Post that is still served, an answer that a cache may keep or
+// another publication's page is not such an answer.
+function postNotShown(expected, response) {
+  const cacheControl = response.headers.get("cache-control");
+  return (
+    expected < 400 &&
+    response.status >= 400 &&
+    (forbidsStorage(cacheControl) || (response.status >= 500 && !cacheControl))
+  );
 }
 
 // A read that got no answer proves nothing about the candidate. A refused
@@ -933,7 +945,7 @@ async function judgeCandidateAnswer(
       }
     }
     // The window ends on time even when later reads get no answer.
-    if (refusal && rollout.now() >= settleUntil) throw Object.assign(refusal, { refusedAnswer: true });
+    if (refusal && rollout.now() >= settleUntil) throw refusal;
     if (rollout.now() >= noticeAt) {
       rollout.report({ path: new URL(url).pathname, waitedMs: rollout.now() - started, waitingFor });
       noticeAt = rollout.now() + rollout.noticeMs;
@@ -1091,6 +1103,7 @@ async function verifyOwnedPostRoutes({
           response,
           `The public candidate did not preserve its instant Post routes (${postRoutePath(slug, section)})`,
           judged.list,
+          { postNotShown: postNotShown(judged.expected, response) },
         );
         if (judged.expected === 200) await verifyPublicHtml(response);
         else await response.body?.cancel();
@@ -1162,7 +1175,7 @@ async function readReplacedRendererSha(firestore) {
 
 /**
  * Reads the chosen Posts on the public site after the switch. Traffic is already on the
- * candidate, so a Post with a wrong answer does not fail the proof of the release: it is
+ * candidate, so a Post that is not shown does not fail the proof of the release: it is
  * returned, and the caller names it. `knownFailures` gives, by Post, the publication that the release
  * before this one did not show either; a newer publication of that Post is read. `posts` names the Posts to read; without it they are chosen here.
  */
@@ -1251,7 +1264,7 @@ async function verifyNoBuildPostPublicRoute({
     try {
       await verifyCurrentOwner(owner.state, stopped);
     } catch (error) {
-      if (!error.refusedAnswer || isStatic(owner)) throw error;
+      if (!error.postNotShown || isStatic(owner)) throw error;
       failedPosts.push({ postId: owner.state.postId, slug: owner.state.slug, reason: error.message });
     }
   });
