@@ -48,7 +48,7 @@ vi.mock("../src/lib/public-artifact-inventory.ts", async (importOriginal) => ({
 vi.mock("pagefind", () => ({
   createIndex: vi.fn(async () => ({
     index: {
-      addDirectory: async () => ({}),
+      addHTMLFile: async () => ({ errors: [] }),
       addCustomRecord: vi.fn(async () => ({ errors: [] })),
       writeFiles: async () => ({}),
     },
