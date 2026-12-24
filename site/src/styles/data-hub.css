@@ -2726,8 +2726,12 @@
   background: var(--color-surface-panel);
 }
 .data-hub--composed .cms-page__blocks > .cms-block {
-  width: min(calc(100% - 2rem), var(--page-width));
+  width: min(calc(100% - 2 * var(--gutter)), var(--page-width));
   margin-inline: auto;
+}
+/* The block that holds the intro already sets the page edge. */
+.data-hub--composed .intro__inner {
+  padding-inline: 0;
 }
 .data-hub--composed .measure__summary > [tabindex="-1"] {
   margin: 0;
