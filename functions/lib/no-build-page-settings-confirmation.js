@@ -442,6 +442,7 @@ async function confirmNoBuildPageSettings({
     continuingPosts = false,
     wakeEnded = false;
   const reports = [];
+  const steps = stepTimes(now);
   try {
     const outcome = await provePageConsumers({
       firestore,
@@ -458,6 +459,7 @@ async function confirmNoBuildPageSettings({
       proof,
       fetchPurge,
       purgeConfig,
+      startStep: steps.start,
     });
     ({ waitingForInputs = false, continuingPosts = false, wakeEnded = false, failureReason, ...result } = outcome);
     if (!result.confirmed && !continuingPosts && !wakeEnded && !waitingForInputs && (await proof.sourceMoved())) {
@@ -487,6 +489,8 @@ async function confirmNoBuildPageSettings({
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
   } finally {
+    steps.start("end");
+    log.info?.("Site update check", { operationId, confirmed: result?.confirmed === true, seconds: steps.seconds });
     await proof.finish(result?.confirmed === true, {
       waitingForInputs,
       continuingPosts,
@@ -495,6 +499,22 @@ async function confirmNoBuildPageSettings({
       missingPosts: result?.missingPosts,
     });
   }
+}
+
+/** The seconds that each step of one run took, in order. A run that ends early shows the step that it ended in. */
+function stepTimes(now) {
+  const seconds = {};
+  let current,
+    since = now();
+  return {
+    start(name) {
+      const time = now();
+      if (current) seconds[current] = Math.round((time - since) / 100) / 10;
+      current = name;
+      since = time;
+    },
+    seconds,
+  };
 }
 
 async function provePageConsumers({
@@ -512,7 +532,9 @@ async function provePageConsumers({
   proof,
   fetchPurge,
   purgeConfig,
+  startStep,
 }) {
+  startStep("prepare");
   const { homeOnly, showsPost } = settingsProofScope(queue);
   const wakeIsOver = (error) => endedByWake(error) || now() >= deadline;
   // Known missing runtime, packet or roster inputs cannot be repaired by
@@ -563,6 +585,7 @@ async function provePageConsumers({
         });
       }),
     );
+  startStep("readPosts");
   let postCoverage = await readPostCoverage();
   if (postCoverage.missingPosts.length) {
     try {
@@ -581,6 +604,7 @@ async function provePageConsumers({
     }
   }
   if (postCoverage.missingPosts.length) return { confirmed: false, missingPosts: postCoverage.missingPosts };
+  startStep("readPages");
   // Actual CODE and packet IO finish before coverage or the write transaction.
   let scheduleCapture;
   try {
@@ -658,6 +682,7 @@ async function provePageConsumers({
   // expose only bounded owner IDs, with no response bodies, URLs or errors.
   const failures = [];
   let results, posts;
+  startStep("openPages");
   try {
     // A Page may render cold after a release (#1097); its read ends on its answer or on the wake deadline (#1208).
     try {
@@ -686,6 +711,7 @@ async function provePageConsumers({
         ? { confirmed: false, wakeEnded: true }
         : unavailablePageConsumers(failures, report);
     }
+    startStep("openPosts");
     // A prior-slug redirect has no settings frame. Check canonical Post details
     // after Pages so a Post refusal can still report any earlier Page failures.
     posts = await readPostSettingsProof({ coverage: postCoverage, target, headers, fetchPublic, now, deadline, proof });
@@ -719,6 +745,7 @@ async function provePageConsumers({
   const contextReceipts = results.filter((result) => result.kind === "context").map((result) => result.receipt);
   const { readSettingsPublication } = require("./settings-publication");
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
+  startStep("lastCheck");
   return withinWakeDeadline(deadline - now(), () =>
     firestore.runTransaction(async (nativeTransaction) => {
       const transaction = settingsProofTransaction(nativeTransaction);

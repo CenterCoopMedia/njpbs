@@ -1558,11 +1558,15 @@ it("proves all 62 canonical Post details with Page/Home in one settings receipt,
   await seedSettingsPosts(62);
   const before = (await firestore.doc("cmsPosts/settings-post-0").get()).data();
   const visited = new Set(), publicFetch = settingsPublicFetch(home);
+  const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const result = await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
-    target, headers, currentCodeRequest: scheduleFixture.request, fetchPublic: (url, options) => {
+    target, headers, log, currentCodeRequest: scheduleFixture.request, fetchPublic: (url, options) => {
       visited.add(new URL(url).pathname); return publicFetch(url, options);
     } });
   expect(result).toEqual({ confirmed: true });
+  const seconds = expect.any(Number);
+  expect(log.info).toHaveBeenCalledExactlyOnceWith("Site update check", { operationId: settingsOperationId, confirmed: true,
+    seconds: { prepare: seconds, readPosts: seconds, readPages: seconds, openPages: seconds, openPosts: seconds, lastCheck: seconds } });
   for (let index = 0; index < 62; index++) {
     expect(visited.has(`/posts/settings-story-${index}/`)).toBe(true);
     expect(visited.has(`/posts/old-settings-story-${index}/`)).toBe(false);
