@@ -773,7 +773,8 @@ function createCmsTransitionContentHandler(deps = {}) {
 }
 
 const cmsTransitionContent = cmsOnRequest(
-  { cors: true, invoker: "public", secrets: [...publishSecretBindings] },
+  // A Post withdrawal reads the published copy of every public record in one transaction (78% of 256 MiB).
+  { cors: true, invoker: "public", secrets: [...publishSecretBindings], memory: "512MiB" },
   createCmsTransitionContentHandler(),
 );
 
