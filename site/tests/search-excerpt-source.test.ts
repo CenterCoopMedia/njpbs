@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { gunzipSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { buildSearchIndex } from "../scripts/build-with-production-sync.mjs";
 
@@ -34,24 +35,50 @@ it.each([
   expect(text).toMatch(/<h2>Tags<\/h2>\s*<ul data-pagefind-meta="tags"/);
 });
 
-it("still records metadata and filters inside the parts that the excerpt leaves out", async () => {
+it("still finds a page by the parts that the excerpt leaves out", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "search-excerpt-source-"));
+  const server = createServer(async (request, response) => {
+    const file = path.join(directory, path.normalize(new URL(request.url!, "http://localhost").pathname));
+    response.end(await readFile(file));
+  });
   try {
+    const page = (parts: string) =>
+      `<html lang="en"><body><main data-pagefind-body><h1>Congress Hall</h1>${parts}<p>A tour of a landmark.</p></main></body></html>`;
     await writeFile(
-      path.join(directory, "index.html"),
-      `<html lang="en"><body><main data-pagefind-body><h1>Congress Hall</h1>
-        <p data-pagefind-ignore><span data-pagefind-meta="program" data-pagefind-filter="show">Tales</span></p>
-        <p>A tour of a landmark.</p></main></body></html>`,
+      path.join(directory, "video.html"),
+      page(
+        `<p data-pagefind-ignore><span data-pagefind-meta="program" data-pagefind-filter="show">Jersey Tales</span></p>
+        <p data-pagefind-ignore data-pagefind-meta="byline">By Example Author</p>`,
+      ),
     );
+    // Pagefind falls back to a shorter word when it finds none, so a hit counts only next to a page that lacks the word.
+    await writeFile(path.join(directory, "other.html"), page(""));
     await buildSearchIndex(directory);
-    const fragments = path.join(directory, "pagefind", "fragment");
-    const [file] = await readdir(fragments);
-    const bytes = gunzipSync(await readFile(path.join(fragments, file!))).toString();
-    const fragment = JSON.parse(bytes.slice(bytes.indexOf("{")));
-    expect(fragment.content).toBe("Congress Hall. A tour of a landmark.");
-    expect(fragment.meta).toMatchObject({ title: "Congress Hall", program: "Tales" });
-    expect(fragment.filters).toMatchObject({ show: ["Tales"] });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const pagefind = await import(/* @vite-ignore */ path.join(directory, "pagefind/pagefind.js"));
+    await pagefind.options({ basePath: `http://127.0.0.1:${(server.address() as AddressInfo).port}/pagefind/` });
+
+    const search = async (query: string | null, options = {}) => {
+      const { results } = await pagefind.search(query, options);
+      return (await Promise.all(results.map((result: { data: () => Promise<unknown> }) => result.data()))) as {
+        url: string;
+        content: string;
+      }[];
+    };
+
+    expect(await search("landmark")).toHaveLength(2);
+    for (const query of ["tales", "example author", '"example author"']) {
+      const found = await search(query);
+      expect(
+        found.map(({ url, content }) => [new URL(url).pathname, content]),
+        query,
+      ).toEqual([["/video.html", "Congress Hall. A tour of a landmark."]]);
+    }
+    expect((await search(null, { filters: { show: "Jersey Tales" } })).map(({ url }) => new URL(url).pathname)).toEqual(
+      ["/video.html"],
+    );
   } finally {
+    server.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
