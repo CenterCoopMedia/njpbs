@@ -13,13 +13,12 @@ interface ResultsBlock {
 /** The public HTML already has the publisher's current authority and cache rules.
  * Reuse that route; do not fetch CMS data or introduce a second results feed. */
 export function installElectionResults(view: Window): () => void {
-  const doc = view.document;
-  const blocks: ResultsBlock[] = Array.from(doc.querySelectorAll<HTMLElement>("[data-election-results]")).flatMap(
-    (element) => {
-      const content = element.querySelector<HTMLElement>(CONTENT);
-      return content ? [{ element, content, html: content.innerHTML, state: "checking" as const, updated: "" }] : [];
-    },
-  );
+  const blocks: ResultsBlock[] = Array.from(
+    view.document.querySelectorAll<HTMLElement>("[data-election-results]"),
+  ).flatMap((element) => {
+    const content = element.querySelector<HTMLElement>(CONTENT);
+    return content ? [{ element, content, html: content.innerHTML, state: "checking" as const, updated: "" }] : [];
+  });
   const stopControls = blocks.flatMap(({ element }) => [installFilters(element, view), installDownload(element, view)]);
   const live = blocks.filter(({ element }) => !element.hasAttribute("data-election-final"));
   const stopUpdates = live.length ? installUpdates(live, view) : undefined;
@@ -30,7 +29,6 @@ export function installElectionResults(view: Window): () => void {
 }
 
 function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
-  const doc = view.document;
   let delay = INTERVAL;
   let nextCheck = Date.now() + delay;
   let timer = 0;
@@ -42,12 +40,12 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
     control: block.element.querySelector<HTMLElement>("[data-election-live]"),
     button: block.element.querySelector<HTMLButtonElement>("[data-election-live] button"),
   }));
-  const canRead = () => !stopped && !doc.hidden && !paused && view.navigator.onLine !== false;
+  const canRead = () => !stopped && !view.document.hidden && !paused && view.navigator.onLine !== false;
 
   function paint() {
     for (const { block, control, button } of liveControls) {
       if (!control || !button) continue;
-      const state = doc.hidden
+      const state = view.document.hidden
         ? "background"
         : paused
           ? "paused"
@@ -130,7 +128,7 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
       if (!canRead() || controller.signal.aborted) return;
       // Template contents cannot load the page shell's images or embeds while
       // we extract the results. Only the selected results nodes become live.
-      const published = doc.createElement("template");
+      const published = view.document.createElement("template");
       published.innerHTML = html;
       for (const block of blocks) {
         const current = Array.from(published.content.querySelectorAll<HTMLElement>("[data-election-results]")).find(
@@ -146,7 +144,9 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
         }
         // The final state removes these controls. Wait until the reader leaves them.
         const inControls =
-          ended && block.element.contains(doc.activeElement) && !block.content.contains(doc.activeElement);
+          ended &&
+          block.element.contains(view.document.activeElement) &&
+          !block.content.contains(view.document.activeElement);
         if (inControls || !replaceResults(view, block.content, content)) {
           block.state = "stale";
           continue;
@@ -188,7 +188,7 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
 
   const visibility = () => environment("background");
   const network = () => environment("offline");
-  doc.addEventListener("visibilitychange", visibility);
+  view.document.addEventListener("visibilitychange", visibility);
   view.addEventListener("online", network);
   view.addEventListener("offline", network);
   paint();
@@ -197,7 +197,7 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
     stopped = true;
     view.clearTimeout(timer);
     request?.abort("stopped");
-    doc.removeEventListener("visibilitychange", visibility);
+    view.document.removeEventListener("visibilitychange", visibility);
     view.removeEventListener("online", network);
     view.removeEventListener("offline", network);
     for (const { control, button } of liveControls) {

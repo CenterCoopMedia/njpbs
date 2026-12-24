@@ -424,7 +424,7 @@ describe("public Worker candidate upload orchestration", () => {
     expect(candidate.noBuildPage).not.toHaveProperty("dataHubCompositionVersion");
   });
 
-  it.each([1, 2])("carries election version %s from the immutable seal through upload and candidate receipt", async version => {
+  it.each([1, 2, 3])("carries election version %s from the immutable seal through upload and candidate receipt", async version => {
     const prepared = await fixture(`build-election-${version}`, undefined, false, false, false, undefined, version);
     const wrangler = fakeWrangler({ ...prepared, variables: { ...DEFAULT_VARIABLES, ELECTION_RESULTS_VERSION: String(version) } });
     const candidate = await uploadPublicWorkerCandidate({ artifactReceiptPath: prepared.artifactReceiptPath,
@@ -435,8 +435,8 @@ describe("public Worker candidate upload orchestration", () => {
     const upload = wrangler.commands.find(args => args[0] === "versions" && args[1] === "upload")!;
     expect(upload.filter((_, index) => upload[index - 1] === "--var")).toContain(`ELECTION_RESULTS_VERSION:${version}`);
   });
-  it("refuses election version 3 in the immutable seal before uploading", async () => {
-    const prepared = await fixture("build-election-unknown", undefined, false, false, false, undefined, 3);
+  it("refuses election version 4 in the immutable seal before uploading", async () => {
+    const prepared = await fixture("build-election-unknown", undefined, false, false, false, undefined, 4);
     const wrangler = fakeWrangler(prepared);
     await expect(uploadPublicWorkerCandidate({ artifactReceiptPath: prepared.artifactReceiptPath,
       distDirectory: prepared.distDirectory, preparedArtifactPath: prepared.preparedArtifactPath,
