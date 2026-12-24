@@ -13,7 +13,8 @@ HTTPS. The content security policy starts in report-only mode.
 ## Permitted frames
 
 The `frame-src` directive includes the site itself, for plugin embeds at
-`/plugin-embeds/`, the published player origins, the two election-map origins, Google Forms, and chart, audio and document players:
+`/plugin-embeds/`, the published player origins, the two election-map origins,
+Google Forms, and chart, audio and document players:
 
 - `datawrapper.dwcdn.net`: Datawrapper maps in Custom HTML.
 - `interactives.apelections.org`: Direct AP election layout frames from Embed.
