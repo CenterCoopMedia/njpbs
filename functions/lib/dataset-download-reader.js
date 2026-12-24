@@ -13,9 +13,11 @@ const { readApprovedDatasetProjection, approvedRevisionProjection } = require(".
  * The approved projection a public download serves (#1179), or why it serves none.
  * - "missing" (404): no such dataset, release or approved revision.
  * - "gone" (410): the dataset is archived, or the release's current revision or the named one has denied export
- *   rights, or no public page uses the dataset while the rights are unknown or the license is empty.
+ *   rights. A revision with unknown export rights or no license is also "gone" until a published figure shows it:
+ *   someone without the publisher right may have approved it, and another revision on a page does not change that.
  * An earlier approved revision stays available, because published figures link it until their refresh republishes them.
  * Reads three documents (the dataset, the release head and its approved revision), and a fourth for an earlier revision.
+ * A revision that opens only through a figure can add one read for each: its uses.
  */
 async function readDatasetDownload({ firestore, request }) {
   if (!isDatasetDownloadRequest(request))
@@ -46,9 +48,23 @@ async function readDatasetDownload({ firestore, request }) {
     version: { mode: "pinned", releaseId },
   });
   // The current revision decides withdrawal, so a correction that denies export rights withdraws every revision.
-  const open = ({ reuse }) =>
-    datasetReleaseDownloadable(reuse) && (record.publishedUseCount > 0 || datasetDownloadBeforeUse(reuse));
-  if (!open(current.release)) return { kind: "gone" };
+  const open = async ({ release, revision }) => {
+    if (!datasetReleaseDownloadable(release.reuse)) return false;
+    if (datasetDownloadBeforeUse(release.reuse)) return true;
+    if (!(record.publishedUseCount > 0)) return false;
+    // An approval that updates published figures marks the revision, before the pages have it.
+    const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(revision)))).data();
+    if (stored?.shownPublicly === true) return true;
+    const uses = await firestore
+      .collection("cmsDatasetUses")
+      .where("datasetId", "==", request.datasetId)
+      .where("releaseId", "==", releaseId)
+      .where("revision", "==", revision)
+      .limit(1)
+      .get();
+    return !uses.empty;
+  };
+  if (!(await open(current))) return { kind: "gone" };
   if (request.revision === null || request.revision === current.revision)
     return { kind: "download", projection: current };
   const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(request.revision)))).data();
@@ -58,7 +74,7 @@ async function readDatasetDownload({ firestore, request }) {
     releaseId,
     revision: request.revision,
   });
-  return open(earlier.release) ? { kind: "download", projection: earlier } : { kind: "gone" };
+  return (await open(earlier)) ? { kind: "download", projection: earlier } : { kind: "gone" };
 }
 
 /**

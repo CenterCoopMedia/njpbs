@@ -61,8 +61,21 @@ async function writeApprovedRelease({
     releaseId: releaseRef.id,
     revision,
     digest,
+    // Published figures show this revision now, or when their refresh ends. A publisher approved it for them.
+    ...(refresh.job.expectedUseCount > 0 ? { shownPublicly: true } : {}),
     ...approval,
   });
+  // The figures showed these revisions until now. Their download addresses stay open for citations.
+  const replaced = new Set(
+    refresh.job.captures.flatMap(({ uses }) => uses.map((use) => `${use.releaseId}/revisions/${use.revision}`)),
+  );
+  for (const path of replaced)
+    transaction.update(
+      datasetRef.collection("releases").doc(path.split("/")[0]).collection("revisions").doc(path.split("/")[2]),
+      {
+        shownPublicly: true,
+      },
+    );
   transaction.set(releaseRef, {
     approvedRevision: revision,
     approvedDigest: digest,
