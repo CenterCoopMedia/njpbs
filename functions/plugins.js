@@ -50,6 +50,7 @@ const { readRepository, listReleases, resolveTag, resolveBranchHead, isAhead } =
 const {
   intakeDispatchAvailable,
   prepareIntakeDispatch,
+  cancelIntakeRun,
   readIntakeRun,
   pluginDispatchSecrets,
 } = require("./lib/plugin-intake-dispatch");
@@ -84,6 +85,7 @@ const REQUEST_FIELDS = Object.freeze({
   checkUpdate: ["pluginId"],
   reviewUpdate: ["pluginId", "tag", "commit"],
   startUpdateBuild: ["pluginId", "tag", "commit"],
+  stopUpdateBuild: ["pluginId", "commit", "buildRequest"],
   applyUpdate: ["pluginId", "versionId", "digest", "baseVersion"],
   request: ["subject", "note"],
   requests: [],
@@ -114,6 +116,7 @@ const FIELD_CHECKS = Object.freeze({
   baseVersion: [validBase, "Reload the plugin before changing it."],
   repository: [matches(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/), "Use a GitHub repository as owner/name."],
   commit: [matches(/^[a-f0-9]{40}$/), "Use a full 40-character commit SHA."],
+  buildRequest: [matches(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/), "Check the build status before you stop it."],
   versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
   jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
   screenAudience: [isAccessTier, "Choose who sees the plugin's screens."],
@@ -770,7 +773,7 @@ async function startUpdateBuild(context) {
   const candidate = firestore.doc(`${PLUGIN_VERSIONS}/${versionId}`);
   const selected = (await ref.get()).data();
   const prior = await readIntakeRun(selected, fetchImpl);
-  if (prior && !["failed", "refused", "sent", "notFound"].includes(prior.state))
+  if (prior && !["failed", "refused", "stopped", "sent", "notFound"].includes(prior.state))
     fail("Boardwalk already requested this build. Check its status.", 409);
 
   const id = randomUUID();
@@ -810,9 +813,42 @@ async function startUpdateBuild(context) {
   const state = await dispatch();
   if (state !== "requested")
     await firestore.runTransaction(async (transaction) => {
-      if ((await transaction.get(ref)).data()?.id === id) transaction.update(ref, { state });
+      const current = (await transaction.get(ref)).data();
+      if (current?.id === id && current.state === "requested") transaction.update(ref, { state });
     });
-  return { run: { state, url: null } };
+  return { run: { state, url: null, request: id } };
+}
+
+/**
+ * Stops the build an admin requested. The stored request decides: Boardwalk refuses every build that
+ * arrives for a stopped request, also when GitHub never gets the stop event. It reads nothing from
+ * GitHub first, so an admin can stop a build while GitHub is slow or a newer release is out. The request
+ * names the build the admin saw, so a slow stop cannot end a build that started after it.
+ */
+async function stopUpdateBuild({ firestore, actor, request, fetchImpl, intakeDispatch }) {
+  const ref = firestore.doc(intakeRequestPath(request.pluginId, request.commit));
+  const stopped = await firestore.runTransaction(async (transaction) => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const row = (await transaction.get(ref)).data();
+    if (!row || row.state === "refused") fail("No build of this release is running.", 409);
+    if (row.id !== request.buildRequest) fail("This build changed. Check its status.", 409);
+    if (row.state === "stopped") return null;
+    if (row.runId) fail("Boardwalk already received this build. Check its status.", 409);
+    transaction.update(ref, { state: "stopped" });
+    transaction.create(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntry({
+        actorUid: actor.uid,
+        action: "plugin.version.build.stop",
+        target: `${PLUGIN_VERSIONS}/${request.pluginId}-${request.commit}`,
+        after: { commit: request.commit, request: row.id },
+      }),
+    );
+    return row.id;
+  });
+  // A second click finds the request stopped and sends nothing.
+  if (stopped) await intakeDispatch.cancel({ plugin: request.pluginId, request: stopped, fetchImpl });
+  return { run: { state: "stopped", url: null, request: request.buildRequest } };
 }
 
 async function reviewUpdate(context) {
@@ -844,13 +880,21 @@ async function reviewUpdate(context) {
       ? stored.version
       : null;
   const build = latest.state === "current" ? { state: "active", reason: null } : buildState(version, current);
-  const run = ["none", "failed", "stale"].includes(build.state)
+  const read = ["none", "failed", "stale"].includes(build.state)
     ? await readIntakeRun(stored.dispatchRequest, fetchImpl)
     : null;
+  // The request of a stale build is over: staff see the replacement, which has not started.
+  const run =
+    read && !(build.state === "stale" && read.state === "sent")
+      ? { ...read, request: stored.dispatchRequest.id }
+      : null;
   const canStartBuild =
     intakeDispatch.available() &&
     ["none", "failed", "stale"].includes(build.state) &&
-    (!run || ["failed", "refused", "notFound"].includes(run.state) || (run.state === "sent" && build.state !== "none"));
+    (!run ||
+      ["failed", "refused", "stopped", "notFound"].includes(run.state) ||
+      (run.state === "sent" && build.state !== "none"));
+  const canStopBuild = ["running", "unknown", "notFound"].includes(run?.state);
   const update = { state: latest.state, release: latest.release, commit: latest.commit, versionId };
   const facts = {
     repository: current.repository,
@@ -866,6 +910,8 @@ async function reviewUpdate(context) {
         build,
         run,
         canStartBuild,
+        canStopBuild,
+        problems: [],
         versionId,
         digest: version.build.digest,
         baseVersion: current.version,
@@ -887,6 +933,8 @@ async function reviewUpdate(context) {
       build,
       run,
       canStartBuild,
+      canStopBuild,
+      problems: build.state === "failed" ? version.build.problems.map(({ path, message }) => ({ path, message })) : [],
       versionId,
       digest: null,
       baseVersion: current.version,
@@ -1217,6 +1265,7 @@ const ACTIONS = {
   checkUpdate,
   reviewUpdate,
   startUpdateBuild,
+  stopUpdateBuild,
   rollback,
   reviewJobs,
   reviewArchive,
@@ -1228,7 +1277,7 @@ function createPluginsHandler({
   store = defaultArchiveStore(),
   now = () => new Date().toISOString(),
   fetchImpl = fetch,
-  intakeDispatch = { available: intakeDispatchAvailable, prepare: prepareIntakeDispatch },
+  intakeDispatch = { available: intakeDispatchAvailable, prepare: prepareIntakeDispatch, cancel: cancelIntakeRun },
 } = {}) {
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
