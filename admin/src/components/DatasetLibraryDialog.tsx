@@ -1106,7 +1106,7 @@ export function DatasetLibraryDialog({
                       ref={discardTrigger}
                       disabled={busy}
                       onClick={() => {
-                        setDiscardReason("");
+                        if (decision !== "discard") setDiscardReason("");
                         setDecision("discard");
                       }}
                     >
@@ -1149,7 +1149,8 @@ export function DatasetLibraryDialog({
                             rows={2}
                             maxLength={500}
                             required
-                            value={discardReason}
+                            // The message around it is announced when its text changes, and a set value counts as text.
+                            defaultValue=""
                             onChange={(event) => setDiscardReason(event.target.value)}
                           />
                         </label>

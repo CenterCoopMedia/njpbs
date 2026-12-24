@@ -67,6 +67,8 @@ it("discards a draft after a confirmation and returns to the approved release", 
   const confirm = screen.getByRole("button", { name: "Confirm discard" });
   expect(confirm).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox", { name: "Reason" }), { target: { value: " Wrong month. " } });
+  // Text inside the warning is announced, so the typed reason must not become part of it.
+  expect(screen.getByRole("region", { name: "Discard draft confirmation" })).not.toHaveTextContent("Wrong month");
   fireEvent.click(confirm);
   expect(await screen.findByText("Draft discarded. The dataset shows its approved release again.")).toBeVisible();
   expect(mocks.post.mock.calls.find(([, , body]) => body.action === "discard")![2])
