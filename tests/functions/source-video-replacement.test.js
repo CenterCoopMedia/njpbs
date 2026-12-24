@@ -292,6 +292,36 @@ describe("video replacement HTTP contract and processing boundary", () => {
     expect((await db.doc(`mediaSourcePreviewJobs/hold-${sessionId}`).get()).data().active).toBe(false);
     expect(await supersededVersions()).toHaveLength(1);
   });
+  async function stopInLastStep() {
+    const { sessionId } = (await start()).body.upload;
+    const signed = await call("sign", { sourceId: source.id, sessionId, version: 1,
+      parts: [{ partNumber: 1, sizeBytes: video.length, checksumSha256: checksum }] });
+    const head = uploader.head;
+    try {
+      uploader.head = async () => { throw Error("S3 response lost"); };
+      expect((await call("complete", { sourceId: source.id, sessionId, version: signed.body.version })).statusCode).toBe(500);
+    } finally { uploader.head = head; }
+    return { sessionId, version: signed.body.version };
+  }
+  it("cancels a replacement that stopped in its last step, and keeps a record of the finished file (#2340)", async () => {
+    const before = (await assetRef().get()).data();
+    const { sessionId, version } = await stopInLastStep();
+    const response = await call("cancel", { sourceId: source.id, sessionId, version });
+    expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+    expect((await db.doc(`mediaSourceUploads/${sessionId}`).get()).data().status).toBe("canceled");
+    expect((await db.doc(`mediaSourcePreviewJobs/hold-${sessionId}`).get()).data()).toMatchObject({ active: false, phase: "released" });
+    expect((await assetRef().get()).data()).toEqual(before);
+    expect((await replacementRef().get()).data().state).toBe("canceled");
+    expect(await supersededVersions()).toEqual([expect.objectContaining({ binary: expect.objectContaining({ objectVersionId: sessionId }) })]);
+    expect((await start()).statusCode).toBe(200);
+  });
+  it("finishes a replacement that stopped in its last step when the sweep runs (#2340)", async () => {
+    const { sessionId } = await stopInLastStep();
+    await expect(uploads.sweepAbandonedUploads({ firestore: db, registry: new Map([[source.id, source]]), uploader,
+      log: { warn() {}, info() {} }, nowFn: () => new Date(clock).toISOString() })).resolves.toEqual({ found: 1, canceled: 0, saved: 1 });
+    expect((await db.doc(`mediaSourceUploads/${sessionId}`).get()).data().status).toBe("completed");
+    expect((await replacementRef().get()).data()).toMatchObject({ sessionId, state: "processing" });
+  });
   it.each([null, "failed", "processing"])("refuses rollback to a retained viewing copy in state %s without locking the video", async state => {
     await replace();
     const record = (await replacementRef().get()).data();

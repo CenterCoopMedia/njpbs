@@ -689,26 +689,6 @@ describe("source media multipart sessions", () => {
     expect(cancel).not.toHaveBeenCalled();
   });
 
-  it("keeps a completing upload distinct from a confirmed completed upload", async () => {
-    const sessionId = "11111111-1111-4111-8111-111111111111";
-    const firestore = fakeFirestore({
-      [`mediaSourceUploads/${sessionId}`]: {
-        id: sessionId, actorUid: "staff-1", sourceId: "video-library",
-        assetId: "asset-1", objectKey: "shared/objects/asset-1.mp4",
-        s3UploadId: "old-upload", version: 3, status: "completing",
-        expiresAt: "2026-09-15T16:00:00.000Z",
-      },
-    });
-    const cancel = vi.fn();
-    await expect(cancelUpload({
-      actor: actor(), firestore,
-      request: { sourceId: "video-library", sessionId, version: 3 },
-      source: source(), uploader: { cancel },
-      nowFn: () => "2026-09-14T17:00:00.000Z",
-    })).rejects.toMatchObject({ status: 409, details: {} });
-    expect(cancel).not.toHaveBeenCalled();
-  });
-
   it("accepts a stale cancel retry after the upload is already canceled", async () => {
     const sessionId = "11111111-1111-4111-8111-111111111111";
     const firestore = fakeFirestore({
@@ -796,7 +776,7 @@ describe("abandoned upload sweep", () => {
     await expect(sweepAbandonedUploads({
       firestore, log, nowFn: () => "2026-09-14T17:00:00.000Z",
       registry: new Map([["video-library", source()]]), uploader: { cancel },
-    })).resolves.toEqual({ found: 4, canceled: 3 });
+    })).resolves.toEqual({ found: 4, canceled: 3, saved: 0 });
 
     expect(cancel.mock.calls.map(([, current]) => current.s3UploadId).sort())
       .toEqual(["s3-abandoned", "s3-half-canceled", "s3-parts-gone"]);
@@ -832,7 +812,7 @@ describe("abandoned upload sweep", () => {
       firestore, log, pageSize: 2, nowFn: () => "2026-09-14T17:00:00.000Z",
       registry: new Map([["video-library", source()], ["archive", source({ id: "archive" })]]),
       uploader: { cancel },
-    })).resolves.toEqual({ found: 4, canceled: 1 });
+    })).resolves.toEqual({ found: 4, canceled: 1, saved: 0 });
     expect(cancel.mock.calls.map(([, current]) => current.id)).toEqual(["down-1", "up-1"]);
     expect(firestore.records.get("mediaSourceUploads/up-1")).toMatchObject({ status: "canceled" });
     expect(firestore.records.get("mediaSourceUploads/down-1")).toMatchObject({ status: "canceling" });
@@ -857,9 +837,9 @@ describe("abandoned upload sweep", () => {
         firestore, log: { info: vi.fn(), warn: vi.fn() }, nowFn,
         registry: new Map([["video-library", source()]]), uploader: { cancel: vi.fn(async () => undefined) },
       });
-      await expect(run(() => "2026-09-14T17:00:00.000Z")).resolves.toEqual({ found: 1, canceled: 0 });
+      await expect(run(() => "2026-09-14T17:00:00.000Z")).resolves.toEqual({ found: 1, canceled: 0, saved: 0 });
       expect(firestore.records.get("mediaSourceUploads/swap")).toMatchObject({ status: "canceling", version: 2 });
-      await expect(run(() => "2026-09-14T18:00:00.000Z")).resolves.toEqual({ found: 1, canceled: 1 });
+      await expect(run(() => "2026-09-14T18:00:00.000Z")).resolves.toEqual({ found: 1, canceled: 1, saved: 0 });
       expect(firestore.records.get("mediaSourceUploads/swap")).toMatchObject({
         status: "canceled", version: 3, canceledAt: "2026-09-14T18:00:00.000Z",
       });
@@ -1219,6 +1199,179 @@ describe("multipart completion", () => {
     });
     expect(result.asset.id).toBe(session.assetId);
     expect(firestore.records.get(sessionKey).status).toBe("completed");
+  });
+});
+
+// An upload whose last step started and never ended (#2340). `file` is what S3 holds.
+function stoppedLastStep({ file = null, uploadGone = false, session: overrides = {} } = {}) {
+  const checksum = Buffer.alloc(32, 1).toString("base64");
+  const sizeBytes = 16 * 1024 * 1024;
+  const session = {
+    id: "stopped", actorUid: "staff-1", sourceId: "video-library", assetId: "asset-stopped",
+    objectKey: "shared/objects/asset-stopped.mp4", s3UploadId: "s3-stopped", version: 3,
+    originalName: "meeting.mp4", mimeType: "video/mp4", sizeBytes, lastModified: 1, partSize: sizeBytes, totalParts: 1,
+    metadata: { name: "Meeting", description: null, license: null, credit: null, tags: [], rightsStatus: "pending" },
+    signedParts: { 1: { partNumber: 1, sizeBytes, checksumSha256: checksum } },
+    status: "completing", finishRequestedAt: "2026-09-14T16:00:00.000Z",
+    createdAt: "2026-09-14T15:00:00.000Z", expiresAt: "2026-09-15T15:00:00.000Z",
+    ...overrides,
+  };
+  const finished = (changes = {}) => ({
+    VersionId: "version-1", ContentLength: sizeBytes,
+    ChecksumSHA256: compositeSha256([{ checksumSha256: checksum }]),
+    Metadata: { "boardwalk-session": session.id, "boardwalk-asset": session.assetId }, ...changes,
+  });
+  const s3 = { file: file === "good" ? finished() : file === "damaged" ? finished({ ChecksumSHA256: "other" }) : null, uploadGone };
+  const absent = () => Object.assign(new Error("gone"), { name: "NoSuchUpload" });
+  const uploader = {
+    head: vi.fn(async () => {
+      if (!s3.file) throw Object.assign(new Error("missing"), { name: "NotFound" });
+      return s3.file;
+    }),
+    listParts: vi.fn(async () => {
+      if (s3.uploadGone || s3.file) throw absent();
+      return [{ partNumber: 1, sizeBytes, checksumSha256: checksum, etag: "etag" }];
+    }),
+    complete: vi.fn(async () => {
+      if (s3.uploadGone) throw absent();
+      s3.file = finished();
+      return { VersionId: "version-1" };
+    }),
+    cancel: vi.fn(async () => {
+      if (s3.uploadGone || s3.file) throw absent();
+      s3.uploadGone = true;
+    }),
+  };
+  const firestore = fakeFirestore({
+    "mediaSourceUploads/stopped": session,
+    "mediaSourcePreviewJobs/hold-stopped": { active: true, actorUid: "staff-1", phase: "reserved", sessionId: "stopped" },
+  });
+  const log = { info: vi.fn(), warn: vi.fn() };
+  const at = (key) => firestore.records.get(key);
+  return {
+    s3, uploader, firestore, log, finished,
+    session: () => at("mediaSourceUploads/stopped"),
+    place: () => at("mediaSourcePreviewJobs/hold-stopped"),
+    asset: () => at("mediaSourceAssets/asset-stopped"),
+    cancel: (version = 1) => cancelUpload({
+      actor: actor(), firestore, source: source(), uploader, nowFn: () => "2026-09-14T17:00:00.000Z",
+      request: { sourceId: "video-library", sessionId: "stopped", version },
+    }),
+    sweep: () => sweepAbandonedUploads({
+      firestore, log, nowFn: () => "2026-09-14T17:00:00.000Z",
+      registry: new Map([["video-library", source()]]), uploader,
+    }),
+  };
+}
+
+describe("an upload that stopped in its last step (#2340)", () => {
+  it("can be canceled with the version from before the last step, and gives its place back", async () => {
+    const upload = stoppedLastStep();
+    await expect(upload.cancel(2)).resolves.toEqual({ canceled: true });
+    expect(upload.uploader.cancel).toHaveBeenCalledOnce();
+    expect(upload.session()).toMatchObject({ status: "canceled" });
+    expect(upload.place()).toMatchObject({ active: false, phase: "released" });
+    expect(upload.asset()).toBeUndefined();
+  });
+
+  it("can be canceled after a failed last step made it open again", async () => {
+    const upload = stoppedLastStep({ session: { status: "active", version: 4 } });
+    await expect(upload.cancel(2)).resolves.toEqual({ canceled: true });
+  });
+
+  it("still refuses an old version when no last step started", async () => {
+    const upload = stoppedLastStep({ session: { status: "active", version: 4, finishRequestedAt: undefined } });
+    await expect(upload.cancel(2)).rejects.toMatchObject({ status: 409, details: {} });
+    expect(upload.uploader.cancel).not.toHaveBeenCalled();
+  });
+
+  it("saves the video when its file was already finished, and says so", async () => {
+    const upload = stoppedLastStep({ file: "good" });
+    await expect(upload.cancel()).rejects.toMatchObject({ status: 409, details: { code: "upload_completed" } });
+    expect(upload.session()).toMatchObject({ status: "completed" });
+    expect(upload.asset()).toMatchObject({ lifecycle: "active", objectVersionId: "version-1" });
+    expect(upload.place()).toMatchObject({ active: false, phase: "consumed" });
+  });
+
+  it("saves the video when the last step wins while the cancellation runs", async () => {
+    const upload = stoppedLastStep();
+    upload.uploader.cancel.mockImplementationOnce(async () => {
+      upload.s3.file = upload.finished();
+      throw Object.assign(new Error("gone"), { name: "NoSuchUpload" });
+    });
+    await expect(upload.cancel()).rejects.toMatchObject({ details: { code: "upload_completed" } });
+    expect(upload.asset()).toMatchObject({ lifecycle: "active" });
+  });
+
+  it("can be canceled when the finished file is damaged", async () => {
+    const upload = stoppedLastStep({ file: "damaged" });
+    await expect(upload.cancel()).resolves.toEqual({ canceled: true });
+    expect(upload.asset()).toBeUndefined();
+    expect(upload.place()).toMatchObject({ active: false });
+  });
+
+  it.each([
+    ["the file is not finished", null, 1],
+    ["the file is finished", "good", 0],
+  ])("is saved by the sweep long before its time limit when %s", async (_state, file, completions) => {
+    const upload = stoppedLastStep({ file });
+    await expect(upload.sweep()).resolves.toEqual({ found: 1, canceled: 0, saved: 1 });
+    expect(upload.uploader.complete).toHaveBeenCalledTimes(completions);
+    expect(upload.uploader.cancel).not.toHaveBeenCalled();
+    expect(upload.session()).toMatchObject({ status: "completed" });
+    expect(upload.asset()).toMatchObject({ lifecycle: "active", createdBy: "staff-1" });
+    expect(upload.place()).toMatchObject({ active: false, phase: "consumed" });
+    await expect(upload.sweep()).resolves.toEqual({ found: 0, canceled: 0, saved: 0 });
+  });
+
+  it.each([
+    ["S3 has no file and no parts", { uploadGone: true }],
+    ["the finished file is damaged", { file: "damaged" }],
+  ])("is canceled by the sweep when %s", async (_state, options) => {
+    const upload = stoppedLastStep(options);
+    await expect(upload.sweep()).resolves.toEqual({ found: 1, canceled: 1, saved: 0 });
+    expect(upload.session()).toMatchObject({ status: "canceled" });
+    expect(upload.place()).toMatchObject({ active: false });
+  });
+
+  it("stays open with its parts when S3 refuses the last step for a moment", async () => {
+    const upload = stoppedLastStep();
+    upload.uploader.complete.mockRejectedValueOnce(new Error("slow down"));
+    await expect(upload.sweep()).resolves.toEqual({ found: 1, canceled: 0, saved: 0 });
+    expect(upload.uploader.cancel).not.toHaveBeenCalled();
+    expect(upload.session()).toMatchObject({ status: "active" });
+    expect(upload.place()).toMatchObject({ active: false, phase: "released" });
+  });
+
+  it("gives the place of an unfinished cancellation back before the time limit", async () => {
+    const upload = stoppedLastStep({ session: { status: "canceling" } });
+    await expect(upload.sweep()).resolves.toEqual({ found: 1, canceled: 1, saved: 0 });
+    expect(upload.place()).toMatchObject({ active: false, phase: "released" });
+  });
+
+  it("ends once when the sweep and the person's request finish it at the same time", async () => {
+    const upload = stoppedLastStep();
+    const [result] = await Promise.all([
+      completeUpload({
+        actor: actor(), firestore: upload.firestore, source: source(), uploader: upload.uploader,
+        nowFn: () => "2026-09-14T17:00:00.000Z",
+        request: { sourceId: "video-library", sessionId: "stopped", version: 3 },
+      }),
+      upload.sweep(),
+    ]);
+    expect(result.asset.id).toBe("asset-stopped");
+    expect(upload.session()).toMatchObject({ status: "completed", version: 4 });
+    expect([...upload.firestore.records.keys()].filter((key) => key.startsWith("admin_logs/"))).toHaveLength(1);
+  });
+
+  it("finds a finished file after the part list is gone and the upload is open again", async () => {
+    const upload = stoppedLastStep({ file: "good", session: { status: "active" } });
+    const result = await completeUpload({
+      actor: actor(), firestore: upload.firestore, source: source(), uploader: upload.uploader,
+      nowFn: () => "2026-09-14T17:00:00.000Z",
+      request: { sourceId: "video-library", sessionId: "stopped", version: 3 },
+    });
+    expect(result.asset.id).toBe("asset-stopped");
   });
 });
 
