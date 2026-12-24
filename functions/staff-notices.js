@@ -2,9 +2,8 @@
 
 // Emails a person about their own work, and about what colleagues did (#2107).
 //
-// - One job runs every ten minutes. From midnight to 7:00 AM ET it sends only urgent notices, which
-//   are about stories that readers cannot find. The rest waits for the 7:00 AM run. That run reads the
-//   state again, so a problem that was solved by then sends nothing.
+// - One job runs every ten minutes. From midnight to 7:00 AM ET it does nothing. The 7:00 AM run reads
+//   the state then, so a problem that was solved in the night sends nothing.
 // - Everything that is due for a person goes in one email.
 // - The rules read the same rows as "Your work" on Home, so the email and Home say the same.
 // - `staffNotices` holds one record for each problem. A record is written before the email goes, so a
@@ -223,15 +222,13 @@ async function notifyPerson({ firestore, uid, kinds, from, status, clock, sendEm
   });
   const unread = work.files && work.published ? {} : { unread: true };
   const { due, solved } = workNotices({ work, status, profile, now, from });
-  if (!inQuietHours(now)) {
-    const waiting = await firestore
-      .collection(NOTICES_COLLECTION)
-      .where("uid", "==", uid)
-      .where("state", "==", "waiting")
-      .limit(MAX_WAITING_ALERTS)
-      .get();
-    due.push(...(await alertNotices({ firestore, uid, profile, waiting: waiting.docs, ...deps })));
-  }
+  const waiting = await firestore
+    .collection(NOTICES_COLLECTION)
+    .where("uid", "==", uid)
+    .where("state", "==", "waiting")
+    .limit(MAX_WAITING_ALERTS)
+    .get();
+  due.push(...(await alertNotices({ firestore, uid, profile, waiting: waiting.docs, ...deps })));
   const claimed = await claimNotices({ firestore, uid, due, solved, readAt: now, clock });
   if (!claimed.length) return { state: "nothing", ...unread };
   const message = renderStaffNoticeEmail({
@@ -270,15 +267,14 @@ async function readJob(firestore, now) {
 async function whoToRead({ firestore, job, signals, now, today }) {
   const due = changedSince(job.seen, signals);
   for (const uid of job.again) due.set(uid, null);
-  const quiet = inQuietHours(now);
   const users = firestore.collection("users").select("active");
   const [open, staff] = await Promise.all([
     firestore
       .collection(NOTICES_COLLECTION)
-      .where("state", "in", quiet ? ["retry"] : [...OPEN_STATES])
+      .where("state", "in", [...OPEN_STATES])
       .select("uid", "state", "mailedAt")
       .get(),
-    quiet || job.morning === today ? null : users.get(),
+    job.morning === today ? null : users.get(),
   ]);
   for (const row of open.docs)
     if (row.get("state") === "waiting" || now.getTime() - row.get("mailedAt")?.toMillis() < RETRY_MS)
@@ -291,6 +287,7 @@ async function sendStaffNotices(deps = {}) {
   const firestore = deps.firestore ?? db;
   const clock = deps.now ?? (() => new Date());
   const now = clock();
+  if (inQuietHours(now)) return {};
   const today = stationDay(now);
   // A failed read here ends the run before any email.
   const job = await readJob(firestore, now);
@@ -332,7 +329,7 @@ async function sendStaffNotices(deps = {}) {
     // What another run added in the meantime stays.
     const added = (await transaction.get(job.ref)).get("again").filter((uid) => !job.again.includes(uid));
     transaction.update(job.ref, {
-      morning: inQuietHours(now) ? job.morning : today,
+      morning: today,
       seen: Object.fromEntries(signals),
       again: [...new Set([...failed, ...added])],
     });
