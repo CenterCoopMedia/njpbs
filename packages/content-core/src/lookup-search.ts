@@ -19,6 +19,12 @@ export function renderLookupSearch(
 
 export const normalizeLookup = (text: string): string => text.trim().toLocaleLowerCase("en-US");
 
+/** The row whose whole label is the text. A label that two rows share selects neither. */
+export function exactRow<Row extends { label: string }>(rows: Row[], query: string): Row | undefined {
+  const matches = rows.filter(({ label }) => normalizeLookup(label) === query);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /** The field, button and suggestions of one lookup, or null when its search is not in the page. */
 export function lookupSearch(root: ParentNode) {
   const form = root.querySelector<HTMLFormElement>(".lookup-search");
@@ -29,7 +35,6 @@ export function lookupSearch(root: ParentNode) {
   return {
     form,
     input,
-    /** `find` gets the row whose whole label matches the text, so a name that two rows share selects neither. */
     connect<Row extends { label: string }>(rows: Row[], find: (row: Row | undefined, query: string) => void): void {
       list.replaceChildren(
         ...rows.map(({ label }) => {
@@ -41,10 +46,7 @@ export function lookupSearch(root: ParentNode) {
       const search = (event: Event) => {
         event.preventDefault();
         const query = normalizeLookup(input.value);
-        find(
-          rows.find(({ label }) => normalizeLookup(label) === query),
-          query,
-        );
+        find(exactRow(rows, query), query);
       };
       // The staff preview sandbox blocks native form submission. The button also
       // handles implicit keyboard activation while leaving the sandbox in place.

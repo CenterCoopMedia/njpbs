@@ -1,4 +1,4 @@
-import { lookupSearch, normalizeLookup } from "./lookup-search.ts";
+import { exactRow, lookupSearch, normalizeLookup } from "./lookup-search.ts";
 import { shortTableValue } from "./table-lookup-value.ts";
 
 /** The address of a page with one row chosen: /data-hub/property-tax/?town=absecon-city-atlantic */
@@ -57,8 +57,7 @@ export function installTableLookupControls(root: ParentNode, { address = true } 
     });
     // A choice from the list of suggestions needs no button.
     search.input.addEventListener("input", () => {
-      const query = normalizeLookup(search.input.value);
-      const match = rows.find(({ label }) => normalizeLookup(label) === query);
+      const match = exactRow(rows, normalizeLookup(search.input.value));
       if (match) choose(match);
     });
     if (!wanted) continue;

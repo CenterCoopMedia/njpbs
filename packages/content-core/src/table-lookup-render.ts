@@ -58,11 +58,14 @@ function renderList(table: PublicTableRelease): string {
       group,
       `${sections.get(group) ?? ""}<tr data-row="${slug}"><th scope="row">${escapeHtml(name)}</th>${cells(values)}</tr>`,
     );
+  // "Atlantic" and "Atlantic County" in one source would read the same, so then each keeps its own name.
+  const names = new Set([...sections.keys()].map((group) => groupName(group, groupLabel).toLowerCase()));
+  const nameLabel = names.size === sections.size ? groupLabel : "";
   const head = (group: string) => {
     if (!group) return "";
     const values = groups.get(group);
     const span = values ? "" : ` colspan="${columns.length + 1}"`;
-    return `<tr class="table-lookup__group"><th scope="rowgroup"${span}>${escapeHtml(groupName(group, groupLabel))}</th>${values ? cells(values) : ""}</tr>`;
+    return `<tr class="table-lookup__group"><th scope="rowgroup"${span}>${escapeHtml(groupName(group, nameLabel))}</th>${values ? cells(values) : ""}</tr>`;
   };
   const label = escapeHtml(table.label);
   const order = groupLabel ? ` by ${escapeHtml(inSentence(groupLabel))}` : "";

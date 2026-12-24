@@ -14,6 +14,7 @@ import {
   type PublicTableRelease,
 } from "../../packages/content-core/src/datasets";
 import { renderBlock } from "../../packages/content-core/src/content-render";
+import { exactRow } from "../../packages/content-core/src/lookup-search";
 import { installTableLookupControls } from "../../packages/content-core/src/table-lookup-controls";
 import { shortTableValue } from "../../packages/content-core/src/table-lookup-value";
 import { datasetTable } from "../../tests/fixtures/dataset-table.js";
@@ -197,6 +198,27 @@ describe("the search of a table", () => {
     // The numbers on the page still belong to the name above them.
     expect(caption()).toBe("Absecon City, Atlantic County");
     expect(location.search).toBe("?town=absecon-city-atlantic");
+  });
+
+  it("never picks between two towns that read the same", () => {
+    const table = datasetTable();
+    const rename = (group: string) => (group === "Warren" ? "Atlantic County" : group);
+    const rows = table.rows.map((row) => ({
+      ...row,
+      group: rename(row.group),
+      slug: tableRowSlug(row.name, rename(row.group)),
+    }));
+    const groups = table.groups.map((group) => ({ ...group, name: rename(group.name) }));
+    document.body.innerHTML = draw(projection({ rows, groups }));
+    // Two counties would both read "Atlantic County", so each keeps the name of the source.
+    expect(text(".table-lookup__group th").slice(1)).toEqual(["Atlantic", "Atlantic County"]);
+    installTableLookupControls(document);
+    find("washington township, atlantic county");
+    expect(card()[1]).toEqual(["Average tax", "$10,169", "$9,000", "$10,570"]);
+
+    const row = (id: string) => ({ id, label: "Washington Township" });
+    expect(exactRow([row("a"), row("b")], "washington township")).toBeUndefined();
+    expect(exactRow([row("a")], "washington township")).toEqual(row("a"));
   });
 
   it("opens the town in the address, and says when it knows no such town", () => {

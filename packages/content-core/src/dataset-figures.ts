@@ -2,6 +2,7 @@ import { isPublicTableRelease, validDatasetId } from "./datasets.ts";
 import { isDataFigureData, isTableFigure, type DataFigureData, type PublicFigureRelease } from "./data-figure.ts";
 import { isDatasetPublicProjection, renderDataFigure } from "./data-figure-render.ts";
 import { renderTableLookup } from "./table-lookup-render.ts";
+export { renderDataFigure };
 
 export type DatasetFigureBinding =
   | {
