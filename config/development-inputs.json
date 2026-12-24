@@ -126,7 +126,7 @@
         "cms-api/wrangler.dev.jsonc",
         "functions/lib/current-public-code-source.js",
         "functions/lib/current-public-code-v2.js",
-        "functions/lib/spotlight-stories.js",
+        "functions/lib/spotlight-story-reader.js",
         "scripts/assert-dev-cms-targets.mjs",
         "scripts/fixtures/dev-targets.json",
         "scripts/smoke-cms-functions.mjs",

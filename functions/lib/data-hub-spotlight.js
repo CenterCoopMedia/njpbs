@@ -8,6 +8,7 @@ const termCache = new Map();
 const {
   reportingQueryKey,
   reportingPinsKey,
+  parseReportingStory,
   parseSpotlightReportingSnapshot,
 } = require("./data-hub-reporting-sources");
 const queryIdentity = (mapping) => ({
@@ -192,6 +193,17 @@ async function readSpotlightTerms(
   return structuredClone(terms);
 }
 
+/** The Data Hub leaves out a story that its rules refuse, such as a story in Spanish. */
+async function readBoardwalkStories(query, options) {
+  return (await boardwalk.readStories(query, options)).filter((story) => {
+    try {
+      return parseReportingStory(story);
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** The existing external-refresh owner supplies the only scheduled writer. */
 async function refreshSpotlightReporting(
   mappings,
@@ -218,7 +230,7 @@ async function refreshSpotlightReporting(
     }
     try {
       const found = fromBoardwalk
-        ? await boardwalk.readStories({ mapping, clock }, { fetchImpl, signal: deadline })
+        ? await readBoardwalkStories({ mapping, clock }, { fetchImpl, signal: deadline })
         : projectStories(
             await readJson(
               "posts",
@@ -256,7 +268,7 @@ async function refreshSpotlightReporting(
     work.push(async () => {
       try {
         const found = fromBoardwalk
-          ? await boardwalk.readStories({ pins: pinned, clock }, { fetchImpl, signal: deadline })
+          ? await readBoardwalkStories({ pins: pinned, clock }, { fetchImpl, signal: deadline })
           : projectStories(
               await readJson(
                 "posts",

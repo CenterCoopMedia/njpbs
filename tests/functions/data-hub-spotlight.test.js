@@ -76,7 +76,8 @@ it("reads the stories and topics of Boardwalk, and never the old site",async()=>
  const fetchImpl=async(url)=>{requests.push(url);
   if(url.pathname==="/spotlight/topics")return Response.json([{slug:"minimum-wage",name:"Minimum wage"}]);
   return Response.json(url.searchParams.has("id")?[story("wp-njspotlight-news-43",{labels:[]})]:[
-   story("wp-njspotlight-news-42"),story("written-here"),story("wp-njspotlight-news-44",{publishedAt:"2027-01-01T00:00:00Z"}),story("wp-njspotlight-news-99")]);};
+   story("wp-njspotlight-news-42"),story("written-here"),story("wp-njspotlight-news-44",{publishedAt:"2027-01-01T00:00:00Z"}),story("wp-njspotlight-news-99"),
+   story("spanish",{slug:"es/salario"}),story("long",{title:"W".repeat(301)})]);};
  const result=await provider.refreshSpotlightReporting([config],undefined,{clock:()=>now,fetchImpl,fromBoardwalk:true});
  expect(sources.parseSpotlightReportingSnapshot(result)).toEqual(result);
  const {stories,failed}=sources.spotlightReportingFor(config,result);

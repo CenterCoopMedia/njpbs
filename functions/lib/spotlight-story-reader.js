@@ -3,17 +3,18 @@
 // The published NJ Spotlight stories, from the story database of the API Worker (spotlight-stories.js).
 // The home shelf and the Data Hub read them here instead of on the old site.
 //
-// Development only until the move is approved (#1395).
+// Development only until the move is approved (#1395). The site build loads this file without the packages of Functions.
 
 const { createHash } = require("node:crypto");
-const { API_ORIGIN } = require("./spotlight-stories");
+
+const API_ORIGIN = "https://dev-api.example.org";
 
 /** The Data Hub names a story with the number that WordPress gave it. A newer story gets a number from its ID. */
 const numberFor = (text) => Number.parseInt(createHash("sha256").update(text).digest("hex").slice(0, 12), 16) + 1;
 const ARCHIVE_ID = "wp-njspotlight-news-";
 const storyNumber = (id) => (id.startsWith(ARCHIVE_ID) ? Number(id.slice(ARCHIVE_ID.length)) : numberFor(id));
 
-async function read(path, params, { fetchImpl = fetch, signal }) {
+async function read(path, params, { fetchImpl = fetch, signal = undefined }) {
   const url = new URL(`/spotlight/${path}`, API_ORIGIN);
   for (const [name, value] of params) url.searchParams.append(name, value);
   const timeout = AbortSignal.timeout(15_000);
@@ -27,7 +28,7 @@ async function read(path, params, { fetchImpl = fetch, signal }) {
 }
 
 /** The stories of a Data Hub mapping, or the pinned stories, in the shape of a reporting story. */
-async function readStories({ mapping, pins = [], clock }, options) {
+async function readStories({ mapping = undefined, pins = [], clock }, options) {
   const { tags = [], categories = [] } = mapping?.spotlight ?? {};
   const hidden = (mapping?.hidden ?? []).filter(({ source }) => source === "spotlight");
   const rows = await read(
@@ -46,7 +47,7 @@ async function readStories({ mapping, pins = [], clock }, options) {
   );
   return rows.flatMap(({ id, slug, title, publishedAt, labels }) => {
     const at = Date.parse(publishedAt);
-    if (!(at <= clock()) || title.length > 300) return [];
+    if (!(at <= clock())) return [];
     const has = (terms) => terms.filter(({ label }) => labels.includes(label)).map((term) => term.id);
     return [
       {
@@ -71,4 +72,4 @@ async function readTerms(search, options) {
 /** The newest stories for the home shelf. */
 const readNewest = (options = {}) => read("newest", [], options);
 
-module.exports = { readNewest, readStories, readTerms };
+module.exports = { API_ORIGIN, readNewest, readStories, readTerms };

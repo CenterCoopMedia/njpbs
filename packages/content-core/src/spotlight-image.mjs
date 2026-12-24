@@ -1,5 +1,3 @@
-import { CMS_MEDIA_ORIGIN } from "./media-origin.ts";
-
 const MILLISECONDS_PER_DAY = 86_400_000;
 export const SPOTLIGHT_CARD_IMAGE_WIDTH = 768;
 const TOPIC_IMAGE_SUFFIXES = ["", "-02"];
@@ -96,10 +94,9 @@ export function spotlightStoryImage(story) {
 /** The picture of a story in Boardwalk. */
 export function spotlightArchiveImageUrl(value) {
   return typeof value === "string" &&
-    value.startsWith(`${CMS_MEDIA_ORIGIN}/cms-media/`) &&
-    !spotlightCopyImageUrl(value) &&
-    /\/[a-f0-9]{64}\.(?:jpg|png|webp|avif|gif)$/.test(value) &&
-    !/[\s\\?#%]|\.\./.test(value)
+    /^https:\/\/[a-z0-9.-]+\/cms-media\/(?!spotlight\/)(?:[\w-]+\/)+[a-f0-9]{64}\.(?:jpg|png|webp|avif|gif)$/.test(
+      value,
+    )
     ? value
     : undefined;
 }
