@@ -85,8 +85,8 @@ function textBeside(node: Node, direction: "previousSibling" | "nextSibling"): b
 
 // "mso-list:l0 level2 lfo1" names the list ("l0 lfo1") and the level of an item.
 const WORD_LIST_ITEM = /mso-list:\s*(l\d+)\s+level(\d+)\s+(lfo\d+)/i;
-// "1.", "(2)", "b)" or "iv." number a list. Every other marker is a bullet, such as "·", "§" or "o".
-const ORDERED_MARKER = /^\(?(\d+|[a-z]{1,4})[.)]$/i;
+// "1.", "(2)", "1.1.", "b)" or "iv." number a list. Every other marker is a bullet, such as "·", "§" or "o".
+const ORDERED_MARKER = /^\(?(?:(?:\d+\.)*(\d+)[.)]?|[a-z]{1,8}[.)])$/i;
 
 function wordListMarker(paragraph: Element): Element | undefined {
   return Array.from(paragraph.querySelectorAll("span[style]")).find((span) =>
