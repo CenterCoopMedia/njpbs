@@ -1492,11 +1492,23 @@ tr:focus-within .browse-row-inline {
     flex: 0 0 100%;
     content: "";
   }
+  /* The list can be this narrow beside the menu on a wide screen, where the phone rules do not apply. */
+  .pages-directory-table.content-browse-table .content-index-row > td[data-label="Page"] {
+    flex: 1 1 7rem;
+    order: 0;
+    padding: 0;
+  }
+  .pages-directory-table.content-browse-table .content-index-row > td[data-label="Actions"] {
+    flex: 0 0 auto;
+    order: 1;
+    padding: 0;
+  }
   .pages-directory.content-index
     .pages-directory-table.content-browse-table
     .content-index-row
     > td:is([data-label="Area"], [data-label="Status"]) {
     display: flex;
+    order: 2;
     flex: 1 1 0;
     flex-wrap: wrap;
     align-items: baseline;
@@ -1521,5 +1533,15 @@ tr:focus-within .browse-row-inline {
   }
   .pages-directory-table td[data-label="Actions"] .content-index-row-actions {
     flex-wrap: wrap;
+  }
+}
+
+@container pages (max-width: 22rem) {
+  /* A live page with a newer draft: the label and its 44px pencil button need the whole line. */
+  .pages-directory.content-index
+    .pages-directory-table.content-browse-table
+    .content-index-row
+    > td[data-label="Status"]:has(.content-status-with-draft) {
+    flex-basis: 100%;
   }
 }
