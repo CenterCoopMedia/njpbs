@@ -466,10 +466,12 @@ export function NjDecidesSettings({
     loadState.status === "ready"
       ? `${loadState.version ?? "new"}:${assetIds(loadState.values).join(",")}`
       : "not-ready";
+  // An earlier published version can bring images that the saved draft does not use.
+  const draftAssetKey = assetIds(draft).join(",");
 
   useEffect(() => {
     if (loadState.status !== "ready" || !loadMedia) return;
-    const ids = assetIds(loadState.values);
+    const ids = [...new Set([...assetIds(loadState.values), ...assetIds(draft)])];
     const missing = ids.filter((id) => !resolvedAssetIdsRef.current.has(id));
     if (missing.length === 0) {
       setMediaError(false);
@@ -501,7 +503,7 @@ export function NjDecidesSettings({
     return () => {
       cancelled = true;
     };
-  }, [loadMedia, mediaAttempt, savedAssetKey]);
+  }, [loadMedia, mediaAttempt, savedAssetKey, draftAssetKey]);
 
   const cachedLoadMedia = useCallback<MediaChooserLoader>(
     async (query, options) => {
