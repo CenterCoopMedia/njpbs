@@ -630,6 +630,8 @@ describe("public version evidence", () => {
     finishHead = undefined;
     await act(async () => { firstHead?.(pageHead("/contact/", "contact", 7)); });
     expect(await screen.findByText("Queue pending")).toBeVisible();
+    // The new read probes the Page too. Without this wait the probe can go out in the next test, to its fetch.
+    await waitFor(() => expect(finishHead).toBeDefined());
   });
 
   it.each([true, false])("reports an unpublished custom Page as not live (load metadata: %s)", async (loadPublicationMetadata) => {
