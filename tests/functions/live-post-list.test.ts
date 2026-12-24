@@ -94,6 +94,23 @@ it("answers with the accepted Posts until the prepared list has the newest chang
   }
 });
 
+it("calls an author page as old as the list, and names the authors with archive Posts", async () => {
+  const id = (letter: string) => `au_${letter.repeat(32)}`;
+  const by = (letter: string) => ({ credits: [{ kind: "registered", authorId: id(letter), slug: `person-${letter}`, displayName: `Person ${letter}` }] });
+  await db.doc("cmsPosts/second").set(post("second-story", by("a")));
+  await db.doc("cmsPosts/old").set(post("old-story", { ...by("b"), spotlightArchive: true }));
+  await prepare("A"); await change();
+  await db.doc(publication.CURRENT_PATH).update({ servingEstablished: true });
+  const index = async (path: string) => (await decision.readNoBuildPostDecision({ firestore: db, path, rendererSha: release }) as { recordIndex?: object }).recordIndex;
+  expect(await index("/authors/person-a/")).toMatchObject({ family: "posts", contextRevision: 2 });
+  expect(await index("/authors/person-a/")).toEqual(await index("/posts/"));
+  expect(await index("/feeds/news.xml")).toBeUndefined();
+  const live = await postReader.readLivePostIndex({ firestore: db, rendererSha: release, log });
+  expect(live, JSON.stringify(log.warn.mock.calls)).not.toBeNull();
+  expect(live!.published.partialAuthorIds).toEqual([id("b")]);
+  expect(slugs(live as unknown as Reply)).toEqual(["first-story", "second-story"]);
+});
+
 it("does not call a prepared list old when it was completed during the read", async () => {
   await prepare("A"); await change();
   let reads = 0;

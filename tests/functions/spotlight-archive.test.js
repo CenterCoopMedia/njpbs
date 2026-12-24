@@ -188,6 +188,32 @@ it("links a story of one load to a story of an earlier load, also after Edit", a
   await rm(folder, { recursive: true });
 });
 
+it("shows the other player or the text of a story whose video is gone", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-archive-"));
+  const file = join(folder, "gone.ndjson");
+  const track = encodeURIComponent("https://api.soundcloud.com/tracks/8500001");
+  await writeChanged(file, { 62: {
+    meta: { _coveam_cove_player_id: "3000000001", _coveam_youtube_id: "AbC123xYz_0" }, postType: "njt_video",
+    html: `<p>Text.</p><iframe src="https://w.soundcloud.com/player/?url=${track}"></iframe>` +
+      '<iframe src="https://player.vimeo.com/video/7600001"></iframe><p>End.</p>' +
+      '<!-- wp:html --><div class="flourish-embed" data-src="visualisation/9900001"><script src="https://public.flourish.studio/resources/embed.js"></script></div><!-- /wp:html -->' +
+      '<iframe src="https://e.infogram.com/chart-1?src=embed&caption=100%"></iframe>',
+  } });
+  const load = async (...gone) => {
+    await importSpotlightArchive({ firestore, file, apply: true, gonePlayers: new Set(gone) });
+    const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+    return [published.metadata.leadMedia?.data.url, published.blocks.map(({ type }) => type).join()];
+  };
+  const pbs = "https://player.pbs.org/widget/partnerplayer/3000000001/";
+  expect(await load("unknown-id")).toEqual([expect.stringContaining("AbC123xYz_0"), "prose,embed,embed,prose,html,embed"]);
+  expect(await load("AbC123xYz_0", "8500001", "chart-1")).toEqual([pbs, "prose,embed,prose,html"]);
+  expect(await load("AbC123xYz_0", "3000000001", "8500001", "7600001", "9900001", "chart-1")).toEqual([undefined, "prose,prose"]);
+  await writeChanged(file, { 62: { meta: { _coveam_cove_player_id: "3000000001" }, postType: "njt_video", html: "" } });
+  await expect(importSpotlightArchive({ firestore, file, gonePlayers: new Set(["3000000001"]) }))
+    .resolves.toMatchObject({ review: { "no-player-or-text": 1 } });
+  await rm(folder, { recursive: true });
+});
+
 it("splits the search rows below the document size limit", () => {
   const rows = Array.from({ length: 4_100 }, (_, n) =>
     [`wp-example-news-${n}`, "Título ".repeat(30), "2020-01-01", "Ann Writer, ".repeat(20), `a-slug-${n}`]);

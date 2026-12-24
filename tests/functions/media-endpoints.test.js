@@ -190,7 +190,8 @@ describe("media endpoint wiring", () => {
       tombstonedAt: "2026-09-01T00:00:00.000Z", tombstonedBy: "seed-user",
       purgeAfter: "2026-10-01T00:00:00.000Z",
     };
-    const arts = { ...news, ...mediaRecord("arts-bin", "arts"), lifecycle: "tombstoned" };
+    const arts = { ...news, ...mediaRecord("arts-bin", "arts"), lifecycle: "tombstoned",
+      tombstonedAt: "2026-09-02T00:00:00.000Z" };
     await Promise.all([
       db.collection("sections").doc("news").set({ label: "News" }),
       db.collection("media_assets").doc(news.id).set(news),

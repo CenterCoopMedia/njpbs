@@ -29,6 +29,14 @@ describe("compiled renderer routes", () => {
     expect(patterns).toContain("/njspotlight/[...slug]");
   });
 
+  it("renders author pages only in the public entry", () => {
+    expect(injectedPatterns({ publicPostsOnly: true, publicPages: true, publicRecords: true })).toContain(
+      "/authors/[...slug]",
+    );
+    for (const options of [{}, { publicPostsOnly: true }])
+      expect(injectedPatterns(options)).not.toContain("/authors/[...slug]");
+  });
+
   it("keeps the Post-only build limited to Post routes", () => {
     expect(injectedPatterns({ publicPostsOnly: true }).sort()).toEqual([
       "/es/posts/[...slug]",

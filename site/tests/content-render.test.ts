@@ -806,8 +806,19 @@ describe("renderBlock", () => {
       ],
       [
         "PBS",
+        "https://player.pbs.org/viralplayer/ix6DN99Ppzn3ntnxghoZbw==/",
+        "https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/",
+      ],
+      // PBS plays a numeric id only at the widget address.
+      [
+        "PBS",
         "https://player.pbs.org/portalplayer/3000000000/?tracking=discard",
-        "https://player.pbs.org/partnerplayer/3000000000/",
+        "https://player.pbs.org/widget/partnerplayer/3000000000/",
+      ],
+      [
+        "PBS",
+        "https://player.pbs.org/partnerplayer/3000000000/?start=15",
+        "https://player.pbs.org/widget/partnerplayer/3000000000/?start=15",
       ],
     ])("rebuilds a lazy %s player from %s", (provider, url, src) => {
       for (const input of [url, `<iframe src="${url}" onload="alert(1)"></iframe>`]) {

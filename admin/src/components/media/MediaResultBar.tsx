@@ -1,10 +1,10 @@
 import type { RefObject } from "react";
-import { resultStatus } from "../../lib/media-filters";
+import { itemRange, resultStatus } from "../../lib/media-filters";
+import type { CursorItems } from "../../lib/media-paging";
 import { MediaPaging } from "./MediaPaging";
 import "./MediaResultBar.css";
 
 interface MediaResultBarBase {
-  total: number | null;
   /** A keyword search applies, so the count reads "keyword results". */
   keyword: boolean;
   page: number;
@@ -18,41 +18,39 @@ interface MediaResultBarBase {
 
 export type MediaResultBarProps = MediaResultBarBase &
   (
-    | { paging?: undefined; pageCount: number; onPage: (page: number) => void }
+    | { paging?: undefined; total: number; pageCount: number; onPage: (page: number) => void }
     | {
         paging: "cursor";
         pageCount: null;
         isLastPage: boolean;
-        recordsOnPage: number;
+        /** The kind of file in the list, such as Images. */
+        label: string;
+        items: CursorItems;
         onFirst: () => void;
         onPrevious: () => void;
         onNext: () => void;
       }
   );
 
+function cursorStatus({ items, keyword, label, isLastPage, page }: Extract<MediaResultBarProps, { paging: "cursor" }>) {
+  if (items.shown === 0 && !isLastPage) return "No matches on this page. Continue to search more items.";
+  // A list of one page has no positions to show.
+  if (items.shown === 0 || (page === 1 && isLastPage))
+    return `${items.shown} ${keyword ? "keyword " : ""}${items.shown === 1 ? "result" : "results"}`;
+  return `${label} ${itemRange(items)}${keyword ? " keyword results" : ""}`;
+}
+
 // The one result bar under the grid. One status
 // node stays mounted and only its text changes, so a refresh is announced once. Paging is a
 // nav with its own classes, so the older .media-result-bar > div rules never reach it.
 export function MediaResultBar(props: MediaResultBarProps) {
-  const { filterLabels = [], keyword, page, refreshing = false, total } = props;
+  const { filterLabels = [], keyword, page, refreshing = false } = props;
+  const hidden = filterLabels.length ? `Filtered by ${filterLabels.join(", ")}. ` : "";
   const status =
-    total === null
-      ? {
-          hidden: filterLabels.length ? `Filtered by ${filterLabels.join(", ")}. ` : "",
-          text:
-            props.paging === "cursor" && props.recordsOnPage === 0 && !props.isLastPage
-              ? "No matches on this page. Continue to search more items."
-              : `${props.paging === "cursor" ? props.recordsOnPage : 0} ${keyword ? "keyword " : ""}${props.paging === "cursor" && props.recordsOnPage === 1 ? "result" : "results"} on this page${refreshing ? ", updating" : ""}`,
-        }
-      : resultStatus({
-          total,
-          keyword,
-          page,
-          pageCount: props.paging === "cursor" ? 1 : props.pageCount,
-          refreshing,
-          filterLabels,
-        });
-  const count = status.text.match(/^[\d,]+ (?:keyword )?results?/)?.[0] ?? "";
+    props.paging === "cursor"
+      ? { hidden, text: `${cursorStatus(props)}${refreshing ? ", updating" : ""}` }
+      : resultStatus({ total: props.total, keyword, page, pageCount: props.pageCount, refreshing, filterLabels });
+  const count = status.text.match(/^(?:[\d,]+ (?:keyword )?results?|\D+[\d,]+(?:–[\d,]+)?)/)?.[0] ?? "";
 
   return (
     <div className="media-result-bar">
@@ -68,6 +66,7 @@ export function MediaResultBar(props: MediaResultBarProps) {
             label="Media pages"
             page={page}
             isLastPage={props.isLastPage}
+            items={props.items}
             loading={refreshing}
             pageStartRef={props.pageStartRef}
             onFirst={props.onFirst}

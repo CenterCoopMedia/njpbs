@@ -16,10 +16,13 @@ export type PublishedPostIndexContent = Omit<PublishedPostContent, "kind" | "tar
     documentId: null;
     sourceVersion: null;
     rendererSha: string;
-    pagePath: "/posts/";
+    /** `/posts/`, or the page of one of the authors. */
+    pagePath: string;
     contextRevision: number;
     contextDigest: string;
   }>;
+  /** Authors with public Posts that are not in this list. Their pages wait for the full build. */
+  readonly partialAuthorIds: readonly string[];
 };
 
 const LIMIT = 1000;
@@ -39,6 +42,8 @@ export async function projectPublishedPostIndexRead(
     !Array.isArray(input.documents) ||
     input.documents.length > LIMIT ||
     !Array.isArray(input.assets) ||
+    !Array.isArray(input.partialAuthorIds) ||
+    !input.partialAuthorIds.every((id) => typeof id === "string") ||
     !object(input.sourceSeal) ||
     !/^[a-f0-9]{40}$/.test(rendererSha) ||
     input.sourceSeal.rendererSha !== rendererSha ||
@@ -89,6 +94,7 @@ export async function projectPublishedPostIndexRead(
     posts,
     pages: [],
     authors: projectAuthors(input, [...authorIds], Infinity),
+    partialAuthorIds: input.partialAuthorIds,
     programs: [],
     recordCards: [],
     ...projectChrome(input),

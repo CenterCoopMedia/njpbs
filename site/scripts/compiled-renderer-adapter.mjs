@@ -33,6 +33,8 @@ export default function compiledRendererAdapter({ publicPostsOnly = false, publi
             ["/shows/[...slug]", "./src/pages/shows/[...slug].astro"],
           ]) injectRoute({ pattern, entrypoint, prerender: false });
         }
+        // The author pages follow the list of accepted Posts, which only the public entry renders.
+        if (publicPages) injectRoute({ pattern: "/authors/[...slug]", entrypoint: "./src/pages/authors/[...slug].astro", prerender: false });
         for (const [pattern, entrypoint] of routes) {
           if ((publicRecords || publicPages) && ["/events/[...slug]", "/programs/[...slug]"].includes(pattern)) continue;
           if (!publicPostsOnly || publicPages || pattern.endsWith("/posts/[...slug]") || pattern === "/njspotlight/[...slug]") injectRoute({ pattern, entrypoint, prerender: false });

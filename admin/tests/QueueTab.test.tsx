@@ -551,6 +551,22 @@ it("tracks a settings check without a triggered timestamp through its deadline a
   }
 });
 
+it.each([
+  ["cancelled", "public_context_superseded", "A newer site update took its place.", "Update outcome"],
+  ["failed", "background_generation_failed", "The accepted site update did not complete.", "Recorded error"],
+])("explains a %s settings update in plain words", async (status, error, message, heading) => {
+  const row = { status, error, transport: "public-context-no-build-v1", settingsPublication: { id: "site-navigation" },
+    changes: [], triggeredBy: "publisher-1", triggeredAt: timestamp("2026-07-07T16:00:00.000Z").firestoreValue };
+  firestoreMocks.onSnapshot.mockImplementation((_request, next) => {
+    next({ docs: [{ id: "S".repeat(20), data: () => row }] });
+    return firestoreMocks.unsubscribe;
+  });
+  renderQueue();
+  fireEvent.click(await screen.findByRole("button", { name: /^Details: / }));
+  expect(screen.getByText(message).closest("p")).toHaveTextContent(`${heading}${message}`);
+  expect(screen.queryByText(error)).not.toBeInTheDocument();
+});
+
 it.each(["summary", "documents"])(
   "keeps live activity available when the additional proof %s read fails, with a working retry",
   async (source) => {

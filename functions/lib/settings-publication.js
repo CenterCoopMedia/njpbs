@@ -4,6 +4,7 @@ const { operatorRefusal } = require("./operator-refusal");
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
+const { startedActivity, continuedActivity } = require("./publish-activity-record");
 const logger = require("firebase-functions/logger");
 const { confirmationErrorCauses } = require("./confirmation-error-causes");
 const { assertPublicDeploymentPointer, PUBLIC_DEPLOYMENT_SCHEMA_VERSION } = require("./public-deployment");
@@ -256,8 +257,7 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
         {
           settingsPublication: identity,
           consumerConfirmationPendingAt: FieldValue.serverTimestamp(),
-          triggeredBy: actor.uid,
-          triggeredByEmail: actor.email ?? null,
+          ...startedActivity(actor),
         },
         { merge: true },
       );
@@ -265,7 +265,8 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
   };
 }
 
-async function prepareSettingsSuccessor({ firestore, transaction, original, revision, runtime }) {
+async function prepareSettingsSuccessor({ firestore, transaction, accepted, revision, runtime }) {
+  const original = accepted.queue.settingsPublication;
   const { enqueuePublicContextInTransaction } = require("./public-context-publication");
   const identity = {
     ...original,
@@ -296,6 +297,7 @@ async function prepareSettingsSuccessor({ firestore, transaction, original, revi
         firestore.doc(`cmsPublishQueue/${identity.operationId}`),
         {
           settingsPublication: identity,
+          ...continuedActivity(accepted.queue),
           settingsRetryAt: FieldValue.serverTimestamp(),
           consumerConfirmationPendingAt: FieldValue.serverTimestamp(),
         },
@@ -376,7 +378,7 @@ async function resumeSupersededSettingsAfterContext({ firestore, operationId, lo
           missingPublicContextConsumers(newer, current, AGGREGATE_CONSUMERS, []).length
         )
           return;
-        const retry = await prepareSettingsSuccessor({ firestore, transaction, original, revision, runtime });
+        const retry = await prepareSettingsSuccessor({ firestore, transaction, accepted, revision, runtime });
         retry.write();
       })
       .catch((error) => {
@@ -397,7 +399,7 @@ async function prepareSettingsRetry({ firestore, transaction, accepted }) {
   const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction);
   const original = accepted.queue.settingsPublication;
   if (revision !== original.contextRevision || runtime.release !== original.rendererSha) {
-    return prepareSettingsSuccessor({ firestore, transaction, original, revision, runtime });
+    return prepareSettingsSuccessor({ firestore, transaction, accepted, revision, runtime });
   }
   const writeRetry = await retryPublicContextInTransaction({
     firestore,

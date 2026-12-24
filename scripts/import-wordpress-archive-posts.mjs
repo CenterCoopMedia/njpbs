@@ -161,9 +161,14 @@ export async function archiveContext({
   linked = null,
   archiveMedia = false,
   keptPhotos = [],
+  gonePlayers = new Set(),
 }) {
   const { source, rows } = await readArchiveRows(file);
   const stories = rows.filter((row) => row.kind === "story");
+  // Without its lost video, an entry shows its other player, or its text.
+  for (const { meta } of stories)
+    for (const key of ["_coveam_youtube_id", "_coveam_cove_player_id"])
+      if (gonePlayers.has(meta[key])) delete meta[key];
   const eligible = stories.filter(
     (story) => !importExclusion(story, linked?.has(archivePostId(source, story.postId)) ? null : only),
   );
@@ -176,6 +181,7 @@ export async function archiveContext({
     source,
     stories,
     keptPhotos,
+    gonePlayers,
     lookup,
     media,
     slugs,

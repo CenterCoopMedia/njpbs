@@ -55,6 +55,7 @@ type BinRow =
   | { key: string; kind: "collection"; name: string; deletedAt: string; asset: BinnedMediaCollection };
 
 type StreamNext =
+  | { kind: "image"; page: number }
   | { kind: "audio"; page: number }
   | { kind: "collection"; scope: MediaCollectionScope; cursor?: string }
   | { kind: "video"; source: RecycleBinVideoSource; cursor: string };
@@ -74,7 +75,7 @@ function streamIdOf(row: BinRow) {
   return row.kind === "collection" ? `collection:${row.asset.scope}` : row.kind;
 }
 
-const IMAGE_PAGE_SIZE = 100;
+const BIN_PAGE_SIZE = 100;
 const DAY_MS = 86_400_000;
 
 function mediaRow(kind: "image" | "audio", asset: BinnedMediaAsset): BinRow {
@@ -92,26 +93,19 @@ function videoRow(source: RecycleBinVideoSource, asset: BinnedVideo): BinRow {
   };
 }
 
-/** All binned images. The server scans a bounded set and sorts it, so every page is read once. */
-async function loadImages(token: string, signal: AbortSignal) {
-  const first = await cmsListBinnedMedia(token, { page: 1, pageSize: IMAGE_PAGE_SIZE }, signal);
-  const records = [...first.records];
-  for (let page = 2; page <= first.pageCount && !signal.aborted; page += 1) {
-    records.push(...(await cmsListBinnedMedia(token, { page, pageSize: IMAGE_PAGE_SIZE }, signal)).records);
-  }
-  return { records, canDeletePermanently: first.canDeletePermanently === true };
-}
+type LoadedPage = Pick<Stream, "rows" | "next"> & { canDelete?: boolean };
 
-async function loadNext(token: string, next: StreamNext, signal: AbortSignal): Promise<Pick<Stream, "rows" | "next">> {
-  if (next.kind === "audio") {
+async function loadNext(token: string, next: StreamNext, signal: AbortSignal): Promise<LoadedPage> {
+  if (next.kind === "image" || next.kind === "audio") {
     const response = await cmsListBinnedMedia(
       token,
-      { kind: "audio", page: next.page, pageSize: IMAGE_PAGE_SIZE },
+      { kind: next.kind, page: next.page, pageSize: BIN_PAGE_SIZE },
       signal,
     );
     return {
-      rows: response.records.map((asset) => mediaRow("audio", asset)),
-      next: response.page < response.pageCount ? { kind: "audio", page: response.page + 1 } : null,
+      rows: response.records.map((asset) => mediaRow(next.kind, asset)),
+      next: response.page < response.pageCount ? { kind: next.kind, page: response.page + 1 } : null,
+      canDelete: response.canDeletePermanently === true,
     };
   }
   if (next.kind === "collection") {
@@ -135,24 +129,28 @@ async function loadNext(token: string, next: StreamNext, signal: AbortSignal): P
   };
 }
 
-type StreamPages = Pick<Stream, "rows" | "next" | "pages">;
+type StreamPages = Pick<Stream, "rows" | "next" | "pages"> & { canDelete?: boolean };
 
 async function loadPages(token: string, first: StreamNext, count: number, signal: AbortSignal): Promise<StreamPages> {
   const rows: BinRow[] = [];
   let next: StreamNext | null = first;
   let pages = 0;
+  let canDelete = false;
   while (next && pages < count && !signal.aborted) {
-    const page: Pick<Stream, "rows" | "next"> = await loadNext(token, next, signal);
+    const page: LoadedPage = await loadNext(token, next, signal);
     rows.push(...page.rows);
     next = page.next;
     pages += 1;
+    canDelete = page.canDelete === true;
   }
-  return { rows, next, pages };
+  return { rows, next, pages, canDelete };
 }
 
 export function removalText(row: BinRow, now: number): string {
   if (row.kind !== "image") return "Kept until restored";
   if (row.asset.lifecycle === "purging") return "Being removed";
+  // An image deleted without a removal date is in no removal queue.
+  if (row.asset.purgeAfter === null) return "Kept until restored";
   const days = Math.ceil((Date.parse(row.asset.purgeAfter ?? "") - now) / DAY_MS);
   if (!Number.isFinite(days)) return "Date unavailable";
   return days <= 0 ? "Due for removal" : `${days} ${days === 1 ? "day" : "days"}`;
@@ -351,7 +349,7 @@ export function RecycleBin({
   // Restores in finish order. A read that started before a restore finished can still hold its
   // row, so every reload drops the rows restored after it began.
   const restored = useRef<{ key: string; stream: string }[]>([]);
-  const audioReloads = useRef(0);
+  const numberedReloads = useRef({ image: 0, audio: 0 });
   const withoutLaterRestores = (rows: BinRow[], seen: number) => {
     const later = new Set(restored.current.slice(seen).map((entry) => entry.key));
     return later.size ? rows.filter((row) => !later.has(row.key)) : rows;
@@ -367,6 +365,9 @@ export function RecycleBin({
   }
   const heading = useRef<HTMLHeadingElement>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  /** The search or linked item for which a page failed to load. */
+  const [seekFailedFor, setSeekFailedFor] = useState<string | null>(null);
+  const seekKey = `${filter}\n${query}\n${targetId ?? ""}`;
   const [success, setSuccess] = useState("");
   const [failure, setFailure] = useState<{ title: string; message: string } | null>(null);
   const [restoring, setRestoring] = useState<ReadonlySet<string>>(new Set());
@@ -405,28 +406,23 @@ export function RecycleBin({
           load: () => Promise<Stream & { canDelete?: boolean }>;
         }[] = [];
         if (canManageImages) {
-          parts.push({
-            id: "image",
-            label: "Images",
-            kind: "image",
-            load: async () => {
-              const images = await readNumberedPages("image", signal, () => loadImages(token, signal));
-              const rows = images.records.map((asset) => mediaRow("image", asset));
-              return { id: "image", kind: "image", rows, next: null, pages: 1, canDelete: images.canDeletePermanently };
-            },
-          });
-          parts.push({
-            id: "audio",
-            label: "Audio",
-            kind: "audio",
-            load: async () => ({
-              id: "audio",
-              kind: "audio",
-              ...(await readNumberedPages("audio", signal, () =>
-                loadPages(token, { kind: "audio", page: 1 }, pagesRead("audio"), signal),
-              )),
-            }),
-          });
+          for (const [id, label] of [
+            ["image", "Images"],
+            ["audio", "Audio"],
+          ] as const) {
+            parts.push({
+              id,
+              label,
+              kind: id,
+              load: async () => ({
+                id,
+                kind: id,
+                ...(await readNumberedPages(id, signal, () =>
+                  loadPages(token, { kind: id, page: 1 }, pagesRead(id), signal),
+                )),
+              }),
+            });
+          }
         }
         for (const source of videoSources ?? []) {
           parts.push({
@@ -523,6 +519,15 @@ export function RecycleBin({
   const targetMissing = Boolean(streams && targetId && !targetFound);
   const targetUnchecked = targetMissing && failedParts.length > 0;
 
+  // A search, or a link to one item, looks in the whole bin: it reads on until it has every page.
+  // A page that fails stops it, and Show more goes on.
+  const seeking = hasMore && !loadError && (needle !== "" || targetMissing) && seekFailedFor !== seekKey;
+  useEffect(() => {
+    if (seeking && !loadingMore) void showMore();
+    // Each finished page changes streams, and that starts the next one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seeking, loadingMore, streams]);
+
   useEffect(() => {
     if (targetFound) targetRow.current?.focus();
   }, [targetFound]);
@@ -548,7 +553,7 @@ export function RecycleBin({
     setLoadingMore(true);
     const startedAt = revisionRef.current;
     const seen = restored.current.length;
-    const audioAt = audioReloads.current;
+    const reloadsAt = { ...numberedReloads.current };
     try {
       const token = await getIdToken();
       const controller = new AbortController();
@@ -562,14 +567,19 @@ export function RecycleBin({
         ),
       );
       // Merge into the current rows, so a restore that finished meanwhile stays removed. A
-      // reload that started meanwhile already holds newer pages; an audio reload replaces the
-      // audio page numbers this read used.
+      // reload that started meanwhile already holds newer pages; a reload of one type replaces the
+      // page numbers this read used.
       if (revisionRef.current !== startedAt) return;
       setStreams(
         (current) =>
           current?.map((stream) => {
             const page = pages.get(stream.id);
-            if (!page || (stream.id === "audio" && audioReloads.current !== audioAt)) return stream;
+            if (!page) return stream;
+            if (
+              (stream.kind === "image" || stream.kind === "audio") &&
+              numberedReloads.current[stream.kind] !== reloadsAt[stream.kind]
+            )
+              return stream;
             const known = new Set(stream.rows.map((row) => row.key));
             return {
               ...stream,
@@ -580,6 +590,7 @@ export function RecycleBin({
           }) ?? current,
       );
     } catch (error) {
+      setSeekFailedFor(seekKey);
       setFailure({
         title: "More items could not be loaded",
         message: error instanceof Error ? error.message : "Try again.",
@@ -589,23 +600,23 @@ export function RecycleBin({
     }
   }
 
-  // Reads audio pages 1 to pagesRead again and replaces only the audio rows. A failed read
+  // Reads pages 1 to pagesRead of one type again and replaces only its rows. A failed read
   // reloads the whole bin.
-  async function reloadAudio(pagesRead: number) {
+  async function reloadNumbered(id: "image" | "audio", pagesRead: number) {
     const startedAt = revisionRef.current;
     const seen = restored.current.length;
-    const audioAt = ++audioReloads.current;
+    const reloadAt = ++numberedReloads.current[id];
     try {
       const token = await getIdToken();
       const controller = new AbortController();
-      const { rows, next, pages } = await readNumberedPages("audio", controller.signal, () =>
-        loadPages(token, { kind: "audio", page: 1 }, pagesRead, controller.signal),
+      const { rows, next, pages } = await readNumberedPages(id, controller.signal, () =>
+        loadPages(token, { kind: id, page: 1 }, pagesRead, controller.signal),
       );
-      if (revisionRef.current !== startedAt || audioReloads.current !== audioAt) return;
+      if (revisionRef.current !== startedAt || numberedReloads.current[id] !== reloadAt) return;
       setStreams(
         (current) =>
           current?.map((stream) =>
-            stream.id === "audio" ? { ...stream, rows: withoutLaterRestores(rows, seen), next, pages } : stream,
+            stream.id === id ? { ...stream, rows: withoutLaterRestores(rows, seen), next, pages } : stream,
           ) ?? current,
       );
     } catch {
@@ -655,11 +666,11 @@ export function RecycleBin({
           current?.map((stream) => ({ ...stream, rows: stream.rows.filter((item) => item.key !== row.key) })) ??
           current,
       );
-      // Audio pages by number, so a row removed before an unread page shifts that page on the
-      // server and Show more would skip an item. The audio pages already read load again; cursor
+      // Images and audio page by number, so a row removed before an unread page shifts that page on
+      // the server and Show more would skip an item. The pages already read load again; cursor
       // pages (videos) and fully read lists need nothing more.
-      const audio = streams?.find((stream) => stream.id === streamIdOf(row) && stream.next?.kind === "audio");
-      if (audio?.next?.kind === "audio") void reloadAudio(audio.next.page - 1);
+      const next = streams?.find((stream) => stream.id === streamIdOf(row))?.next;
+      if (next?.kind === "image" || next?.kind === "audio") void reloadNumbered(next.kind, next.page - 1);
       focusHeadingIfLost();
     } catch (error) {
       const message = error instanceof Error ? error.message : "The item could not be restored. Try again.";
@@ -783,7 +794,7 @@ export function RecycleBin({
               </Button>
             </InlineMessage>
           ) : null}
-          {targetMissing ? (
+          {targetMissing && !seeking ? (
             <InlineMessage tone="warning">
               {targetUnchecked
                 ? "The matching item could not be checked because part of the recycle bin did not load."
@@ -792,7 +803,9 @@ export function RecycleBin({
                   : "The matching item is no longer in the recycle bin."}
             </InlineMessage>
           ) : null}
-          {rows.length === 0 && unread.length > 0 ? null : rows.length === 0 ? (
+          {rows.length === 0 && seeking ? (
+            <LoadingIndicator label="Looking in the rest of the recycle bin" />
+          ) : rows.length === 0 && incomplete ? null : rows.length === 0 ? (
             <EmptyState
               title={query ? "Nothing in the recycle bin matches this search" : "The recycle bin is empty"}
               description={
@@ -897,7 +910,7 @@ export function RecycleBin({
                                 >
                                   {busy ? "Restoring…" : "Restore"}
                                 </Button>
-                                {row.kind === "image" && canDeletePermanently ? (
+                                {row.kind === "image" && row.asset.purgeAfter && canDeletePermanently ? (
                                   <Button
                                     size="compact"
                                     variant="ghost"
@@ -959,7 +972,13 @@ export function RecycleBin({
           )}
           {hasMore ? (
             <div className="recycle-bin-more">
-              <Button disabled={loadingMore} onClick={() => void showMore()}>
+              <Button
+                disabled={loadingMore}
+                onClick={() => {
+                  setSeekFailedFor(null);
+                  void showMore();
+                }}
+              >
                 {loadingMore ? "Loading…" : "Show more"}
               </Button>
             </div>

@@ -154,8 +154,8 @@ function authorCards(story, lookup) {
   return [...cards.values()];
 }
 
-/** Infogram's script shows an empty box in the sandboxed HTML block. Its frame shows the same chart. */
-function infogramFrames(html) {
+/** The scripts of Infogram and Flourish show an empty box in the sandboxed HTML block. Their frames show the same chart. */
+function chartFrames(html) {
   // Infogram's old address leads to the same charts.
   return html
     .replace(/(?:https?:)?\/\/e\.infogr\.am\//g, "https://e.infogram.com/")
@@ -168,6 +168,11 @@ function infogramFrames(html) {
           ? `<iframe src="https://e.infogram.com/${id}?src=embed" height="550" title="${title}"></iframe>`
           : match;
       },
+    )
+    .replace(
+      /<div class="flourish-embed[^>]*\bdata-src="((?:visualisation|story)\/\d+)"[^>]*>(?:(?!<\/?div\b)[\s\S])*<\/div>(?:\s*<div class="flourish-fallback"[\s\S]*?<\/div>)?/g,
+      (match, id) =>
+        `<iframe src="https://flo.uri.sh/${id}/embed" width="100%" height="600" style="border:0" title="Chart"></iframe>`,
     );
 }
 
@@ -286,7 +291,10 @@ export function storyBodyHtml(story, lookup) {
 
   function customHtml(source) {
     const html = source.trim();
-    if (!html) return "";
+    // Styles alone show nothing, and they do not reach the page from inside the block.
+    if (/^(?:<style\b[^>]*>[^<]*<\/style>\s*)*$/i.test(html)) return "";
+    // The live blog 24liveblog loads with a script, which the sandboxed block refuses.
+    if (/ id="24lb_thread"/.test(html)) return "";
     if (!ACTIVE_MARKUP.test(html)) return html;
     const lone = /^<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/iframe>$/i.exec(html);
     if (lone && (embedPlayer(lone[1], false) || mediaFrame(lone[1]))) return html;
@@ -331,7 +339,7 @@ export function storyBodyHtml(story, lookup) {
       url: target.permalink,
       photo: !hidesPhotos(target) && target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
     });
-  let html = infogramFrames(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }))
+  let html = chartFrames(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }))
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )
@@ -412,7 +420,7 @@ export function storyBodyHtml(story, lookup) {
       .join("\n\n");
   });
   html = replaceShortcode(html, "custom_html", false, ({ id }) =>
-    customHtml(infogramFrames(meta[`_custom_html_embed_${Number(id) - 1}_html`] ?? "")),
+    customHtml(chartFrames(meta[`_custom_html_embed_${Number(id) - 1}_html`] ?? "")),
   );
   html = replaceShortcode(html, "wnet-cove|cove", false, ({ id, episodemediaid = id }) => {
     if (!/^\d+$/.test(episodemediaid ?? "")) return null;

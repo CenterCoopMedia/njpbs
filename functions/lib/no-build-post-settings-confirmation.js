@@ -36,7 +36,7 @@ const ROSTER_FIELDS = [
   "published.publishedAt",
   "published.metadata",
 ];
-const PROOF_BATCH_SIZE = 8;
+const PROOF_CONCURRENCY = 8;
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function refuse(postId, reason) {
   throw operatorRefusal(Object.assign(new Error(`The settings Post proof for ${postId} ${reason}.`), { status: 409 }));
@@ -246,42 +246,44 @@ async function readPostSettingsReceipt({ entry, target, headers, fetchPublic, si
   }
 }
 
-/** Bound concurrent public reads and header/body time together. Every batch
- * must finish; a rejected or timed-out detail cannot acknowledge a subset.
+/** Keep up to eight public reads open: a new one starts when any of them ends, so a slow one does not hold the others.
+ * Every started read ends before this returns; a rejected or timed-out detail cannot acknowledge a subset.
  * A read ends on its answer or on the wake's deadline, with no shorter cap (#1208). */
 async function readSettingsProofs(values, read, { deadline, now, onFailure = undefined }) {
-  const results = [];
-  for (let offset = 0; offset < values.length; offset += PROOF_BATCH_SIZE) {
-    if (now() >= deadline) throw wakeReadTimeout();
-    let wakeEnded = false;
-    const batch = await Promise.allSettled(
-      values.slice(offset, offset + PROOF_BATCH_SIZE).map(async (value) => {
-        try {
-          return await withinWakeDeadline(deadline - now(), (signal) => read(value, signal));
-        } catch (error) {
+  const results = [],
+    rejected = [];
+  let next = 0,
+    wakeEnded = false;
+  async function readNext() {
+    while (next < values.length && !rejected.length && !wakeEnded) {
+      const place = next++;
+      const value = values[place];
+      try {
+        if (now() >= deadline) throw wakeReadTimeout();
+        results[place] = await withinWakeDeadline(deadline - now(), (signal) => read(value, signal)).catch((error) => {
           if (!onFailure) throw error;
           wakeEnded ||= endedByWake(error);
           return onFailure(value, error);
-        }
-      }),
-    );
-    // A genuine read failure wins over a sibling read the deadline cut, so it is never taken for a wake end.
-    const rejected = batch.filter((result) => result.status === "rejected");
-    const failed = rejected.find((result) => !endedByWake(result.reason)) ?? rejected[0];
-    if (failed) throw failed.reason;
-    results.push(...batch.map((result) => result.value));
-    if (wakeEnded) break;
+        });
+      } catch (error) {
+        rejected.push(error);
+      }
+    }
   }
+  await Promise.all(Array.from({ length: PROOF_CONCURRENCY }, readNext));
+  // A genuine read failure wins over a sibling read the deadline cut, so it is never taken for a wake end.
+  if (rejected.length) throw rejected.find((error) => !endedByWake(error)) ?? rejected[0];
   return results;
 }
 
-/** Cover an ordered prefix of one exact roster. A wake can lose its unfinished
- * batch, but settlement of its lease saves each complete batch from that wake.
+/** Cover one exact roster over several wakes. The settlement of a wake's lease saves the reads that ended in it:
+ * `verified` counts the places up to the last one that ended, and `unread` names the places before it that did not.
  * A Post that fails does not stop the others: `open` keeps its place in the roster, and after the last Post
  * the next runs read only those (#2164). */
 async function readPostSettingsProof({ coverage, target, headers, fetchPublic, now, deadline, proof }) {
   const { entries } = coverage;
-  const coverageDigest = digest([target.origin, coverage]);
+  // The number changes with the form of the saved progress, so that no other release continues from it.
+  const coverageDigest = digest([target.origin, coverage, 2]);
   const prior = proof.postCheckpoint;
   const resumes =
     prior?.coverageDigest === coverageDigest &&
@@ -291,40 +293,46 @@ async function readPostSettingsProof({ coverage, target, headers, fetchPublic, n
   if (prior && !resumes) proof.recordPostCheckpoint(null);
   let verified = resumes ? prior.verified : 0;
   let open = (resumes && prior.open) || [];
-  const scanning = verified < entries.length;
-  const places = scanning ? [...entries.keys()].slice(verified) : open;
-  let read = 0,
-    error;
-  while (read < places.length && now() < deadline) {
-    const batch = places.slice(read, read + PROOF_BATCH_SIZE);
-    const failed = new Set();
-    let cut = false;
-    await readSettingsProofs(
-      batch,
-      (place, signal) => readPostSettingsReceipt({ entry: entries[place], target, headers, fetchPublic, signal }),
-      {
-        deadline,
-        now,
-        onFailure(place, reason) {
-          if (endedByWake(reason)) cut = true;
-          else {
-            failed.add(place);
-            error ??= reason;
-          }
-        },
-      },
-    );
-    if (cut) break;
-    read += batch.length;
-    if (scanning) verified += batch.length;
-    open = [...open.filter((place) => !batch.includes(place)), ...failed];
-    proof.recordPostCheckpoint({ coverageDigest, verified, ...(open.length ? { open } : {}) });
+  const rest = [...((resumes && prior.unread) || []), ...[...entries.keys()].slice(verified)];
+  const places = rest.length ? rest : open;
+  const waiting = new Set(places);
+  let error;
+  function save(place, failed) {
+    waiting.delete(place);
+    verified = Math.max(verified, place + 1);
+    open = open.filter((other) => other !== place);
+    if (failed) open.push(place);
+    const unread = rest.filter((other) => other < verified && waiting.has(other));
+    proof.recordPostCheckpoint({
+      coverageDigest,
+      verified,
+      ...(unread.length ? { unread } : {}),
+      ...(open.length ? { open } : {}),
+    });
   }
+  await readSettingsProofs(
+    places,
+    async (place, signal) => {
+      await readPostSettingsReceipt({ entry: entries[place], target, headers, fetchPublic, signal });
+      save(place, false);
+    },
+    {
+      deadline,
+      now,
+      onFailure(place, reason) {
+        if (endedByWake(reason)) return;
+        error ??= reason;
+        save(place, true);
+      },
+    },
+  ).catch((reason) => {
+    if (!endedByWake(reason)) throw reason;
+  });
   // Not ready means this wake's deadline ended the reads; the next wake continues them.
-  const ended = read === places.length && now() < deadline;
+  const ended = !waiting.size && now() < deadline;
   return {
     ready: ended && !open.length,
-    advanced: scanning ? read > 0 : open.length < places.length,
+    advanced: rest.length ? waiting.size < places.length : open.length < places.length,
     ...(ended && open.length ? { failed: open.map((place) => entries[place].postId), error } : {}),
   };
 }

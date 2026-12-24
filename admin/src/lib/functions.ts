@@ -1,11 +1,5 @@
-import { COVERAGE_LABELS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 import { withoutPublicVideoData } from "../../../packages/content-core/src/video-block";
-import { STORY_CTAS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 import { measureEndpointUsage, usageActionCollector } from "./boardwalk-usage";
-import {
-  projectCoverageLabels,
-  type CoverageLabelsBuildData,
-} from "../../../packages/content-core/src/coverage-labels";
 import { invalidateMediaLists, markMediaTabCountsStale } from "./media-session-cache";
 import { recordReportRequest, type BrowserDiagnostics } from "./report-diagnostics";
 import { firebaseConfig, getRequiredAppCheckToken } from "./firebase";
@@ -17,12 +11,14 @@ import type { LibrarySelection } from "./content-library";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
 import type { NavigationPreferences } from "./navigation-preferences";
 import {
+  COVERAGE_LABELS_SETTINGS_ID,
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   PUBLIC_SITE_CHROME_SETTINGS_ID,
   SITE_NAVIGATION_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID,
   PUBLIC_UNDERWRITING_SETTINGS_ID,
-} from "../../../packages/content-core/src/cms-settings";
+  STORY_CTAS_SETTINGS_ID,
+} from "../../../packages/content-core/src/cms-settings-ids";
 
 import type {
   BugReportArea,
@@ -2356,29 +2352,6 @@ export interface MutateSettingsResponse<TValues = unknown> {
   changed: boolean;
   settings: CmsSettingsDocument<TValues>;
   publication?: SettingsPublicationReceipt;
-}
-
-export async function cmsGetCoverageLabels(
-  idToken: string,
-  signal?: AbortSignal,
-): Promise<CoverageLabelsBuildData | undefined> {
-  const response = await postFunction<{ success: true; id: string; found: boolean; published?: unknown }>(
-    "cmsGetCoverageLabels",
-    idToken,
-    { id: COVERAGE_LABELS_SETTINGS_ID },
-    {},
-    { signal },
-  );
-  if (response.success !== true || response.id !== COVERAGE_LABELS_SETTINGS_ID || typeof response.found !== "boolean")
-    throw new Error("Coverage labels could not be read.");
-  if (!response.found) return undefined;
-  const sourceVersion =
-    response.published && typeof response.published === "object" && "sourceVersion" in response.published
-      ? response.published.sourceVersion
-      : undefined;
-  const projected = projectCoverageLabels({ version: sourceVersion, published: response.published });
-  if (!projected) throw new Error("Published coverage labels are invalid.");
-  return projected.data;
 }
 
 export function cmsGetSettings<TValues = unknown>(

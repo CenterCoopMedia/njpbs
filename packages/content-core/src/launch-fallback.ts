@@ -46,7 +46,7 @@ export const passportLookupUrl = "https://www.pbs.org/passport/lookup/";
 export const givingTransitionNotice: TransitionNotice = {
   heading: "Giving and Passport during the transition",
   paragraphs: [
-    "Existing gifts, including one-time and recurring gifts, ended June 30, 2026. If you would like to continue supporting NJ PBS, you will need to set up a new monthly recurring gift or make a one-time donation through the new donation portal. You can also donate by mail. Make checks payable to NJ PBS and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043. A mailed check supports NJ PBS but does not activate PBS Passport; to start or renew Passport streaming, donate through the new donation portal.",
+    "Existing gifts, including one-time and recurring gifts, ended June 30, 2026. If you would like to continue supporting NJ PBS, you will need to set up a new monthly recurring gift or make a one-time donation through the new donation portal. You can also donate by mail. Make checks payable to Friends of NJ Public Media and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043. A mailed check supports NJ PBS but does not activate PBS Passport; to start or renew Passport streaming, donate through the new donation portal.",
     "PBS manages Passport account status. Use the PBS Passport lookup tool to check an existing account. If access does not appear or a renewal is due, contact NJ PBS for help with the current account or donation path.",
   ],
   links: [
@@ -231,7 +231,7 @@ export const launchFallbackPages: Record<string, LaunchFallbackPage> = {
     body: [
       "Gifts to NJ PBS support public television programming, statewide storytelling, education, arts, culture, and public affairs.",
       "Online donation processing is handled through PBS, and this site does not collect payment information.",
-      "Prefer to mail a check? Make checks payable to NJ PBS and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
+      "Prefer to mail a check? Make checks payable to Friends of NJ Public Media and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
     ],
     primaryAction: {
       label: "Donate",
@@ -251,7 +251,7 @@ export const launchFallbackPages: Record<string, LaunchFallbackPage> = {
     body: [
       "Your gift supports trusted PBS programming, statewide reporting, educational media, arts and culture, and public-service broadcasting for New Jersey.",
       "This page is the local NJ PBS giving destination. When you donate online, the payment form opens through PBS so transaction handling and member records stay secure.",
-      "Prefer to mail a check? Make checks payable to NJ PBS and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
+      "Prefer to mail a check? Make checks payable to Friends of NJ Public Media and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
     ],
     primaryAction: {
       label: "Donate through PBS",
@@ -271,7 +271,7 @@ export const launchFallbackPages: Record<string, LaunchFallbackPage> = {
     body: [
       "Gifts support NJ PBS programming, reporting, education, arts, culture, and public-service broadcasting.",
       "Online donation processing is handled through PBS, and this site does not collect payment information.",
-      "Prefer to mail a check? Make checks payable to NJ PBS and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
+      "Prefer to mail a check? Make checks payable to Friends of NJ Public Media and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
     ],
     primaryAction: {
       label: "Donate",

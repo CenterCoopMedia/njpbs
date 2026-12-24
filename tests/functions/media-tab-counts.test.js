@@ -71,6 +71,24 @@ function counted(call) {
 }
 
 describe("computeMediaTabCounts", () => {
+  it("counts Images from the stored count of active files, with no other read", async () => {
+    const run = async (activeCount) => {
+      const firestore = fakeFirestore({ count: counted });
+      const counts = await computeMediaTabCounts({
+        firestore, actor: actor([{ role: "super_admin" }]), registry: new Map(), approvedActive: true,
+        imagesCount: null, activeCount,
+      });
+      return { counts, reads: firestore.calls.length };
+    };
+    const without = await run(null);
+    const stored = await run(1204);
+    expect(without.counts).not.toHaveProperty("images");
+    expect(stored.counts.images).toBe(1200);
+    expect(stored.reads).toBe(without.reads);
+    // An audio count above the stored count is no answer.
+    expect((await run(3)).counts).not.toHaveProperty("images");
+  });
+
   it("aliases the canonical Audio count without reading the legacy take count", async () => {
     const firestore = fakeFirestore({
       count: counted,

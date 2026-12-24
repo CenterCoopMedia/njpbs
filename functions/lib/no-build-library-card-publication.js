@@ -3,6 +3,7 @@ const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
+const { startedActivity, continuedActivity } = require("./publish-activity-record");
 const { prepareLibraryCardContextInTransaction } = require("./library-card-context");
 const { shapeJoinedRecord } = require("./joined-records");
 const { readPublicationPrerequisites, REQUIRED_CONSUMERS, PUBLICATION_BUDGET_MS } = require("./settings-publication");
@@ -151,8 +152,7 @@ async function prepareLibraryCardPublication(input) {
         {
           libraryCardPublication: identity,
           consumerConfirmationPendingAt: FieldValue.serverTimestamp(),
-          triggeredBy: actor.uid,
-          triggeredByEmail: actor.email ?? null,
+          ...startedActivity(actor),
         },
         { merge: true },
       );
@@ -193,6 +193,7 @@ async function prepareLibraryCardRetry({ firestore, transaction, accepted }) {
           firestore.doc(`cmsPublishQueue/${identity.operationId}`),
           {
             libraryCardPublication: identity,
+            ...continuedActivity(accepted.queue),
             cardRetryAt: FieldValue.serverTimestamp(),
             consumerConfirmationPendingAt: FieldValue.serverTimestamp(),
           },

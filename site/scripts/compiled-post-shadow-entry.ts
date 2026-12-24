@@ -1,6 +1,7 @@
 import { createApp } from "astro/app/entrypoint";
 import type { PublishedPostContent } from "../src/lib/published-post-shadow";
 import type { PublishedPostIndexContent } from "../src/lib/published-post-index";
+import { authorPublicPath } from "../../packages/content-core/src/author-profiles";
 import type { HomeSourceSnapshot } from "../src/lib/home-sources";
 
 declare const __CMS_RENDERER_SHA__: string;
@@ -23,13 +24,14 @@ export async function renderPublishedPost(content: PublishedPostContent): Promis
   return renderRoute(content);
 }
 
-/** The list of accepted Posts, while the prepared list is older. */
+/** The list of accepted Posts, or the page of one of its authors, while the prepared one is older. */
 export async function renderPublishedPostIndex(content: PublishedPostIndexContent): Promise<string> {
   const target = content.target;
   if (
     content.kind !== "public-post-index" ||
     target.rendererSha !== rendererSha ||
-    target.pagePath !== "/posts/" ||
+    (target.pagePath !== "/posts/" &&
+      !content.authors.some((author) => authorPublicPath(author.slug) === target.pagePath)) ||
     target.documentId !== null
   )
     throw new Error("Invalid published Post list target");

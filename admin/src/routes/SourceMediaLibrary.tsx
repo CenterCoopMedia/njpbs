@@ -2839,11 +2839,18 @@ export function SourceMediaLibrary({
                 label: "Video pages",
                 page: paging.number,
                 isLastPage: !page.nextCursor,
+                items: {
+                  start: paging.start,
+                  shown: page.records.length,
+                  pageSize: videoQuery.limit,
+                  total: page.total,
+                },
+                itemsLabel: "Videos",
                 loading: loading || loadedPageKey !== queryKey,
                 pageStartRef: resultSummaryRef,
                 onFirst: resetPaging,
                 onPrevious: () => paging.setPage(paging.previousPage),
-                onNext: () => paging.setPage(paging.nextPage(page.nextCursor ?? undefined)),
+                onNext: () => paging.setPage(paging.nextPage(page.nextCursor ?? undefined, page.records.length)),
               }
             : null
         }

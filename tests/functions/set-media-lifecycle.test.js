@@ -1021,14 +1021,14 @@ describe("image bin endpoints", () => {
   });
   it("lists all binned images across categories without private keys or audit writes", async () => {
     await seedBin();
-    await db.collection("media_assets").doc("hidden").set(record({ category: "arts", lifecycle: "tombstoned", purgeAfter: "2026-08-15T00:00:00.000Z" }));
+    await db.collection("media_assets").doc("hidden").set(record({ category: "arts", lifecycle: "tombstoned", tombstonedAt: "2026-07-16T00:00:00.000Z", purgeAfter: "2026-08-15T00:00:00.000Z" }));
     await db.collection("media_assets").doc("document").set(record({ kind: "document", mimeType: "application/pdf", lifecycle: "tombstoned", purgeAfter: "2026-08-16T00:00:00.000Z" }));
     const deps = { firestore: db, requirePrincipalFn: async () => actor([{ role: "editor", sections: ["news"], registeredMediaSections: ["news"] }]) };
     const res = makeRes();
     await binnedList.createCmsListBinnedMediaHandler(deps)(makeReq(), res);
     expect(res.statusCode).toBe(200);
     expect(res.body.total).toBe(2);
-    expect(res.body.records.map(row => row.id)).toEqual(["hidden", "asset-one"]);
+    expect(res.body.records.map(row => row.id)).toEqual(["asset-one", "hidden"]);
     expect(res.body.records[0]).not.toHaveProperty("storageKey");
     expect(await docsIn("admin_logs")).toEqual([]);
     const denied = makeRes();

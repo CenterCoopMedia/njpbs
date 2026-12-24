@@ -296,7 +296,7 @@ export function MediaLibrarySurface({
   const [cursorRestartRequired, setCursorRestartRequired] = useState(false);
   const { setPage } = paging;
   const restartList = useCallback(() => {
-    setPage({ key: queryKey, previous: [] });
+    setPage({ key: queryKey, start: 1, previous: [] });
     setCursorRestartRequired(false);
     setAttempt((value) => value + 1);
   }, [queryKey, setPage]);
@@ -996,6 +996,10 @@ export function MediaLibrarySurface({
   const collectionAssets = collectionSelection.items;
   const pickerRefs: MediaAssetRef[] = (pickerTarget?.assets ?? []).map((asset) => ({ backend: "r2", id: asset.id }));
   const pageAssets = useMemo(() => result?.records ?? [], [result]);
+  const tabCounts = useSyncExternalStore(subscribeMediaTabCounts, mediaTabCounts);
+  // The old page stays on screen while the next one loads, so its place stays too.
+  const shownStart = useRef(1);
+  if (result?.page === pageNumber) shownStart.current = paging.start;
   const pageTags = useMemo(() => pageAssets.flatMap((asset) => asset.tags), [pageAssets]);
   const recentTags = useMemo(() => readRecentTags("images", userId), [recentTagsVersion, userId]);
   const canEditSelection = collectionAssets.some((asset) => canManageMediaMetadata(principal, asset.category));
@@ -1737,7 +1741,14 @@ export function MediaLibrarySurface({
               loading={state.status === "loading"}
               requestPending={requestPending}
               resultQuery={resultQuery.q}
-              filterLabels={result ? filterChips(resultQuery, categoryLabel).map((chip) => chip.label) : []}
+              // Audio always asks for one type. Staff did not choose it, so it is not a filter.
+              filterLabels={
+                result
+                  ? filterChips(audioLibrary ? { ...resultQuery, kinds: [] } : resultQuery, categoryLabel).map(
+                      (chip) => chip.label,
+                    )
+                  : []
+              }
               clearFilters={clearFilters}
               grid={{
                 handleRef: gridRef,
@@ -1768,9 +1779,12 @@ export function MediaLibrarySurface({
                     writeLocation({ ...location, query: { ...location.query, ...next }, view: undefined }),
                 },
               }}
+              pageStart={shownStart.current}
+              pageSize={perPage}
+              libraryTotal={audioLibrary ? tabCounts.audio : tabCounts.images}
               onFirstCursorPage={() => changeCursorPage(paging.firstPage)}
               onPreviousCursorPage={() => changeCursorPage(paging.previousPage)}
-              onNextCursorPage={(next) => changeCursorPage(paging.nextPage(next))}
+              onNextCursorPage={(next) => changeCursorPage(paging.nextPage(next, pageAssets.length))}
               onPage={(page) => setLocation({ ...location.query, page }, null, false)}
             />
             {result?.records.length === 0 && !result.nextCursor ? <div ref={setEmptyResults} /> : null}

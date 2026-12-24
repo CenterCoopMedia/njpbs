@@ -251,7 +251,7 @@ const NJ_SPOTLIGHT_ANNOUNCEMENT_URL =
 
 const TRANSITION_NOTICE = section(
   "Giving and Passport during the transition",
-  "Existing gifts, including one-time and recurring gifts, ended June 30, 2026. If you would like to continue supporting NJ PBS, you will need to set up a new monthly recurring gift or make a one-time donation through the new donation portal. You can also donate by mail. Make checks payable to NJ PBS and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043. A mailed check supports NJ PBS but does not activate PBS Passport; to start or renew Passport streaming, donate through the new donation portal.",
+  "Existing gifts, including one-time and recurring gifts, ended June 30, 2026. If you would like to continue supporting NJ PBS, you will need to set up a new monthly recurring gift or make a one-time donation through the new donation portal. You can also donate by mail. Make checks payable to Friends of NJ Public Media and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043. A mailed check supports NJ PBS but does not activate PBS Passport; to start or renew Passport streaming, donate through the new donation portal.",
   "PBS manages Passport account status. Use the PBS Passport lookup tool to check an existing account. If access does not appear or a renewal is due, contact NJ PBS for help with the current account or donation path.",
 );
 
@@ -462,7 +462,7 @@ const SUPPORT_SEED = seed(
       prose(
         "Gifts to NJ PBS support public television programming, statewide storytelling, education, arts, culture, and public affairs.",
         "Online donation processing is handled through PBS, and this site does not collect payment information.",
-        "Prefer to mail a check? Make checks payable to NJ PBS and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
+        "Prefer to mail a check? Make checks payable to Friends of NJ Public Media and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
       ),
     ),
     cardGrid("support", "service-destinations", 4, [
@@ -510,7 +510,7 @@ const GIVE_SEED = seed(
       prose(
         "Your gift supports trusted PBS programming, statewide reporting, educational media, arts and culture, and public-service broadcasting for New Jersey.",
         "This page is the local NJ PBS giving destination. When you donate online, the payment form opens through PBS so transaction handling and member records stay secure.",
-        "Prefer to mail a check? Make checks payable to NJ PBS and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
+        "Prefer to mail a check? Make checks payable to Friends of NJ Public Media and mail to: NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
       ),
     ),
     proseRegion(
@@ -808,7 +808,7 @@ const FAQ_SEED = seed(
       "Do I need to do anything right now?",
       prose(
         "You do not need an account for immediate broadcast viewing. For Passport, check your account through PBS and contact NJ PBS if access or renewal information is not shown correctly.",
-        "Existing gifts, including one-time and recurring gifts, ended June 30, 2026. If you would like to continue supporting NJ PBS, you will need to set up a new monthly recurring gift or make a one-time donation through the new donation portal. You can also donate by mail. Make checks payable to NJ PBS and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043. A mailed check supports NJ PBS but does not activate PBS Passport; to start or renew Passport streaming, donate through the new donation portal.",
+        "Existing gifts, including one-time and recurring gifts, ended June 30, 2026. If you would like to continue supporting NJ PBS, you will need to set up a new monthly recurring gift or make a one-time donation through the new donation portal. You can also donate by mail. Make checks payable to Friends of NJ Public Media and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043. A mailed check supports NJ PBS but does not activate PBS Passport; to start or renew Passport streaming, donate through the new donation portal.",
       ),
     ),
     proseRegion("faq", "donations-heading", 9, section("Donations and renewals")),
@@ -837,7 +837,9 @@ const FAQ_SEED = seed(
       "donations-check",
       12,
       "Can I donate by mailing a check?",
-      prose("Yes. Make checks payable to NJ PBS and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043."),
+      prose(
+        "Yes. Make checks payable to Friends of NJ Public Media and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
+      ),
     ),
     faqItem(
       "faq",
