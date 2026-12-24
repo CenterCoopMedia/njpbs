@@ -546,9 +546,9 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
 
 <style>
   .coverage {
-    width: min(calc(100% - 2rem), var(--wrap));
+    max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(1.25rem, 3vw, 2.5rem) 0 clamp(3rem, 7vw, 6rem);
+    padding: clamp(1.25rem, 3vw, 2.5rem) var(--gutter) clamp(3rem, 7vw, 6rem);
     box-sizing: border-box;
   }
 
@@ -1176,7 +1176,6 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
   }
 
   @media (max-width: 42rem) {
-    .coverage { width: min(calc(100% - 1.25rem), var(--wrap)); }
     .coverage__toolbar { align-items: stretch; flex-direction: column; }
     .coverage__guide ol { grid-template-columns: 1fr; }
     .coverage__filters { flex-wrap: wrap; }

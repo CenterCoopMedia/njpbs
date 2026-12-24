@@ -127,10 +127,10 @@ player?.searchParams.set("autoplay", "false");
             src={episode.image ? pbsImageAtWidth(episode.image, 960) : pbsArtworkFallback}
             srcset={
               episode.image
-                ? `${pbsImageAtWidth(episode.image, 640)} 640w, ${pbsImageAtWidth(episode.image, 960)} 960w`
+                ? `${pbsImageAtWidth(episode.image, 640)} 640w, ${pbsImageAtWidth(episode.image, 960)} 960w, ${pbsImageAtWidth(episode.image, 1280)} 1280w`
                 : undefined
             }
-            sizes="(max-width: 64rem) calc(100vw - 3rem), 61rem"
+            sizes="(max-width: 84rem) calc(100vw - 3rem), 81rem"
             data-fallback-src={episode.image ? pbsArtworkFallback : undefined}
             width="960"
             height="540"
@@ -242,7 +242,7 @@ player?.searchParams.set("autoplay", "false");
 
 <style>
   .video-page {
-    max-width: 64rem;
+    max-width: var(--wrap);
     margin: auto;
     padding: clamp(2rem, 6vw, 4.5rem) var(--gutter);
     overflow-wrap: anywhere;
