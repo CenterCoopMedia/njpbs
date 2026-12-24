@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { HttpError, postFunction } from "../src/lib/functions";
-import { loadVideoSearchShards } from "../src/lib/video-search-shards";
+import { loadVideoSearchShards, searchVideoWords } from "../src/lib/video-search-shards";
 import type { ShardCache, ShardStore, SearchShard } from "../src/lib/video-search-shard-cache";
 vi.mock("../src/lib/functions", () => ({ postFunction: vi.fn(), HttpError: class extends Error { constructor(public status: number) { super("Request failed"); } } }));
 const coverage = { assetsScanned: 1, assetsIndexed: 1, assetsWithoutTranscript: 0, assetsUnavailable: 0, truncatedAssets: 0 };
@@ -115,4 +115,14 @@ it("retains completed batches on a concurrent revision conflict and revalidates 
 it("uses the bounded legacy scan when the manifest exceeds its source cap", async () => {
   vi.mocked(postFunction).mockRejectedValueOnce(new HttpError(413, "Limit"));
   expect(await run()).toEqual({ supported: false }); expect(emitted).toEqual([]);
+});
+
+it("asks the server for exact words with one checked request, and refuses an answer it does not know", async () => {
+  const signal = new AbortController().signal;
+  vi.mocked(postFunction).mockResolvedValueOnce({ schema: 1, items: [], more: false, videos: 2, transcripts: 1 } as never);
+  expect(await searchVideoWords("video-library", "school", async () => "token", signal)).toMatchObject({ videos: 2 });
+  expect(postFunction).toHaveBeenCalledExactlyOnceWith("cmsGetVideoSearchCorpus", "token",
+    { sourceId: "video-library", action: "search", query: "school" }, {}, { appCheck: "unless-automation", signal });
+  vi.mocked(postFunction).mockResolvedValueOnce({ schema: 2, items: [] } as never);
+  await expect(searchVideoWords("video-library", "school", async () => "token", signal)).rejects.toThrow("Invalid word search");
 });

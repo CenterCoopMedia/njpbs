@@ -30,3 +30,24 @@ it("bounds writes and streams and closes rejected response bodies", async () => 
   await expect(store.read({ digest: "a".repeat(64), objectVersion: "v1" })).rejects.toThrow("too_large");
   expect(body.destroyed).toBe(true);
 });
+it("keeps the words of all videos in one compressed private file and reads each version once", async () => {
+  const objects = new Map();
+  const s3 = { send: vi.fn(async ({ input }) => {
+    if (!input.Body) return { Body: Readable.from([objects.get(input.VersionId)]) };
+    const VersionId = `v${objects.size + 1}`; objects.set(VersionId, input.Body); return { VersionId };
+  }) };
+  const content = { schema: 1, videos: { asset: { digest: "a", about: "Meeting", passages: [] } } };
+  const writer = storageModule.createVideoSearchShardStorage(config, { s3 });
+  const file = await writer.putWords(content);
+  expect(s3.send.mock.calls[0][0].input).toMatchObject({ Key: "transcripts/results/search-v1/library-words.json.gz",
+    ServerSideEncryption: "AES256", CacheControl: "private, no-store", ExpectedBucketOwner: config.accountId });
+  expect(await writer.readWords(file)).toBe(content);
+  expect(s3.send).toHaveBeenCalledTimes(1);
+  const reader = storageModule.createVideoSearchShardStorage(config, { s3 });
+  expect(await reader.readWords(file)).toEqual(content); await reader.readWords(file);
+  expect(s3.send).toHaveBeenCalledTimes(2);
+  await expect(reader.readWords({ ...file, objectVersion: "v1b" })).rejects.toThrow();
+  // The failed read is not kept.
+  expect(await reader.readWords(file)).toEqual(content);
+  await expect(storageModule.createVideoSearchShardStorage(config, { s3 }).readWords({ ...file, digest: "b".repeat(64) })).rejects.toThrow("search_words_digest_mismatch");
+});
