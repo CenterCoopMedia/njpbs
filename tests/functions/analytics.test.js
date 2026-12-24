@@ -1,7 +1,7 @@
 // Functions test group: unit
 import { describe, expect, it, vi } from "vitest";
 import analytics from "../../functions/analytics.js";
-const { createCmsGetAnalyticsHandler, fetchCloudflare, fetchGa4, periods, underwritingStartDate } =
+const { createCmsGetAnalyticsHandler, fetchCloudflare, fetchGa4, loadUnderwritingAdvertisers, periods, underwritingStartDate } =
   analytics;
 const now = Date.parse("2026-09-16T03:00:00Z");
 const config = {
@@ -287,6 +287,36 @@ describe("provider reports", () => {
         clickThroughRate: null,
       },
     ]);
+  });
+
+  it("names a removed booking from the published history and keeps the current name of a live one", async () => {
+    const published = (items) => ({ published: { values: { items } } });
+    const history = {
+      docs: [
+        { data: () => ({ after: published([{ id: "live", advertiser: "Old name" }]) }) },
+        { data: () => ({ after: published([{ id: "removed", advertiser: "Example Sponsor" }]) }) },
+        { data: () => ({ after: null }) },
+      ],
+    };
+    const firestore = (historyGet) => {
+      const query = { get: historyGet };
+      for (const step of ["where", "orderBy", "select", "limit"]) query[step] = () => query;
+      const live = published([{ id: "live", advertiser: "New name" }]);
+      const current = {
+        doc: () => ({ get: async () => ({ data: () => live }) }),
+      };
+      return {
+        collection: (name) => (name === "cmsSettings" ? current : query),
+      };
+    };
+    expect([...(await loadUnderwritingAdvertisers(firestore(async () => history)))]).toEqual([
+      ["live", "New name"],
+      ["removed", "Example Sponsor"],
+    ]);
+    const failed = firestore(async () => {
+      throw new Error("history unavailable");
+    });
+    expect([...(await loadUnderwritingAdvertisers(failed))]).toEqual([["live", "New name"]]);
   });
 
   it("treats an empty GA4 comparison period as zero totals", async () => {

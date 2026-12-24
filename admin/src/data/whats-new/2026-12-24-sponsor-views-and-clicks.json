@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Clearer views and clicks for each sponsor",
+  "body": "Analytics > Underwriting now opens on the last complete month, so you can download the file and send it. A view counts when at least half of the sponsor image is on screen for one second, and a double click counts once. The numbers are a minimum, because readers who decline analytics are not counted.",
+  "prs": []
+}

@@ -190,10 +190,10 @@ describe("native schedule source wiring", () => {
     expect(client).not.toMatch(/--schedule-(?:desktop|mobile)-/);
 
     expect(schedule).toMatch(
-      /\[data-native-schedule\] \{[^}]*--schedule-minute: 2\.4px;[^}]*--schedule-row-min: 68px;/,
+      /\[data-native-schedule\] \{[^}]*--schedule-minute: 0\.15rem;[^}]*--schedule-row-min: 4\.25rem;/,
     );
     expect(schedule).toMatch(
-      /@media \(max-width: 700px\) \{\s*\[data-native-schedule\] \{[^}]*--schedule-minute: 2\.3px;[^}]*--schedule-row-min: 65px;/,
+      /@media \(max-width: 700px\) \{\s*\[data-native-schedule\] \{[^}]*--schedule-minute: 0\.162rem;[^}]*--schedule-row-min: 4\.7rem;/,
     );
     expect(schedule).toContain("height: calc(var(--day-length) * var(--schedule-minute));");
     expect(schedule.match(/top: calc\(var\(--start\) \* var\(--schedule-minute\)\);/g)).toHaveLength(4);
@@ -276,14 +276,13 @@ describe("native schedule source wiring", () => {
   });
 
   it("keeps the padded page containers inside the phone viewport", () => {
-    // The shared container rule pairs width: min(100%, 84rem) with inline
-    // padding. Without border-box sizing the padding lands outside the 100%
-    // arm, so every phone viewport overflows 2rem to the right.
+    // A width next to the inline padding made every phone page 2rem too wide.
+    // Without one, the block fills the screen and the padding stays inside.
     const containerRule = schedule.match(
       /\.schedule-intro,\s*\.schedule-toolbar__inner,\s*\.schedule-content\s*\{[^}]*\}/,
     )?.[0];
     expect(containerRule).toBeDefined();
-    expect(containerRule).toContain("box-sizing: border-box");
-    expect(containerRule).toContain("width: min(100%, 84rem)");
+    expect(containerRule).toContain("max-width: var(--wrap)");
+    expect(containerRule).not.toMatch(/[;{]\s*width:/);
   });
 });

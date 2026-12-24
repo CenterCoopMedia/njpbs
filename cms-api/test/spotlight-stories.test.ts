@@ -231,6 +231,45 @@ it("lists the stories of a topic, and the topics with at least ten stories", asy
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopic("drums", 1, "192.0.2.7")).toBeNull();
 });
 
+it("opens the section with the newest articles, and lists every other story on its pages", async () => {
+  const image = {
+    url: "https://media.example.org/a.jpg",
+    mimeType: "image/jpeg",
+    width: 900,
+    height: 600,
+    thumbnails: [{ url: "https://media.example.org/a-480.webp", width: 480, height: 320 }],
+  };
+  const story = (n: number, changes = {}) => {
+    const id = `news-${n}`;
+    return { id, row: { ...row(id, id), publishedAt: `2040-01-${n}T05:00:00Z`, ...changes } };
+  };
+  await post([
+    ...Array.from({ length: 14 }, (_, n) => story(n + 10)),
+    story(24, { image, categories: ["En Español"] }),
+    story(25, { video: true }),
+  ]);
+  const news = async (page: number) => {
+    const found = await reader().getSpotlightNews(page, "192.0.2.9");
+    if (!found || !("lead" in found)) throw new Error("No answer");
+    return found;
+  };
+  const first = await news(1);
+  expect(first.lead.map(({ slug }) => slug)).toEqual(["news-24", "news-23", "news-22", "news-21"]);
+  expect([first.lead[0].image, first.lead[1].image]).toEqual([image, null]);
+  expect(first.lead.map(({ spanish }) => spanish)).toEqual([true, false, false, false]);
+  expect(first.stories.slice(0, 2)).toMatchObject([
+    { slug: "news-25", video: true, spanish: false },
+    { slug: "news-20", video: false, spanish: false },
+  ]);
+  const pages = [first, ...(await Promise.all(Array.from({ length: first.pages - 1 }, (_, n) => news(n + 2))))];
+  expect(pages.slice(1).every(({ lead }) => !lead.length)).toBe(true);
+  const slugs = [...first.lead, ...pages.flatMap(({ stories }) => stories)].map(({ slug }) => slug);
+  expect([slugs.length, new Set(slugs).size]).toEqual([first.total, first.total]);
+  expect(await news(first.pages + 1)).toMatchObject({ lead: [], stories: [] });
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightNews(1, "192.0.2.9")).toBeNull();
+  await post(Array.from({ length: 16 }, (_, n) => ({ id: `news-${n + 10}`, row: null })));
+});
+
 it("finds a story by each address of the old site", async () => {
   const at = (path: string) => reader().getSpotlightStoryAtOldPath(path);
   const oldPaths = ["/2012/06/12-0614-0121/", "/stories/12/0614/0121/", "/video/caf%c3%a9", "/", "/about/"];

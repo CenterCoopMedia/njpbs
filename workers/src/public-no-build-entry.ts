@@ -154,6 +154,7 @@ async function serve(
     const topic = await archiveTopicResponse(
       request,
       {
+        news: (page, address) => env.CMS_API.getSpotlightNews(page, address),
         topic: (slug, page, address) => env.CMS_API.getSpotlightTopic(slug, page, address),
         sections: (address) => env.CMS_API.getSpotlightTopicSections(address),
       },

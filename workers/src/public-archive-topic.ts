@@ -1,12 +1,15 @@
-import type { SpotlightTopicPage, SpotlightTopicSection } from "../../cms-api/src/spotlight-stories";
+import type { SpotlightNewsPage, SpotlightTopicPage, SpotlightTopicSection } from "../../cms-api/src/spotlight-stories";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { archiveAuthorHtml, escapeHtml } from "./public-archive-author";
+import { newsPage } from "./public-archive-news";
 import { renderInShell, siteShell, type ShellPage } from "./public-shell";
 
 type Answer<T> = Promise<T | { retryAfterSeconds: number } | null>;
 
 export interface ArchiveTopicReaders {
+  /** One page of all stories. */
+  news(page: number, address: string): Answer<SpotlightNewsPage>;
   /** One page of a topic. Its `total` is 0 for a topic without stories. */
   topic(slug: string, page: number, address: string): Answer<SpotlightTopicPage>;
   sections(address: string): Answer<SpotlightTopicSection[]>;
@@ -14,6 +17,7 @@ export interface ArchiveTopicReaders {
 
 /** Below the stories in the address, so that no story can have the address of a topic. */
 export const TOPICS_PATH = "/njspotlight/topics/";
+const NEWS_PATH = /^\/njspotlight\/(?:page\/([1-9]\d{0,3})\/)?$/;
 const TOPIC_PATH = /^\/njspotlight\/topics\/(?:([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:([1-9]\d{0,3})\/)?)?$/;
 
 const line = (href: string, label: string) => `<p class="archive-author__line"><a href="${href}">${label}</a></p>`;
@@ -42,18 +46,23 @@ function sectionsPage(sections: readonly SpotlightTopicSection[]): Omit<ShellPag
   };
 }
 
-/** The page of a topic or the list of topics, or null for another address and for a topic without stories. */
+/**
+ * The section page, the page of a topic or the list of topics. Null for another address and for a page
+ * without stories.
+ */
 export async function archiveTopicResponse(
   request: Request,
   readers: ArchiveTopicReaders,
   fetchAsset: (request: Request) => Promise<Response>,
 ): Promise<Response | null> {
   const { origin, pathname } = new URL(request.url);
-  const [match, slug, number = "1"] = TOPIC_PATH.exec(pathname) ?? [];
-  if (!match || !["GET", "HEAD"].includes(request.method)) return null;
-  const page = Number(number);
+  const news = NEWS_PATH.exec(pathname);
+  const [match, slug, topicNumber] = TOPIC_PATH.exec(pathname) ?? [];
+  if (!(news ?? match) || !["GET", "HEAD"].includes(request.method)) return null;
+  const number = news?.[1] ?? topicNumber;
   // The first page has one address.
-  if (slug && pathname !== `${TOPICS_PATH}${slug}/${page > 1 ? `${page}/` : ""}`) return null;
+  if (number === "1") return null;
+  const page = Number(number ?? 1);
   const address = request.headers.get("cf-connecting-ip") ?? "missing";
   const unavailable = (seconds?: number) =>
     new Response(null, {
@@ -61,11 +70,19 @@ export async function archiveTopicResponse(
       headers: { "cache-control": "no-store", "retry-after": String(seconds ?? 30) },
     });
   try {
-    const answer = await (slug ? readers.topic(slug, page, address) : readers.sections(address));
+    const answer = await (news
+      ? readers.news(page, address)
+      : slug
+        ? readers.topic(slug, page, address)
+        : readers.sections(address));
     if (!answer) return unavailable();
     if ("retryAfterSeconds" in answer) return unavailable(answer.retryAfterSeconds);
-    if (!Array.isArray(answer) && !answer.stories.length) return null;
-    const content = Array.isArray(answer) ? sectionsPage(answer) : topicPage(slug, answer);
+    if (!Array.isArray(answer) && !answer.stories.length && !("lead" in answer && answer.lead.length)) return null;
+    const content = Array.isArray(answer)
+      ? sectionsPage(answer)
+      : "lead" in answer
+        ? newsPage(answer)
+        : topicPage(slug, answer);
     const shell = await siteShell(new Response(null, { status: 404 }), origin, fetchAsset);
     const html = shell && (await renderInShell(shell, { ...content, address: `${origin}${pathname}` }));
     if (!html) return unavailable();
