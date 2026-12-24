@@ -154,7 +154,13 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
     kind: "background",
     ...(record ? { record } : {}),
     ...(Number.isSafeInteger(programsRevision)
-      ? { recordIndex: { family: "programs", contextRevision: programsRevision } }
+      ? {
+          recordIndex: {
+            family: "programs",
+            contextRevision: programsRevision,
+            deferredRemovals: context.data()?.deferredRecordRemovals?.programs ?? 0,
+          },
+        }
       : {}),
     context: { contextRevision: revision, contextDigest: digest, rendererSha },
     aggregateAuthority: {

@@ -23,6 +23,7 @@ const {
   TRANSPORT,
 } = require("./public-context-publication");
 const {
+  PUBLIC_CONTEXT_PATH,
   bumpPublicContextRevision,
   publicContextDigest,
   readPublicContextRevisionInTransaction,
@@ -299,6 +300,12 @@ async function prepareDeferredRecordRemoval({ firestore, transaction, operation,
         createdAt: FieldValue.serverTimestamp(),
         aggregateReceipt: null,
       });
+      // The context revision waits for the resume. This count lets a live list see the removal at once.
+      transaction.set(
+        firestore.doc(PUBLIC_CONTEXT_PATH),
+        { deferredRecordRemovals: { [operation.family]: FieldValue.increment(1) } },
+        { merge: true },
+      );
     },
   };
 }

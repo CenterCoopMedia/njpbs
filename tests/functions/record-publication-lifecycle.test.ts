@@ -133,7 +133,8 @@ it.each(["program", "event"].flatMap(kind => ["deployment", "billing", "runtime"
     expect((await ref.get()).data()).toMatchObject({ recordRegeneration: "deferred", recordPublication: { sourceVersion: 2 } });
     expect((await ref.collection("backgroundOutputs").get()).empty).toBe(true);
     expect((await ref.collection("backgroundPreparation").get()).empty).toBe(true);
-    expect((await db.doc("system/publicDeployment/contexts/public").get()).data()).toEqual(previousContext);
+    expect((await db.doc("system/publicDeployment/contexts/public").get()).data()).toEqual({ ...previousContext,
+      deferredRecordRemovals: { [`${kind}s`]: 1 } });
     const metadata = await publicationMetadata(db, stored, "cmsPosts", id);
     expect(metadata.recordPublication).toMatchObject({ status: "pending", warning: expect.stringContaining("will resume") });
     expect(metadata.queueStatus).toBe("pending");

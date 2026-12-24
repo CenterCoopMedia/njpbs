@@ -343,7 +343,7 @@ it.each(["billing", "runtime"])("holds %s-paused removal regeneration and resume
     recordPublication: { originalOperationId: removed.operationId, sourceVersion: 10, contextRevision: before!.revision } });
   expect((await ref.collection("backgroundOutputs").get()).empty).toBe(true);
   expect((await ref.collection("backgroundPreparation").get()).empty).toBe(true);
-  expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toEqual(before);
+  expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toEqual({ ...before, deferredRecordRemovals: { programs: 1 } });
   expect((await db.doc("system/publicDeployment/aggregateContexts/current").get()).data()).toEqual(pointer);
   expect((await db.doc("cmsBackgroundOutputs/programs").get()).data()).toEqual(state);
   const withdrawn = (await ownership.readNoBuildRecordOwner({ firestore: db, documentId: id })).state;
@@ -352,7 +352,7 @@ it.each(["billing", "runtime"])("holds %s-paused removal regeneration and resume
   expect(await retry.resumeDeferredRecordPublication({ firestore: db, operationId: ref.id })).toMatchObject({ paused: true });
   expect(await retry.existingNoBuildRecordPublication({ firestore: db, changes: [{ collection: "cmsPosts", id, sourceVersion: 10, operation: "withdraw" }],
     retry: true, baseVersion: 11 })).toMatchObject({ queueId: ref.id, status: "pending", warning: expect.stringContaining("will resume") });
-  expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toEqual(before);
+  expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toEqual({ ...before, deferredRecordRemovals: { programs: 1 } });
   // A later private edit must not become the public source during automatic resume.
   await db.doc(`cmsPosts/${id}`).update({ version: 12, title: "Private title", status: "draft" });
   await db.doc("system/billing").set({ disabled: false });
