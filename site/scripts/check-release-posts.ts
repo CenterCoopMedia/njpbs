@@ -75,7 +75,7 @@ export async function checkLiveReleasePosts({
     target,
     headers: publicationReadHeaders(publicationAccess),
     posts: new Set([...record.posts, ...changed]),
-    knownFailures: new Set(record.alreadyBroken),
+    knownFailures: new Map(record.alreadyBroken),
   });
 }
 

@@ -702,8 +702,13 @@ describe("independent public routes, catalog and confirmation", () => {
     // A Post that the release before this one did not show either is not read.
     reads = 0;
     expect(await recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(true), rollout,
-      knownFailures: new Set([slugs.get(broken)]) })).toEqual([]);
+      knownFailures: new Map([[slugs.get(broken), (await owner(slugs.get(broken))).operationId]]) })).toEqual([]);
     expect(reads).toBe(ids.length - 1);
+    // Staff published it again after the check: that publication is read.
+    reads = 0;
+    expect(await recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(true), rollout,
+      knownFailures: new Map([[slugs.get(broken), "an-earlier-publication"]]) })).toHaveLength(1);
+    expect(reads).toBe(ids.length);
   });
   it("keeps the proof of the release open when the content database fails, and ends the other waits", async () => {
     for (const id of ["first", "second"]) expect((await publish(id)).code).toBe(200);

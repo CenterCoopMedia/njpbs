@@ -32,7 +32,7 @@ Before the lease, the activation command renders a selection of Posts with the
 retained renderer of the new release, in the local Workers runtime
 ([release-post-check.ts](../../site/scripts/release-post-check.ts)). The
 selection is each Post that changed since the active release was reserved, and
-the newest Post with each block type, photo host and Post kind (Spanish, live
+the newest Post that shows each block type, photo host and Post kind (Spanish, live
 blog, NJ Spotlight News, custom link). The kinds come from the newest 500
 Posts. The line `release_posts_rendered` gives the counts, and `notChecked`
 names each kind that those 500 Posts do not have. For a Post that cannot be
@@ -52,7 +52,8 @@ command names the Post and ends well, because the publisher of the new release
 must be deployed next. [check-release-posts.sh](../../scripts/check-release-posts.sh)
 reads the list again at the end of the release run, with the Posts that staff
 changed since then. It fails and names each Post that the site does not show. A
-Post that readers did not see before the release does not fail it. The receipt,
+Post that readers did not see before the release does not fail it. A newer
+publication of that Post is read like any other. The receipt,
 provider version, privacy and lease checks still hold the record open.
 
 Read public receipt and provider active version before and after ordinary-route

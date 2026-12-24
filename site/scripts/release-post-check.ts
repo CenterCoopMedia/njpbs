@@ -37,6 +37,7 @@ interface PostDecision {
 }
 export interface UnshownPost {
   postId: string;
+  operationId: string;
   path: string;
   reason: string;
   selected: string[];
@@ -64,7 +65,8 @@ export interface ReleasePostRecord {
   commitSha: string;
   checkedAt: string;
   posts: string[];
-  alreadyBroken: string[];
+  /** The publication of each Post that readers did not see: `[postId, operationId]`. */
+  alreadyBroken: [string, string][];
 }
 const recordFile = (preparedArtifactPath: string) =>
   path.join(path.dirname(preparedArtifactPath), "release-posts.json");
@@ -222,7 +224,7 @@ export async function checkReleasePosts({
       }
     }
   };
-  const check = async ({ postId, slug }: PostOwner) => {
+  const check = async ({ postId, slug, operationId }: PostOwner) => {
     const decision = await readDecision(slug);
     let address = postRoutePath(slug, false);
     let reason: string | null;
@@ -235,7 +237,13 @@ export async function checkReleasePosts({
     }
     if (reason === null) return;
     const shown = await shownNow(`${target.origin}${address}`, headers, fetchPublic, wait);
-    (shown ? broken : alreadyBroken).push({ postId, path: address, reason, selected: reasons.get(postId)! });
+    (shown ? broken : alreadyBroken).push({
+      postId,
+      operationId: operationId!,
+      path: address,
+      reason,
+      selected: reasons.get(postId)!,
+    });
   };
   try {
     let next = 0;

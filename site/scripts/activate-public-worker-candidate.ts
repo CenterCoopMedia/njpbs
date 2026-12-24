@@ -39,7 +39,7 @@ const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-b
     candidate: PublicWorkerCandidate;
     target?: PublicationTarget;
     headers?: Record<string, string>;
-    knownFailures?: ReadonlySet<string>;
+    knownFailures?: ReadonlyMap<string, string>;
   }): Promise<FailedPost[]>;
 };
 /** A Post that the public site does not show on the new release. */
@@ -597,7 +597,7 @@ async function activateOnce({
   /** The release runner: whoever settles this lease moves the publisher control to NEW with the pointer. */
   switchPublisher?: boolean;
   /** Posts that the check before the lease named: the release before this one does not show them either. */
-  knownFailures?: ReadonlySet<string>;
+  knownFailures?: ReadonlyMap<string, string>;
   requestJson?: RequestJson;
   requestPublication?: RequestPublication;
   acquireLeaseFn?: AcquireLease;
@@ -874,13 +874,13 @@ export async function checkPostsBeforeLease({
   target: PublicationTarget;
   publicationAccess?: PublicationAccess;
   check?: typeof checkReleasePosts;
-}): Promise<ReadonlySet<string>> {
+}): Promise<ReadonlyMap<string, string>> {
   const pointer = (await firestore.doc("system/publicDeployment").get()).data();
   // This release has the lease or the traffic already: a refusal now would only hold its record open.
   const taken =
     pointer?.candidateBuildBatchId === prepared.buildBatchId || pointer?.activeGeneration === prepared.generation;
   if (taken || !pointer?.activeCommitSha)
-    return new Set((await readReleasePostRecord(preparedArtifactPath, prepared.commitSha))?.alreadyBroken);
+    return new Map((await readReleasePostRecord(preparedArtifactPath, prepared.commitSha))?.alreadyBroken);
   const checkedAt = new Date().toISOString();
   const { posts, broken, alreadyBroken, summary } = await check({
     firestore,
@@ -900,7 +900,7 @@ export async function checkPostsBeforeLease({
     process.stderr.write(
       `This release cannot show ${alreadyBroken.length} Post(s). The live release does not show them either, so the release goes on.\n${postLines(alreadyBroken)}\n`,
     );
-  const known = alreadyBroken.map(({ postId }) => postId);
+  const known = alreadyBroken.map(({ postId, operationId }): [string, string] => [postId, operationId]);
   await writeReleasePostRecord(preparedArtifactPath, {
     schemaVersion: 1,
     commitSha: prepared.commitSha,
@@ -908,7 +908,7 @@ export async function checkPostsBeforeLease({
     posts,
     alreadyBroken: known,
   });
-  return new Set(known);
+  return new Map(known);
 }
 
 /** The operator settles a fault as "reconcile"; this names it in the log. */

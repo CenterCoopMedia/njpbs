@@ -63,6 +63,7 @@ beforeEach(async () => {
 describe("the Posts that a release reads", () => {
   it("takes the Posts changed since the last release and the newest Post of each kind", async () => {
     await db.doc("media_assets/11111111-1111-4111-8111-111111111111").set({ url: "https://media.example.org/a.jpg" });
+    const divider = { ...prose, type: "divider" };
     const image = { ...prose, type: "image", data: { assetId: "11111111-1111-4111-8111-111111111111", alt: "" } };
     const row = { ...prose, type: "row", data: { columns: [{ blocks: [{ ...prose, type: "embed" }] }] } };
     await post("older-text", { day: 1 });
@@ -71,7 +72,9 @@ describe("the Posts that a release reads", () => {
     await post("columns", { day: 4, blocks: [row] });
     await post("spanish", { day: 5, slug: "es/noticia" });
     await post("link", { day: 6, blocks: [], contentLinkMode: "custom", contentLinkUrl: "https://example.org/" });
-    await post("withdrawn", { day: 7, visible: false, blocks: [{ ...prose, type: "divider" }] });
+    await post("withdrawn", { day: 7, visible: false, blocks: [divider] });
+    await post("hidden", { day: 8, blocks: [{ ...prose, id: "r", type: "row", visible: false, data: { columns: [12] } },
+      { ...divider, layout: { rowId: "r", column: 0 } }, { ...image, visible: false }] });
     await releaseNow();
     await post("changed", { day: 1 });
 
@@ -84,7 +87,7 @@ describe("the Posts that a release reads", () => {
       link: ["newest with custom link"],
     });
     expect(summary).toMatchObject({ changed: 1, examples: 4, examplesFrom: "the newest 500 Posts" });
-    // Only a withdrawn Post has a divider, so no visible Post proves it.
+    // Only a withdrawn Post and a hidden row have a divider, so no Post proves it. The photo example is an older Post.
     expect(summary.notChecked).toEqual(expect.arrayContaining(["block divider", "live blog", "NJ Spotlight News"]));
     expect(summary.notChecked).not.toContain("block embed");
   });
@@ -113,8 +116,8 @@ describe("the check before the lease", () => {
     const fetchPublic = live({ "/posts/lost/": shown, "/posts/dark/": failed });
     const { result, render, stop } = run(fetchPublic, ["lost", "dark"]);
     const { broken, alreadyBroken, summary } = await result;
-    expect(broken).toEqual([{ postId: "lost", path: "/posts/lost/", reason: "Unknown block type", selected: expect.any(Array) }]);
-    expect(alreadyBroken).toEqual([{ postId: "dark", path: "/posts/dark/", reason: "Unknown block type", selected: expect.any(Array) }]);
+    expect(broken).toEqual([{ postId: "lost", operationId: "A".repeat(20), path: "/posts/lost/", reason: "Unknown block type", selected: expect.any(Array) }]);
+    expect(alreadyBroken).toEqual([{ postId: "dark", operationId: "A".repeat(20), path: "/posts/dark/", reason: "Unknown block type", selected: expect.any(Array) }]);
     expect(summary).toMatchObject({ rendered: 3, changed: 3 });
     expect(render).toHaveBeenCalledTimes(3);
     expect(stop).toHaveBeenCalledOnce();
@@ -174,7 +177,7 @@ describe("the renderer process", () => {
 describe("the activation command", () => {
   const prepared = { buildBatchId: "next", generation: 2, commitSha: next } as never;
   const answer = (broken: string[], alreadyBroken: string[]) => vi.fn(async () => {
-    const unshown = (id: string) => ({ postId: id, path: `/posts/${id}/`, reason: "Unknown block type", selected: [] });
+    const unshown = (id: string) => ({ postId: id, operationId: `op-${id}`, path: `/posts/${id}/`, reason: "Unknown block type", selected: [] });
     return { posts: ["fine", ...broken, ...alreadyBroken], broken: broken.map(unshown), alreadyBroken: alreadyBroken.map(unshown), summary: {} };
   });
   let release: string;
@@ -195,7 +198,7 @@ describe("the activation command", () => {
 
   it("goes on past a Post that readers do not see now, and passes it to the proof after the switch", async () => {
     const check = answer([], ["dark"]);
-    expect(await before(check)).toEqual(new Set(["dark"]));
+    expect(await before(check)).toEqual(new Map([["dark", "op-dark"]]));
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ commitSha: next, activeCommitSha: active, rendererDirectory: path.join(release, "renderer") }));
   });
 
@@ -205,14 +208,14 @@ describe("the activation command", () => {
   ])("renders nothing when this release %s", async (_state, pointer) => {
     await db.doc("system/publicDeployment").update(pointer);
     const check = answer(["lost"], []);
-    expect(await before(check)).toEqual(new Set());
+    expect(await before(check)).toEqual(new Map());
     expect(check).not.toHaveBeenCalled();
   });
 
   it("keeps the Posts that readers did not see before when the command runs again with the lease", async () => {
     await before(answer([], ["dark"]));
     await db.doc("system/publicDeployment").update({ candidateBuildBatchId: "next" });
-    expect(await before(answer(["lost"], []))).toEqual(new Set(["dark"]));
+    expect(await before(answer(["lost"], []))).toEqual(new Map([["dark", "op-dark"]]));
   });
 
   describe("the reads at the end of the release run", () => {
@@ -232,7 +235,7 @@ describe("the activation command", () => {
       await live();
       expect(await after()).toEqual([expect.objectContaining({ postId: "fine" })]);
       expect(verify).toHaveBeenCalledWith(expect.objectContaining({ candidate,
-        posts: new Set(["fine", "dark", "published-since"]), knownFailures: new Set(["dark"]) }));
+        posts: new Set(["fine", "dark", "published-since"]), knownFailures: new Map([["dark", "op-dark"]]) }));
     });
 
     it("refuses without a list, and when another release has the traffic", async () => {

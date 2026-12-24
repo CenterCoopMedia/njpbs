@@ -443,6 +443,8 @@ export async function runNoBuildCloudRelease({
       ...(target ? { target } : {}),
       ...(publicationAccess ? { publicationAccess } : {}),
     });
+    if ("failedPosts" in result)
+      console.error(JSON.stringify({ event: "release_posts_not_shown", failedPosts: result.failedPosts }));
     if (["deployed", "failed", "superseded"].includes(result.outcome)) {
       const failureReason = result.outcome === "failed" ? cloudReleaseFailureReason(stage) : null;
       if (failureReason) console.error(failureReason);

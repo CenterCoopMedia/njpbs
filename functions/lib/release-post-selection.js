@@ -11,10 +11,12 @@ const READS_TOGETHER = 300;
 
 const milliseconds = (value) => (typeof value?.toMillis === "function" ? value.toMillis() : 0);
 
-/** Every block type inside a Post, also inside the columns of a row. */
+/** Every block type that a Post shows. A hidden block, or one in a hidden row, is not rendered. */
 function blockTypes(value, found = new Set()) {
-  if (Array.isArray(value)) value.forEach((item) => blockTypes(item, found));
-  else if (value && typeof value === "object") {
+  if (Array.isArray(value)) {
+    const hidden = new Set(value.filter((item) => item?.type === "row" && item.visible === false).map(({ id }) => id));
+    for (const item of value) if (item?.visible !== false && !hidden.has(item?.layout?.rowId)) blockTypes(item, found);
+  } else if (value && typeof value === "object") {
     if (SECTION_BLOCK_CATALOG.post.includes(value.type)) found.add(value.type);
     Object.values(value).forEach((item) => blockTypes(item, found));
   }
