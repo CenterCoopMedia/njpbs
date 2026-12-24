@@ -74,6 +74,7 @@ import {
   subscribeCollectionAdditions,
 } from "../lib/upload-collections";
 import { routeChosenFiles } from "../lib/upload-router";
+import { focusAfterReply } from "../lib/focus-after-reply";
 import { MediaCollectionItems } from "./MediaCollectionItems";
 import { CollectionAudienceBadge, MediaCollectionCards } from "./MediaCollectionCards";
 import { CollectionDestinationDialog } from "../components/media/CollectionDestinationDialog";
@@ -753,7 +754,7 @@ export function MediaCollectionsLibrary({
     const clearOpened = () => {
       internalNavigation.current = true;
       setRouteParams(encodeCollectionsMediaLocation(lifecycle, scopeFilter, null), { replace: true });
-      requestAnimationFrame(() => itemsHeadingRef.current?.focus());
+      focusAfterReply(() => itemsHeadingRef.current?.focus());
     };
     if (closesViewer) clearOpened();
     try {
@@ -875,7 +876,7 @@ export function MediaCollectionsLibrary({
           records: [...previous.records.filter((item) => item.id !== result.collection.id), result.collection],
         }));
         notice.show(`${result.collection.name} created in ${parent.name}.`);
-        if (!leaving) requestAnimationFrame(() => insideHeadingRef.current?.focus());
+        if (!leaving) focusAfterReply(() => insideHeadingRef.current?.focus());
       } else if (!leaving) {
         internalNavigation.current = true;
         navigate(mediaCollectionsPath(result.collection.id));
@@ -933,7 +934,7 @@ export function MediaCollectionsLibrary({
       setEditDescription(result.collection.description);
       setEditColor(result.collection.color ?? "slate");
       setEditOpen(false);
-      if (blockerRef.current.state !== "blocked") requestAnimationFrame(() => editButtonRef.current?.focus());
+      if (blockerRef.current.state !== "blocked") focusAfterReply(() => editButtonRef.current?.focus());
       releaseNavigation("edit");
     } catch (error) {
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
@@ -1401,7 +1402,7 @@ export function MediaCollectionsLibrary({
             ? `Items were removed from ${collection.name}. Undo is unavailable for this response.`
             : `No items were removed from ${collection.name}.`,
         );
-      requestAnimationFrame(() => itemsHeadingRef.current?.focus());
+      focusAfterReply(() => itemsHeadingRef.current?.focus());
       releaseNavigation();
       return true;
     } catch (error) {

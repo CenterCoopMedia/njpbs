@@ -71,6 +71,7 @@ import {
   type LineDraft,
 } from "./cost-ledger-drafts";
 import { focusIsLost } from "../lib/focus-lost";
+import { focusAfterReply } from "../lib/focus-after-reply";
 export type { CostLedgerView, CostLedgerTransport } from "./cost-ledger-drafts";
 
 function downloadCsv(csv: string, period: string): void {
@@ -599,7 +600,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
       const read = refresh(period, undefined, hardwareOnly);
       const generation = readGeneration.current;
       await read;
-      requestAnimationFrame(() => {
+      focusAfterReply(() => {
         if (generation === readGeneration.current && focusIsLost()) {
           document.querySelector<HTMLSelectElement>('select[aria-label="Ledger month"]')?.focus();
         }

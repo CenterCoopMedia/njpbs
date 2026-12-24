@@ -19,6 +19,7 @@ import type { SourceMediaAssetSummary } from "../../lib/source-media";
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
 import { videoVersionFailure } from "../../lib/video-version-text";
 import { videoFilePeriods } from "../../lib/file-history";
+import { focusAfterReply } from "../../lib/focus-after-reply";
 import { FileHistoryList } from "./FileHistoryList";
 import { VideoReplacementReview, type WaitingVideoVersion } from "./VideoReplacementReview";
 import "./MediaReplaceButton.css";
@@ -577,7 +578,7 @@ export function VideoReplaceButton({
             setProcessing(action === "use");
             setPolling(true);
             callbacks.current.onUpdated(updated);
-            requestAnimationFrame(() => heading.current?.focus());
+            focusAfterReply(() => heading.current?.focus());
           }}
         />
       ) : null}

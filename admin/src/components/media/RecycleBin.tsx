@@ -42,6 +42,7 @@ import { MediaSearchField } from "./MediaSearchField";
 import "./RecycleBinToolbar.css";
 import "./RecycleBin.css";
 import { focusIsLost } from "../../lib/focus-lost";
+import { focusAfterReply } from "../../lib/focus-after-reply";
 
 export interface RecycleBinVideoSource {
   id: string;
@@ -705,7 +706,7 @@ export function RecycleBin({
 
   // A focused button that leaves with its row or confirmation hands focus to the bin heading.
   function focusHeadingIfLost() {
-    requestAnimationFrame(() => {
+    focusAfterReply(() => {
       if (focusIsLost()) heading.current?.focus();
     });
   }
