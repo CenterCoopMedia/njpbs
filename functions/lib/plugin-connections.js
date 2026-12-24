@@ -394,6 +394,9 @@ async function recordFeedFailure({ firestore, ref, now, reason, commit, basis, g
     const current = (await transaction.get(ref)).data();
     if (!current || current.configRevision !== basis.configRevision) return;
     const timed = feedInstant(generatedAt) !== null && Date.parse(generatedAt) <= Date.parse(now) + 300_000;
+    // Staff already decided about the declined feed and every feed before it.
+    const declined = feedInstant(current.declined?.generatedAt);
+    if (timed && declined !== null && feedInstant(generatedAt) <= declined) return;
     // A failure of the stored feed at the newest stored time is a recheck of that feed against newer
     // rules, recorded only when no other check stored a result while it ran.
     const newest = feedInstant(latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt])) ?? "";
@@ -410,7 +413,12 @@ async function recordFeedFailure({ firestore, ref, now, reason, commit, basis, g
       return;
     const after = timed
       ? generatedAt
-      : latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt, current.feedFailure?.after]);
+      : latest([
+          current.pendingData?.generatedAt,
+          current.lastGoodGeneratedAt,
+          current.declined?.generatedAt,
+          current.feedFailure?.after,
+        ]);
     // An older failure never replaces a newer one.
     if (current.feedFailure?.after && (after === null || feedInstant(after) < feedInstant(current.feedFailure.after)))
       return;

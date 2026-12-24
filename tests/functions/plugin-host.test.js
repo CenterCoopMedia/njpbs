@@ -287,6 +287,10 @@ describe("plugin host data path", () => {
     expect(log.docs.map(row => row.data().after)).toEqual([expect.objectContaining({ commit: wrong.commit, reason: "The table shows a sum." })]);
     expect(await publish(wrong)).toEqual({ stale: true });
     expect(await live()).toBe(before);
+    // A slow check of the declined feed cannot report a failure that no decision could clear.
+    await pluginConnections.recordFeedFailure({ firestore: db, ref: connectionRef(db, "data-hub", "electricity"), now: new Date().toISOString(),
+      reason: "Late.", commit: wrong.commit, basis: await connection(), generatedAt: wrong.generatedAt });
+    expect((await connection()).feedFailure).toBeNull();
 
     // A later feed waits again, and its approval publishes only that feed.
     expect(await publish(await feed(release(19)))).toEqual({ pendingApproval: true });
