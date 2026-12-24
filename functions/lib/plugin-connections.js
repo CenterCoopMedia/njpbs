@@ -17,6 +17,8 @@ const PLUGINS = "cmsPlugins";
 const PLUGIN_VERSIONS = "cmsPluginVersions";
 const PLUGIN_CONNECTIONS = "cmsPluginConnections";
 const PLUGIN_CONNECTION_ACTIONS = Object.freeze(["connect", "approve", "pause", "resume"]);
+/** Staff decisions about feeds that need no new connection revision. */
+const PLUGIN_FEED_DECISIONS = Object.freeze(["decline", "reviewFeeds"]);
 // A pending feed older than this needs a newer feed before approval.
 const FEED_MAX_AGE_SECONDS = 30 * 86400;
 
@@ -103,11 +105,13 @@ function view(record) {
     "feedFailure",
     "pendingDigest",
     "publicationRevision",
+    "declined",
   ];
   // The waiting feed in staff terms: when the plugin made it and how many data points it carries.
   const points = record.pendingData?.release?.points;
   return {
     ...Object.fromEntries(keys.map((key) => [key, record[key] ?? null])),
+    reviewFeeds: record.reviewFeeds === true,
     pendingCommit: record.pendingData?.commit ?? null,
     pendingGeneratedAt: record.pendingData?.generatedAt ?? null,
     pendingPointCount: Array.isArray(points) ? points.length : null,
@@ -211,6 +215,8 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
         lastGoodCommit: null,
         checkSequence: before?.checkSequence ?? 0,
         publicationRevision: before?.publicationRevision ?? 0,
+        reviewFeeds: before?.reviewFeeds === true,
+        declined: null,
         lease: null,
         nextPollAt: 0,
         updatedAt: now,
@@ -235,6 +241,7 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
             connection: after,
             feed: before.pendingData,
             now,
+            approving: true,
           });
         } catch (error) {
           if (error instanceof DatasetError && error.status < 500) fail(error.message, 409);
@@ -268,6 +275,56 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
   return { connection, publication: published };
 }
 
+/**
+ * Staff decide about a source's updates. `reviewFeeds` makes every feed wait for approval, not only the
+ * first. `decline` drops the waiting feed with a reason: the public release stays, and only a feed the
+ * plugin made later can wait or publish (staleFeed).
+ */
+async function decidePluginFeeds({ firestore, actor, request, now }) {
+  const ref = connectionRef(firestore, request.pluginId, request.datasetKey);
+  return firestore.runTransaction(async (transaction) => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
+    const before = (await transaction.get(ref)).data();
+    if (!before) fail("Connect a dataset first.", 409);
+    if (before.version !== request.baseVersion) fail("This connection changed. Reload it before continuing.", 409);
+    let fields, detail;
+    if (request.action === "decline") {
+      if (!before.pendingData || before.pendingDigest !== request.pendingDigest)
+        fail("The feed changed since you looked. Review it again.", 409);
+      const { commit, generatedAt } = before.pendingData;
+      const name = (await transaction.get(firestore.doc(`users/${actor.uid}`))).data()?.displayName;
+      const reason = request.reason.trim();
+      detail = { commit, digest: before.pendingDigest, reason };
+      const byName = typeof name === "string" && name ? name.slice(0, 120) : "a staff member";
+      fields = {
+        pendingData: null,
+        pendingDigest: null,
+        declined: { commit, generatedAt, reason, at: now, byName },
+        // A check that began before this decision no longer matches (unchangedSince).
+        checkSequence: (before.checkSequence ?? 0) + 1,
+      };
+    } else {
+      // The waiting feed would otherwise publish at the next check, with no decision by staff.
+      if (!request.reviewFeeds && before.pendingData) fail("Approve or decline the waiting feed first.", 409);
+      detail = { reviewFeeds: request.reviewFeeds };
+      fields = { reviewFeeds: request.reviewFeeds };
+    }
+    const after = { ...before, ...fields, version: before.version + 1, updatedAt: now, updatedBy: actor.uid };
+    transaction.set(ref, after);
+    transaction.create(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntry({
+        actorUid: actor.uid,
+        action: `plugin.connection.${request.action}`,
+        target: ref.path,
+        before: { version: before.version },
+        after: { version: after.version, ...detail },
+      }),
+    );
+    return after;
+  });
+}
+
 // A feed time the contract accepted (Z or +00:00, up to nine fraction digits), as a string that sorts in time order.
 const feedInstant = (value) => {
   const match = /^(.{19})(?:\.(\d{1,9}))?(?:Z|\+00:00)$/.exec(value ?? "");
@@ -278,7 +335,8 @@ function staleFeed(connection, feed) {
   const at = feedInstant(feed.generatedAt);
   const last = feedInstant(connection.lastGoodGeneratedAt);
   const pending = feedInstant(connection.pendingData?.generatedAt);
-  return (last !== null && at <= last) || (pending !== null && at < pending);
+  const declined = feedInstant(connection.declined?.generatedAt);
+  return (last !== null && at <= last) || (declined !== null && at <= declined) || (pending !== null && at < pending);
 }
 
 // Every stored check counts, so a hold from a check that started before it no longer matches (recordHold).
@@ -411,7 +469,18 @@ async function alreadyPublic({ transaction, datasetRef, releaseId, connection, d
  * DatasetError; a feed that still needs approval runs the whole publication, then throws
  * AwaitingApproval so that the caller rolls it back.
  */
-async function publication({ firestore, transaction, pluginId, datasetKey, plugin, version, connection, feed, now }) {
+async function publication({
+  firestore,
+  transaction,
+  pluginId,
+  datasetKey,
+  plugin,
+  version,
+  connection,
+  feed,
+  now,
+  approving = false,
+}) {
   const schemaDigest = version.schemas[datasetKey]?.digest ?? null;
   // A feed validated against another repository, version, schema or connection revision goes back to validation.
   if (
@@ -449,7 +518,9 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
     return hold("The active plugin version does not ask for automatic data updates.", "binding");
   // A feed that still needs approval runs the whole publication below, then rolls it back, so staff
   // approve only a feed that the dataset and Data Hub rules accept.
-  const awaitingApproval = connection.authorizedConfigRevision !== connection.configRevision;
+  const unauthorized = connection.authorizedConfigRevision !== connection.configRevision;
+  // The authorization stays while each feed is reviewed, because the public embed of approved data needs it.
+  const awaitingApproval = unauthorized || (connection.reviewFeeds === true && !approving);
   const datasetRef = firestore.doc(`${DATASET_COLLECTION}/${connection.config.datasetId}`);
   const dataset = (await transaction.get(datasetRef)).data();
   const blocked = await datasetHold({ firestore, transaction, dataset });
@@ -458,7 +529,7 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
   const releaseId = hash(JSON.stringify([pluginId, datasetKey, feed.commit])).slice(0, 32);
   if (await alreadyPublic({ transaction, datasetRef, releaseId, connection, digest })) {
     // The public release already holds this data: approval publishes nothing new.
-    return awaitingApproval
+    return unauthorized
       ? { outcome: { pendingApproval: true }, fields: { ...passed, pendingData: feed, pendingDigest: digest } }
       : {
           outcome: { unchanged: true },
@@ -585,12 +656,14 @@ module.exports = {
   PLUGIN_VERSIONS,
   PLUGIN_CONNECTIONS,
   PLUGIN_CONNECTION_ACTIONS,
+  PLUGIN_FEED_DECISIONS,
   PluginError,
   staffPrincipal,
   readInstall,
   connectionRef,
   view,
   mutatePluginConnection,
+  decidePluginFeeds,
   recordHold,
   recordFeedFailure,
   publishConnectedRelease,

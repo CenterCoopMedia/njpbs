@@ -42,6 +42,7 @@ const {
   view,
   connectionRef,
   mutatePluginConnection,
+  decidePluginFeeds,
 } = require("./lib/plugin-connections");
 const { approvedDatasetId, embedProblem } = require("./lib/plugin-embed-reader");
 const { pluginIconPath } = require("./lib/plugin-icon");
@@ -96,6 +97,8 @@ const REQUEST_FIELDS = Object.freeze({
   datasetSample: ["pluginId", "datasetKey"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
   approve: ["pluginId", "datasetKey", "pendingDigest", "baseVersion"],
+  decline: ["pluginId", "datasetKey", "pendingDigest", "baseVersion", "reason"],
+  reviewFeeds: ["pluginId", "datasetKey", "baseVersion", "reviewFeeds"],
   pause: ["pluginId", "datasetKey", "baseVersion"],
   resume: ["pluginId", "datasetKey", "baseVersion"],
   activate: ["pluginId", "versionId", "baseVersion"],
@@ -125,6 +128,11 @@ const FIELD_CHECKS = Object.freeze({
     "Choose who wrote the plugin's code.",
   ],
   pendingDigest: [matches(/^[a-f0-9]{64}$/), "Reload the plugin before approving its feed."],
+  reason: [
+    (value) => typeof value === "string" && value.trim().length > 0 && value.length <= 500,
+    "Say why in 500 characters or fewer.",
+  ],
+  reviewFeeds: [(value) => typeof value === "boolean", "Choose whether each feed waits for approval."],
   repositoryId: [
     (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0,
     "Review the plugin again before installing it.",
@@ -515,7 +523,9 @@ const PLUGIN_ACTIVITY = Object.freeze({
   "plugin.enable": () => "Turned on",
   "plugin.disable": () => "Turned off",
   "plugin.remove": () => "Removed",
-  "plugin.connection.approve": () => "First feed approved",
+  "plugin.connection.approve": () => "Feed approved",
+  "plugin.connection.decline": () => "Feed declined",
+  "plugin.connection.reviewFeeds": () => "Feed review setting changed",
   "plugin.data.publish": () => "Feed published",
   "plugin.version.activate": (name) => `Updated to ${name}`,
   "plugin.version.rollback": (name) => `Returned to ${name}`,
@@ -1264,6 +1274,8 @@ const ACTIONS = {
   applyUpdate: activate,
   checkUpdate,
   reviewUpdate,
+  decline: decideFeeds,
+  reviewFeeds: decideFeeds,
   startUpdateBuild,
   stopUpdateBuild,
   rollback,
@@ -1271,6 +1283,10 @@ const ACTIONS = {
   reviewArchive,
   reviewResult,
 };
+
+async function decideFeeds(context) {
+  return { connection: view(await decidePluginFeeds(context)) };
+}
 
 function createPluginsHandler({
   firestore = db,

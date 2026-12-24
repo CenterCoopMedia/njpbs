@@ -25,7 +25,7 @@ const connection = (patch: Partial<PluginConnection>): PluginConnection => ({
   pluginId: "data-hub", datasetKey: "electricity", config: { datasetId: "rates" }, version: 3, configRevision: 1,
   authorizedConfigRevision: null, paused: false, lastCheckAt: "2026-12-03T12:00:00Z", lastSourceSuccessAt: "2026-12-03T12:00:00Z",
   lastGoodAt: null, lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "b".repeat(40), pendingDigest: "f".repeat(64),
-  pendingGeneratedAt: "2026-12-03T11:00:00Z", pendingPointCount: 12, ...patch,
+  pendingGeneratedAt: "2026-12-03T11:00:00Z", pendingPointCount: 12, reviewFeeds: false, declined: null, ...patch,
 });
 const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus => ({
   plugin: { id: "data-hub", name: "Data Hub", repository: "owner/data-hub", enabled, version: 4, activeVersionId: `data-hub-${COMMIT}`,
@@ -274,6 +274,35 @@ describe("plugin library", () => {
     expect(within(dialog).getByText("2 numbers in the table differ from the published release. 1 published date is not in this feed.")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /Example agency: Monthly prices/ })).toHaveAttribute("href", "https://example.org/prices");
     expect(calls("approve")).toHaveLength(0);
+  });
+
+  it("declines a waiting feed only with a reason, and lets a publisher approve each feed", async () => {
+    serve([status(true, [connection({ authorizedConfigRevision: 1, reviewFeeds: true })])]);
+    const view = renderAt("/plugins?plugin=data-hub");
+    let detail = await screen.findByRole("article", { name: "Data Hub" });
+    // The setting stays while a feed waits for a decision.
+    expect(within(detail).getByRole("checkbox", { name: "Approve each feed before it publishes" })).toBeChecked();
+    expect(within(detail).getByRole("checkbox")).toBeDisabled();
+    await waitFor(() => expect(within(detail).getByRole("button", { name: "Approve" })).toBeEnabled());
+    fireEvent.click(within(detail).getByRole("button", { name: "Decline" }));
+    const dialog = screen.getByRole("dialog", { name: "Decline the waiting feed for Electricity rates?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Decline feed" }));
+    expect(await within(dialog).findByText("Say why you decline this feed.")).toBeVisible();
+    expect(calls("decline")).toHaveLength(0);
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Reason" }), { target: { value: " The table shows a sum. " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Decline feed" }));
+    await waitFor(() => expect(calls("decline").map((item) => item[2])).toEqual([{ action: "decline", pluginId: "data-hub",
+      datasetKey: "electricity", baseVersion: 3, pendingDigest: "f".repeat(64), reason: "The table shows a sum." }]));
+    view.unmount();
+
+    serve([status(true, [connection({ authorizedConfigRevision: 1, pendingCommit: null, pendingDigest: null, pendingGeneratedAt: null,
+      lastGoodAt: "2026-12-02T12:00:00Z", declined: { reason: "The table shows a sum.", at: "2026-12-03T13:00:00Z", byName: "Pat Publisher" } })])]);
+    renderAt("/plugins?plugin=data-hub");
+    detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).getByText(/^Feed declined .* by Pat Publisher: The table shows a sum\.$/)).toBeVisible();
+    fireEvent.click(within(detail).getByRole("checkbox", { name: "Approve each feed before it publishes" }));
+    await waitFor(() => expect(calls("reviewFeeds").map((item) => item[2])).toEqual([{ action: "reviewFeeds", pluginId: "data-hub",
+      datasetKey: "electricity", baseVersion: 3, reviewFeeds: true }]));
   });
 
   it("lets a publisher approve, pause a held connection and change a connection's dataset at its version", async () => {

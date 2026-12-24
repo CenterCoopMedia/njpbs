@@ -113,6 +113,8 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   "plugin.version.rollback": "Plugin rolled back to the earlier version",
   "plugin.connection.connect": "Plugin dataset connected",
   "plugin.connection.approve": "Plugin data feed approved",
+  "plugin.connection.decline": "Plugin data feed declined",
+  "plugin.connection.reviewFeeds": "Plugin feed review setting changed",
   "plugin.connection.pause": "Plugin data updates paused",
   "plugin.connection.resume": "Plugin data updates resumed",
   "plugin.data.publish": "Dataset updated from a plugin feed",

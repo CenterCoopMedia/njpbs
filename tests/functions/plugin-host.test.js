@@ -256,6 +256,49 @@ describe("plugin host data path", () => {
     expect(await publish({ ...await feed(release(18.4)), generatedAt: `${last}.000000001Z` })).toEqual({ stale: true });
   });
 
+  it("holds every feed for a decision when staff ask for it, and does not offer a declined feed again", async () => {
+    const at = { pluginId: "data-hub", datasetKey: "electricity" };
+    const base = async () => ({ ...at, baseVersion: (await connection()).version });
+    const live = async () => (await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId;
+    const before = await live();
+    expect((await call({ action: "reviewFeeds", ...await base(), reviewFeeds: true }, contributor)).status).toBe(403);
+    expect((await call({ action: "reviewFeeds", ...await base(), reviewFeeds: "yes" })).status).toBe(400);
+    const on = await call({ action: "reviewFeeds", ...await base(), reviewFeeds: true });
+    // The authorization stays, because public plugin charts read it.
+    expect(on.body.connection, on.body.error).toMatchObject({ reviewFeeds: true, authorizedConfigRevision: 1, configRevision: 1 });
+    // The same numbers in a newer feed need no decision.
+    expect(await publish(await feed(release(18.4)))).toEqual({ unchanged: true });
+
+    const wrong = await feed(release(44));
+    expect(await publish(wrong)).toEqual({ pendingApproval: true });
+    expect(await live()).toBe(before);
+    expect(await call({ action: "reviewFeeds", ...await base(), reviewFeeds: false }))
+      .toMatchObject({ status: 409, body: { error: "Approve or decline the waiting feed first." } });
+    const { pendingDigest } = await connection();
+    const decline = { action: "decline", ...await base(), pendingDigest, reason: " The table shows a sum. " };
+    expect((await call(decline, contributor)).status).toBe(403);
+    expect((await call({ ...decline, reason: "  " })).status).toBe(400);
+    expect((await call({ ...decline, pendingDigest: "0".repeat(64) })).status).toBe(409);
+    // Two clicks at once record one decision.
+    expect((await Promise.all([call(decline), call(decline)])).map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect((await call({ action: "status", pluginId: "data-hub" })).body.connections[0]).toMatchObject({ pendingCommit: null,
+      declined: { reason: "The table shows a sum.", byName: expect.any(String), at: expect.any(String) } });
+    const log = await db.collection("admin_logs").where("action", "==", "plugin.connection.decline").get();
+    expect(log.docs.map(row => row.data().after)).toEqual([expect.objectContaining({ commit: wrong.commit, reason: "The table shows a sum." })]);
+    expect(await publish(wrong)).toEqual({ stale: true });
+    expect(await live()).toBe(before);
+
+    // A later feed waits again, and its approval publishes only that feed.
+    expect(await publish(await feed(release(19)))).toEqual({ pendingApproval: true });
+    const approved = await call({ action: "approve", ...await base(), pendingDigest: (await connection()).pendingDigest });
+    expect(approved.body.publication, approved.body.error).toMatchObject({ published: true });
+    expect(await publish(await feed(release(18.4)))).toEqual({ pendingApproval: true });
+    const last = await call({ action: "approve", ...await base(), pendingDigest: (await connection()).pendingDigest });
+    expect(last.body.publication, last.body.error).toMatchObject({ published: true });
+    const off = await call({ action: "reviewFeeds", ...await base(), reviewFeeds: false });
+    expect(off.body.connection).toMatchObject({ reviewFeeds: false });
+  });
+
   it("refuses or holds each unsafe feed and keeps the last good release", async () => {
     const before = (await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId;
     expect(await publish({ ...await feed(release(19)), binding: { ...(await feed(release(19))).binding, schemaDigest: "0".repeat(64) } })).toEqual({ revalidate: true });
@@ -324,7 +367,7 @@ describe("plugin host data path", () => {
     expect(status.body.connections).toHaveLength(1);
     expect(status.body.activity).toEqual(expect.arrayContaining([
       expect.objectContaining({ label: "Feed published", at: expect.any(String) }),
-      expect.objectContaining({ label: "First feed approved", at: expect.any(String) }),
+      expect.objectContaining({ label: "Feed approved", at: expect.any(String) }),
     ]));
     expect(status.body.activity.every(event => Object.keys(event).sort().join(",") === "at,id,label")).toBe(true);
     expect(status.body.activeVersion.schemaDigests.electricity).toMatch(/^[a-f0-9]{64}$/);

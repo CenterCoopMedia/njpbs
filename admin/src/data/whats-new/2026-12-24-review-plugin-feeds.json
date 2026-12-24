@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "title": "Check each plugin feed before it publishes",
+  "body": "On a plugin's page, select Approve each feed before it publishes to check the numbers every time. If a feed is wrong, select Decline and give the reason. The published numbers stay as they are.",
+  "prs": []
+}
