@@ -10,6 +10,7 @@ import {
 } from "../../../packages/content-core/src/content-model";
 import { generatedHeadingLevelAt, renderBlock } from "../../../packages/content-core/src/content-render";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles";
+import { feedImage } from "../../../packages/content-core/src/feed-image.ts";
 import { cmsImageThumbnails } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { embedPlayer } from "../../../packages/content-core/src/embed-player.ts";
 import { publicPostCategories, publicPostTopics } from "../../../packages/content-core/src/post-formats.ts";
@@ -557,8 +558,13 @@ function cdata(value: string): string {
   return `<![CDATA[${rssXmlCharacters(value).replaceAll("]]>", "]]]]><![CDATA[>")}]]>`;
 }
 
-/** The rendition closest under the feed width, else the original. */
-function feedImage(image: ExternalContentImage): { url: string; mimeType: string; width: number; height: number } {
+/** The JPEG of the image (#1184). A file that gets none has the rendition closest under the feed width, else itself. */
+function advertisedImage(
+  image: ExternalContentImage,
+  site: string,
+): { url: string; mimeType: string; width: number; height: number } {
+  const jpeg = feedImage(image, site);
+  if (jpeg) return jpeg;
   const fitting = (image.renditions ?? []).filter((item) => item.width <= FEED_IMAGE_MAX_WIDTH);
   const rendition = fitting[fitting.length - 1];
   if (!rendition || image.width <= FEED_IMAGE_MAX_WIDTH) return image;
@@ -580,8 +586,8 @@ function feedCategories(item: Pick<ExternalContentItem, "categories" | "tags">):
     .join("");
 }
 
-function feedMedia(item: Pick<ExternalContentItem, "image" | "video">): string {
-  const image = item.image ? feedImage(item.image) : null;
+function feedMedia(item: Pick<ExternalContentItem, "image" | "video">, site: string): string {
+  const image = item.image ? advertisedImage(item.image, site) : null;
   const imageDescription =
     item.image && !item.image.decorative && item.image.alt.trim()
       ? `<media:description type="plain">${xmlText(collapsedText(item.image.alt))}</media:description>`
@@ -591,7 +597,7 @@ function feedMedia(item: Pick<ExternalContentItem, "image" | "video">): string {
     : "";
   const video = item.video;
   if (!video) return imageElement;
-  const thumbnailUrl = video.thumbnailUrl ?? image?.url;
+  const thumbnailUrl = video.thumbnailUrl && video.thumbnailUrl !== item.image?.url ? video.thumbnailUrl : image?.url;
   const thumbnail = thumbnailUrl ? `<media:thumbnail url="${xmlText(thumbnailUrl)}"/>` : "";
   const title = `<media:title type="plain">${xmlText(video.title)}</media:title>`;
   const duration = video.durationSeconds ? ` duration="${video.durationSeconds}"` : "";
@@ -620,7 +626,7 @@ type RssEntrySource = Pick<
   | "video"
 > & { type: PublicFeedItem["type"]; publishedAt: string | null };
 
-export function renderRssEntry(item: RssEntrySource): RssEntry {
+export function renderRssEntry(item: RssEntrySource, site: string): RssEntry {
   const authors = item.authors.map((author) => `<dc:creator>${xmlText(author.name)}</dc:creator>`).join("");
   const pubDate = item.publishedAt ? `<pubDate>${new Date(item.publishedAt).toUTCString()}</pubDate>` : "";
   return {
@@ -637,7 +643,7 @@ export function renderRssEntry(item: RssEntrySource): RssEntry {
       categories: [...item.categories],
       tags: [...item.tags],
     },
-    xml: `<item><title>${xmlText(item.title)}</title><link>${xmlText(item.url)}</link><guid isPermaLink="false">${xmlText(item.id)}</guid><description>${xmlText(item.summary)}</description><content:encoded>${cdata(item.contentHtml)}</content:encoded>${pubDate}${authors}${feedCategories(item)}${feedMedia(item)}</item>`,
+    xml: `<item><title>${xmlText(item.title)}</title><link>${xmlText(item.url)}</link><guid isPermaLink="false">${xmlText(item.id)}</guid><description>${xmlText(item.summary)}</description><content:encoded>${cdata(item.contentHtml)}</content:encoded>${pubDate}${authors}${feedCategories(item)}${feedMedia(item, site)}</item>`,
   };
 }
 
@@ -645,6 +651,6 @@ export function renderExternalContentRss(manifest: ExternalContentManifest): str
   return renderRssChannel(
     NEWS_RSS_CHANNEL,
     manifest.homeUrl,
-    manifest.items.slice(0, RSS_ITEM_LIMIT).map(renderRssEntry),
+    manifest.items.slice(0, RSS_ITEM_LIMIT).map((item) => renderRssEntry(item, manifest.homeUrl)),
   );
 }

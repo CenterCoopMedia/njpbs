@@ -128,6 +128,7 @@ describe("development Worker configuration", () => {
       r2_buckets: [{ binding: "DURABLE_POST_WITHDRAWALS", bucket_name: development.publicationBucket }],
       services: [{ binding: "CMS_API", service: "template-dev-cms-api", entrypoint: "PublicContentEntrypoint" }],
       version_metadata: { binding: "CF_VERSION_METADATA" },
+      images: { binding: "IMAGES" },
       vars: { PUBLICATION_ENVIRONMENT: "development" },
       // Without it the bundle takes the production media host and instant Posts refuse dev photos.
       define: { __CMS_BROWSER_DEPLOYMENT_ENVIRONMENT__: '"development"' },

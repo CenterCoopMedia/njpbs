@@ -38,6 +38,8 @@
   "preview_urls": false,
   "main": "./src/public-no-build-entry.ts",
   "r2_buckets": [{ "binding": "DURABLE_POST_WITHDRAWALS", "bucket_name": "njpbs-cms-publication" }],
+  // Makes the JPEG images of the RSS feeds. The first 5,000 different images a month are free.
+  "images": { "binding": "IMAGES" },
   "compatibility_date": "2026-07-09",
   "assets": {
     "directory": "../site/dist",

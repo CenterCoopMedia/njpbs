@@ -360,6 +360,49 @@ describe("external released-content feeds", () => {
     expect(rss).not.toContain("Private working title");
   });
 
+  it("names a JPEG of the Post image, also as the thumbnail of its video (#1184)", () => {
+    const file = `news-photos/asset-1/${"a".repeat(64)}`;
+    const rss = (extension: string, width: number, height: number, blocks: CmsPostBuildData["blocks"] = []) =>
+      renderExternalContentRss(
+        createExternalContentManifest({
+          site: "https://njpbs.org/",
+          posts: [
+            {
+              ...post,
+              heroImage: {
+                assetId: "asset-1",
+                url: `https://media.njpbs.org/cms-media/${file}.${extension}`,
+                mimeType: extension === "webp" ? "image/webp" : "image/jpeg",
+                width,
+                height,
+              },
+              blocks,
+            },
+          ],
+          programs: [],
+          authors: [],
+        }),
+      );
+    const jpeg = `https://njpbs.org/feeds/images/${file}.webp.jpg`;
+    const embed: CmsPostBuildData["blocks"] = [
+      {
+        id: "video",
+        type: "embed",
+        order: 0,
+        visible: true,
+        data: { url: "https://www.youtube.com/watch?v=R1y3n7rpgSM", caption: "Evening newscast" },
+      },
+    ];
+    const large = rss("webp", 6000, 4000, embed);
+    expect(large).toContain(
+      `<media:content url="${jpeg}" type="image/jpeg" medium="image" width="1200" height="800"><media:description type="plain">A reporter at work</media:description></media:content>`,
+    );
+    expect(large).toContain(`<media:thumbnail url="${jpeg}"/>`);
+    expect(rss("jpg", 1000, 600)).toContain(
+      `<media:content url="https://media.njpbs.org/cms-media/${file}.jpg" type="image/jpeg" medium="image" width="1000" height="600">`,
+    );
+  });
+
   it("uses the episode opening, keeps article captions and reader topics, and links the video", () => {
     const episode: CmsPostBuildData = {
       ...post,

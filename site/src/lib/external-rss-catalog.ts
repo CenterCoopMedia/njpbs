@@ -98,7 +98,7 @@ export function createExternalRssCatalog(manifest: ExternalContentManifest): Rss
     const available = [...matching].filter((feed) => feed.entries.length < RSS_ITEM_LIMIT);
     if (!available.length) continue;
     for (const feed of available) feed.entries.push(entries.length);
-    entries.push(renderRssEntry(item));
+    entries.push(renderRssEntry(item, manifest.homeUrl));
     dates.push(item.publishedAt);
   }
   if (providers)
@@ -116,26 +116,29 @@ export function createExternalRssCatalog(manifest: ExternalContentManifest): Rss
         feed.entries.push(entries.length);
         dates.push(publishedAt ?? "");
         entries.push(
-          renderRssEntry({
-            id: `urn:njpbs:video:${program.slug}:${episode.slug}`,
-            type: "video",
-            title: episode.title.trim(),
-            summary,
-            url,
-            contentHtml: `<p>${escapeHtml(summary)}</p><p><a href="${escapeHtml(url)}">Watch this episode</a></p>`,
-            modifiedAt: publishedAt ?? providers.checkedAt,
-            publishedAt,
-            authors: [],
-            categories: [],
-            tags: [program.title],
-            video: {
-              kind: "player",
-              title: episode.title,
-              url: episode.playerSrc,
-              thumbnailUrl,
-              durationSeconds: episode.durationSeconds,
+          renderRssEntry(
+            {
+              id: `urn:njpbs:video:${program.slug}:${episode.slug}`,
+              type: "video",
+              title: episode.title.trim(),
+              summary,
+              url,
+              contentHtml: `<p>${escapeHtml(summary)}</p><p><a href="${escapeHtml(url)}">Watch this episode</a></p>`,
+              modifiedAt: publishedAt ?? providers.checkedAt,
+              publishedAt,
+              authors: [],
+              categories: [],
+              tags: [program.title],
+              video: {
+                kind: "player",
+                title: episode.title,
+                url: episode.playerSrc,
+                thumbnailUrl,
+                durationSeconds: episode.durationSeconds,
+              },
             },
-          }),
+            manifest.homeUrl,
+          ),
         );
       }
       feed.entries.sort((a, b) => dates[b].localeCompare(dates[a]));

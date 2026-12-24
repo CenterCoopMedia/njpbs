@@ -53,6 +53,7 @@ export function assertDevPublicWorkerBindings(bindings, rendererSha) {
           "SPANISH_POST_VERSION",
           "SPOTLIGHT_ROUTE_VERSION",
           "DURABLE_POST_WITHDRAWALS",
+          "IMAGES",
           "CF_VERSION_METADATA",
           "NO_BUILD_POST_FAMILIES",
           "LIVE_BLOG_VERSION",
@@ -79,6 +80,7 @@ export function assertDevPublicWorkerBindings(bindings, rendererSha) {
   const spanishPostVersion = bindings.find((binding) => binding?.name === "SPANISH_POST_VERSION");
   const spotlightRouteVersion = bindings.find((binding) => binding?.name === "SPOTLIGHT_ROUTE_VERSION");
   const versionMetadata = bindings.find((binding) => binding?.name === "CF_VERSION_METADATA");
+  const images = bindings.find((binding) => binding?.name === "IMAGES");
   const environment = bindings.find((binding) => binding?.name === "PUBLICATION_ENVIRONMENT");
   // Publication candidates run the shared entry, which serves dev and its rollback
   // proof only with these bindings. Gateway readbacks may still see the retired entry.
@@ -91,6 +93,7 @@ export function assertDevPublicWorkerBindings(bindings, rendererSha) {
       renderer?.type === "plain_text" &&
       /^[a-f0-9]{40}$/.test(renderer.text ?? "") &&
       (rendererSha === undefined || renderer.text === rendererSha) &&
+      (!images || images.type === "images") &&
       (!withdrawals || (withdrawals.type === "r2_bucket" && withdrawals.bucket_name === "njpbs-dev-cms-publication")) &&
       optionalRenderers.every(
         (binding) => binding.type === "plain_text" && (binding.text === "" || binding.text === renderer.text),
