@@ -249,6 +249,6 @@ async function serve(
   });
   const page = await storyUnavailableResponse(request, author, fetchAsset);
   if (target.environment !== "development") return page;
-  const linked = withArchiveSitemap(request, withTopicLinks(request, page));
+  const linked = await withArchiveSitemap(request, withTopicLinks(request, page));
   return withMainStory(request, linked, (slug) => env.CMS_API.getSpotlightMainStory(slug));
 }
