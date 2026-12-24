@@ -25,7 +25,7 @@ const {
 const { HOME_REFRESH_REASONS, readHomeRefreshHealthInTransaction } = require("./home-refresh-health");
 const { nextPublishingStatus, PUBLISHING_STATUS_PATH } = require("./publishing-status");
 const ALERT_LEASE_MS = 5 * 60_000;
-// Ten names stay under the 4,096 characters of a Telegram message.
+// Ten names stay under the 4,000 characters of one alert (staff-access-notification.js).
 const ALERT_TITLE_LENGTH = 200;
 const RESUME_GRACE_MS = 5 * 60_000;
 const REBUILD_ALERT_AFTER_MS = 15 * 60_000;
@@ -275,8 +275,8 @@ async function readFamilyHealthInTransaction({ firestore, transaction, time }) {
   return states;
 }
 
-// The existing minute scheduler and staff alert credentials deliver these fixed,
-// public-only messages. A durable lease bounds duplicates and retries per outage.
+// The existing minute scheduler hands these fixed, public-only messages to the
+// fleet coordinator (staff-access-notification.js). A durable lease bounds duplicates and retries per outage.
 async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger, capacity = false }) {
   // Capacity persists across context regenerations. Give it its own instance
   // of the existing alert lease so outages can recover independently.

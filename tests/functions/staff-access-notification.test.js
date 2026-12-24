@@ -260,3 +260,24 @@ describe("staff access request notifications", () => {
     });
   });
 });
+
+describe("publishing alerts (post-background-alerts.js)", () => {
+  const rows = async () => (await db.collection(notification.STAFF_ACCESS_NOTIFICATION_COLLECTION).get()).docs.map((row) => row.data());
+
+  it("wait for the fleet coordinator, and nothing sends them to Telegram", async () => {
+    const telegramClient = { sendMessage: vi.fn() };
+    const text = 'NJ PBS site update op-1: 1 Post fails its public check: "A <b>title</b>" (post-1).';
+    const id = await notification.queuePublishingAlert(db, text, NOW);
+    expect(await rows()).toEqual([expect.objectContaining({ eventType: "publishing", message: text, state: "for_coordinator" })]);
+    expect(await notification.deliverStaffAccessNotification(id, { firestore: db, telegramClient, chatId: "1", now: () => NOW })).toEqual({ state: "skipped" });
+    expect(await notification.processPendingStaffAccessNotifications({ firestore: db, telegramClient, chatId: "1", now: () => NOW })).toEqual([]);
+    expect(telegramClient.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("keep each alert, also when a later one has the same text, and refuse an empty one", async () => {
+    await notification.queuePublishingAlert(db, "NJ PBS listings: blocked.", NOW);
+    await notification.queuePublishingAlert(db, "NJ PBS listings: blocked.", NOW);
+    expect(await rows()).toHaveLength(2);
+    await expect(notification.queuePublishingAlert(db, " ", NOW)).rejects.toThrow("needs a text");
+  });
+});
