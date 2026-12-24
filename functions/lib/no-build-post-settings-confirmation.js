@@ -53,7 +53,7 @@ async function postSettingsCoverage({
   codeCapture,
   showsPost = everyPost,
   proved = [],
-  onProof = () => {},
+  onProof = undefined,
 }) {
   const provedEntries = new Map(proved.map(({ entry }) => [entry.postId, entry]));
   const recordId = identity.recordId ?? identity.documentId;
@@ -168,7 +168,7 @@ async function postSettingsCoverage({
     if (provedEntries.has(row.id)) return { entry: provedEntries.get(row.id) };
     const { reads, transaction } = recordedReads(shared);
     const result = await provePost(row, transaction);
-    if (result.entry) onProof({ entry: result.entry, reads });
+    if (result.entry) onProof?.({ entry: result.entry, reads });
     return result;
   });
   for (const result of results) {

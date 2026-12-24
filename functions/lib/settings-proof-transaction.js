@@ -64,10 +64,12 @@ const versionsOf = (rows) => rows.docs.map((row) => `${row.ref.path} ${versionOf
  * A record with a publish time in the future changes the proof at that time without a new version. */
 function recordedReads(transaction) {
   const reads = { documents: new Map(), queries: [], opensAt: Infinity, complete: true };
+  // The proof takes its own clock after this, so no publish time can pass unseen between the two.
+  const startedAt = Date.now();
   function recordOpening(row) {
     for (const field of ["publishAt", "published.publishedAt"]) {
       const instant = parsePublishInstant(row.get(field));
-      if (instant > Date.now()) reads.opensAt = Math.min(reads.opensAt, instant);
+      if (instant > startedAt) reads.opensAt = Math.min(reads.opensAt, instant);
     }
   }
   function recordDocument(row) {
