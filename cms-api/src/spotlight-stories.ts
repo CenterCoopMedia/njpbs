@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { archiveTitleKey } from "../../packages/content-core/src/archive-authors";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
 import { hasServerCredential } from "./record-code";
 
@@ -165,24 +166,32 @@ export class SpotlightStories extends DurableObject<Env> {
   }
 
   /**
-   * Some stories are in the archive two times, with one title and one date. Often one is a teaser of
-   * the other. Both keep their address, and the lists show one: the copy from the old site before a
-   * Post, and then the lowest number, which is the full story. Author pages use the same rule.
+   * Some stories are in the archive two times: with one title on one day, or as a Post that staff
+   * published within a day of the copy from the old site. Both keep their address, and the lists show
+   * one: the copy from the old site with the lowest number, which is the full story, or the first Post.
    */
   #double() {
     if (this.#doubles) return this.#doubles;
-    const rows = this.ctx.storage.sql
-      .exec<{ n: number; slug: string; main: string }>(
-        `SELECT n, slug, main FROM (
-          SELECT n, slug, first_value(slug) OVER copies AS main, row_number() OVER copies AS place FROM story
-          WINDOW copies AS (PARTITION BY title, date ORDER BY id NOT LIKE 'wp-%', length(id), id)
-        ) WHERE place > 1`,
-      )
-      .toArray();
-    return (this.#doubles = {
-      listed: `n NOT IN (${rows.map(({ n }) => n).join(",")})`,
-      main: new Map(rows.map(({ slug, main }) => [slug, main])),
-    });
+    const first = new Map<string, string>();
+    const nextDay = new Map<string, string>();
+    const main = new Map<string, string>();
+    const others: number[] = [];
+    const rows = this.ctx.storage.sql.exec<{ n: number; old: number; slug: string; title: string; date: string }>(
+      "SELECT n, id LIKE 'wp-%' AS old, slug, title, date FROM story ORDER BY old DESC, length(id), id",
+    );
+    for (const { n, old, slug, title, date } of rows) {
+      const key = (shift = 0) =>
+        `${new Date(Date.parse(date) + shift * 86_400_000).toISOString().slice(0, 10)} ${archiveTitleKey(title)}`;
+      const copy = first.get(key()) ?? (old ? undefined : nextDay.get(key()));
+      if (copy) {
+        others.push(n);
+        main.set(slug, copy);
+        continue;
+      }
+      first.set(key(), slug);
+      if (old) for (const shift of [-1, 1]) nextDay.set(key(shift), slug);
+    }
+    return (this.#doubles = { listed: `n NOT IN (${others.join(",")})`, main });
   }
 
   /** The address that the lists show for this story, when they show another one. */
