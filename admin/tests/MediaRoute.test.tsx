@@ -15,6 +15,7 @@ import { resetUploadRouter, routeChosenFiles, uploadRouterSnapshot } from "../sr
 import { hasActiveUploads, resetUploadBatches, uploadBatchRows } from "../src/lib/upload-batch-store";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { forgetDisplayChoices } from "../src/lib/account-display";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
 import { HistoryLayersProvider } from "../src/lib/history-layers";
 import { readRecentTags } from "../src/lib/recent-media-tags";
@@ -437,6 +438,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   installMediaFeedbackFetch();
   localStorage.clear();
+  forgetDisplayChoices();
   mocks.meaningAsset = null;
   mocks.meaningProps = [];
   mocks.meaningMounts = 0;
@@ -3078,7 +3080,7 @@ describe("MediaRoute images toolbar", () => {
     expect(name).toBeDisabled();
     expect(name).toHaveAccessibleDescription("Always shown");
     // Sort has its own control, and no row shows a value nobody can change.
-    expect(within(panel).getAllByRole("combobox").map((row) => row.getAttribute("id")?.split("-").at(-1))).toEqual(["density"]);
+    expect(within(panel).getAllByRole("combobox").map((row) => row.getAttribute("id")?.split("-").at(-1))).toEqual(["density", "page"]);
     expect(within(panel).getAllByRole("button", { name: /^Reset/ })).toHaveLength(1);
     fireEvent.click(within(panel).getByRole("radio", { name: "Large" }));
     fireEvent.change(within(panel).getByLabelText("Density"), { target: { value: "compact" } });
@@ -3089,6 +3091,35 @@ describe("MediaRoute images toolbar", () => {
     expect(meta()).toEqual([["type", "Image"], ["category", " · Newsroom"], ["size", " · 2.0 KB"], ["tags", " · 4 tags"]]);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(mocks.list).toHaveBeenCalledTimes(calls);
+  });
+
+  it("loads page 1 again with another number of items per page, and Reset returns to 30", async () => {
+    mocks.list.mockImplementation(cursorPagedList(2));
+    renderRoute("/media/images");
+    const pager = await screen.findByRole("navigation", { name: "Media pages" });
+    expect(mocks.list.mock.calls.at(-1)?.[1]).not.toHaveProperty("pageSize");
+    fireEvent.click(within(pager).getByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[1]).toMatchObject({ cursor: cursorTokens[0] }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    const perPage = within(screen.getByRole("dialog", { name: "Display" })).getByRole("combobox", { name: "Per page" });
+    expect(perPage).toHaveValue("30");
+    fireEvent.change(perPage, { target: { value: "90" } });
+    await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[1]).toMatchObject({ pageSize: 90, page: 1 }));
+    expect(mocks.list.mock.calls.at(-1)?.[1]).not.toHaveProperty("cursor");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset to default" }));
+    expect(perPage).toHaveValue("30");
+    await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[1]).not.toHaveProperty("pageSize"));
+  });
+
+  it("keeps the page size while details are unsaved, and says why", async () => {
+    renderRoute("/media/images?selected=asset-one");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Unsaved name" } });
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    const perPage = within(screen.getByRole("dialog", { name: "Display" })).getByRole("combobox", { name: "Per page" });
+    expect(perPage).toBeDisabled();
+    expect(perPage).toHaveAccessibleDescription("Save or discard details first.");
   });
 
   it("opens Display with Shift+V", async () => {

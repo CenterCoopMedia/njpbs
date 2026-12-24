@@ -2,7 +2,7 @@
 // column gets the room. The wide column is not stored on its own: it is read from the stored
 // Watch & details width, so a width staff set by dragging the separator and the Wide column
 // choice can never disagree. Player size and the mini player's corner offset are stored together
-// in this browser. Changing either changes only attributes and CSS on the same elements, so the
+// with the account (account-display.ts). Changing either changes only attributes and CSS on the same elements, so the
 // video never remounts and playback continues.
 export const VIDEO_CONTEXT_MIN_PERCENT = 30;
 export const VIDEO_CONTEXT_MAX_PERCENT = 70;
@@ -11,9 +11,11 @@ export const VIDEO_WIDE_VIDEO_PERCENT = 60;
 /** Watch & details width when Transcript is the wide column. */
 export const VIDEO_WIDE_TRANSCRIPT_PERCENT = 34;
 const VIDEO_CONTEXT_STEP_PERCENT = 2;
-const VIDEO_CONTEXT_WIDTH_KEY = "cms.video-viewer.context-width";
-const VIDEO_PLAYER_KEY = "cms.video-viewer.player";
+export const VIDEO_CONTEXT_WIDTH_KEY = "cms.video-viewer.context-width";
+export const VIDEO_PLAYER_KEY = "cms.video-viewer.player";
 const MINI_CORNER = { x: 24, y: 24 };
+
+type Store = Pick<Storage, "getItem" | "setItem">;
 
 export type VideoPlayerSize = "large" | "compact" | "mini";
 export type VideoWideColumn = "video" | "transcript";
@@ -65,9 +67,9 @@ export function stepMiniOffset(
   return next ? clampMiniOffset(next[0], next[1], size) : null;
 }
 
-export function readVideoPlayerLayout(): VideoPlayerLayout {
+export function readVideoPlayerLayout(store: Store): VideoPlayerLayout {
   try {
-    const raw = JSON.parse(globalThis.localStorage?.getItem(VIDEO_PLAYER_KEY) ?? "null") as {
+    const raw = JSON.parse(store.getItem(VIDEO_PLAYER_KEY) ?? "null") as {
       size?: unknown;
       miniOffset?: { x?: unknown; y?: unknown };
     } | null;
@@ -85,9 +87,9 @@ export function readVideoPlayerLayout(): VideoPlayerLayout {
   }
 }
 
-export function storeVideoPlayerLayout(layout: VideoPlayerLayout) {
+export function storeVideoPlayerLayout(store: Store, layout: VideoPlayerLayout) {
   try {
-    globalThis.localStorage?.setItem(VIDEO_PLAYER_KEY, JSON.stringify(layout));
+    store.setItem(VIDEO_PLAYER_KEY, JSON.stringify(layout));
   } catch {
     // Blocked storage keeps the player size for this open viewer only.
   }
@@ -135,19 +137,19 @@ export function videoContextBounds(workspaceWidth: number, paneMinimum = videoPa
   return { min: only, max: only };
 }
 
-export function readVideoContextWidth(): number | undefined {
+export function readVideoContextWidth(store: Store): number | undefined {
   try {
-    const raw = globalThis.localStorage?.getItem(VIDEO_CONTEXT_WIDTH_KEY);
-    if (raw === null || raw === undefined || raw.trim() === "") return undefined;
+    const raw = store.getItem(VIDEO_CONTEXT_WIDTH_KEY);
+    if (raw === null || raw.trim() === "") return undefined;
     return clampVideoContextWidth(Number(raw));
   } catch {
     return undefined;
   }
 }
 
-export function storeVideoContextWidth(value: number) {
+export function storeVideoContextWidth(store: Store, value: number) {
   try {
-    globalThis.localStorage?.setItem(VIDEO_CONTEXT_WIDTH_KEY, String(value));
+    store.setItem(VIDEO_CONTEXT_WIDTH_KEY, String(value));
   } catch {
     // Blocked storage keeps the resized panes for this open viewer only.
   }

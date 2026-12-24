@@ -20,7 +20,8 @@ Use the same library controls available for other media:
 2. Open **Filter** to choose a Category or a Tag. Applied choices appear as
    removable chips. **Clear all** clears the search and filters.
 3. Use **Display** to switch between cards and rows, change their size or
-   density, choose visible fields, and set the sort order.
+   density, choose visible fields, and set how many items a page holds. Use
+   **Sort** for the order.
 4. Use **First**, **Previous**, and **Next** to move through the indexed result
    pages.
 
