@@ -223,6 +223,7 @@ import { EditorWorkspace, type LoadedRecord, type PageContent, type Surface } fr
 import { QueueList, type QueueItem } from "../components/QueueList";
 import { TranscriptionCredentials } from "../components/TranscriptionCredentials";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
+import { MediaAlertPreference } from "../components/MediaAlertPreference";
 import { PluginsSurface } from "../routes/PluginsRoute";
 import DatasetLibraryDialog from "../components/DatasetLibraryDialog";
 import { VideoTranscriptVariants } from "../components/VideoTranscriptVariants";
@@ -5091,6 +5092,19 @@ export const SHOTS: Shot[] = [
         <TranscriptionCredentials
           getIdToken={galleryToken}
           principal={{ id: "gallery-admin", grants: [{ role: "admin", sections: [] }] }}
+        />
+      </div>
+    ),
+  },
+  {
+    id: "media-alert-email",
+    title: "Account settings: media alert email",
+    note: "Email is on, and one kind is left out. The visual spec answers the save.",
+    render: () => (
+      <div className="account-settings">
+        <MediaAlertPreference
+          getIdToken={galleryToken}
+          profile={{ preferences: { mediaAlerts: { email: true, emailSkip: ["resolved"] } } }}
         />
       </div>
     ),
