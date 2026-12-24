@@ -1499,7 +1499,7 @@ tr:focus-within .browse-row-inline {
     display: flex;
     flex: 1 1 0;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     align-self: center;
     gap: 0 var(--cms-space-2);
     padding: 0;
