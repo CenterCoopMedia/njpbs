@@ -5,7 +5,7 @@ import type { CollectionEntry } from "astro:content";
 import { getImage } from "astro:assets";
 import { resolveCmsResponsiveImage } from "../lib/cms-responsive-image";
 import { renderRichText } from "../../../packages/content-core/src/content-model";
-import { isIncorrectProgramArtwork } from "../lib/program-artwork";
+import { isIncorrectProgramArtwork, PROGRAM_ARTWORK_SIZES } from "../lib/program-artwork";
 
 interface Props {
   entry: CollectionEntry<"cmsPrograms">;
@@ -22,8 +22,6 @@ const prepared =
 const art = isIncorrectProgramArtwork(program.path, program.keyArt)
   ? null
   : (prepared ?? (program.keyArt ? await resolveCmsResponsiveImage(program.keyArt, "content", getImage) : null));
-// From 64rem, the picture takes one of two columns.
-const artSizes = "(min-width: 87rem) 41rem, (min-width: 64rem) 47vw, calc(100vw - 2rem)";
 const artLoading = createPageImageLoading()(art, "lcp");
 ---
 
@@ -46,12 +44,12 @@ const artLoading = createPageImageLoading()(art, "lcp");
   {art && (
     <picture class="program__art">
       {art.sources?.map((source) => (
-        <source type={source.type} srcset={source.srcset} sizes={art.srcset && artSizes} />
+        <source type={source.type} srcset={source.srcset} sizes={art.srcset && PROGRAM_ARTWORK_SIZES} />
       ))}
       <img
         src={art.url}
         srcset={art.srcset}
-        sizes={art.srcset && artSizes}
+        sizes={art.srcset && PROGRAM_ARTWORK_SIZES}
         width={art.width}
         height={art.height}
         alt={program.keyArtDecorative ? "" : program.keyArtAlt}
