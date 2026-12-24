@@ -385,7 +385,14 @@ async function storeCompletedAsset(
   actor = { uid: session.actorUid },
   adminLogEntryFn = adminLogEntry,
 ) {
-  if (session.replacement)
+  const sessionRef = firestore.collection(COLLECTION).doc(session.id);
+  if (session.replacement) {
+    // A failed last step gave the place back, and a replacement without one is refused for good.
+    // Without a free place this throws, and the finished file waits for the next try.
+    await firestore.runTransaction(async (transaction) => {
+      const current = (await transaction.get(sessionRef)).data();
+      if (current?.status === "completing") await reservePreviewAdmission(transaction, firestore, session);
+    });
     return require("./lib/source-video-replacement").storeReplacementCandidate({
       firestore,
       session,
@@ -393,7 +400,7 @@ async function storeCompletedAsset(
       actor,
       audit: adminLogEntryFn,
     });
-  const sessionRef = firestore.collection(COLLECTION).doc(session.id);
+  }
   const assetRef = firestore.collection("mediaSourceAssets").doc(asset.id);
   const statsRef = firestore.collection("mediaSourceStats").doc(asset.sourceId);
   return firestore.runTransaction(async (transaction) => {
@@ -845,7 +852,17 @@ async function completeUpload({
 
 // The last step of an upload, for a person's request and for the sweep. After a failure a person can send parts
 // again (`reopen`); the sweep leaves the upload in the last step, so its next run tries again.
-async function finishUpload({ actor, adminLogEntryFn, authorize, firestore, now, reopen, session, source, uploader }) {
+async function finishUpload({
+  actor,
+  adminLogEntryFn,
+  authorize,
+  firestore,
+  now,
+  reopen = true,
+  session,
+  source,
+  uploader,
+}) {
   let head = session.status === "completing" ? await tryCompletedHead(uploader, source, session) : null;
   if (!head) {
     let parts;
