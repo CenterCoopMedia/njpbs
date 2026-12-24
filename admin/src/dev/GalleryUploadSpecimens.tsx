@@ -31,6 +31,12 @@ import { GALLERY_COLLECTION_ID, useGalleryMediaTransport } from "./gallery-media
 // collection), one saved before staff stopped it, and one failed with its file kept.
 // The real shell tray and the real library grid read the store, so the grid shows its progress
 // card first. Everything is local; nothing is sent.
+const GALLERY_UPLOAD_DEFAULTS = {
+  credit: "Shore desk",
+  license: "",
+  collectionId: null,
+  optimizeToWebp: true,
+};
 const GALLERY_OPEN_COLLECTION = { id: GALLERY_COLLECTION_ID, name: "Statehouse reporting package" };
 
 function seedUploadTray() {
@@ -149,6 +155,8 @@ export function MediaUploadDialogGallery({
         <UploadDialogBody
           caller={undefined}
           openCollection={{ collection: GALLERY_OPEN_COLLECTION }}
+          defaults={GALLERY_UPLOAD_DEFAULTS}
+          onSaveDefaults={async () => undefined}
           categories={categories}
           canUploadCategory={(category) => canUploadMedia(principal, category)}
           defaultCategory={authorizedMediaUploadCategory(principal, categories) ?? ""}
@@ -219,6 +227,8 @@ function GalleryUploadDialog({
       <UploadDialogBody
         caller={caller}
         openCollection={openCollection}
+        defaults={GALLERY_UPLOAD_DEFAULTS}
+        onSaveDefaults={async () => undefined}
         categories={GALLERY_MEDIA_CATEGORIES}
         canUploadCategory={(category) => canUploadMedia(principal, category)}
         defaultCategory={authorizedMediaUploadCategory(principal, GALLERY_MEDIA_CATEGORIES) ?? ""}

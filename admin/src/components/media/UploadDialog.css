@@ -111,6 +111,53 @@
   background: var(--cms-surface-chrome);
 }
 
+/* What every file starts with: one line, and its fields only when asked for. */
+.upload-dialog-starting,
+.upload-dialog-starting-fields {
+  display: grid;
+  gap: var(--cms-space-3);
+  min-width: 0;
+}
+
+.upload-dialog-starting-line,
+.upload-dialog-starting-save {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cms-space-3);
+}
+
+.upload-dialog-starting-line p,
+.upload-dialog-starting-save p {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--cms-font-sm);
+  color: var(--cms-ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.upload-dialog-starting-line strong {
+  color: var(--cms-ink);
+}
+
+/* The button and the text that replaces it take the same height, so nothing below moves. */
+.upload-dialog-starting-save {
+  min-height: var(--studio-control-height, var(--target-comfortable));
+}
+
+.upload-dialog-starting .button {
+  flex: none;
+}
+
+.upload-dialog-starting-fields > label:not(.upload-dialog-check) {
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--cms-font-sm);
+  font-weight: 600;
+  color: var(--cms-ink-secondary);
+}
+
 .upload-dialog-collection {
   display: grid;
   gap: 0.25rem;

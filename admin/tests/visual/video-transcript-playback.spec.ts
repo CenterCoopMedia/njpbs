@@ -51,7 +51,7 @@ for (const width of [1280, 390]) test(`transcript playback and timed comments at
   await expect(page.locator("video")).toBeInViewport();
   await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBeCloseTo(8.12, 1);
   await expect(transcript.getByRole("button", { name: "Following playback", exact: true })).toHaveAttribute("aria-pressed", "true");
-  const seek = page.getByRole("slider", { name: "Review video position", exact: true });
+  const seek = page.getByRole("slider", { name: "Comments bar, video position", exact: true });
   await seek.focus(); await expect(seek).toHaveValue("8.12"); await seek.press("ArrowRight");
   await expect.poll(() => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(8.12);
   const markers = page.getByRole("toolbar", { name: "Comment markers" });
@@ -92,7 +92,7 @@ test("playback loads later saved passages once and preserves explicit retry afte
   const edit = transcript.getByRole("button", { name: "Edit transcript", exact: true });
   await edit.focus();
   await page.locator("video").evaluate((video: HTMLVideoElement) => { video.currentTime = 8; });
-  await expect(page.getByRole("slider", { name: "Review video position", exact: true })).toHaveValue("8");
+  await expect(page.getByRole("slider", { name: "Comments bar, video position", exact: true })).toHaveValue("8");
   await expect(edit).toBeFocused();
   expect(cursorReads).toBe(0);
   await page.locator("video").focus();

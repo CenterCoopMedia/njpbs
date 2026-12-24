@@ -18,15 +18,16 @@ Two columns, side by side when both fit:
 - **Watch & details**, on the left: the player, **Clip, copies and exports**,
   and the **Details**, **Comments** and **Your review** tabs. **Clip, copies
   and exports** is closed at first and holds **Create a clip**, the broadcast
-  copy and the exports. The help button beside the seek bar lists the player's
-  keys. In a tall window the player is larger. A small video grows
-  to one and a half times its own width at most.
+  copy and the exports. The **Comments** bar under the player shows where each
+  comment is, opens it, and seeks in steps of 0.01 seconds. The help button
+  beside it lists the player's keys. In a tall window the player is larger. A
+  small video grows to one and a half times its own width at most.
 - **Transcript**, on the right: the transcript, or the form that requests one.
 
 At narrow widths, the player and the transcript share one scroll. **Clip**,
 **Transcribe**, **Details** and **Comments** stay in a bar at the bottom of the
-screen. Clip, Details and Comments open sheets over the page. Escape or Back closes the top sheet and
-leaves the window open.
+screen. Clip, Details and Comments open sheets over the page. Escape or Back
+closes the top sheet and leaves the window open.
 
 **View**, beside **Clip, copies and exports**, holds the player size and the wide
 column. The transcript buttons show icons. Each one has a tooltip and a name for screen readers. Staff who choose text

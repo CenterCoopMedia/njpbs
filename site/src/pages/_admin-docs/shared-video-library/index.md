@@ -310,8 +310,10 @@ dialog for videos, images, PDFs and WAV audio. Each file goes to its own tab.
 
 Upload a file only when the shared library does not already contain the video.
 
-1. To put every file in one collection, choose it under **Collection for every
-   file**. You can change the collection for a single file in its details.
+1. Look at **Every file starts with**. It shows the collection, credit and
+   license that each file gets. Select **Change** to use other values for this
+   upload, or to save them as your defaults. You can change a single file in its
+   details.
 2. Drop your files in the dialog, or select **Choose files**. Each row says
    where the file will go, such as "goes to Videos and Budget week".
 3. Select a row to review its title, description, rights review, credit,

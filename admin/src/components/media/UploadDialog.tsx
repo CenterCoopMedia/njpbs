@@ -54,6 +54,8 @@ import {
 import { closeUploadDialog, type UploadDialogReuse, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
 import { useUploadCollections } from "../../lib/use-upload-collections";
+import { saveUploadDefaults } from "../../lib/media-preferences-store";
+import { readUploadDefaults, type UploadDefaults } from "../../lib/upload-defaults";
 import {
   COLLECTION_GROUP_LABELS,
   MEDIA_COLLECTION_LIST_SCOPES,
@@ -80,6 +82,7 @@ import { SCOPED_UPLOAD_ACCEPT, useMediaUploadQueue, type MediaUploadQueue } from
 import { mediaLabels } from "../../lib/media-labels";
 import { shootLocationProblem } from "../../lib/shoot-location";
 import { ShootLocationField } from "./ShootLocationField";
+import { UploadStartingDetails } from "./UploadStartingDetails";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./UploadDialog.css";
 import { focusIsLost } from "../../lib/focus-lost";
@@ -125,10 +128,15 @@ type OpenCollection =
     };
 
 /**
- * The collection page the dialog was opened from. Its name and the account's access are read before
+ * The collection page the dialog was opened from, or else the account's default collection. Its name and the account's access are read before
  * the dialog shows its form, so the form never promises a collection it cannot add to.
  */
-export function useOpenCollection(collectionId: string | undefined, getIdToken: () => Promise<string>) {
+export function useOpenCollection(
+  collectionId: string | undefined,
+  getIdToken: () => Promise<string>,
+  /** The collection is the account's default, not the page behind the dialog. */
+  isDefault = false,
+) {
   const [state, setState] = useState<OpenCollection>({ status: collectionId ? "loading" : "ready" });
   useEffect(() => {
     if (!collectionId || state.status !== "loading") return;
@@ -146,7 +154,10 @@ export function useOpenCollection(collectionId: string | undefined, getIdToken: 
       } catch (error) {
         next =
           error instanceof HttpError && [400, 403, 404].includes(error.status)
-            ? { status: "ready", note: "You cannot open this collection, so these files do not go there." }
+            ? {
+                status: "ready",
+                note: `You cannot open ${isDefault ? "your default" : "this"} collection, so these files do not go there.`,
+              }
             : { status: "failed" };
       }
       if (alive) setState(next);
@@ -154,7 +165,7 @@ export function useOpenCollection(collectionId: string | undefined, getIdToken: 
     return () => {
       alive = false;
     };
-  }, [collectionId, getIdToken, state.status]);
+  }, [collectionId, getIdToken, isDefault, state.status]);
   return {
     state,
     retry: () => setState({ status: "loading" }),
@@ -164,8 +175,10 @@ export function useOpenCollection(collectionId: string | undefined, getIdToken: 
 
 /** The dialog the shell opens. It finds the video library and the upload categories first. */
 export default function UploadDialog({ request }: { request: UploadDialogRequest }) {
-  const { user, principal } = useShell();
+  const { user, principal, userDoc } = useShell();
   const { getIdToken } = useAuth();
+  // Read once: a default saved from this form must not change what the form already shows.
+  const [defaults] = useState(() => readUploadDefaults(userDoc?.preferences));
   const { state: categoryRegistry, reload: reloadCategories } = useMediaCategories();
   const caller = request.caller;
   const takesVideo = !caller || caller.scope === "video";
@@ -191,7 +204,11 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
     };
   }, [getIdToken, videoSource]);
   const [requestClose, setRequestClose] = useState<() => void>(() => () => closeUploadDialog());
-  const openCollection = useOpenCollection(request.collectionId, getIdToken);
+  const openCollection = useOpenCollection(
+    request.collectionId ?? defaults.collectionId ?? undefined,
+    getIdToken,
+    !request.collectionId,
+  );
   let body: ReactNode;
   if (categoryRegistry.status === "loading" || videoSource === "loading" || openCollection.state.status === "loading") {
     body = (
@@ -237,6 +254,8 @@ export default function UploadDialog({ request }: { request: UploadDialogRequest
     body = (
       <UploadDialogBody
         openCollection={openCollection.state}
+        defaults={defaults}
+        onSaveDefaults={(value) => saveUploadDefaults(user.uid, value)}
         caller={caller}
         categories={categoryRegistry.categories}
         canUploadCategory={(category) => canUploadMedia(principal, category)}
@@ -306,6 +325,8 @@ export function UploadDialogFrame({ children, onCancel }: { children: ReactNode;
 export function UploadDialogBody({
   caller,
   openCollection,
+  defaults,
+  onSaveDefaults,
   categories,
   canUploadCategory,
   defaultCategory,
@@ -316,8 +337,11 @@ export function UploadDialogBody({
   videoLookup,
 }: {
   caller: UploadDialogRequest["caller"];
-  /** The collection page this was opened from: new files start with its collection. */
+  /** The collection page this was opened from, or the account's default: new files start with it. */
   openCollection?: { collection?: UploadCollection; note?: string };
+  /** What this account's uploads start with. */
+  defaults: UploadDefaults;
+  onSaveDefaults: (value: UploadDefaults) => Promise<void>;
   categories: readonly MediaCategoryDefinition[];
   canUploadCategory: (category: string) => boolean;
   defaultCategory: string;
@@ -346,12 +370,14 @@ export function UploadDialogBody({
   const [batchCollection, setBatchCollection] = useState(openCollection?.collection);
   // The choice the dialog shows, so a file added later goes where the dialog says.
   const newFileCollection = useRef(batchCollection);
+  const [savedDefaults, setSavedDefaults] = useState(defaults);
   const library = useMediaUploadQueue({
     newFileCollection: () => newFileCollection.current,
     onPlace: (id, asset, collection) => placeLibraryUpload(getIdToken, libraryOwner.current, id, asset, collection),
     categories,
     canUploadCategory,
     defaultCategory,
+    initialState: defaults,
     draftStore: caller ? undefined : routedLibraryDraftStore,
     onBatchComplete: () => {
       invalidateMediaLists();
@@ -373,6 +399,9 @@ export function UploadDialogBody({
     uploadMedia,
     uploadScope: libraryScope ?? "library",
   });
+  // A video added later starts with the credit and license the dialog shows.
+  const newVideoRights = useRef({ credit: "", license: "" });
+  newVideoRights.current = { credit: library.batchCredit, license: library.batchLicense };
   const libraryOwner = useRef(library.owner);
   libraryOwner.current = library.owner;
   // Uploads can finish while a waiting file keeps the dialog open. Their rows, and any warning on
@@ -491,12 +520,11 @@ export function UploadDialogBody({
       const before = queue.getSnapshot().transfers;
       try {
         if (files.length)
-          queue.addRoutedFiles(
-            files,
-            initialBatch,
+          queue.addRoutedFiles(files, initialBatch, {
+            ...newVideoRights.current,
             // The server takes a collection only for the shared video library.
-            queue.sourceId === VIDEO_LIBRARY_ID ? newFileCollection.current : undefined,
-          );
+            ...(queue.sourceId === VIDEO_LIBRARY_ID ? { collection: newFileCollection.current } : {}),
+          });
       } finally {
         initialBatch = false;
       }
@@ -542,6 +570,17 @@ export function UploadDialogBody({
     setBatchCollection(collection);
     library.setCollectionForAll(collection);
     if (queue?.sourceId === VIDEO_LIBRARY_ID) for (const row of videoRows) queue.updateDraft(row.id, { collection });
+  }
+  /** Changes the credit or license of every waiting file. A file that staff gave its own keeps it. */
+  function chooseForAll(field: "credit" | "license", value: string) {
+    if (field === "credit") library.updateBatchCredit(value);
+    else library.updateBatchLicense(value);
+    const overridden = field === "credit" ? "creditOverridden" : "licenseOverridden";
+    for (const row of videoRows) if (!draftFor(row)[overridden]) queue?.updateDraft(row.id, { [field]: value });
+  }
+  async function saveDefaults(value: UploadDefaults) {
+    await onSaveDefaults(value);
+    setSavedDefaults(value);
   }
   const rejected: FileRow[] = [
     ...router.rejected.map((name, index) => ({
@@ -865,12 +904,30 @@ export function UploadDialogBody({
       </header>
       <div className="upload-dialog-body">
         <div className="upload-dialog-files">
-          <CollectionSelect
-            label="Collection for every file"
-            choice={shownCollection}
-            collections={collections}
+          <UploadStartingDetails
+            value={{
+              credit: library.batchCredit,
+              license: library.batchLicense,
+              collectionId: nextCollection?.id ?? null,
+              optimizeToWebp: library.batchOptimizeToWebp,
+            }}
+            saved={savedDefaults}
+            collectionText={shownCollection === "mixed" ? "Different collections" : (shownCollection?.name ?? "")}
+            collectionField={
+              <CollectionSelect
+                label="Collection for every file"
+                choice={shownCollection}
+                collections={collections}
+                disabled={working}
+                onChange={chooseCollection}
+              />
+            }
+            webp={libraryAllowed && libraryScope !== "document"}
             disabled={working}
-            onChange={chooseCollection}
+            onCredit={(credit) => chooseForAll("credit", credit)}
+            onLicense={(license) => chooseForAll("license", license)}
+            onOptimizeToWebp={library.updateBatchOptimizeToWebp}
+            onSave={saveDefaults}
           />
           {openCollection?.note ? <p className="upload-dialog-notice">{openCollection.note}</p> : null}
           <div className="upload-dialog-drop">
@@ -1077,6 +1134,9 @@ async function keepTypedDetails(
     for (const [field, label] of TYPED_FIELDS) {
       const value = item[field].trim();
       if (!value) continue;
+      // Nobody typed an account default in this upload, so it never replaces what the asset already says.
+      const source = field === "credit" ? item.creditSource : field === "license" ? item.licenseSource : "file";
+      if (source === "start" && asset[field]) continue;
       const earlier = merged[field];
       if (earlier?.value === value) {
         earlier.from.push(item.id);
@@ -1326,14 +1386,6 @@ function BatchDetails({
             }}
           />
         </div>
-        <label className="is-wide">
-          License for images, PDFs and audio
-          <TextInput
-            maxLength={120}
-            value={library.batchLicense}
-            onChange={(event) => library.updateBatchLicense(event.target.value)}
-          />
-        </label>
         {queue ? (
           <div className="is-wide">
             <MediaUploadTagInput
@@ -1495,7 +1547,13 @@ function VideoDetails({
         <VideoRightsFields
           values={draft}
           disabled={disabled}
-          onChange={(values) => queue.updateDraft(row.id, values)}
+          onChange={(values) =>
+            queue.updateDraft(row.id, (current) => ({
+              ...values,
+              creditOverridden: current.creditOverridden || values.credit !== current.credit,
+              licenseOverridden: current.licenseOverridden || values.license !== current.license,
+            }))
+          }
         />
         <div className="video-inspector-field is-wide">
           <label htmlFor={`${id}-shot`}>{mediaLabels.shootLocation}</label>
@@ -1621,7 +1679,7 @@ function LibraryDetails({
           <TextInput
             value={current.credit}
             maxLength={300}
-            onChange={(event) => update({ credit: event.target.value, error: null })}
+            onChange={(event) => update({ credit: event.target.value, creditSource: "file", error: null })}
           />
         </label>
         <label>
@@ -1630,7 +1688,7 @@ function LibraryDetails({
             value={current.license}
             maxLength={120}
             placeholder="Not entered"
-            onChange={(event) => update({ license: event.target.value, licenseOverridden: true, error: null })}
+            onChange={(event) => update({ license: event.target.value, licenseSource: "file", error: null })}
           />
         </label>
         <label>
