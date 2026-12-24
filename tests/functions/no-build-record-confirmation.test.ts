@@ -188,11 +188,18 @@ it.each(["billing", "runtime"])("recovers a %s-paused removal after resume witho
   const removed = await accept("program", true);
   const ref = db.doc(`cmsPublishQueue/${removed.operationId}`);
   expect((await ref.get()).data()?.recordRegeneration).toBe("deferred");
+  const purges: string[][] = [];
   // Paused queue events must not start even Home/card confirmation requests.
   const handler = (await import("../../functions/no-build-post-confirmation.js")).default.createNoBuildPostConfirmationHandler({
-    firestore: db, readback: () => ({ target, headers }),
+    firestore: db, readback: () => ({ target: targets.publicationTarget("production"), headers }),
+    config: () => ({ zoneId: "a".repeat(32), token: "synthetic-purge-token" }),
+    fetchPurge: async (_url: string, options: RequestInit) => { purges.push(JSON.parse(String(options.body)).tags); return Response.json({ success: true }); },
     fetchPublic: async () => { throw new Error("Paused removal must not read public routes"); } });
   await handler({ params: { queueId: ref.id }, data: { after: await ref.get() } });
+  // The edge lists can name the removed record, so the acceptance purges them. A later queue change does not.
+  expect(purges).toEqual([["njpbs-post-background"]]);
+  await handler({ params: { queueId: ref.id }, data: { before: await ref.get(), after: await ref.get() } });
+  expect(purges).toHaveLength(1);
   await confirmation.recoverNoBuildRecordPublication({ firestore: db, target, headers, artifacts,
     fetchPublic: async () => { throw new Error("Paused removal must not read public routes"); } });
   expect((await ref.get()).data()?.successorOperationId).toBeUndefined();
