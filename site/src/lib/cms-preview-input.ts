@@ -27,7 +27,6 @@ export interface CmsPreviewInputRequest {
   pageId: string;
   rendererSha: string;
   collection?: "cmsPosts";
-  persistent?: true;
 }
 
 /** Explicit local handoff only. Never reinterpret a public artifact as a draft. */
@@ -39,7 +38,6 @@ export function resolveCmsPreviewInput(env: Env = process.env): CmsPreviewInputR
   const pageId = (env.CMS_PREVIEW_PAGE_ID ?? "").trim();
   const rendererSha = (env.CMS_PREVIEW_RENDERER_SHA ?? "").trim();
   const collection = env.CMS_PREVIEW_COLLECTION ?? "cmsPages";
-  const persistent = env.CMS_PREVIEW_PERSISTENT;
   const validTarget =
     collection === "cmsPages"
       ? isPublicPageId(pageId)
@@ -51,7 +49,6 @@ export function resolveCmsPreviewInput(env: Env = process.env): CmsPreviewInputR
     !/^[A-Za-z0-9]{20}$/.test(queueId) ||
     !validTarget ||
     !/^[a-f0-9]{40}$/.test(rendererSha) ||
-    (persistent !== undefined && persistent !== "1") ||
     // config-input: PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_BUNDLE_PATH, PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION
     // config-input: PUBLIC_ARTIFACT_INVENTORY_PATH, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH
     // config-input: PUBLIC_ARTIFACT_RETAINED_CONTEXT_PATH, PUBLIC_ARTIFACT_RETAINED_IMAGES_PATH
@@ -68,7 +65,6 @@ export function resolveCmsPreviewInput(env: Env = process.env): CmsPreviewInputR
     pageId,
     rendererSha,
     ...(collection === "cmsPosts" ? { collection } : {}),
-    ...(persistent === "1" ? { persistent: true } : {}),
   };
 }
 
@@ -217,9 +213,6 @@ export function decodeCmsPreviewInput(bytes: Uint8Array, request: CmsPreviewInpu
     CMS_PREVIEW_PAGE_ID: request.pageId,
     CMS_PREVIEW_RENDERER_SHA: request.rendererSha,
     ...(request.collection ? { CMS_PREVIEW_COLLECTION: request.collection } : {}),
-    ...(request.persistent !== undefined
-      ? { CMS_PREVIEW_PERSISTENT: request.persistent === true ? "1" : "invalid" }
-      : {}),
   });
   if (
     !verifiedRequest ||
@@ -240,7 +233,6 @@ export function decodeCmsPreviewInput(bytes: Uint8Array, request: CmsPreviewInpu
     input.pageId !== request.pageId ||
     input.rendererSha !== request.rendererSha ||
     (input.collection ?? "cmsPages") !== (request.collection ?? "cmsPages") ||
-    input.persistent !== request.persistent ||
     !Number.isSafeInteger(input.sourceVersion) ||
     Number(input.sourceVersion) < 1 ||
     !record(input.snapshot) ||

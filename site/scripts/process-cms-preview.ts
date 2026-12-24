@@ -24,7 +24,6 @@ import { runReadOnlyTransaction } from "../../functions/lib/read-only-transactio
 const require = createRequire(import.meta.url);
 const { claimCmsPreviewQueue, finishCmsPreviewQueue, setCmsPreviewContextRefreshing } = require("../../functions/lib/cms-preview-serializer.js");
 const { timestampMillis } = require("../../functions/lib/public-deployment.js");
-const { PREVIEW_HEADS_COLLECTION, previewContentKey } = require("../../functions/lib/preview-target.js");
 const siteDirectory = fileURLToPath(new URL("..", import.meta.url));
 
 type PreviewArtifact = Awaited<ReturnType<typeof preparePrivatePreview>>;
@@ -65,7 +64,7 @@ export function previewRendererSettings(rendererSha: string, deploymentEnvironme
 
 /** No shell, ambient secret, NODE_OPTIONS or inherited credential descriptor. */
 export function privatePreviewBuildEnvironment(inputPath: string, sha256: string, claim: PreviewClaim, pageId: string,
-  collection = "cmsPages", persistent = false, deploymentEnvironment = "production") {
+  collection = "cmsPages", deploymentEnvironment = "production") {
   const environment = {
     ...previewRendererSettings(claim.rendererSha, deploymentEnvironment),
     CMS_PREVIEW_PAGE_ID: pageId,
@@ -73,7 +72,6 @@ export function privatePreviewBuildEnvironment(inputPath: string, sha256: string
     CMS_PREVIEW_INPUT_PATH: inputPath,
     CMS_PREVIEW_INPUT_SHA256: sha256,
     ...(collection === "cmsPosts" ? { CMS_PREVIEW_COLLECTION: collection } : {}),
-    ...(persistent ? { CMS_PREVIEW_PERSISTENT: "1" } : {}),
   };
   resolveCmsPreviewInput(environment);
   return environment;
@@ -231,14 +229,12 @@ async function existingPreviewInput(file: string): Promise<Buffer | null> {
  * Upload is supplied by the operator and never enters the renderer environment.
  */
 export async function processCmsPreview({ firestore, claim, stateDirectory, publisherStateDirectory,
-  upload, retain, removeRetained, inputStorage, startup, signal, newJob = false, deploymentEnvironment = "production", projectId = "njpbs-site", dependencies = {} }: {
+  upload, inputStorage, startup, signal, newJob = false, deploymentEnvironment = "production", projectId = "njpbs-site", dependencies = {} }: {
   firestore: Firestore;
   claim: PreviewClaim;
   stateDirectory: string;
   publisherStateDirectory?: string;
   upload: (artifact: PreviewArtifact) => Promise<void>;
-  retain?: (identity: { contentKey: string; queueId: string; requestedAtMs: number }) => Promise<boolean>;
-  removeRetained?: (queueId: string) => Promise<void>;
   inputStorage?: {
     read(queueId: string): Promise<Buffer | null>;
     freeze(queueId: string, payload: Buffer): Promise<Buffer>;
@@ -284,65 +280,10 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
   const collection = queue?.collection ?? "cmsPages";
   const identity = { pageId: queue?.pageId, sourceVersion: queue?.sourceVersion,
     expiresAtMs: timestampMillis(queue?.expiresAt),
-    ...(queue?.persistent === true ? { persistent: true } : {}),
     ...(collection === "cmsPosts" ? { collection } : {}) };
   const completion = { firestore, ...claim, ...identity,
     deploymentEnvironment: process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production" };
-  // A retained journal can resume after ready writeback but before its current
-  // pointer settled. It completes these small writes without rebuilding HTML.
-  const settleSavedExport = async (result: { status: string }) => {
-    if (queue?.persistent !== true) return result;
-    if (!removeRetained) throw new Error("Saved preview cleanup is not configured");
-    if (result.status !== "ready") {
-      await removeRetained(claim.queueId);
-      return result;
-    }
-    const contentKey = previewContentKey(collection, queue.pageId);
-    const requestedAtMs = timestampMillis(queue.requestedAt);
-    if (!retain || queue.contentKey !== contentKey || requestedAtMs === null || queue.rendererSha !== claim.rendererSha) {
-      throw new Error("Persistent preview completion is not configured");
-    }
-    const expireSavedQueue = async (queueId: string) => {
-      await firestore.runTransaction(async transaction => {
-        const ref = firestore.collection("cmsPreviewQueue").doc(queueId);
-        const saved = (await transaction.get(ref)).data();
-        if (!saved || saved.persistent !== true || saved.contentKey !== contentKey) {
-          throw new Error("Saved preview cleanup does not match its queue");
-        }
-        if (saved.status === "ready") transaction.update(ref, { status: "expired", previewUrl: null });
-      });
-    };
-    if (!await retain({ contentKey, queueId: claim.queueId, requestedAtMs })) {
-      await expireSavedQueue(claim.queueId);
-      await removeRetained(claim.queueId);
-      return { ...result, status: "expired" };
-    }
-    const cleanupQueueId = await firestore.runTransaction(async transaction => {
-      const ref = firestore.collection(PREVIEW_HEADS_COLLECTION).doc(contentKey);
-      const head = (await transaction.get(ref)).data();
-      if (!head || head.collection !== collection || head.pageId !== queue.pageId) {
-        throw new Error("Persistent preview head does not match its queue");
-      }
-      if ((head.readyRequestedAtMs ?? 0) > requestedAtMs) return;
-      const previous = head.readyQueueId !== claim.queueId ? head.readyQueueId : head.cleanupQueueId;
-      transaction.update(ref, { readyQueueId: claim.queueId, readyRequestedAtMs: requestedAtMs,
-        cleanupQueueId: previous ?? null });
-      return previous;
-    });
-    if (typeof cleanupQueueId === "string" && cleanupQueueId !== claim.queueId) {
-      await expireSavedQueue(cleanupQueueId);
-      await removeRetained(cleanupQueueId);
-      await firestore.runTransaction(async transaction => {
-        const ref = firestore.collection(PREVIEW_HEADS_COLLECTION).doc(contentKey);
-        const head = (await transaction.get(ref)).data();
-        if (head?.readyQueueId === claim.queueId && head.cleanupQueueId === cleanupQueueId) {
-          transaction.update(ref, { cleanupQueueId: null });
-        }
-      });
-    }
-    return result;
-  };
-  if (ownership.outcome === "terminal") return settleSavedExport(ownership);
+  if (ownership.outcome === "terminal") return ownership;
   let freezing: Promise<Buffer> | undefined;
   try {
     const jobDirectory = await privateJobDirectory(stateDirectory, claim.queueId);
@@ -419,7 +360,7 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     if (!localInput) await writeFile(inputPath, payload, { flag: "wx", mode: 0o600 });
     const digest = createHash("sha256").update(payload).digest("hex");
     const environment = privatePreviewBuildEnvironment(inputPath, digest, claim, String(identity.pageId), collection,
-      queue?.persistent === true, target.environment);
+      target.environment);
     const request = resolveCmsPreviewInput(environment)!;
     const frozen = await readCmsPreviewInput(request, new Date());
     if (!isDeepStrictEqual(frozen.page, JSON.parse(JSON.stringify(queue?.snapshot))) ||
@@ -442,8 +383,7 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
       collection, deploymentEnvironment: target.environment, projectId: target.projectId,
       ...(frozen.schedule ? { schedulePdf: frozen.schedule.pdf } : {}),
       // The homepage has a fixed root route, including drafts with a preserved legacy slug.
-      snapshot: collection === "cmsPages" && identity.pageId === "home" ? undefined : queue?.snapshot,
-      ...(queue?.persistent === true ? { contentKey: queue.contentKey } : {}) }));
+      snapshot: collection === "cmsPages" && identity.pageId === "home" ? undefined : queue?.snapshot }));
     await measure("upload", () => upload(artifact));
   } catch (error) {
     // Cleanup removes the durable input, so its write must end first.
@@ -453,16 +393,16 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
     if (signal?.aborted) throw error;
     // Finalizer errors propagate. The retained token then permits an exact
     // retry after uncertain writeback; build logs never become CMS error text.
-    return settleSavedExport(await measure("finish", () => operations.finish({
+    return measure("finish", () => operations.finish({
       ...completion, status: "failed", timingsMs: measure.timings(), startup: startup?.(),
       ...(error instanceof EditorialPreviewContextNotReadyError ? { failureReason: error.code } : {}),
       // Cloud Storage answers 403 when the renderer's account cannot use a bucket.
       ...((error as { code?: unknown } | null)?.code === 403 ? { failureReason: "storage_access_refused" } : {}),
-    })));
+    }));
   }
   // Keep successful completion outside the build catch. A lost ready response
   // is uncertain, not a reason to overwrite success with a failed result.
-  return settleSavedExport(await measure("finish", () => operations.finish({
+  return measure("finish", () => operations.finish({
     ...completion, status: "ready", timingsMs: measure.timings(), startup: startup?.(),
-  })));
+  }));
 }

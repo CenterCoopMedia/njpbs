@@ -8,7 +8,7 @@ import {
   assertCmsPreviewSourceCheckout,
 } from "./cms-publication-runtime-guard.ts";
 import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
-import { uploadPrivatePreview, retainPrivatePreview, removeRetainedPreview } from "./upload-private-preview.mjs";
+import { uploadPrivatePreview } from "./upload-private-preview.mjs";
 import { previewOutputTarget } from "./preview-output-target.mjs";
 
 const require = createRequire(import.meta.url);
@@ -45,8 +45,6 @@ export async function startCmsPreviewSerializerService({
     startListener: typeof startCmsPreviewSerializerListener;
     process: typeof processCmsPreview;
     upload: typeof uploadPrivatePreview;
-    retain: typeof retainPrivatePreview;
-    removeRetained: typeof removeRetainedPreview;
     cleanup: typeof removePrivatePreviewJob;
   }>;
 }): Promise<{ stop(): void; closed: Promise<unknown> }> {
@@ -58,8 +56,6 @@ export async function startCmsPreviewSerializerService({
     startListener: startCmsPreviewSerializerListener,
     process: processCmsPreview,
     upload: uploadPrivatePreview,
-    retain: retainPrivatePreview,
-    removeRetained: removeRetainedPreview,
     cleanup: removePrivatePreviewJob,
     ...dependencies,
   };
@@ -81,8 +77,6 @@ export async function startCmsPreviewSerializerService({
       claim: { queueId: job.queueId, rendererSha, serializerId, claimToken: job.claimToken },
       newJob,
       upload: (artifact) => operations.upload(artifact, { accessKeyId, secretAccessKey, target }),
-      retain: (identity) => operations.retain(identity, { accessKeyId, secretAccessKey, target }),
-      removeRetained: (queueId) => operations.removeRetained(queueId, { accessKeyId, secretAccessKey, target }),
     });
     if (!TERMINAL.has(result?.status) || (result?.outcome && result.outcome !== "terminal")) {
       throw new Error("Preview completion is unconfirmed; retained claim was kept");

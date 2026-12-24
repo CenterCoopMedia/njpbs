@@ -376,7 +376,7 @@ describe("EditorBento", () => {
       await act(async () => resolvePreview({ success: true, queueId, collection: target.collection,
         pageId: target.documentId, sourceVersion: target.sourceVersion, status: "ready", previewUrl,
         pagePath: "/", rendererSha: "a".repeat(40), error: null, requestedAt: null, completedAt: null,
-        expiresAt: null, reused: true, retryAfterMs: 0,
+        expiresAt: null, reused: true,
       }));
       expect(replace).toHaveBeenCalledExactlyOnceWith(previewUrl);
       expect(open).toHaveBeenCalledTimes(1);

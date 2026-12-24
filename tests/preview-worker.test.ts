@@ -62,14 +62,13 @@ function expectSecurityHeaders(response: Response): void {
 }
 
 describe("private CMS preview Worker", () => {
-  it.each(["p", "s"])("expires %s output at 24 hours even with a current retained pointer", async kind => {
+  it("expires output 24 hours after the upload, whatever its stored expiry", async () => {
     const object = body("expired output", { uploaded: new Date(NOW - 24 * 60 * 60 * 1000),
       customMetadata: { schema: "njpbs-preview-v1", queueid: QUEUE_ID,
-        expiresatms: String(NOW + 6 * 86400000), contentkey: "a".repeat(64) } });
-    const current = metadata({ customMetadata: { schema: "njpbs-preview-current-v1", queueid: QUEUE_ID } });
+        expiresatms: String(NOW + 6 * 86400000) } });
     for (const method of ["GET", "HEAD"]) {
-      const result = await servePreviewRequest(request(`/${kind}/${QUEUE_ID}/contact/`, method), {
-        bucket: bucket({ get: async () => object, head: async key => key.startsWith("current/") ? current : object }),
+      const result = await servePreviewRequest(request(`/p/${QUEUE_ID}/contact/`, method), {
+        bucket: bucket({ get: async () => object, head: async () => object }),
         now: () => NOW,
       });
       expect(result.status).toBe(410);
@@ -192,6 +191,7 @@ describe("private CMS preview Worker", () => {
 
   it.each([
     "/",
+    `/s/${QUEUE_ID}/watch/`,
     "/_astro/page.abc123.css",
     "/brand/logo.svg",
     "/favicon.png",

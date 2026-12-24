@@ -2231,14 +2231,12 @@ export interface PreviewStatusResponse {
   collection?: SaveCollection;
   pagePath?: string;
   rendererSha?: string;
-  persistent?: boolean;
 }
 
 export type SavedPreviewRequestResponse =
   | PreviewRequestResponse
   | (PreviewStatusResponse & {
       reused: true;
-      retryAfterMs: number;
     });
 
 export function cmsRequestSavedPreview(
@@ -2252,7 +2250,6 @@ export function cmsRequestSavedPreview(
   return postFunction<SavedPreviewRequestResponse>("cmsPreview", idToken, {
     collection,
     pageId,
-    persistent: false,
     sourceVersion,
   });
 }

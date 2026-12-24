@@ -282,11 +282,10 @@ jobs:
         if: matrix.shard == 1
         run: node scripts/test-build-free-restore.mjs
 
-  # The sealed acceptance case builds and runs Docker. Fleet runners have no
-  # container socket, so this one case has a separate job; the shards exclude it.
-  functions-sealed:
+  # These tests need the full history, which the shards do not check out.
+  release-plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20 # Runaway guard: setup plus one 120 s sealed case (26.5 s measured).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -297,51 +296,10 @@ jobs:
           node-version: "22.23.5"
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
-      - name: Cache pinned JDK toolcache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ runner.tool_cache }}/Java_Temurin-Hotspot_jdk/21.0.13-9.0.LTS
-          key: ${{ runner.os }}-${{ runner.arch }}-temurin-jdk-21.0.13-9.0.LTS
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: "21.0.13+9.0.LTS"
-          check-latest: false
       - name: Install dependencies
         run: |
           npm ci --ignore-scripts
           npm ci --prefix site --ignore-scripts
           npm run functions:build
-      - name: Prepare hosted offline preview sandbox
-        run: |
-          set -euo pipefail
-          if ! command -v bwrap >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends bubblewrap
-          fi
-          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-      # The emulator binaries follow the locked Firebase CLI, so a CLI update gets fresh ones.
-      - name: Read locked Firebase CLI version
-        id: firebase-cli
-        run: |
-          version="$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Cache Firebase emulator binaries
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.cache/firebase/emulators
-          key: ${{ runner.os }}-firebase-emulators-${{ steps.firebase-cli.outputs.version }}
-      # Pulling the pinned base images and emulator jar took most of a cold 70.8 s case
-      # (run 42511735643). Build the same runtime first so the case measures the proof.
-      - name: Build the sealed contract runtime image
-        run: docker build --file scripts/cms-public-contract-runtime.Dockerfile "$(mktemp -d)"
-      - name: Sealed Docker contract acceptance
-        env:
-          CMS_PUBLIC_CONTRACT_SEALED: "1"
-        run: node scripts/run-firebase-emulators.mjs exec auth,firestore "node scripts/run-functions-tests.mjs tests/functions/cms-public-contract.test.ts"
-      - name: Singleton contract script acceptance
-        run: >-
-          npx --no-install vitest run tests/scripts/cms-public-contract.test.js
-          tests/scripts/cms-function-graph.test.js tests/scripts/cms-release-plan.test.js
+      - name: Release plan and Functions graph tests
+        run: npx --no-install vitest run tests/scripts/cms-function-graph.test.js tests/scripts/cms-release-plan.test.js

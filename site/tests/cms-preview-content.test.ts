@@ -466,15 +466,13 @@ describe("request-scoped preview content", () => {
     ).rejects.toThrow();
   });
 
-  it.each([
-    { queueId: "../invalid" },
-    { rendererSha: "not-a-reviewed-sha" },
-    { collection: "cmsUsers" },
-    { persistent: false },
-  ])("validates explicit caller identity before projecting bytes: %j", (badIdentity) => {
-    const f = fixture();
-    expect(() => projectCmsPreviewContent(f.bytes, { ...f.request, ...badIdentity } as never, now)).toThrow();
-  });
+  it.each([{ queueId: "../invalid" }, { rendererSha: "not-a-reviewed-sha" }, { collection: "cmsUsers" }])(
+    "validates explicit caller identity before projecting bytes: %j",
+    (badIdentity) => {
+      const f = fixture();
+      expect(() => projectCmsPreviewContent(f.bytes, { ...f.request, ...badIdentity } as never, now)).toThrow();
+    },
+  );
 
   it("refuses noncanonical identity even when the bytes repeat the same whitespace", () => {
     const f = fixture(input("cmsPages", "Exact draft", " " + "Q".repeat(20)));

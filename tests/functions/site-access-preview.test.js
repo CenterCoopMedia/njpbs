@@ -3,14 +3,13 @@ import { performance } from "node:perf_hooks";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import admin from "../helpers/firebase-admin.js";
 import { createSiteAccessHandler } from "../../functions/site-access.js";
-import { previewContentKey } from "../../functions/lib/preview-target.js";
 import { serveStaffSite } from "../../workers/src/staff-site-worker";
 
 const PROJECT = "demo-njpbs";
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 const queueId = "AbCdEfGhIjKlMnOpQrSt";
 const NOW = Date.parse("2026-10-12T12:00:00Z");
-const target = { schemaVersion: 1, queueId, persistent: false };
+const target = { schemaVersion: 1, queueId };
 let db;
 let reads;
 let readBytes;
@@ -85,17 +84,9 @@ describe("preview access with stored emulator records", () => {
     await db.doc("cmsPosts/story").update({ deleted: true });
     expect((await admission("editor")).code).toBe(404);
   });
-  it("expires ordinary and retained output despite a current ready head", async () => {
+  it("expires output at the stored time", async () => {
     await db.doc(`cmsPreviewQueue/${queueId}`).update({ expiresAt: admin.firestore.Timestamp.fromMillis(NOW - 1) });
     expect((await admission()).code).toBe(404);
-    await db.doc(`cmsPreviewQueue/${queueId}`).update({ persistent: true });
-    const retained = { ...target, persistent: true };
-    expect((await admission("writer", retained)).code).toBe(404);
-    const head = db.doc(`cmsPreviewHeads/${previewContentKey("cmsPosts", "story")}`);
-    await head.set({ readyQueueId: queueId });
-    expect((await admission("writer", retained)).code).toBe(404);
-    await head.update({ readyQueueId: "different" });
-    expect((await admission("writer", retained)).code).toBe(404);
   });
   it.each([
     // Four reads: profile, activation receipt, queue and record.
@@ -135,22 +126,9 @@ describe("preview access with stored emulator records", () => {
       perRequestDataJsonBytes: readBytes.slice(0, 3),
       fixture: { blocks: blocks.length, textBytesPerBlock: Buffer.byteLength(blocks[0].data.html), assets: 10 },
     }));
-    await db.doc(`cmsPreviewQueue/${queueId}`).update({ persistent: true,
-      expiresAt: admin.firestore.Timestamp.fromMillis(NOW + 60_000) });
-    await db.doc(`cmsPreviewHeads/${previewContentKey("cmsPosts", "story")}`).set({ readyQueueId: queueId });
-    reads.length = 0; readBytes.length = 0;
-    for (const path of paths) {
-      expect((await serveStaffSite(new Request(`https://preview.njpbs.org/s/${queueId}/${path}`, {
-        headers: { cookie: "__Host-njpbs-staff=writer" },
-      }), deps)).status).toBe(200);
-    }
-    expect(reads).toHaveLength(44);
-    console.log(JSON.stringify({ measurement: "Retained page emulator reads", contentRequests: paths.length,
-      reads: reads.length, returnedDataJsonBytes: readBytes.reduce((total, bytes) => total + bytes, 0),
-      perRequestDataJsonBytes: readBytes.slice(0, 3) }));
     // Default CI keeps the read/byte contract; timing work needs explicit opt-in.
     if (process.env.SITE_ACCESS_LATENCY_SAMPLES !== undefined) {
-      await db.doc(`cmsPreviewQueue/${queueId}`).update({ persistent: false,
+      await db.doc(`cmsPreviewQueue/${queueId}`).update({
         expiresAt: admin.firestore.Timestamp.fromMillis(NOW + 60_000) });
       const generic = [], preview = [];
       // Warm both paths once before paired measurements. No decision is reused.

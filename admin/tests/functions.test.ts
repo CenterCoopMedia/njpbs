@@ -1064,7 +1064,6 @@ describe("CMS saved preview", () => {
       pageId: "contact",
       collection: "cmsPages",
       sourceVersion: 7,
-      persistent: false,
     });
     expect(fetchMock.mock.calls[1]![0]).toBe(`${BASE}/cmsPreviewStatus`);
     expect(JSON.parse(fetchMock.mock.calls[1]![1].body as string)).toEqual({

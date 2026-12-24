@@ -2,7 +2,6 @@ import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-f
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import admin from "../helpers/firebase-admin.js";
 import preview from "../../functions/preview.js";
-import targetContract from "../../functions/lib/preview-target.js";
 
 const { enqueuePreview, createCmsPreviewHandler, createCmsPreviewStatusHandler } = preview;
 const rendererSha = "a".repeat(40);
@@ -14,7 +13,7 @@ const actor = {
   uid: "admin-1",
   principal: { id: "admin-1", grants: [{ role: "admin" }] },
 };
-const fields = { actor, collection: "cmsPages", pageId: "contact", persistent: true, sourceVersion: 7 };
+const fields = { actor, collection: "cmsPages", pageId: "contact", sourceVersion: 7 };
 function page(overrides = {}) {
   return { title: "Acknowledged draft", description: "Exact draft.", template: "genericPage", status: "draft",
     blocks: [{ id: "divider", type: "divider", order: 0, visible: true, data: {} }], version: 7, ...overrides };
@@ -35,8 +34,7 @@ function res() {
 }
 async function ready(receipt) {
   await db.doc(`cmsPreviewQueue/${receipt.queueId}`).update({ status: "ready",
-    previewUrl: `https://preview.njpbs.org/s/${receipt.queueId}/`, completedAt: admin.firestore.Timestamp.fromMillis(now) });
-  await db.doc(`cmsPreviewHeads/${targetContract.previewContentKey("cmsPages", "contact")}`).update({ readyQueueId: receipt.queueId });
+    previewUrl: `https://preview.njpbs.org/p/${receipt.queueId}/`, completedAt: admin.firestore.Timestamp.fromMillis(now) });
 }
 async function assertNoAcceptedWork() {
   for (const collection of ["cmsPreviewQueue", "admin_logs", "cmsPreviewHeads"]) {
@@ -56,10 +54,10 @@ beforeEach(async () => {
 afterAll(async () => { await Promise.all(admin.apps.map(app => app?.delete())); });
 
 describe("exact saved preview acceptance", () => {
+  // An Admin tab opened before this release still sends `persistent: false`.
   it.each([
-    { persistent: true, sourceVersion: 7 },
+    { sourceVersion: 7 },
     { persistent: false, sourceVersion: 7 },
-    { persistent: true, automatic: true },
   ])("wakes reused unfinished jobs for %j", async options => {
     const handler = createCmsPreviewHandler(deps());
     const request = req({ pageId: "contact", ...options });
@@ -93,7 +91,7 @@ describe("exact saved preview acceptance", () => {
 
   it("does not coerce a null version at the HTTP boundary into an unversioned request", async () => {
     const response = res();
-    await createCmsPreviewHandler(deps())(req({ pageId: "contact", persistent: true, sourceVersion: null }), response);
+    await createCmsPreviewHandler(deps())(req({ pageId: "contact", sourceVersion: null }), response);
     expect(response.statusCode).toBe(400);
     await assertNoAcceptedWork();
   });
@@ -136,24 +134,7 @@ describe("exact saved preview acceptance", () => {
     expect((await db.collection("cmsPreviewQueue").get()).size).toBe(1);
   });
 
-  it.each(["pending", "building", "ready"])("does not return a ready artifact scheduled for replacement by an unsettled %s job", async status => {
-    const first = await enqueuePreview(fields, deps());
-    await ready(first);
-    await db.doc("cmsPages/contact").update({ version: 8 });
-    const next = await enqueuePreview({ ...fields, sourceVersion: 8 }, deps());
-    await db.doc(`cmsPreviewQueue/${next.queueId}`).update({ status });
-    // The renderer writes ready before it advances the retained head and cleans up.
-    expect((await db.doc(`cmsPreviewHeads/${targetContract.previewContentKey("cmsPages", "contact")}`).get()).data().readyQueueId)
-      .toBe(first.queueId);
-    await expect(enqueuePreview(fields, deps())).rejects.toMatchObject({
-      status: 409, code: "preview-version-unavailable",
-    });
-    expect((await db.collection("cmsPreviewQueue").get()).size).toBe(2);
-    expect((await db.collection("admin_logs").get()).size).toBe(2);
-    expect((await db.doc(`cmsPreviewQueue/${first.queueId}`).get()).data().status).toBe("ready");
-  });
-
-  it("reuses exact retained output after a later save when no replacement is queued", async () => {
+  it("reuses the exact ready output after a later save", async () => {
     const first = await enqueuePreview(fields, deps());
     await ready(first);
     await db.doc("cmsPages/contact").update({ version: 8 });
@@ -170,27 +151,6 @@ describe("exact saved preview acceptance", () => {
     expect((await db.collection("cmsPreviewQueue").get()).size).toBe(1);
   });
 
-  it("keeps an older compatible running job as a blocker, then accepts the requested version", async () => {
-    await db.doc("cmsPages/contact").update({ version: 6 });
-    const older = await enqueuePreview({ ...fields, sourceVersion: 6 }, deps());
-    await db.doc("cmsPages/contact").update({ version: 7 });
-    expect(await enqueuePreview(fields, deps())).toMatchObject({ queueId: older.queueId, sourceVersion: 6, status: "pending", rendererSha, reused: true });
-    await ready(older);
-    const current = await enqueuePreview(fields, deps());
-    expect(current).toMatchObject({ sourceVersion: 7, pagePath: "/contact/", status: "pending" });
-    expect(current.queueId).not.toBe(older.queueId);
-  });
-
-  it("does not return an incompatible running renderer as the accepted exact preview", async () => {
-    const oldRenderer = "b".repeat(40);
-    await enqueuePreview(fields, deps({ getRendererSha: () => oldRenderer }));
-    await expect(enqueuePreview(fields, deps())).rejects.toMatchObject({
-      status: 503,
-      code: "preview-renderer-updating",
-    });
-    expect((await db.collection("cmsPreviewQueue").get()).size).toBe(1);
-  });
-
   it("rebuilds exact content for the reviewed renderer instead of reusing a different release", async () => {
     const previous = await enqueuePreview(fields, deps({ getRendererSha: () => "b".repeat(40) }));
     await ready(previous);
@@ -199,22 +159,16 @@ describe("exact saved preview acceptance", () => {
     expect(current.rendererSha).toBe(rendererSha);
   });
 
-  it("does not apply the automatic cooldown to an explicitly addressed version", async () => {
+  it("accepts a new attempt immediately after a failed one", async () => {
     const first = await enqueuePreview(fields, deps());
     await db.doc(`cmsPreviewQueue/${first.queueId}`).update({ status: "failed" });
     now += 1_000;
-    const exact = await enqueuePreview({ ...fields, automatic: true }, deps());
+    const exact = await enqueuePreview(fields, deps());
     expect(exact.queueId).not.toBe(first.queueId);
     expect(exact.status).toBe("pending");
   });
 
-  it("preserves unversioned callers until the staff integration migrates them", async () => {
-    const { sourceVersion: _, ...legacy } = fields;
-    const result = await enqueuePreview(legacy, deps());
-    expect(result.sourceVersion).toBe(7);
-  });
-
-  it("still refuses archived content even when an exact retained artifact exists", async () => {
+  it("still refuses archived content even when an exact ready artifact exists", async () => {
     const first = await enqueuePreview(fields, deps());
     await ready(first);
     await db.doc("cmsPages/contact").update({ status: "archived" });
@@ -223,7 +177,7 @@ describe("exact saved preview acceptance", () => {
 
   it("passes the exact version through the authenticated HTTP boundary", async () => {
     const response = res();
-    await createCmsPreviewHandler(deps())(req({ pageId: "contact", persistent: true, sourceVersion: 6 }), response);
+    await createCmsPreviewHandler(deps())(req({ pageId: "contact", sourceVersion: 6 }), response);
     expect(response.statusCode).toBe(409);
     expect(response.body.code).toBe("preview-version-unavailable");
     await assertNoAcceptedWork();

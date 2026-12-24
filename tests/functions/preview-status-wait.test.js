@@ -21,7 +21,7 @@ const actor = {
   principal: { id: "staff", grants: [{ role: "admin" }] },
 };
 function body(fields = {}) {
-  return { status: "building", transport: "serializer", persistent: false,
+  return { status: "building", transport: "serializer",
     pageId: "home", collection: "cmsPages", sourceVersion: 7, rendererSha: "b".repeat(40), pagePath: "/",
     requestedAt: stamp(Date.now()), expiresAt: stamp(Date.now() + 60000), ...fields };
 }
@@ -138,8 +138,8 @@ it("preserves ordinary addressed callers without a listener", async () => {
   const test = handler(); await test.run(req, res);
   expect(queueRef.get).toHaveBeenCalledTimes(1); expect(queueRef.onSnapshot).not.toHaveBeenCalled();
 });
-it("rejects a persistent status row with an invalid content target", async () => {
-  current = body({ persistent: true, collection: "invalid" });
+it("rejects a status row with an invalid content target", async () => {
+  current = body({ collection: "invalid" });
   const test = await begin();
   if (callbacks) emit(current);
   await test.running;
@@ -210,14 +210,6 @@ it.each(["deletion", "soft deletion", "archive"])("rechecks stored %s after the 
   expect(res.status).toHaveBeenCalledWith(404);
   expect(res.json.mock.calls[0][0]).toEqual({ error: "Preview request not found" });
   cleaned();
-});
-
-it("returns a valid persistent status from the first snapshot without waiting", async () => {
-  current = body({ persistent: true });
-  const test = await begin(); emit(current); await test.running;
-  expect(res.status).toHaveBeenCalledWith(200);
-  expect(res.json.mock.calls[0][0].status).toBe("building");
-  expect(test.auth).toHaveBeenCalledTimes(1); cleaned();
 });
 
 it.each(["ownership", "area"])("keeps active staff access across a stored %s change during a wait", async kind => {

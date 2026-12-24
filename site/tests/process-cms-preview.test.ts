@@ -17,7 +17,6 @@ import { preparePrivatePreview } from "../scripts/prepare-private-preview.mjs";
 import { schedulePacketFixture } from "./fixtures/preview-schedule";
 
 const directories: string[] = [];
-const { previewContentKey } = createRequire(import.meta.url)("../../functions/lib/preview-target.js");
 const claim = {
   queueId: "11111111111111111111",
   rendererSha: "a".repeat(40),
@@ -60,7 +59,7 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-async function fixture(persistent = false, inputStorage?: Parameters<typeof processCmsPreview>[0]["inputStorage"]) {
+async function fixture(inputStorage?: Parameters<typeof processCmsPreview>[0]["inputStorage"]) {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
   const stateDirectory = await mkdtemp(path.join(tmpdir(), "njpbs-preview-processor-"));
@@ -75,12 +74,6 @@ async function fixture(persistent = false, inputStorage?: Parameters<typeof proc
     snapshot: { id: "contact", version: 7, title: "Frozen contact", template: "genericPage", blocks: [] },
     assets: [],
   };
-  const previousQueue: Record<string, unknown> = {
-    persistent: true,
-    contentKey: previewContentKey("cmsPages", "contact"),
-    status: "ready",
-    previewUrl: "old-preview",
-  };
   const firestore = {
     collection: vi.fn((name: string) => ({
       doc: vi.fn((id: string) => ({
@@ -90,46 +83,6 @@ async function fixture(persistent = false, inputStorage?: Parameters<typeof proc
       })),
     })),
   };
-  const head = {
-    collection: "cmsPages",
-    pageId: "contact",
-    readyQueueId: "33333333333333333333",
-    readyRequestedAtMs: now.getTime() - 300_000,
-    cleanupQueueId: null as string | null,
-  };
-  const retain = vi.fn(async () => {
-    order.push("retain");
-    return true;
-  });
-  const removeRetained = vi.fn(async (_queueId: string) => {
-    order.push("cleanup");
-  });
-  if (persistent) {
-    Object.assign(queue, {
-      persistent: true,
-      collection: "cmsPages",
-      rendererSha: claim.rendererSha,
-      contentKey: previewContentKey("cmsPages", "contact"),
-      requestedAt: { toMillis: () => now.getTime() },
-    });
-    Object.assign(firestore, {
-      runTransaction: async (run: (transaction: unknown) => Promise<unknown>) =>
-        run({
-          get: async (ref: { name: string; id: string }) => ({
-            data: () => (ref.name === "cmsPreviewHeads" ? head : ref.id === claim.queueId ? queue : previousQueue),
-          }),
-          update: (ref: { name: string; id: string }, values: Record<string, unknown>) => {
-            if (ref.name === "cmsPreviewHeads") {
-              order.push(values.readyQueueId ? "head" : "clear-cleanup");
-              Object.assign(head, values);
-            } else {
-              order.push("expire");
-              Object.assign(ref.id === claim.queueId ? queue : previousQueue, values);
-            }
-          },
-        }),
-    });
-  }
   const artifact = { previewUrl: `https://preview.njpbs.org/p/${claim.queueId}/`, pageUrl: "", files: new Map() };
   const dependencies = {
     assertSource: vi.fn(async () => {
@@ -172,8 +125,6 @@ async function fixture(persistent = false, inputStorage?: Parameters<typeof proc
       stateDirectory,
       publisherStateDirectory: "/private/publisher",
       upload,
-      retain,
-      removeRetained,
       inputStorage,
       dependencies,
       startup,
@@ -187,54 +138,8 @@ async function fixture(persistent = false, inputStorage?: Parameters<typeof proc
     upload,
     order,
     stateDirectory,
-    head,
-    retain,
-    removeRetained,
-    previousQueue,
   };
 }
-
-it("keeps the new export ready before cleanup and resumes a lost cleanup without rebuilding", async () => {
-  const test = await fixture(true);
-  const previous = test.head.readyQueueId;
-  test.removeRetained.mockImplementationOnce(async () => {
-    test.order.push("cleanup");
-    throw new Error("cleanup interrupted");
-  });
-  await expect(test.run()).rejects.toThrow("cleanup interrupted");
-  expect(test.head).toMatchObject({ readyQueueId: claim.queueId, cleanupQueueId: previous });
-  expect(test.previousQueue).toMatchObject({ status: "expired", previewUrl: null });
-  expect(test.order.indexOf("expire")).toBeLessThan(test.order.indexOf("cleanup"));
-  expect(test.order.indexOf("retain")).toBeGreaterThan(test.order.indexOf("ready"));
-  expect(test.order.indexOf("head")).toBeGreaterThan(test.order.indexOf("retain"));
-  test.dependencies.claim.mockResolvedValueOnce({ outcome: "terminal", status: "ready" });
-  expect(await test.run()).toMatchObject({ status: "ready" });
-  expect(test.dependencies.build).toHaveBeenCalledOnce();
-  expect(test.dependencies.build.mock.calls[0][0].CMS_PREVIEW_PERSISTENT).toBe("1");
-  expect(test.removeRetained).toHaveBeenLastCalledWith(previous);
-  expect(test.head.cleanupQueueId).toBeNull();
-});
-
-it("expires and removes a late export rejected by the current pointer", async () => {
-  const test = await fixture(true);
-  const previous = test.head.readyQueueId;
-  test.retain.mockResolvedValueOnce(false);
-  expect(await test.run()).toMatchObject({ status: "expired" });
-  expect(test.queue).toMatchObject({ status: "expired", previewUrl: null });
-  expect(test.removeRetained).toHaveBeenCalledWith(claim.queueId);
-  expect(test.head.readyQueueId).toBe(previous);
-  expect(test.previousQueue.status).toBe("ready");
-});
-
-it("removes a failed saved export without replacing the last ready file", async () => {
-  const test = await fixture(true);
-  const previous = test.head.readyQueueId;
-  test.dependencies.build.mockRejectedValueOnce(new Error("failed renderer"));
-  expect(await test.run()).toMatchObject({ status: "failed" });
-  expect(test.retain).not.toHaveBeenCalled();
-  expect(test.removeRetained).toHaveBeenCalledWith(claim.queueId);
-  expect(test.head.readyQueueId).toBe(previous);
-});
 
 it("claims, freezes, builds, checks source, packs and uploads before recording ready", async () => {
   const test = await fixture();
@@ -457,7 +362,6 @@ it("renders a dev preview with the dev deployment environment and production wit
     claim,
     "contact",
     "cmsPages",
-    false,
     "development",
   );
   expect(dev.CMS_DEPLOYMENT_ENVIRONMENT).toBe("development");
@@ -467,7 +371,6 @@ it("renders a dev preview with the dev deployment environment and production wit
     claim,
     "contact",
     "cmsPages",
-    false,
     "production",
   );
   expect(production).not.toHaveProperty("CMS_DEPLOYMENT_ENVIRONMENT");
@@ -573,7 +476,7 @@ it("recovers frozen cloud input after lost ready writeback and complete local jo
       return frozen.get(queueId)!;
     }),
   };
-  const test = await fixture(false, inputStorage);
+  const test = await fixture(inputStorage);
   test.dependencies.finish.mockRejectedValueOnce(new Error("lost ready response"));
   await expect(test.run()).rejects.toThrow("lost ready response");
   expect(test.upload).toHaveBeenCalledOnce();
@@ -602,7 +505,7 @@ it("recovers frozen cloud input after lost ready writeback and complete local jo
 
 it("refuses a changed fallback authority before freezing or rendering the accepted draft", async () => {
   const inputStorage = { read: vi.fn(async () => null), freeze: vi.fn(async (_id: string, bytes: Buffer) => bytes) };
-  const test = await fixture(false, inputStorage);
+  const test = await fixture(inputStorage);
   const verifyBeforeFreeze = vi.fn(async () => {
     throw new EditorialPreviewContextNotReadyError();
   });
@@ -702,7 +605,7 @@ it("loads the context beside the claim and freezes a new job beside its render, 
     read: vi.fn(async () => null),
     freeze: vi.fn<(id: string, bytes: Buffer) => Promise<Buffer>>(() => freeze.promise),
   };
-  const test = await fixture(false, inputStorage);
+  const test = await fixture(inputStorage);
   const claiming = held<{ outcome: string }>();
   test.dependencies.claim.mockImplementation(() => claiming.promise);
   const running = test.run(undefined, true);
@@ -722,7 +625,7 @@ it("loads the context beside the claim and freezes a new job beside its render, 
 
 it("uploads nothing when the durable input differs from the rendered one", async () => {
   const inputStorage = { read: vi.fn(async () => null), freeze: vi.fn(async () => Buffer.from("another draft")) };
-  const test = await fixture(false, inputStorage);
+  const test = await fixture(inputStorage);
   expect(await test.run(undefined, true)).toEqual({ status: "failed" });
   expect(test.dependencies.prepare).not.toHaveBeenCalled();
   expect(test.upload).not.toHaveBeenCalled();
@@ -731,7 +634,7 @@ it("uploads nothing when the durable input differs from the rendered one", async
 it("waits for the freeze to end before it records a failed render", async () => {
   const freeze = held<Buffer>();
   const inputStorage = { read: vi.fn(async () => null), freeze: vi.fn(() => freeze.promise) };
-  const test = await fixture(false, inputStorage);
+  const test = await fixture(inputStorage);
   test.dependencies.build.mockRejectedValue(new Error("failed renderer"));
   const running = test.run(undefined, true);
   await vi.waitFor(() => expect(test.dependencies.build).toHaveBeenCalledOnce());

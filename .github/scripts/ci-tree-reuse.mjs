@@ -15,7 +15,7 @@ export const fullJobs = [
   "Firebase / firebase",
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => `Firebase / functions (${shard})`),
   "Firebase / functions (unit)",
-  "Firebase / functions-sealed",
+  "Firebase / release-plan",
 ];
 
 function ranOnGithubHostedRunner(job) {

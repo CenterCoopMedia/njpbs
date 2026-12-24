@@ -612,20 +612,20 @@ describe("private preview gateway and artifact boundary", () => {
     new Request(`https://preview.njpbs.org${path}`, { method,
       headers: { cookie: `__Host-njpbs-staff=${token}`, ...headers } });
 
-  it.each(["p", "s"])("binds %s HTML and shared resources, including HEAD, to the same queue", async kind => {
+  it("binds HTML and shared resources, including HEAD, to the same queue", async () => {
     const deps = harness();
     for (const path of ["contact/", "_astro/shared.css", "_astro/shared.js", "brand/logo.svg", "fonts/shared.woff2"]) {
       for (const method of ["GET", "HEAD"]) {
-        const result = await serveStaffSite(read(`/${kind}/${queueId}/${path}`, method), deps);
+        const result = await serveStaffSite(read(`/p/${queueId}/${path}`, method), deps);
         expect(result.status).toBe(200);
         if (method === "HEAD") expect(await result.text()).toBe("");
-        expect(deps.validatePreviewAccess).toHaveBeenLastCalledWith(token, { schemaVersion: 1, queueId, persistent: kind === "s" });
+        expect(deps.validatePreviewAccess).toHaveBeenLastCalledWith(token, { schemaVersion: 1, queueId, persistent: false });
       }
     }
     expect(deps.validateAccess).not.toHaveBeenCalled();
     expect(deps.validatePreviewAccess).toHaveBeenCalledTimes(10);
   });
-  it.each(["/_astro/shared.css", "/brand/logo.svg", "/p/invalid/contact/", `/p/${queueId}/data.txt`,
+  it.each(["/_astro/shared.css", "/brand/logo.svg", "/p/invalid/contact/", `/s/${queueId}/contact/`, `/p/${queueId}/data.txt`,
     `/p/${queueId}/%2fcontact/`, `/p/${queueId}//contact/`])("refuses an unbound path %s", async path => {
     const deps = harness();
     for (const method of ["GET", "HEAD"]) {
@@ -681,18 +681,18 @@ describe("private preview gateway and artifact boundary", () => {
     expect(deps.validatePreviewAccess).toHaveBeenCalledWith(token, { schemaVersion: 1, queueId, persistent: false });
     expect([...deps.serve.mock.calls[0][0].headers]).toEqual([["range", "bytes=0-99"]]);
   });
-  it("refuses expired retained artifacts after active staff admission", async () => {
+  it("refuses expired artifacts after active staff admission", async () => {
     const metadata = { httpEtag: '"fixture"', uploaded: new Date(now), customMetadata: {
-      schema: "njpbs-preview-v1", queueid: queueId, expiresatms: String(now - 1), contentkey: "a".repeat(64),
+      schema: "njpbs-preview-v1", queueid: queueId, expiresatms: String(now - 1),
     } };
     const bucket = {
-      get: vi.fn(async () => ({ ...metadata, body: new Response("old retained draft").body! })),
+      get: vi.fn(async () => ({ ...metadata, body: new Response("old draft").body! })),
       head: vi.fn(async () => metadata),
     };
     const deps = { ...harness(), serve: (request: Request) => servePreviewRequest(request, { bucket, now: () => now }) };
-    expect((await serveStaffSite(read(`/s/${queueId}/contact/`), deps)).status).toBe(410);
+    expect((await serveStaffSite(read(`/p/${queueId}/contact/`), deps)).status).toBe(410);
     deps.validatePreviewAccess.mockResolvedValueOnce(404);
-    expect((await serveStaffSite(read(`/s/${queueId}/_astro/shared.css`), deps)).status).toBe(404);
+    expect((await serveStaffSite(read(`/p/${queueId}/_astro/shared.css`), deps)).status).toBe(404);
     expect(bucket.get).toHaveBeenCalledTimes(1);
   });
 });

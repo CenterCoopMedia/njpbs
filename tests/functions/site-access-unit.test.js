@@ -32,7 +32,7 @@ describe("site access uses current staff authority", () => {
 
 const queueId = "AbCdEfGhIjKlMnOpQrSt";
 const now = Date.parse("2026-10-12T12:00:00Z");
-const previewBody = { preview: { schemaVersion: 1, queueId, persistent: false } };
+const previewBody = { preview: { schemaVersion: 1, queueId } };
 
 function previewHarness() {
   const rows = new Map([
@@ -81,7 +81,7 @@ describe("preview Function record boundary", () => {
     const h = previewHarness();
     expect((await h.run()).code).toBe(204);
     expect(h.masks).toEqual([
-      { path: `cmsPreviewQueue/${queueId}`, fields: ["collection", "pageId", "status", "persistent", "expiresAt", "completedAt"] },
+      { path: `cmsPreviewQueue/${queueId}`, fields: ["collection", "pageId", "status", "expiresAt", "completedAt"] },
       { path: "cmsPosts/story", fields: ["status", "deleted"] },
     ]);
   });
@@ -93,15 +93,14 @@ describe("preview Function record boundary", () => {
   });
   it.each([null, { status: "pending" }, { status: "building" }, { status: "failed" }, { status: "expired" },
     { collection: "users" }, { pageId: "../story" }, { expiresAt: null },
-    { expiresAt: { toMillis: () => now } }, { persistent: true }])("uniformly denies invalid queues %j", async value => {
+    { expiresAt: { toMillis: () => now } }])("uniformly denies invalid queues %j", async value => {
     const h = previewHarness();
     if (value === null) h.rows.delete(`cmsPreviewQueue/${queueId}`);
     else h.rows.set(`cmsPreviewQueue/${queueId}`, { ...h.rows.get(`cmsPreviewQueue/${queueId}`), ...value });
     expect((await h.run()).code).toBe(404);
   });
-  it.each([null, {}, { schemaVersion: 2, queueId, persistent: false },
-    { schemaVersion: 1, queueId: "../queue", persistent: false },
-    { schemaVersion: 1, queueId, persistent: "false" },
+  it.each([null, {}, { schemaVersion: 2, queueId },
+    { schemaVersion: 1, queueId: "../queue" },
   ])("refuses malformed preview identities %j", async preview => {
     expect((await previewHarness().run({ preview })).code).toBe(404);
   });
@@ -123,12 +122,12 @@ describe("preview Function record boundary", () => {
     h.rows.set("users/staff-1", { ...profile, accessTier });
     expect((await h.run()).code).toBe(204);
   });
-  it.each([false, true])("bounds legacy ready output to 24 hours for persistent=%s", async persistent => {
+  it("bounds legacy ready output to 24 hours", async () => {
     const h = previewHarness();
-    h.rows.set(`cmsPreviewQueue/${queueId}`, { ...h.rows.get(`cmsPreviewQueue/${queueId}`), persistent,
+    h.rows.set(`cmsPreviewQueue/${queueId}`, { ...h.rows.get(`cmsPreviewQueue/${queueId}`),
       completedAt: { toMillis: () => now - 24 * 60 * 60 * 1000 },
       expiresAt: { toMillis: () => now + 6 * 86400000 } });
-    expect((await h.run({ preview: { ...previewBody.preview, persistent } })).code).toBe(404);
+    expect((await h.run()).code).toBe(404);
   });
   it("keeps revocation and infrastructure failures distinct", async () => {
     const h = previewHarness();

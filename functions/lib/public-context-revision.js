@@ -90,9 +90,8 @@ function publicContextRevision(state) {
 // (public-revision-cache.js) key on it without another read. Every write to the document,
 // including each revision bump, gives it a new update time, and a recreated document never
 // repeats one.
-// Only a Firestore transaction records a version: a wrapper that observes every read, such as the
-// reader read-set recorder (cms-reader-source-readset.js), must see each document, so it reads
-// directly.
+// Only a Firestore transaction records a version: a wrapper that observes every read must see each
+// document, so it reads directly.
 const versionsRead = new WeakMap();
 function recordContextVersion(transaction, snapshot) {
   if (transaction instanceof Transaction && snapshot.updateTime) {

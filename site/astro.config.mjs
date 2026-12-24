@@ -234,7 +234,7 @@ const retainedImagesReady = process.env.CMS_RETAINED_IMAGES_READY === "1";
 // both to index and not to index the same URL.
 export default defineConfig({
   site: "https://njpbs.org",
-  base: previewInput ? `/${previewInput.persistent ? "s" : "p"}/${previewInput.queueId}/` : "/",
+  base: previewInput ? `/p/${previewInput.queueId}/` : "/",
   image: {
     // Offline builds optimize only digest-verified retained bytes. Other offline
     // renderers keep public originals; full builds retain the remote allowlist.

@@ -98,7 +98,7 @@ function rewriteSrcset(source, rewrite) {
 }
 
 /** @typedef {{ buildDirectory: string, pageId: string, queueId: string, expiresAtMs: number,
- *   collection?: string, snapshot?: any, contentKey?: string, schedulePdf?: Buffer, now?: number,
+ *   collection?: string, snapshot?: any, schedulePdf?: Buffer, now?: number,
  *   deploymentEnvironment?: string, projectId?: string }} PrivatePreviewInput */
 /** Pack only the requested HTML, its browser module graph and referenced assets.
  * No upload or filesystem write. The source build and frozen input stay intact.
@@ -111,7 +111,6 @@ export async function preparePrivatePreview({
   expiresAtMs,
   collection = "cmsPages",
   snapshot = undefined,
-  contentKey = undefined,
   schedulePdf = undefined,
   now = Date.now(),
   deploymentEnvironment = "production",
@@ -130,10 +129,8 @@ export async function preparePrivatePreview({
   ) {
     throw new Error("Invalid private preview artifact identity or expiry");
   }
-  if (contentKey !== undefined && !/^[a-f0-9]{64}$/.test(contentKey))
-    throw new Error("Invalid persistent preview identity");
   const root = await realpath(buildDirectory);
-  const base = `/${contentKey ? "s" : "p"}/${queueId}/`;
+  const base = `/p/${queueId}/`;
   const pageFile = `${page.path.slice(1)}index.html`;
   const manifest = JSON.parse(await readFile(path.join(root, "_preview-assets.json"), "utf8"));
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest))
@@ -145,14 +142,13 @@ export async function preparePrivatePreview({
 
   function store(file, body) {
     files.set(file, {
-      key: `${contentKey ? "saved" : "v1"}/${queueId}/${file}`,
+      key: `v1/${queueId}/${file}`,
       body,
       sha256: createHash("sha256").update(body).digest("hex"),
       customMetadata: {
         schema: "njpbs-preview-v1",
         queueid: queueId,
         expiresatms: String(expiresAtMs),
-        ...(contentKey ? { contentkey: contentKey } : {}),
       },
     });
   }

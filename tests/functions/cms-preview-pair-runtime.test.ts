@@ -12,7 +12,7 @@ const db = isolatedFirestore("preview-pair-runtime");
 const old = pair("old"), next = pair("new", "b"), initial = selector(old, next);
 let now: number;
 const actor = { uid: "staff", principal: { id: "staff", grants: [{ role: "admin" }] } };
-const fields = { actor, collection: "cmsPages", pageId: "contact", sourceVersion: 7, persistent: false };
+const fields = { actor, collection: "cmsPages", pageId: "contact", sourceVersion: 7 };
 const deps = () => ({ firestore: db, getTransport: () => "serializer", serializerReady: true,
   getRendererSha: () => old.rendererSha, assertBillingEnabledFn: async () => true, now: () => now });
 const current = async () => (await db.doc(pairs.SELECTOR_PATH).get()).data();
@@ -32,16 +32,16 @@ beforeEach(async () => {
   await db.doc("cmsPages/contact").set({ title: "Saved", description: "Saved page", template: "genericPage", status: "draft",
     blocks: [{ id: "divider", type: "divider", order: 0, visible: true, data: {} }], version: 7 });
 });
-it.each([false, true])("retries the original saved operation after a switch (retained=%s)", async persistent => {
-  const first = await enqueuePreview({ ...fields, persistent }, deps());
+it("retries the original saved operation after a switch", async () => {
+  const first = await enqueuePreview(fields, deps());
   const frozen = (await db.doc(`cmsPreviewQueue/${first.queueId}`).get()).data()!;
   expect(frozen).toMatchObject({ previewPairId: old.pairId, serializerId: old.serializerId, previewEpoch: 1, previewRequestContract: 1 });
   await select();
-  expect(await enqueuePreview({ ...fields, persistent }, deps())).toMatchObject({ queueId: first.queueId,
+  expect(await enqueuePreview(fields, deps())).toMatchObject({ queueId: first.queueId,
     previewPairId: old.pairId, rendererSha: old.rendererSha, reused: true });
   expect((await db.doc(`cmsPreviewQueue/${first.queueId}`).get()).data()).toEqual(frozen);
   await db.doc("cmsPages/contact").update({ version: 8 });
-  const second = await enqueuePreview({ ...fields, persistent, sourceVersion: 8 }, deps());
+  const second = await enqueuePreview({ ...fields, sourceVersion: 8 }, deps());
   expect(second).toMatchObject({ previewPairId: next.pairId, rendererSha: next.rendererSha });
   expect((await db.doc(`cmsPreviewQueue/${second.queueId}`).get()).data()).toMatchObject({ previewEpoch: 2, serializerId: next.serializerId });
 });
@@ -87,33 +87,25 @@ it("expires OLD work without transferring a claim or changing the selector", asy
   expect((await current())!.selectedPairId).toBe(next.pairId);
 });
 
-it.each(["ready", "failed", "expired"])("allows a fresh retained preview after a finished legacy %s head", async status => {
-  const first = await enqueuePreview({ ...fields, persistent: true }, deps());
+it.each(["pending", "building", "ready", "failed", "expired"])("queues a fresh preview beside a %s job from before the pair", async status => {
+  const first = await enqueuePreview(fields, deps());
   const ref = db.doc(`cmsPreviewQueue/${first.queueId}`);
   const { previewPairId, serializerId, previewEpoch, previewRequestContract, ...legacy } = (await ref.get()).data()!;
   await ref.set({ ...legacy, status });
-  const replacement = await enqueuePreview({ ...fields, persistent: true }, deps());
+  const replacement = await enqueuePreview(fields, deps());
   expect(replacement.queueId).not.toBe(first.queueId);
   expect(replacement.previewPairId).toBe(old.pairId);
 });
 
-it.each([["pending", true], ["building", true], ["pending", false], ["building", false]])("retries original retained v7 %s after NEW v8 replaces the head (explicit initial version=%s)", async (status, explicit) => {
-  const first = await enqueuePreview({ ...fields, sourceVersion: explicit ? 7 : undefined, persistent: true }, deps());
+it.each(["pending", "building"])("retries original v7 %s after NEW v8 replaces the head", async status => {
+  const first = await enqueuePreview(fields, deps());
   await db.doc(`cmsPreviewQueue/${first.queueId}`).update({ status });
   const frozen = (await db.doc(`cmsPreviewQueue/${first.queueId}`).get()).data();
   await select();
   await db.doc("cmsPages/contact").update({ version: 8 });
-  const newer = await enqueuePreview({ ...fields, persistent: true, sourceVersion: 8 }, deps());
+  const newer = await enqueuePreview({ ...fields, sourceVersion: 8 }, deps());
   expect(newer.previewPairId).toBe(next.pairId);
-  expect(await enqueuePreview({ ...fields, persistent: true }, deps())).toMatchObject({ queueId: first.queueId, previewPairId: old.pairId, reused: true });
+  expect(await enqueuePreview(fields, deps())).toMatchObject({ queueId: first.queueId, previewPairId: old.pairId, reused: true });
   expect((await db.doc(`cmsPreviewQueue/${first.queueId}`).get()).data()).toEqual(frozen);
   expect((await db.collection("cmsPreviewQueue").get()).size).toBe(2);
-});
-
-it.each(["pending","building"])("preserves the typed updating state for an unretained %s head", async status => {
-  const first=await enqueuePreview({...fields,persistent:true},deps());
-  const ref=db.doc(`cmsPreviewQueue/${first.queueId}`);
-  const {previewPairId,...unretained}=(await ref.get()).data()!;
-  await ref.set({...unretained,status});
-  await expect(enqueuePreview({...fields,persistent:true},deps())).rejects.toMatchObject({status:503,code:"preview-renderer-updating"});
 });

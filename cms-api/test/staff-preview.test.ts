@@ -12,7 +12,7 @@ beforeAll(async () => {
   publicKey = { ...(await exportJWK(pair.publicKey)), kid: "preview-staff", alg: "RS256" };
 });
 afterEach(() => vi.unstubAllGlobals());
-const target = { schemaVersion: 1 as const, queueId: "AbCdEfGhIjKlMnOpQrSt", persistent: false };
+const target = { schemaVersion: 1 as const, queueId: "AbCdEfGhIjKlMnOpQrSt" };
 const environment = (): CmsApiEnv => ({
   ...workerEnv,
   PREVIEW_RENDERER: undefined,

@@ -14,7 +14,7 @@ describe("saved preview exact API contract", () => {
     const result = await cmsRequestSavedPreview("token", "cmsPosts", "story", 7);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0][0])).toContain("/cmsPreview");
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ collection: "cmsPosts", pageId: "story", persistent: false, sourceVersion: 7 });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ collection: "cmsPosts", pageId: "story", sourceVersion: 7 });
     expect(result).toEqual(receipt);
   });
 

@@ -6,7 +6,6 @@ const { isPostRouteSlug, isServerMintableSlugShape, postPathFor } = require("./p
 const { publicRouteBaseForRecordKind } = require("./public-record-kinds");
 
 const PREVIEW_HEADS_COLLECTION = "cmsPreviewHeads";
-const PREVIEW_REFRESH_MS = 5 * 60 * 1000;
 const PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
 
 function timestampToMillis(value) {
@@ -64,7 +63,6 @@ function previewTargetPath(collection, id, snapshot, contract) {
 
 module.exports = {
   PREVIEW_HEADS_COLLECTION,
-  PREVIEW_REFRESH_MS,
   PREVIEW_TTL_MS,
   previewExpiryMillis,
   timestampToMillis,

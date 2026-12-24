@@ -15,7 +15,7 @@ const page = (version = 7) => ({ title: `Draft ${version}`, description: "Privat
 const input = { actor: {
   uid: "staff",
   principal: { id: "staff", grants: [{ role: "admin" }] },
-}, collection: "cmsPages", pageId: "contact", persistent: false, sourceVersion: 7 };
+}, collection: "cmsPages", pageId: "contact", sourceVersion: 7 };
 const deps = () => ({ firestore: db, getTransport: () => "serializer", serializerReady: true,
   getRendererSha: () => rendererSha, now: () => now, assertBillingEnabledFn: async () => true,
   requirePrincipalFn: async () => input.actor, log: { error: vi.fn() } });
@@ -168,35 +168,20 @@ describe("interactive immutable previews", () => {
     expect((await db.collection("cmsPreviewHeads").get()).empty).toBe(true);
   });
 
-  it.each([false, true])("keeps head serialization and reads retained outputs only for persistent=%s", async persistent => {
-    const first = await accept({ persistent: true });
+  it("locks the document and its head without reading the head's earlier outputs", async () => {
+    const first = await accept();
     await markReady(first.queueId);
-    const headRef = db.doc(`cmsPreviewHeads/${contract.previewContentKey("cmsPages", "contact")}`);
-    await headRef.update({ readyQueueId: first.queueId });
     await db.doc("cmsPages/contact").set(page(8));
-    const latest = await accept({ persistent: true, sourceVersion: 8 });
+    const headRef = db.doc(`cmsPreviewHeads/${contract.previewContentKey("cmsPages", "contact")}`);
     const observed = observeTransactionReads();
-    const result = await enqueuePreview({ ...input, persistent, sourceVersion: 8 },
-      { ...deps(), firestore: observed.firestore });
-    expect([...observed.reads, ...observed.batches.flat()]).toContain(headRef.path);
-    if (persistent) {
-      expect(observed.batches).toEqual([]);
-      expect(observed.reads).toContain("cmsPages/contact");
-    } else {
-      expect(observed.batches).toEqual([["cmsPages/contact", headRef.path]]);
-      expect(observed.reads).not.toContain("cmsPages/contact");
-      expect(observed.reads).not.toContain(headRef.path);
+    const result = await enqueuePreview({ ...input, sourceVersion: 8 }, { ...deps(), firestore: observed.firestore });
+    expect(observed.batches).toEqual([["cmsPages/contact", headRef.path]]);
+    for (const path of ["cmsPages/contact", headRef.path, `cmsPreviewQueue/${first.queueId}`]) {
+      expect(observed.reads).not.toContain(path);
     }
-    for (const queueId of [first.queueId, latest.queueId]) {
-      expect(observed.reads.includes(`cmsPreviewQueue/${queueId}`)).toBe(persistent);
-    }
-    if (persistent) expect(result.queueId).toBe(latest.queueId);
-    else {
-      expect(result.queueId).not.toBe(latest.queueId);
-      expect((await accept({ sourceVersion: 8 })).queueId).toBe(result.queueId);
-      expect((await headRef.get()).data()).toMatchObject({ latestQueueId: latest.queueId,
-        readyQueueId: first.queueId, exactQueueId: result.queueId });
-    }
+    expect(result.queueId).not.toBe(first.queueId);
+    expect((await accept({ sourceVersion: 8 })).queueId).toBe(result.queueId);
+    expect((await headRef.get()).data()).toEqual({ collection: "cmsPages", pageId: "contact", exactQueueId: result.queueId });
   });
   it("freezes all media through bounded reads in the admission transaction", async () => {
     await mediaPage(21);
@@ -238,16 +223,14 @@ describe("interactive immutable previews", () => {
     expect(dispatch).not.toHaveBeenCalled();
     expect((await db.collection("cmsPreviewQueue").get()).empty).toBe(true);
   });
-  it("returns a complete expiring receipt without entering retained-export cleanup", async () => {
+  it("returns a complete expiring receipt", async () => {
     const receipt = await accept();
     expect(receipt).toMatchObject({ collection: "cmsPages", pagePath: "/contact/", sourceVersion: 7, rendererSha, previewUrl: null });
     const queued = (await db.doc(`cmsPreviewQueue/${receipt.queueId}`).get()).data();
-    expect(queued.persistent).not.toBe(true);
     expect(queued.expiresAt.toMillis()).toBe(now + 86400000);
     expect(queued.snapshot.title).toBe("Draft 7");
     const head = (await db.doc(`cmsPreviewHeads/${contract.previewContentKey("cmsPages", "contact")}`).get()).data();
-    expect(head.exactQueueId).toBe(receipt.queueId);
-    expect(head.latestQueueId).toBeUndefined();
+    expect(head).toEqual({ collection: "cmsPages", pageId: "contact", exactQueueId: receipt.queueId });
   });
   it("coalesces simultaneous exact requests through the existing transaction", { timeout: 20_000 }, async () => {
     const [first, second] = await Promise.all([accept(), accept()]);
@@ -352,13 +335,6 @@ describe("interactive immutable previews", () => {
   it("still rejects archived current content even with a valid historical draft", async () => {
     await history(page(7)); await db.doc("cmsPages/contact").set({ ...page(8), status: "archived" });
     await expect(accept()).rejects.toMatchObject({ status: 409 });
-  });
-  it("does not reuse the independently retained background export", async () => {
-    const retained = await enqueuePreview({ ...input, persistent: true }, deps());
-    const exact = await accept();
-    expect(exact.queueId).not.toBe(retained.queueId);
-    const head = (await db.doc(`cmsPreviewHeads/${contract.previewContentKey("cmsPages", "contact")}`).get()).data();
-    expect(head).toMatchObject({ latestQueueId: retained.queueId, exactQueueId: exact.queueId });
   });
   it.each(["after", "before"])("accepts a Post's saved historical slug from a full %s-state", async side => {
     const post = { ...page(7), type: "post", slug: "original", previousSlugs: [], locale: "en", tags: [], credits: [{ kind: "custom", name: "Staff" }] };

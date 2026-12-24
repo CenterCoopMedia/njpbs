@@ -65,7 +65,6 @@
       "kind": "origin",
       "placeholder": "https://dev-admin.example.org",
       "files": [
-        "scripts/lib/cms-public-contract.mjs",
         "admin/src/lib/staff-site-read.ts",
         "admin/tests/staff-site-read.test.ts",
         "cms-api/src/index.ts",
@@ -144,7 +143,6 @@
       "placeholder": "template-dev-cms-api",
       "files": [
         "admin/wrangler.dev.jsonc",
-        "scripts/lib/cms-public-contract.mjs",
         "cms-api/wrangler.dev.jsonc",
         "functions/lib/public-worker-candidate.js",
         "scripts/assert-dev-cms-targets.mjs",
@@ -246,7 +244,6 @@
       "kind": "resource",
       "placeholder": "template-dev-cms-preview-renderer",
       "files": [
-        "scripts/lib/cms-public-contract.mjs",
         "cms-api/wrangler.dev.jsonc",
         "preview-renderer/wrangler.dev.jsonc",
         "scripts/assert-dev-cms-targets.mjs",
