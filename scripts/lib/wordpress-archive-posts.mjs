@@ -488,6 +488,30 @@ function storyLead(story, blocks) {
   return cut ? { summary: "", excerpt: summary } : { summary };
 }
 
+/**
+ * The title and description that editors wrote for search results. WordPress puts the name of the
+ * site after the title, as our page does, and fills in the words between "%%". A text that only
+ * repeats the headline or the summary is left out, because the page then uses those.
+ */
+function searchText(story) {
+  const headline = storyTitle(story);
+  const summary = storySummary(story);
+  const text = (value = "") => plainHtml(wordpressTypography(value.replace(/%%[a-z_-]+%%/g, " ")));
+  const title = text(
+    story.meta._yoast_wpseo_title
+      ?.replace(/%%sitename%%/g, "NJ Spotlight News")
+      .replace(/%%(?:page|sep)%%/g, " ")
+      .replace(/(?:\s*[|–—-])?\s*NJ Spotlight News\s*$/i, "")
+      .replace(/%%title%%/g, () => headline),
+  ).replace(/\s*[|–—-]$/, "");
+  const description = text(story.meta._yoast_wpseo_metadesc?.replace(/%%excerpt%%/g, () => summary));
+  const seo = {
+    ...(title && title !== headline ? { title } : {}),
+    ...(description && description !== summary ? { description } : {}),
+  };
+  return Object.keys(seo).length ? { seo } : {};
+}
+
 function issueCounts(report) {
   const counts = {};
   for (const issue of report.issues ?? []) counts[issue.code] = (counts[issue.code] ?? 0) + 1;
@@ -539,6 +563,7 @@ export function archiveDraft(story, context) {
     date: story.postDate?.slice(0, 10) ?? "",
     ...(leadMedia ? { leadMedia } : {}),
     ...relatedStories(story, source),
+    ...searchText(story),
     blocks,
   };
   // Firestore refuses a document over its size or nesting limit, and the refusal would
