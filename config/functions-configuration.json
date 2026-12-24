@@ -82,7 +82,7 @@
     "CMS_BUG_REPORT_ADMIN_ORIGIN": {"default": "https://admin.njpbs.org", "type": "string"},
     "CMS_BUG_REPORT_EMAIL_FROM": {"variable": "CMS_BUG_REPORT_EMAIL_FROM", "development": "CMS_DEV_BUG_REPORT_EMAIL_FROM", "default": "", "type": "string"},
     "CMS_BUG_REPORT_EMAIL_REPLY_TO": {"variable": "CMS_BUG_REPORT_EMAIL_REPLY_TO", "development": "CMS_DEV_BUG_REPORT_EMAIL_REPLY_TO", "default": "", "type": "string"},
-    "CMS_BUG_REPORT_EMAIL_BCC": {"variable": "CMS_BUG_REPORT_EMAIL_BCC", "development": "CMS_DEV_BUG_REPORT_EMAIL_BCC", "default": "", "type": "string"},
+    "CMS_BUG_REPORT_EMAIL_BCC": {"private": true, "default": "", "type": "string"},
     "CMS_BUG_REPORT_GITHUB_REPOSITORY": {"variable": "CMS_BUG_REPORT_GITHUB_REPOSITORY", "development": "CMS_DEV_BUG_REPORT_GITHUB_REPOSITORY", "default": "", "type": "string"},
     "CMS_BUG_REPORT_GITHUB_REPOSITORY_ID": {"variable": "CMS_BUG_REPORT_GITHUB_REPOSITORY_ID", "development": "CMS_DEV_BUG_REPORT_GITHUB_REPOSITORY_ID", "default": "", "type": "string"},
     "CMS_BUG_REPORT_FIX_GITHUB_REPOSITORY": {"variable": "CMS_BUG_REPORT_FIX_GITHUB_REPOSITORY", "development": "CMS_DEV_BUG_REPORT_FIX_GITHUB_REPOSITORY", "default": "", "type": "string"},

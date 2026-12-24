@@ -39,6 +39,8 @@ const dev = environment === "development";
 
 // Variables arrive as one JSON object (toJSON(vars)); a name set in the environment wins.
 const variables = JSON.parse(process.env.CMS_DEPLOYMENT_VARIABLES_JSON || "{}");
+const { privateInputDrift, refusePrivateVariables } = await import("./lib/functions-configuration.mjs");
+refusePrivateVariables(variables);
 // config-input: CMS_DEPLOYMENT_VARIABLES_JSON
 for (const [name, value] of Object.entries(variables)) process.env[name] ??= value;
 const env = process.env;
@@ -167,6 +169,14 @@ async function selectFunctions(client, codebase, exported) {
     page = list.nextPageToken || undefined;
   }
   const active = live.filter((fn) => fn.state === "ACTIVE" && exported.includes(fn.name.split("/").at(-1)));
+  const { absent } = privateInputDrift(
+    active.map((fn) => fn.serviceConfig?.environmentVariables),
+    env,
+  );
+  if (absent.length)
+    throw new Error(
+      `The live Functions have a private setting that this deploy has no secret for: ${absent.join(", ")}`,
+    );
   const secretChanges = active.length
     ? await boundSecretVersionChanges(
         active,

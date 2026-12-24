@@ -30,7 +30,17 @@ function knownKeys(record, allowed) {
 export function validateConfigurationTable(table) {
   knownKeys(table, ["inputs", "parameters", "secrets", "provider"]);
   for (const [section, allowed] of Object.entries({
-    inputs: ["variable", "development", "environment", "default", "type", "pattern", "required", "requiredWhen"],
+    inputs: [
+      "variable",
+      "development",
+      "environment",
+      "default",
+      "type",
+      "pattern",
+      "required",
+      "requiredWhen",
+      "private",
+    ],
     parameters: ["input", "value", "format", "group", "binding", "encoding"],
     secrets: ["compare", "minLength", "deployAdmin", "mediaPin", "pattern", "environment", "discoveryFlag"],
   })) {
@@ -63,6 +73,9 @@ export function validateConfigurationTable(table) {
       ) {
         configurationFailure(`Invalid development source in Functions table: ${name}`);
       }
+      // Workflow logs are public and show every repository variable, so a private input has none.
+      if (section === "inputs" && row.private !== undefined && (row.private !== true || row.variable !== undefined))
+        configurationFailure(`Invalid private input in Functions table: ${name}`);
       if (
         section === "parameters" &&
         (!["parameter", "environment"].includes(row.binding) ||
@@ -131,6 +144,48 @@ export const FUNCTION_RUNTIME_VARIABLES = Object.freeze(
   ].sort(),
 );
 
+export const PRIVATE_INPUTS = Object.freeze(
+  Object.keys(CONFIGURATION_INPUTS).filter((key) => CONFIGURATION_INPUTS[key].private),
+);
+
+/** Refuses a private input, or its development name, among the repository variables. Shows names only. */
+export function refusePrivateVariables(variables) {
+  const found = PRIVATE_INPUTS.flatMap((key) => [key, key.replace(/^CMS_/, "CMS_DEV_")]).filter((key) =>
+    Object.hasOwn(variables, key),
+  );
+  if (found.length)
+    configurationFailure(
+      `Private configuration found in repository variables: ${found.join(", ")}. Workflow logs show variables: set it as an environment secret and delete the variable`,
+    );
+}
+
+/** Compares the private inputs with the settings of the live Functions. Returns names only.
+ * An absent secret arrives as empty text, and an empty setting would end the live one without a word. To end
+ * it on purpose, set the secret to an empty JSON list. */
+export function privateInputDrift(liveVariables, env) {
+  const text = (key, value) => {
+    if (RUNTIME_PARAMETERS[key]?.encoding !== "firebase-list") return value ?? "";
+    const list = firebaseListText(value ?? "");
+    const items = list.includes("[") ? JSON.parse(list) : list.split(",");
+    return items.some(Boolean) ? JSON.stringify(items) : "";
+  };
+  const drift = { absent: [], differs: [] };
+  for (const key of PRIVATE_INPUTS) {
+    try {
+      const live = [...new Set(liveVariables.map((values) => text(key, values?.[key])))];
+      // config-input: CMS_BUG_REPORT_EMAIL_BCC
+      if (!env[key]?.trim()) {
+        if (live.some(Boolean)) drift.absent.push(key);
+        // config-input: CMS_BUG_REPORT_EMAIL_BCC
+      } else if (live.some((value) => value !== text(key, env[key]))) drift.differs.push(key);
+    } catch (error) {
+      // The parse error can quote the value.
+      configurationFailure(`Private configuration is not readable: ${key} (${error.name})`);
+    }
+  }
+  return drift;
+}
+
 // toJSON(vars) merges production repository variables into the development
 // environment, and step settings copy some of them. A dev run therefore takes
 // each variable-backed input from the source its table row names:
@@ -179,6 +234,7 @@ export function configurationInputs(env) {
   } catch (error) {
     configurationFailure(`Deployment variables are invalid (${error.name})`);
   }
+  refusePrivateVariables(variables);
   const development = cmsTarget(env).environment === "development" ? developmentInputs(env, variables) : null;
   return Object.fromEntries(
     Object.entries(CONFIGURATION_INPUTS).map(([key, row]) => [

@@ -146,6 +146,7 @@
         "process-environment"
       ],
       "names": [
+        "CMS_BUG_REPORT_EMAIL_BCC",
         "CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP",
         "CMS_BUG_REPORT_TELEGRAM_CHAT_ID"
       ]
@@ -161,7 +162,6 @@
         "CMS_ANALYTICS_CF_ZONE_ID",
         "CMS_ANALYTICS_GA4_PROPERTY_ID",
         "CMS_ANALYTICS_MAILCHIMP_AUDIENCE_ID",
-        "CMS_BUG_REPORT_EMAIL_BCC",
         "CMS_BUG_REPORT_EMAIL_FROM",
         "CMS_BUG_REPORT_EMAIL_REPLY_TO",
         "CMS_BUG_REPORT_GITHUB_REPOSITORY",

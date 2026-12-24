@@ -9,6 +9,7 @@ import publicDeployment from "../../functions/lib/public-deployment.js";
 import cloudflareEvidence from "../../functions/lib/public-deployment-cloudflare.js";
 import { liveRulesSource } from "./cms-firebase-deploy.mjs";
 import { CLOUD_WAKE_FUNCTIONS } from "./cms-release-plan.mjs";
+import { PRIVATE_INPUTS, privateInputDrift, refusePrivateVariables } from "./functions-configuration.mjs";
 
 const CF = "https://api.cloudflare.com/client/v4";
 const { isPublicDeploymentIdentifier, reconcilingDeploymentWriteState } = publicDeployment;
@@ -135,6 +136,10 @@ async function liveFunctions(g, project) {
       functions.push({
         name: fn.name.split("/").at(-1),
         revision: fn.serviceConfig?.environmentVariables?.CMS_ADMIN_BUILD_REVISION ?? null,
+        // Compared in memory only (check 6).
+        privateSettings: Object.fromEntries(
+          PRIVATE_INPUTS.map((key) => [key, fn.serviceConfig?.environmentVariables?.[key]]),
+        ),
       });
     }
     if (!list.nextPageToken) return functions;
@@ -311,6 +316,26 @@ export async function checkReleaseDrift({
   } catch (error) {
     if (!(error instanceof Unread)) throw error;
     stop(1, "leftover Functions", [`not read: ${error.message}`]);
+  }
+
+  // 6. A private setting that the live Functions have and this environment has no secret for: the deploy would end
+  // it. A private setting among the repository variables: the public workflow log shows it. Names only.
+  try {
+    refusePrivateVariables(JSON.parse(env.CMS_DEPLOYMENT_VARIABLES_JSON || "{}"));
+    // A Function outside this codebase (no commit stamp) has no such setting.
+    const { absent, differs } = privateInputDrift(
+      functions.filter((fn) => fn.revision).map((fn) => fn.privateSettings),
+      env,
+    );
+    stop(
+      6,
+      "private settings",
+      absent.map((key) => `${key} is live and this environment has no secret for it`),
+    );
+    if (differs.length) report("private settings", `differs: ${differs.join(", ")}`, true);
+  } catch (error) {
+    if (error.name !== "FunctionsConfigurationError") throw error;
+    stop(6, "private settings", [error.message]);
   }
 
   // 2. The smoke fixture is missing or not a draft. The smoke then waits for a Preview button that never comes (run 2, 31 min).
