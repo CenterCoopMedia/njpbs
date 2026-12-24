@@ -117,6 +117,7 @@ export async function serveCmsPreviewPairCloud({
               storage,
               rendererSha,
               startup,
+              signal: abort.signal,
               backgroundBucket: target.backgroundBucket,
               app,
             }),

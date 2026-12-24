@@ -77,6 +77,12 @@ identity/key/length/hash/receipt digest. Both collections deny browser clients.
 A retained claim requires its original source and token: never reset it or use
 timeout takeover to force a release.
 
+A renderer that must stop during a job records no result. The queue row keeps
+its state and claim, and the journal keeps its token. The next Preview click or
+the minute trigger starts a renderer that completes the same job from its frozen
+input. `tests/functions/preview-interruption.test.ts` proves this path on the
+emulator, from the click to the state that staff see.
+
 The launcher proves the exact clean source, the sealed templates and the sandbox
 once at container start, before it accepts work. A container that fails takes no
 job. Each job must name that same commit. Each render sees the source read-only

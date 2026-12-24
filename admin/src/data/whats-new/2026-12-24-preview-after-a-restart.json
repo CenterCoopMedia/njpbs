@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A preview continues when the preview service restarts",
+  "body": "If the preview service had to restart while it waited for the newest published content, your preview could stop with a failure message. It now stays in progress, and the service completes it after the restart. You do not have to select Preview again.",
+  "prs": []
+}

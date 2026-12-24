@@ -17,6 +17,7 @@ const jobs = () =>
     firestore: { runTransaction: mocks.claim } as never,
     storage: { client, readEditorialPublicContext: vi.fn() } as never,
     rendererSha,
+    signal: new AbortController().signal,
     backgroundBucket: "synthetic",
     app: {} as never,
   });
