@@ -64,6 +64,8 @@ function mayReachContentWrite(principal) {
  * @param {boolean} action.creating whether this save creates the record
  * @param {boolean} action.publishing whether this save is an explicit publish
  * @param {string|null|undefined} action.storedStatus the status the record holds now
+ * @param {boolean} [action.revisingPublished] whether this save starts a draft of published content
+ * @param {boolean} [action.liveBlogUpdate] whether this save only updates a published live blog
  * @param {string} action.nextStatus the status the save would commit
  * @param {{ownerId?: string, section?: string}} [action.resource] the stored record
  * @returns {{allowed: boolean, reason: string|null, code?: string}}
