@@ -159,6 +159,15 @@ function storyView(row: StoryWorkRow, now: Date, canViewPublishActivity: boolean
     case "approved":
       return { ...base, icon: "file", text: after("Approved", `edited ${when(row.at, now)}`) };
     case "draft":
+      if (row.scheduleFailedAt)
+        return {
+          ...base,
+          icon: "info",
+          tone: "fault",
+          // The row has space for one line. The editor shows the reason.
+          text: `${after("Did not go live", `planned for ${when(row.scheduleFailedAt, now)}`)}.`,
+          ...(to ? { action: { label: "See why", to } } : {}),
+        };
       return { ...base, icon: "file", text: after("Draft", `edited ${when(row.at, now)}`) };
     case "not_live": {
       const text = after(row.update ? "Update not live yet" : "Not live yet", `sent ${when(row.at, now)}`);
