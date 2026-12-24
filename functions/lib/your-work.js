@@ -455,13 +455,14 @@ async function readYourWork({
   ]);
   if (files.status === "rejected") log.error("Your work could not read files", files.reason);
   if (stories.status === "rejected") log.error("Your work could not read stories", stories.reason);
+  const read = stories.status === "fulfilled" ? stories.value : null;
   // null means "could not be read". An empty list means there is nothing.
   return {
     files: files.status === "fulfilled" ? files.value : null,
-    drafts: stories.status === "fulfilled" ? stories.value.drafts : null,
-    published: stories.status === "fulfilled" ? stories.value.published : null,
+    drafts: read ? read.drafts : null,
+    published: read ? read.published : null,
     // The stories that are not live and had no place above. Left out when there are none.
-    ...(stories.value?.moreNotLive ? { moreNotLive: stories.value.moreNotLive } : {}),
+    ...(read?.moreNotLive ? { moreNotLive: read.moreNotLive } : {}),
   };
 }
 

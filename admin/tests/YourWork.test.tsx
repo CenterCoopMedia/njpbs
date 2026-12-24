@@ -131,6 +131,29 @@ describe("the Your work section", () => {
     height.mockRestore();
   });
 
+  it("closes the card when a later read finds no other story", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(500);
+    const stuck = (id: string) => story({ id, title: `Stuck ${id}`, state: "not_live", fault: true });
+    const loadYourWork = vi
+      .fn<() => Promise<YourWorkResponse>>()
+      .mockResolvedValueOnce({ ...nothing, published: [stuck("a")], moreNotLive: [stuck("b")] })
+      .mockResolvedValueOnce({ ...nothing, published: [stuck("a")] })
+      .mockResolvedValue({ ...nothing, published: [stuck("a")], moreNotLive: [stuck("b")] });
+    const section = (refresh: number) => (
+      <MemoryRouter>
+        <YourWork start refresh={refresh} userId="staff-1" canViewPublishActivity={false} loadYourWork={loadYourWork} now={() => now} />
+      </MemoryRouter>
+    );
+    const { container, rerender } = render(section(0));
+    fireEvent.click(await screen.findByRole("button", { name: "1 more not live" }));
+    rerender(section(1));
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+    expect(container.querySelector<HTMLElement>(".your-work > div")!.style.minHeight).toBe("");
+    rerender(section(2));
+    expect(await screen.findByRole("button", { name: "1 more not live" })).toHaveAttribute("aria-expanded", "false");
+    height.mockRestore();
+  });
+
   it("offers nothing more when every story that is not live has a row", async () => {
     show({ published: [story({ state: "not_live", fault: true })] });
     await row("Tides");

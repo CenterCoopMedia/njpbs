@@ -326,6 +326,7 @@ export function YourWork({
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [allNotLive, setAllNotLive] = useState(false);
+  const opened = useRef(false);
   const [shape, saveShape] = useStoredState(`njpbs-admin-your-work-shape:${userId}`, parseShape, JSON.stringify);
   const [lastUsed, saveLastUsed] = useStoredState(`njpbs-admin-your-work-used:${userId}`, asText, sameText);
   const [waiting] = useState(shape);
@@ -336,6 +337,10 @@ export function YourWork({
   const body = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const counted = useRef(false);
+  function showAllNotLive(open: boolean) {
+    opened.current = open;
+    setAllNotLive(open);
+  }
   // Another part of Home can load again later. That does not start this list again.
   const [begun, setBegun] = useState(start);
   if (start && !begun) setBegun(true);
@@ -345,8 +350,9 @@ export function YourWork({
     let cancelled = false;
     const finish = (next: State) => {
       if (cancelled) return;
-      // Keep the space the wait took, whatever comes into it.
-      setHeld(body.current?.offsetHeight || undefined);
+      // Keep the space the wait took, whatever comes into it, but not the space of a card the person opened.
+      setHeld(opened.current ? undefined : body.current?.offsetHeight || undefined);
+      if (next.status === "ready" && !next.work.moreNotLive?.length) showAllNotLive(false);
       // A list that is already on screen stays when a later read fails.
       setState((shown) => (next.status === "error" && shown.status === "ready" ? shown : next));
     };
@@ -471,7 +477,7 @@ export function YourWork({
                           aria-expanded={allNotLive}
                           className="your-work-more"
                           onClick={() => {
-                            setAllNotLive((open) => !open);
+                            showAllNotLive(!allNotLive);
                             // The person changes the height here, so no earlier height is kept.
                             setHeld(undefined);
                           }}
