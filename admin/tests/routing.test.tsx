@@ -552,7 +552,7 @@ describe("admin routing shell", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /^Test User, .*, account menu$/ }),
     );
-    const profile = screen.getByRole("menuitem", { name: "Profile" });
+    const profile = screen.getByRole("menuitem", { name: "My space" });
     expect(profile).toHaveAttribute("href", "/account/profile");
 
     fireEvent.click(profile);

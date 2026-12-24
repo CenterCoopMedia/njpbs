@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthorProfileRoute } from "../src/routes/AuthorProfileRoute";
@@ -58,8 +58,9 @@ describe("enabled author release", () => {
     mocks.grants = [{ role: "contributor" }];
     mocks.update.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: { ...profile, jobTitle: "Writer", version: 5 } });
     await open();
-    expect(screen.getByText(/Publishing your own profile requires Editor access or higher/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Publish profile" })).toBeDisabled();
+    expect(screen.getByRole("heading", { name: "Your author page is off" })).toBeVisible();
+    expect(screen.getByText("Ask an admin to turn it on in Staff profiles.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /my page/ })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Writer" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
@@ -69,24 +70,24 @@ describe("enabled author release", () => {
   it("asks about an old NJ Spotlight author before an own profile takes the address", async () => {
     await open();
     mocks.visibility.mockRejectedValueOnce(new HttpError(409, "One old story.", { code: "archive_author" }));
-    fireEvent.click(screen.getByRole("button", { name: "Publish profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on my page" }));
     mocks.visibility.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: published });
     fireEvent.click(await screen.findByRole("button", { name: "No, another person" }));
-    expect(await screen.findByText("Your profile is published.")).toBeInTheDocument();
+    expect(await screen.findByText("Your author page is now on.")).toBeInTheDocument();
     expect(mocks.visibility).toHaveBeenLastCalledWith("id-token", { visibility: "published", expectedVersion: 4, archiveAuthor: "other" });
   });
 
   it("answers the question that comes after a retry against the stored version", async () => {
     await open();
     mocks.visibility.mockRejectedValueOnce(new HttpError(409, "Profile was changed by someone else"));
-    fireEvent.click(screen.getByRole("button", { name: "Publish profile" }));
-    const retry = await screen.findByRole("button", { name: "Try publishing again" });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on my page" }));
+    const retry = await screen.findByRole("button", { name: "Try to turn it on again" });
     mocks.get.mockResolvedValue({ apiVersion: 1, success: true, profile: { ...profile, version: 11 } });
     mocks.visibility.mockRejectedValueOnce(new HttpError(409, "One old story.", { code: "archive_author" }));
     fireEvent.click(retry);
     mocks.visibility.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: published });
     fireEvent.click(await screen.findByRole("button", { name: "Yes, the same person" }));
-    await screen.findByText("Your profile is published.");
+    await screen.findByText("Your author page is now on.");
     expect(mocks.visibility).toHaveBeenLastCalledWith("id-token", { visibility: "published", expectedVersion: 11, archiveAuthor: "same" });
   });
 
@@ -94,7 +95,7 @@ describe("enabled author release", () => {
     mocks.update.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: { ...profile, displayName: "Lee Park", version: 5 } });
     await open();
     mocks.visibility.mockRejectedValueOnce(new HttpError(409, "One old story.", { code: "archive_author" }));
-    fireEvent.click(screen.getByRole("button", { name: "Publish profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on my page" }));
     await screen.findByRole("button", { name: "No, another person" });
     fireEvent.change(screen.getByLabelText(/^Public name/), { target: { value: "Lee Park" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
@@ -105,16 +106,24 @@ describe("enabled author release", () => {
     mocks.grants = [{ role: "contributor" }];
     mocks.visibility.mockResolvedValueOnce({ apiVersion: 1, success: true, profile });
     await open(published);
-    expect(screen.getByRole("button", { name: "Unpublish profile" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish profile" }));
+    expect(screen.getByText("You can turn it off. Only an admin can turn it on again.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Turn off my page" })).toBeEnabled();
+    const turnOff = screen.getByRole("button", { name: "Turn off my page" });
+    turnOff.focus();
+    fireEvent.click(turnOff);
     await waitFor(() => expect(mocks.visibility).toHaveBeenCalledWith("id-token", { visibility: "private", expectedVersion: 5 }));
+    // The button is gone, so the keyboard goes to the new state.
+    expect(await screen.findByRole("region", { name: "How your author page will look" })).toBeVisible();
+    const off = await screen.findByRole("heading", { name: "Your author page is off" });
+    expect(screen.queryByRole("button", { name: /my page/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(off).toHaveFocus());
   });
 
   it("keeps viewers in the read-only profile view", async () => {
     mocks.grants = [{ role: "staff", tier: "viewer" }];
     render(<MemoryRouter><AuthorProfileRoute /></MemoryRouter>);
     expect(screen.getByText("Profile is view only")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Publish profile" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn on my page" })).not.toBeInTheDocument();
     expect(mocks.get).not.toHaveBeenCalled();
   });
 
@@ -138,28 +147,52 @@ describe("enabled author release", () => {
   ])("enables $role self publication and keeps withdrawal available", async (grant) => {
     mocks.grants = [grant];
     await open();
-    expect(screen.queryByText("Publishing is paused")).not.toBeInTheDocument();
-    const consent = screen.getByText(/a public page anyone can read/);
+    expect(screen.queryByText(/not possible to turn pages on/)).not.toBeInTheDocument();
+    expect(screen.getByText("You and the admins can turn it on.")).toBeVisible();
+    const consent = screen.getByText(/anyone can read your name, job title, bio, photo and links/);
     expect(consent).toBeVisible();
-    expect(consent).toHaveTextContent("your name, job title, bio, photo and links");
-    expect(consent).toHaveTextContent("Unpublishing takes that page down.");
     expect(consent).not.toHaveTextContent(/the person's|Withdraw/);
     mocks.visibility.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: published });
-    const publish = screen.getByRole("button", { name: "Publish profile" });
+    const publish = screen.getByRole("button", { name: "Turn on my page" });
     expect(publish).toBeEnabled();
     fireEvent.click(publish);
     await waitFor(() => expect(mocks.visibility).toHaveBeenCalledWith("id-token", { visibility: "published", expectedVersion: 4 }));
-    expect(await screen.findByText("Your profile is published at /authors/staff-writer/.")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your author page is on" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /authors\/staff-writer\/ \(opens in a new tab\)/ })).toHaveAttribute("href", expect.stringMatching(/^https:\/\/.*\/authors\/staff-writer\/$/));
+    expect(screen.getByText(/If you turn it off, your stories stay online/)).toBeVisible();
     mocks.visibility.mockResolvedValueOnce({ apiVersion: 1, success: true, profile: { ...profile, version: 6 } });
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off my page" }));
     await waitFor(() => expect(mocks.visibility).toHaveBeenLastCalledWith("id-token", { visibility: "private", expectedVersion: 5 }));
-    expect(await screen.findByText("Your profile is no longer published.")).toBeVisible();
+    expect(await screen.findByText("Your author page is now off.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your author page is off" })).toBeVisible();
   });
 
   it("retains the unsaved-edit guard when publication is enabled", async () => {
     await open();
+    const turnOn = screen.getByRole("button", { name: "Turn on my page" });
+    expect(turnOn).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Editor" } });
-    expect(screen.getByRole("button", { name: "Publish profile" })).toBeDisabled();
+    expect(turnOn).toBeDisabled();
+    expect(turnOn).toHaveAccessibleDescription("Save your changes first. Then you can turn the page on.");
     expect(mocks.visibility).not.toHaveBeenCalled();
+  });
+
+  it("shows the author page as it will look while a person types", async () => {
+    const post = (id: string, extra = {}) => ({ id, headline: `Story ${id}`, publishDate: "2026-12-01", ...extra });
+    mocks.posts.mockResolvedValue({ apiVersion: 1, success: true, nextCursor: null,
+      posts: [post("a"), post("b", { noindex: true }), post("c"), post("d"), post("e"), post("f")] });
+    await open({ ...published, pinnedPostId: "f", hiddenPostIds: ["c"] });
+    const preview = screen.getByRole("region", { name: "How your author page looks" });
+    await within(preview).findByText("Story a");
+    // The pinned Post comes first. The hidden one and the one that search engines may not list stay out.
+    expect(within(preview).getAllByText(/^Story /).map((item) => item.textContent)).toEqual(["Story f", "Story a", "Story d"]);
+    expect(within(preview).getAllByText("Featured Post")).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText(/^Public name/), { target: { value: "Lee Park" } });
+    fireEvent.change(screen.getByLabelText("Short bio"), { target: { value: "Covers the shore." } });
+    fireEvent.change(screen.getByLabelText("Bluesky profile link"), { target: { value: "https://bsky.app/profile/lee.example.org" } });
+    expect(within(preview).getByRole("heading", { name: "Posts by Lee Park" })).toBeVisible();
+    expect(within(preview).getByText("Covers the shore.")).toBeVisible();
+    expect(within(preview).getByRole("link", { name: /^Bluesky/ })).toHaveAttribute("href", "https://bsky.app/profile/lee.example.org");
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });

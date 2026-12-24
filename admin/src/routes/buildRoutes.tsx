@@ -357,8 +357,8 @@ export function buildRoutes(): RouteObject[] {
               lazy: lazyAuthorProfileRoute,
               hydrateFallbackElement: <RouteLoading />,
               handle: {
-                title: "Your profile",
-                description: "Prepare the byline and biography for your public profile.",
+                title: "My space",
+                description: "Your photo, short bio and links, and your public author page.",
               } satisfies RouteHandle,
             },
             {

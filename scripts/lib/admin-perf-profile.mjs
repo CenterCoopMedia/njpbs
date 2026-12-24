@@ -125,8 +125,8 @@ export const ADMIN_PERF_PROFILE = Object.freeze({
     }),
     Object.freeze({
       id: "account-profile",
-      label: "Your profile",
-      heading: "Your profile",
+      label: "My space",
+      heading: "My space",
       path: "/account/profile",
       route: "account-profile",
       kind: "read",

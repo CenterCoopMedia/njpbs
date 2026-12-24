@@ -65,7 +65,7 @@ Your rail contains only the destinations your account may use.
 | Analytics | Read audience, newsletter, and website delivery reports. Admins and Owners only. |
 | Reports | File problem reports and read your own reports. Available at every access level. Admins and Owners can record a resolution after they verify the fix. |
 | Admin settings | Maintain global newsroom settings available to Admins and Owners. |
-| Account menu | Open your profile, personal display settings, and sign-out action. |
+| Account menu | Open My space, personal display settings, and sign-out action. |
 
 A missing destination is not necessarily an error. The rail is
 capability-aware, and a person with a narrower role should see fewer

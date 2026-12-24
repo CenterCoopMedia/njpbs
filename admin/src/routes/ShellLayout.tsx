@@ -1518,7 +1518,7 @@ function ShellAccountMenu({
           ? [
               {
                 key: "profile",
-                label: "Profile",
+                label: "My space",
                 icon: "users" as const,
                 to: accountProfilePath(),
               },

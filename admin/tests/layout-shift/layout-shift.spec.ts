@@ -52,6 +52,8 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   // Choosing another file swaps the details beside the list; the first control would close the dialog.
   "media-search-all": { role: "button", name: "Try again: Videos" },
   "media-search-all-empty": { role: "button", name: "Try again: Videos" },
+  // Turning the page off replaces the address and the texts above the form.
+  "my-space": { role: "button", name: "Turn off my page" },
   "media-upload-dialog": { role: "button", name: /^storm-surge-long-branch\.mp4/ },
   // The tray's own control: Collapse at desktop widths, the summary pill on phones.
   "media-upload-progress": { role: "button", name: /^(?:Collapse upload tray|Open upload details,)/ },

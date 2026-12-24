@@ -8294,8 +8294,7 @@
 .author-profile-section,
 .author-profile-identity-fields,
 .author-profile-social-grid,
-.author-profile-preview,
-.author-profile-preview-card {
+.author-page-preview {
   display: grid;
   min-width: 0;
 }
@@ -8368,13 +8367,11 @@
 .author-profile-section,
 .author-profile-identity-fields,
 .author-profile-social-grid,
-.author-profile-preview,
-.author-profile-preview-card {
+.author-page-preview {
   gap: var(--cms-space-4);
 }
 
 .author-profile-section h3,
-.author-profile-preview h3,
 .author-photo-heading,
 .author-page-controls > h3 {
   margin: 0;
@@ -8408,42 +8405,160 @@
   font-size: var(--cms-font-sm);
 }
 
-.author-profile-preview-card {
-  justify-items: center;
-  padding: var(--cms-space-2) 0 0;
-  text-align: center;
+/* The state of a person's own author page, above the form and the preview. */
+.author-profile-workspace > .author-page-status {
+  display: grid;
+  grid-column: 1 / -1;
+  padding: var(--cms-space-6);
+}
+
+.author-page-status__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cms-space-6);
+}
+
+.author-page-status__row > .button {
+  flex: none;
+}
+
+.author-page-status__text {
+  display: grid;
+  gap: var(--cms-space-2);
+  justify-items: start;
+  min-width: 0;
+}
+
+.author-page-status__text > h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-2);
+}
+
+.author-page-status__address {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cms-space-2);
+  min-height: var(--cms-control-height);
   overflow-wrap: anywhere;
 }
 
-.author-profile-preview-card > strong {
-  margin-block-start: var(--cms-space-2);
-  font-size: var(--cms-font-lg);
+/* Both lines share one cell; only the one that applies is visible. */
+.author-page-status__lines {
+  display: grid;
+  color: var(--cms-ink-muted);
 }
-.author-profile-preview-card > p {
-  max-width: 34ch;
-  white-space: pre-wrap;
+
+.author-page-status__lines > p {
+  grid-area: 1 / 1;
 }
-.author-profile-preview-card ul {
+
+.author-page-status__lines > [data-shown="false"] {
+  visibility: hidden;
+}
+
+.author-page-status > :is(.inline-message, .author-profile-confirm) {
+  margin-block-start: var(--cms-space-4);
+}
+
+/* A small picture of the public author page. */
+.author-page-preview-panel {
+  display: grid;
+  padding: var(--cms-space-6);
+}
+
+.author-page-preview {
+  overflow-wrap: anywhere;
+}
+
+.author-page-preview__person,
+.author-page-preview__posts,
+.author-page-preview__posts > ul,
+.author-page-preview__posts li {
+  display: grid;
+  gap: var(--cms-space-2);
+  min-width: 0;
+}
+
+.author-page-preview__portrait.account-avatar {
+  width: 10rem;
+  height: 10rem;
+  border-radius: 4px 18px 4px 4px;
+  font-size: 3.5rem;
+}
+
+.author-page-preview__name {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.author-page-preview__job {
+  font-weight: 700;
+}
+
+.author-page-preview__bio {
+  color: var(--cms-ink-secondary);
+  white-space: pre-line;
+}
+
+.author-page-preview__small {
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+}
+
+.author-page-preview__links {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--cms-space-2);
+  gap: 0 var(--cms-space-4);
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--cms-font-sm);
 }
-.author-profile-preview-card li > a {
+
+.author-page-preview__links a {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   min-width: var(--cms-control-height);
   min-height: var(--cms-control-height);
 }
-.author-profile-preview-photo.account-avatar {
-  width: 7rem;
-  height: 7rem;
-  border-radius: 50%;
+
+.author-page-preview__posts {
+  border-block-start: 1px solid var(--cms-line);
+  padding-block-start: var(--cms-space-4);
+}
+
+.author-page-preview__posts > h3 {
+  margin: 0;
+  font-size: var(--cms-font-lg);
+}
+
+.author-page-preview__posts > ul {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.author-page-preview__posts li {
+  gap: var(--cms-space-1);
+  padding-block: var(--cms-space-3);
+}
+
+.author-page-preview__posts li + li {
+  border-block-start: 1px solid var(--cms-line);
+}
+
+.author-page-preview__pin {
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+  font-weight: 700;
+}
+
+.author-page-preview__headline {
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .author-profile-management-panel
@@ -8516,6 +8631,16 @@
   .author-profile-sidebar > .panel,
   .author-profile-editor-panel > :is(.author-profile-section, .author-photo, .author-page-controls) {
     padding: var(--cms-space-4);
+  }
+
+  .author-page-preview-panel,
+  .author-profile-workspace > .author-page-status {
+    padding: var(--cms-space-4);
+  }
+  .author-page-status__row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--cms-space-4);
   }
 
   .author-profile-feedback {
@@ -8603,12 +8728,6 @@
   align-items: center;
 }
 
-.author-profile-status {
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-}
-
 .author-profile-withdraw,
 .author-profile-confirm {
   display: grid;
@@ -8656,7 +8775,8 @@
 
 .author-photo-placement .focal-point-images {
   grid-column: 1;
-  grid-row: 1 / span 8;
+  /* The four rows of the crop control and its size, then the choices. More rows would add empty space. */
+  grid-row: 1 / span 5;
 }
 
 .author-photo-placement > .focal-point-control > :not(.focal-point-images),

@@ -1,8 +1,7 @@
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { TextInput, Textarea } from "./ui/Primitives";
-import { AuthorAvatar } from "./ui/AuthorAvatar";
 import { AuthorPhotoField } from "./AuthorPhotoField";
-import { normalizeSocialLink, type AuthorPhotoRightsBasis } from "../../../packages/content-core/src/author-profiles";
+import type { AuthorPhotoRightsBasis } from "../../../packages/content-core/src/author-profiles";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import {
@@ -197,39 +196,5 @@ export function AuthorProfileFields({
         </div>
       </section>
     </>
-  );
-}
-
-export function AuthorProfilePreview({ values }: { values: AuthorProfileFormValues }) {
-  return (
-    <section className="author-profile-preview" aria-label="Profile preview">
-      <h3>Profile preview</h3>
-      <div className="author-profile-preview-card">
-        <AuthorAvatar className="author-profile-preview-photo" displayName={values.displayName} photo={values.photo} />
-        <strong>{values.displayName.trim() || "Your public name"}</strong>
-        {values.jobTitle.trim() ? <span>{values.jobTitle}</span> : null}
-        {values.bio.trim() ? <p>{values.bio}</p> : <p className="field-hint">Your short bio will appear here.</p>}
-        {AUTHOR_PLATFORMS.some((platform) => values.links[platform].url.trim()) ? (
-          <ul>
-            {AUTHOR_PLATFORMS.filter((platform) => values.links[platform].url.trim()).map((platform) => {
-              const link = normalizeSocialLink(platform, values.links[platform]);
-              return (
-                <li key={platform}>
-                  {link.ok && link.value ? (
-                    <a href={link.value.url} target="_blank" rel="noreferrer">
-                      {PLATFORM_LABELS[platform]} <span className="sr-only">(opens in a new tab)</span>
-                    </a>
-                  ) : (
-                    <span>
-                      {PLATFORM_LABELS[platform]}: {values.links[platform].url}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-      </div>
-    </section>
   );
 }

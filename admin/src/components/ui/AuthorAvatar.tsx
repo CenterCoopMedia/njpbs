@@ -26,16 +26,19 @@ export function AuthorAvatar({
   displayName,
   photo = null,
   photoUrl = null,
+  displayWidth = AVATAR_DISPLAY_WIDTH,
   className,
 }: {
   displayName: string;
   photo?: Pick<AuthorPhoto, "url" | "focalX" | "focalY" | "thumbnails"> | null;
   /** Escape hatch for a resolved URL with no stored crop. */
   photoUrl?: string | null;
+  /** The width of the drawn photo in image pixels. */
+  displayWidth?: number;
   className?: string;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const effectiveUrl = photo ? mediaDisplayUrl(photo, AVATAR_DISPLAY_WIDTH, AVATAR_DISPLAY_WIDTH) : photoUrl;
+  const effectiveUrl = photo ? mediaDisplayUrl(photo, displayWidth, displayWidth) : photoUrl;
   const avatar = avatarPresentation({
     displayName,
     photoUrl: effectiveUrl === failedUrl ? null : effectiveUrl,

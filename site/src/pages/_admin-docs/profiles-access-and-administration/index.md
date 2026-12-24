@@ -83,8 +83,10 @@ The recorded videos use older role and scope labels. In Boardwalk today, Staff i
 <p>The NJ PBS logo and &quot;More help: open the Boardwalk guide from Home.&quot;</p>
 </details>
 
-Open **Profile** from the account menu to prepare the public information used
-for your byline or staff page.
+Open **My space** from the account menu to prepare the public information used
+for your byline or staff page. The video above still shows its old name,
+**Profile**. The first panel says if your author page is on or off, and who can
+change that. **How your author page looks** follows your changes while you type.
 
 Fields can include:
 
@@ -108,8 +110,9 @@ After saving:
 5. Correct outdated public information promptly.
 
 When profile publishing is on, Editors, Publishers, Admins and Owners can use
-**Publish profile** for their own saved profile. Contributors can save and
-unpublish their profile. Ask an admin to publish it from **Staff profiles**.
+**Turn on my page** for their own saved profile. Contributors can save their
+profile and turn their page off. Ask an admin to turn it on in **Staff
+profiles**.
 Admins and Owners can publish other staff profiles there. Viewers cannot
 publish author profiles.
 
