@@ -1,4 +1,5 @@
 "use strict";
+const { parsePublishInstant } = require("./publish-instant");
 
 // A proof runs several queries per Post that no other Post repeats. Keeping all
 // of their replies held 26 MiB for 126 Posts on Dec. 3, 2026 (#1096). Only the
@@ -59,15 +60,27 @@ function replaceReads(transaction, reads) {
 const versionOf = (row) => (row.exists ? `${row.updateTime.seconds}.${row.updateTime.nanoseconds}` : "absent");
 const versionsOf = (rows) => rows.docs.map((row) => `${row.ref.path} ${versionOf(row)}`).join();
 
-/** Record the name and version of everything that one proof reads, also when the shared snapshot already holds it. */
+/** Record the name and version of everything that one proof reads, also when the shared snapshot already holds it.
+ * A record with a publish time in the future changes the proof at that time without a new version. */
 function recordedReads(transaction) {
-  const reads = { documents: new Map(), queries: [], complete: true };
-  const recordDocument = (row) => reads.documents.set(row.ref.path, { reference: row.ref, version: versionOf(row) });
+  const reads = { documents: new Map(), queries: [], opensAt: Infinity, complete: true };
+  function recordOpening(row) {
+    for (const field of ["publishAt", "published.publishedAt"]) {
+      const instant = parsePublishInstant(row.get(field));
+      if (instant > Date.now()) reads.opensAt = Math.min(reads.opensAt, instant);
+    }
+  }
+  function recordDocument(row) {
+    reads.documents.set(row.ref.path, { reference: row.ref, version: versionOf(row) });
+    recordOpening(row);
+  }
   async function get(reference) {
     const result = await transaction.get(reference);
     if (typeof reference.path === "string" && result.ref) recordDocument(result);
-    else if (result.docs) reads.queries.push({ reference, versions: versionsOf(result) });
-    else reads.complete = false;
+    else if (result.docs) {
+      reads.queries.push({ reference, versions: versionsOf(result) });
+      result.docs.forEach(recordOpening);
+    } else reads.complete = false;
     return result;
   }
   async function getAll(...references) {
@@ -87,7 +100,7 @@ async function currentProofs(transaction, proofs) {
   const rows = documents.size ? await transaction.getAll(...documents.values(), { fieldMask: [] }) : [];
   const versions = new Map(rows.map((row) => [row.ref.path, versionOf(row)]));
   const current = await readSettingsInputs(proofs, async ({ reads }) => {
-    if (!reads.complete) return false;
+    if (!reads.complete || reads.opensAt <= Date.now()) return false;
     if ([...reads.documents].some(([path, { version }]) => versions.get(path) !== version)) return false;
     const queries = await Promise.all(reads.queries.map(({ reference }) => transaction.get(reference.select())));
     return queries.every((result, index) => versionsOf(result) === reads.queries[index].versions);

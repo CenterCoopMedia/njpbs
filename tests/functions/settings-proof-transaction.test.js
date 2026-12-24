@@ -103,7 +103,9 @@ it("waits for the failed source batch and refuses partial coverage", async () =>
 it("keeps an earlier proof only while its records and its query results are the same", async () => {
   const at = seconds => ({ seconds, nanoseconds: 0 });
   const stored = new Map([["posts/a", at(1)], ["posts/b", at(1)]]);
-  const row = path => ({ ref: document(path), exists: stored.has(path), updateTime: stored.get(path) });
+  const opening = new Date(Date.now() + 60_000).toISOString();
+  const row = path => ({ ref: document(path), exists: stored.has(path), updateTime: stored.get(path),
+    get: field => path === "posts/b" && field === "published.publishedAt" ? opening : undefined });
   const roster = { isEqual: other => other === roster, select: () => roster };
   const native = {
     get: async reference => reference === roster ? { docs: [...stored.keys()].map(row) } : row(reference.path),
@@ -119,6 +121,10 @@ it("keeps an earlier proof only while its records and its query results are the 
   const listed = await prove(transaction => transaction.get(roster));
   const unknown = { reads: { ...one.reads, complete: false } };
   expect(await currentProofs(native, [one, absent, listed, unknown])).toEqual([one, absent, listed]);
+  // A related Post opens by time alone; its version stays the same.
+  vi.useFakeTimers({ now: Date.parse(opening) });
+  expect(await currentProofs(native, [one, absent, listed])).toEqual([one]);
+  vi.useRealTimers();
   stored.set("posts/c", at(2));
   expect(await currentProofs(native, [one, absent, listed])).toEqual([one]);
   stored.set("posts/a", at(3));
