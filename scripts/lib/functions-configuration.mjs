@@ -159,25 +159,41 @@ export function refusePrivateVariables(variables) {
     );
 }
 
+// config-input: CMS_BUG_REPORT_EMAIL_BCC
+const hasPrivateInput = (key, env) => Boolean(env[key]?.trim());
+
+/** Refuses a deploy that would end a private setting without a word. `liveVariables` is null when the live Functions
+ * were not read: then each private input must be there. */
+export function requirePrivateInputs(liveVariables, env) {
+  const absent = liveVariables
+    ? privateInputDrift(liveVariables, env).absent
+    : PRIVATE_INPUTS.filter((key) => !hasPrivateInput(key, env));
+  if (absent.length)
+    configurationFailure(
+      `${liveVariables ? "A private setting of the live Functions" : "The live Functions were not read, and a private setting"} has no secret in this environment: ${absent.join(", ")}`,
+    );
+}
+
 /** Compares the private inputs with the settings of the live Functions. Returns names only.
  * An absent secret arrives as empty text, and an empty setting would end the live one without a word. To end
  * it on purpose, set the secret to an empty JSON list. */
 export function privateInputDrift(liveVariables, env) {
-  const text = (key, value) => {
+  const text = (key, value, quotes = (list) => list) => {
     if (RUNTIME_PARAMETERS[key]?.encoding !== "firebase-list") return value ?? "";
     const list = firebaseListText(value ?? "");
-    const items = list.includes("[") ? JSON.parse(list) : list.split(",");
+    const items = list.includes("[") ? JSON.parse(quotes(list)) : list.split(",");
     return items.some(Boolean) ? JSON.stringify(items) : "";
   };
+  // Firebase reads single quotes in a supplied list as double quotes (ParamValue.asList), and serves JSON.
+  // config-input: CMS_BUG_REPORT_EMAIL_BCC
+  const supplied = (key) => text(key, env[key], (list) => list.replaceAll("'", '"'));
   const drift = { absent: [], differs: [] };
   for (const key of PRIVATE_INPUTS) {
     try {
       const live = [...new Set(liveVariables.map((values) => text(key, values?.[key])))];
-      // config-input: CMS_BUG_REPORT_EMAIL_BCC
-      if (!env[key]?.trim()) {
+      if (!hasPrivateInput(key, env)) {
         if (live.some(Boolean)) drift.absent.push(key);
-        // config-input: CMS_BUG_REPORT_EMAIL_BCC
-      } else if (live.some((value) => value !== text(key, env[key]))) drift.differs.push(key);
+      } else if (live.some((value) => value !== supplied(key))) drift.differs.push(key);
     } catch (error) {
       // The parse error can quote the value.
       configurationFailure(`Private configuration is not readable: ${key} (${error.name})`);
