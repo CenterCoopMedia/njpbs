@@ -1865,6 +1865,42 @@ describe("media feedback API", () => {
             }
           });
 
+          it("leaves out of a held email what was solved before it went", async () => {
+            vi.stubEnv("CMS_STAFF_EMAIL_ACCOUNTS", "staff-3");
+            try {
+              const resolve = (comment) => change("staff-2", comment, { action: "resolve" });
+              // The mention that beforeEach made stays open. A mention in a thread that was over before waits too.
+              const over = (await create("staff-2", { text: "Over" }));
+              await resolve(over);
+              await create("staff-2", { text: "One more thing", parentId: over.id, mentions: ["staff-3"] });
+              // Solved: a mention, a mention in a reply, and assignments that ended, moved or were taken back.
+              await resolve(await create("staff-2", { text: "Mention", mentions: ["staff-3"] }));
+              const thread = await create("staff-2", { text: "Thread" });
+              await create("staff-2", { text: "Reply", parentId: thread.id, mentions: ["staff-3"] });
+              await resolve({ ...thread, version: (await storedComment(thread.id)).version });
+              const assigned = async (text) => (await assign(await create("staff-2", { text }), "staff-3")).body.comment;
+              await resolve(await assigned("Ended"));
+              await db.doc("users/staff-1").update({ accessTier: "editor" });
+              expect((await assign(await assigned("Moved"), "staff-1")).statusCode).toBe(200);
+              expect((await assign(await assigned("Taken back"), null)).statusCode).toBe(200);
+              await assigned("Still open");
+              const alerts = await alertsOf("staff-3");
+              expect(alerts.map(({ kind }) => kind).sort()).toEqual([
+                ...Array(4).fill("assignment"), ...Array(4).fill("mention"), "resolved"]);
+              for (const { id, kind } of alerts)
+                await mediaAlerts.emailMediaAlert({ uid: "staff-3", alertId: id, kind }, { firestore: db });
+              expect(await staffNotices.sendStaffNotices({
+                firestore: db, now: () => new Date("2026-12-23T12:00:00.000Z"), sendEmail,
+                adminOrigin: "https://admin.example.org", registryFn: () => registry, authorizeFn: async () => true,
+              })).toEqual({ "staff-3": { state: "sent", notices: 3 } });
+              const { text } = sendEmail.mock.calls[0][0];
+              expect(text.match(/assigned you a comment: /g)).toHaveLength(1);
+              expect(text.match(/mentioned you in a comment: /g)).toHaveLength(2);
+            } finally {
+              vi.unstubAllEnvs();
+            }
+          });
+
           it.each([
             ["turns email off", () => setEmail(false), async () => true],
             ["loses access to the file", async () => {}, async () => {
