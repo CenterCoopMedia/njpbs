@@ -41,8 +41,8 @@ it("opens the section with the newest articles, the topics and the other stories
   const hash = "a".repeat(64);
   const media = `https://media.njpbs.org/cms-media/news/photo/`;
   const image = { url: `${media}${hash}.jpg`, mimeType: "image/jpeg", width: 3000, height: 2000, thumbnails: [{ url: `${media}thumbs/${hash}-w480.webp`, width: 480, height: 320 }] };
-  const lead = [{ ...story, byline: "Ann Reed", summary: "Trains & tracks", image }, { ...story, slug: "second", byline: "", summary: "Not shown", image: null }];
-  const first = { total: 45_000, page: 1, pages: 1125, lead, stories: [{ ...story, slug: "clip", byline: "", video: true }] };
+  const lead = [{ ...story, byline: "Ann Reed", summary: "Trains & tracks", image, spanish: false }, { ...story, slug: "second", byline: "", summary: "Not shown", image: null, spanish: true }];
+  const first = { total: 45_000, page: 1, pages: 1125, lead, stories: [{ ...story, slug: "clip", byline: "", video: true, spanish: false }] };
   const read = vi.fn(async (page: number) => (page > 1 ? { ...first, page, lead: [] } : first));
   const html = await (await get("/njspotlight/", { news: read }))!.text();
   expect(read).toHaveBeenCalledWith(1, "missing");
@@ -54,7 +54,9 @@ it("opens the section with the newest articles, the topics and the other stories
   // The page never loads the 3000 px file of a card.
   expect(html).toContain(`<img src="${media}thumbs/${hash}-w480.webp"`);
   expect(html).not.toContain(`${hash}.jpg`);
-  expect(html).toContain("/brand/njpbs-vertical-white.svg");
+  // A story without a picture has no empty box.
+  expect(html).toContain('<a href="/njspotlight/second/"><h2 lang="es">');
+  expect(html.match(/<span lang="es">Español<\/span>/g)).toHaveLength(1);
   expect(html).toContain("<h2>Rail &lt;2026&gt;</h2>");
   expect(html).toContain("Trains &amp; tracks");
   expect(html).not.toContain("Not shown");

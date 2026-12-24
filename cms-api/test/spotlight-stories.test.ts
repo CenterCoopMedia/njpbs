@@ -245,7 +245,7 @@ it("opens the section with the newest articles, and lists every other story on i
   };
   await post([
     ...Array.from({ length: 14 }, (_, n) => story(n + 10)),
-    story(24, { image }),
+    story(24, { image, categories: ["En Español"] }),
     story(25, { video: true }),
   ]);
   const news = async (page: number) => {
@@ -256,9 +256,10 @@ it("opens the section with the newest articles, and lists every other story on i
   const first = await news(1);
   expect(first.lead.map(({ slug }) => slug)).toEqual(["news-24", "news-23", "news-22", "news-21"]);
   expect([first.lead[0].image, first.lead[1].image]).toEqual([image, null]);
+  expect(first.lead.map(({ spanish }) => spanish)).toEqual([true, false, false, false]);
   expect(first.stories.slice(0, 2)).toMatchObject([
-    { slug: "news-25", video: true },
-    { slug: "news-20", video: false },
+    { slug: "news-25", video: true, spanish: false },
+    { slug: "news-20", video: false, spanish: false },
   ]);
   const pages = [first, ...(await Promise.all(Array.from({ length: first.pages - 1 }, (_, n) => news(n + 2))))];
   expect(pages.slice(1).every(({ lead }) => !lead.length)).toBe(true);

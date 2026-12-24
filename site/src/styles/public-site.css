@@ -1761,6 +1761,7 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
 .news-section__lead {
   display: grid;
   grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  grid-template-rows: auto auto 1fr;
   gap: 1rem 2rem;
 }
 .news-section__lead li {
@@ -1771,18 +1772,36 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
 .news-section__lead li:first-child {
   grid-row: 1 / span 3;
 }
+/* A first story without a picture stands above the other three. */
+@media (min-width: 901px) {
+  .news-section__lead:not(:has(li:first-child .news-section__picture)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
+    & li {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+    & li:first-child {
+      grid-area: 1 / 1 / 2 / -1;
+    }
+  }
+}
+.news-section__lead li:first-child .news-section__picture {
+  margin-bottom: 1rem;
+}
 .news-section__lead li:first-child h2 {
-  margin-top: 1rem;
   font-size: clamp(1.5rem, 2.6vw, 2.25rem);
 }
 .news-section__lead li:first-child p:not(.news-section__credit) {
   margin: 0.6rem 0 0;
   color: var(--text-dim);
 }
-.news-section__lead li:not(:first-child) {
+.news-section__lead li:not(:first-child):has(.news-section__picture) {
   grid-template-columns: minmax(0, 9fr) minmax(0, 11fr);
   grid-template-rows: auto 1fr;
   column-gap: 1rem;
+}
+.news-section__lead li:not(:first-child) {
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--line-strong);
 }
@@ -1812,10 +1831,6 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-.news-section__picture .news-section__logo {
-  height: 60%;
-  object-fit: contain;
 }
 .news-section .news-section__credit {
   margin: 0.4rem 0 0;
@@ -1865,7 +1880,7 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
   }
 }
 @media (max-width: 600px) {
-  .news-section__lead li:not(:first-child) {
+  .news-section__lead li:not(:first-child):has(.news-section__picture) {
     grid-template-columns: 7rem minmax(0, 1fr);
   }
   .news-section__lead li:not(:first-child) h2 {

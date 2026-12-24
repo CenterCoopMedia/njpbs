@@ -82,8 +82,8 @@ export type SpotlightNewsPage = {
   total: number;
   page: number;
   pages: number;
-  lead: Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "summary" | "image">[];
-  stories: Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "video">[];
+  lead: (Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "summary" | "image"> & { spanish: boolean })[];
+  stories: (Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "video"> & { spanish: boolean })[];
 };
 
 /** The archive has 71,000 topics. Most have one or two stories. */
@@ -93,6 +93,8 @@ const TOPIC_PAGE_SIZE = 50;
 /** The section page opens with this many articles. Videos have no picture to lead with. */
 const LEAD_SIZE = 4;
 const NEWS_PAGE_SIZE = 40;
+/** The newsroom puts each story in Spanish in this section, and no other story. */
+const SPANISH = "n IN (SELECT n FROM topic WHERE is_category AND topic = 'En Español') AS spanish";
 
 /** The old feed had this many stories, and no videos. */
 const FEED_SIZE = 10;
@@ -312,16 +314,24 @@ export class SpotlightStories extends DurableObject<Env> {
     const { sql } = this.ctx.storage;
     const { listed } = this.#double();
     const lead = sql
-      .exec<Omit<SpotlightNewsPage["lead"][number], "image"> & { n: number; image: string | null }>(
-        `SELECT n, title, date, slug, byline, summary, image FROM story
+      .exec<
+        Omit<SpotlightNewsPage["lead"][number], "image" | "spanish"> & {
+          n: number;
+          image: string | null;
+          spanish: number;
+        }
+      >(
+        `SELECT n, title, date, slug, byline, summary, image, ${SPANISH} FROM story
           WHERE NOT video AND ${listed} ORDER BY published_at DESC, id LIMIT ?`,
         LEAD_SIZE,
       )
       .toArray();
     const from = `FROM story WHERE ${listed} AND n NOT IN (${lead.map(({ n }) => n).join(",")})`;
     const { rest } = sql.exec<{ rest: number }>(`SELECT count(*) AS rest ${from}`).one();
-    const stories = sql.exec<Omit<SpotlightNewsPage["stories"][number], "video"> & { video: number }>(
-      `SELECT title, date, slug, byline, video ${from} ORDER BY published_at DESC, id LIMIT ? OFFSET ?`,
+    const stories = sql.exec<
+      Omit<SpotlightNewsPage["stories"][number], "video" | "spanish"> & { video: number; spanish: number }
+    >(
+      `SELECT title, date, slug, byline, video, ${SPANISH} ${from} ORDER BY published_at DESC, id LIMIT ? OFFSET ?`,
       ...[NEWS_PAGE_SIZE, (page - 1) * NEWS_PAGE_SIZE],
     );
     return {
@@ -331,15 +341,20 @@ export class SpotlightStories extends DurableObject<Env> {
       lead:
         page > 1
           ? []
-          : lead.map(({ title, date, slug, byline, summary, image }) => ({
+          : lead.map(({ title, date, slug, byline, summary, image, spanish }) => ({
               title,
               date,
               slug,
               byline,
               summary,
               image: image && JSON.parse(image),
+              spanish: Boolean(spanish),
             })),
-      stories: [...stories].map((story) => ({ ...story, video: Boolean(story.video) })),
+      stories: [...stories].map((story) => ({
+        ...story,
+        video: Boolean(story.video),
+        spanish: Boolean(story.spanish),
+      })),
     };
   }
 

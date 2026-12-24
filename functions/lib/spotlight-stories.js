@@ -88,7 +88,9 @@ async function storyChanges(firestore, ids) {
   const images = new Map(
     assetIds.map((assetId, index) => {
       const { privateSnapshot, publicSnapshot } = media[index];
-      return [assetId, { ...publicSnapshot.data(), thumbnails: privateSnapshot.data()?.thumbnails }];
+      const { animated, thumbnails } = privateSnapshot.data() ?? {};
+      // The small files do not move.
+      return [assetId, { ...publicSnapshot.data(), thumbnails: animated === false ? thumbnails : [] }];
     }),
   );
   return ids.map((id, index) => {

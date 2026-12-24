@@ -22,20 +22,20 @@ type LeadStory = SpotlightNewsPage["lead"][number];
 const FIRST_FRAMES: ImageFrame[] = [{ media: "(max-width: 900px)", width: "calc(100vw - 2rem)" }, { width: "46rem" }];
 const OTHER_FRAMES: ImageFrame[] = [{ media: "(max-width: 600px)", width: "7rem" }, { width: "17rem" }];
 
-function picture({ image }: LeadStory, first: boolean): string {
-  if (!image)
-    return `<img class="news-section__logo" src="/brand/njpbs-vertical-white.svg" width="496" height="371" alt="">`;
+function picture(image: NonNullable<LeadStory["image"]>, first: boolean): string {
   const { src, srcset, sizes, width, height } = cardImage(image, first ? FIRST_FRAMES : OTHER_FRAMES);
   const small = srcset ? ` srcset="${escapeHtml(srcset)}" sizes="${escapeHtml(sizes!)}"` : "";
-  return `<img src="${escapeHtml(src)}"${small} width="${width}" height="${height}" alt=""${first ? ' fetchpriority="high"' : ""}>`;
+  return `<span class="news-section__picture"><img src="${escapeHtml(src)}"${small} width="${width}" height="${height}" alt=""${first ? ' fetchpriority="high"' : ""}></span>`;
 }
 
-const credit = ({ byline, date }: { byline: string; date: string }) =>
-  `<p class="news-section__credit">${byline ? `${escapeHtml(byline)} · ` : ""}<time datetime="${escapeHtml(date)}">${escapeHtml(formatEditorialDate(date) ?? "")}</time></p>`;
+const language = ({ spanish }: { spanish: boolean }) => (spanish ? ' lang="es"' : "");
+
+const credit = ({ byline, date, spanish }: { byline: string; date: string; spanish: boolean }) =>
+  `<p class="news-section__credit">${spanish ? '<span lang="es">Español</span> · ' : ""}${byline ? `${escapeHtml(byline)} · ` : ""}<time datetime="${escapeHtml(date)}">${escapeHtml(formatEditorialDate(date) ?? "")}</time></p>`;
 
 function leadStory(story: LeadStory, index: number): string {
-  const summary = index === 0 && story.summary ? `<p>${escapeHtml(story.summary)}</p>` : "";
-  return `<li><a href="/njspotlight/${escapeHtml(story.slug)}/"><span class="news-section__picture">${picture(story, index === 0)}</span><h2>${escapeHtml(story.title)}</h2></a><div>${summary}${credit(story)}</div></li>`;
+  const summary = index === 0 && story.summary ? `<p${language(story)}>${escapeHtml(story.summary)}</p>` : "";
+  return `<li><a href="/njspotlight/${escapeHtml(story.slug)}/">${story.image ? picture(story.image, index === 0) : ""}<h2${language(story)}>${escapeHtml(story.title)}</h2></a><div>${summary}${credit(story)}</div></li>`;
 }
 
 const pageLink = (page: number, label: string, rel: string) =>
@@ -48,7 +48,7 @@ export function newsPage({ total, page, pages, lead, stories }: SpotlightNewsPag
   );
   const items = stories.map(
     (story) =>
-      `<li><a href="/njspotlight/${escapeHtml(story.slug)}/">${escapeHtml(story.title)}</a>${story.video ? " <span>Video</span>" : ""}${credit(story)}</li>`,
+      `<li><a href="/njspotlight/${escapeHtml(story.slug)}/"${language(story)}>${escapeHtml(story.title)}</a>${story.video ? " <span>Video</span>" : ""}${credit(story)}</li>`,
   );
   const links =
     pages > 1

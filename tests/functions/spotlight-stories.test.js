@@ -58,12 +58,15 @@ it("fills the database with the stories that readers see", async () => {
   await post("replacement", true, { spotlightNews: true, title: "Replacement",
     leadMedia: { kind: "embed", data: { url: "https://player.pbs.org/widget/partnerplayer/300/", title: "Replacement" } } });
   await firestore.doc("media_assets_public/own").set({ ...file, altText: "" });
-  await firestore.doc("media_assets/own").set({ ...file, thumbnails: [{ ...thumbnails[0], storageKey: "private" }] });
+  await firestore.doc("media_assets/own").set({ ...file, animated: false, thumbnails: [{ ...thumbnails[0], storageKey: "private" }] });
+  // The small files of a moving picture do not move.
+  await firestore.doc("media_assets_public/moving").set({ ...file, altText: "" });
+  await firestore.doc("media_assets/moving").set({ ...file, animated: true, thumbnails });
   await post("new-story", true, { spotlightNews: true, title: "New story", leadMedia: { kind: "image", data: { assetId: "own" } } });
   await post("nj-pbs-story", true, { spotlightNews: false });
   // This story was a draft in Posts before the archive existed, so the archive has no copy.
   await firestore.doc("wordpressArchivePosts/wp-example-news-4").set({ postId: "early", postType: "post", postDateUtc: null });
-  await post("early", true, { spotlightNews: true, title: "Early" });
+  await post("early", true, { spotlightNews: true, title: "Early", leadMedia: { kind: "image", data: { assetId: "moving" } } });
   // The player of this video is gone, so it is an article.
   await archive("wp-example-news-5", "njt_video", { title: "No time" });
   await firestore.doc("spotlightArchiveStories/wp-example-news-5").update({
@@ -81,6 +84,7 @@ it("fills the database with the stories that readers see", async () => {
     guid: "https://www.njspotlightnews.org/?post_type=njt_video&p=2" });
   expect(rows.get("wp-example-news-5")).toMatchObject({ publishedAt: "2026-02-02T00:00:00Z", video: false });
   expect(rows.get("new-story").image).toEqual({ ...file, thumbnails });
+  expect(rows.get("wp-example-news-4").image).toEqual(file);
   expect(rows.get("new-story")).toMatchObject({ oldPaths: [], publishedAt: "2026-01-01T10:00:00Z", video: false,
     guid: "urn:njpbs:content:post:new-story" });
   // A database with a story that readers do not see is an error, not a success.
