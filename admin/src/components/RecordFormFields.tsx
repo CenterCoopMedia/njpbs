@@ -297,7 +297,9 @@ export function RecordFormFields({
     const postTitleOverride = isPostTitleOverrideField(kind, field);
     const hasPostTitleOverride = postTitleOverride && hasExplicitPostTitle(value);
     const inheritedTitle =
-      field.path?.[0] === "social" ? inheritedShareTitle(record) : { title: record.title, source: "post" as const };
+      field.path?.[0] === "social"
+        ? inheritedShareTitle({ ...record, spotlightNews: record.spotlightNews === true || archivePost })
+        : { title: record.title, source: "post" as const };
     const displayedValue = postTitleOverride
       ? effectivePostTitle(value, inheritedTitle.title)
       : kind === "post" && field.key === "tags"
