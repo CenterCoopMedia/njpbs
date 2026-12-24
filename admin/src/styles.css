@@ -2204,13 +2204,8 @@
 }
 
 @media (max-width: 560px) {
-  .site-nav-item .site-nav-item-actions {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .site-nav-item .site-nav-item-actions .button {
+    min-width: var(--target-comfortable);
     padding-inline: var(--space-2);
     white-space: nowrap;
   }
@@ -2247,8 +2242,10 @@
 }
 
 @media (max-width: 560px) {
+  /* One line, as in the loaded row. */
   .site-nav-loading .site-nav-item .skeleton-block.button {
-    width: 100%;
+    flex: 1 1 0;
+    max-width: 3rem;
   }
 
   .site-nav-loading .site-nav-move-column {

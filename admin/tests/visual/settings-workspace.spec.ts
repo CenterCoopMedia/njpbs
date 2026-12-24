@@ -250,3 +250,15 @@ test("text control presentation keeps long navigation labels and move actions us
   await label.fill("A very long navigation label for election coverage across New Jersey");
   await noOverflow(page);
 });
+
+for (const presentation of ["icons", "text"]) {
+  test(`the buttons of a navigation link stand on one line at 390px with ${presentation}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`${route}?section=site-navigation&presentation=${presentation}`);
+    const buttons = page.locator(".site-nav-item").first().locator(".site-nav-item-actions .button");
+    await expect(buttons).toHaveCount(4);
+    const boxes = await buttons.evaluateAll((all) => all.map((button) => button.getBoundingClientRect().toJSON()));
+    expect(new Set(boxes.map((box) => Math.round(box.y + box.height / 2))).size).toBe(1);
+    for (const box of boxes) expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  });
+}

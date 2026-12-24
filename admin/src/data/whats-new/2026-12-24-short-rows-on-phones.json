@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Pages and Site navigation fit more on a phone",
+  "body": "In Pages, the area and the status now share one line under the title, so a phone shows twice as many pages. In the Site navigation settings, the buttons of each link stand on one line.",
+  "prs": []
+}
