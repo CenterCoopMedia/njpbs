@@ -165,7 +165,9 @@ function storyView(row: StoryWorkRow, now: Date, canViewPublishActivity: boolean
           icon: "info",
           tone: "fault",
           // The row has space for one line. The editor shows the reason.
-          text: `${after("Did not go live", `planned for ${when(row.scheduleFailedAt, now)}`)}.`,
+          text: row.schedulePlannedFor
+            ? `${after("Did not go live", `planned for ${when(row.schedulePlannedFor, now)}`)}.`
+            : "Did not go live.",
           ...(to ? { action: { label: "See why", to } } : {}),
         };
       return { ...base, icon: "file", text: after("Draft", `edited ${when(row.at, now)}`) };

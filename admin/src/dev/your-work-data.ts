@@ -29,6 +29,7 @@ export function yourWorkFixture(): YourWorkResponse {
         state: "draft",
         at: ago(26),
         scheduleFailedAt: ago(26),
+        schedulePlannedFor: ago(26),
       },
       { ...post("draft-4", "What a colder winter means for heating bills"), state: "approved", at: ago(52) },
     ],

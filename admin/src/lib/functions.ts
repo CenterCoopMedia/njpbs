@@ -1571,6 +1571,8 @@ export type StoryWorkRow = WorkRow & {
   path?: string;
   /** The scheduler could not publish this story and made it a draft again. The next save clears this. */
   scheduleFailedAt?: string;
+  /** The time that staff chose. Failures from before this was stored do not have it. */
+  schedulePlannedFor?: string;
 };
 /** The signed-in person's own work. A group is null when it could not be read. */
 export interface YourWorkResponse {

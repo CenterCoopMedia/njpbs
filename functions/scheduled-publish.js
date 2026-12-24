@@ -338,6 +338,8 @@ function createScheduledPublishRunner(deps = {}) {
                 failedAt: timestamp,
                 failedBy: SCHEDULER_ACTOR,
                 reason,
+                // publishAt is cleared below, and Home still tells the person which time this was.
+                ...(canonicalInstant(before.publishAt) === null ? {} : { plannedFor: before.publishAt }),
               };
               const beforeReceipt = {
                 id: candidate.ref.id,

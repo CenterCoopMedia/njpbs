@@ -83,6 +83,7 @@ const STORY_FIELDS = [
   "published.metadata.spotlightNews",
   "published.metadata.spotlightArchive",
   "scheduledPublishFailure.failedAt",
+  "scheduledPublishFailure.plannedFor",
   "scheduledPublishFailure.reason",
 ];
 const TRANSCRIPT_FIELDS = [
@@ -417,6 +418,9 @@ async function readStories({ firestore, user, hiddenPostId, now, limit }) {
         ...(isoString(stored.scheduledPublishFailure?.failedAt)
           ? {
               scheduleFailedAt: stored.scheduledPublishFailure.failedAt,
+              ...(isoString(stored.scheduledPublishFailure.plannedFor)
+                ? { schedulePlannedFor: stored.scheduledPublishFailure.plannedFor }
+                : {}),
               // A sentence for the editor, which the editor screen shows too.
               scheduleFailedReason: plainReason(stored.scheduledPublishFailure.reason),
             }

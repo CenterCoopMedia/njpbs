@@ -372,12 +372,12 @@ describe("stories in Your work", () => {
   });
 
   it("says when the scheduler could not publish a story, to its owner", async () => {
-    const failed = { updatedBy: "system:scheduler", scheduledPublishFailure: { failedAt: ago(1), reason: "No section" } };
+    const failed = { updatedBy: "system:scheduler", scheduledPublishFailure: { failedAt: ago(1), plannedFor: ago(2), reason: "No section" } };
     await put("cmsPosts", { mine: story(failed), other: story({ ...failed, createdBy: "staff-2" }), plain: story({ updatedAt: ago(3) }) });
     const { drafts } = await read();
-    expect(drafts.map((row) => [row.id, row.scheduleFailedAt, row.scheduleFailedReason])).toEqual([
-      ["mine", ago(1), "No section"],
-      ["plain", undefined, undefined],
+    expect(drafts.map((row) => [row.id, row.scheduleFailedAt, row.schedulePlannedFor, row.scheduleFailedReason])).toEqual([
+      ["mine", ago(1), ago(2), "No section"],
+      ["plain", undefined, undefined, undefined],
     ]);
   });
 

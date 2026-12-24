@@ -1012,6 +1012,7 @@ describe("scheduled publish snapshot", () => {
         failedAt: NOW,
         failedBy: SCHEDULER_ACTOR,
         reason: "Some required content is missing or incorrect.",
+        plannedFor: "2026-07-15T10:30:00.000Z",
       },
     });
     expect((await db.collection("cmsVersionHistory").get()).size).toBe(2);
