@@ -110,26 +110,36 @@ export function storyVideoUrl({ postType, meta }) {
   return /^\d+$/.test(pbs ?? "") ? `https://player.pbs.org/widget/partnerplayer/${pbs}/` : null;
 }
 
-/** The district and the chamber of a candidate for the elections of 2019: "24", or "1-Senate". */
+/**
+ * The district, chamber and party of a candidate for the elections of 2019, or null when the record
+ * has no district or no party. A district is "24", or "1-Senate".
+ */
 export function candidacy({ taxonomy }) {
-  const [number, senate] = taxonomy.find((term) => term.taxonomy === "district").label.split("-");
-  return { number, chamber: senate ? "State Senate" : "General Assembly" };
+  const label = (name) => taxonomy.find((term) => term.taxonomy === name)?.label;
+  const party = label("political-party");
+  const [number, senate] = label("district")?.split("-") ?? [];
+  return number && party ? { number, chamber: senate ? "State Senate" : "General Assembly", party } : null;
 }
 
 /** The facts that the page of a candidate shows above the text. */
 function candidateFacts(story) {
   if (story.postType !== "in-the-seat") return "";
-  const { number, chamber } = candidacy(story);
-  const party = story.taxonomy.find((term) => term.taxonomy === "political-party").label;
+  const { number, chamber, party } = candidacy(story);
   return Object.entries({ District: number, "Political party": party, Election: `${chamber}, November 5, 2019` })
     .map(([name, value]) => `<p><strong>${name}:</strong> ${escape(value)}</p>`)
     .join("");
 }
 
+/** The special that a part belongs to. Readers may not see anything of one that was never published. */
+export function publishedSpecial(story, find) {
+  const special = story.postType === "special" ? find(story.parentPostId) : null;
+  return special?.sourceStatus === "publish" ? special : null;
+}
+
 /** The list of the parts of a special, which each of its pages shows. */
 function specialContents(story, lookup) {
   if (story.postType !== "special") return "";
-  const special = lookup.story(story.parentPostId) ?? story;
+  const special = publishedSpecial(story, lookup.story) ?? story;
   const parts = lookup.parts(special.postId);
   if (!parts.length) return "";
   const pages = (special === story ? parts : [special, ...parts]).map(({ postId, permalink, title }) =>

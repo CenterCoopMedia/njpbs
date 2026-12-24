@@ -369,6 +369,13 @@ it("keeps the parts of a special together", () => {
   part.lostVideo = true;
   part.html = "<p>Words.</p>";
   expect(JSON.stringify(convert(part, [event]).blocks[0])).toContain("This video is no longer available.");
+
+  // Nothing of a special that was never published reaches the page of its part.
+  const hidden = special("6", "hidden-event", { title: "Unannounced", sourceStatus: "draft" });
+  const orphan = special("7", "hidden-video1", { parentPostId: "6", html: "<p>Words.</p>" });
+  completeStories([hidden, orphan]);
+  expect(orphan).toMatchObject({ excerpt: "", taxonomy: [] });
+  expect(JSON.stringify(convert(orphan, [hidden]).blocks)).not.toMatch(/Unannounced|hidden-event/);
 });
 
 it("shows the district, party and election of a candidate", () => {
@@ -387,4 +394,10 @@ it("shows the district, party and election of a candidate", () => {
   expect(JSON.stringify(shown.blocks)).toMatch(/District:.*24.*Political party:.*Democrat.*Election:.*General Assembly, November 5, 2019.*Hometown:.*Transcript.*My name is Ann Reed/);
   expect(convert(lee).leadMedia).toBeNull();
   expect(JSON.stringify(convert(lee).blocks)).toMatch(/District:.*"text":" 1".*State Senate, November 5, 2019/);
+  // An incomplete record goes to review and does not stop the import of the others.
+  for (const taxonomy of [[], [term("district", "24")], [term("political-party", "Democrat")]]) {
+    const incomplete = { ...candidate("3", "24", "available"), taxonomy };
+    completeStories([incomplete]);
+    expect(importExclusion(incomplete)).toBe("no-district-or-party");
+  }
 });

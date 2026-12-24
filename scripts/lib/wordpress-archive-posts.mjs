@@ -13,6 +13,7 @@ import {
   isFileLabel,
   letters,
   plainHtml,
+  publishedSpecial,
   storyBodyHtml,
   wholeSentences,
   storySummary,
@@ -61,6 +62,7 @@ export function importExclusion(story, only = null) {
   const text = plainHtml(story.html.replace(/\[[^\]]*\]/g, " ")).replace(/https?:\/\/\S+/g, " ");
   if (story.postType === "njt_video" && !story.lostVideo && !storyVideoUrl(story) && !letters(text))
     return "no-player-or-text";
+  if (story.postType === "in-the-seat" && !candidacy(story)) return "no-district-or-party";
   return null;
 }
 
@@ -76,17 +78,17 @@ export function completeStories(stories) {
   for (const story of stories) {
     // Brightcove no longer has the videos of 2011.
     if (story.postType === "special" && story.html.includes("BrightcoveExperience")) story.lostVideo = true;
-    const special = story.postType === "special" && byId.get(story.parentPostId);
+    const special = publishedSpecial(story, (id) => byId.get(id));
     if (special) {
       if (special.postDate < story.postDate)
         Object.assign(story, { postDate: special.postDate, postDateUtc: special.postDateUtc });
       story.excerpt ||= special.title;
       if (!story.taxonomy.length) story.taxonomy = special.taxonomy;
     }
-    if (story.postType === "in-the-seat") {
-      const { number } = candidacy(story);
+    const candidate = story.postType === "in-the-seat" && candidacy(story);
+    if (candidate) {
       const tag = (label) => ({ taxonomy: "post_tag", slug: archiveTopicSlug(label), label });
-      story.taxonomy.push(ELECTION_SECTION, tag("In the Seat"), tag(`Legislative District ${number}`));
+      story.taxonomy.push(ELECTION_SECTION, tag("In the Seat"), tag(`Legislative District ${candidate.number}`));
     }
   }
 }
