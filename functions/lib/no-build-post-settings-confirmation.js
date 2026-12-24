@@ -43,7 +43,14 @@ function refuse(postId, reason) {
 
 /** The published roster, not the admitted catalog or sitemap, defines coverage.
  * Private later drafts do not change this roster or its public source seal. */
-async function postSettingsCoverage({ firestore, transaction, identity, target, codeCapture, showsPost = () => true }) {
+async function postSettingsCoverage({
+  firestore,
+  transaction,
+  identity,
+  target,
+  codeCapture,
+  showsPost = (_metadata) => true,
+}) {
   const recordId = identity.recordId ?? identity.documentId;
   const [rows, pointer, revision] = await Promise.all([
     showsPost
