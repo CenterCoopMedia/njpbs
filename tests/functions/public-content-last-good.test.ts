@@ -289,7 +289,9 @@ it.each(["before", "during"])("keeps durable withdrawal ahead of stored HTML (%s
   const get = store.get;
   store.get = async key => { const object = await get(key); withdrawn = true; return object; };
   const worker = outageWorker(lastGood, async () => withdrawn ? marker : null);
-  expect((await worker.fetch(request()))!.status).toBe(410);
+  const result = await worker.fetch(request());
+  expect(result!.status).toBe(503);
+  expect(await result!.text()).toBe("Page unavailable");
 });
 
 it("refuses static copies when withdrawal state is unknown and keeps Assets when only last-good storage fails", async () => {
