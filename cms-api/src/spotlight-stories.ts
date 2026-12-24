@@ -230,8 +230,8 @@ export class SpotlightStories extends DurableObject<Env> {
       const [found] = this.ctx.storage.sql.exec<{ slug: string }>(
         `SELECT slug FROM topic_name JOIN topic USING (topic)
           WHERE ${LETTERS} = replace(replace(?, '-and-', '-'), '-', '') AND ${this.#double().listed}
-          GROUP BY slug ORDER BY slug = ? DESC, count(*) DESC, slug LIMIT 1`,
-        ...[name, name],
+          GROUP BY slug ORDER BY slug = ? DESC, replace(slug, '-and-', '-') = ? DESC, count(*) DESC, slug LIMIT 1`,
+        ...[name, name, name],
       );
       if (found) return found.slug;
     }

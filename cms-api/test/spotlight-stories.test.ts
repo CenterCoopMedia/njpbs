@@ -176,15 +176,15 @@ it("gives the sitemap each year with its last change, and the stories of one yea
 });
 
 it("finds the topic page for a tag of the old site", async () => {
-  const names = ["N.J.", "Law & Order", "Chat Box", "Chatbox", "Title 9"];
+  const names = ["N.J.", "Law & Order", "Chat Box", "Chatbox", "Title 9", "A & C", "AC"];
   await post(
-    [...names, "Chatbox"].map((topic, n) => ({
+    [...names, "Chatbox", "AC"].map((topic, n) => ({
       id: `tag-${n}`,
       row: { ...row(`tag-${n}`, `Tag ${n}`), tags: [topic] },
     })),
   );
   const of = (tag: string) => reader().getSpotlightTopicOfOldTag(tag);
-  const tags = ["nj", "n-j", "n-j-2", "law-order", "chat-box", "chat-b-o-x", "title-9", "never-there"];
+  const tags = ["nj", "n-j", "n-j-2", "law-order", "chat-box", "chat-b-o-x", "title-9", "a-c", "never-there"];
   expect(await Promise.all(tags.map(of))).toEqual([
     "nj",
     "nj",
@@ -193,6 +193,7 @@ it("finds the topic page for a tag of the old site", async () => {
     "chat-box",
     "chatbox",
     "title-9",
+    "a-and-c",
     null,
   ]);
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopicOfOldTag("nj")).toBeNull();
