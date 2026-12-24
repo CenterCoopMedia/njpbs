@@ -931,7 +931,10 @@ async function processClipTick({
       tx.update(snapshot.ref, {
         leaseUntil: now() + 300000,
         leaseOwner: owner,
-        ...(neverDispatched(current) ? { dispatchedAt: new Date(now()).toISOString() } : {}),
+        // The storage deletes the file seven days after it is made, so the days count from the start, not from the request.
+        ...(neverDispatched(current)
+          ? { dispatchedAt: new Date(now()).toISOString(), expiresAt: new Date(now() + CLIP_TTL_MS).toISOString() }
+          : {}),
       });
       return current;
     });
@@ -1028,8 +1031,6 @@ async function processClipTick({
             processingStage: "processing",
             executionArn: arn,
             startedAt: job.startedAt ?? new Date(now()).toISOString(),
-            // The file is kept for seven days from now, however long the export waited.
-            expiresAt: new Date(now() + CLIP_TTL_MS).toISOString(),
             failures: 0,
             errorCode: null,
           },
