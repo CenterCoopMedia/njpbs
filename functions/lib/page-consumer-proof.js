@@ -37,13 +37,9 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
   const queueRef = firestore.doc(`cmsPublishQueue/${operationId}`);
   const ref = queueRef.collection("confirmation").doc("page-consumers");
   const claim = randomUUID();
+  const sourceRefs = [firestore.doc("system/publicDeployment"), firestore.doc(PUBLIC_CONTEXT_PATH)];
   const acquired = await firestore.runTransaction(async (transaction) => {
-    const [queueRow, proofRow, deployment, context] = await transaction.getAll(
-      queueRef,
-      ref,
-      firestore.doc("system/publicDeployment"),
-      firestore.doc(PUBLIC_CONTEXT_PATH),
-    );
+    const [queueRow, proofRow, deployment, context] = await transaction.getAll(queueRef, ref, ...sourceRefs);
     const queue = queueRow.data(),
       pointer = deployment.data(),
       current = context.data();
@@ -92,7 +88,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
       ...(postCheckpoint ? { postCheckpoint } : {}),
       ...(budgetEnds ? { budgetEnds } : {}),
     });
-    return { key, attempts, postCheckpoint };
+    return { key, attempts, postCheckpoint, source: [deployment, context] };
   });
   if (!acquired) return null;
   if (acquired.exhausted) {
@@ -111,6 +107,12 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
     postCheckpoint: acquired.postCheckpoint,
     recordPostCheckpoint(checkpoint) {
       postCheckpoint = checkpoint;
+    },
+    /** Another publication or a release wrote the shared state during this run. Its pages and captures can then
+     * disagree with each other although each of them is right. */
+    async sourceMoved() {
+      const rows = await firestore.getAll(...sourceRefs);
+      return rows.some((row, index) => !row.isEqual(acquired.source[index]));
     },
     async assertCurrent(transaction, queue) {
       const prior = (await transaction.get(ref)).data();
