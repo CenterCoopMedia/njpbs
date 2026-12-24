@@ -45,7 +45,7 @@ import { recordsEqual } from "../lib/record-equality";
 import { withFieldDraft, withoutFieldDrafts } from "../lib/field-drafts";
 import { newLiveBlogVideoBlocks } from "../lib/publication-videos";
 import { createReplayConflictRecordId, HttpError, isConflictError } from "../lib/functions";
-import { CONFLICT_NOTICE_OPTIONS } from "../lib/conflict-notice";
+import { conflictNoticeOptions } from "../lib/conflict-notice";
 import { overwriteWarning, versionChange, versionChangeText, type VersionChange } from "../lib/version-conflict";
 import {
   contentSectionField,
@@ -1580,7 +1580,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           if (isConflictError(err)) {
             successNotice.show(
               "Your changes were not saved because this content changed elsewhere. Your draft is still here.",
-              CONFLICT_NOTICE_OPTIONS,
+              conflictNoticeOptions(() => editorView?.openPane("details", "document")),
             );
           } else {
             successNotice.show(

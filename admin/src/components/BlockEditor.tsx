@@ -62,7 +62,7 @@ import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-
 import { scrollStoryMediaError } from "../../../packages/content-core/src/scroll-story";
 import { contradictedBlockContent, missingBlockContent } from "../lib/field-validation";
 import { isConflictError, type MediaCategoryDefinition } from "../lib/functions";
-import { CONFLICT_NOTICE_OPTIONS } from "../lib/conflict-notice";
+import { conflictNoticeOptions } from "../lib/conflict-notice";
 import { versionChange, type VersionChange } from "../lib/version-conflict";
 import { parseBlocks, type BlockType, type CoverageEntry } from "../../../packages/content-core/src/content-model";
 import { generatedHeadingLevels } from "../../../packages/content-core/src/heading-outline";
@@ -1288,7 +1288,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
           if (isConflictError(err)) {
             successNotice.show(
               "Your changes were not saved because this content changed elsewhere. Your draft is still here.",
-              CONFLICT_NOTICE_OPTIONS,
+              conflictNoticeOptions(() => view?.openPane("details", "document")),
             );
           } else {
             successNotice.show(
