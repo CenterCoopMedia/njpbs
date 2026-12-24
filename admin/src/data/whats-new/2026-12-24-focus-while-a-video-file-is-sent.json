@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Keyboard focus stays while a video file is sent",
+  "body": "When you confirm a new file for a video, use it, or discard it, the keyboard focus now stays on the button until the reply. Before, it went to the top of the page. The same applies when you reset your Home shortcuts.",
+  "prs": []
+}
