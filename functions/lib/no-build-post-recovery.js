@@ -1164,7 +1164,7 @@ async function readReplacedRendererSha(firestore) {
  * Reads the chosen Posts on the public site after the switch. Traffic is already on the
  * candidate, so a Post with a wrong answer does not fail the proof of the release: it is
  * returned, and the caller names it. `knownFailures` are Posts that the release before
- * this one did not show either.
+ * this one did not show either. `posts` names the Posts to read; without it they are chosen here.
  */
 async function verifyNoBuildPostPublicRoute({
   firestore,
@@ -1174,6 +1174,7 @@ async function verifyNoBuildPostPublicRoute({
   headers = {},
   rollout = CANDIDATE_ROLLOUT,
   knownFailures = new Set(),
+  posts,
 }) {
   const failedPosts = [];
   if (!candidate.noBuildPost) return failedPosts;
@@ -1182,7 +1183,7 @@ async function verifyNoBuildPostPublicRoute({
   const allOwners = (await listNoBuildPostOwners({ firestore })).filter((owner) => owner.state.operationId);
   if (!allOwners.length) return failedPosts;
   const isStatic = ({ state }) => state.mode === "static" || candidate.noBuildStatic?.postId === state.postId;
-  const { reasons, summary } = await selectReleasePosts({ firestore, owners: allOwners });
+  const { reasons, summary } = posts ? { reasons: posts } : await selectReleasePosts({ firestore, owners: allOwners });
   const owners = allOwners.filter(
     (owner) => isStatic(owner) || (reasons.has(owner.state.postId) && !knownFailures.has(owner.state.postId)),
   );

@@ -3,10 +3,11 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Timestamp } from "firebase-admin/firestore";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { checkReleasePosts, forkReleasePostRenderer } from "../../site/scripts/release-post-check";
 import { checkPostsBeforeLease } from "../../site/scripts/activate-public-worker-candidate";
+import { checkLiveReleasePosts } from "../../site/scripts/check-release-posts";
 
 const require = createRequire(import.meta.url);
 const { listNoBuildPostOwners, OWNER_COLLECTION, CAPABILITY_PATH } = require("../../functions/lib/no-build-post-ownership.js");
@@ -174,11 +175,14 @@ describe("the activation command", () => {
   const prepared = { buildBatchId: "next", generation: 2, commitSha: next } as never;
   const answer = (broken: string[], alreadyBroken: string[]) => vi.fn(async () => {
     const unshown = (id: string) => ({ postId: id, path: `/posts/${id}/`, reason: "Unknown block type", selected: [] });
-    return { broken: broken.map(unshown), alreadyBroken: alreadyBroken.map(unshown), summary: {} };
+    return { posts: ["fine", ...broken, ...alreadyBroken], broken: broken.map(unshown), alreadyBroken: alreadyBroken.map(unshown), summary: {} };
   });
+  let release: string;
   const before = (check: ReturnType<typeof answer>) =>
-    checkPostsBeforeLease({ firestore: db, prepared, preparedArtifactPath: "/release/prepared-worker.json", target, check });
-  beforeEach(() => {
+    checkPostsBeforeLease({ firestore: db, prepared, preparedArtifactPath: path.join(release, "prepared-worker.json"), target, check });
+  afterEach(() => rm(release, { recursive: true, force: true }));
+  beforeEach(async () => {
+    release = await mkdtemp(path.join(tmpdir(), "release-"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   });
@@ -192,7 +196,7 @@ describe("the activation command", () => {
   it("goes on past a Post that readers do not see now, and passes it to the proof after the switch", async () => {
     const check = answer([], ["dark"]);
     expect(await before(check)).toEqual(new Set(["dark"]));
-    expect(check).toHaveBeenCalledWith(expect.objectContaining({ commitSha: next, activeCommitSha: active, rendererDirectory: "/release/renderer" }));
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ commitSha: next, activeCommitSha: active, rendererDirectory: path.join(release, "renderer") }));
   });
 
   it.each([
@@ -203,5 +207,40 @@ describe("the activation command", () => {
     const check = answer(["lost"], []);
     expect(await before(check)).toEqual(new Set());
     expect(check).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Posts that readers did not see before when the command runs again with the lease", async () => {
+    await before(answer([], ["dark"]));
+    await db.doc("system/publicDeployment").update({ candidateBuildBatchId: "next" });
+    expect(await before(answer(["lost"], []))).toEqual(new Set(["dark"]));
+  });
+
+  describe("the reads at the end of the release run", () => {
+    const candidate = { commitSha: next, workerVersionId: "fixture" };
+    const verify = vi.fn(async (_input: Record<string, unknown>) => [{ postId: "fine", slug: "fine", reason: "status expected 200, found 503" }]);
+    const after = () => checkLiveReleasePosts({ firestore: db, prepared, preparedArtifactPath: path.join(release, "prepared-worker.json"), target, verify });
+    const live = async () => {
+      await db.doc("system/publicDeployment").update({ activeCommitSha: next });
+      await db.doc("system/publicDeployment/buildBatches/next/candidates/worker").set(candidate);
+    };
+
+    it("reads the chosen Posts and the Posts changed since then, without those that readers did not see before", async () => {
+      await post("older");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await before(answer([], ["dark"]));
+      await post("published-since");
+      await live();
+      expect(await after()).toEqual([expect.objectContaining({ postId: "fine" })]);
+      expect(verify).toHaveBeenCalledWith(expect.objectContaining({ candidate,
+        posts: new Set(["fine", "dark", "published-since"]), knownFailures: new Set(["dark"]) }));
+    });
+
+    it("refuses without a list, and when another release has the traffic", async () => {
+      await live();
+      await expect(after()).rejects.toThrow("has no list of Posts");
+      await db.doc("system/publicDeployment").update({ activeCommitSha: active });
+      await before(answer([], []));
+      await expect(after()).rejects.toThrow("Another release has the traffic");
+    });
   });
 });

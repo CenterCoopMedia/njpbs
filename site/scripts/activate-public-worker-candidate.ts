@@ -19,7 +19,7 @@ import { PUBLIC_WORKER_NAME, cloudflareApiUrl, publicWorkerTag, workerApiPath } 
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
 import { settleRefusedDeployment } from "./deployment-lease-hold.ts";
-import { checkReleasePosts } from "./release-post-check";
+import { checkReleasePosts, readReleasePostRecord, writeReleasePostRecord } from "./release-post-check";
 import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
 export { PUBLIC_WORKER_NAME, workerApiPath } from "./public-worker-cloudflare.ts";
 
@@ -853,7 +853,7 @@ async function activateOnce({
   return failedPosts.length ? { ...settled, failedPosts } : settled;
 }
 
-const postLines = (posts: { postId: string; path?: string; slug?: string; reason: string }[]): string =>
+export const postLines = (posts: { postId: string; path?: string; slug?: string; reason: string }[]): string =>
   posts.map(({ postId, path: address, slug, reason }) => `- ${address ?? slug} (${postId}): ${reason}`).join("\n");
 
 /**
@@ -879,8 +879,10 @@ export async function checkPostsBeforeLease({
   // This release has the lease or the traffic already: a refusal now would only hold its record open.
   const taken =
     pointer?.candidateBuildBatchId === prepared.buildBatchId || pointer?.activeGeneration === prepared.generation;
-  if (taken || !pointer?.activeCommitSha) return new Set();
-  const { broken, alreadyBroken, summary } = await check({
+  if (taken || !pointer?.activeCommitSha)
+    return new Set((await readReleasePostRecord(preparedArtifactPath, prepared.commitSha))?.alreadyBroken);
+  const checkedAt = new Date().toISOString();
+  const { posts, broken, alreadyBroken, summary } = await check({
     firestore,
     target,
     headers: publicationReadHeaders(publicationAccess),
@@ -898,7 +900,15 @@ export async function checkPostsBeforeLease({
     process.stderr.write(
       `This release cannot show ${alreadyBroken.length} Post(s). The live release does not show them either, so the release goes on.\n${postLines(alreadyBroken)}\n`,
     );
-  return new Set(alreadyBroken.map(({ postId }) => postId));
+  const known = alreadyBroken.map(({ postId }) => postId);
+  await writeReleasePostRecord(preparedArtifactPath, {
+    schemaVersion: 1,
+    commitSha: prepared.commitSha,
+    checkedAt,
+    posts,
+    alreadyBroken: known,
+  });
+  return new Set(known);
 }
 
 /** The operator settles a fault as "reconcile"; this names it in the log. */
@@ -1127,13 +1137,12 @@ export function reportActivation(
         `Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`,
     );
   }
-  if (result.failedPosts) {
+  // The site is live on this release and its publisher must still be deployed, so these Posts do not
+  // fail the command. scripts/check-release-posts.sh fails for them at the end of the release run.
+  if (result.failedPosts)
     process.stderr.write(
-      `The new release has the traffic${result.outcome === "deployed" ? ", and its record is settled" : ""}. ` +
-        `It does not show ${result.failedPosts.length} Post(s):\n${postLines(result.failedPosts)}\n`,
+      `The new release has the traffic. It does not show ${result.failedPosts.length} Post(s):\n${postLines(result.failedPosts)}\n`,
     );
-    process.exitCode = 3;
-  }
   if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor))
     process.exitCode = 2;
 }

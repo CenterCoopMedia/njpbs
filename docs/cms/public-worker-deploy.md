@@ -42,12 +42,18 @@ rendered, the command reads its address on the live site:
   Nothing is leased, and the next release supersedes the candidate.
 - Readers do not see it now either: the command names it and goes on.
 
-After the switch the same selection is read on the public site. It no longer
-reads the address of every instant Post. The traffic is on the new release by
-then, so a Post with a wrong answer does not hold the lease: the record settles,
-the command names the Post and exits with 3. Run the same command again to
-continue the release. The receipt, provider version, privacy and lease checks
-still hold the record open.
+The command keeps the list in `release-posts.json` beside the prepared
+artifact.
+
+After the switch the same selection is read on the public site, and no longer
+the address of every instant Post. The traffic is on the new release by then, so
+a Post with a wrong answer does not hold the lease: the record settles, and the
+command names the Post and ends well, because the publisher of the new release
+must be deployed next. [check-release-posts.sh](../../scripts/check-release-posts.sh)
+reads the list again at the end of the release run, with the Posts that staff
+changed since then. It fails and names each Post that the site does not show. A
+Post that readers did not see before the release does not fail it. The receipt,
+provider version, privacy and lease checks still hold the record open.
 
 Read public receipt and provider active version before and after ordinary-route
 proof. Matching source alone cannot establish exact generation/context/body.

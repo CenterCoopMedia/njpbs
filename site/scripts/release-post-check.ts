@@ -1,5 +1,6 @@
 import { fork } from "node:child_process";
 import { createRequire } from "node:module";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Firestore } from "firebase-admin/firestore";
@@ -56,6 +57,37 @@ const message = (error: unknown) => {
   const { readerCode } = (error ?? {}) as { readerCode?: unknown };
   return (error instanceof Error ? error.message : String(error)) + (readerCode ? ` (${readerCode})` : "");
 };
+
+/** What the check before the lease leaves beside the prepared artifact for the reads after the switch. */
+export interface ReleasePostRecord {
+  schemaVersion: 1;
+  commitSha: string;
+  checkedAt: string;
+  posts: string[];
+  alreadyBroken: string[];
+}
+const recordFile = (preparedArtifactPath: string) =>
+  path.join(path.dirname(preparedArtifactPath), "release-posts.json");
+
+export async function writeReleasePostRecord(preparedArtifactPath: string, record: ReleasePostRecord): Promise<void> {
+  await writeFile(recordFile(preparedArtifactPath), `${JSON.stringify(record)}\n`, { mode: 0o600 });
+}
+
+/** Null when no check of this commit left a record. */
+export async function readReleasePostRecord(
+  preparedArtifactPath: string,
+  commitSha: string,
+): Promise<ReleasePostRecord | null> {
+  let text: string;
+  try {
+    text = await readFile(recordFile(preparedArtifactPath), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  const record = JSON.parse(text) as ReleasePostRecord;
+  return record.schemaVersion === 1 && record.commitSha === commitSha ? record : null;
+}
 
 /** Starts scripts/lib/release-post-renderer.mjs. The process gets no credential, descriptor or variable of the command. */
 export async function forkReleasePostRenderer({
@@ -158,7 +190,12 @@ export async function checkReleasePosts({
   fetchPublic?: typeof fetch;
   startRenderer?: typeof forkReleasePostRenderer;
   wait?: (ms: number) => Promise<unknown>;
-}): Promise<{ broken: UnshownPost[]; alreadyBroken: UnshownPost[]; summary: Record<string, unknown> }> {
+}): Promise<{
+  posts: string[];
+  broken: UnshownPost[];
+  alreadyBroken: UnshownPost[];
+  summary: Record<string, unknown>;
+}> {
   const started = Date.now();
   const owners = (await listNoBuildPostOwners({ firestore })).filter(({ state }) => state.operationId);
   const { reasons, summary } = await selectReleasePosts({ firestore, owners });
@@ -210,5 +247,10 @@ export async function checkReleasePosts({
   } finally {
     await renderer.stop();
   }
-  return { broken, alreadyBroken, summary: { rendered: posts.length, ...summary, ms: Date.now() - started } };
+  return {
+    posts: [...reasons.keys()],
+    broken,
+    alreadyBroken,
+    summary: { rendered: posts.length, ...summary, ms: Date.now() - started },
+  };
 }
