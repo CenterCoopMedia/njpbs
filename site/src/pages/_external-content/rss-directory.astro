@@ -12,7 +12,14 @@ if (!Astro.site) throw new Error("The public site URL is not configured");
 const feeds = createExternalRssCatalog(await loadExternalContent(Astro.site)).feeds;
 ---
 
-<PublicSiteLayout {title} {description} canonicalPath={RSS_DIRECTORY_PATH} preview={false} noindex={false}>
+<PublicSiteLayout
+  {title}
+  {description}
+  canonicalPath={RSS_DIRECTORY_PATH}
+  preview={false}
+  noindex={false}
+  searchable={false}
+>
   <div class="feed-index">
     <header class="feed-index__heading">
       <h1>{title}</h1>

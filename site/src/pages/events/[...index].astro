@@ -14,7 +14,7 @@ const upcoming = events.filter(event => Date.parse(event.data.endsAt ?? event.da
 const past = events.filter(event => Date.parse(event.data.endsAt ?? event.data.startsAt) < now).sort((a, b) => Date.parse(b.data.startsAt) - Date.parse(a.data.startsAt));
 const date = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "long" });
 ---
-<PublicSiteLayout title="Events" description="Upcoming NJ PBS events." preview={false} noindex={false} canonicalPath="/events/">
+<PublicSiteLayout title="Events" description="Upcoming NJ PBS events." preview={false} noindex={false} searchable={false} canonicalPath="/events/">
   <div class="events-index">
     <h1>Events</h1>
     <h2>Upcoming events</h2>

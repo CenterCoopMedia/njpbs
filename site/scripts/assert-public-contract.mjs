@@ -513,6 +513,8 @@ for (const [pages, hidden] of [
     const listed = sitemap.includes(`<loc>https://njpbs.org/${page}/</loc>`);
     if (htmlDeclaresNoindex(read(file)) !== hidden) fail(`${label} must ${hidden ? "" : "not "}be noindex`);
     if (listed === hidden) fail(`${label} must ${hidden ? "not " : ""}be in the sitemap`);
+    // A list repeats the text of its Posts, so site search would return the list and keep withdrawn text.
+    if (!hidden && read(file).includes("data-pagefind-body")) fail(`${label} must stay out of site search`);
   }
 }
 if (!htmlDeclaresNoindex(read(path.join(distRoot, "404.html")))) fail("dist/404.html must be noindex");

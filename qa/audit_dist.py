@@ -192,6 +192,12 @@ def audit():
         "/public-file/index.html",
         "/eeo/index.html",
         "/meeting-notices/index.html",
+        "/contact/index.html",
+        "/faq/index.html",
+        "/posts/index.html",
+        "/programs/index.html",
+        "/events/index.html",
+        "/feeds/index.html",
     }
     INDEXABLE_FULL_BUILD_PREFIXES = ()
     # These public primary-nav destinations claim an active state on their own
