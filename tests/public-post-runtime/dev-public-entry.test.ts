@@ -24,6 +24,7 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
     const calls = [];
     export class PublicContentEntrypoint extends WorkerEntrypoint {
       getSpotlightMainStory(slug) { return slug.endsWith('-2') ? slug.slice(0, -2) : null; }
+      getSpotlightStoryAtOldPath(path) { return path === '/2012/06/old-rail/' ? 'rail-2' : null; }
       getArchiveStory(path) { return path === '/njspotlight/rail-2/' ? ${JSON.stringify(read("rail-2"))} : null; }
       getNoBuildPost(path, sha, method, probe) {
         if (path === '/njspotlight/post-2/') return ${JSON.stringify(post)};
@@ -40,7 +41,7 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
       env: { NO_BUILD_POST_RENDERER_SHA: { type: "text", value: rendererSha }, PUBLICATION_ENVIRONMENT: { type: "text", value: "development" },
         CMS_API: { type: "worker", worker: "authority", exportName: "PublicContentEntrypoint" },
-        ASSETS: { type: "fetcher", handler: (request: { url: string }) => new URL(request.url).pathname.startsWith("/njspotlight/")
+        ASSETS: { type: "fetcher", handler: (request: { url: string }) => new URL(request.url).pathname.match(/^\/(njspotlight|2012)\//)
           ? new WorkerResponse(null, { status: 404 })
           : new WorkerResponse(body, { headers: { "content-type": "application/json" } }) } } } },
     { config: { name: "authority", type: "worker", compatibilityDate: "2026-07-09",
@@ -71,6 +72,10 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
     expect(html).toMatch(/<link rel="canonical" href="[^"]*\/njspotlight\/rail\/"/);
     expect(html).toContain('href="/njspotlight/topics/water/"');
     expect(html).toContain('href="/njspotlight/topics/clean-rivers/"');
+    // An address of the old site opens the story here, and an unknown one finds nothing.
+    const old = await runtime.dispatchFetch("https://dev-public.example.org/2012/06/old-rail?from=mail", { redirect: "manual" });
+    expect([old.status, old.headers.get("location")]).toEqual([301, "/njspotlight/rail-2/?from=mail"]);
+    expect((await runtime.dispatchFetch("https://dev-public.example.org/2012/06/never-there/")).status).toBe(404);
     // A Post keeps the exact bytes that its header proves, or its release stops.
     const own = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/post-2/");
     const bytes = Buffer.from(await own.arrayBuffer());

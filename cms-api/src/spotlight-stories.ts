@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { archiveTitleKey } from "../../packages/content-core/src/archive-authors";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
+import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
 import { hasServerCredential } from "./record-code";
 
 /** One published NJ Spotlight story or video. `body` is its plain text, for the search. */
@@ -22,6 +23,8 @@ export type SpotlightStoryRow = {
   image: { url: string; mimeType: string; width: number; height: number } | null;
   categories: string[];
   tags: string[];
+  /** The paths that the story had on the old site. */
+  oldPaths: string[];
   body: string;
 };
 /** Without a row, readers no longer see the story. */
@@ -108,6 +111,8 @@ export class SpotlightStories extends DurableObject<Env> {
       -- The address of each spelling. A name can stay after its last story.
       CREATE TABLE IF NOT EXISTS topic_name (topic TEXT PRIMARY KEY, slug TEXT NOT NULL) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS topic_name_slug ON topic_name (slug);
+      CREATE TABLE IF NOT EXISTS old_path (path TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS old_path_story ON old_path (n);
       CREATE VIRTUAL TABLE IF NOT EXISTS story_text USING fts5(
         title, byline, summary, body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2'
       );
@@ -125,10 +130,12 @@ export class SpotlightStories extends DurableObject<Env> {
         if (old) {
           sql.exec("DELETE FROM story_text WHERE rowid = ?", old.n);
           sql.exec("DELETE FROM topic WHERE n = ?", old.n);
+          sql.exec("DELETE FROM old_path WHERE n = ?", old.n);
           sql.exec("DELETE FROM story WHERE n = ?", old.n);
         }
         if (!row) continue;
         const { slug, title, date, byline, summary, publishedAt, modifiedAt, video, guid, image, body } = row;
+        const oldPaths = new Set(row.oldPaths.map(oldStoryPath).filter((path) => path !== null));
         const { n } = sql
           .exec<{ n: number }>(
             "INSERT INTO story VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING n",
@@ -156,6 +163,7 @@ export class SpotlightStories extends DurableObject<Env> {
             sql.exec("INSERT INTO topic VALUES (?, ?, ?)", topic, isCategory, n);
             sql.exec("INSERT OR REPLACE INTO topic_name VALUES (?, ?)", topic, archiveTopicSlug(topic));
           }
+        for (const path of oldPaths) sql.exec("INSERT OR REPLACE INTO old_path VALUES (?, ?)", path, n);
         sql.exec(
           "INSERT INTO story_text (rowid, title, byline, summary, body) VALUES (?, ?, ?, ?, ?)",
           ...[n, title, byline, summary, body],
@@ -198,6 +206,15 @@ export class SpotlightStories extends DurableObject<Env> {
   /** The address that the lists show for this story, when they show another one. */
   mainStory(slug: string): string | null {
     return this.#double().main.get(slug) ?? null;
+  }
+
+  /** The story that had this path on the old site. */
+  storyAtOldPath(path: string): string | null {
+    const [story] = this.ctx.storage.sql.exec<{ slug: string }>(
+      "SELECT slug FROM old_path JOIN story USING (n) WHERE path = ?",
+      path,
+    );
+    return story?.slug ?? null;
   }
 
   search({ query, topic, year, sort, page }: SpotlightSearch): SpotlightSearchReply {

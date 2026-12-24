@@ -23,6 +23,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint {
     return replies.get(path);
   }
   getSpotlightMainStory() { return "release-check-main-story"; }
+  getSpotlightStoryAtOldPath() { return null; }
   getPublicAbsence() { return null; }
   getArchiveStory() { return null; }
   getArchiveAuthor() { return null; }

@@ -1,6 +1,10 @@
 const ARCHIVE_PATH =
   /^\/(?:\d{4}\/(?:0[1-9]|1[0-2])\/|stories\/\d{2,4}\/\d{2}\/\d{2}\/|video\/|blog-post\/)(?:[A-Za-z0-9_-]|%[0-9a-fA-F]{2})+\/?$/;
 
+/** Each address that a story had on the old site, also those that no redirect file covers. */
+const OLD_STORY_PATH =
+  /^\/(?:\d{4}\/\d\d\/|stories\/(?:\d+\/)+|(?:video|podcast|special-report|blog-post)\/)(?:[A-Za-z0-9_-]|%[0-9a-fA-F]{2})+\/?$/;
+
 export const SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS = "/_spotlight-archive-redirects/";
 
 export function spotlightArchiveRedirectShard(path: string): string {
@@ -11,8 +15,11 @@ export function spotlightArchiveRedirectShard(path: string): string {
 }
 
 /** Normalize the slash and URL encoding of an exact legacy story path. */
-export function spotlightArchivePath(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > 512 || !ARCHIVE_PATH.test(value)) return null;
+export const spotlightArchivePath = (value: unknown) => normalPath(value, ARCHIVE_PATH);
+export const oldStoryPath = (value: unknown) => normalPath(value, OLD_STORY_PATH);
+
+function normalPath(value: unknown, shape: RegExp): string | null {
+  if (typeof value !== "string" || value.length > 512 || !shape.test(value)) return null;
   const path = value.endsWith("/") ? value : `${value}/`;
   try {
     // Re-encode only the leaf. Reject escapes for separators, dot segments,

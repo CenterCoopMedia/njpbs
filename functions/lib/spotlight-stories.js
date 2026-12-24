@@ -89,7 +89,7 @@ async function storyChanges(firestore, ids) {
     const { published, source, record } = stories[index];
     if (!published) return { id, row: null };
     const { slug, title, date, credits, summary, leadMedia, categories = [], tags = [] } = published.metadata;
-    const { postDateUtc, postType } = record;
+    const { postDateUtc, postType, permalink, legacyPath } = record;
     const image = images.get(leadAssetId(published.metadata));
     const publishedAt = postDateUtc ?? source?.firstPublishedAt ?? published.publishedAt;
     return {
@@ -109,6 +109,7 @@ async function storyChanges(firestore, ids) {
         image: image ? { url: image.url, mimeType: image.mimeType, width: image.width, height: image.height } : null,
         categories,
         tags,
+        oldPaths: [permalink && new URL(permalink).pathname, legacyPath].filter(Boolean),
         body: storyText(published.blocks),
       },
     };
