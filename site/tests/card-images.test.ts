@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { cardImage } from "../../packages/content-core/src/cms-image-variants";
 import { portraitImage } from "../src/lib/author-portrait-display";
 import { projectAuthorPhoto } from "../src/lib/cms-authors-projection";
-import { resolveCmsResponsiveImage } from "../src/lib/cms-responsive-image";
+import { resolveCmsPostAssets, resolveCmsResponsiveImage } from "../src/lib/cms-responsive-image";
 
 const hash = "a".repeat(64);
 const directory = "https://media.njpbs.org/cms-media/general/asset-one/";
@@ -74,6 +74,22 @@ describe("photos in Post blocks", () => {
     const content = await resolveCmsResponsiveImage(asset, "content", unchanged, "45rem");
     expect(content).toMatchObject({ url, sizes: "45rem" });
     expect(content.srcset).toMatch(new RegExp(`${hash}-w480\\.webp 480w, .*${hash}\\.webp 6000w$`));
+  });
+
+  const image = { assetId: "asset-one", alt: "A photo" };
+  const small = file(960, 640).url;
+  it.each([
+    ["a photo in the text", { type: "image", data: image }, url],
+    ["a gallery of two", { type: "image_gallery", data: { images: [image, image] } }, url],
+    ["a scroll story", { type: "scroll_story", data: { steps: [{ text: "Step", ...image }] } }, url],
+    ["a gallery of three", { type: "image_gallery", data: { images: [image, image, image] } }, small],
+    ["a card", { type: "card_grid", data: { cards: [{ title: "Card", imageAssetId: "asset-one" }] } }, small],
+  ])("have the size of their place: %s", async (_name, block, src) => {
+    const blocks = [{ id: "photo", visible: true, ...block }] as never;
+    const [shown] = [...(await resolveCmsPostAssets(blocks, { "asset-one": asset })).values()];
+    expect(shown.url).toBe(src);
+    // 84rem is the widest Post layout, so no full-width photo is enlarged.
+    expect(shown.sizes === "min(calc(100vw - 2rem), 84rem)").toBe(src === url);
   });
 });
 

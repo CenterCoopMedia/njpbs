@@ -276,6 +276,7 @@ export async function resolveCmsResponsiveAssets(
   assets: Readonly<Record<string, CmsResponsiveImageAsset | undefined>>,
   optimizer: CmsImageOptimizer,
   contentSizes?: string,
+  wide: ReadonlySet<string> = new Set(),
 ): Promise<Map<string, ResolvedRenderAsset>> {
   const entries = await Promise.all(
     cmsResponsiveImageRequests(blocks).map(async ({ assetId, placement }) => {
@@ -285,12 +286,24 @@ export async function resolveCmsResponsiveAssets(
       }
       return [
         responsiveImageKey(assetId, placement),
-        await resolveCmsResponsiveImage(asset, placement, optimizer, contentSizes),
+        await resolveCmsResponsiveImage(asset, wide.has(assetId) ? "content" : placement, optimizer, contentSizes),
       ] as const;
     }),
   );
 
   return new Map<string, ResolvedRenderAsset>(entries);
+}
+
+/** Photos that share the "grid" key with cards but can be much wider: a gallery of one or two, and a scroll story. */
+function wideGridAssets(blocks: readonly PageBlock[]): Set<string> {
+  return new Set(
+    blocks.flatMap((block) => {
+      if (block.type === "scroll_story") return block.data.steps.flatMap((step) => step.assetId ?? []);
+      return block.type === "image_gallery" && block.data.images.length < 3
+        ? block.data.images.map((image) => image.assetId)
+        : [];
+    }),
+  );
 }
 
 /** Posts use their public originals and the recorded small files in both static and compiled builds.
@@ -304,6 +317,8 @@ export function resolveCmsPostAssets(
     blocks,
     assets,
     async ({ src }) => ({ src, srcSet: { attribute: "" } }),
-    "(max-width: 900px) calc(100vw - 2rem), 45rem",
+    // A Post layout can show a photo as wide as the page frame (84rem).
+    "min(calc(100vw - 2rem), 84rem)",
+    wideGridAssets(blocks),
   );
 }
