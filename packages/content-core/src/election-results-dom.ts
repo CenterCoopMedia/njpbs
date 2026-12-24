@@ -144,7 +144,10 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
           block.state = "active";
           continue;
         }
-        if (!replaceResults(view, block.content, content)) {
+        // The final state removes these controls. Wait until the reader leaves them.
+        const inControls =
+          ended && block.element.contains(doc.activeElement) && !block.content.contains(doc.activeElement);
+        if (inControls || !replaceResults(view, block.content, content)) {
           block.state = "stale";
           continue;
         }
@@ -243,8 +246,11 @@ function showFinal(element: HTMLElement, published: HTMLElement): void {
   }
   const date = published.querySelector(".election-results__final");
   if (date) element.querySelector("[data-election-live], [data-election-results-update]")?.replaceWith(date);
-  const explainer = published.querySelector(".election-results__explainer");
-  if (explainer) element.querySelector(".election-results__explainer")?.replaceWith(explainer);
+  const explainer = element.querySelector<HTMLDetailsElement>(".election-results__explainer");
+  const finalExplainer = published.querySelector<HTMLDetailsElement>(".election-results__explainer");
+  if (!explainer || !finalExplainer) return;
+  finalExplainer.open = explainer.open;
+  explainer.replaceWith(finalExplainer);
 }
 
 /** Keep open tables, the focused control and the visible race in place. If a
