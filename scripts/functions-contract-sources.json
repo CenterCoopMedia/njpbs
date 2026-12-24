@@ -30,6 +30,7 @@
     "live-blog": "packages/content-core/src/live-blog-draft.ts",
     "live-production-contract": "packages/content-core/src/live-production.ts",
     "plugin-archive": "packages/content-core/src/plugin-archive.ts",
+    "plugin-embed": "packages/content-core/src/plugin-embed.ts",
     "plugin-review": "packages/content-core/src/plugin-review.ts",
     "plugins": "packages/content-core/src/plugins.ts",
     "post-corrections": "packages/content-core/src/post-corrections.ts",

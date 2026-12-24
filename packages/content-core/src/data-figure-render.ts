@@ -627,6 +627,13 @@ function renderDetails(
   return `${chart}<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View source values</summary>${table}</details>${noteDetails}`;
 }
 
+/** Only the chart of an approved release, for a page that Boardwalk draws in place of a plugin embed. */
+export function renderDatasetChart(projection: DatasetPublicProjection): string {
+  return isDatasetPublicProjection(projection)
+    ? renderChart(figureIds(projection.datasetId), projection.release)
+    : FAILURE_MARKUP;
+}
+
 /** Render one admitted public projection. Invalid or mismatched input emits no dataset fields. */
 export function renderDataFigure(
   blockId: string,

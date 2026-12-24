@@ -22,7 +22,7 @@ import {
   isLiveCommandRequest,
 } from "./live-production-relay";
 import { parseLiveCommand } from "../../packages/content-core/src/live-production";
-import { PLUGIN_FILE_PREFIX, sealPluginResponse, servePluginFile } from "./plugin-files";
+import { PLUGIN_FILE_FUNCTION, PLUGIN_FILE_PREFIX, sealPluginResponse, servePluginFile } from "./plugin-files";
 import { endpointPolicy, RATE_POLICIES, type EndpointPolicy, type RateClass } from "./config";
 import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
@@ -48,6 +48,11 @@ import {
   type PublicPageProjection,
 } from "./public-page-projection";
 import type { DatasetDownloadReply } from "../../packages/content-core/src/dataset-downloads";
+import {
+  isPluginEmbedRequest,
+  type PluginEmbedReply,
+  type PluginEmbedRequest,
+} from "../../packages/content-core/src/plugin-embed";
 import {
   datasetReleaseDownloadable,
   isDatasetDownloadRequest,
@@ -471,6 +476,35 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     )
       throw new PublicContentRpcError("Invalid dataset download reply");
     return { kind: "download", projection };
+  }
+
+  /** What the public address of a plugin embed shows (docs/cms/plugins.md, "Framed embeds"). */
+  async getPluginEmbed(
+    request: PluginEmbedRequest,
+    environment: SelectorReceipt["environment"],
+  ): Promise<PluginEmbedReply> {
+    const owner = pageReaderEnvironment(this.env);
+    if (!owner || owner !== environment || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !isPluginEmbedRequest(request))
+      throw new PublicContentRpcError("Plugin embed request was refused");
+    const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PLUGIN_FILE_FUNCTION}`, {
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({ mode: "plugin-embed-v1", request }),
+      redirect: "manual",
+      // The first read after a quiet time unpacks the build.
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new PublicContentRpcError("Plugin embed service is unavailable");
+    // A file of 1 MiB is a third larger in base64.
+    const value = (await boundedJson(response, 1536 * 1024)) as Record<string, unknown> | null;
+    const { kind, projection, html, base64 } = value ?? {};
+    if (kind === "missing" || kind === "gone") return { kind };
+    if (request.file !== null) {
+      if (kind === "file" && typeof base64 === "string") return { kind, base64 };
+    } else if (kind === "page" && typeof html === "string" && html) return { kind, html };
+    else if (kind === "figure" && isDatasetPublicProjection(projection) && projection.datasetId === request.datasetId)
+      return { kind, projection };
+    throw new PublicContentRpcError("Invalid plugin embed reply");
   }
 
   /** The datasets that a published page uses, for the public list. */

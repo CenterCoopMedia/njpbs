@@ -2,12 +2,15 @@
 // cmsPluginFile: one file of an installed plugin's active build, for the CMS API Worker only
 // (docs/cms/plugins.md, "Sealed staff screens"). The Worker adds the sealing headers. The files are
 // reviewed code with no staff data, so the off switch and the active digest are the only checks.
+// In plugin-embed-v1 mode it answers for the public embed address ("Framed embeds"), with its own checks. That
+// read is here because this Function has the memory for a build, apart from the one that serves public pages.
 const { gunzipSync } = require("node:zlib");
 const { db } = require("./lib/firebase");
 const { errorLogFields } = require("./lib/error-log-fields");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { MAX_PLUGIN_UNPACKED_BYTES, readPluginTar } = require("./lib/plugin-archive");
+const { readPluginEmbed } = require("./lib/plugin-embed-reader");
 const { defaultArchiveStore, readArchive } = require("./lib/plugin-intake");
 const { PLUGINS, PLUGIN_VERSIONS } = require("./lib/plugin-connections");
 
@@ -36,6 +39,8 @@ function createPluginFileHandler({ firestore = db, store = defaultArchiveStore()
     if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
     try {
       validateBoundedJsonRequest(req, 2 * 1024);
+      if (req.body?.mode === "plugin-embed-v1")
+        return res.status(200).json(await readPluginEmbed({ firestore, unpack, request: req.body.request }));
       const { plugin: id, digest, path } = req.body ?? {};
       const missing = () => res.status(404).json({ error: "This plugin file is not available." });
       if (

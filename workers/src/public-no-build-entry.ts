@@ -30,6 +30,7 @@ import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } fro
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { createDatasetDownloadReader } from "./public-dataset-download";
 import { createFeedImageReader } from "./public-feed-image";
+import { createPluginEmbedReader } from "./public-plugin-embed";
 import { admitReleaseAuthority, admitReleaseIngress } from "./public-release-rate-control";
 import { storyUnavailableResponse } from "./public-story-unavailable";
 import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
@@ -91,14 +92,23 @@ async function serve(
   target: Target,
   scheduleProof: boolean,
 ): Promise<Response> {
+  const admit = async (viewerRequest: Request) => {
+    const deadline = performance.now() + 3_000;
+    await admitReleaseIngress(viewerRequest, env.CMS_API, deadline);
+    await admitReleaseAuthority(env.CMS_API, deadline);
+  };
+  const embed = await createPluginEmbedReader({
+    origin: target.origin,
+    cache: caches.default,
+    admit,
+    read: (wanted) => env.CMS_API.getPluginEmbed(wanted, target.environment),
+    waitUntil: (task) => ctx.waitUntil(task),
+  })(request);
+  if (embed) return embed;
   const download = await createDatasetDownloadReader({
     origin: target.origin,
     cache: caches.default,
-    admit: async (viewerRequest) => {
-      const deadline = performance.now() + 3_000;
-      await admitReleaseIngress(viewerRequest, env.CMS_API, deadline);
-      await admitReleaseAuthority(env.CMS_API, deadline);
-    },
+    admit,
     read: (wanted) => env.CMS_API.getDatasetDownload(wanted, target.environment),
     list: () => env.CMS_API.getDatasetList(target.environment),
     waitUntil: (task) => ctx.waitUntil(task),
