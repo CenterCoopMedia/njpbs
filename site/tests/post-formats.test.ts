@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { primaryPostTopic, publicPostTopics, resolvePostPresentation } from "../src/lib/post-formats";
+import { postCardTopics, primaryPostTopic, publicPostTopics, resolvePostPresentation } from "../src/lib/post-formats";
 
 describe("resolvePostPresentation", () => {
   it("refuses an unknown reserved format instead of exposing it as a topic", () => {
@@ -20,6 +20,14 @@ describe("public Post topics", () => {
       "New Jersey",
       "Environment",
     ]);
+  });
+
+  it("labels a list card with its categories, or with three tags when it has none", () => {
+    expect(postCardTopics(["Politics"], ["Congress"])).toEqual({ filter: "category", labels: ["Politics"] });
+    expect(postCardTopics([" "], ["format:interactive", "a", "b", "c", "d"])).toEqual({
+      filter: "tag",
+      labels: ["a", "b", "c"],
+    });
   });
 
   it("uses the first public topic as the subject label", () => {

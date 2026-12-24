@@ -112,7 +112,8 @@ const cards = await Promise.all(
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 9;
-    object-fit: cover;
+    /* Program art holds the name of the program, so it shows whole, whatever its shape. */
+    object-fit: contain;
   }
   .program-index__list h2,
   .program-index__list p {
