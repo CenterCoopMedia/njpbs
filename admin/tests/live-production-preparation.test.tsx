@@ -38,6 +38,16 @@ describe("producer preparation without native control side effects", () => {
     fireEvent.click(screen.getByRole("button", { name: "Take saved banner" }));
     await waitFor(() => expect(client.command).toHaveBeenCalledWith(expect.objectContaining({ commandAction: "take", bannerId: "new-banner-1", baseVersion: 1 })));
   });
+  it("moves the focus to the added banner when the next frame comes before the render of the reply", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Add banner" }));
+    const form = within(screen.getByRole("heading", { name: "New banner" }).closest("form")!);
+    fireEvent.change(form.getByLabelText("Headline"), { target: { value: "Polls close at 8" } });
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(run => { run(0); return 0; });
+    fireEvent.click(form.getByRole("button", { name: "Add banner" }));
+    await screen.findByText(/Banner added\. Output has not changed/);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Prepare banner" })).toHaveFocus());
+  });
   it("owns order dirtiness with text and saves the exact order before Take", async () => {
     const client = fakeClient(); client.save = vi.fn(client.save); client.command = vi.fn(client.command);
     await open(client); await headline();

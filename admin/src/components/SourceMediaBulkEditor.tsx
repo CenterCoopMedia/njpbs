@@ -48,6 +48,7 @@ import { MediaBulkInspector } from "./media/MediaBulkInspector";
 import { setMediaFavorites } from "../lib/media-favorites";
 import type { useMediaFavorites } from "../lib/use-media-favorites";
 import { markMediaTabCountsStale, publishFavoritesChange } from "../lib/media-session-cache";
+import { focusAfterReply } from "../lib/focus-after-reply";
 
 interface NavigationGuard {
   navigationBlocked: boolean;
@@ -761,7 +762,7 @@ export function useSourceMediaBulkEditing({
       setFavoriteFeedback({ scope, saving: true, status: failed ? "" : message, error: failed ? message : "" });
       notice.show(message, failed ? { tone: "error" } : undefined);
       if (!failed)
-        requestAnimationFrame(() => {
+        focusAfterReply(() => {
           if (mounted.current && currentScope.current === requestScope) (returnFocus ?? focusVideoSearch)();
         });
     } catch {

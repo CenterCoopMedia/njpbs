@@ -184,6 +184,7 @@ import { lazyPage, PageFileBoundary, PageFileMessage } from "../components/PageF
 import { pageReload } from "../lib/page-file-load";
 import { useMediaLibraryList, type MediaLibraryListState } from "../lib/use-media-library-list";
 import { focusIsLost } from "../lib/focus-lost";
+import { focusAfterReply } from "../lib/focus-after-reply";
 
 const loadMediaSecondaryModule: MediaSecondaryLoader = () => import("./MediaSecondaryRoutes");
 const reloadMediaDocument = () => pageReload.now();
@@ -1328,7 +1329,7 @@ export function MediaLibrarySurface({
           [`${verb} ${changedCount} ${direction} favorites.`, already, missed].filter(Boolean).join(" "),
         );
       }
-      if (remaining.length === 0) requestAnimationFrame(returnFocus);
+      if (remaining.length === 0) focusAfterReply(returnFocus);
     } catch (error) {
       markMediaTabCountsStale();
       setFavoritesError(error instanceof Error ? error.message : "Favorites could not be saved. Try again.");
