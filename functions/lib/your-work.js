@@ -34,7 +34,7 @@ const { sourceMediaQuery } = require("./source-media-query");
 const { sameOriginal } = require("./video-preview-job");
 
 const ROWS_PER_GROUP = 4;
-const FAULT_ROWS = 2;
+const FAILED_STORIES_FIRST = 2;
 const OWN_STORIES = 30;
 // The scheduler becomes the last editor of a story it publishes, so a person's scheduled story
 // would leave their list at the moment it goes out. A second bounded read keeps it.
@@ -99,11 +99,11 @@ const isoString = (value) => (typeof value === "string" && Number.isFinite(Date.
 const time = (value) => (value ? Date.parse(value) : 0);
 const newestFirst = (left, right) => time(right.at) - time(left.at) || left.id.localeCompare(right.id);
 
-// Faults come first, but only in the first FAULT_ROWS places: many old faults must not hide new
-// work. After `firstForMs` a fault gives its place back to newer work.
-function shownRows(rows, nowMs, firstForMs) {
+// Faults come first. After `firstForMs` a fault gives its place back to newer work, and no more
+// than `places` faults come first.
+function shownRows(rows, nowMs, { firstForMs = Infinity, places = ROWS_PER_GROUP }) {
   const byDate = [...rows].sort(newestFirst);
-  const first = byDate.filter((row) => row.fault === true && nowMs - time(row.at) < firstForMs).slice(0, FAULT_ROWS);
+  const first = byDate.filter((row) => row.fault === true && nowMs - time(row.at) < firstForMs).slice(0, places);
   return [...first, ...byDate.filter((row) => !first.includes(row))].slice(0, ROWS_PER_GROUP);
 }
 
@@ -314,7 +314,7 @@ async function readFiles({ firestore, user, registryFn, isApprovedActiveAccountF
     sources.size ? videoRows({ firestore, uid: user.uid, sources, mayRequestTranscript }) : [],
     imageRows({ firestore, user, log }),
   ]);
-  return shownRows(groups.flat(), Date.parse(now), FAULT_FIRST_MS);
+  return shownRows(groups.flat(), Date.parse(now), { firstForMs: FAULT_FIRST_MS });
 }
 
 function storyFromDocument(document, principal, hiddenPostId) {
@@ -433,8 +433,9 @@ async function readStories({ firestore, user, hiddenPostId, now }) {
   );
   const contractFor = postRouteContracts({ firestore, transaction: undefined });
   const published = await Promise.all(out.map((story) => publishedRow(story, { queues, contractFor })));
-  // A story that is not on the site keeps a first place until it is, whatever its age.
-  const shown = shownRows(published, Date.parse(now), Infinity);
+  // A failed story keeps a first place until it is on the site, whatever its age. Only two do, so
+  // that old failures do not hide new stories; Home can open the others.
+  const shown = shownRows(published, Date.parse(now), { places: FAILED_STORIES_FIRST });
   const moreNotLive = published.filter((row) => row.state === "not_live" && !shown.includes(row)).sort(newestFirst);
   return { drafts, published: shown, ...(moreNotLive.length ? { moreNotLive } : {}) };
 }
