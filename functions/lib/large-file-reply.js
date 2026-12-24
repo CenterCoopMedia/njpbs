@@ -28,16 +28,30 @@ function* jsonParts([before, after], bytes) {
 }
 
 /** Sends the JSON of `{ ...answer, bytes: <base64 of bytes> }`, the same text as a normal reply, with
- * only the file itself in memory. `answer.bytes` is empty. When a client leaves, the response ends
- * early, and a reader refuses the cut JSON text. */
+ * only the file and the packed reply in memory. `answer.bytes` is empty. The reply has a length: a
+ * function may stream only 10 MB, and a file may have 16 MiB. */
 async function sendLargeFile(req, res, answer, bytes) {
-  const parts = Readable.from(jsonParts(cut(answer), bytes), { highWaterMark: 1 });
+  const text = cut(answer);
+  let parts = jsonParts(text, bytes);
+  let length = Buffer.byteLength(text[0]) + Buffer.byteLength(text[1]) + Math.ceil(bytes.length / 3) * 4;
   const gzip = acceptsGzip(req);
+  if (gzip) {
+    const packed = [];
+    length = 0;
+    await pipeline(Readable.from(parts, { highWaterMark: 1 }), createGzip(), async (source) => {
+      for await (const part of source) {
+        packed.push(part);
+        length += part.length;
+      }
+    });
+    parts = packed;
+  }
   res.set("Vary", "Accept-Encoding");
   res.set("Content-Type", "application/json; charset=utf-8");
   if (gzip) res.set("Content-Encoding", "gzip");
+  res.set("Content-Length", String(length));
   res.status(200);
-  await pipeline(gzip ? [parts, createGzip(), res] : [parts, res]);
+  await pipeline(Readable.from(parts, { highWaterMark: 1 }), res);
 }
 
 module.exports = { LARGE_FILE_BYTES, PART_BYTES, sendLargeFile };

@@ -91,17 +91,15 @@ beforeEach(async () => {
     ["cmsPublishQueue", "cmsBackgroundOutputs", "cmsPosts"].map((name) => db.recursiveDelete(db.collection(name))),
   );
   await db.recursiveDelete(db.doc("system/publicDeployment"));
-  await db
-    .doc("system/publicDeployment")
-    .set({
-      ...deployment.initialPublicDeploymentPointer(),
-      activeGeneration: 1,
-      activeCommitSha: release,
-      activeDeploymentId: "fixture-release",
-      lastReservedGeneration: 1,
-      newestEligibleGeneration: 1,
-      newestEligibleBuildBatchId: "fixture-release",
-    });
+  await db.doc("system/publicDeployment").set({
+    ...deployment.initialPublicDeploymentPointer(),
+    activeGeneration: 1,
+    activeCommitSha: release,
+    activeDeploymentId: "fixture-release",
+    lastReservedGeneration: 1,
+    newestEligibleGeneration: 1,
+    newestEligibleBuildBatchId: "fixture-release",
+  });
   await db.doc(context.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1 });
   await db
     .doc("system/cmsPublicationRuntime")
@@ -150,12 +148,13 @@ beforeEach(async () => {
 it("sends a large search file in parts, with the reply of a small one", async () => {
   expect(large.length).toBeGreaterThan(largeFile.LARGE_FILE_BYTES);
   const small = await read(script);
-  expect(small.response.headers.has("content-length")).toBe(true);
+  expect(small.response.headers.has("etag")).toBe(true);
   for (const encoding of ["gzip", "identity"]) {
     const { response, reply } = await read(meaning, encoding);
     expect(response.status).toBe(200);
-    // A reply in parts has no length up front.
-    expect(response.headers.has("content-length")).toBe(false);
+    expect(response.headers.has("content-length")).toBe(true);
+    // Express gives a tag to a reply that it holds whole. A reply in parts has none.
+    expect(response.headers.has("etag")).toBe(false);
     expect(response.headers.get("cache-control")).toBe(small.response.headers.get("cache-control"));
     expect(Buffer.from(reply.bytes, "base64").equals(large)).toBe(true);
     expect(Object.keys(reply)).toEqual(Object.keys(small.reply));

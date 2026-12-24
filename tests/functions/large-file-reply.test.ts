@@ -55,7 +55,11 @@ async function read(gzip: boolean) {
   const chunks: Buffer[] = [];
   for await (const chunk of response) chunks.push(chunk as Buffer);
   const wire = Buffer.concat(chunks);
-  return { response, text: (response.headers["content-encoding"] === "gzip" ? gunzipSync(wire) : wire).toString() };
+  return {
+    response,
+    size: wire.length,
+    text: (response.headers["content-encoding"] === "gzip" ? gunzipSync(wire) : wire).toString(),
+  };
 }
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -68,13 +72,17 @@ it.each([true, false])("sends the same JSON text as a normal reply (gzip %s)", a
     reply.PART_BYTES + 1,
     reply.LARGE_FILE_BYTES,
     5_270_347,
+    16 * 1024 * 1024,
   ]) {
     bytes = file(length);
-    const { response, text } = await read(gzip);
+    const { response, text, size } = await read(gzip);
     await sent;
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toBe("application/json; charset=utf-8");
     expect(response.headers["content-encoding"]).toBe(gzip ? "gzip" : undefined);
+    // With a length the reply is not a stream, so the 10 MB limit for streams does not apply.
+    expect(response.headers["transfer-encoding"]).toBeUndefined();
+    expect(Number(response.headers["content-length"])).toBe(size);
     expect(response.headers.vary).toBe("Accept-Encoding");
     expect(digest(text), String(length)).toBe(digest(JSON.stringify({ ...answer, bytes: bytes.toString("base64") })));
   }
