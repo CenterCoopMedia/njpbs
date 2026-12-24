@@ -277,8 +277,8 @@ describe.each(targets)("the preview requests of the v2.28.0 Admin: $collection",
     // v2.28.0 also sent `retryAfterMs: 0` here. Its Admin names the field in a type and never reads it.
     const again = await send(preview.createCmsPreviewHandler(deps()), requestBody);
     expect(again.statusCode).toBe(202);
-    const { retryAfterMs: _, ...reused } = again.body;
-    expect(reused).toEqual({ ...ready, dispatched: false, reused: true });
+    delete again.body.retryAfterMs;
+    expect(again.body).toEqual({ ...ready, dispatched: false, reused: true });
   });
 });
 
