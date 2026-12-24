@@ -6,6 +6,7 @@ import {
   cancelVideoUpload,
   reportVideoUploadStopped,
   transferVideo,
+  DIFFERENT_FILE_MESSAGE,
   UploadFileMismatchError,
   VideoUploadValidationError,
   type VideoUploadMetadata,
@@ -14,7 +15,7 @@ import {
 } from "./source-media-upload";
 import { HttpError, RequestNotDispatchedError } from "./functions";
 import { videoUploadCompletionMessage } from "./upload-destination";
-import { uploadFailureMessage } from "./upload-failure";
+import { failureMessage } from "./upload-failure";
 import { invalidateVideoSearchCorpus } from "./video-search-session-cache";
 import { setMediaSourceCount } from "./media-session-cache";
 import {
@@ -683,9 +684,7 @@ export class VideoTransferQueue {
         row.id,
         controller.signal.aborted ? "paused" : "error",
         transferred,
-        controller.signal.aborted
-          ? undefined
-          : uploadFailureMessage(error, "The transfer stopped. Resume to try again."),
+        controller.signal.aborted ? undefined : failureMessage(error, "The upload stopped. Try again."),
       );
     } finally {
       this.busy.delete(row.id);
@@ -802,7 +801,7 @@ export class VideoTransferQueue {
         clearProblemReceipt(row.id);
         this.lastNote = this.lastNote
           ? `${this.lastNote} Saved transfer removed from this browser. Server cancellation could not be confirmed.`
-          : "Saved transfer removed from this browser. Server cancellation could not be confirmed. The upload session expires after 24 hours; incomplete S3 parts are cleaned up after seven days.";
+          : "Saved transfer removed from this browser. The server did not confirm it. An unfinished upload is deleted from the server within seven days.";
         this.setNotice(this.lastNote);
         if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(this.lastNote);
         return true;
@@ -849,7 +848,7 @@ export class VideoTransferQueue {
       if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(message);
       return true;
     } catch (error) {
-      this.update(row.id, "error", 0, uploadFailureMessage(error, "Cancellation failed. Try again."));
+      this.update(row.id, "error", 0, failureMessage(error, "Cancellation failed. Try again."));
       return false;
     } finally {
       this.busy.delete(row.id);
@@ -897,7 +896,7 @@ export class VideoTransferQueue {
         const row = this.rows.find((item) => item.id === saved.id);
         if (row && !row.session && row.startRequested === undefined) {
           this.setNotice(
-            "Older saved transfers need individual removal. Select Remove saved transfer for each one; server cancellation cannot be confirmed.",
+            "Older saved transfers need individual removal. Select Remove saved transfer for each one; the server cannot confirm it.",
           );
           break;
         }
@@ -921,7 +920,7 @@ export class VideoTransferQueue {
     const row = this.rows.find((item) => item.id === id);
     if (!row) return;
     if (file.name !== row.name || file.size !== row.size || file.lastModified !== row.lastModified) {
-      this.update(row.id, "error", 0, "Select the original file to resume this upload.");
+      this.update(row.id, "error", 0, DIFFERENT_FILE_MESSAGE);
       return;
     }
     this.files.set(row.id, file);

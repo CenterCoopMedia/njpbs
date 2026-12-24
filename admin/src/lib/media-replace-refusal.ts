@@ -1,5 +1,6 @@
 import { HttpError } from "./functions";
 import { HIDDEN_DUPLICATE_MESSAGE } from "./media-upload";
+import { failureMessage } from "./upload-failure";
 
 // The server gives one reason for published content and for content that only the live site still shows.
 const PUBLISHED_USE_MESSAGE =
@@ -7,7 +8,7 @@ const PUBLISHED_USE_MESSAGE =
 
 /** Why the server refused a new file for an image, with the step that gets past it. */
 export function replaceRefusalMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : "The image could not be replaced.";
+  const message = failureMessage(error, "The image could not be replaced.");
   if (error instanceof HttpError && error.status === 409 && error.data?.duplicateAssetId === null) {
     return HIDDEN_DUPLICATE_MESSAGE;
   }

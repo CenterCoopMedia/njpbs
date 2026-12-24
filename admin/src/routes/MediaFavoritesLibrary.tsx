@@ -85,6 +85,7 @@ import { selectionAnnouncement } from "../lib/media-filters";
 import { ContextMenuArea } from "../components/ui/Menu";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
+import { failureMessage } from "../lib/upload-failure";
 
 type FavoritesState =
   { status: "loading" } | { status: "error"; message: string } | { status: "ready"; result: MediaFavoritePage };
@@ -863,7 +864,7 @@ export function MediaFavoritesLibrary({
     } catch (error) {
       if (currentUser.current === requestUser) {
         markMediaTabCountsStale();
-        setSaveError(error instanceof Error ? error.message : "Favorites could not be removed. Try again.");
+        setSaveError(failureMessage(error, "Favorites could not be removed. Try again."));
       }
     } finally {
       if (currentUser.current === requestUser) setBatchSaving(false);

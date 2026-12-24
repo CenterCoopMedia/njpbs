@@ -50,6 +50,7 @@ import { MediaTile } from "./MediaTile";
 import { MediaToolbar } from "./MediaToolbar";
 import { videoListRequest, videoToolbarControls } from "./video-filter-properties";
 import "./MediaChooserDialog.css";
+import { failureMessage } from "../../lib/upload-failure";
 
 export type MediaChoiceType = "image" | "document" | "video";
 type LibraryKind = Exclude<MediaChoiceType, "video">;
@@ -129,7 +130,7 @@ function usePageLoad<P extends { records: readonly unknown[] }>(
       })
       .catch((error: unknown) => {
         if (!current) return;
-        const message = error instanceof Error ? error.message : "The media library could not be loaded.";
+        const message = failureMessage(error, "The media library could not be loaded.");
         setLoad((previous) =>
           previous.status === "ready"
             ? { ...previous, updating: false, error: message, restart: continuationRestartRequired(cursor, error) }

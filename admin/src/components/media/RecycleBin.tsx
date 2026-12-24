@@ -43,6 +43,7 @@ import "./RecycleBinToolbar.css";
 import "./RecycleBin.css";
 import { focusIsLost } from "../../lib/focus-lost";
 import { focusAfterReply } from "../../lib/focus-after-reply";
+import { failureMessage } from "../../lib/upload-failure";
 
 export interface RecycleBinVideoSource {
   id: string;
@@ -217,8 +218,7 @@ function VideoUsage({
         setNextCursor(page.nextCursor);
         setIncomplete((previous) => previous || page.incomplete);
       } catch (failure) {
-        if (!controller.signal.aborted)
-          setError(failure instanceof Error ? failure.message : "Try again to load video usage.");
+        if (!controller.signal.aborted) setError(failureMessage(failure, "Try again to load video usage."));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -484,8 +484,7 @@ export function RecycleBin({
           else setFailure({ title: `“${pending.name}” was not restored`, message: pending.message });
         }
       } catch (error) {
-        if (!signal.aborted)
-          setLoadError(error instanceof Error ? error.message : "The recycle bin could not be loaded.");
+        if (!signal.aborted) setLoadError(failureMessage(error, "The recycle bin could not be loaded."));
       }
     }
     void load();
@@ -593,7 +592,7 @@ export function RecycleBin({
       setSeekFailedFor(seekKey);
       setFailure({
         title: "More items could not be loaded",
-        message: error instanceof Error ? error.message : "Try again.",
+        message: failureMessage(error, "Try again."),
       });
     } finally {
       setLoadingMore(false);
@@ -673,7 +672,7 @@ export function RecycleBin({
       if (next?.kind === "image" || next?.kind === "audio") void reloadNumbered(next.kind, next.page - 1);
       focusHeadingIfLost();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The item could not be restored. Try again.";
+      const message = failureMessage(error, "The item could not be restored. Try again.");
       // A version conflict means the item changed, often because someone restored it first. A
       // lost response may hide a committed restore. Both reload the bin before another try.
       if (!(error instanceof HttpError) || error.status >= 500 || error.status === 409 || error.status === 412) {
@@ -705,7 +704,7 @@ export function RecycleBin({
     } catch (error) {
       setFailure({
         title: "Permanent deletion could not be confirmed",
-        message: `${row.name}: ${error instanceof Error ? error.message : "Try again."}`,
+        message: `${row.name}: ${failureMessage(error, "Try again.")}`,
       });
     } finally {
       setConfirming(null);

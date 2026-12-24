@@ -185,6 +185,7 @@ import { pageReload } from "../lib/page-file-load";
 import { useMediaLibraryList, type MediaLibraryListState } from "../lib/use-media-library-list";
 import { focusIsLost } from "../lib/focus-lost";
 import { focusAfterReply } from "../lib/focus-after-reply";
+import { failureMessage } from "../lib/upload-failure";
 
 const loadMediaSecondaryModule: MediaSecondaryLoader = () => import("./MediaSecondaryRoutes");
 const reloadMediaDocument = () => pageReload.now();
@@ -1337,7 +1338,7 @@ export function MediaLibrarySurface({
       if (remaining.length === 0) focusAfterReply(returnFocus);
     } catch (error) {
       markMediaTabCountsStale();
-      setFavoritesError(error instanceof Error ? error.message : "Favorites could not be saved. Try again.");
+      setFavoritesError(failureMessage(error, "Favorites could not be saved. Try again."));
     } finally {
       favorites.reconcile();
       publishFavoritesChange();

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { collectReportDiagnostics } from "../src/lib/report-diagnostics";
 import { createHash, webcrypto } from "node:crypto";
 import { postFunction, RequestNotDispatchedError } from "../src/lib/functions";
 import { transferVideo, startVideoUpload, MAX_VIDEO_FILE_BYTES, UploadFileMismatchError, VideoUploadCompletedError } from "../src/lib/source-media-upload";
@@ -72,7 +73,7 @@ describe("resumable video transfers", () => {
   });
   it("refuses oversized retained parts before hashing file bytes", async () => {
     vi.mocked(postFunction).mockResolvedValueOnce({ success: true, upload: { ...session, partSize: 64 * 1024 ** 2 + 1, originalName: "news.mp4", sizeBytes: 8, lastModified: 42, completedParts: [] } });
-    await expect(transferVideo(callbacks())).rejects.toThrow("smaller parts");
+    await expect(transferVideo(callbacks())).rejects.toThrow("This upload cannot continue. Cancel it, then upload the video again.");
     expect(postFunction).toHaveBeenCalledTimes(1);
   });
   it("recovers a completed upload after losing the completion response", async () => {
@@ -180,7 +181,9 @@ describe("resumable video transfers", () => {
       abort() { this.onabort?.(); }
     });
 
-    await expect(transferVideo(callbacks())).rejects.toThrow("HTTP 403");
+    await expect(transferVideo(callbacks())).rejects.toThrow("Part of this video did not upload. Try again.");
+    // The status goes to a problem report, without the signed address.
+    expect(collectReportDiagnostics().recentRequests).toContainEqual(expect.objectContaining({ path: "/video-part-upload", status: 403 }));
     expect(sent).toBe(2);
   });
   it("prepares one next part at a time during PUTs and signs it only after the batch settles", async () => {
@@ -342,7 +345,7 @@ describe("resumable video transfers", () => {
     const transfer = transferVideo({ ...callbacks(), file: trackedFile });
     await advanceUntil(() => requests.length === 3 && reads.includes(4));
     requests[0].fail();
-    await expect(transfer).rejects.toThrow("HTTP 403");
+    await expect(transfer).rejects.toThrow("Part of this video did not upload. Try again.");
     fourth.resolve();
     await advanceUntil(() => reads.length >= 4);
     await Promise.resolve();
@@ -405,7 +408,7 @@ describe("resumable video transfers", () => {
       abort() { this.onabort?.(); }
     });
 
-    await expect(transferVideo(callbacks())).rejects.toThrow("HTTP 400");
+    await expect(transferVideo(callbacks())).rejects.toThrow("Part of this video did not upload. Try again.");
     expect(sent).toBe(3);
   }, 10_000);
   it("does not complete an aborted transfer", async () => {
