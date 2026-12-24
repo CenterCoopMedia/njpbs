@@ -51,7 +51,7 @@ import {
   newRecordDraftKey,
 } from "../lib/new-record-recovery";
 import { useEditorWorkspaceLoads } from "../hooks/useEditorWorkspaceLoads";
-import { RevisionHistory } from "./RevisionHistory";
+import { RevisionHistory, type RestoreReceiptHolder } from "./RevisionHistory";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { LivePostAction } from "./LivePostAction";
 import { LifecycleActionsPanel } from "./LifecycleActionsPanel";
@@ -1178,6 +1178,7 @@ function EditorWorkspaceContent({
     throw new Error("Another editing session reserved this content before the save began.");
   }
 
+  const restoreReceipt: RestoreReceiptHolder = useRef(null);
   async function restoreFromHistory(
     collection: SaveCollection,
     id: string,
@@ -3128,6 +3129,8 @@ function EditorWorkspaceContent({
             loadRevisions={loadRevisions}
             loadRevision={loadRevision}
             onRestored={reloadRecord}
+            onReload={reloadRecord}
+            receiptHolder={restoreReceipt}
             onRestoringChange={onRevisionRestoringChange}
             refreshKey={recordHistoryRevision}
             restoreDisabledReason={historyRestoreDisabledReason}
@@ -3608,6 +3611,7 @@ function EditorWorkspaceContent({
             loadRevisions,
             loadRevision,
             onRestoringChange: onRevisionRestoringChange,
+            receiptHolder: restoreReceipt,
             refreshKey: pageSaveRevision,
             restoreDisabledReason: historyRestoreDisabledReason,
             restoreRevision: restoreRevision ? restoreFromHistory : undefined,

@@ -38,7 +38,13 @@ export type PageWorkspaceLifecycle = Pick<
 
 export type PageWorkspaceRevisions = Pick<
   ComponentProps<typeof RevisionHistory>,
-  "loadRevisions" | "loadRevision" | "onRestoringChange" | "refreshKey" | "restoreDisabledReason" | "restoreRevision"
+  | "loadRevisions"
+  | "loadRevision"
+  | "onRestoringChange"
+  | "receiptHolder"
+  | "refreshKey"
+  | "restoreDisabledReason"
+  | "restoreRevision"
 >;
 
 export type PageEditorSharedControls = Pick<
@@ -489,6 +495,7 @@ export function EditorWorkspacePagePanels({
           currentVersion={pageCurrentVersion}
           documentId={pageSurface.pageId}
           onRestored={reloadPage}
+          onReload={reloadPage}
           headless
         />
       ),

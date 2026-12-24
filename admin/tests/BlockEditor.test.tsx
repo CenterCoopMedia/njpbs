@@ -3470,6 +3470,18 @@ describe("BlockEditor save conflict", () => {
     ).toBeTruthy();
   });
 
+  it("says who changed the page and that their version stays in the history", async () => {
+    const onSave = vi.fn(async () => {
+      throw Object.assign(conflictRejection(), {
+        data: { versionConflict: true, currentChange: { kind: "restored", by: "ann@example.org", restoredVersion: 2 } },
+      });
+    });
+    await editableEditor({ onSave, onReload: vi.fn() });
+    savePage();
+    expect(await screen.findByText("ann@example.org restored version 2 of this page while you were editing it")).toBeTruthy();
+    expect(screen.getByText(/Their version stays in the version history\./)).toBeTruthy();
+  });
+
   it("keeps the person's blocks in the editor so neither answer is taken by default", async () => {
     const onSave = vi.fn(async () => {
       throw conflictRejection();

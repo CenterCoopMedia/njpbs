@@ -45,6 +45,7 @@ import { recordsEqual } from "../lib/record-equality";
 import { withFieldDraft, withoutFieldDrafts } from "../lib/field-drafts";
 import { newLiveBlogVideoBlocks } from "../lib/publication-videos";
 import { createReplayConflictRecordId, HttpError, isConflictError } from "../lib/functions";
+import { overwriteWarning, versionChange, versionChangeText, type VersionChange } from "../lib/version-conflict";
 import {
   contentSectionField,
   editorFieldGroupsFor,
@@ -727,6 +728,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   // A 409 is not a retryable failure. The stored record moved while this copy was open, so the
   // person must explicitly choose whose work is discarded before another save can run.
   const [conflict, setConflict] = useState(false);
+  const [conflictChange, setConflictChange] = useState<VersionChange | null>(null);
   const [advancedCreateRecordId, setAdvancedCreateRecordId] = useState<string | null>(null);
   // The latest record, updated every render. The async save reads this on resolve to tell
   // whether the editor changed while the save was in flight; a ref sidesteps the stale `record`
@@ -1586,6 +1588,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
             setConflict(true);
           } else if (isConflictError(err)) {
             setAdvancedCreateRecordId(null);
+            setConflictChange(versionChange(err));
             setConflict(true);
           } else {
             setSaveError(err instanceof Error ? err.message : "The save could not be completed.");
@@ -1679,6 +1682,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       // Other 409 refusals, such as changes outside live updates, stay in Live updates.
       if (isConflictError(err) && err instanceof HttpError && err.data.versionConflict === true) {
         setAdvancedCreateRecordId(null);
+        setConflictChange(versionChange(err));
         setConflict(true);
       }
       throw err;
@@ -1782,14 +1786,14 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
             advancedCreateRecordId
               ? "This created record changed before the retry finished"
               : kind === "page"
-                ? "Someone else saved this page while you were editing its metadata"
-                : "Someone else saved this record while you were editing it"
+                ? `${versionChangeText(conflictChange, "page")} while you were editing its metadata`
+                : `${versionChangeText(conflictChange, "record")} while you were editing it`
           }
         >
           <span>
             {advancedCreateRecordId
               ? "Your draft is still here. Open the saved record to continue from its current version; this discards the draft."
-              : "Your changes are still here and have not been saved. Saving now would overwrite their work."}
+              : overwriteWarning(conflictChange)}
           </span>
           <Toolbar>
             {advancedCreateRecordId && onOpenConflictRecord ? (

@@ -4391,6 +4391,66 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       });
     });
     await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(2));
+    // The reload replaces the editor, and the receipt is still there with focus on it.
+    const receipt = (await screen.findByText("Version 2 restored.")).closest(".revision-restore-receipt");
+    await waitFor(() => expect(receipt).toHaveFocus());
+  });
+
+  it("names the save that refused a restore, and opens the current version on request", async () => {
+    const loadPage = vi
+      .fn()
+      .mockResolvedValueOnce(await storedPage())
+      .mockResolvedValue({ ...(await storedPage()), version: 5 });
+    const restoreRevision = vi.fn(async () => {
+      throw Object.assign(new Error("This document changed since you opened it."), {
+        status: 409,
+        data: { versionConflict: true, currentChange: { kind: "saved", by: "ben@example.org" } },
+      });
+    });
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={admin}
+          loadPage={loadPage}
+          loadRevision={vi.fn(async () => ({
+            success: true as const,
+            revision: {
+              id: "revision-2", collection: "cmsPages" as const, documentId: "home", action: "update", actorUid: "editor-1",
+              actorEmail: "ann@example.org", at: "2026-08-12T12:00:00.000Z", beforeTruncated: false,
+              before: { title: "Before home", version: 1 }, after: { title: "Historical home", version: 2 },
+            },
+          }))}
+          loadRevisions={vi.fn(async () => ({
+            success: true as const,
+            nextCursor: null,
+            entries: [{
+              id: "revision-2", action: "update", actorUid: "editor-1", actorEmail: "ann@example.org", at: "2026-08-12T12:00:00.000Z",
+              beforeVersion: 1, version: 2, beforeStatus: "draft", status: "draft", beforeBlockCount: 1, blockCount: 1,
+              mediaReferenceCount: 0, mediaReferencesAdded: 0, mediaReferencesRemoved: 0, beforeTruncated: false,
+              diffAvailable: true, changedFields: ["title"], changedFieldCount: 1, changedFieldsTruncated: false,
+            }],
+          }))}
+          restoreRevision={restoreRevision}
+          surface={{ kind: "page", pageId: "home", section: "home" }}
+        />
+      </MemoryRouter>,
+    );
+    await screen.findByDisplayValue("Original headline");
+    fireEvent.click(screen.getByRole("button", { name: "Revision history" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Inspect version 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore version 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm restore of version 2" }));
+    expect(await screen.findByText("ben@example.org saved this page after you opened it")).toBeInTheDocument();
+    expect(loadPage).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open the current version" }));
+    await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("The editor now shows the current version.")).toBeInTheDocument();
+    // The next restore names the version that is open now.
+    fireEvent.click(await screen.findByRole("button", { name: "Inspect version 2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore version 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm restore of version 2" }));
+    await waitFor(() => expect(restoreRevision).toHaveBeenLastCalledWith("cmsPages", "home", "revision-2", 5));
   });
 
   it("reserves the record on open, before any local change", async () => {

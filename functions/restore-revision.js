@@ -25,6 +25,7 @@ const {
   mayReachContentWrite,
 } = require("./lib/content-authorization");
 const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
+const { versionConflictDetails } = require("./lib/version-conflict");
 const { parseBlocks } = require("./lib/content-blocks");
 const { blockContentError } = require("./lib/block-content-validation");
 const { creditsFromLegacyAuthor } = require("./lib/story-credits");
@@ -328,7 +329,9 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           throw new RestoreRevisionRejection(400, `The current record has an unknown status ${String(current.status)}`);
         }
         if (current.version !== baseVersion) {
-          throw new RestoreRevisionRejection(409, CONFLICT_MESSAGE);
+          throw Object.assign(new RestoreRevisionRejection(409, CONFLICT_MESSAGE), {
+            saved: { collection, id, version: current.version },
+          });
         }
         if (current.status === "approved") {
           throw new RestoreRevisionRejection(400, "Select Edit before restoring a revision to approved content.");
@@ -516,6 +519,8 @@ function createCmsRestoreRevisionHandler(deps = {}) {
 
         const newRevisionRef = firestore.collection(REVISION_COLLECTION).doc();
         const sourceVersion = positiveVersion(revision.after.version);
+        // The number that staff see on this version in the history.
+        const sourceContentVersion = positiveVersion(revision.after.contentVersion ?? revision.after.version);
         let historyEntry = {
           ...versionHistoryEntryFn({
             collection,
@@ -529,6 +534,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           }),
           sourceRevisionId: revisionId,
           sourceVersion,
+          sourceContentVersion,
           restoredVersion: nextVersion,
           newRevisionId: newRevisionRef.id,
         };
@@ -568,6 +574,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
             }),
             sourceRevisionId: revisionId,
             sourceVersion,
+            sourceContentVersion,
             restoredVersion: nextVersion,
             newRevisionId: newRevisionRef.id,
             beforeTruncated: true,
@@ -662,6 +669,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
       res.status(status).json({
         error: error?.message || "That revision could not be restored",
         ...(error?.lockRequired === true ? { lockRequired: true } : {}),
+        ...(error?.saved ? await versionConflictDetails({ firestore, ...error.saved, log }) : {}),
       });
     }
   };

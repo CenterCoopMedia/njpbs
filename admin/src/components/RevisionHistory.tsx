@@ -1,8 +1,9 @@
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { RetainedEditorHost } from "./RetainedEditorHost";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type MutableRefObject } from "react";
 import { displayContentStatus, contentStatusTone } from "../lib/content-status";
 import { buildRevisionDiff, type RevisionBlockChange } from "../lib/revision-diff";
+import { isStaleVersionError, versionChange, versionChangeText, type VersionChange } from "../lib/version-conflict";
 import type {
   GetRevisionResponse,
   ListRevisionsResponse,
@@ -30,7 +31,13 @@ type RestoreState =
   | { status: "confirming"; id: string }
   | { status: "saving"; id: string }
   | { status: "restored"; id: string; label: string }
+  | { status: "conflict"; id: string; change: VersionChange | null }
+  | { status: "reloaded" }
   | { status: "error"; id: string; message: string };
+
+type RestoreReceipt = Extract<RestoreState, { status: "restored" | "reloaded" }>;
+/** A reload of the content replaces this panel, so its host keeps the receipt for the next one. */
+export type RestoreReceiptHolder = MutableRefObject<{ documentId: string; receipt: RestoreReceipt } | null>;
 
 interface RevisionHistoryProps {
   collection: SaveCollection;
@@ -45,6 +52,9 @@ interface RevisionHistoryProps {
     baseVersion: number,
   ) => Promise<RestoreRevisionResponse>;
   onRestored?: (document: Record<string, unknown>) => void | Promise<void>;
+  /** Reads the saved content again, after somebody else changed it. */
+  onReload?: () => void;
+  receiptHolder?: RestoreReceiptHolder;
   onRestoringChange?: (restoring: boolean) => void;
   restoreDisabledReason?: string;
   refreshKey?: number;
@@ -301,6 +311,8 @@ export function RevisionHistory({
   currentVersion,
   restoreRevision,
   onRestored,
+  onReload,
+  receiptHolder,
   onRestoringChange,
   restoreDisabledReason,
   refreshKey = 0,
@@ -334,14 +346,24 @@ export function RevisionHistory({
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState(false);
-  const [restore, setRestore] = useState<RestoreState>({ status: "idle" });
+  const [restore, setRestore] = useState<RestoreState>(() =>
+    receiptHolder?.current?.documentId === documentId ? receiptHolder.current.receipt : { status: "idle" },
+  );
+  // The receipt is on screen now, here or in the panel that replaced this one.
+  useEffect(() => {
+    if (receiptHolder) receiptHolder.current = null;
+  }, [receiptHolder, restore]);
+  function holdReceipt(receipt: RestoreReceipt) {
+    if (receiptHolder) receiptHolder.current = { documentId, receipt };
+    return receipt;
+  }
   const timelineGenerationRef = useRef(0);
   const detailRequestRef = useRef(0);
   const paginationInFlightRef = useRef(false);
   // The restore receipt takes focus once the reloaded timeline has rendered it.
   const receiptRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (restore.status === "restored") receiptRef.current?.focus();
+    if (restore.status === "restored" || restore.status === "reloaded") receiptRef.current?.focus();
   }, [restore]);
 
   useEffect(() => {
@@ -354,7 +376,7 @@ export function RevisionHistory({
     setDetail({ status: "idle" });
     // A reload triggered by a restore keeps the restore's receipt; every other reload starts
     // the restore state over.
-    setRestore((current) => (current.status === "restored" ? current : { status: "idle" }));
+    setRestore((current) => (["restored", "reloaded"].includes(current.status) ? current : { status: "idle" }));
     setLoadingOlder(false);
     setOlderError(false);
     loadRevisions(collection, documentId)
@@ -417,15 +439,20 @@ export function RevisionHistory({
     onRestoringChange?.(true);
     try {
       const response = await restoreRevision(collection, documentId, entry.id, currentVersion as number);
+      const receipt = holdReceipt({ status: "restored", id: entry.id, label: revisionVersion(entry) });
       await onRestored(response.document);
       // The restore is the one destructive action here, so it ends with a receipt: which
       // version came back, said where the confirm button stood, with focus moved onto it.
       // Before this the panel simply emptied and the timeline reloaded, which read as nothing
       // having happened.
-      setRestore({ status: "restored", id: entry.id, label: revisionVersion(entry) });
+      setRestore(receipt);
       setDetail({ status: "idle" });
       setRetryKey((value) => value + 1);
     } catch (error) {
+      if (isStaleVersionError(error)) {
+        setRestore({ status: "conflict", id: entry.id, change: versionChange(error) });
+        return;
+      }
       setRestore({
         status: "error",
         id: entry.id,
@@ -434,6 +461,14 @@ export function RevisionHistory({
     } finally {
       onRestoringChange?.(false);
     }
+  }
+
+  function openCurrentVersion() {
+    const receipt = holdReceipt({ status: "reloaded" });
+    onReload?.();
+    setRestore(receipt);
+    setDetail({ status: "idle" });
+    setRetryKey((value) => value + 1);
   }
 
   async function loadOlder() {
@@ -495,6 +530,12 @@ export function RevisionHistory({
               </p>
             </InlineMessage>
           </div>
+        ) : restore.status === "reloaded" ? (
+          <div className="revision-restore-receipt" ref={receiptRef} tabIndex={-1}>
+            <InlineMessage tone="info" title="The editor now shows the current version.">
+              <p>Nothing was restored. The list below has every saved version.</p>
+            </InlineMessage>
+          </div>
         ) : null}
 
         {timeline.status === "loading" ? (
@@ -529,7 +570,8 @@ export function RevisionHistory({
                         <time dateTime={entry.at}>{formatInstant(entry.at)}</time>
                       </div>
                       <p className="revision-actor">
-                        {entry.actorEmail ?? "Unknown staff member"} · {words(entry.action)}
+                        {entry.actorEmail ?? "Unknown staff member"} ·{" "}
+                        {entry.restoredVersion ? `Restored version ${entry.restoredVersion}` : words(entry.action)}
                       </p>
                       <div className="revision-status-transition">
                         <StatusBadge tone={contentStatusTone(entry.beforeStatus)}>
@@ -642,7 +684,23 @@ export function RevisionHistory({
                                 ) : null}
                               </>
                             )}
-                            {restore.status === "error" && restore.id === entry.id ? (
+                            {restore.status === "conflict" && restore.id === entry.id ? (
+                              <InlineMessage
+                                tone="warning"
+                                role="alert"
+                                title={`${versionChangeText(restore.change, collection === "cmsPages" ? "page" : "record")} after you opened it`}
+                              >
+                                <p>
+                                  {revisionVersion(entry)} was not restored, and their version is unchanged. Open the
+                                  current version to check it. You can then restore an earlier version again.
+                                </p>
+                                {onReload ? (
+                                  <Button disabled={Boolean(restoreDisabledReason)} onClick={openCurrentVersion}>
+                                    Open the current version
+                                  </Button>
+                                ) : null}
+                              </InlineMessage>
+                            ) : restore.status === "error" && restore.id === entry.id ? (
                               <InlineMessage tone="error" title={`${revisionVersion(entry)} could not be restored.`}>
                                 <p>{restore.message}</p>
                               </InlineMessage>
