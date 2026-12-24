@@ -1411,8 +1411,16 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           "health",
         );
       }
+      // A release deploys this API before Boardwalk, so a tab from the last release can still call a
+      // route that the release removed. The preflight must pass, or the browser hides the answer.
+      // 410 keeps screens from reading it as a missing record.
       if (!route) {
-        return respond(jsonResponse(404, { error: "Endpoint not found" }));
+        if (request.method === "OPTIONS") return respond(new Response(null, { status: 204 }));
+        return respond(
+          jsonResponse(410, {
+            error: "Boardwalk was updated while this page was open. Reload the page to load the new version.",
+          }),
+        );
       }
       if (origin && !allowedOrigin(origin, allowLocalOrigins, env.ADMIN_ORIGIN)) {
         return respond(jsonResponse(403, { error: "Origin is not allowed" }), route.endpoint);

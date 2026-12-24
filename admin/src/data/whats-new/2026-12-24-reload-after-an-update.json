@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Boardwalk tells you when an open tab needs a reload",
+  "body": "When an update removes a feature that an open tab still uses, the tab now says that Boardwalk was updated and asks you to reload the page. Before, the tab said that something could not be found.",
+  "prs": []
+}
