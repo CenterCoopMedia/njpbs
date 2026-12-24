@@ -32,6 +32,7 @@ import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
 import {
   handleSpotlightStories,
   SpotlightStories,
+  type SpotlightFeedStory,
   type SpotlightSearch,
   type SpotlightSearchReply,
 } from "./spotlight-stories";
@@ -498,10 +499,22 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     search: SpotlightSearch,
     address: string,
   ): Promise<SpotlightSearchReply | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.search(search));
+  }
+
+  /** The stories of the NJ Spotlight feed, or null without their database. Development only (#1395). */
+  async getSpotlightFeed(address: string): Promise<SpotlightFeedStory[] | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.feed());
+  }
+
+  async #readSpotlight<T>(
+    address: string,
+    read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,
+  ): Promise<T | { retryAfterSeconds: number } | null> {
     if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
     const limit = await consume(this.env, "ip", "spotlightSearch", address, Date.now());
     if (!limit.allowed) return { retryAfterSeconds: limit.retryAfterSeconds };
-    return this.env.SPOTLIGHT_STORIES.getByName("published").search(search);
+    return read(this.env.SPOTLIGHT_STORIES.getByName("published"));
   }
 
   async #readArchive(mode: string, path: string, allowed: RegExp): Promise<unknown> {

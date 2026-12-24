@@ -42,7 +42,15 @@ export type SpotlightSearchReply = {
   years: string[];
 };
 
+/** One story as the feed shows it. */
+export type SpotlightFeedStory = Pick<
+  SpotlightStoryRow,
+  "guid" | "slug" | "title" | "byline" | "summary" | "publishedAt" | "modifiedAt" | "image"
+> & { topics: string[] };
+
 const PAGE_SIZE = 20;
+/** The old feed had this many stories, and no videos. */
+const FEED_SIZE = 10;
 
 /** Every word must be in the story. Words in quotation marks must follow each other. */
 function matchExpression(query: string): string {
@@ -156,6 +164,23 @@ export class SpotlightStories extends DurableObject<Env> {
       )
       .toArray();
     return { total, pages: Math.ceil(total / PAGE_SIZE), stories, ...this.#filters };
+  }
+
+  /** The newest stories, without videos. */
+  feed(): SpotlightFeedStory[] {
+    const { sql } = this.ctx.storage;
+    const rows = sql.exec<Omit<SpotlightFeedStory, "topics" | "image"> & { n: number; image: string | null }>(
+      `SELECT n, guid, slug, title, byline, summary, published_at AS publishedAt, modified_at AS modifiedAt, image
+        FROM story WHERE NOT video ORDER BY published_at DESC, id LIMIT ?`,
+      FEED_SIZE,
+    );
+    return [...rows].map(({ n, image, ...story }) => {
+      const topics = sql.exec<{ topic: string }>(
+        "SELECT topic FROM topic WHERE n = ? GROUP BY topic ORDER BY max(is_category) DESC, topic",
+        n,
+      );
+      return { ...story, image: image && JSON.parse(image), topics: [...topics].map(({ topic }) => topic) };
+    });
   }
 }
 
