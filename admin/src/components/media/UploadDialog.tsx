@@ -34,7 +34,6 @@ import {
   registerLibraryUpload,
   registerVideoUpload,
   removeHeldVideo,
-  cancelJpegCopies,
   routeChosenFiles,
   subscribeUploadRouter,
   uploadRouterSnapshot,
@@ -722,7 +721,7 @@ export function UploadDialogBody({
               resume: {
                 label: `Try again for ${item.file!.name}`,
                 text: "Try again",
-                onResume: working ? undefined : () => tryAgain(item.id),
+                onResume: working || router.converting > 0 ? undefined : () => tryAgain(item.id),
               },
             }
           : {}),
@@ -790,7 +789,7 @@ export function UploadDialogBody({
     waitingLibrary.length +
     waitingVideos.filter((file) => file.size > 0).length +
     lookupVideos.length;
-  const unsent = library.dirty || videoRows.length > 0 || lookupVideos.length > 0;
+  const unsent = library.dirty || videoRows.length > 0 || lookupVideos.length > 0 || router.converting > 0;
 
   function close() {
     if (working) return;
@@ -802,7 +801,6 @@ export function UploadDialogBody({
   }
   function finish() {
     deliverToCaller();
-    cancelJpegCopies();
     clearRejectedUploads();
     finishLibraryUpload();
     finishVideoUpload();
@@ -835,7 +833,7 @@ export function UploadDialogBody({
   }
   /** Sends one failed file again, and any file the stopped batch never reached. */
   function tryAgain(id: string) {
-    if (starting.current || working) return;
+    if (starting.current || working || router.converting > 0) return;
     starting.current = true;
     void library.uploadAllFiles(id);
     setStarted(true);

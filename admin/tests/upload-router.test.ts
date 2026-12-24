@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  cancelJpegCopies,
   clearRejectedUploads,
   finishLibraryUpload,
   registerLibraryUpload,
@@ -160,7 +159,6 @@ describe("HEIC photos", () => {
     let finish = () => {};
     decode(() => new Promise((resolve) => (finish = resolve)));
     routeChosenFiles(batch());
-    cancelJpegCopies();
     closeUploadDialog();
     finish();
     await new Promise((resolve) => setTimeout(resolve, 0));
