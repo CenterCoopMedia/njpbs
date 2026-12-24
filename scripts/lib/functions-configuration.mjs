@@ -74,7 +74,12 @@ export function validateConfigurationTable(table) {
         configurationFailure(`Invalid development source in Functions table: ${name}`);
       }
       // Workflow logs are public and show every repository variable, so a private input has none.
-      if (section === "inputs" && row.private !== undefined && (row.private !== true || row.variable !== undefined))
+      // "development" also keeps it out of a production deploy.
+      if (
+        section === "inputs" &&
+        row.private !== undefined &&
+        (![true, "development"].includes(row.private) || row.variable !== undefined)
+      )
         configurationFailure(`Invalid private input in Functions table: ${name}`);
       if (
         section === "parameters" &&
@@ -159,15 +164,15 @@ export function refusePrivateVariables(variables) {
     );
 }
 
-// config-input: CMS_BUG_REPORT_EMAIL_BCC
+// config-input: CMS_BUG_REPORT_EMAIL_BCC, CMS_STAFF_EMAIL_ONLY_TO_SHA256
 const hasPrivateInput = (key, env) => Boolean(env[key]?.trim());
 
 /** Refuses a deploy that would end a private setting without a word. `liveVariables` is null when the live Functions
- * were not read: then each private input must be there. */
+ * were not read: then each private input must be there. A setting for development alone can end: it has a safe default. */
 export function requirePrivateInputs(liveVariables, env) {
   const absent = liveVariables
     ? privateInputDrift(liveVariables, env).absent
-    : PRIVATE_INPUTS.filter((key) => !hasPrivateInput(key, env));
+    : PRIVATE_INPUTS.filter((key) => CONFIGURATION_INPUTS[key].private === true && !hasPrivateInput(key, env));
   if (absent.length)
     configurationFailure(
       `${liveVariables ? "A private setting of the live Functions" : "The live Functions were not read, and a private setting"} has no secret in this environment: ${absent.join(", ")}`,
@@ -185,14 +190,14 @@ export function privateInputDrift(liveVariables, env) {
     return items.some(Boolean) ? JSON.stringify(items) : "";
   };
   // Firebase reads single quotes in a supplied list as double quotes (ParamValue.asList), and serves JSON.
-  // config-input: CMS_BUG_REPORT_EMAIL_BCC
+  // config-input: CMS_BUG_REPORT_EMAIL_BCC, CMS_STAFF_EMAIL_ONLY_TO_SHA256
   const supplied = (key) => text(key, env[key], (list) => list.replaceAll("'", '"'));
   const drift = { absent: [], differs: [] };
   for (const key of PRIVATE_INPUTS) {
     try {
       const live = [...new Set(liveVariables.map((values) => text(key, values?.[key])))];
       if (!hasPrivateInput(key, env)) {
-        if (live.some(Boolean)) drift.absent.push(key);
+        if (live.some(Boolean)) drift[CONFIGURATION_INPUTS[key].private === true ? "absent" : "differs"].push(key);
       } else if (live.some((value) => value !== supplied(key))) drift.differs.push(key);
     } catch (error) {
       // The parse error can quote the value.
@@ -274,7 +279,7 @@ export function configurationInputs(env) {
           // config-input: CMS_MEDIA_TRANSCRIPT_BYOK_ENABLED, CMS_MEDIA_TRANSCRIPT_CONTROL_ROLE_ARN, CMS_MEDIA_TRANSCRIPT_DATA_ROLE_ARN, CMS_MEDIA_TRANSCRIPT_FALLBACK_ENABLED, CMS_MEDIA_TRANSCRIPT_LOCAL_ENABLED
           // config-input: CMS_MEDIA_TRANSCRIPT_PROCESSING_ENABLED, CMS_PREVIEW_RENDERER_SHA, CMS_PREVIEW_SERIALIZER_READY, CMS_PREVIEW_TRANSPORT, CMS_PRIVATE_VIDEO_ENABLED
           // config-input: CMS_PREVIEW_SMOKE_TARGET, CMS_PRIVATE_VIDEO_R2_BUCKET, CMS_PUBLISH_GITHUB_APP_ID, CMS_PUBLISH_GITHUB_INSTALLATION_ID, CMS_PUBLISH_GITHUB_REPOSITORY, CMS_PUBLISH_GITHUB_TRUSTED_ACTORS
-          // config-input: CMS_PUBLISH_TRANSPORT, CMS_STAFF_EMAIL_ACCOUNTS, CMS_STAFF_EMAIL_ADMIN_ORIGIN, CMS_STAFF_EMAIL_FROM, CMS_STAFF_EMAIL_REPLY_TO, CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION
+          // config-input: CMS_PUBLISH_TRANSPORT, CMS_STAFF_EMAIL_ACCOUNTS, CMS_STAFF_EMAIL_ADMIN_ORIGIN, CMS_STAFF_EMAIL_FROM, CMS_STAFF_EMAIL_ONLY_TO_SHA256, CMS_STAFF_EMAIL_REPLY_TO, CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION
           // config-input: CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN, CMS_VIDEO_REPLACEMENT_ENABLED
           // config-input: CMS_VOICEOVER_R2_BUCKET, CMS_WRITEBACK_CONFIGURED, COST_LEDGER_AWS_PULL, COST_LEDGER_CLOUDFLARE_ACCOUNT_ID, COST_LEDGER_CLOUDFLARE_PULL
           // config-input: COST_LEDGER_GCP_BILLING_TABLE, COST_LEDGER_GCP_PROJECT, COST_LEDGER_GCP_PULL, COST_LEDGER_GITHUB_ACCOUNT, COST_LEDGER_GITHUB_ACCOUNT_TYPE
@@ -309,12 +314,25 @@ export function runtimeParameters(input, discovery = {}, target = cmsTarget()) {
       (row.type === "boolean" && value !== "" && !["true", "false"].includes(value))
     )
       configurationFailure(`Invalid Functions configuration: ${key}`);
+    if (value && row.private === "development" && target.environment !== "development")
+      configurationFailure(`Invalid Functions configuration: ${key} is for development only`);
     values[key] = value;
   }
   for (const [key, row] of Object.entries(CONFIGURATION_INPUTS)) {
     const flag = row.requiredWhen?.find((name) => values[name] === "true");
     if (flag && !values[key])
       configurationFailure(`Invalid Functions configuration: ${key} is required when ${flag} is true`);
+  }
+  // Without these, the named accounts get no email and nothing says so before the first message is due.
+  if (values.CMS_STAFF_EMAIL_ACCOUNTS) {
+    const development = target.environment === "development";
+    const missing = ["CMS_STAFF_EMAIL_FROM", "CMS_STAFF_EMAIL_REPLY_TO"].find((key) => !values[key]);
+    if (missing) {
+      const variable = development ? missing.replace("CMS_", "CMS_DEV_") : missing;
+      configurationFailure(
+        `Invalid Functions configuration: ${variable} is required when staff email accounts are named`,
+      );
+    }
   }
   // Original status and restore serve only sources whose bucket is in this list (functions/lib/source-originals.js).
   const originalBuckets = values.CMS_MEDIA_ORIGINAL_BUCKETS.split(",");

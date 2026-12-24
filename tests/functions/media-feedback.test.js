@@ -1914,7 +1914,13 @@ describe("media feedback API", () => {
               from: "sender@example.org", replyTo: "help@example.org",
               fetchFn: async () => new Response("{}", { status: 503 }),
             };
-            expect(await send(provider)).toEqual({ state: "pending" });
+            // The real sender: outside production it sends only to a listed address.
+            vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", createHash("sha256").update("riley@example.org").digest("hex"));
+            try {
+              expect(await send(provider)).toEqual({ state: "pending" });
+            } finally {
+              vi.unstubAllEnvs();
+            }
             await change();
             const later = () => new Date(Date.now() + 60 * 60 * 1000);
             expect(await staffEmail.retryPendingStaffAccessEmails({

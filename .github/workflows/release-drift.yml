@@ -67,6 +67,7 @@ jobs:
           CMS_DEPLOYMENT_VARIABLES_JSON: ${{ toJSON(vars) }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           CMS_BUG_REPORT_EMAIL_BCC: ${{ secrets.CMS_BUG_REPORT_EMAIL_BCC }}
+          CMS_STAFF_EMAIL_ONLY_TO_SHA256: ${{ secrets.CMS_STAFF_EMAIL_ONLY_TO_SHA256 }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_DEV_WORKER_TOKEN: ${{ secrets.CLOUDFLARE_DEV_WORKER_TOKEN }}
           CLOUDFLARE_DEV_PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DEV_PAGES_TOKEN }}
@@ -131,6 +132,7 @@ jobs:
           CMS_DEPLOYMENT_VARIABLES_JSON: ${{ toJSON(vars) }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           CMS_BUG_REPORT_EMAIL_BCC: ${{ secrets.CMS_BUG_REPORT_EMAIL_BCC }}
+          CMS_STAFF_EMAIL_ONLY_TO_SHA256: ${{ inputs.target == 'development' && secrets.CMS_STAFF_EMAIL_ONLY_TO_SHA256 || '' }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_SNIPPETS_READ_TOKEN: ${{ inputs.target != 'development' && secrets.CLOUDFLARE_SNIPPETS_READ_TOKEN || '' }}

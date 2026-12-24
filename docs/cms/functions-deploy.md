@@ -100,6 +100,15 @@ live Functions have a private setting and the environment has no secret for it. 
 set the secret to an empty JSON list with spaces (`[      ]`; GitHub masks each secret value in the logs, so a
 shorter value would hide other text).
 
+On development, every email route sends only to the addresses in the environment's secret
+`CMS_STAFF_EMAIL_ONLY_TO_SHA256`. Without the secret, no email goes out, and the
+log has one line for each message that was not sent. The secret holds the SHA-256 value of each address in lower
+case, with commas and no spaces between them. The Functions skip the list only when the environment and the
+project are both production. The workflows read the secret only for development, and the table marks the input
+`"private": "development"`, so a production deploy refuses a list: a list that production ignores would look like a
+limit that works. A deploy also refuses a plain address
+in the list, and `CMS_STAFF_EMAIL_ACCOUNTS` without a sender and a reply-to address. The refusal shows names only.
+
 SDK declarations and actual export bindings supply the export and
 runtime-account inventory; do not maintain a second export list. The common
 runner exposes these operations from the repository root in Bash:

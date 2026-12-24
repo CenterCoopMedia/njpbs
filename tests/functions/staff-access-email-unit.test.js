@@ -1,5 +1,5 @@
 // Functions test group: unit
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import emailModule from "../../functions/staff-access-email.js";
 
@@ -39,6 +39,14 @@ function expectOfficialEmailHeader(message, serviceLabel) {
   ).toBe(OFFICIAL_EMAIL_LOGO_SHA256);
 }
 
+const addressHash = (address) => createHash("sha256").update(address).digest("hex");
+const deployment = (environment, project) => {
+  vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", environment);
+  vi.stubEnv("GCLOUD_PROJECT", project);
+  vi.stubEnv("GOOGLE_CLOUD_PROJECT", undefined);
+};
+
+beforeEach(() => deployment("production", "njpbs-site"));
 afterEach(() => vi.unstubAllEnvs());
 
 describe("staff access email", () => {
@@ -65,6 +73,108 @@ describe("staff access email", () => {
     await expect(send(message)).rejects.toMatchObject({ kind: "retryable", message: "Staff email delivery is not configured" });
     expect(fetchFn).not.toHaveBeenCalled();
   });
+  describe("outside production", () => {
+    const settings = {
+      accountId: "account-id", apiToken: "synthetic-token", from: "sender@example.org", replyTo: "reply@example.org",
+    };
+    const accepted = () => vi.fn(async () => new Response(JSON.stringify({ success: true, result: { delivered: ["person@example.org"] } })));
+    const refusal = { kind: "terminal", message: "Outside production, email goes only to the addresses in CMS_STAFF_EMAIL_ONLY_TO_SHA256" };
+    const person = addressHash("person@example.org");
+    const agent = addressHash("agent@example.org");
+
+    it.each([
+      ["no list", undefined, {}],
+      ["an empty list", " , ", {}],
+      ["a person who is not on the list", agent, {}],
+      ["a plain address in the list", "person@example.org", {}],
+      ["one hidden copy to a person who is not on the list", person, { bcc: ["person@example.org", "editor@example.org"] }],
+      ["no recipient", person, { to: undefined }],
+      ["two recipients in one value", person, { to: "person@example.org,editor@example.org" }],
+    ])("refuses %s before provider contact", async (_name, list, extra) => {
+      deployment("development", "njpbs-site-dev");
+      vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", list);
+      const fetchFn = accepted();
+      const send = createCloudflareEmailSender({ ...settings, fetchFn });
+      await expect(send({ ...message, ...extra })).rejects.toMatchObject(refusal);
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    // The setting falls back to "production", so a development project must refuse whatever the setting says.
+    it.each([
+      [undefined, "njpbs-site-dev"], ["", "njpbs-site-dev"], ["production", "njpbs-site-dev"], ["production", undefined],
+      ["prod", "njpbs-site"], [undefined, "njpbs-site"], ["development", "njpbs-site"],
+    ])("uses the list when the environment is %s and the project is %s", async (environment, project) => {
+      deployment(environment, project);
+      vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", agent);
+      const fetchFn = accepted();
+      const send = createCloudflareEmailSender({ ...settings, fetchFn });
+      await expect(send(message)).rejects.toMatchObject(refusal);
+      expect(fetchFn).not.toHaveBeenCalled();
+      await send({ ...message, to: "agent@example.org" });
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+    });
+
+    it("uses the list when the two project names differ", async () => {
+      vi.stubEnv("GOOGLE_CLOUD_PROJECT", "njpbs-site-dev");
+      await expect(createCloudflareEmailSender({ ...settings, fetchFn: accepted() })(message)).rejects.toMatchObject(refusal);
+    });
+
+    it("sends when each recipient is on the list", async () => {
+      deployment("development", "njpbs-site-dev");
+      vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", `${agent},${person}`);
+      const fetchFn = accepted();
+      await createCloudflareEmailSender({ ...settings, fetchFn })({ ...message, to: " Person@example.org", bcc: ["agent@example.org"] });
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores the list in production and sends the same bytes as before", async () => {
+      vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", agent);
+      const fetchFn = accepted();
+      await createCloudflareEmailSender({ ...settings, fetchFn })({ ...message, bcc: ["editor@example.org"] });
+      expect(fetchFn.mock.calls[0][1].body).toBe(JSON.stringify({
+        to: "person@example.org", from: { address: "sender@example.org", name: "NJ PBS" }, reply_to: "reply@example.org",
+        subject: message.subject, html: message.html, text: message.text, bcc: ["editor@example.org"],
+      }));
+    });
+
+    it.each([
+      ["njpbs-site", undefined], [undefined, "njpbs-site"], ["njpbs-site", "njpbs-site"],
+    ])("sends to an address that is on no list in production (project names %s and %s)", async (project, cloudProject) => {
+      vi.stubEnv("GCLOUD_PROJECT", project);
+      vi.stubEnv("GOOGLE_CLOUD_PROJECT", cloudProject);
+      vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", undefined);
+      const fetchFn = accepted();
+      await createCloudflareEmailSender({ ...settings, fetchFn })(message);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(fetchFn.mock.calls[0][1].body).to).toBe("person@example.org");
+    });
+
+    it("ends an access email that waits in the outbox as failed, without another try", async () => {
+      deployment("development", "njpbs-site-dev");
+      vi.stubEnv("CMS_STAFF_EMAIL_ONLY_TO_SHA256", agent);
+      const now = new Date("2026-12-24T08:00:00.000Z");
+      const row = {
+        uid: "user-1", state: "pending", nextAttemptAt: now, updatedAt: now, attemptCount: 0,
+        deliveryId: "verify-1", eventType: "verify", to: "person@example.org",
+      };
+      const snapshot = async () => ({ exists: true, data: () => row });
+      const ref = { path: "staffAccessEmailOutbox/verify-1", update: vi.fn(), get: snapshot };
+      const fetchFn = accepted();
+      await expect(deliverStaffAccessEmail("verify-1", {
+        ...settings,
+        fetchFn,
+        now: () => now,
+        renderEmail: async () => ({ subject: "Verify", html: "<p>Verify</p>", text: "Verify" }),
+        firestore: {
+          collection: () => ({ doc: () => ref }),
+          runTransaction: (callback) => callback({ get: snapshot, update: vi.fn() }),
+        },
+      })).resolves.toEqual({ state: "failed" });
+      expect(ref.update).toHaveBeenCalledWith(expect.objectContaining({ state: "failed", nextAttemptAt: null }));
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+  });
+
   it("reports the reviewed application sender and reply path", () => {
     expect(
       staffEmailIdentity({
