@@ -647,7 +647,7 @@ const ABOUT_SEED = seed(
       4,
       linkedSection(
         "NJ Spotlight News",
-        "Montclair State University will acquire NJ Spotlight and has committed to continuing its watchdog journalism through NJ PBS.",
+        "NJ Spotlight joined NJ PBS at Montclair State University on October 1, 2026. Montclair has committed to continuing its watchdog journalism through NJ PBS.",
         "Read the announcement",
         NJ_SPOTLIGHT_ANNOUNCEMENT_URL,
       ),

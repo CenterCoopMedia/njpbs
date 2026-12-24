@@ -21,9 +21,9 @@ export interface HomepageAnnouncementCopy {
 export const HOMEPAGE_ANNOUNCEMENT: HomepageAnnouncementCopy = {
   ariaLabel: "NJ Spotlight acquisition announcement",
   eyebrow: "Announcement",
-  heading: "Montclair State University will acquire NJ Spotlight.",
+  heading: "NJ Spotlight joined NJ PBS at Montclair State University on October 1, 2026.",
   aboutDescription:
-    "Montclair State University will acquire NJ Spotlight and has committed to continuing its watchdog journalism through NJ PBS.",
+    "NJ Spotlight joined NJ PBS at Montclair State University on October 1, 2026. Montclair has committed to continuing its watchdog journalism through NJ PBS.",
   link: {
     label: "Read the announcement",
     href: "https://inside.montclair.edu/news/montclair-state-university-acquire-nj-spotlight-commits-continuing-its-watchdog-journalism-through",

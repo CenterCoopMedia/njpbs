@@ -430,7 +430,7 @@ describe("CMS settings contract", () => {
     );
     expect(DEFAULT_PUBLIC_HOMEPAGE_BANNER_SETTINGS).toEqual({
       enabled: false,
-      message: "Montclair State University will acquire NJ Spotlight.",
+      message: "NJ Spotlight joined NJ PBS at Montclair State University on October 1, 2026.",
       linkLabel: "Read the announcement",
       linkHref:
         "https://inside.montclair.edu/news/montclair-state-university-acquire-nj-spotlight-commits-continuing-its-watchdog-journalism-through",

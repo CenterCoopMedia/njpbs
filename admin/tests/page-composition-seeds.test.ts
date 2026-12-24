@@ -355,7 +355,7 @@ describe("page composition seeds", () => {
 
     expect(JSON.stringify(announcement?.data)).toContain("NJ Spotlight News");
     expect(JSON.stringify(announcement?.data)).toContain(
-      "Montclair State University will acquire NJ Spotlight and has committed to continuing its watchdog journalism through NJ PBS.",
+      "NJ Spotlight joined NJ PBS at Montclair State University on October 1, 2026. Montclair has committed to continuing its watchdog journalism through NJ PBS.",
     );
     expect(JSON.stringify(announcement?.data)).toContain("Read the announcement");
     expect(JSON.stringify(announcement?.data)).toContain(
