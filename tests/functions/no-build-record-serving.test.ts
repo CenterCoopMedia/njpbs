@@ -279,13 +279,19 @@ it("answers the Programs list from the accepted Programs while the prepared list
   expect((await request("/shows/", sha, { liveRecords: true })).body.kind).toBe("background");
 });
 it("answers the Programs list without a withdrawn Program while the prepared list waits", async () => {
-  await admit(false); await saveArt(); await prepareWithArt([]);
+  const { document } = fixture();
+  await admit(false); await saveArt(); await prepareWithArt([], { grid: [{ programId: "program-two", sourceVersion: 7 }] });
   await db.doc("cmsPosts/program-one").update({ publiclyVisible: false, status: "draft" });
+  await db.doc("cmsPosts/program-two").set({ ...document, id: "program-two", published: { ...document.published,
+    metadata: { ...document.published.metadata, slug: "second", previousSlugs: [] } } });
   await db.doc(context.PUBLIC_CONTEXT_PATH).set({ revision: 5, withdrawalRevision: 1, recordWithdrawalRevision: 1,
     recordRevisions: { programs: 5 } }, { merge: true });
   expect((await request("/programs/", sha)).body.status ?? 503).toBe(503);
   const live = await request("/programs/", sha, { liveRecords: true });
-  expect(live.body, JSON.stringify(live.body)).toMatchObject({ kind: "record", status: 200, published: { documents: [], programGridArt: [] } });
+  expect(live.body, JSON.stringify(live.body)).toMatchObject({ kind: "record", status: 200, published: { documents: [{ id: "program-two" }],
+    programGridArt: [] } });
+  // The image files of the prepared list wait too, so the list does not name them.
+  expect((await request(artAsset, sha, { withdrawnAddresses: true })).body.status).toBe(503);
 });
 it("answers a Program whose art the build suppresses, and leaves the art rule to the Worker", async () => {
   const state = await admit(); await prepareWithArt([]); await saveArt(); await edit();
