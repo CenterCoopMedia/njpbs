@@ -72,22 +72,12 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
   assertRuntimeSource(executor, commitSha);
   const pointerRef = publicDeploymentRef(firestore);
   const batchRef = publicBuildBatchRef(firestore, buildBatchId);
-  const releaseId = /^cms-([A-Za-z0-9]{20})$/.exec(buildBatchId)?.[1];
-  const preparationRef = releaseId ? firestore.doc(`system/publicReleasePreparations/entries/${releaseId}`) : null;
   const idempotent = await firestore.runTransaction(async (transaction) => {
-    const [pointerSnapshot, batchSnapshot, preparationSnapshot] = await Promise.all([
+    const [pointerSnapshot, batchSnapshot] = await Promise.all([
       transaction.get(pointerRef),
       transaction.get(batchRef),
-      preparationRef ? transaction.get(preparationRef) : null,
     ]);
     await require("./public-release-writer-fence").assertNoReleaseWriterInTransaction({ firestore, transaction });
-    // A detached input has an earlier cutoff. Ordinary reservation must never
-    // reuse its operation id; a separate promotion owns that exact identity.
-    if (preparationSnapshot?.exists) {
-      throw operatorRefusal(
-        new PublicDeploymentStateError("This operation id belongs to a detached release preparation"),
-      );
-    }
     const pointer = pointerSnapshot.exists
       ? assertPublicDeploymentPointer(pointerSnapshot.data())
       : initialPublicDeploymentPointer();

@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, expect, it } from "vitest";
 import { gunzipSync } from "node:zlib";
+import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import type { Transaction } from "firebase-admin/firestore";
 import { db } from "../../functions/lib/firebase.js";
 import context from "../../functions/lib/public-context-revision.js";
@@ -63,8 +64,7 @@ beforeAll(() => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) throw new Error("Use a local demo Firestore emulator");
 });
 beforeEach(async () => {
-  await Promise.all(["cmsPublishQueue", "cmsBackgroundOutputs", "cmsPosts"].map(name => db.recursiveDelete(db.collection(name))));
-  await db.recursiveDelete(db.doc("system/publicDeployment"));
+  await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`, { method: "DELETE" }, db);
   await db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
     activeCommitSha: release, activeDeploymentId: "fixture-release", lastReservedGeneration: 1,
     newestEligibleGeneration: 1, newestEligibleBuildBatchId: "fixture-release" });

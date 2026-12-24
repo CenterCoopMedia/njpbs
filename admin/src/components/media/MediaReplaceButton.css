@@ -28,6 +28,10 @@
   margin-top: var(--cms-space-4);
 }
 
+.media-replace-dialog > [role="status"] {
+  margin-block: var(--cms-space-3) 0;
+}
+
 .video-replace-control {
   display: grid;
   justify-items: start;

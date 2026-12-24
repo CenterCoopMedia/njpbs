@@ -1,4 +1,5 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
+import { createRequire } from "node:module";
 import { inspect } from "node:util";
 import {
   afterAll,
@@ -25,6 +26,8 @@ const {
   validateBulkArchiveItems,
 } = bulkArchive;
 const { adminLogEntry } = audit;
+// The handler loads this module with require, and it compares the error class.
+const { CmsPublicationRuntimeControlError } = createRequire(import.meta.url)("../../functions/lib/cms-publication-runtime-control.js");
 
 const admin = adminPkg;
 const PROJECT = "demo-njpbs";
@@ -173,6 +176,20 @@ describe("cmsBulkArchiveContent", () => {
     expect(res.body.counts).toMatchObject({ failed: 1, archived: 1 });
     expect((await db.doc("cmsPosts/live").get()).data()).toMatchObject({ status: "published", version: 7, publiclyVisible: true });
     expect((await db.doc("cmsPosts/draft").get()).data()).toMatchObject({ status: "archived", version: 3 });
+  });
+
+  it("tells staff in plain words that publishing is paused", async () => {
+    await db.doc("cmsPosts/draft").set({ type: "post", title: "Draft story", status: "draft", version: 2 });
+    const handler = createCmsBulkArchiveHandler({ firestore: db,
+      requireAdminFn: async () => ({ uid: "admin-1" }), log: { error: vi.fn() },
+      versionHistoryEntryFn: () => { throw new CmsPublicationRuntimeControlError("CMS publication is paused for a serializer handoff"); } });
+    const res = makeRes();
+
+    await handler(makeReq({ body: { items: [{ id: "draft", baseVersion: 2 }] } }), res);
+
+    expect(res.body.outcomes).toEqual([
+      { id: "draft", status: "failed", message: "Publishing is paused for a short update. Try again in a few minutes." },
+    ]);
   });
 
   it("returns a controlled build-free 409 refusal without changing the live item", async () => {

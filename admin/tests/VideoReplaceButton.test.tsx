@@ -582,6 +582,57 @@ describe("new viewing copy", () => {
     expect(screen.getByRole("button", { name: "Make a new viewing copy" })).toBeEnabled();
   });
 
+  describe("while other videos take all places", () => {
+    const wait = () => Response.json({ error: "Wait for your viewing copies to finish", code: "wait_for_turn" }, { status: 429 });
+    const sent = () => requests.filter(row => row.endpoint === COPY_ENDPOINT).length;
+    beforeEach(() => { vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] }); });
+
+    it("waits and then starts the copy by itself", async () => {
+      answer = endpoint => endpoint !== COPY_ENDPOINT ? Response.json(status({ state: "none", asset: current, history: [] }))
+        : sent() === 1 ? wait() : Response.json({ asset: converting });
+      show({ asset: current }); await act(async () => {});
+      open(); confirm();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(screen.getByRole("dialog")).toHaveTextContent("This copy starts by itself when a place is free");
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(onUpdated).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(sent()).toBe(2);
+      expect(onUpdated).toHaveBeenCalledWith(converting);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it.each(["Cancel", "Escape"])("stops waiting on %s without an error and asks no more", async way => {
+      answer = endpoint => endpoint === COPY_ENDPOINT ? wait() : Response.json(status({ state: "none", asset: current, history: [] }));
+      show({ asset: current }); await act(async () => {});
+      open(); confirm();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      if (way === "Cancel") fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      else fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(sent()).toBe(1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("button", { name: "Make a new viewing copy" })).toBeEnabled();
+    });
+
+    it("sends nothing when staff cancel while the next request gets its token", async () => {
+      answer = endpoint => endpoint === COPY_ENDPOINT ? wait() : Response.json(status({ state: "none", asset: current, history: [] }));
+      let held = false, release: (token: string) => void;
+      show({ asset: current, getIdToken: () => held ? new Promise<string>(resolve => { release = resolve; }) : Promise.resolve("fixture-token") });
+      await act(async () => {});
+      open(); confirm();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      held = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await act(async () => { release("late-token"); await vi.advanceTimersByTimeAsync(1_000); });
+      expect(sent()).toBe(1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
   it("asks for a restore instead of a request while the original is archived", async () => {
     show({ asset: current, originalUnavailable: true }); await act(async () => {});
     open();

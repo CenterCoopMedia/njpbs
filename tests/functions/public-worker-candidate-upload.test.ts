@@ -21,7 +21,7 @@ import {
   vi,
 } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";
-import { lockDetachedReleaseCheckout, restoreDetachedReleaseUploadPaths, uploadPublicWorkerCandidate } from
+import { lockReleaseCheckout, restoreReleaseUploadPaths, uploadPublicWorkerCandidate } from
   "../../site/scripts/upload-public-worker-candidate";
 import { createPublicArtifactInventoryReceipt } from
   "../../site/src/lib/public-artifact-inventory";
@@ -30,9 +30,6 @@ import { preparePublicWorkerArtifact } from
   "../../site/src/lib/public-worker-artifact";
 
 const requireModule = createRequire(import.meta.url);
-const { preparePublicRelease, recordPreparedPublicReleaseCheckpoint, recordPreparedPublicWorkerCandidate } =
-  requireModule("../../functions/lib/public-release-preparation.js");
-const { initialPublicDeploymentPointer } = requireModule("../../functions/lib/public-deployment.js");
 const { reservePublicBuildBatch } = requireModule(
   "../../functions/lib/public-deployment-coordinator.js",
 );
@@ -236,75 +233,10 @@ afterAll(async () => {
 });
 
 describe("public Worker candidate upload orchestration", () => {
-  const publicBuildSettings = { schemaVersion: 1, commitSha: COMMIT_SHA, overridesAbsent: true,
-    values: { PUBLIC_GA4_MEASUREMENT_ID: "G-TEST123", PUBLIC_REPORT_ENDPOINT: "https://report.example.org/",
-      PUBLIC_SHARE_INTAKE_ENDPOINT: "https://intake.example.org/", PUBLIC_TURNSTILE_SITEKEY: "1x00000000000000000000AA" } };
-  async function detachedFixture(checkpoint = true) {
-    const oldCommitSha = "b".repeat(40), preparationId = "Release0000000000001";
-    await db.doc("system/publicDeployment").set({ ...initialPublicDeploymentPointer(), mediaLifecycleReady: true,
-      activeGeneration: 7, activeDeploymentId: "deployment-seven", activeCommitSha: oldCommitSha,
-      lastReservedGeneration: 7, newestEligibleGeneration: 7, newestEligibleBuildBatchId: "batch-seven" });
-    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: oldCommitSha,
-      serializerId: "node-compute-primary", cloud: { phase: "ready", commitSha: oldCommitSha, serializerId: "cloudflare-publisher" } });
-    await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 11 });
-    const reservation = await preparePublicRelease({ firestore: db, preparationId, oldCommitSha, commitSha: COMMIT_SHA });
-    const prepared = await fixture(`cms-${preparationId}`, undefined, false, false, false, reservation);
-    if (checkpoint) await recordPreparedPublicReleaseCheckpoint({ firestore: db, preparationId, commitSha: COMMIT_SHA,
-      inputSha256: "e".repeat(64), artifactCheckpointDigest: "f".repeat(64), preparedArtifact: prepared.prepared, publicBuildSettings });
-    const wrangler = fakeWrangler(prepared);
-    const input = { ...prepared, firestore: db, runCommand: wrangler.runCommand, preparationId };
-    return { prepared, wrangler, input, preparationId };
-  }
-
-  it("uploads a detached version without changing live readiness, admission, traffic or eligibility", async () => {
-    const { input, preparationId } = await detachedFixture();
-    const paths = ["system/publicDeployment", "system/cmsPublicationRuntime", "system/noBuildPostAdmission"];
-    const before = await Promise.all(paths.map(async name => (await db.doc(name).get()).data()));
-    const result = await uploadPublicWorkerCandidate(input);
-    expect(result).toMatchObject({ workerVersionId: VERSION_ID, generation: 8, commitSha: COMMIT_SHA,
-      runtime: { owner: "cloudflare", release: COMMIT_SHA } });
-    expect((await db.doc(`system/publicReleasePreparations/entries/${preparationId}/candidates/worker`).get()).data()).toEqual(result);
-    expect(await Promise.all(paths.map(async name => (await db.doc(name).get()).data()))).toEqual(before);
-    expect((await db.collection("system/publicDeployment/buildBatches").get()).empty).toBe(true);
-    expect((await db.collection("cmsPublicationSerializerJournals/cloudflare-publisher/releases").get()).empty).toBe(true);
-  });
-
-  it("reuses a detached upload receipt without another version upload", async () => {
-    const { input, wrangler } = await detachedFixture();
-    const candidate = await uploadPublicWorkerCandidate(input);
-    expect(await uploadPublicWorkerCandidate(input)).toEqual(candidate);
-    expect(commandCount(wrangler.commands, "upload")).toBe(1);
-    expect((await db.doc("system/publicDeployment").get()).data()!.lastReservedGeneration).toBe(7);
-  });
-
-  it("refuses a complete on-disk build without a durable checkpoint before any provider command", async () => {
-    const { input, wrangler, preparationId } = await detachedFixture(false);
-    await expect(uploadPublicWorkerCandidate(input)).rejects.toThrow("no matching durable checkpoint");
-    expect(wrangler.commands).toEqual([]);
-    expect((await db.doc(`system/publicReleasePreparations/entries/${preparationId}/candidates/worker`).get()).exists).toBe(false);
-    expect((await db.doc("system/publicDeployment").get()).data()!.lastReservedGeneration).toBe(7);
-  });
-
-  it("keeps the checkpoint immutable and refuses a different artifact before upload", async () => {
-    const { input, prepared, preparationId, wrangler } = await detachedFixture();
-    await expect(recordPreparedPublicReleaseCheckpoint({ firestore: db, preparationId, commitSha: COMMIT_SHA,
-      inputSha256: "e".repeat(64), artifactCheckpointDigest: "a".repeat(64), preparedArtifact: prepared.prepared, publicBuildSettings }))
-      .rejects.toThrow("checkpoint cannot change");
-    await writeFile(prepared.preparedArtifactPath, JSON.stringify({ ...prepared.prepared, artifactDigest: "f".repeat(64) }));
-    await expect(uploadPublicWorkerCandidate(input)).rejects.toThrow("differs from its durable checkpoint");
-    expect(wrangler.commands).toEqual([]);
-  });
-
-  it("requires the matching checkpoint in the candidate-recording transaction too", async () => {
-    const { input, preparationId } = await detachedFixture();
-    const { recordedAt: _at, ...candidate } = await uploadPublicWorkerCandidate(input);
-    await db.doc(`system/publicReleasePreparations/entries/${preparationId}/checkpoints/artifact`).delete();
-    await expect(recordPreparedPublicWorkerCandidate({ firestore: db, preparationId, candidate }))
-      .rejects.toThrow("no matching durable checkpoint");
-  });
-
   it("uploads retained assets and restores the retained server graph after a clean-checkout recovery", async () => {
-    const { input, prepared, wrangler } = await detachedFixture();
+    const prepared = await fixture("build-retained");
+    const wrangler = fakeWrangler(prepared);
+    const input = { ...prepared, firestore: db, runCommand: wrangler.runCommand };
     const directory = path.dirname(prepared.preparedArtifactPath);
     const renderer = path.join(directory, "renderer");
     const restoredRenderer = path.join(directory, "checkout/.public-post-renderer");
@@ -313,7 +245,7 @@ describe("public Worker candidate upload orchestration", () => {
     await writeFile(path.join(renderer, "renderer-release.json"), seal);
     await writeFile(path.join(renderer, "server/entry.mjs"), "export const retained = true;\n");
     const git = async (args: string[]) => args[0] === "rev-parse" ? COMMIT_SHA : "";
-    const distDirectory = await restoreDetachedReleaseUploadPaths(prepared.preparedArtifactPath, restoredRenderer, git);
+    const distDirectory = await restoreReleaseUploadPaths(prepared.preparedArtifactPath, restoredRenderer, git);
     expect(distDirectory).toBe(prepared.distDirectory);
     expect(await readFile(path.join(restoredRenderer, "server/entry.mjs"), "utf8")).toBe("export const retained = true;\n");
     await uploadPublicWorkerCandidate({ ...input, distDirectory });
@@ -321,64 +253,43 @@ describe("public Worker candidate upload orchestration", () => {
     expect(upload[upload.indexOf("--assets") + 1]).toBe(prepared.distDirectory);
     // A damaged checkpoint must leave the previously restored graph in place.
     await writeFile(path.join(prepared.distDirectory, "index.html"), "damaged checkpoint");
-    await expect(restoreDetachedReleaseUploadPaths(prepared.preparedArtifactPath, restoredRenderer, git)).rejects.toThrow("changed after preparation");
+    await expect(restoreReleaseUploadPaths(prepared.preparedArtifactPath, restoredRenderer, git)).rejects.toThrow("changed after preparation");
     expect(await readFile(path.join(restoredRenderer, "server/entry.mjs"), "utf8")).toBe("export const retained = true;\n");
   });
 
   it("refuses a retained server seal that differs from its sealed public copy", async () => {
-    const { prepared } = await detachedFixture();
+    const prepared = await fixture("build-retained");
     const directory = path.dirname(prepared.preparedArtifactPath);
     await mkdir(path.join(directory, "renderer"));
     await writeFile(path.join(directory, "renderer/renderer-release.json"), JSON.stringify({ schemaVersion: 1, rendererSha: "f".repeat(40) }));
     const git = async (args: string[]) => args[0] === "rev-parse" ? COMMIT_SHA : "";
-    await expect(restoreDetachedReleaseUploadPaths(prepared.preparedArtifactPath, path.join(directory, "checkout-graph"), git))
+    await expect(restoreReleaseUploadPaths(prepared.preparedArtifactPath, path.join(directory, "checkout-graph"), git))
       .rejects.toThrow("retained server renderer differs");
   });
 
   it.each(["wrong-source", "dirty-source"])("refuses %s before replacing the checkout renderer", async mode => {
-    const { prepared } = await detachedFixture();
+    const prepared = await fixture("build-retained");
     const renderer = path.join(path.dirname(prepared.preparedArtifactPath), "checkout-graph");
     await mkdir(renderer);
     await writeFile(path.join(renderer, "previous.mjs"), "previous graph");
     const git = async (args: string[]) => args[0] === "rev-parse"
       ? mode === "wrong-source" ? "c".repeat(40) : COMMIT_SHA : " M workers/src/public-no-build-entry.ts\n";
-    await expect(restoreDetachedReleaseUploadPaths(prepared.preparedArtifactPath, renderer, git))
+    await expect(restoreReleaseUploadPaths(prepared.preparedArtifactPath, renderer, git))
       .rejects.toThrow("checkout does not match");
     expect(await readFile(path.join(renderer, "previous.mjs"), "utf8")).toBe("previous graph");
   });
 
-  it("holds the producer's directory lock through detached upload and releases it on close", async () => {
+  it("holds the producer's directory lock through the upload and releases it on close", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "release-checkout-lock-"));
     temporaryDirectories.push(directory);
-    const lock = await lockDetachedReleaseCheckout(directory);
+    const lock = await lockReleaseCheckout(directory);
     try {
-      await expect(lockDetachedReleaseCheckout(directory)).rejects.toThrow("checkout is in use");
+      await expect(lockReleaseCheckout(directory)).rejects.toThrow("checkout is in use");
     } finally {
       await lock.close();
     }
-    const next = await lockDetachedReleaseCheckout(directory);
+    const next = await lockReleaseCheckout(directory);
     await next.close();
-  });
-
-  it("refuses altered detached bytes before an upload and leaves OLD ready", async () => {
-    const { input, prepared, wrangler, preparationId } = await detachedFixture();
-    await writeFile(path.join(prepared.distDirectory, "index.html"), "changed after sealing");
-    await expect(uploadPublicWorkerCandidate(input)).rejects.toThrow();
-    expect(commandCount(wrangler.commands, "upload")).toBe(0);
-    expect((await db.doc(`system/publicReleasePreparations/entries/${preparationId}/candidates/worker`).get()).exists).toBe(false);
-    expect((await db.doc("system/cmsPublicationRuntime").get()).data()!.phase).toBe("ready");
-    expect((await db.doc("system/publicDeployment").get()).data()!.lastReservedGeneration).toBe(7);
-  });
-
-  it("keeps an upload failure detached from live publishing", async () => {
-    const { input, wrangler, preparationId } = await detachedFixture();
-    await expect(uploadPublicWorkerCandidate({ ...input, runCommand: async args => {
-      if (args[0] === "versions" && args[1] === "upload") throw new Error("Fixture upload failed");
-      return wrangler.runCommand(args);
-    } })).rejects.toThrow("Fixture upload failed");
-    expect((await db.doc(`system/publicReleasePreparations/entries/${preparationId}/candidates/worker`).get()).exists).toBe(false);
-    expect((await db.collection("system/publicDeployment/buildBatches").get()).empty).toBe(true);
-    expect((await db.doc("system/cmsPublicationRuntime").get()).data()!.cloud.phase).toBe("ready");
   });
 
   it("attests the first record reader without registering or admitting record work", async () => {

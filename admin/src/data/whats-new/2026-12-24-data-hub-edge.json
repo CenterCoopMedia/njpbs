@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The Data Hub lines up with the site header",
+  "body": "The Data Hub title sat farther in than the charts and tables below it. The title and the sections now start at the same edge as the site header.",
+  "prs": []
+}

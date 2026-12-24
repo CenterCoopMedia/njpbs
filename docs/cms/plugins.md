@@ -132,6 +132,14 @@ The builder does not control the build or the review that Boardwalk trusts.
   identifies the exact request in GitHub. When GitHub shows no matching
   run, the admin can start the build again. Boardwalk only accepts the
   latest request.
+- **Stop build** marks the request stopped, and Boardwalk refuses a build that
+  still arrives for it. Boardwalk then sends a `plugin-intake-stop` event to the
+  same workflow. That run joins the concurrency group of the same request, cancels
+  its build and runs no job, so the App needs no Actions permission. A late stop
+  cannot cancel a build that started after it, and an event from another actor
+  gets its own group and cancels nothing. Builds that somebody starts by hand
+  share one group for each plugin and environment. Boardwalk refuses a stop after the
+  build arrived.
 - The workflow's `build` job checks out that exact commit and runs
   `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
   pinned by digest, so plugin code cannot reach the runner's cache token. It then packs
@@ -640,7 +648,7 @@ its datasets again and approve the first feed of each.
 
 Every action writes one entry with the existing helpers
 (`functions/lib/audit.js:15`, `:41`, collection `admin_logs`, `audit.js:7`):
-`plugin.install`, `plugin.version.build.request`, `plugin.version.build` (actor `plugin-intake`, with the
+`plugin.install`, `plugin.version.build.request`, `plugin.version.build.stop`, `plugin.version.build` (actor `plugin-intake`, with the
 workflow run id), `plugin.version.review`, `plugin.version.activate`,
 `plugin.version.rollback`,
 `plugin.enable`, `plugin.disable`, `plugin.remove`, `plugin.connection.approve`, `.pause`,

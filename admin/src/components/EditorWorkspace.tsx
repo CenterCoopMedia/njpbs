@@ -2544,18 +2544,15 @@ function EditorWorkspaceContent({
         : saving
           ? "Wait for the current content change to finish before changing assignment."
           : editorLockSaveDisabledReason);
-    const historyRestoreDisabledReason =
-      recordStatus === "published"
-        ? "Save your edits as a draft before restoring a saved version."
-        : !saveDecision.allowed
-          ? saveDecision.reason
-          : activeSurfaceDirty
-            ? "Save or revert your unsaved work before restoring a version."
-            : saving
-              ? "Wait for the current content change to finish before restoring a version."
-              : canSaveInActiveEditor
-                ? undefined
-                : editorLockSaveDisabledReason;
+    const historyRestoreDisabledReason = !saveDecision.allowed
+      ? saveDecision.reason
+      : activeSurfaceDirty
+        ? "Save or revert your unsaved work before restoring a version."
+        : saving
+          ? "Wait for the current content change to finish before restoring a version."
+          : canSaveInActiveEditor
+            ? undefined
+            : editorLockSaveDisabledReason;
     const recordLifecycleResourceValue = recordLifecycleResource(initial ?? {});
     // Editor access may publish live blog entries and coverage state directly on a
     // public live blog. The server enforces the same rule and refuses other changes.
@@ -3136,6 +3133,7 @@ function EditorWorkspaceContent({
             onRestoringChange={onRevisionRestoringChange}
             refreshKey={recordHistoryRevision}
             restoreDisabledReason={historyRestoreDisabledReason}
+            restoreStartsDraft={recordStatus === "published"}
             restoreRevision={restoreRevision ? restoreFromHistory : undefined}
           />
         ) : null}
@@ -3163,18 +3161,15 @@ function EditorWorkspaceContent({
     const pageViewOnly = viewOnlyReason(canSave, saveDecision);
     const pageSaveDisabledReason = saveDecision.allowed ? editorLockSaveDisabledReason : saveDecision.reason;
     const pageCurrentVersion = Math.max(blockBaseVersion.current ?? 0, metadataBaseVersion.current ?? 0) || undefined;
-    const historyRestoreDisabledReason =
-      content.pageStatus === "published"
-        ? "Save your edits as a draft before restoring a saved version."
-        : !saveDecision.allowed
-          ? saveDecision.reason
-          : activeSurfaceDirty
-            ? "Save or revert your unsaved work before restoring a version."
-            : saving
-              ? "Wait for the current content change to finish before restoring a version."
-              : canSaveInActiveEditor
-                ? undefined
-                : editorLockSaveDisabledReason;
+    const historyRestoreDisabledReason = !saveDecision.allowed
+      ? saveDecision.reason
+      : activeSurfaceDirty
+        ? "Save or revert your unsaved work before restoring a version."
+        : saving
+          ? "Wait for the current content change to finish before restoring a version."
+          : canSaveInActiveEditor
+            ? undefined
+            : editorLockSaveDisabledReason;
     const pageLifecycleResourceValue = pageLifecycleResource(pageSurface.pageId, content);
     const lifecycleDisabledReason = activeSurfaceDirty
       ? "Save or revert your content edits before changing lifecycle."
@@ -3616,6 +3611,7 @@ function EditorWorkspaceContent({
             receiptHolder: restoreReceipt,
             refreshKey: pageSaveRevision,
             restoreDisabledReason: historyRestoreDisabledReason,
+            restoreStartsDraft: content.pageStatus === "published",
             restoreRevision: restoreRevision ? restoreFromHistory : undefined,
           }
         : null;

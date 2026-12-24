@@ -520,7 +520,7 @@ describe("InlineBlockSurface coverage conversion", () => {
     expect(screen.getByText(/This page has room for 0 more link cards/)).toBeTruthy();
   });
 
-  it("warns when conversion would drop introduction text", () => {
+  it("keeps the text when conversion would drop an introduction", () => {
     const block: AdminBlock = {
       id: "prose-2",
       type: "prose",
@@ -552,6 +552,22 @@ describe("InlineBlockSurface coverage conversion", () => {
                 { type: "text", text: " — The Village Green — September 17, 2026" },
               ],
             },
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "text",
+                  text: "NJ PBS Names a Second Anchor",
+                  marks: [{
+                    type: "link",
+                    attrs: {
+                      href: "https://villagegreennj.com/towns/maplewood/maplewoods-rob-nelson-named-anchor-of-new-nj-pbs-daily-newscast/",
+                    },
+                  }],
+                },
+                { type: "text", text: " — The Village Green — September 18, 2026" },
+              ],
+            },
           ],
         },
       },
@@ -564,8 +580,8 @@ describe("InlineBlockSurface coverage conversion", () => {
         onConvertCoverage={() => {}}
       />,
     );
-    expect(screen.getByRole("button", { name: "Turn into link cards" })).toBeTruthy();
-    expect(screen.getByText(/Other sentences in this block will be removed/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn into link cards" })).toBeNull();
+    expect(screen.getByText(/2 outside articles and other sentences/)).toBeTruthy();
   });
 
   it("does not offer conversion for ordinary linked prose", () => {

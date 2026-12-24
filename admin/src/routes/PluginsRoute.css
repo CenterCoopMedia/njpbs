@@ -91,7 +91,6 @@
 
 .plugins-library-head > div {
   display: grid;
-  gap: var(--cms-space-2);
 }
 
 .plugins-table {
@@ -185,6 +184,7 @@
   .plugins-library-head {
     align-items: flex-start;
     flex-direction: column;
+    gap: var(--cms-space-2);
   }
   .plugins-summary {
     min-block-size: 2lh;
@@ -202,6 +202,7 @@
   }
   .plugins-card {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
     border: 1px solid var(--cms-line);
     border-radius: var(--cms-radius-panel);
     background: var(--cms-surface);
@@ -748,6 +749,58 @@
   min-block-size: 1lh;
 }
 
+.plugins-build {
+  display: grid;
+  gap: var(--cms-space-3);
+}
+
+.plugins-build h3,
+.plugins-build h4 {
+  margin: 0;
+}
+
+.plugins-build-steps {
+  display: grid;
+  gap: var(--cms-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugins-build-steps li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--cms-space-2);
+}
+
+.plugins-build-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border: var(--cms-border-width) solid var(--cms-line);
+  border-radius: var(--cms-radius-round);
+  color: var(--cms-ink-secondary);
+}
+
+.plugins-build-mark svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.plugins-build-steps [data-state="done"] .plugins-build-mark,
+.plugins-build-steps [data-state="now"] .plugins-build-mark {
+  border-color: transparent;
+  background: var(--cms-brand-soft);
+  color: var(--cms-brand-ink);
+}
+
+.plugins-build-steps [data-state="failed"] .plugins-build-mark {
+  border-color: currentcolor;
+  color: var(--cms-danger);
+}
+
 .plugins-build-controls {
   display: flex;
   flex-wrap: wrap;
@@ -767,11 +820,8 @@
   min-width: 0;
 }
 
-/* The request list can load again when staff return to Plugins. Keep the guide below it in place. */
 .plugins-requests {
   width: 100%;
-  block-size: 16rem;
-  overflow-y: auto;
 }
 
 .plugins-requests ul {
@@ -780,6 +830,10 @@
   margin: var(--cms-space-3) 0 0;
   padding: 0;
   list-style: none;
+}
+
+.plugins-requests ul:empty {
+  display: none;
 }
 
 .plugins-requests li {

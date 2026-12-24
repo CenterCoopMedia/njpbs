@@ -22,14 +22,6 @@ import manifestStore from "../../functions/lib/public-media-manifest-store.js";
 import outcomeStore from "../../functions/lib/public-deployment-outcome-store.js";
 import context from "../../functions/lib/public-context-revision.js";
 import { recordDocument } from "../../site/tests/fixtures/published-records/fixtures";
-import * as uploadModule from "../../site/scripts/upload-public-worker-candidate";
-import * as checkpointModule from "../../site/scripts/no-build-cloud-release";
-import * as sourceModule from "../../site/scripts/cms-publication-runtime-guard";
-import * as previewContextModule from "../../site/scripts/cms-preview-cloud-storage";
-import * as inventoryModule from "../../site/src/lib/public-artifact-inventory";
-import { sealPreparedCloudRelease } from "../../site/scripts/prepared-cloud-release";
-import preparation from "../../functions/lib/public-release-preparation.js";
-import promotion from "../../functions/lib/public-release-promotion.js";
 import { app, db } from "../../functions/lib/firebase.js";
 import { backgroundStorageFixture } from "./background-storage-fixture";
 import backgroundOutputs from "../../functions/lib/post-background-outputs.js";
@@ -909,77 +901,13 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     await expect(check()).rejects.toMatchObject({ status: 409 });
     await marker.delete();
 
-    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
-      serializerId: "node-compute-primary", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-publisher" } });
-    const preparationId = "Release0000000000001";
-    const reservation = await preparation.preparePublicRelease({ firestore: db, preparationId, commitSha: candidateSha, oldCommitSha: sha });
-    const mediaManifest = manifestContract.createPublicMediaManifest({ reservation, owners: [],
-      artifactInventory: ["cmsPages", "cmsPosts", "cmsSettings", "cmsAuthorProfilesPublic"]
-        .map(collection => ({ collection, complete: true, documentIds: [] })) });
-    const fullCandidate = { ...candidate, schemaVersion: 1, runtime: { owner: "cloudflare", release: candidateSha },
-      buildBatchId: reservation.buildBatchId, generation: reservation.generation, workerName: "njpbs-production",
-      workerVersionId: "22222222-2222-4222-8222-222222222222", versionCreatedOn: "2026-10-30T12:00:00.000Z",
-      artifactDigest: "a".repeat(64), artifactReceiptDigest: "b".repeat(64), publicationReceiptDigest: "c".repeat(64),
-      mediaManifestDigest: mediaManifest.mediaManifestDigest, artifactFileCount: 2, artifactBytes: 100, wranglerVersion: "4.76.0" };
-    fullCandidate.workerVersionTag = candidateContract.publicWorkerCandidateTag(fullCandidate);
-    const prepared = promotion.preparedArtifactFromCandidate(fullCandidate);
-    const inputBytes = Buffer.from("frozen candidate input");
-    const publicBuildValues = { PUBLIC_GA4_MEASUREMENT_ID: "G-TEST123", PUBLIC_REPORT_ENDPOINT: "https://report.example.org/",
-      PUBLIC_SHARE_INTAKE_ENDPOINT: "https://intake.example.org/", PUBLIC_TURNSTILE_SITEKEY: "1x00000000000000000000AA" };
-    const publicBuildSettings = { schemaVersion: 1, commitSha: candidateSha, values: publicBuildValues, overridesAbsent: true };
-    const sealInput = { firestore: db, preparationId, commitSha: candidateSha,
-      inputSha256: createHash("sha256").update(inputBytes).digest("hex"), artifactCheckpointDigest: "d".repeat(64),
-      preparedArtifact: prepared, mediaManifest, publicBuildSettings };
-    await preparation.recordPreparedPublicReleaseCheckpoint(sealInput);
-    await preparation.recordPreparedPublicWorkerCandidate({ firestore: db, preparationId, candidate: fullCandidate });
-    await db.doc(`cmsPreviewPublicContexts/${reservation.buildBatchId}`).set({ schemaVersion: 1,
-      buildBatchId: reservation.buildBatchId, artifactReceiptDigest: fullCandidate.artifactReceiptDigest, sha256: "e".repeat(64),
-      byteLength: 100, key: `public-context/${reservation.buildBatchId}/${"e".repeat(64)}.json` });
-    // The real seal refuses before the producer has attested NEW.
-    await expect(promotion.sealPreparedPublicRelease(sealInput)).rejects.toThrow("does not preserve published live blogs");
-    const before = await Promise.all([ownership.CAPABILITY_PATH, "system/publicDeployment", "system/cmsPublicationRuntime"]
-      .map(name => db.doc(name).get().then(row => row.data())));
-    const directory = await mkdtemp(path.join(tmpdir(), "live-blog-seal-"));
-    returnDirectories.push(directory);
-    const releaseDirectory = path.join(directory, "releases", preparationId);
-    await mkdir(releaseDirectory, { recursive: true });
-    await mkdir(path.join(releaseDirectory, "renderer"));
-    await writeFile(path.join(releaseDirectory, "renderer/public-build-settings.json"), JSON.stringify(publicBuildSettings));
-    await writeFile(path.join(releaseDirectory, "artifact-inventory.json"), "{}");
-    // Only source/artifact/provider IO is stubbed. The producer, marker writer,
-    // real Firestore transaction, seal and published-owner checks run unchanged.
-    const spies = [
-      vi.spyOn(sourceModule, "assertCmsPublicationSourceCheckout").mockResolvedValue(),
-      vi.spyOn(checkpointModule, "checkpointNoBuildCloudRelease").mockResolvedValue({ prepared, artifactCheckpointDigest: sealInput.artifactCheckpointDigest }),
-      vi.spyOn(uploadModule, "restoreDetachedReleaseUploadPaths").mockResolvedValue(path.join(releaseDirectory, "dist")),
-      vi.spyOn(uploadModule, "uploadPublicWorkerCandidate").mockResolvedValue(fullCandidate),
-      vi.spyOn(uploadModule, "manifestFromArtifact").mockReturnValue(mediaManifest),
-      vi.spyOn(inventoryModule, "assertPublicArtifactInventoryReceipt").mockReturnValue({}),
-      vi.spyOn(previewContextModule, "retainCloudPreviewPublicContext").mockResolvedValue(),
-    ];
-    try {
-      const produce = () => sealPreparedCloudRelease({ firestore: db, queueId: preparationId, commitSha: candidateSha,
-        stateDirectory: directory, storage: { readInput: async () => inputBytes, restoreArtifact: async () => true },
-        cloudflareApiToken: "fixture", previewStorageCredential: {}, buildEnvironment: publicBuildValues });
-      spies[0].mockRejectedValueOnce(new Error("Wrong source"));
-      await expect(produce()).rejects.toThrow("Wrong source");
-      expect((await marker.get()).exists).toBe(false);
-      spies[3].mockRejectedValueOnce(new Error("Provider verification failed"));
-      await expect(produce()).rejects.toThrow("Provider verification failed");
-      expect((await marker.get()).exists).toBe(false);
-      const result = await produce();
-      expect(result.status).toBe("sealed");
-      expect(spies[0].mock.calls).toEqual([[candidateSha], [candidateSha], [candidateSha]]);
-      expect((await marker.get()).data()).toEqual({ schemaVersion: 1, rendererSha: candidateSha, liveBlogContractVersion: 3 });
-      expect((await db.doc(`system/publicReleasePreparations/entries/${preparationId}/proofs/complete`).get()).exists).toBe(true);
-      expect(await Promise.all([ownership.CAPABILITY_PATH, "system/publicDeployment", "system/cmsPublicationRuntime"]
-        .map(name => db.doc(name).get().then(row => row.data())))).toEqual(before);
-      expect((await check()).owners).toHaveLength(1);
-      // Rollback remains fail-closed even after NEW has a valid marker.
-      const rollback = { ...candidate, commitSha: "c".repeat(40), noBuildPost: { ...candidate.noBuildPost, rendererSha: "c".repeat(40) } };
-      await expect(db.runTransaction(transaction => publication.assertNoBuildCandidateInTransaction({ firestore: db, transaction, candidate: rollback })))
-        .rejects.toMatchObject({ status: 409 });
-    } finally { spies.forEach(spy => spy.mockRestore()); }
+    await db.runTransaction(async transaction => liveBlogCompatibility.writeLiveBlogContractMarker({ firestore: db, transaction, rendererSha: candidateSha }));
+    expect((await marker.get()).data()).toEqual({ schemaVersion: 1, rendererSha: candidateSha, liveBlogContractVersion: 3 });
+    expect((await check()).owners).toHaveLength(1);
+    // Rollback remains fail-closed even after NEW has a valid marker.
+    const rollback = { ...candidate, commitSha: "c".repeat(40), noBuildPost: { ...candidate.noBuildPost, rendererSha: "c".repeat(40) } };
+    await expect(db.runTransaction(transaction => publication.assertNoBuildCandidateInTransaction({ firestore: db, transaction, candidate: rollback })))
+      .rejects.toMatchObject({ status: 409 });
   });
 
   it("commits published content, history, audit, queue and background fences together", async () => {
@@ -2550,11 +2478,11 @@ describe("uploaded Post media admission", () => {
     expect(removed.code, JSON.stringify(removed.body)).toBe(200);
     expect(await current()).toMatchObject({ status: "draft" });
   });
-  // The cloud release owner reserves, seals, hands over, promotes, leases and
-  // activates the next code release; only Cloudflare provider IO is absent.
+  // The release runner reserves, records, leases and activates the next code
+  // release; only Cloudflare provider IO is absent.
   async function prepareCloudRelease() {
-    const preparationId = "Release0000000000002", commitSha = "b".repeat(40), runtime = { owner: "cloudflare", release: commitSha };
-    const reservation = await preparation.preparePublicRelease({ firestore: db, preparationId, commitSha, oldCommitSha: sha });
+    const commitSha = "b".repeat(40), runtime = { owner: "cloudflare", release: commitSha };
+    const { batch: reservation } = await coordinator.reservePublicBuildBatch({ firestore: db, buildBatchId: "cms-Release0000000000002", commitSha, runtime });
     const mediaManifest = manifestContract.createPublicMediaManifest({ reservation, owners: [],
       artifactInventory: ["cmsPages", "cmsPosts", "cmsSettings", "cmsAuthorProfilesPublic"]
         .map(collection => ({ collection, complete: true, documentIds: [] })) });
@@ -2565,21 +2493,6 @@ describe("uploaded Post media admission", () => {
       artifactFileCount: 2, artifactBytes: 100, wranglerVersion: "4.76.0",
       noBuildPost: { schemaVersion: 1, rendererSha: commitSha, postId: config.postId, enabled: true, authoritative: true } };
     candidate.workerVersionTag = candidateContract.publicWorkerCandidateTag(candidate);
-    const preparedArtifact = promotion.preparedArtifactFromCandidate(candidate);
-    const publicBuildSettings = { schemaVersion: 1, commitSha, overridesAbsent: true, values: {
-      PUBLIC_GA4_MEASUREMENT_ID: "G-TEST123", PUBLIC_REPORT_ENDPOINT: "https://report.example.org/",
-      PUBLIC_SHARE_INTAKE_ENDPOINT: "https://intake.example.org/", PUBLIC_TURNSTILE_SITEKEY: "1x00000000000000000000AA" } };
-    const sealInput = { firestore: db, preparationId, commitSha, inputSha256: "f".repeat(64),
-      artifactCheckpointDigest: "d".repeat(64), preparedArtifact, mediaManifest, publicBuildSettings };
-    await preparation.recordPreparedPublicReleaseCheckpoint(sealInput);
-    await preparation.recordPreparedPublicWorkerCandidate({ firestore: db, preparationId, candidate });
-    await db.doc(`cmsPreviewPublicContexts/${reservation.buildBatchId}`).set({ schemaVersion: 1,
-      buildBatchId: reservation.buildBatchId, artifactReceiptDigest: candidate.artifactReceiptDigest, sha256: "e".repeat(64),
-      byteLength: 100, key: `public-context/${reservation.buildBatchId}/${"e".repeat(64)}.json` });
-    await promotion.sealPreparedPublicRelease(sealInput);
-    await db.doc("system/cmsPublicationRuntime").update({ phase: "paused", "cloud.phase": "paused" });
-    await promotion.handoverPreparedPublicRelease({ firestore: db, preparationId, commitSha });
-    await promotion.promotePreparedPublicRelease({ firestore: db, preparationId, commitSha, apply: true });
     await manifestStore.stagePublicMediaManifest({ firestore: db, manifest: mediaManifest });
     await manifestStore.markPublicMediaManifestReady({ firestore: db, manifest: mediaManifest });
     await candidateStore.recordPublicWorkerCandidate({ firestore: db, candidate, runtime });

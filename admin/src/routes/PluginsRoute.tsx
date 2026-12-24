@@ -813,12 +813,136 @@ const INTAKE_RUN_WORDS: Record<PluginIntakeRun["state"], string> = {
   sent: "GitHub sent the build to Boardwalk.",
   failed: "GitHub could not finish this build.",
   refused: "GitHub refused the build request.",
+  stopped: "You can start this build again. Boardwalk will not use the stopped one.",
   unknown: "Boardwalk could not confirm the build. Check its status again.",
   notFound: "Boardwalk found no recent run for this request. You can start the build again.",
 };
 
+const BUILD_ACTION_WORDS = {
+  start: "Starting the trusted build",
+  stop: "Stopping the build",
+  check: "Checking the trusted build",
+};
+
+type BuildAction = keyof typeof BUILD_ACTION_WORDS;
+
+const BUILD_STEPS = ["Ask GitHub to build", "Build on GitHub", "Check the files", "Review the code"];
+const BUILD_STEP_WORDS = {
+  done: "Done",
+  now: "In progress",
+  failed: "Failed",
+  stopped: "Stopped",
+  waiting: "Not started",
+};
+
+/** The step a build stands at, and how it stands there. Steps before it are done, steps after it wait. */
+function buildPosition(build: PluginBuildState, run: PluginIntakeRun | null): [number, keyof typeof BUILD_STEP_WORDS] {
+  if (build.state === "reviewing") return [3, "now"];
+  if (build.state === "rejected") return [3, "failed"];
+  // A failed build without a newer request, or whose own request arrived.
+  if (build.state === "failed" && (!run || run.state === "sent")) return [2, "failed"];
+  if (!run) return [0, "waiting"];
+  const positions: Record<PluginIntakeRun["state"], [number, keyof typeof BUILD_STEP_WORDS]> = {
+    requested: [0, "now"],
+    unknown: [0, "now"],
+    notFound: [0, "now"],
+    refused: [0, "failed"],
+    running: [1, "now"],
+    failed: [1, "failed"],
+    stopped: [1, "stopped"],
+    sent: [2, "now"],
+  };
+  return positions[run.state];
+}
+
+function BuildSteps({ build, run }: { build: PluginBuildState; run: PluginIntakeRun | null }) {
+  const [at, standing] = buildPosition(build, run);
+  return (
+    <ol className="plugins-build-steps" aria-labelledby="plugins-intake-status">
+      {BUILD_STEPS.map((title, index) => {
+        const state = index < at ? "done" : index === at ? standing : "waiting";
+        return (
+          <li key={title} data-state={state} aria-current={state === "now" ? "step" : undefined}>
+            <span className="plugins-build-mark" aria-hidden="true">
+              {state === "done" ? (
+                <Icon name="check" />
+              ) : state === "failed" || state === "stopped" ? (
+                <Icon name="close" />
+              ) : (
+                index + 1
+              )}
+            </span>
+            <span>{title}</span>
+            <span className="plugins-muted">{BUILD_STEP_WORDS[state]}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 const longest = (words: Record<string, string>) =>
   Object.values(words).reduce((most, text) => (text.length > most.length ? text : most), "");
+
+/** The steps of the trusted build, with the controls to start, stop and check it. */
+function TrustedBuild({
+  review,
+  busy,
+  action,
+  onAction,
+}: {
+  review: PluginUpdateReview["review"];
+  busy: boolean;
+  action: BuildAction | null;
+  onAction: (action: BuildAction) => void;
+}) {
+  const { build, run, canStartBuild, canStopBuild } = review;
+  // A newer request hides the problems of the build before it.
+  const problems = buildPosition(build, run)[0] === 2 ? review.problems : [];
+  const idle = canStartBuild
+    ? "Boardwalk will build the exact release shown here."
+    : build.state === "none"
+      ? "Ask the Boardwalk release owner to set up trusted builds."
+      : "";
+  const words = problems.length
+    ? "Fix the files below in the plugin, then publish a new release."
+    : run
+      ? INTAKE_RUN_WORDS[run.state]
+      : idle;
+  return (
+    <section className="plugins-build" aria-labelledby="plugins-intake-status">
+      <h3 id="plugins-intake-status">Trusted build</h3>
+      <BuildSteps build={build} run={run} />
+      <p className="plugins-steady-text" data-longest={longest(INTAKE_RUN_WORDS)} role="status">
+        <span>{action ? BUILD_ACTION_WORDS[action] : words}</span>
+      </p>
+      <div className="plugins-build-controls">
+        <Button disabled={busy || !canStartBuild} onClick={() => onAction("start")}>
+          Start trusted build
+        </Button>
+        <Button disabled={busy || !canStopBuild} onClick={() => onAction("stop")}>
+          Stop build
+        </Button>
+        <Button disabled={busy} onClick={() => onAction("check")}>
+          Check build status
+        </Button>
+      </div>
+      <p className="plugins-build-link">
+        {run?.url ? (
+          <a href={run.url} target="_blank" rel="noreferrer">
+            View the GitHub build
+          </a>
+        ) : null}
+      </p>
+      {problems.length ? (
+        <>
+          <h4>Files to fix in the plugin</h4>
+          <FileProblems problems={problems.map(({ path, message }) => ({ path, repair: message }))} />
+        </>
+      ) : null}
+    </section>
+  );
+}
 
 /**
  * The review of the one release the check announced. A build that passed Boardwalk's checks and
@@ -830,19 +954,21 @@ function UpdateDialog({
   onClose,
   reviewUpdate,
   startUpdateBuild,
+  stopUpdateBuild,
   applyUpdate,
 }: {
   target: UpdateTarget | null;
   onClose: (active?: boolean) => void;
   reviewUpdate: (input: { pluginId: string; tag: string; commit: string }) => Promise<PluginUpdateReview>;
   startUpdateBuild: (input: { pluginId: string; tag: string; commit: string }) => Promise<PluginIntakeRun>;
+  stopUpdateBuild: (input: { pluginId: string; commit: string; buildRequest: string }) => Promise<PluginIntakeRun>;
   applyUpdate: (input: { pluginId: string; versionId: string; digest: string; baseVersion: number }) => Promise<void>;
 }) {
   const dialog = useModal(Boolean(target));
   const [result, setResult] = useState<{ target: UpdateTarget; review: PluginUpdateReview } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [checkingBuild, setCheckingBuild] = useState(false);
+  const [buildAction, setBuildAction] = useState<BuildAction | null>(null);
   useEffect(() => {
     setResult(null);
     setError("");
@@ -867,17 +993,24 @@ function UpdateDialog({
   const reviewHeading = useStepFocus(review?.build.state === "ready" || activeVersion ? "complete" : Boolean(review));
   const ready =
     review?.source === "build" && review.build.state === "ready" && !review.build.reason && Boolean(review.digest);
-  async function checkBuild(start = false) {
+  async function runBuildAction(action: BuildAction) {
     if (!target || !shown) return;
     setBusy(true);
-    setCheckingBuild(true);
+    setBuildAction(action);
     setError("");
     const input = { pluginId: target.pluginId, tag: target.release.tag, commit: target.commit };
     try {
-      if (start) {
-        const run = await startUpdateBuild(input);
-        const next = { ...shown, review: { ...shown.review, run, canStartBuild: run.state === "refused" } };
-        setResult({ target, review: next });
+      if (action !== "check") {
+        const run = await (action === "start"
+          ? startUpdateBuild(input)
+          : stopUpdateBuild({
+              pluginId: input.pluginId,
+              commit: input.commit,
+              buildRequest: shown.review.run?.request ?? "",
+            }));
+        const ended = run.state === "refused" || run.state === "stopped";
+        const next = { ...shown.review, run, canStartBuild: ended, canStopBuild: !ended };
+        setResult({ target, review: { ...shown, review: next } });
       } else {
         setResult({ target, review: await reviewUpdate(input) });
       }
@@ -885,7 +1018,7 @@ function UpdateDialog({
       setError(errorText(cause));
     } finally {
       setBusy(false);
-      setCheckingBuild(false);
+      setBuildAction(null);
     }
   }
   async function confirm() {
@@ -947,37 +1080,12 @@ function UpdateDialog({
               )}
               <PreviewFacts preview={review.preview} />
               {review.build.state !== "ready" && !activeVersion ? (
-                <section aria-labelledby="plugins-intake-status">
-                  <h3 id="plugins-intake-status">Trusted build</h3>
-                  <p className="plugins-steady-text" data-longest={longest(INTAKE_RUN_WORDS)} role="status">
-                    <span>
-                      {checkingBuild
-                        ? "Checking the trusted build"
-                        : review.run
-                          ? INTAKE_RUN_WORDS[review.run.state]
-                          : review.canStartBuild
-                            ? "Boardwalk will build the exact release shown here."
-                            : review.build.state === "none"
-                              ? "Ask the Boardwalk release owner to set up trusted builds."
-                              : ""}
-                    </span>
-                  </p>
-                  <div className="plugins-build-controls">
-                    <Button disabled={busy || !review.canStartBuild} onClick={() => void checkBuild(true)}>
-                      Start trusted build
-                    </Button>
-                    <Button disabled={busy} onClick={() => void checkBuild()}>
-                      Check build status
-                    </Button>
-                  </div>
-                  <p className="plugins-build-link">
-                    {review.run?.url ? (
-                      <a href={review.run.url} target="_blank" rel="noreferrer">
-                        View the GitHub build
-                      </a>
-                    ) : null}
-                  </p>
-                </section>
+                <TrustedBuild
+                  review={review}
+                  busy={busy}
+                  action={buildAction}
+                  onAction={(next) => void runBuildAction(next)}
+                />
               ) : null}
               {review.accessIncrease.length ? (
                 <InlineMessage tone="warning" title="More access">
@@ -1210,9 +1318,22 @@ function AskDialog({
 
 /**
  * Requests from staff, for admins, at the end of the library so nothing above them moves when they
- * load. One read returns them all; a refresh replaces the list, and a failed read shows here with a retry.
+ * load. The box is as high as its list, so the parts below it (the children) wait for the first
+ * answer. One read returns them all; a refresh replaces the list, and a failed read shows here with
+ * a retry.
  */
-function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boolean; revision: number }) {
+function PluginRequests({
+  api,
+  admin,
+  revision,
+  children,
+}: {
+  api: PluginApi;
+  admin: boolean;
+  revision: number;
+  children: ReactNode;
+}) {
+  const [settled, setSettled] = useState(!admin);
   const [list, setList] = useState<{ requests: PluginRequest[]; more: boolean } | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -1231,9 +1352,12 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
         // already cleared, and the next read drops it (coordinator ruling on #1213: accepted).
         setList(result);
         setCleared({});
+        setSettled(true);
       },
       () => {
-        if (active) setLoadError(true);
+        if (!active) return;
+        setLoadError(true);
+        setSettled(true);
       },
     );
     return () => {
@@ -1261,46 +1385,49 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
       <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
     </InlineMessage>
   ) : null;
-  if (!admin) return null;
+  if (!admin) return children;
   return (
-    <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
-      <h3 id="plugins-requests-title">Requests from staff</h3>
-      {list?.more ? (
-        <p className="plugins-muted">
-          There are more than {list.requests.length} requests. The oldest show as you clear handled ones.
-        </p>
-      ) : null}
-      {!failure && !list?.requests.length ? (
-        <p className="plugins-muted">{list ? "None yet" : "Loading requests"}</p>
-      ) : null}
-      <ul>
-        {list?.requests.map((request) => (
-          <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
-            <div>
-              <strong>{request.pluginName ?? "A new plugin"}</strong>
-              <span className="plugins-muted">
-                {request.requestedByName ?? "A staff member"} · {dateLabel(request.requestedAt)}
-              </span>
-              <p>{request.note}</p>
-            </div>
-            {/* A cleared row stays in place with a badge, so the rows below it never move. */}
-            {cleared[request.id] ? (
-              <StatusBadge tone="neutral">Cleared</StatusBadge>
-            ) : (
-              <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request)}>
-                Clear
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {error ? (
-        <InlineMessage tone="error" title="Not cleared">
-          {error}
-        </InlineMessage>
-      ) : null}
-      {failure}
-    </Panel>
+    <>
+      <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
+        <h3 id="plugins-requests-title">Requests from staff</h3>
+        {list?.more ? (
+          <p className="plugins-muted">
+            There are more than {list.requests.length} requests. The oldest show as you clear handled ones.
+          </p>
+        ) : null}
+        {!failure && !list?.requests.length ? (
+          <p className="plugins-muted">{list ? "None yet" : "Loading requests"}</p>
+        ) : null}
+        <ul>
+          {list?.requests.map((request) => (
+            <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
+              <div>
+                <strong>{request.pluginName ?? "A new plugin"}</strong>
+                <span className="plugins-muted">
+                  {request.requestedByName ?? "A staff member"} · {dateLabel(request.requestedAt)}
+                </span>
+                <p>{request.note}</p>
+              </div>
+              {/* A cleared row stays in place with a badge, so the rows below it never move. */}
+              {cleared[request.id] ? (
+                <StatusBadge tone="neutral">Cleared</StatusBadge>
+              ) : (
+                <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request)}>
+                  Clear
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {error ? (
+          <InlineMessage tone="error" title="Not cleared">
+            {error}
+          </InlineMessage>
+        ) : null}
+        {failure}
+      </Panel>
+      {settled ? children : null}
+    </>
   );
 }
 
@@ -2657,8 +2784,11 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
             </Button>
           ) : null}
           {plugins ? failure : null}
-          {plugins ? <PluginRequests api={api} admin={admin} revision={revision} /> : null}
-          {plugins ? <HowPluginsWork admin={admin} /> : null}
+          {plugins ? (
+            <PluginRequests api={api} admin={admin} revision={revision}>
+              <HowPluginsWork admin={admin} />
+            </PluginRequests>
+          ) : null}
         </section>
       )}
       <InstallDialog
@@ -2672,6 +2802,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
         onClose={closeUpdate}
         reviewUpdate={api.reviewUpdate}
         startUpdateBuild={api.startUpdateBuild}
+        stopUpdateBuild={api.stopUpdateBuild}
         applyUpdate={applyUpdate}
       />
       <AskDialog subject={asking} onClose={() => setAsking(null)} ask={askAdmin} />

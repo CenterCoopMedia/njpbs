@@ -2,6 +2,7 @@ import { escapeHtml } from "../../packages/content-core/src/content-model";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
 import { serveSpotlightArchiveRedirect } from "./spotlight-archive-redirect";
+import { servePostsPage } from "./public-posts-pages";
 import { servePublicRssRoutes } from "./public-rss-routes";
 import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS } from "../../packages/content-core/src/spotlight-archive-paths";
 export { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
@@ -449,7 +450,9 @@ function transformedContact(response: Response, page: ContactRenderPage, source:
 }
 
 export function servePublicRequest(request: Request, deps: PublicWorkerDependencies): Promise<Response> {
-  return servePublicRssRoutes(request, (routed) => servePublicPageRequest(routed, deps));
+  return servePublicRssRoutes(request, (routed) =>
+    servePostsPage(routed, (list) => servePublicPageRequest(list, deps)),
+  );
 }
 
 async function servePublicPageRequest(request: Request, deps: PublicWorkerDependencies): Promise<Response> {

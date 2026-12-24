@@ -1214,6 +1214,8 @@
 }
 .app-shell[data-editor-kind] .workspace-shell {
   display: grid;
+  /* The tool row wraps or scrolls inside the screen instead of widening the editor. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
@@ -2508,6 +2510,11 @@
   .workspace-editing-end {
     flex-wrap: wrap;
     gap: 1px;
+  }
+  /* The formatting tools take their own row, so the buttons beside them stay in place. */
+  .workspace-formatting {
+    order: 1;
+    flex-basis: 100%;
   }
   .editor-workspace-find {
     display: contents;

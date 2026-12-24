@@ -113,6 +113,32 @@ it("registers one durable library asset for concurrent saves and keeps the rende
   }
 });
 
+it.each([
+  ["this person's places", 2, "staff", 429, "Wait for your viewing copies to finish"],
+  ["all places", 20, "other", 503, "Viewing-copy processing is at capacity"],
+])("asks Boardwalk to wait when %s are taken, and saves nothing", async (_name, busy, actorUid, status, error) => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    const clip = await submit();
+    await db.doc(`${clipContract.CLIP_JOBS}/${clip.id}`).update({ phase: "ready", active: false, output: {
+      objectKey: `outputs/clips/${clip.id}/${clip.attemptId}/preview.mp4`, objectVersionId: "rendered-v1", sizeBytes: 100,
+      mimeType: "video/mp4", durationSeconds: 4 } });
+    await db.doc("users/staff").set({ active: true });
+    await Promise.all(Array.from({ length: busy }, (_, index) =>
+      db.doc(`mediaSourcePreviewJobs/busy-${index}`).set({ active: true, actorUid })));
+    const copyClip = vi.fn();
+    const res = { set() {}, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
+    await clips.clipHandler("register", { firestore: db, uploader: { copyClip }, verifyAppCheck: async () => {},
+      registry: () => new Map([[source.id, { ...source, writable: true, access: "active_staff" }]]),
+      requirePrincipal: async () => ({ uid: "staff", principal: { id: "staff", grants: [{ role: "editor" }] } }),
+    })({ method: "POST", headers: { "content-type": "application/json" },
+      body: { sourceId: source.id, assetId: "asset", clipId: clip.id, attemptId: clip.attemptId } }, res);
+    expect(res.statusCode).toBe(status);
+    expect(res.body).toEqual({ code: "wait_for_turn", error });
+    expect(copyClip).not.toHaveBeenCalled();
+  } finally { clock.mockRestore(); }
+});
+
 describe("video export quota API with real Firestore transactions", () => {
   it.each([
     ["person", "exports", 300, 300, 0], ["station", "exports", 1200, 1200, 0],

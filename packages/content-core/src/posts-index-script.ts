@@ -1,5 +1,6 @@
 // A static Posts page learns its archive view from the URL. Keep that view
 // out of the first paint until parsing finishes and its final rows are in place.
+// The Worker sends one page of a filter, with its own count of all matching Posts.
 // The unfiltered page paints immediately. Tag archives omit underwriting.
 export const POSTS_INDEX_SCRIPT = `(function () {
   const root = document.currentScript.parentElement;
@@ -41,7 +42,7 @@ export const POSTS_INDEX_SCRIPT = `(function () {
       root.querySelector('[data-post-index-title]').textContent =
         filter === 'category' ? value : filter === 'tag' ? 'Posts tagged “' + value + '”' : 'Posts by ' + value;
       const count = root.querySelector('[data-post-index-count]');
-      if (count) count.textContent = visible + (visible === 1 ? ' Post' : ' Posts');
+      if (count && !root.hasAttribute('data-post-index-counted')) count.textContent = visible + (visible === 1 ? ' Post' : ' Posts');
       root.querySelector('[data-post-index-clear]').hidden = false;
       root.querySelector('[data-post-index-intro]').hidden = true;
       const empty = root.querySelector('[data-post-index-empty]');
@@ -52,4 +53,4 @@ export const POSTS_INDEX_SCRIPT = `(function () {
   });
 })();`;
 
-export const POSTS_INDEX_SCRIPT_HASH = "sha256-f6qfXcfeGLPOYyLb+E4yR2pfjr1RyKEXacWvlNLi7O0=";
+export const POSTS_INDEX_SCRIPT_HASH = "sha256-45dKX8V+UmoWa6jEMQHn6ssQ4aOcRd+KdjKTw/HSnY4=";

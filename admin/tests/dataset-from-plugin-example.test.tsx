@@ -154,7 +154,7 @@ it("saves the categories staff add, and no categories after they remove the last
   fireEvent.change(screen.getByLabelText("Category 2 name"), { target: { value: "Shops" } });
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(saved()).toHaveLength(1));
-  expect(saved()[0]).toEqual({ ...templateFeed.data, breakdowns: [{ title: "By use", rows: [{ label: "Homes", value: 24.5 }, { label: "Shops", value: 0 }] }] });
+  expect(saved()[0]).toEqual({ ...templateFeed.data, breakdowns: [{ title: "By use", rows: [{ label: "Homes", value: 24.5 }, { label: "Shops", value: null }] }] });
   fireEvent.click(await screen.findByRole("button", { name: "Remove category 1" }));
   expect(screen.getByRole("button", { name: "Remove category 1" })).toHaveFocus();
   expect(screen.getByLabelText("Category 1 name")).toHaveValue("Shops");

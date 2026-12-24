@@ -151,6 +151,18 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await expect(update.getByText("GitHub is building this release.")).toBeVisible();
     await expect(update.getByRole("link", { name: "View the GitHub build" })).toHaveAttribute("href", "https://github.com/example-org/boardwalk-host/actions/runs/123");
     shifts.checkBuild = await measureShift(page);
+    await update.screenshot({ path: testInfo.outputPath(`plugins-build-running-${width}.png`) });
+    await update.getByRole("button", { name: "Stop build" }).click();
+    await expect(update.getByText("Stopped", { exact: true })).toBeVisible();
+    await expect(startBuild).toBeEnabled();
+    shifts.stopBuild = await measureShift(page);
+    await update.screenshot({ path: testInfo.outputPath(`plugins-build-stopped-${width}.png`) });
+    response.intake = "failed";
+    await checkBuild.click();
+    await expect(update.getByText("samples/rates.json", { exact: true })).toBeVisible();
+    shifts.failedBuild = await measureShift(page);
+    await update.getByText("samples/rates.json", { exact: true }).scrollIntoViewIfNeeded();
+    await update.screenshot({ path: testInfo.outputPath(`plugins-build-failed-${width}.png`) });
     response.intake = "reviewing";
     await checkBuild.click();
     await expect(update.getByText(/^The build of this release passed Boardwalk's checks and waits for its code review/)).toBeVisible();
@@ -203,6 +215,13 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     const requests = page.getByRole("region", { name: "Requests from staff" });
     await requests.getByRole("button", { name: "Clear" }).first().click();
     await expect(requests.getByText("Cleared")).toBeVisible({ timeout: 10_000 });
+    // The box is as high as its list: no scroll bar in it and no empty space under a short list.
+    const spare = await requests.evaluate((box) => {
+      const { bottom } = box.querySelector("li:last-child")!.getBoundingClientRect();
+      return { hidden: box.scrollHeight - box.clientHeight, below: box.getBoundingClientRect().bottom - bottom };
+    });
+    expect(spare.hidden).toBe(0);
+    expect(spare.below).toBeLessThanOrEqual(30);
     await wait(400);
     shifts.clearRequest = await takeShift(page);
     await page.evaluate(() => window.scrollTo(0, 0));

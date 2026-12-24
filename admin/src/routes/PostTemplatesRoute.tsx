@@ -413,9 +413,9 @@ export function PostTemplatesPage({
 
   return (
     <section className="post-templates-page" aria-labelledby="page-title">
-      <header className="post-templates-heading">
+      <header className="layout-heading">
         <div>
-          <Link to={templateId ? postTemplatesPath() : recordListPath("post")}>
+          <Link className="layout-back" to={templateId ? postTemplatesPath() : recordListPath("post")}>
             {templateId ? "Back to post templates" : "Back to Posts"}
           </Link>
           <h1 id="page-title" tabIndex={-1}>
@@ -503,7 +503,7 @@ export function PostTemplatesPage({
             <ul className="post-template-list">
               {matching.map((template) => (
                 <li className="post-template-card" key={template.id}>
-                  <div className="post-templates-heading">
+                  <div className="layout-heading">
                     <h2>{template.name}</h2>
                     {template.retired ? <StatusBadge tone="neutral">Retired</StatusBadge> : null}
                   </div>

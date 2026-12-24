@@ -19,6 +19,7 @@ import {
   archivePostId,
   assertDevArchiveProject,
   bylineNames,
+  completeStories,
   importExclusion,
   linkIndex,
   mediaIndex,
@@ -165,6 +166,7 @@ export async function archiveContext({
 }) {
   const { source, rows } = await readArchiveRows(file);
   const stories = rows.filter((row) => row.kind === "story");
+  completeStories(stories);
   // Without its lost video, an entry shows its other player, or its text.
   for (const story of stories)
     for (const key of ["_coveam_youtube_id", "_coveam_cove_player_id"])
