@@ -276,14 +276,13 @@ describe("native schedule source wiring", () => {
   });
 
   it("keeps the padded page containers inside the phone viewport", () => {
-    // The shared container rule pairs width: min(100%, 84rem) with inline
-    // padding. Without border-box sizing the padding lands outside the 100%
-    // arm, so every phone viewport overflows 2rem to the right.
+    // A width next to the inline padding made every phone page 2rem too wide.
+    // Without one, the block fills the screen and the padding stays inside.
     const containerRule = schedule.match(
       /\.schedule-intro,\s*\.schedule-toolbar__inner,\s*\.schedule-content\s*\{[^}]*\}/,
     )?.[0];
     expect(containerRule).toBeDefined();
-    expect(containerRule).toContain("box-sizing: border-box");
-    expect(containerRule).toContain("width: min(100%, 84rem)");
+    expect(containerRule).toContain("max-width: var(--wrap)");
+    expect(containerRule).not.toMatch(/[;{]\s*width:/);
   });
 });

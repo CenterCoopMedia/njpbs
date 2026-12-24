@@ -593,11 +593,9 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   .schedule-intro,
   .schedule-toolbar__inner,
   .schedule-content {
-    /* border-box so the inline padding stays inside the 100% arm on phones. */
-    box-sizing: border-box;
-    width: min(100%, 84rem);
+    max-width: var(--wrap);
     margin-inline: auto;
-    padding-inline: clamp(1rem, 3vw, 1.5rem);
+    padding-inline: var(--gutter);
   }
 
   .schedule-intro {
