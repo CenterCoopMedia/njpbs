@@ -87,6 +87,19 @@ it("leads an old section, tag or author to its page here", async () => {
   expect(await get("/politics/", async () => null, new Response("A page here"))).toBeNull();
 });
 
+it("leads the old feed of a section or tag to the feed of its topic", async () => {
+  const lead = async (path: string) => (await get(path, async () => null))?.headers.get("location");
+  expect(await lead("/politics/feed/")).toBe("/njspotlight/topics/politics/feed/");
+  expect(await lead("/category/energy-environment/feed")).toBe("/njspotlight/topics/energy-and-environment/feed/");
+  expect(await lead("/tag/n-j/feed/")).toBe("/njspotlight/topics/nj/feed/");
+  expect(await lead("/podcast/feed/")).toBe("/njspotlight/topics/podcasts/feed/");
+  const readers = { storyAt: async () => null, ...lists, topicOfTag: async (tag: string) => tag };
+  const named = await oldLinkResponse(new Request("https://example.org/tag/feed/"), missing(), readers);
+  expect(named!.headers.get("location")).toBe("/njspotlight/topics/feed/");
+  for (const path of ["/feed/", "/video/feed/", "/tag/never-there/feed/", "/author/first-person/feed/", "/about/team/feed/", "/unknown/feed/"])
+    expect(await lead(path), path).toBeUndefined();
+});
+
 it("leads an address that the old site sent on to the story it named", async () => {
   const storyAt = async (path: string) => (path === "/2020/08/gas-tax-50-cents-gallon-increase/" ? "gas-tax" : null);
   const response = await get("/2020/08/nj-gas-tax-jumps-to-over-50-cents-a-gallon", storyAt);

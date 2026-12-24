@@ -129,6 +129,7 @@ async function serve(
       request,
       {
         feed: (address) => env.CMS_API.getSpotlightFeed(address),
+        topicFeed: (slug, address) => env.CMS_API.getSpotlightTopicFeed(slug, address),
         years: (address) => env.CMS_API.getSpotlightSitemapYears(address),
         stories: (year, address) => env.CMS_API.getSpotlightSitemapStories(year, address),
         authors: () => env.CMS_API.getArchiveAuthorPaths(),

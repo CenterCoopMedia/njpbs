@@ -9,7 +9,7 @@ const story = {
 const none = async () => null;
 const cache = { match: async () => undefined, put: async () => {} };
 const list = (path: string, readers: Partial<ArchiveListReaders>, method = "GET", kept: Pick<Cache, "match" | "put"> = cache) =>
-  archiveListResponse(new Request(`https://example.org${path}`, { method }), { feed: none, years: none, stories: none, authors: none, topics: none, ...readers }, kept);
+  archiveListResponse(new Request(`https://example.org${path}`, { method }), { feed: none, topicFeed: none, years: none, stories: none, authors: none, topics: none, ...readers }, kept);
 const get = (path: string, feed: ArchiveListReaders["feed"], method = "GET") => list(path, { feed }, method);
 
 it("writes the fields of the old feed, with the old IDs and the new addresses", async () => {
@@ -35,6 +35,25 @@ it("asks a feed reader to come back when there is no answer, and leaves other ad
   expect(await get("/njspotlight/rail-road/", read)).toBeNull();
   expect(await get("/njspotlight/feed/", read, "POST")).toBeNull();
   expect(read).not.toHaveBeenCalled();
+});
+
+it("gives a topic its own feed", async () => {
+  const path = "/njspotlight/topics/rail-and-bus/feed/";
+  const topicFeed = vi.fn(async () => ({ name: "Rail & bus", stories: [story] }));
+  const response = await list(path, { topicFeed });
+  expect(topicFeed).toHaveBeenCalledWith("rail-and-bus", "missing");
+  expect(response!.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8");
+  const xml = await response!.text();
+  expect(xml).toContain("<title>Rail &amp; bus | NJ Spotlight News</title><link>https://example.org/njspotlight/topics/rail-and-bus/</link>");
+  expect(xml).toContain(`<atom:link href="https://example.org${path}" rel="self"`);
+  expect(xml).toContain('<guid isPermaLink="false">https://www.njspotlightnews.org/?post_type=podcast&amp;p=12</guid>');
+  const answer = async (read: ArchiveListReaders["topicFeed"]) => (await list(path, { topicFeed: read }))?.status;
+  expect(await answer(async () => ({ name: "Rail & bus", stories: [] }))).toBe(200);
+  expect(await answer(async () => ({ name: "", stories: [] }))).toBeUndefined();
+  expect(await answer(none)).toBe(503);
+  expect(await answer(async () => { throw new Error("unavailable"); })).toBe(503);
+  expect(await answer(async () => ({ retryAfterSeconds: 9 }))).toBe(429);
+  expect(await list("/njspotlight/topics/Rail/feed/", { topicFeed })).toBeNull();
 });
 
 it("lists the years and the authors, and the stories of one year", async () => {
