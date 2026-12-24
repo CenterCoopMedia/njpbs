@@ -64,8 +64,12 @@ function shownFields(release: DatasetRelease): Map<string, string> {
       `Observation ${point.period}`,
       point.value === null ? `Missing: ${point.missingReason ?? ""}` : measured(point.value, unit, point.marginOfError),
     );
-  for (const list of release.breakdowns ?? [])
+  for (const list of release.breakdowns ?? []) {
+    add(`${list.title}: column title`, list.rowLabel);
+    add(`${list.title}: order of the bars`, list.order && "highest value first");
+    add(`${list.title}: line on the chart`, list.markValue && "value of this release");
     for (const row of list.rows) add(`${list.title}: ${row.label}`, measured(row.value, unit, row.marginOfError));
+  }
   for (const item of release.comparators) {
     const prefix = `${item.label}: `;
     add(`${prefix}value`, measured(item.value, item.unit, item.marginOfError));

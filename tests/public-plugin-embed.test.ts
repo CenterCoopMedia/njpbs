@@ -101,6 +101,16 @@ describe("serving a plugin embed", () => {
     for (const text of ["August 31, 2026", "Not reported", "<td>4.1%</td>"]) expect(html).toContain(text);
     expectSealed(response);
   });
+  it("shows two observations as numbers and keeps the categories in the table, because the frame has a fixed height", async () => {
+    const projection = downloadableProjection();
+    projection.release.points = projection.release.points.filter(({ value }) => value !== null).slice(-2);
+    projection.release.breakdowns = [{ title: "By county", rowLabel: "County", rows: [{ label: "Essex", value: 4.4 }] }];
+    const html = await (await harness(async () => ({ kind: "figure", projection })).get(address))!.text();
+    expect(html).toContain('<div class="cms-data-figure__numbers"><dl>');
+    expect(html).not.toContain("<svg");
+    expect(html).not.toContain('class="cms-data-figure__bar');
+    expect(html).toContain('<th scope="row">Essex</th><td>4.4%</td>');
+  });
   it("serves a style, image or font with its type and with the same seal", async () => {
     const { get } = harness(async () => ({ kind: "file", base64: btoa("p{color:red}") }));
     const css = (await get(`${address}number.css`))!;

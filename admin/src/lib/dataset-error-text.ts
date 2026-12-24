@@ -41,6 +41,11 @@ const POINT_LABELS: Record<string, string> = {
   missingReason: "missing-data reason",
   marginOfError: "margin of error",
 };
+const CATEGORY_LIST_LABELS: Record<string, string> = {
+  rowLabel: "column title",
+  order: "order of the bars",
+  markValue: "line on the chart",
+};
 const number = (index: string) => Number(index) + 1;
 
 function fieldName(path: string): string | undefined {
@@ -49,7 +54,9 @@ function fieldName(path: string): string | undefined {
   const category = /^breakdowns\.(\d+)(?:\.rows\.(\d+))?(?:\.(\w+))?$/.exec(path);
   if (category) {
     const [, list, row, field] = category;
-    const inside = row ? `category ${number(row)} ${field === "label" ? "name" : (POINT_LABELS[field] ?? "")}` : field;
+    const inside = row
+      ? `category ${number(row)} ${field === "label" ? "name" : (POINT_LABELS[field] ?? "")}`
+      : (CATEGORY_LIST_LABELS[field] ?? field);
     return [`Category list ${number(list)}`, inside?.trim()].filter(Boolean).join(", ");
   }
   const comparison = /^comparators\.(\d+)(?:\.(.+))?$/.exec(path);

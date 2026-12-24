@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Datasets show their categories as bars",
+  "body": "A dataset with categories, such as counties, now shows a bar for each one with its value. When you edit the dataset, you can start the bars with the highest value, name the column (“County”) and mark the state figure with a line. A dataset with one or two observations shows its numbers and the change in words, not a line. Large dollar amounts read “$12.4 billion” in the figure, and the table keeps the exact number.",
+  "prs": []
+}

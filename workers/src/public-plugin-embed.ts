@@ -36,7 +36,8 @@ th,td{padding:4px 12px 4px 0;text-align:left;vertical-align:top}.cms-data-figure
 .cms-data-figure__value-axis>span+span,.cms-data-figure__value-axis--baseline>span{grid-row:3}
 .cms-data-figure__value-axis--single{grid-template-rows:46.875% 53.125%}
 .cms-data-figure__axis-labels{display:flex;justify-content:space-between;grid-column:2;padding-inline:5.6% 2.4%}
-.cms-data-figure__axis-labels--single{justify-content:center}
+.cms-data-figure__numbers dl{display:flex;flex-wrap:wrap;gap:8px 32px;margin:12px 0 4px}
+.cms-data-figure__numbers dd{margin:0;font-size:1.5rem;font-weight:700}
 .cms-data-figure__axis{fill:none;stroke:#595959;stroke-width:2;vector-effect:non-scaling-stroke}
 .cms-data-figure__series{fill:none;stroke:#0b5cad;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .cms-data-figure__point{fill:none;stroke:#1c1c1c;stroke-width:8;stroke-linecap:round;vector-effect:non-scaling-stroke}
