@@ -928,7 +928,11 @@ async function processClipTick({
       // Save the query position before provider work so a timeout does not pin the scan.
       tx.set(cursorRef, { after: snapshot.id, afterLeaseUntil: snapshot.data().leaseUntil });
       if (!current?.active || current.leaseUntil > now()) return null;
-      tx.update(snapshot.ref, { leaseUntil: now() + 300000, leaseOwner: owner });
+      tx.update(snapshot.ref, {
+        leaseUntil: now() + 300000,
+        leaseOwner: owner,
+        ...(neverDispatched(current) ? { dispatchedAt: new Date(now()).toISOString() } : {}),
+      });
       return current;
     });
     if (!job) continue;
@@ -966,10 +970,10 @@ async function processClipTick({
       });
     try {
       await getClip(firestore, config.source, { assetId: job.assetId, clipId: job.id });
-      // The workflow itself stops after 48 hours. An export can wait long behind others of the same person.
-      const maximumAge = (job.phase === "running" ? 49 : 47) * 60 * 60 * 1000;
-      const ageBasis = job.phase === "running" ? (job.startedAt ?? job.requestedAt) : job.requestedAt;
-      if (now() - Date.parse(ageBasis) > maximumAge || !Number.isFinite(Date.parse(ageBasis))) {
+      // The workflow stops by itself after 48 hours. An export that waits to start has no time limit. One that may have
+      // started must not start again later: the provider forgets its name, and the conversion is paid twice.
+      const age = now() - Date.parse(job.startedAt ?? job.dispatchedAt ?? job.requestedAt);
+      if (!neverDispatched(job) && !(age <= 49 * 60 * 60 * 1000)) {
         await save(
           { phase: "needs_reconciliation", active: false, retryable: false, errorCode: "processing_timeout" },
           true,
@@ -1024,6 +1028,8 @@ async function processClipTick({
             processingStage: "processing",
             executionArn: arn,
             startedAt: job.startedAt ?? new Date(now()).toISOString(),
+            // The file is kept for seven days from now, however long the export waited.
+            expiresAt: new Date(now() + CLIP_TTL_MS).toISOString(),
             failures: 0,
             errorCode: null,
           },

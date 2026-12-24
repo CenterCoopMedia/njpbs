@@ -416,10 +416,14 @@ describe("private clip exports", () => {
       expect(running).toHaveLength(5);
     });
 
-    it("still starts an export that waited for more than a day", async () => {
-      const db = firestore(); const id = await submitAt(db, 0);
-      await tick(db, starts(), now + 30 * 3600 * 1000);
+    it("starts an export that waited for days, and keeps its file for seven days from then", async () => {
+      const db = firestore(); const id = await submitAt(db, 0); const start = now + 72 * 3600 * 1000;
+      await tick(db, starts(), start);
+      expect(getJob(db, id)).toMatchObject({ phase: "running", expiresAt: new Date(start + 7 * 86400 * 1000).toISOString() });
+      await tick(db, starts(), start + 48 * 3600 * 1000);
       expect(phase(db, id)).toBe("running");
+      await tick(db, starts(), start + 50 * 3600 * 1000);
+      expect(getJob(db, id)).toMatchObject({ phase: "needs_reconciliation", errorCode: "processing_timeout" });
     });
   });
   it("counts web clips only: 300 per person, and no count stops an editor export", async () => {
@@ -790,9 +794,13 @@ describe("private clip exports", () => {
       .rejects.toMatchObject({ status: 400 });
   });
   it("never replays an old pending start after provider name retention", async () => {
-    const db = firestore(); await submit(db); const client = { send: vi.fn() };
-    await clips.processClipTick({ originalClient: { send: async () => ({ VersionId: "original-v1", ContentLength: 1000 }) }, firestore: db, config: { source }, client, now: () => now + 108 * 86400000 });
-    expect(client.send).not.toHaveBeenCalled();
+    const db = firestore(); await submit(db); const client = { send: vi.fn(async () => { throw new Error("Connection lost after dispatch"); }) };
+    const run = at => clips.processClipTick({ originalClient: { send: async () => ({ VersionId: "original-v1", ContentLength: 1000 }) }, firestore: db,
+      config: { source, workflowArn: "arn:aws:states:us-east-2:123456789012:stateMachine:x" }, client, now: () => at, assertBillingEnabledFn: async () => {} });
+    await run(now);
+    expect(client.send).toHaveBeenCalledTimes(1);
+    await run(now + 108 * 86400000);
+    expect(client.send).toHaveBeenCalledTimes(1);
     expect([...db.records.values()].find(job => job.kind === "clip").phase).toBe("needs_reconciliation");
   });
   it("does not release a new download URL after deletion during storage signing", async () => {
