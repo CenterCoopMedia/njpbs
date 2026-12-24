@@ -58,10 +58,14 @@ function previewHoldId(sessionId) {
 
 function assertPreviewCapacity(actorPreviews, globalPreviews) {
   if (actorPreviews.size >= MAX_ACTIVE_PREVIEWS_PER_ACTOR) {
-    throw new SourceUploadError(429, "Wait for your viewing copies to finish", WAIT_FOR_TURN);
+    throw new SourceUploadError(
+      429,
+      "Your other videos are still being processed. Try again in a few minutes.",
+      WAIT_FOR_TURN,
+    );
   }
   if (globalPreviews.size >= MAX_ACTIVE_PREVIEWS_GLOBAL) {
-    throw new SourceUploadError(503, "Viewing-copy processing is at capacity", WAIT_FOR_TURN);
+    throw new SourceUploadError(503, "Many videos are being processed now. Try again in a few minutes.", WAIT_FOR_TURN);
   }
 }
 
@@ -129,9 +133,17 @@ async function releasePreviewReservation(firestore, session) {
   });
 }
 
+// Staff read the message in the upload list and beside Replace file, so it names no button that only one of them has.
+// The technical reason goes only to the log.
+const UPLOAD_GONE = "This upload is no longer available. Upload the video again.";
+const UPLOAD_CHANGED = "This upload changed. Try again.";
+const UPLOAD_INCOMPLETE = "Part of this video did not upload. Try again.";
+const UPLOAD_DAMAGED = "This video did not upload correctly. Upload the video again.";
+
 class SourceUploadError extends Error {
-  constructor(status, message, details = {}) {
+  constructor(status, message, details = {}, reason = undefined) {
     super(message);
+    this.reason = reason;
     this.name = "SourceUploadError";
     this.status = status;
     this.details = details;
@@ -178,7 +190,7 @@ function validSession(id, data) {
 async function loadSession(firestore, sessionId) {
   const snapshot = await firestore.collection(COLLECTION).doc(sessionId).get();
   const session = snapshot.exists ? validSession(snapshot.id, snapshot.data()) : null;
-  if (!session) throw new SourceUploadError(404, "Upload session not found");
+  if (!session) throw new SourceUploadError(404, UPLOAD_GONE, {}, "Upload session not found");
   return session;
 }
 
@@ -189,19 +201,19 @@ function requireOwnedSession(
   { checkExpiry = true, checkVersion = true, nowMs = Date.now() } = {},
 ) {
   if (!session) {
-    throw new SourceUploadError(409, "Upload session changed; resume it and try again");
+    throw new SourceUploadError(409, UPLOAD_CHANGED, {}, "Upload session changed; resume it and try again");
   }
   if (session.actorUid !== actor.uid || session.sourceId !== request.sourceId) {
-    throw new SourceUploadError(404, "Upload session not found");
+    throw new SourceUploadError(404, UPLOAD_GONE, {}, "Upload session not found");
   }
   if (session.replacement && !can(actor.principal, "media.video.manage", {})) {
     throw new SourceUploadError(403, "You do not have permission to replace video files");
   }
   if (checkVersion && session.version !== request.version) {
-    throw new SourceUploadError(409, "Upload session changed; resume it and try again");
+    throw new SourceUploadError(409, UPLOAD_CHANGED, {}, "Upload session changed; resume it and try again");
   }
   if (checkExpiry && Date.parse(session.expiresAt) <= nowMs && session.status !== "completed") {
-    throw new SourceUploadError(410, "Upload session expired");
+    throw new SourceUploadError(410, UPLOAD_GONE, {}, "Upload session expired");
   }
 }
 
@@ -214,25 +226,25 @@ function currentTime(nowFn) {
 
 function requireActiveSession(session) {
   if (session.status !== "active") {
-    throw new SourceUploadError(409, "Upload session is not ready for more parts");
+    throw new SourceUploadError(409, UPLOAD_CHANGED, {}, "Upload session is not ready for more parts");
   }
 }
 
 function validatePartWindow(session, parts) {
   for (const part of parts) {
     if (part.partNumber > session.totalParts) {
-      throw new SourceUploadError(400, "Part number exceeds this upload");
+      throw new SourceUploadError(400, UPLOAD_DAMAGED, {}, "Part number exceeds this upload");
     }
     const expected = expectedPartSize(session.sizeBytes, session.partSize, part.partNumber, session.totalParts);
     if (part.sizeBytes !== expected) {
-      throw new SourceUploadError(400, "Part size does not match this upload");
+      throw new SourceUploadError(400, UPLOAD_DAMAGED, {}, "Part size does not match this upload");
     }
   }
 }
 
 function verifiedCompletedParts(session, parts) {
   if (parts.length !== session.totalParts) {
-    throw new SourceUploadError(409, "Upload still has incomplete parts");
+    throw new SourceUploadError(409, UPLOAD_INCOMPLETE, {}, "Upload still has incomplete parts");
   }
   return parts
     .sort((left, right) => left.partNumber - right.partNumber)
@@ -248,7 +260,7 @@ function verifiedCompletedParts(session, parts) {
         part.checksumSha256 !== signed?.checksumSha256 ||
         signed?.sizeBytes !== size
       ) {
-        throw new SourceUploadError(409, "Uploaded parts do not match the signed manifest");
+        throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Uploaded parts do not match the signed manifest");
       }
       return part;
     });
@@ -260,7 +272,7 @@ function signedManifestChecksum(session) {
     const part = session.signedParts?.[partNumber];
     const size = expectedPartSize(session.sizeBytes, session.partSize, partNumber, session.totalParts);
     if (part?.partNumber !== partNumber || part.sizeBytes !== size || typeof part.checksumSha256 !== "string") {
-      throw new SourceUploadError(409, "Upload checksum manifest is incomplete");
+      throw new SourceUploadError(409, UPLOAD_INCOMPLETE, {}, "Upload checksum manifest is incomplete");
     }
     parts.push(part);
   }
@@ -302,7 +314,7 @@ function completedAsset(session, head, now) {
     head.Metadata?.["boardwalk-session"] !== session.id ||
     head.Metadata?.["boardwalk-asset"] !== session.assetId
   ) {
-    throw new SourceUploadError(409, "Completed object does not match its upload session");
+    throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Completed object does not match its upload session");
   }
   return {
     id: session.assetId,
@@ -387,13 +399,13 @@ async function storeCompletedAsset(
       ? validSession(currentSessionSnapshot.id, currentSessionSnapshot.data())
       : null;
     if (!current || current.actorUid !== session.actorUid) {
-      throw new SourceUploadError(409, "Upload session changed");
+      throw new SourceUploadError(409, UPLOAD_CHANGED, {}, "Upload session changed");
     }
     let collectionPlacement = current.assetSummary?.collectionPlacement;
     if (existingAssetSnapshot.exists) {
       const existing = parseSourceMediaAsset(asset.id, existingAssetSnapshot.data());
       if (!existing || existing.objectKey !== asset.objectKey || existing.objectVersionId !== asset.objectVersionId) {
-        throw new SourceUploadError(409, "Asset id is already in use");
+        throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Asset id is already in use");
       }
     } else {
       if (current.collectionId) {
@@ -521,6 +533,7 @@ function makeHandler({ maxBytes, parse, operation, run, usesUploader = true }, d
       if (res.headersSent) return;
       const status = Number.isInteger(error?.status) ? error.status : 500;
       if (status >= 500 && error?.details !== WAIT_FOR_TURN) log.error("Source media upload request failed", error);
+      if (error?.reason) log.warn("Source media upload refused", { operation, status, reason: error.reason });
       const details = { ...(error?.details ?? {}) };
       if (details.current) {
         details.current = await presentSourceMediaAsset(
@@ -530,7 +543,7 @@ function makeHandler({ maxBytes, parse, operation, run, usesUploader = true }, d
         );
       }
       res.status(status).json({
-        error: Number.isInteger(error?.status) ? error.message : "Source media upload request failed",
+        error: Number.isInteger(error?.status) ? error.message : "The server could not finish this request. Try again.",
         ...details,
       });
     }
@@ -539,7 +552,7 @@ function makeHandler({ maxBytes, parse, operation, run, usesUploader = true }, d
 
 function replayStartedUpload(session, actor, request) {
   if (session.actorUid !== actor.uid || session.sourceId !== request.sourceId) {
-    throw new SourceUploadError(404, "Upload session not found");
+    throw new SourceUploadError(404, UPLOAD_GONE, {}, "Upload session not found");
   }
   if (
     session.originalName !== request.originalName ||
@@ -551,7 +564,10 @@ function replayStartedUpload(session, actor, request) {
     !isDeepStrictEqual(session.replacement ?? null, request.replacement ?? null) ||
     !isDeepStrictEqual(session.parentSource ?? null, request.parentSource ?? null)
   ) {
-    throw new SourceUploadError(409, "Upload request changed; use the original file and details");
+    throw new SourceUploadError(
+      409,
+      "This upload already started with another file or other details. Upload the video again.",
+    );
   }
   return { upload: publicUpload(session) };
 }
@@ -581,7 +597,7 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
       parent.sourceId !== source.id ||
       !objectKeyWithinSource(source, parent.objectKey)
     ) {
-      throw new SourceUploadError(404, "Parent media asset not found");
+      throw new SourceUploadError(404, "The original video is no longer in the library.");
     }
   }
   const id = request.requestId ?? uuidFn();
@@ -597,7 +613,7 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
       : null;
   if (existing?.exists) {
     const session = validSession(existing.id, existing.data());
-    if (!session) throw new SourceUploadError(409, "Upload request is unavailable");
+    if (!session) throw new SourceUploadError(409, UPLOAD_GONE, {}, "Upload request is unavailable");
     return replayStartedUpload(session, actor, request);
   }
   const assetId = request.replacement?.assetId ?? uuidFn();
@@ -646,7 +662,7 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
       await firestore.runTransaction(async (transaction) => {
         // Session and lock commit together. A lost response is replayed below.
         if ((await transaction.get(sessionRef)).exists)
-          throw new SourceUploadError(409, "Upload request is already in use");
+          throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Upload request is already in use");
         await require("./lib/source-video-replacement").reserveReplacement({
           firestore,
           transaction,
@@ -661,7 +677,7 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
       await firestore.runTransaction(async (transaction) => {
         // Keep access in the same read set as creation, including when a start is replayed.
         if ((await transaction.get(sessionRef)).exists)
-          throw new SourceUploadError(409, "Upload request is already in use");
+          throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Upload request is already in use");
         await assertUploadDestination(firestore, actor, request.collectionId, transaction);
         transaction.create(sessionRef, startedSession);
       });
@@ -721,7 +737,7 @@ async function readCompletedUploadAsset(firestore, session) {
     asset.sourceId !== session.sourceId ||
     (!session.replacement && asset.objectKey !== session.objectKey)
   ) {
-    throw new SourceUploadError(410, "Uploaded video is no longer in the library");
+    throw new SourceUploadError(410, "This video is no longer in the library.");
   }
   const collectionPlacement = session.assetSummary?.collectionPlacement;
   return { ...sourceMediaAssetDetail(asset), ...(collectionPlacement ? { collectionPlacement } : {}) };
@@ -757,14 +773,14 @@ async function resumeUpload({
   requireOwnedSession(session, actor, request, { checkVersion: false, nowMs });
   if (session.status === "completed") return { asset: await readCompletedUploadAsset(firestore, session) };
   if (session.status === "canceled" || session.status === "canceling") {
-    throw new SourceUploadError(410, "Upload session was canceled");
+    throw new SourceUploadError(410, UPLOAD_GONE, {}, "Upload session was canceled");
   }
   if (session.status === "completing") {
     const head = await tryCompletedHead(uploader, source, session);
     if (head) {
       const checksum = signedManifestChecksum(session);
       if (head.ChecksumSHA256 !== checksum) {
-        throw new SourceUploadError(409, "Completed object checksum does not match its parts");
+        throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Completed object checksum does not match its parts");
       }
       const asset = completedAsset(session, head, now);
       return {
@@ -808,7 +824,7 @@ async function completeUpload({
   requireOwnedSession(session, actor, request, { nowMs });
   if (session.status === "completed") return { asset: await readCompletedUploadAsset(firestore, session) };
   if (session.status === "canceled" || session.status === "canceling") {
-    throw new SourceUploadError(410, "Upload session was canceled");
+    throw new SourceUploadError(410, UPLOAD_GONE, {}, "Upload session was canceled");
   }
   let head = session.status === "completing" ? await tryCompletedHead(uploader, source, session) : null;
   let checksum = head ? signedManifestChecksum(session) : undefined;
@@ -823,7 +839,7 @@ async function completeUpload({
       requireOwnedSession(current, actor, request, { nowMs });
       if (current.status === "completed") return;
       if (current.status === "canceled" || current.status === "canceling") {
-        throw new SourceUploadError(410, "Upload session was canceled");
+        throw new SourceUploadError(410, UPLOAD_GONE, {}, "Upload session was canceled");
       }
       await reservePreviewAdmission(transaction, firestore, current);
       if (current.status !== "completing") {
@@ -834,7 +850,7 @@ async function completeUpload({
       const result = await uploader.complete(source, session, parts);
       versionId = result.VersionId;
       if (result.ChecksumSHA256 && result.ChecksumSHA256 !== checksum) {
-        throw new SourceUploadError(409, "S3 returned a different multipart checksum");
+        throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "S3 returned a different multipart checksum");
       }
     } catch (error) {
       head = await tryCompletedHead(uploader, source, session);
@@ -847,7 +863,7 @@ async function completeUpload({
   head ??= await uploader.head(source, session, versionId);
   checksum ??= head.ChecksumSHA256;
   if (head.ChecksumSHA256 !== checksum) {
-    throw new SourceUploadError(409, "Completed object checksum does not match its parts");
+    throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Completed object checksum does not match its parts");
   }
   const asset = completedAsset(session, head, now);
   return {
@@ -869,7 +885,9 @@ async function claimCancellation({ firestore, now, session, authorize, admit }) 
     const current = snapshot.exists ? validSession(snapshot.id, snapshot.data()) : null;
     authorize(current);
     if (current.status === "completed") {
-      throw new SourceUploadError(409, "Completed uploads cannot be canceled", { code: "upload_completed" });
+      throw new SourceUploadError(409, "This upload already finished, so it cannot be canceled.", {
+        code: "upload_completed",
+      });
     }
     if (current.status === "canceled" || current.status === "canceling") return current;
     admit(current);
@@ -893,7 +911,7 @@ async function finishCancellation({ firestore, now, session, authorize }) {
     authorize(current);
     if (current.status === "canceled") return;
     if (current.status !== "canceling") {
-      throw new SourceUploadError(409, "Upload session changed during cancellation");
+      throw new SourceUploadError(409, UPLOAD_CHANGED, {}, "Upload session changed during cancellation");
     }
     transaction.update(ref, {
       status: "canceled",
@@ -932,7 +950,9 @@ async function cancelUpload({ actor, firestore, request, source, uploader, nowFn
   const session = await loadSession(firestore, request.sessionId);
   authorize(session);
   if (session.status === "completed") {
-    throw new SourceUploadError(409, "Completed uploads cannot be canceled", { code: "upload_completed" });
+    throw new SourceUploadError(409, "This upload already finished, so it cannot be canceled.", {
+      code: "upload_completed",
+    });
   }
   await abortSession({
     authorize,
@@ -963,7 +983,7 @@ async function sweepAbandonedUploads({
   const { now, nowMs } = currentTime(nowFn);
   const cutoffMs = nowMs - ABANDONED_UPLOAD_GRACE_MS;
   const authorize = (current) => {
-    if (!current) throw new SourceUploadError(404, "Upload session not found");
+    if (!current) throw new SourceUploadError(404, UPLOAD_GONE, {}, "Upload session not found");
   };
   const admit = (current) => {
     if (Date.parse(current.expiresAt) > cutoffMs)
@@ -1004,7 +1024,7 @@ async function sweepAbandonedUploads({
         await abortSession({ authorize, admit, firestore, now, session, source, uploader: sourceUploader });
         canceled += 1;
       } catch (error) {
-        log.warn("Abandoned upload sweep will retry", { sessionId: row.id, message: error?.message });
+        log.warn("Abandoned upload sweep will retry", { sessionId: row.id, message: error?.reason ?? error?.message });
       }
     }
     if (page.docs.length < pageSize) break;
@@ -1049,9 +1069,9 @@ async function updateMetadata({ actor, adminLogEntryFn = adminLogEntry, firestor
   const ref = firestore.collection("mediaSourceAssets").doc(request.assetId);
   const asset = await firestore.runTransaction(async (transaction) => {
     const current = sourceMetadataAsset(await transaction.get(ref), source);
-    if (!current) throw new SourceUploadError(404, "Media asset not found");
+    if (!current) throw new SourceUploadError(404, "This video is no longer in the library.");
     if (current.version !== request.expectedVersion) {
-      throw new SourceUploadError(409, "Media asset changed; reload it and try again", {
+      throw new SourceUploadError(409, "This video changed. Reload it, then try again.", {
         current: sourceMediaAssetDetail(current),
       });
     }
@@ -1081,15 +1101,15 @@ async function deleteSourceMedia({ actor, adminLogEntryFn = adminLogEntry, fires
       ? parseSourceMediaAsset(snapshot.id, wasDeleted ? { ...stored, lifecycle: "active" } : stored)
       : null;
     if (!current || current.sourceId !== source.id || !objectKeyWithinSource(source, current.objectKey)) {
-      throw new SourceUploadError(404, "Media asset not found");
+      throw new SourceUploadError(404, "This video is no longer in the library.");
     }
     // A lost response may retry the exact committed deletion. No second audit or count change.
     if (wasDeleted) {
       if (current.version === request.expectedVersion + 1) return;
-      throw new SourceUploadError(404, "Media asset not found");
+      throw new SourceUploadError(404, "This video is no longer in the library.");
     }
     if (current.version !== request.expectedVersion) {
-      throw new SourceUploadError(409, "Media asset changed; reload it and try again", {
+      throw new SourceUploadError(409, "This video changed. Reload it, then try again.", {
         current: sourceMediaAssetDetail(current),
       });
     }

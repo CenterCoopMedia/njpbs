@@ -415,6 +415,11 @@
   .content-library .content-library-view-row[role="search"] {
     width: 100%;
   }
+}
+
+/* The fixed columns of the full table take 60rem. Below 84rem the name would get less than a third
+   of the row and break inside words, so the date moves under the name and the columns are narrower. */
+@container studio (max-width: 84rem) {
   .content-library .content-browse-table th.content-index-updated,
   .content-library .content-browse-table td[data-label="Last updated"] {
     display: none;
@@ -422,8 +427,8 @@
   .content-library .content-index-date-inline {
     display: block;
   }
-  .content-library .content-index-title-static:has(+ .content-index-date-inline) {
-    min-height: var(--cms-thumb-size);
+  .content-library .content-library-last-column {
+    width: 0;
   }
   .content-library .content-browse-table.data-table {
     min-width: calc(54.5rem + var(--content-select-width, 0rem));

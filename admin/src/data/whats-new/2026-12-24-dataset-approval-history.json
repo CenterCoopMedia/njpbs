@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Who approved a dataset release",
+  "body": "The list of a dataset's reporting releases now shows who approved each one, when, and the change note. When you discard a draft, Boardwalk asks for a reason and keeps it with the draft under Discarded drafts.",
+  "prs": []
+}

@@ -150,3 +150,37 @@ test("no text of an activity card runs under its open button on any phone width"
     expect(covered, `${width}px`).toEqual([0, 0]);
   }
 });
+
+test("the names of All content have room on every laptop width", async ({ page }) => {
+  await page.goto("/gallery.html?embed=browsing-family-shell&family=library&frame=shell");
+  const name = page.locator(".content-library .content-browse-table").getByRole("columnheader", { name: "Name" });
+  await expect(name).toBeVisible();
+  // The name column was 148px at 1366px, so titles broke inside words.
+  for (let width = 1280; width <= 1920; width += 40) {
+    await page.setViewportSize({ width, height: 900 });
+    expect((await name.boundingBox())!.width, `${width}px`).toBeGreaterThanOrEqual(300);
+  }
+});
+
+test("the details of a Post move no column of All content", async ({ page }) => {
+  await page.goto("/gallery.html?embed=browsing-family-shell&family=library&frame=shell");
+  const table = page.locator(".content-library .content-browse-table");
+  await expect(table).toBeVisible();
+  const columns = () =>
+    table.locator("thead th").evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().width)));
+  const closed = new Map<number, number[]>();
+  const widths = [1280, 1366, 1440, 1600, 1920];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    closed.set(width, await columns());
+  }
+  // The row shows its commands on hover or focus.
+  const details = table.getByRole("button", { name: /^Show details for/ }).first();
+  await details.focus();
+  await details.press("Enter");
+  await expect(table.locator(".content-index-detail-row:not([hidden])")).toHaveCount(1);
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await columns(), `${width}px`).toEqual(closed.get(width));
+  }
+});

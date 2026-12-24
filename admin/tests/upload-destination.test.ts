@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { routedBatchNotice, splitUploadFiles } from "../src/lib/upload-destination";
+import { routedBatchNotice, splitUploadFiles, unsupportedUploadMessage } from "../src/lib/upload-destination";
 
 function file(name: string, type: string) {
   return new File(["x"], name, { type });
@@ -36,6 +36,13 @@ describe("upload destination", () => {
       ["brief.pdf", "application/pdf"],
     ]);
     expect(split.unsupported.map((item) => item.name)).toEqual(["page.html"]);
+  });
+});
+
+describe("message for a file that cannot be used", () => {
+  it("names the HEIC format and asks for a JPEG copy", () => {
+    expect(unsupportedUploadMessage("IMG_0412.HEIC")).toMatch(/HEIC photo.*copy as JPEG/);
+    expect(unsupportedUploadMessage("notes.txt")).toBe("Choose an image, PDF, WAV audio file, or video.");
   });
 });
 

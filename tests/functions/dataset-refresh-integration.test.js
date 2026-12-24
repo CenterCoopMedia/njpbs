@@ -1165,6 +1165,19 @@ describe("durable dataset correction refresh", () => {
     expect(task, task.error ?? "").toMatchObject({ status: "pending", error: null });
     expect(await shown()).toBe(25.1);
     expect((await hubRef.get()).data()).toMatchObject({ publishBuildPending: true, version: 8 });
+
+    // Put the first revision back: its numbers return as a third revision, which staff approve like any other.
+    const { release: earlier } = (await call({ action: "release", id: record.id, releaseId: record.approvedReleaseId, revision: 1 })).body;
+    // Stands in for the public receipts, which other tests here cover.
+    await firestore.doc(`cmsDatasetRefreshJobs/${approved.body.dataset.refreshJobId}`).update({ status: "success" });
+    record = await saveDataset({ ...earlier, changeKind: "correction", changeNote: "The earlier numbers are back." }, approved.body.dataset);
+    expect(await shown()).toBe(25.1);
+    const restored = await transition((await transition(record, "review")).body.dataset, "approve", { expectedUseCount: 1 });
+    expect(restored.status, restored.body.error).toBe(200);
+    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: restored.body.dataset.refreshJobId });
+    expect(await shown()).toBe(24.5);
+    const revisions = await firestore.collection(`cmsDatasets/${record.id}/releases/${record.approvedReleaseId}/revisions`).get();
+    expect(revisions.docs.map(row => [row.id, row.data().release.value])).toEqual([["1", 24.5], ["2", 25.1], ["3", 24.5]]);
   });
 
   it("publishes an approved minimum wage to the Data Hub Page and refuses a release the Hub cannot show", async () => {

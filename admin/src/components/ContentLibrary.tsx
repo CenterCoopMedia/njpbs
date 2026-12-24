@@ -443,6 +443,7 @@ function ContentLibraryContent({
     [query, loadSelection, state, currentUserId],
   );
   const bulkArchiveAvailable = canArchive && archiveRecords !== undefined;
+  const columnCount = bulkArchiveAvailable ? 7 : 6;
   const eligibleRecords = selection.records.filter(
     (record) => record.status !== "archived" && hasArchivableVersion(record.version),
   );
@@ -1188,6 +1189,12 @@ function ContentLibraryContent({
           </p>
           <TableFrame className="content-browse-frame" aria-label={`${contentLabel} table`}>
             <table className="data-table browse-table content-browse-table" aria-label={`${contentLabel} results`}>
+              {/* The details row spans every column. The compact table hides the date cells, so its last column
+                  is empty and gets no width. */}
+              <colgroup>
+                <col span={columnCount - 1} />
+                <col className="content-library-last-column" />
+              </colgroup>
               <thead>
                 <tr>
                   {bulkArchiveAvailable ? (
@@ -1397,7 +1404,7 @@ function ContentLibraryContent({
                       </tr>
                       {record.kind === "post" && openedPostIds.has(record.id) ? (
                         <tr className="content-index-detail-row" hidden={!expanded}>
-                          <td colSpan={bulkArchiveAvailable ? 7 : 6}>
+                          <td colSpan={columnCount}>
                             <section
                               className="content-index-detail-panel"
                               id={detailsId}

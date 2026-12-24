@@ -139,6 +139,28 @@ describe("analytics consent", () => {
     expect((window as TestWindow).dataLayer?.map((entry) => entry[0])).toEqual(["consent", "js", "config"]);
   });
 
+  it("keeps space for the open panel at the page end", () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+      },
+    );
+    const root = banner();
+    Object.defineProperty(root, "offsetHeight", { get: () => (root.hidden ? 0 : 386) });
+    const space = () => document.documentElement.style.getPropertyValue("--consent-panel-height");
+    initAnalyticsConsent(root);
+    resized();
+    expect(space()).toBe("386px");
+    root.querySelector<HTMLButtonElement>("[data-consent-deny]")!.click();
+    resized();
+    expect(space()).toBe("0px");
+  });
+
   it("honors GPC, stores denial, and never loads Google", () => {
     setGpc(true);
     const root = banner();

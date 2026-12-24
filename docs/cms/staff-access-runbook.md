@@ -63,7 +63,7 @@ Notification destination values and applicant mapping remain private configurati
 | Level | Adds | Excludes |
 | --- | --- | --- |
 | Viewer | Read non-admin destinations/templates and all shared media, including images, documents, station audio and video; media comments | Content changes, shared transcript edits, upload, publication |
-| Contributor | Own draft/create/preview/submit and media management | Editing another person's content, publication |
+| Contributor | Own drafts, their preview, and media management | Editing another person's content, publication |
 | Editor | Edit all content and review submissions | Publication, withdrawal, content deletion |
 | Publisher | Publish, unpublish and delete content; approve datasets | Administrative controls |
 | Admin | Settings, schedule, member/analytics reads, staff profiles/directory and audit reads | Granting access, deactivation |

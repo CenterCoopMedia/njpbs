@@ -58,7 +58,8 @@ const loading = imageLoading(image, "lcp");
     isolation: isolate;
   }
 
-  .cms-hero-surface > :not(.cms-hero-background) {
+  /* The masthead art keeps its own absolute place, so it takes no room beside the title. */
+  .cms-hero-surface > :not(.cms-hero-background, .branded-masthead__art) {
     position: relative;
     z-index: 1;
   }

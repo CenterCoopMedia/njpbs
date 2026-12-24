@@ -167,6 +167,22 @@ function blockTotalMax(section, blocks) {
   return SECTION_BLOCK_TOTAL_MAX[section] ?? Number.POSITIVE_INFINITY;
 }
 
+// A build of the public pages copies every full-size gallery image and stops at 96 MiB, so a page takes fewer.
+const PAGE_IMAGE_GALLERY_MAX = 12;
+
+function pageGalleryError(section, blocks) {
+  const max = PAGE_IMAGE_GALLERY_MAX;
+  for (const block of blocks) {
+    const images = block.type === "image_gallery" && block.data?.images;
+    if (section !== "post" && Array.isArray(images) && images.length > max)
+      return {
+        reason: `An image gallery on a page can hold at most ${max} images. Remove ${images.length - max} to save.`,
+        detail: `image gallery has ${images.length} images, over the ${max} cap in ${section}`,
+      };
+  }
+  return null;
+}
+
 function validateSection(section, blocks) {
   const totalMax = blockTotalMax(section, blocks);
   if (blocks.length > totalMax) {
@@ -181,6 +197,8 @@ function validateSection(section, blocks) {
       reason: "Bio cards are available only inside Posts.",
       detail: `Bios are not allowed in ${section}`,
     };
+  const galleryError = pageGalleryError(section, blocks);
+  if (galleryError) return galleryError;
   const seen = new Set();
   const counts = new Map();
   for (const [index, block] of blocks.entries()) {
