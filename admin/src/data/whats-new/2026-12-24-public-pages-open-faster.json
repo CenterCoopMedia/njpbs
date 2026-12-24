@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "improved",
   "title": "Public pages open faster after a change elsewhere on the site",
-  "body": "A public page, such as Schedule, no longer makes a visitor wait while the site prepares it again after a change elsewhere. The first visitor after a change in site settings or a shared image can get the page as it was a moment before; the next visitor gets the new one. Reload the page to see the newest version at once. A change to the page itself, an unpublished item and the home page show as before.",
+  "body": "A public page, such as Schedule, no longer makes a visitor wait while the site prepares it again after a change elsewhere. The first visitor after a change to a shared image or another item can get the page as it was a moment before; the next visitor gets the new one. Reload the page to see the newest version at once. A change to the page itself or to a site setting, such as the alert banner, an unpublished item and the home page show at once, as before.",
   "prs": []
 }

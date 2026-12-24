@@ -450,7 +450,7 @@ export function createNoBuildPageWorker(deps: {
        * pause and release ends that digest; the clock ends `until`. No answer counts as a no. The
        * withdrawal catalog is read again after the answer, because a take-down can come meanwhile.
        * "renewable" means that the page can serve once more while its next version is made: nothing
-       * was withdrawn or paused, and this Page was not published again. */
+       * was withdrawn or paused, and no setting and not this Page was published. */
       async function confirmed(
         reuse: { digest: string; until: number; removal?: { digest: string; pageId: string } } | null,
       ): Promise<boolean | "renewable"> {

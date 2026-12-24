@@ -26,6 +26,7 @@ function bumpPublicContextRevision(
     linkWithdrawal = undefined,
     unlistedWithdrawal = undefined,
     homePublication = false,
+    settingsPublication = false,
     withdrawnAddresses = undefined,
   } = {},
 ) {
@@ -41,6 +42,8 @@ function bumpPublicContextRevision(
         ? { recordRevisions: { [recordPublication.family]: recordPublication.contextRevision } }
         : {}),
       ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
+      // The alert banner is a setting: a stored Page never outlives this count (public-decision-cache.js).
+      ...(settingsPublication ? { settingsRevision: FieldValue.increment(1) } : {}),
       ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
       ...(withdrawal && postWithdrawal
         ? {

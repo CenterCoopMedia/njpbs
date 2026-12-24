@@ -256,7 +256,7 @@ export interface NoBuildPageReply {
   decisionDigest?: string;
   /** No finished page serves past this time without a full decision, even under a current digest. */
   decisionReuseUntil?: number;
-  /** Stays the same through an edit elsewhere, but not through a withdrawal, a control or this Page's own publication. */
+  /** Stays the same through an edit elsewhere, but not through a withdrawal, a setting, a control or this Page's own publication. */
   decisionRemovalDigest?: string;
   kind:
     | "pass"

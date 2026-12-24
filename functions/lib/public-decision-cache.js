@@ -43,9 +43,11 @@ async function readPublicDecisionValidator(firestore) {
   const pointer = snapshots[1]?.data();
   const key = snapshots.map(documentVersion).join("|");
   if (pointer?.state === "idle") {
-    // The operator and release controls, and the count of withdrawals. An edit changes none of them.
-    const removals = snapshots[0].data()?.withdrawalRevision ?? 0;
-    return { key, cacheable: true, controls: [...snapshots.slice(1, 5).map(documentVersion), removals].join("|") };
+    // The operator and release controls, and the counts of withdrawals and of settings publications
+    // (the alert banner is a setting). An edit of other content changes none of them.
+    const { withdrawalRevision = 0, settingsRevision = 0 } = snapshots[0].data() ?? {};
+    const controls = [...snapshots.slice(1, 5).map(documentVersion), withdrawalRevision, settingsRevision].join("|");
+    return { key, cacheable: true, controls };
   }
   if (!["deploying", "reconciling"].includes(pointer?.state) || typeof pointer.candidateBuildBatchId !== "string")
     return { key, cacheable: false };
@@ -59,8 +61,8 @@ async function readPublicDecisionValidator(firestore) {
 const publicDecisionDigest = (validator) =>
   validator?.cacheable ? createHash("sha256").update(validator.key).digest("hex") : null;
 
-/** The identity of a published Page while nothing public was withdrawn and the Page itself was not
- * published again. It outlives an edit elsewhere: a finished copy under it can serve one more time
+/** The identity of a published Page while nothing public was withdrawn, no setting was published and
+ * the Page itself was not published again. It outlives an edit elsewhere: a finished copy under it can serve one more time
  * while the Worker makes the next one (#1651). */
 const publicRemovalDigest = (validator, { pageId, operationId } = {}) =>
   validator?.cacheable && pageId && operationId

@@ -300,7 +300,7 @@ describe("public Page decisions", () => {
     }
   });
 
-  it("lets a stored Page serve once more after an edit elsewhere, but not after a withdrawal, a pause or its own publication", async () => {
+  it("lets a stored Page serve once more after an edit elsewhere, but not after a withdrawal, a setting, a pause or its own publication", async () => {
     const ownerRef = firestore.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`);
     await bump(transaction => {
       const document = { id: "contact", template: "genericPage", section: "about", version: 1, title: "Contact", blocks: [],
@@ -329,6 +329,8 @@ describe("public Page decisions", () => {
     const edits = [
       [true, () => bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-01"), { version: 9 }))],
       [false, () => bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-00"), { publiclyVisible: false }), { withdrawal: true })],
+      // The alert banner of the site is a setting (functions/settings.js publishes it with this option).
+      [false, () => bump(undefined, { settingsPublication: true })],
       [false, () => bump(transaction => transaction.update(ownerRef, { operationId: "D".repeat(20) }))],
       [false, () => firestore.doc("system/noBuildPostAdmission").update({ revision: 2 })],
       [false, () => firestore.doc(ownership.PAGE_CAPABILITY_PATH).update({ servingEnabled: false })],

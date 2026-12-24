@@ -185,6 +185,21 @@ it("serves one copy to readers with a cookie or a referral query, and still asks
   for (const reader of readers) expect((await s.worker.fetch(reader))!.status).toBe(410);
 });
 
+// A reader can be signed in to Boardwalk or to a member account in the same browser.
+it("keeps every personal value of a reader out of the shared copy, the origin and the renderer", async () => {
+  const s = setup();
+  const personal = "personal-marker";
+  await s.worker.fetch(request(`?member=${personal}`, { headers: { cookie: `session=${personal}`,
+    referer: `https://admin.njpbs.org/${personal}`, "x-preview": personal } }));
+  expect(s.cache.put).toHaveBeenCalled();
+  for (const [key, stored] of s.entries)
+    expect(JSON.stringify([key, [...stored.headers], await stored.clone().text()])).not.toContain(personal);
+  expect(JSON.stringify([s.getDecision.mock.calls, s.renderContext.mock.calls])).not.toContain(personal);
+  const other = (await s.worker.fetch(request()))!;
+  expect(other.headers.get("x-njpbs-page-cache")).toBe("hit");
+  expect(JSON.stringify([[...other.headers], await other.text()])).not.toContain(personal);
+});
+
 it("does not cache CMS checks, exports or preview origins", async () => {
   for (const path of ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"]) {
     expect(cacheablePageRequest(new Request(`${target.origin}${path}`), path)).toBe(false);
