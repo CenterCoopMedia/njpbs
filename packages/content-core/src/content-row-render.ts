@@ -23,6 +23,7 @@ function photoTextPairs(columns: PageBlock[][]): PageBlock[][][] {
   const [left, right] = columns;
   const paired =
     columns.length === 2 &&
+    left.length > 0 &&
     left.length === right.length &&
     left.every((block, level) => {
       const types = [block.type, right[level].type];

@@ -300,6 +300,8 @@ describe("content row transport", () => {
       "text-3",
       "text-4",
     ]);
+    // A new row has no blocks yet, and it must still render on the page and in the editor.
+    expect(order([])).toEqual(["row"]);
   });
   it("renders an adapter's added-content subset without changing stored order", () => {
     const value = blocks().map((block) => ({ ...block, order: block.order + 4 }));
