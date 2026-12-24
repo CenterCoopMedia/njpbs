@@ -9,23 +9,26 @@ const { digest } = require("../functions/lib/dataset-dependencies.js");
 const { writeApprovedRelease } = require("../functions/lib/dataset-release-approval.js");
 
 /** Documents by path; each read is counted. */
-function store(docs: Record<string, unknown>) {
+function store(docs: Record<string, unknown>, uses: Record<string, unknown>[] = []) {
   const reads: string[] = [];
   const doc = (path: string): unknown => ({ path, get: async () => { reads.push(path); return { data: () => docs[path] }; },
     collection: (name: string) => ({ doc: (id: string) => doc(`${path}/${name}/${id}`) }) });
-  return { firestore: { doc }, reads };
+  const query = (rows: Record<string, unknown>[]): unknown => ({
+    where: (field: string, _is: string, value: unknown) => query(rows.filter((row) => row[field] === value)),
+    limit: () => query(rows), get: async () => ({ empty: !rows.length }) });
+  return { firestore: { doc, collection: () => query(uses) }, reads };
 }
-function approved(reuse: Record<string, string>, archived = false, earlier: Record<string, string> = reuse, publishedUseCount?: number) {
+function approved(reuse: Record<string, string>, archived = false, earlier: Record<string, string> = reuse, shown: number[] = [], marked: number[] = []) {
   const at = (rights: Record<string, string>) => ({ ...datasetRelease(), reuse: { display: "allowed", exports: "allowed", evidence: "Synthetic", note: "Example agency", ...rights } });
   const revision = (n: number, release: ReturnType<typeof at>) => ({ datasetId: "rate", releaseId: "sep", revision: n, digest: digest(release), release,
-    approvedAt: "2026-10-20T14:00:00.000Z" });
+    approvedAt: "2026-10-20T14:00:00.000Z", ...(marked.includes(n) ? { shownPublicly: true } : {}) });
   const first = at(earlier), second = { ...at(reuse), changeKind: "correction", changeNote: "Corrected." };
   return store({
-    "cmsDatasets/rate": { approvedReleaseId: "sep", archived, publishedUseCount },
+    "cmsDatasets/rate": { approvedReleaseId: "sep", archived, publishedUseCount: shown.length },
     "cmsDatasets/rate/releases/sep": { approvedRevision: 2, approvedDigest: digest(second) },
     "cmsDatasets/rate/releases/sep/revisions/1": revision(1, first),
     "cmsDatasets/rate/releases/sep/revisions/2": revision(2, second),
-  });
+  }, shown.map((n) => ({ datasetId: "rate", releaseId: "sep", revision: n })));
 }
 const request = (releaseId: string | null, revision: number | null = null) => ({ datasetId: "rate", releaseId, revision, format: "csv" });
 
@@ -69,17 +72,23 @@ describe("dataset download reader", () => {
   });
   it("withdraws a file when the dataset is archived or export rights are denied, not when the license is empty", async () => {
     expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }, true), request: request(null) })).toEqual({ kind: "gone" });
-    // Unknown export rights open the file when a public page uses the dataset, so an unused one stays private.
-    for (const [publishedUseCount, kind] of [[undefined, "gone"], [0, "gone"], [1, "download"]] as const)
-      for (const revision of [null, 1])
-        expect((await readDatasetDownload({ ...approved({ exports: "unknown" }, false, { exports: "unknown" }, publishedUseCount), request: request(revision && "sep", revision) })).kind).toBe(kind);
-    expect((await readDatasetDownload({ ...approved({ exports: "denied" }, false, {}, 1), request: request(null) })).kind).toBe("gone");
-    for (const license of [{}, { license: "" }] as Record<string, string>[]) {
-      // Someone without the publisher right may have approved it while it had no public file.
-      expect(await readDatasetDownload({ ...approved(license), request: request(null) })).toEqual({ kind: "gone" });
-      expect(await readDatasetDownload({ ...approved(license, false, license, 1), request: request(null) })).toMatchObject({ kind: "download", projection: { revision: 2 } });
-    }
+    expect((await readDatasetDownload({ ...approved({ exports: "denied" }, false, {}, [2]), request: request(null) })).kind).toBe("gone");
     expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0", exports: "denied" }), request: request("sep", 2) })).toEqual({ kind: "gone" });
+  });
+  it.each([{ license: "" }, {}, { exports: "unknown", license: "CC BY 4.0" }] as Record<string, string>[])(
+  "opens a revision that may have had no publisher only after a published figure shows it (%o)", async (rights) => {
+    const read = async (shown: number[], marked: number[], revision: number | null) =>
+      (await readDatasetDownload({ ...approved(rights, false, rights, shown, marked), request: request(revision && "sep", revision) })).kind;
+    expect(await read([], [], null)).toBe("gone");
+    expect(await read([2], [], null)).toBe("download");
+    // Another revision on a page does not open an earlier one that no figure showed.
+    expect(await read([2], [], 1)).toBe("gone");
+    // After a correction the page still has the earlier revision, and both addresses are open.
+    expect(await read([1], [1, 2], null)).toBe("download");
+    expect(await read([1], [1, 2], 1)).toBe("download");
+    expect(await read([2], [1, 2], 1)).toBe("download");
+    // Without a published use, all are closed again.
+    expect(await read([], [1, 2], null)).toBe("gone");
   });
   it("refuses a malformed request and a revision that fails its digest", async () => {
     await expect(readDatasetDownload({ ...approved({}), request: { ...request(null), format: "xml" } })).rejects.toMatchObject({ invalidRequest: true });
@@ -109,9 +118,11 @@ describe("dataset download reader", () => {
     add("archived", "Archived", "allowed", { archived: true });
     add("unused", "Unused", "allowed", { publishedUseCount: 0 });
     add("damaged", "Damaged", "allowed");
+    // Its page shows another release, so its latest file is closed.
+    add("pinned", "Pinned", "allowed");
     docs["cmsDatasets/damaged/releases/sep"].approvedDigest = "x";
-    const { firestore } = store(docs);
-    const collection = (name: string) => ({ where: (field: string, operator: string, value: number) => ({ limit: (limit: number) => ({ get: async () => {
+    const { firestore } = store(docs, ["a", "b"].map((datasetId) => ({ datasetId, releaseId: "sep", revision: 1 })));
+    const collection = (name: string) => name === "cmsDatasetUses" ? firestore.collection() : ({ where: (field: string, operator: string, value: number) => ({ limit: (limit: number) => ({ get: async () => {
       expect([name, operator, limit]).toEqual(["cmsDatasets", ">", 201]);
       const found = Object.entries(docs).filter(([path, doc]) => path.split("/").length === 2 && Number(doc[field] ?? 0) > value).map(([path]) => ({ id: path.split("/")[1] }));
       return { size: found.length, docs: found };
