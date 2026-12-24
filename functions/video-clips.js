@@ -827,11 +827,14 @@ async function settleUnconfirmedExport({ firestore, aws, config, now, snapshot }
     }
     const row = await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId));
     const asset = row.exists ? parseSourceMediaAsset(row.id, row.data()) : null;
-    const ended = sameClipSource(asset, job)
+    // A finished file stays good when only the viewing copy changed in between.
+    const sameSource = changes.phase === "ready" ? sameClipOriginal : sameClipSource;
+    const ended = sameSource(asset, job)
       ? changes
       : { phase: "failed", active: false, retryable: false, errorCode: "source_unavailable" };
     tx.update(snapshot.ref, {
       ...processingChanges(current, ended, now()),
+      completedAt: new Date(now()).toISOString(),
       leaseUntil: 0,
       leaseOwner: null,
       purgeAt: new Date(now() + 30 * 86400 * 1000),

@@ -155,6 +155,14 @@ describe("private clip exports", () => {
       await tick(db, async () => ({ status: "SUCCEEDED", output: JSON.stringify({ id, attemptId: job.attemptId, web: ready(job).output }) }));
       expect(getJob(db, id)).toMatchObject({ phase: "ready", active: false, errorCode: null, purgeAt: new Date(now + 30 * 86400 * 1000) });
     });
+    it("becomes ready when only the viewing copy changed in between, with the time of the result", async () => {
+      const { db, id, job } = await unconfirmed();
+      getJob(db, id).completedAt = new Date(now).toISOString();
+      db.records.get("mediaSourceAssets/asset").rendition.web.objectVersionId = "new-viewing-copy";
+      const later = now + 3 * 3600_000;
+      await tick(db, async () => ({ status: "SUCCEEDED", output: JSON.stringify({ id, attemptId: job.attemptId, web: ready(job).output }) }), later);
+      expect(getJob(db, id)).toMatchObject({ phase: "ready", completedAt: new Date(later).toISOString() });
+    });
     it.each([
       ["failed", async () => ({ status: "FAILED" })],
       ["never started", named("ExecutionDoesNotExist")],
