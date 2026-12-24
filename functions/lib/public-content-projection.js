@@ -504,7 +504,7 @@ function selectedAssets(usage, available) {
   return output;
 }
 
-function preparePublicPage({ pageId, document, now }) {
+function preparePublicPage({ pageId, document, now, measureFigures = true }) {
   const definition = publicPageDefinition(pageId);
   if (!definition) fail(`Unknown public page ${String(pageId)}`, 404);
   if (document === null || document === undefined) {
@@ -533,7 +533,7 @@ function preparePublicPage({ pageId, document, now }) {
     fail("Published snapshot must be an object");
   }
   const snapshot = document.published;
-  require("./dataset-dependencies").validateFrozenDatasetFigures(snapshot);
+  require("./dataset-dependencies").validateFrozenDatasetFigures(snapshot, { measure: measureFigures });
   if (document.template !== undefined && document.template !== definition.template) {
     fail(`Public page ${pageId} has the wrong editor template`);
   }
@@ -617,7 +617,8 @@ function preparePublicPage({ pageId, document, now }) {
   };
 }
 
-// Navigation needs only admitted identities, never Page bodies or working values.
+// Navigation needs only admitted identities, never Page bodies or working values. Every Post read asks for them, so
+// the size of a Page's figures is checked where that Page is published and served, not here.
 function publicPageNavigationIdentity({ pageId, document, now }) {
   if (
     !publicPageDefinition(pageId) ||
@@ -626,7 +627,7 @@ function publicPageNavigationIdentity({ pageId, document, now }) {
     !admitted(document, document.published, now)
   )
     return null;
-  const { result } = preparePublicPage({ pageId, document, now });
+  const { result } = preparePublicPage({ pageId, document, now, measureFigures: false });
   return result.state === "live" ? { pageId, path: result.page.path } : null;
 }
 
