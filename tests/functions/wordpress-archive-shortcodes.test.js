@@ -411,4 +411,9 @@ it("shows a small table of the old site inside its story", () => {
   // The other table has no data in the list. Its code does not reach the page, and the report counts it.
   expect(JSON.stringify(blocks)).not.toContain("sal17");
   expect(report.issues.map(({ code }) => code)).toEqual(["shortcode"]);
+  // The text of a theme block is in its comment, as JSON.
+  const box = JSON.stringify({ data: { title: "Data", content: 'Before. [datatable slug="Hospital stats"] After.' } });
+  const boxed = convert(story("1", { html: `<!-- wp:acf/spotlight-content-sidebar ${box} /-->` }), [], { tables: new Map([["hospitalstats", table]]) });
+  expect(boxed.blocks.map(({ type }) => type)).toEqual(["prose", "data_table", "prose"]);
+  expect(JSON.stringify(boxed.blocks)).toMatch(/Before\..*Mercy.*After\./);
 });

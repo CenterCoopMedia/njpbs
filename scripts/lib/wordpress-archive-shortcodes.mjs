@@ -386,7 +386,7 @@ export function storyBodyHtml(story, lookup) {
       url: target.permalink,
       photo: !hidesPhotos(target) && target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
     });
-  let html = chartFrames(themeBlocks(dataTables(story.html, lookup, insert), { lookup, insert, linkedCard, storyCard }))
+  let html = chartFrames(dataTables(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }), lookup, insert))
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )
