@@ -10,6 +10,7 @@ import {
   type NjDecidesSettingsTransport,
   type NjDecidesValues,
 } from "../src/components/NjDecidesSettings";
+import { SettingsVersionsContext } from "../src/components/SettingsVersions";
 import {
   HttpError,
   type GetSettingsResponse,
@@ -341,6 +342,35 @@ describe("NJ Decides brand settings", () => {
     expect(preview.querySelector("img.nj-decides-band__background[src='/media/custom-background.png']"))
       .not.toBeNull();
     expect(loadMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the images of an earlier published version in the preview", async () => {
+    const earlier = values({ logoAssetId: "custom-logo", logoAlt: "Custom election logo" });
+    const loadMedia = vi.fn(async () => ({
+      success: true as const,
+      records: [mediaAsset("custom-logo")],
+      total: 1,
+      allCount: 1,
+      page: 1,
+      pageCount: 1,
+      categoryCounts: {},
+      kindCounts: { image: 1 },
+    }));
+    const versions = [{ version: 2, publishedAt: "2026-10-20T16:00:00.000Z", publishedBy: null, values: earlier }];
+    render(
+      <SettingsVersionsContext.Provider value={async () => versions}>
+        <NjDecidesSettings {...transport({ loadMedia })} />
+      </SettingsVersionsContext.Provider>,
+    );
+    const details = (await screen.findByText("Earlier published versions")).closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    fireEvent.click(await screen.findByRole("button", { name: "Use version 2" }));
+
+    const preview = await screen.findByLabelText("Proposed NJ Decides band preview");
+    await waitFor(() => expect(within(preview).getByRole("img", {
+      name: "Custom election logo",
+    })).toHaveAttribute("src", "/media/custom-logo.png"));
   });
 
   it("keeps a missing saved image explicit without adding media reads", async () => {

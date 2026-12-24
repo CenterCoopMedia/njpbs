@@ -17,6 +17,7 @@ import {
 } from "../lib/site-navigation-presentation";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_SITE_NAVIGATION,
@@ -184,6 +185,16 @@ function canonicalValues(draft: Draft): SiteNavigationValues {
 
 function draftFromValues(values: SiteNavigationValues): Draft {
   return JSON.parse(JSON.stringify(values)) as Draft;
+}
+
+// Navigation versions published before Posts browsing was arranged do not hold that arrangement, and
+// the server refuses a save that drops it. A restored version keeps the saved arrangement it lacks.
+function keepSavedPostsBrowse(next: Draft, saved: SiteNavigationValues): Draft {
+  const browse = draftFromValues(saved).postsBrowse;
+  if (!browse) return next;
+  if (!next.postsBrowse) return { ...next, postsBrowse: browse };
+  if (!browse.archiveLayout || next.postsBrowse.archiveLayout) return next;
+  return { ...next, postsBrowse: { ...next.postsBrowse, archiveLayout: browse.archiveLayout } };
 }
 
 function valuesEqual(left: SiteNavigationValues, right: SiteNavigationValues): boolean {
@@ -1413,6 +1424,16 @@ export function SiteNavigationSettings({
               {actionState.message ?? "The site navigation could not be published. Try again."}
             </InlineMessage>
           ) : null}
+          <SettingsVersions
+            settingsId={SITE_NAVIGATION_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={draftFromValues}
+            onReplace={(next) => update(() => keepSavedPostsBrowse(next, loadState.values))}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}

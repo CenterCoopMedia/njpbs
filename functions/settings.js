@@ -18,6 +18,7 @@ const {
   prepareSettingsPublication,
   prepareSettingsRetry,
 } = require("./lib/settings-publication");
+const { readPublishedSettingsVersions } = require("./lib/settings-versions");
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
@@ -69,6 +70,7 @@ const NJ_DECIDES_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]
 
 const ROOT_FIELDS = new Set(["schemaVersion", "values", "version", "published"]);
 const GET_FIELDS = new Set(["id"]);
+const GET_SETTINGS_FIELDS = new Set(["id", "publishedVersions"]);
 const PUBLISH_FIELDS = new Set(["id", "baseVersion", "publicationTransport"]);
 const SAVE_FIELDS = new Set(["id", "values", "createOnly", "baseVersion"]);
 
@@ -118,7 +120,11 @@ function validateIdRequest(body, allowed) {
 }
 
 function validateGetSettingsRequest(body) {
-  return validateIdRequest(body, GET_FIELDS);
+  const requestError = validateIdRequest(body, GET_SETTINGS_FIELDS);
+  if (requestError) return requestError;
+  return body.publishedVersions === undefined || body.publishedVersions === true
+    ? null
+    : "publishedVersions must be true";
 }
 
 function validateGetPublishedSettingsRequest(body) {
@@ -448,6 +454,16 @@ function createCmsGetSettingsHandler(deps = {}) {
       requireSettingsManager(user);
       const schema = requireCurrentSchema(req.body.id, settingsSchemas);
       if (!schema) throw new Error("The admitted CMS settings schema is missing");
+      if (req.body.publishedVersions) {
+        const versions = await readPublishedSettingsVersions({
+          firestore,
+          collection: SETTINGS_COLLECTION,
+          id: req.body.id,
+          schema,
+        });
+        res.status(200).json({ success: true, id: req.body.id, versions });
+        return;
+      }
 
       const snapshot = await firestore.collection(SETTINGS_COLLECTION).doc(req.body.id).get();
       if (!snapshot.exists) {

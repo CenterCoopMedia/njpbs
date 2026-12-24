@@ -158,6 +158,45 @@
   padding: var(--cms-editor-content-padding);
   align-content: start;
 }
+.settings-versions {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+.settings-versions > :not(.ui-button) {
+  width: 100%;
+}
+.settings-versions > div:empty {
+  display: none;
+}
+.settings-versions summary {
+  cursor: pointer;
+}
+.settings-versions-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-versions-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.settings-versions-list .ui-button {
+  flex: none;
+}
+.settings-versions-list p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.settings-versions-list p > .muted {
+  display: block;
+}
 .settings-section-inspector > .ui-inspector-resize {
   left: 0;
   z-index: 2;
