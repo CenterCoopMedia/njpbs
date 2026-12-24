@@ -52,7 +52,7 @@ import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/sr
 import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
 import type { DatasetPublicProjection } from "../../../packages/content-core/src/data-figure";
 import { PluginEmbedPreview } from "../components/PluginEmbedPreview";
-import { contentPagesPath, guidePath, pluginDatasetPath, pluginsPath } from "../lib/routes";
+import { contentPagesPath, figureChoiceFor, guidePath, pluginDatasetPath, pluginsPath } from "../lib/routes";
 import {
   Button,
   buttonClassName,
@@ -1858,7 +1858,15 @@ const EMBED_PROBLEMS: Record<NonNullable<PluginEmbedOption["problem"]>, string> 
   feed: "This chart can go on a page after a publisher approves the first feed for its data.",
 };
 
-function PluginEmbedRow({ embed, status }: { embed: PluginEmbedOption; status: PluginStatus }) {
+function PluginEmbedRow({
+  embed,
+  canPlace,
+  status,
+}: {
+  embed: PluginEmbedOption;
+  canPlace: boolean;
+  status: PluginStatus;
+}) {
   const { getIdToken } = useAuth();
   const { datasetId } = embed;
   const [projection, setProjection] = useState<DatasetPublicProjection | null>(null);
@@ -1883,6 +1891,15 @@ function PluginEmbedRow({ embed, status }: { embed: PluginEmbedOption; status: P
     <li className="plugins-connection">
       <div className="plugins-connection-head">
         <strong>{embed.title}</strong>
+        {datasetId && canPlace ? (
+          <Link
+            className={buttonClassName("secondary")}
+            to={contentPagesPath(figureChoiceFor(datasetId, embed))}
+            aria-label={`Place on a page: ${embed.title}`}
+          >
+            Place on a page
+          </Link>
+        ) : null}
       </div>
       {embed.problem ? <p className="plugins-muted">{EMBED_PROBLEMS[embed.problem]}</p> : null}
       {projection ? (
@@ -1897,7 +1914,7 @@ function PluginEmbedRow({ embed, status }: { embed: PluginEmbedOption; status: P
 }
 
 /** The charts that the active version draws, each with approved values. */
-function PluginEmbeds({ api, status }: { api: PluginApi; status: PluginStatus }) {
+function PluginEmbeds({ api, status, canPlace }: { api: PluginApi; status: PluginStatus; canPlace: boolean }) {
   const [embeds, setEmbeds] = useState<PluginEmbedOption[] | null>(null);
   const [error, setError] = useState("");
   const pluginId = status.plugin.id;
@@ -1923,7 +1940,7 @@ function PluginEmbeds({ api, status }: { api: PluginApi; status: PluginStatus })
   return (
     <ul className="plugins-connections">
       {embeds.map((embed) => (
-        <PluginEmbedRow key={`${embed.id}:${embed.digest}`} embed={embed} status={status} />
+        <PluginEmbedRow key={`${embed.id}:${embed.digest}`} embed={embed} canPlace={canPlace} status={status} />
       ))}
     </ul>
   );
@@ -2100,9 +2117,9 @@ function PluginDetail({
             <Panel className="plugins-section">
               <h3>Charts for pages</h3>
               {plugin.enabled ? (
-                <PluginEmbeds api={api} status={status} />
+                <PluginEmbeds api={api} status={status} canPlace={canAct} />
               ) : (
-                <p className="plugins-muted">Turn the plugin on to see its charts.</p>
+                <p className="plugins-muted">Turn the plugin on to see its charts and place them.</p>
               )}
             </Panel>
           ) : null}

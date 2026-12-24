@@ -527,8 +527,8 @@ Later valid feeds publish while the connection remains on.
   Choose a page, then use **Add**
   and **Data figure** in its editor. Boardwalk selects the connected dataset
   for the first figure you add and uses its latest approved release. Save and
-  publish the page through its usual controls. Plugin embeds will use their
-  own placement flow when embed delivery ships.
+  publish the page through its usual controls. A plugin's own chart is placed
+  the same way ("Placing an embed" below).
 - **Framed embeds.** `/plugin-embeds/<plugin id>/<embed id>/<dataset id>/` on
   the public site serves the active version's embed file with approved data
   inserted (the delivery rules are in the author guide, section 8).
@@ -557,17 +557,21 @@ Later valid feeds publish while the connection remains on.
   block must follow the latest approved release, because the embed does. Each
   size has a set height for phones and for wider screens
   (`packages/content-core/src/data-figure.css`), so the page does not move.
-- **Staff list.** The `embeds` action of `cmsPlugins` gives staff the
+- **Placing an embed.** The `embeds` action of `cmsPlugins` gives staff the
   embeds of every enabled plugin, each with its dataset or the reason it cannot
   be placed. A plugin's page lists them under **Charts for pages** with a
-  preview.
+  preview and **Place on a page**. The page address carries the choice as
+  `figure=<dataset id>.<plugin id>.<embed id>`
+  (`parseFigureChoice` in `admin/src/lib/routes.ts`). Every data figure whose
+  dataset has an embed, in a page or a story, has a **Chart** choice.
 - **Staff preview.** The admin reads the embed's page from the plugin file
   route, fills it with `fillPluginEmbed` as the public address does, and shows
   it in a frame with no scripts, forms or windows
   (`admin/src/lib/plugin-embed-page.ts`). It works before the data is public.
   Its policy allows only files in the page's own folder. The frame keeps the
   admin origin so Boardwalk can measure the content: when the chart is higher
-  than its box on a phone or a computer, the preview says so.
+  than its box on a phone or a computer, the preview says so and offers the
+  next size. The private preview site shows a short note in place of the chart.
 - **Content security policy.** `frame-src` lists the site itself in both
   definitions, `packages/content-core/src/public-security-headers.ts` and
   `site/public/_headers`. The public policy is report-only today ([security

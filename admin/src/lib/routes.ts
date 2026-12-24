@@ -8,6 +8,8 @@
 // the content layout, and back the tests. The route-tree wiring that consumes these lives in
 // src/routes/.
 import { validDatasetId } from "../../../packages/content-core/src/datasets";
+import type { DataFigureData } from "../../../packages/content-core/src/data-figure";
+import { validPluginSlug } from "../../../packages/content-core/src/plugin-embed";
 import { isRecordKind } from "./content-vocab";
 import type { RouteCategory } from "./perf-receipts";
 import { encodeContentQuery, type ContentQuery } from "./content-query";
@@ -230,17 +232,34 @@ export function parseMediaWorkspacePath(pathname: string): MediaWorkspaceRoute {
 
 // The page directory is the CMS front door: editors start with the public page they intend to
 // change, while reusable structured records live in the secondary library route below.
-export function contentPagesPath(figureDatasetId?: string): string {
-  return pageFigurePath(ROUTE_PATHS.content, figureDatasetId);
+export function contentPagesPath(figureChoice?: string): string {
+  return pageFigurePath(ROUTE_PATHS.content, figureChoice);
 }
 
-function pageFigurePath(path: string, datasetId?: string): string {
-  return validDatasetId(datasetId) ? `${path}?${new URLSearchParams({ figure: datasetId })}` : path;
+function pageFigurePath(path: string, choice?: string): string {
+  return parseFigureChoice(choice) ? `${path}?${new URLSearchParams({ figure: choice! })}` : path;
 }
 
-export function pageFigureDataset(search: string | URLSearchParams): string | undefined {
+/**
+ * The figure that staff chose on the plugin page: `<dataset id>`, or `<dataset id>.<plugin id>.<embed id>` for a
+ * chart that the plugin draws. The page address carries it from the plugin to the page editor.
+ */
+export function figureChoiceFor(datasetId: string, embed: { plugin: string; id: string }): string {
+  return `${datasetId}.${embed.plugin}.${embed.id}`;
+}
+
+export function parseFigureChoice(
+  choice: string | null | undefined,
+): Pick<DataFigureData, "datasetId" | "embed"> | undefined {
+  const [datasetId, plugin, id, ...rest] = choice?.split(".") ?? [];
+  if (!validDatasetId(datasetId) || rest.length) return undefined;
+  if (plugin === undefined) return { datasetId };
+  return validPluginSlug(plugin) && validPluginSlug(id) ? { datasetId, embed: { plugin, id } } : undefined;
+}
+
+export function pageFigureChoice(search: string | URLSearchParams): string | undefined {
   const value = new URLSearchParams(search).get("figure");
-  return validDatasetId(value) ? value : undefined;
+  return value && parseFigureChoice(value) ? value : undefined;
 }
 
 export function postTemplatesPath(id?: string): string {
@@ -310,8 +329,8 @@ export function editRecordPath(type: RecordKind, id: string): string {
 
 // Edit one canonical public page by its real page id. The page registry separately maps that id
 // to a block-editor template, so pages that share a template never share an address or document.
-export function editPagePath(pageId: PublicPageId, figureDatasetId?: string): string {
-  return pageFigurePath(`${ROUTE_PATHS.content}/pages/${pageId}/edit`, figureDatasetId);
+export function editPagePath(pageId: PublicPageId, figureChoice?: string): string {
+  return pageFigurePath(`${ROUTE_PATHS.content}/pages/${pageId}/edit`, figureChoice);
 }
 
 export function publishQueuePath(): string {

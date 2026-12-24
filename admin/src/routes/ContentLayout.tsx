@@ -14,7 +14,7 @@ import { canBrowseContentPages, canManageContentRecords, canSaveContent, canUseC
 import {
   contentLibraryPath,
   contentPagesPath,
-  pageFigureDataset,
+  pageFigureChoice,
   createRecordPath,
   editPagePath,
   editRecordPath,
@@ -95,7 +95,7 @@ export function ContentLayout() {
   useEffect(() => {
     if (contentRoute.kind !== "page-list" || !location.search) return;
     const params = new URLSearchParams(location.search);
-    if (params.has("page_q") || params.has("page_section") || pageFigureDataset(params)) return;
+    if (params.has("page_q") || params.has("page_section") || pageFigureChoice(params)) return;
     navigate(`${contentLibraryPath()}${location.search}${location.hash}`, { replace: true });
   }, [contentRoute.kind, location.hash, location.search, navigate]);
 
@@ -374,7 +374,7 @@ export function ContentLayout() {
           principal={principal}
           canArchiveLibrary={canManageRecords}
           surface={effectiveSurface}
-          figureDatasetId={effectiveSurface?.kind === "page" ? pageFigureDataset(location.search) : undefined}
+          figureChoice={effectiveSurface?.kind === "page" ? pageFigureChoice(location.search) : undefined}
           onNavigateSurface={navigateToSurface}
           onSavingChange={setSaving}
           onDirtyChange={setDirty}

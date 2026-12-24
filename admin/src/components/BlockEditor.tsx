@@ -39,6 +39,8 @@ import { ContentRowCanvas, type ContentSectionFrame } from "./ContentRowCanvas";
 import { contentSiblings, type ContentDestination } from "../lib/content-row-editing";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { nextDataHubSection } from "../lib/data-hub-page-seed";
+import { parseFigureChoice } from "../lib/routes";
+import { isDataFigureData } from "../../../packages/content-core/src/data-figure";
 import type { DataHubFigure } from "../../../packages/content-core/src/data-hub-reporting";
 import {
   forwardRef,
@@ -122,7 +124,7 @@ interface BlockEditorProps {
   onReportingSelectionChange?: BlockReportingSelectionHandler;
   section: SectionId;
   pageId?: PublicPageId;
-  figureDatasetId?: string;
+  figureChoice?: string;
   pageTitle?: string;
   pageDescription?: string;
   homeCompositionVersion?: 1 | 2;
@@ -350,7 +352,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     supplementalOutlineSections,
     onReportingSelectionChange,
     pageId,
-    figureDatasetId,
+    figureChoice,
     pageTitle,
     homeCompositionVersion,
     loadHomeSources,
@@ -444,20 +446,26 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
       } else {
         // The plugin dataset goes on the first figure only. A figure that already shows it, saved or not,
         // counts as placed; once Undo removes that figure, the next one takes the dataset again.
+        const choice = type === "data_figure" ? parseFigureChoice(figureChoice) : undefined;
         const placed = blocksRef.current.some(
-          (block) => block.type === "data_figure" && block.data?.datasetId === figureDatasetId,
+          ({ type: placedType, data }) =>
+            placedType === "data_figure" &&
+            data?.datasetId === choice?.datasetId &&
+            (!choice?.embed ||
+              (isDataFigureData(data) &&
+                data.embed?.plugin === choice.embed.plugin &&
+                data.embed.id === choice.embed.id)),
         );
-        const datasetId = type === "data_figure" && !placed ? figureDatasetId : undefined;
         insertedId = editor.insertContent(
           type,
           destination,
-          datasetId ? { datasetId, version: { mode: "latestApproved" } } : undefined,
+          choice && !placed ? { ...choice, version: { mode: "latestApproved" } } : undefined,
         );
       }
       pendingInsertId.current = insertedId;
       return insertedId;
     },
-    [readOnly, allowedBlockTypes, editor.insertContent, editor.editRows, mintBlockId, figureDatasetId],
+    [readOnly, allowedBlockTypes, editor.insertContent, editor.editRows, mintBlockId, figureChoice],
   );
   // Held by identity, not rebuilt per render: the palette is a prop of every insertion control
   // on the page, and a fresh array each render would re-render all 41 of them on a page at the

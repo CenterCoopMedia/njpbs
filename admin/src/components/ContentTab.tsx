@@ -175,7 +175,7 @@ export function ContentTab({
   previewConfigured = import.meta.env.VITE_CMS_PREVIEW_ENABLED === "true",
   onSavingChange,
   surface,
-  figureDatasetId,
+  figureChoice,
   onNavigateSurface,
   onDirtyChange,
   unsavedProbeRef,
@@ -202,7 +202,7 @@ export function ContentTab({
   // boundary only; routing state passes through it untouched. All optional, so the tab still
   // renders uncontrolled where no router drives it (the shipped shell before #580, and tests).
   surface?: Surface;
-  figureDatasetId?: string;
+  figureChoice?: string;
   onNavigateSurface?: (surface: Surface, options?: { replace?: boolean; committed?: boolean }) => void;
   onDirtyChange?: (dirty: boolean) => void;
   unsavedProbeRef?: MutableRefObject<(() => boolean) | null>;
@@ -1245,7 +1245,7 @@ export function ContentTab({
         />
       ) : null}
       <EditorWorkspace
-        figureDatasetId={figureDatasetId}
+        figureChoice={figureChoice}
         electionSources={electionSources}
         pageDirectoryApi={pageDirectoryApi}
         principal={principal}

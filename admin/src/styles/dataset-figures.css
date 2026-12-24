@@ -137,6 +137,13 @@
   padding: var(--space-4);
 }
 
+.dataset-figure-chart {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
 .dataset-figure-more__field {
   display: grid;
   gap: var(--space-2);

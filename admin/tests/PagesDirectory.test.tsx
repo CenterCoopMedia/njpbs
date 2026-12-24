@@ -27,6 +27,13 @@ describe("PagesDirectory", () => {
     expect(screen.queryByRole("link", { name: "Edit page draft: Home" })).toBeNull();
   });
 
+  it("carries a plugin's chart to the page editor", () => {
+    render(<MemoryRouter initialEntries={["/content?figure=nj-electricity.data-hub.price"]}><PagesDirectory /></MemoryRouter>);
+    expect(screen.getByText(/The first figure you add shows the plugin's chart\./)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Edit page draft: New Jersey by the Numbers" }))
+      .toHaveAttribute("href", "/content/pages/data-hub/edit?figure=nj-electricity.data-hub.price");
+  });
+
   it.each([
     { clear: "input", address: "/content?keep=1&page_section=Support" },
     { clear: "all filters", address: "/content?keep=1" },
