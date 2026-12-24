@@ -66,10 +66,11 @@ published Post has. It leaves out stories that are already Posts.
   copy stops at 50 GB. **Edit** adds the files of that story to the library.
 - `--changed` loads only the stories that a new export of the old site adds or changes. The file must have all
   stories. The import builds each story and compares it with the archive, so a new caption, author name or photo
-  also counts. The preview names each story, and `late.new` and `late.changed` are 0 when nothing is missing.
+  also counts. The preview names each story, and all counts of `late` are 0 when nothing is missing.
   - Use the same files for `--byline-map`, `--kept-photos`, `--gone-players`, `--linked-videos` and `--tables` as in
     the full load.
   - A story that staff have in Boardwalk is never written. `late.inBoardwalk` names it when it changed on the old site.
+  - `late.notLoaded` names a story that the import cannot build. `review` has the reason, such as an unknown author.
   - `late.notOnOldSite` names a story that the old site no longer shows. The import does not remove it here.
   - Copy the files first. A story that loads before its photo is here counts as changed after the photo arrives.
   - The first use after a load by an older version of the script loads every story again.

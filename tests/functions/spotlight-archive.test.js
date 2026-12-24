@@ -254,7 +254,10 @@ it("finds and loads only the stories that a new export changes", async () => {
   const run = async (apply = true, from = file) => {
     const rows = [];
     const { late, archived } = await importSpotlightArchive({ firestore, file: from, changed: true, apply, report: async row => rows.push(row) });
-    const names = rows.filter(({ title }) => title).map(({ action, title }) => `${action}: ${title}`);
+    // The import can never build this story of the fixture.
+    expect(rows.filter(({ title }) => title === "Evening report")).toEqual([expect.objectContaining({ action: "notLoaded" })]);
+    late.notLoaded--;
+    const names = rows.filter(({ title }) => title && title !== "Evening report").map(({ action, title }) => `${action}: ${title}`);
     return { late: Object.fromEntries(Object.entries(late).filter(([, count]) => count)), archived, names };
   };
   const nothing = { late: {}, archived: 0, names: [] };
@@ -304,6 +307,20 @@ it("finds and loads only the stories that a new export changes", async () => {
   expect(await run()).toEqual({ late: { inBoardwalk: 1, notOnOldSite: 1 }, archived: 0,
     names: ["inBoardwalk: Third title", "notOnOldSite: Planned story"] });
   expect((await stories.doc("wp-example-news-64").get()).exists).toBe(true);
+
+  // Staff open the story while the load runs.
+  await firestore.doc(`cmsPosts/${id}`).delete();
+  await writeChanged(file, { 62: { title: "Fourth title" }, 64: planned });
+  const opening = new Proxy(firestore, { get(target, key) {
+    if (key === "bulkWriter") return () => {
+      const writer = target.bulkWriter(), close = writer.close.bind(writer);
+      writer.close = async () => { await target.doc(`cmsPosts/${id}`).set({ type: "post", slug }); return close(); };
+      return writer;
+    };
+    return typeof target[key] === "function" ? target[key].bind(target) : target[key];
+  } });
+  expect(await importSpotlightArchive({ firestore: opening, file, changed: true, apply: true }))
+    .toMatchObject({ late: { changed: 1, inBoardwalk: 1 } });
 
   for (const number of [1, 2, 3]) await stories.doc(`wp-example-news-${number}`).set({ slug: `story-${number}` });
   await expect(run()).rejects.toThrow("Use an export of all stories");

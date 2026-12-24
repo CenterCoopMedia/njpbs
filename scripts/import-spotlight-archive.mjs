@@ -106,7 +106,7 @@ export async function importSpotlightArchive({
         (await firestore.collection(STORIES).select("sha256").get()).docs.map((doc) => [doc.id, doc.data().sha256]),
       )
     : null;
-  const late = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0 };
+  const late = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, notLoaded: 0 };
   const name = (action, id, { title, permalink } = {}) => {
     late[action]++;
     return report({ id, action, title, permalink });
@@ -143,6 +143,7 @@ export async function importSpotlightArchive({
     if (built.error) {
       counts.review[built.error] = (counts.review[built.error] ?? 0) + 1;
       await report({ postId: story.postId, action: "review", reason: built.error });
+      if (held) await name("notLoaded", id, story);
       continue;
     }
     const sha = contentMark(built.story);
@@ -162,7 +163,7 @@ export async function importSpotlightArchive({
       counts.conversionIssues[code] = (counts.conversionIssues[code] ?? 0) + 1;
     if (writer) {
       const ref = firestore.doc(`${STORIES}/${id}`);
-      loaded.push({ id, sha, slug: built.story.slug, assetIds: built.usage.assetIds });
+      loaded.push({ id, story, sha, slug: built.story.slug, assetIds: built.usage.assetIds });
       writes.push(writer.set(ref, built.story), writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
     }
   }
@@ -185,7 +186,10 @@ export async function importSpotlightArchive({
     const removed = new Set(inactive.docs.map((doc) => doc.id));
     const marks = firestore.bulkWriter();
     const marked = [];
-    for (const { id, sha, slug, assetIds } of loaded) {
+    const opened = new Set(posts.docs.map((doc) => doc.id));
+    for (const { id, story, sha, slug, assetIds } of loaded) {
+      // Staff opened this story during the load, so their Post has the text from before the change.
+      if (held && opened.has(id)) await name("inBoardwalk", id, story);
       const reason =
         taken.has(slug) && taken.get(slug) !== id
           ? "address-taken"
