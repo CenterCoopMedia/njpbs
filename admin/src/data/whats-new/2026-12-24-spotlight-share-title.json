@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "NJ Spotlight stories share with their search title",
+  "body": "When an NJ Spotlight story has a Search title and no Social title, a shared link now shows the Search title in place of the headline. The Social title field shows the same words and says \"Using search title\". Enter a Social title to use other words. Other posts do not change.",
+  "prs": []
+}

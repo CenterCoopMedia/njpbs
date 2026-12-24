@@ -14,6 +14,7 @@ import {
   tagsWithPostPresentation,
   type PostPresentation,
 } from "../../../packages/content-core/src/post-formats";
+import { inheritedShareTitle } from "../../../packages/content-core/src/post-share-title";
 import { isPostSidebar } from "../../../packages/content-core/src/post-sidebar";
 import type { StoryCredit } from "../../../packages/content-core/src/story-credits";
 import { Fragment, type ComponentProps, type FormEventHandler, type ReactNode, type Ref } from "react";
@@ -295,8 +296,10 @@ export function RecordFormFields({
     const value = readFieldValue(record, field);
     const postTitleOverride = isPostTitleOverrideField(kind, field);
     const hasPostTitleOverride = postTitleOverride && hasExplicitPostTitle(value);
+    const inheritedTitle =
+      field.path?.[0] === "social" ? inheritedShareTitle(record) : { title: record.title, source: "post" as const };
     const displayedValue = postTitleOverride
-      ? effectivePostTitle(value, record.title)
+      ? effectivePostTitle(value, inheritedTitle.title)
       : kind === "post" && field.key === "tags"
         ? publicPostTopics(postTags)
         : value;
@@ -405,8 +408,14 @@ export function RecordFormFields({
           onAssetSelect={field.kind === "asset" ? (asset) => selectAsset(field, asset) : undefined}
           suggestion={suggestion}
           onUseSuggestion={suggestion ? () => setField(field, suggestion) : undefined}
-          valueStatus={postTitleOverride ? (hasPostTitleOverride ? "Custom title" : "Using post title") : undefined}
-          resetLabel={hasPostTitleOverride ? "Use post title" : undefined}
+          valueStatus={
+            postTitleOverride
+              ? hasPostTitleOverride
+                ? "Custom title"
+                : `Using ${inheritedTitle.source} title`
+              : undefined
+          }
+          resetLabel={hasPostTitleOverride ? `Use ${inheritedTitle.source} title` : undefined}
           onReset={
             hasPostTitleOverride
               ? () => {

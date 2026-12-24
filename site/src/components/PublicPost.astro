@@ -13,6 +13,7 @@ import PermanentRedirect from "./PermanentRedirect.astro";
 import { resolvePublicCreditLinks } from "../lib/public-author-links";
 import { jsonLdHtml, newsArticleJsonLd } from "../lib/structured-data";
 import { liveBlogPostingJsonLd } from "../lib/live-blog-structured-data";
+import { inheritedShareTitle } from "../../../packages/content-core/src/post-share-title.ts";
 import { containsVideo } from "../../../packages/content-core/src/video-block";
 import { isSpanishPostSlug } from "../lib/public-content-routes";
 import { resolveNjDecidesSocialImage } from "../lib/nj-decides-social-images";
@@ -123,7 +124,7 @@ const articleJsonLd =
     description={post.summary || post.excerpt || post.title}
     seoTitle={post.seo?.title?.trim() || undefined}
     seoDescription={post.seo?.description}
-    socialTitle={post.social?.title?.trim() || post.title}
+    socialTitle={post.social?.title?.trim() || inheritedShareTitle(post).title}
     socialDescription={post.social?.description}
     socialImage={socialImage?.url}
     socialImageAlt={socialImage?.alt}
