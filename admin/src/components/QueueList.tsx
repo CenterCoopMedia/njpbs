@@ -1,5 +1,7 @@
 import { Fragment, useState } from "react";
+import { Link } from "react-router";
 import { ActionControl } from "./ui/ActionControl";
+import { SkeletonText } from "./ui/Skeleton";
 import { EmptyState, StatusBadge, TableFrame, type StatusTone } from "./ui/Primitives";
 import { contentStatusTone, displayContentStatus } from "../lib/content-status";
 import type { PublicationRecheckResult } from "../lib/functions";
@@ -7,6 +9,13 @@ import { PublicationRecheckAction } from "./PublicationRecheckAction";
 import { SiteUpdateRetryAction } from "./SiteUpdateRetryAction";
 import type { SiteUpdateRetryResult } from "../lib/site-update-retry";
 import { editRecordPath } from "../lib/routes";
+import {
+  publishedAt,
+  publishedBy,
+  publishedItem,
+  titleTarget,
+  type PublishedTitles,
+} from "../lib/publish-activity-titles";
 
 export interface QueueItem {
   id: string;
@@ -29,7 +38,6 @@ export interface QueueItem {
 }
 
 interface QueueChangeDetail {
-  label: string;
   targetId: string | null;
   sourceVersion: number | null;
   operation: string | null;
@@ -46,7 +54,7 @@ function publicationStatusLabel(status: string, automaticSiteUpdate = false): st
     case "public_unconfirmed":
       return "Needs confirmation";
     case "not_recorded":
-      return "Public check not recorded";
+      return "Not checked on the site yet";
     case "pending":
       return automaticSiteUpdate ? "Site update queued" : "Queued";
     case "failed":
@@ -72,36 +80,14 @@ function nonemptyString(value: unknown): string | null {
 }
 
 function queueChangeDetail(entry: unknown): QueueChangeDetail {
-  if (typeof entry === "string" && entry.trim()) {
-    return {
-      label: entry,
-      targetId: /^cms[A-Z][^/]*\//.test(entry) ? entry : null,
-      sourceVersion: null,
-      operation: null,
-    };
+  if (typeof entry === "string") {
+    return { targetId: /^cms[A-Z][^/]*\//.test(entry) ? entry : null, sourceVersion: null, operation: null };
   }
-  if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-    return {
-      label: "Summary unavailable",
-      targetId: null,
-      sourceVersion: null,
-      operation: null,
-    };
-  }
-
-  const value = entry as Record<string, unknown>;
+  const value = (entry && typeof entry === "object" && !Array.isArray(entry) ? entry : {}) as Record<string, unknown>;
   const collection = nonemptyString(value.collection);
   const id = nonemptyString(value.id);
-  const targetId = collection && id ? `${collection}/${id}` : id;
-  const label =
-    nonemptyString(value.title) ??
-    nonemptyString(value.slug) ??
-    nonemptyString(value.path) ??
-    targetId ??
-    (Object.keys(value).slice(0, 3).join("/") || "Summary unavailable");
   return {
-    label: label || "Summary unavailable",
-    targetId,
+    targetId: collection && id ? `${collection}/${id}` : id,
     sourceVersion:
       Number.isSafeInteger(value.sourceVersion) && Number(value.sourceVersion) > 0 ? Number(value.sourceVersion) : null,
     operation: nonemptyString(value.operation),
@@ -114,35 +100,47 @@ function queueChangeDetails(changes: unknown): QueueChangeDetail[] {
   return [queueChangeDetail(changes)];
 }
 
-function changesSummary(changes: unknown): string {
-  const details = queueChangeDetails(changes);
-  if (details.length === 0) return "Summary unavailable";
-  const isInternalId = (detail: QueueChangeDetail) =>
-    detail.label === detail.targetId && /^cms[A-Z][^/]*\//.test(detail.label);
-  const visibleDetails = details.slice(0, 3);
-  const visible = visibleDetails.filter((detail) => !isInternalId(detail)).map((detail) => detail.label);
-  const unnamedCount = visibleDetails.length - visible.length;
-  if (unnamedCount > 0) {
-    visible.push(
-      `${unnamedCount}${visible.length ? " other" : ""} publication ${unnamedCount === 1 ? "change" : "changes"}`,
-    );
-  }
-  return details.length > visibleDetails.length
-    ? `${visible.join(", ")} +${details.length - visibleDetails.length} more`
-    : visible.join(", ");
-}
-
-function formatTimestamp(timestamp: Date | null | undefined): string {
-  if (!timestamp || Number.isNaN(timestamp.getTime())) return "Time unavailable";
-  return timestamp.toLocaleString();
+/** The first record by its title, its kind below it, and how many more went out with it. */
+function PublishedItemCell({ changes, titles }: { changes: unknown; titles: PublishedTitles | undefined }) {
+  const all = Array.isArray(changes) ? changes : changes === null || changes === undefined ? [] : [changes];
+  if (all.length === 0) return <span className="publication-item-name">Site update</span>;
+  const item = publishedItem(all[0], titles);
+  const more = all.length > 1 ? `and ${all.length - 1} more` : "";
+  return (
+    <div className={titleTarget(all[0]) ? "publication-item publication-item-titled" : "publication-item"}>
+      {item.loading ? (
+        <SkeletonText width="60%" />
+      ) : item.path ? (
+        <Link className="publication-item-name" to={item.path} title={item.name}>
+          {item.name}
+        </Link>
+      ) : (
+        <span className="publication-item-name" title={item.name}>
+          {item.name}
+        </span>
+      )}
+      <span className="publication-item-kind">{[item.kind, more].filter(Boolean).join(", ")}</span>
+    </div>
+  );
 }
 
 function exactTimestamp(timestamp: Date | null | undefined): string {
   return timestamp && !Number.isNaN(timestamp.getTime()) ? timestamp.toISOString() : "Unavailable";
 }
 
-function QueueJobDetails({ item, status }: { item: QueueItem; status: string }) {
-  const changes = queueChangeDetails(item.changes);
+function QueueJobDetails({
+  item,
+  status,
+  titles,
+}: {
+  item: QueueItem;
+  status: string;
+  titles: PublishedTitles | undefined;
+}) {
+  const changes = queueChangeDetails(item.changes).map((change, index) => {
+    const published = publishedItem(Array.isArray(item.changes) ? item.changes[index] : item.changes, titles);
+    return { ...change, name: published.name || published.kind };
+  });
   return (
     <div className="publication-job-detail-content">
       <dl className="publication-job-metadata">
@@ -197,12 +195,12 @@ function QueueJobDetails({ item, status }: { item: QueueItem; status: string }) 
       ) : null}
       {changes.length > 0 ? (
         <section aria-label="Recorded publication changes">
-          <h4>Recorded changes</h4>
+          <h3>Recorded changes</h3>
           <ol className="publication-change-list">
             {changes.map((change, index) => (
-              <li key={`${change.targetId ?? change.label}-${index}`}>
-                <strong>{change.label}</strong>
-                {change.targetId && change.targetId !== change.label ? (
+              <li key={`${change.targetId ?? change.name}-${index}`}>
+                <strong>{change.name}</strong>
+                {change.targetId && change.targetId !== change.name ? (
                   <span>
                     <code>{change.targetId}</code>
                   </span>
@@ -220,10 +218,12 @@ function QueueJobDetails({ item, status }: { item: QueueItem; status: string }) 
 
 export function QueueList({
   items,
+  titles,
   onCheckAgain,
   onRetrySiteUpdate,
 }: {
   items: QueueItem[];
+  titles?: PublishedTitles;
   onCheckAgain?: (queueId: string) => Promise<PublicationRecheckResult>;
   onRetrySiteUpdate?: (queueId: string, control: HTMLButtonElement) => Promise<SiteUpdateRetryResult>;
 }) {
@@ -239,20 +239,20 @@ export function QueueList({
 
   return (
     <TableFrame className="publication-table-frame">
-      <p className="publication-scroll-cue">Scroll sideways for all columns</p>
       <table className="data-table browse-table queue-table" aria-label="Publish activity">
         <thead>
           <tr>
+            <th>Published item</th>
             <th>Result</th>
-            <th>Changes</th>
-            <th>Requested by</th>
-            <th>Submitted</th>
+            <th>Person</th>
+            <th>Time</th>
             <th>Details</th>
           </tr>
         </thead>
         <tbody>
           {items.map((item) => {
             const status = normalizedStatus(item.status);
+            const person = publishedBy(item, titles);
             const submittedAt = exactTimestamp(item.timestamp);
             const expanded = expandedJobs.has(item.id);
             const detailsId = `publication-details-${item.id}`;
@@ -275,6 +275,9 @@ export function QueueList({
             return (
               <Fragment key={item.id}>
                 <tr data-testid="queue-item" data-expanded={expanded ? "true" : "false"}>
+                  <td data-label="Published item" className="content-title">
+                    <PublishedItemCell changes={item.changes} titles={titles} />
+                  </td>
                   <td data-label="Result">
                     <StatusBadge
                       className={publicationStatusClass(status)}
@@ -314,15 +317,15 @@ export function QueueList({
                       />
                     ) : null}
                   </td>
-                  <td data-label="Changes" className="content-title">
-                    {changesSummary(item.changes)}
+                  <td data-label="Person" className="queue-requester">
+                    {person.loading ? <SkeletonText width="70%" /> : person.name}
                   </td>
-                  <td data-label="Requested by" className="queue-requester">
-                    {item.triggeredBy || "Unresolved account"}
-                  </td>
-                  <td data-label="Submitted">
-                    <time dateTime={submittedAt === "Unavailable" ? undefined : submittedAt}>
-                      {formatTimestamp(item.timestamp)}
+                  <td data-label="Time">
+                    <time
+                      dateTime={submittedAt === "Unavailable" ? undefined : submittedAt}
+                      title={item.timestamp?.toLocaleString()}
+                    >
+                      {publishedAt(item.timestamp)}
                     </time>
                   </td>
                   <td data-label="Details">
@@ -348,7 +351,7 @@ export function QueueList({
                 </tr>
                 <tr className="publication-details-row" id={detailsId} hidden={!expanded}>
                   <td colSpan={5}>
-                    <QueueJobDetails item={item} status={status} />
+                    <QueueJobDetails item={item} status={status} titles={titles} />
                   </td>
                 </tr>
               </Fragment>

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Publish activity shows what was published",
+  "body": "Each row now starts with the title of the story, page or setting, and opens it with one click. The person is shown by name. On a phone, the row shows the title, result, person and time without scrolling sideways.",
+  "prs": []
+}

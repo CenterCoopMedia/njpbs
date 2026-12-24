@@ -4,6 +4,7 @@ import { ContentBrowseWorkspace } from "../components/ContentBrowseWorkspace";
 import { QueueSurface } from "../components/QueueSurface";
 import type { RecordListPage } from "../components/RecordList";
 import type { QueueItem } from "../components/QueueList";
+import type { PublishedTitles } from "../lib/publish-activity-titles";
 import type { ContentRecordSummary } from "../lib/content-records";
 import { selectLibraryRecords } from "../lib/content-library";
 import type { Principal } from "../../../packages/content-core/src/rbac";
@@ -17,10 +18,12 @@ export function BrowsingWorkflowSpecimen({
   records,
   recordPage,
   jobs,
+  titles,
 }: {
   records: ContentRecordSummary[];
   recordPage: RecordListPage;
   jobs: QueueItem[];
+  titles: PublishedTitles;
 }) {
   const params = new URLSearchParams(window.location.search);
   const family = params.get("family") ?? "directory";
@@ -46,6 +49,7 @@ export function BrowsingWorkflowSpecimen({
       {family === "queue" ? (
         <QueueSurface
           publishItems={state === "empty" ? [] : jobs}
+          publishedTitles={titles}
           publishRecoveryCount={state === "empty" ? 0 : jobs.filter((job) => job.status === "failed").length}
           publishLoading={state === "loading"}
           publishError={failed && !publishRetried ? "The local fixture could not load publish activity." : null}

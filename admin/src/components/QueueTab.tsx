@@ -18,6 +18,7 @@ import { cmsRecheckPublication } from "../lib/functions";
 import { loadPublishActivitySummary, type PublishActivitySummary } from "../lib/publish-activity";
 import { db } from "../lib/firebase";
 import { useShell } from "../routes/ShellContext";
+import { usePublishedTitles } from "../lib/publish-activity-titles";
 import type { QueueItem } from "./QueueList";
 import { QueueSurface } from "./QueueSurface";
 import { PUBLISH_ATTENTION_LIMIT, PUBLISH_HISTORY_LIMIT, PUBLISH_RECOVERY_LIMIT } from "../lib/listener-limits";
@@ -33,6 +34,8 @@ function valueToDate(value: unknown): Date | null {
   }
   return null;
 }
+
+const WHOLE_SITE = { kind: "site" };
 
 function queueItemFromDoc(id: string, data: DocumentData, settingsAccess: boolean): QueueItem {
   const legacyContext = data.transport === "public-context-no-build-v1";
@@ -97,14 +100,32 @@ function queueItemFromDoc(id: string, data: DocumentData, settingsAccess: boolea
     triggeredBy: requesterEmail ?? requesterId ?? (automaticContext ? "Automatic site update" : null),
     triggeredById: requesterId,
     changes: automaticContext
-      ? ["Site-wide update"]
+      ? [WHOLE_SITE]
       : legacyContext && data.settingsPublication
-        ? ["Site settings update"]
+        ? [{ collection: "cmsSettings", id: data.settingsPublication.id }]
         : legacyContext && data.recordPublication
-          ? [data.recordPublication.family === "programs" ? "Program update" : "Event update"]
+          ? [
+              {
+                collection: "cmsPosts",
+                id: data.recordPublication.documentId,
+                kind: data.recordPublication.family === "programs" ? "program" : "event",
+                sourceVersion: data.recordPublication.sourceVersion,
+              },
+            ]
           : legacyContext && data.libraryCardPublication
-            ? ["Library card update"]
-            : data.changes,
+            ? [
+                {
+                  collection: "cmsPosts",
+                  id: data.libraryCardPublication.recordId,
+                  kind: data.libraryCardPublication.kind,
+                  sourceVersion: data.libraryCardPublication.sourceVersion,
+                },
+              ]
+            : data.transport === "post-no-build-v1" && Array.isArray(data.changes)
+              ? data.changes.map((change) =>
+                  change && typeof change === "object" ? { kind: "post", ...change } : change,
+                )
+              : data.changes,
     timestamp: valueToDate(
       data.triggeredAt ?? (data.transport === "public-context-no-build-v1" ? data.createdAt : undefined),
     ),
@@ -169,7 +190,7 @@ async function readRecoveryQueueItems(
       contextRetry: status === "failed",
       timestamp: valueToDate(createdAt),
       triggeredBy: "Automatic site update",
-      changes: ["Site-wide update"],
+      changes: [WHOLE_SITE],
       error: "The accepted site update did not complete.",
       ...(lastPublicCheck ? { recheckMessage: lastPublicCheck.message, recheckOutcome: lastPublicCheck.outcome } : {}),
     });
@@ -366,13 +387,16 @@ export function QueueTab() {
     } catch {
       if (countRead !== recoveryCountRead.current) return;
       setPublishRecoveryCount(null);
-      setPublishRecoveryError("The recovery count could not be updated. Refresh publish activity.");
+      setPublishRecoveryError("The number of rows that need attention could not be updated. Refresh publish activity.");
     }
   }
+
+  const titles = usePublishedTitles(publishItems, getIdToken, publishAttempt);
 
   return (
     <QueueSurface
       publishItems={publishItems}
+      publishedTitles={titles}
       publishLoading={publishLoading}
       publishError={publishError}
       publishRecoveryError={publishRecoveryError}
