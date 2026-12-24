@@ -5,6 +5,7 @@ const { errorLogFields } = require("./error-log-fields");
 const { PLUGINS, PLUGIN_VERSIONS, connectionRef } = require("./plugin-connections");
 const {
   MAX_PLUGIN_EMBED_FILE_BYTES,
+  MAX_PLUGIN_EMBED_REPLY_BYTES,
   fillPluginEmbed,
   isPluginEmbedRequest,
   pluginEmbedFilePath,
@@ -66,7 +67,8 @@ async function readPluginEmbed({ firestore, unpack, request, log = console }) {
     const html =
       bytes?.length <= MAX_PLUGIN_EMBED_FILE_BYTES &&
       fillPluginEmbed(new TextDecoder().decode(bytes), datasetKey, data.projection);
-    if (html) return { kind: "page", html };
+    const page = { kind: "page", html };
+    if (html && Buffer.byteLength(JSON.stringify(page)) <= MAX_PLUGIN_EMBED_REPLY_BYTES) return page;
     log.error("A plugin embed cannot show this release", { plugin, embed: request.embed, datasetId });
   } catch (error) {
     log.error("A plugin embed could not be read", { plugin, embed: request.embed, ...errorLogFields(error) });

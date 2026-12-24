@@ -22,6 +22,8 @@ export const PLUGIN_EMBED_FILE_TYPES: ReadonlyMap<string, string> = new Map([
   ["woff2", "font/woff2"],
 ]);
 export const MAX_PLUGIN_EMBED_FILE_BYTES = 1024 * 1024;
+/** One reply as JSON. A file grows by a third in base64, and a page grows with the values put into it. */
+export const MAX_PLUGIN_EMBED_REPLY_BYTES = 1536 * 1024;
 
 export interface PluginEmbedRequest {
   plugin: string;
