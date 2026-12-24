@@ -221,6 +221,7 @@ import { createRoot } from "react-dom/client";
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router";
 import { EditorWorkspace, type LoadedRecord, type PageContent, type Surface } from "../components/EditorWorkspace";
 import { QueueList, type QueueItem } from "../components/QueueList";
+import type { PublishedTitles } from "../lib/publish-activity-titles";
 import { TranscriptionCredentials } from "../components/TranscriptionCredentials";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
 import { PluginsSurface } from "../routes/PluginsRoute";
@@ -761,31 +762,78 @@ const QUEUE_ITEMS: QueueItem[] = [
     id: "q1",
     status: "success",
     triggeredBy: "account-3@example.org",
-    changes: ["Home page"],
+    triggeredById: "u1",
+    changes: [{ collection: "cmsPosts", id: "harbor-path", kind: "post", sourceVersion: 4 }],
     timestamp: new Date("2026-07-16T21:40:00"),
   },
   {
     id: "q2",
     status: "publishing",
     triggeredBy: "account-22@example.org",
-    changes: ["Program landing page", "Content page"],
+    triggeredById: "u2",
+    changes: [
+      { collection: "cmsPosts", id: "water-tests", sourceVersion: 7 },
+      { collection: "cmsPosts", id: "screening-night", sourceVersion: 2 },
+      { collection: "cmsPages", id: "about", sourceVersion: 9 },
+    ],
     timestamp: new Date("2026-07-16T21:12:00"),
   },
   {
     id: "q3",
     status: "failed",
     triggeredBy: "account-3@example.org",
-    changes: ["Home page"],
+    triggeredById: "u1",
+    changes: [{ collection: "cmsPages", id: "home", sourceVersion: 31 }],
     timestamp: new Date("2026-07-16T18:03:00"),
   },
   {
     id: "q4",
     status: "pending",
     triggeredBy: "account-4@example.org",
-    changes: ["Content page"],
+    triggeredById: "u3",
+    changes: [{ collection: "cmsSettings", id: "public-homepage-banner" }],
     timestamp: new Date("2026-07-15T09:30:00"),
   },
+  {
+    id: "q5",
+    status: "success",
+    triggeredBy: "account-4@example.org",
+    triggeredById: "u3",
+    changes: [{ collection: "cmsPosts", id: "old-notice", kind: "post", sourceVersion: 3 }],
+    timestamp: new Date("2026-07-14T10:05:00"),
+  },
+  {
+    id: "q6",
+    status: "not_recorded",
+    contextRecheck: true,
+    triggeredBy: "account-3@example.org",
+    triggeredById: "u1",
+    changes: [{ collection: "cmsPosts", id: "river-hour", kind: "program", sourceVersion: 5 }],
+    timestamp: new Date("2026-07-14T08:40:00"),
+  },
 ];
+
+/** What the server answers for the rows above: titles, and one story that somebody deleted. */
+const QUEUE_TITLES: PublishedTitles = {
+  loading: new Set(),
+  found: new Map(
+    [
+      { target: "cmsPosts/harbor-path", kind: "post", title: "Volunteers clear the harbor path after the storm" },
+      {
+        target: "cmsPosts/water-tests",
+        kind: "post",
+        title: "What the new water tests show in twelve towns along the river, and what comes next for each of them",
+      },
+      { target: "cmsPosts/screening-night", kind: "event", title: "Community screening night" },
+      { target: "cmsPosts/river-hour", kind: "program", title: "The River Hour" },
+      { target: "cmsPages/about", kind: "page", title: "About us" },
+      { target: "cmsPages/home", kind: "page", title: "Home" },
+      { target: "cmsPosts/old-notice", kind: "post", deleted: true },
+      { target: "users/u1", kind: null, title: "Jordan Avery" },
+      { target: "users/u2", kind: null, title: "Sam Morgan" },
+    ].map((entry) => [entry.target, entry]),
+  ),
+};
 
 const USERS: AdminUserRecord[] = [
   { id: "u1", email: "account-3@example.org", displayName: "Jordan Avery", accessTier: "owner", active: true },
@@ -1978,9 +2026,16 @@ function BrowsingFamilyShellSpecimen({ page }: { page?: string }) {
       ) : family === "queue" ? (
         <QueueSurface
           publishItems={QUEUE_ITEMS}
+          publishedTitles={QUEUE_TITLES}
           publishLoading={false}
           publishError={null}
           onPublishRefresh={() => {}}
+          onCheckAgain={async (queueId) => ({
+            success: true,
+            queueId,
+            outcome: "confirmed_late",
+            message: "Readers have this version.",
+          })}
           publishRecoveryCount={QUEUE_ITEMS.filter((item) => item.status === "failed").length}
         />
       ) : (
@@ -2790,7 +2845,7 @@ function galleryDelayed<A extends unknown[], T>(load: (...args: A) => Promise<T>
 const FIRST_LOAD_NOTE =
   "The page while it reads its data. Add ?delay=<ms> to watch the loaded page arrive; content that is already on the screen may not move.";
 const renderFirstLoad = (page: FirstLoadPage) => (
-  <FirstLoadSpecimen page={page} delayed={galleryDelayed} jobs={QUEUE_ITEMS} />
+  <FirstLoadSpecimen page={page} delayed={galleryDelayed} jobs={QUEUE_ITEMS} titles={QUEUE_TITLES} />
 );
 const FIRST_LOAD_RECORDS = {
   program: { type: "program", title: "Garden State Stories", status: "published", published: { sourceVersion: 4 } },
@@ -5529,6 +5584,7 @@ export const SHOTS: Shot[] = [
         records={LIBRARY_RECORDS}
         recordPage={{ records: GALLERY_SPONSORS.slice(0, 3), page: 1, pageCount: 1, total: 3 }}
         jobs={QUEUE_ITEMS}
+        titles={QUEUE_TITLES}
       />
     ),
   },
@@ -5637,7 +5693,11 @@ export const SHOTS: Shot[] = [
     page: "/publish-queue",
     title: "Publish queue — populated",
     note: "Every status the list knows: success, publishing, failed, pending.",
-    render: () => <QueueList items={QUEUE_ITEMS} />,
+    render: () => (
+      <MemoryRouter>
+        <QueueList items={QUEUE_ITEMS} titles={QUEUE_TITLES} />
+      </MemoryRouter>
+    ),
   },
   {
     id: "queue-empty",
@@ -5818,14 +5878,14 @@ export const SHOTS: Shot[] = [
               {
                 id: "site-update-pending",
                 status: "pending",
-                changes: ["Site-wide update"],
+                changes: [{ kind: "site" }],
                 triggeredBy: "Automatic site update",
                 automaticSiteUpdate: true,
               },
               {
                 id: "site-update-failed",
                 status: "failed",
-                changes: ["Site-wide update"],
+                changes: [{ kind: "site" }],
                 triggeredBy: "Automatic site update",
                 automaticSiteUpdate: true,
                 error: "The accepted site update did not complete.",

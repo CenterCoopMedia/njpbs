@@ -194,6 +194,7 @@ async function attachThumbnailUrls(
 
 const LIBRARY_VIEW = "library";
 const PUBLISH_ACTIVITY_VIEW = "publish_activity";
+const PUBLISH_ACTIVITY_TITLES_VIEW = "publish_activity_titles";
 const FORBIDDEN_MESSAGE = "You do not have permission to list content.";
 
 function summarizeContentDocument(document) {
@@ -396,6 +397,7 @@ function requestView(body) {
   const view = body?.view ?? LIBRARY_VIEW;
   return view === LIBRARY_VIEW ||
     view === PUBLISH_ACTIVITY_VIEW ||
+    view === PUBLISH_ACTIVITY_TITLES_VIEW ||
     view === "pages" ||
     view === "data-hub-reporting" ||
     view === "published-vocabulary" ||
@@ -574,6 +576,31 @@ function createCmsListContentHandler(deps = {}) {
         }
         const summary = await readPublishActivitySummary(firestore, req.body?.includePostProofRecovery === true);
         res.status(200).json({ success: true, ...summary });
+        return;
+      }
+
+      if (view === PUBLISH_ACTIVITY_TITLES_VIEW) {
+        // The same access as the page's own summary; each record then has its own read decision.
+        if (!hasCapability(user.principal, "settings.manage")) {
+          throw new ListRejection(403, FORBIDDEN_MESSAGE);
+        }
+        const activity = require("./lib/publish-activity-titles");
+        const targets = activity.parseTitleTargets(req.body?.targets);
+        const accounts = activity.parseAccounts(req.body?.people);
+        if (targets === null || accounts === null) {
+          res.status(400).json({ error: "targets and people must be bounded lists of content addresses and accounts" });
+          return;
+        }
+        const [titles, people] = await Promise.all([
+          activity.readPublishActivityTitles({
+            firestore,
+            principal: user.principal,
+            targets,
+            hidden: fixture ? `${fixture.collection}/${fixture.id}` : undefined,
+          }),
+          activity.readPublishActivityPeople(firestore, accounts),
+        ]);
+        res.status(200).json({ success: true, titles, people });
         return;
       }
 

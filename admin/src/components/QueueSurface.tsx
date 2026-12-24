@@ -6,10 +6,12 @@ import type { SiteUpdateRetryResult } from "../lib/site-update-retry";
 import { AsyncActionButton, Button, InlineMessage, Panel, StatusBadge } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { QueueList, type QueueItem } from "./QueueList";
+import type { PublishedTitles } from "../lib/publish-activity-titles";
 import "../workflow-surfaces.css";
 
 export interface QueueSurfaceProps {
   publishItems: QueueItem[];
+  publishedTitles?: PublishedTitles;
   publishLoading: boolean;
   publishError: string | null;
   publishRecoveryError?: string | null;
@@ -34,6 +36,7 @@ export function QueueSurface(props: QueueSurfaceProps) {
 
 function QueueSurfaceContent({
   publishItems,
+  publishedTitles,
   publishLoading,
   publishError,
   publishRecoveryError,
@@ -65,10 +68,7 @@ function QueueSurfaceContent({
       <div className="surface-intro">
         <div>
           <h2 id="queue-heading">Publish activity</h2>
-          <p>
-            Latest 100 requests, active requests, and the latest failed requests and up to 100 public checks that need
-            recovery. Completed jobs do not prove that every saved draft is live.
-          </p>
+          <p>What was sent to the public site, newest first. Anything that needs a second look stays in the list.</p>
         </div>
         <WorkspaceBrowseToolbar>
           <AsyncActionButton
@@ -87,18 +87,18 @@ function QueueSurfaceContent({
           <div className="queue-section-heading">
             <div className="queue-summary-badges">
               <StatusBadge tone={activePublishCount > 0 ? "pending" : "neutral"}>
-                {activePublishCount} {activePublishCount === 1 ? "active deployment" : "active deployments"}
+                {activePublishCount} publishing
               </StatusBadge>
               {/* The same server count as Home, above the table instead of left to be
                   found by scrolling. */}
               {publishRecoveryCount ? (
                 <StatusBadge tone="failed">
                   {/* Short enough to stay beside the first badge on a phone. */}
-                  {publishRecoveryCount} {publishRecoveryCount === 1 ? "needs recovery" : "need recovery"}
+                  {publishRecoveryCount} {publishRecoveryCount === 1 ? "needs attention" : "need attention"}
                 </StatusBadge>
               ) : publishRecoveryLoading ? (
                 <span role="status">
-                  <StatusBadge tone="neutral">Checking recovery requests</StatusBadge>
+                  <StatusBadge tone="neutral">Checking what needs attention</StatusBadge>
                 </span>
               ) : null}
             </div>
@@ -115,7 +115,7 @@ function QueueSurfaceContent({
         ) : null}
         {publishError ? (
           <InlineMessage tone="error" title="Publish activity could not be loaded">
-            <span>{publishError} No deployment requests were changed.</span>
+            <span>{publishError} Nothing was changed.</span>
             <Button onClick={onPublishRefresh}>Try loading publish activity again</Button>
           </InlineMessage>
         ) : null}
@@ -123,11 +123,11 @@ function QueueSurfaceContent({
           <InlineMessage
             className="queue-recovery-warning"
             tone="warning"
-            title="Some recovery requests could not be loaded"
+            title="Some rows that need attention could not be loaded"
           >
             <span>{publishRecoveryError}</span>
             <Button size="comfortable" onClick={onPublishRefresh}>
-              Retry recovery checks
+              Try again
             </Button>
           </InlineMessage>
         ) : null}
@@ -137,14 +137,19 @@ function QueueSurfaceContent({
           </div>
         ) : null}
         {!publishLoading && !publishError ? (
-          <QueueList items={publishItems} onCheckAgain={onCheckAgain} onRetrySiteUpdate={onRetrySiteUpdate} />
+          <QueueList
+            items={publishItems}
+            titles={publishedTitles}
+            onCheckAgain={onCheckAgain}
+            onRetrySiteUpdate={onRetrySiteUpdate}
+          />
         ) : null}
       </div>
 
       {publishLoading ? null : (
-        <InlineMessage className="queue-boundary-notice" title="Check live versions on the content record">
-          Confirm the exact public version on the content record before you say that a saved version is live.
-        </InlineMessage>
+        <p className="queue-boundary-notice">
+          To see what readers have now, open the story or page. It shows which version is live.
+        </p>
       )}
     </section>
   );

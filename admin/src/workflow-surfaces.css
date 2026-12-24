@@ -451,23 +451,62 @@
 
 .publication-table-frame {
   min-width: 0;
-}
-
-.publication-scroll-cue {
-  display: none;
+  container: publication / inline-size;
 }
 
 .publication-table-frame .queue-table {
-  min-width: 55rem;
+  min-width: 0;
   table-layout: fixed;
 }
 
+.publication-table-frame .published-version-note {
+  display: block;
+  margin-top: var(--cms-space-1);
+}
+
 .publication-table-frame .queue-table th:nth-child(1) {
-  width: 12rem;
+  width: auto;
 }
 
 .publication-table-frame .queue-table th:nth-child(2) {
-  width: auto;
+  width: 14rem;
+}
+
+/* The titles arrive after the rows. Each has its own line of a fixed height, so no row moves. */
+.publication-item {
+  display: grid;
+  grid-template-rows: 1.5rem 1.25rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.publication-item-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A name that says its own kind stands in the middle of the same height. */
+.publication-item-name:has(+ .publication-item-kind:empty) {
+  grid-row: 1 / 3;
+}
+
+/* A name or an address stays on one line, so the row keeps its height when the name arrives. */
+.publication-person {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.publication-item-kind {
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-sm);
+  font-weight: 400;
+  line-height: 1.25rem;
 }
 
 .publication-table-frame .queue-table th:nth-child(3) {
@@ -475,7 +514,7 @@
 }
 
 .publication-table-frame .queue-table th:nth-child(4) {
-  width: 13rem;
+  width: 11rem;
 }
 
 .publication-table-frame .queue-table th:nth-child(5) {
@@ -573,9 +612,8 @@
 }
 
 .queue-boundary-notice {
-  border-color: var(--cms-info-line);
-  background: var(--cms-info-soft);
-  color: var(--cms-info);
+  margin: 0;
+  color: var(--cms-ink-muted);
 }
 
 @media (max-width: 720px) {
@@ -622,64 +660,119 @@
   .activity-evidence-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  /* Publication jobs retain their column relationships on narrow screens.
-     The table frame owns horizontal scrolling and gives a visible cue. */
-  .publication-table-frame.table-frame {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-    border: var(--cms-border-width) solid var(--cms-line);
-    border-radius: var(--cms-radius-panel);
-    background: var(--cms-surface);
-  }
-
-  .publication-table-frame .publication-scroll-cue {
+/* A narrow page shows each job as one block: the item, its result, then the person and the time.
+   Nothing scrolls sideways (#1731). */
+@container publication (max-width: 48rem) {
+  .publication-table-frame .queue-table,
+  .publication-table-frame .queue-table tbody {
     display: block;
-    position: sticky;
-    left: 0;
-    width: min(100vw, 100%);
-    margin: 0;
-    border-bottom: var(--cms-border-width) solid var(--cms-line);
-    padding: var(--cms-space-3) var(--cms-space-4);
-    color: var(--cms-ink-muted);
-    font-size: var(--cms-font-xs);
-  }
-
-  .publication-table-frame .queue-table {
-    display: table;
-    min-width: 55rem;
+    width: 100%;
   }
 
   .publication-table-frame .queue-table thead {
-    display: table-header-group;
+    display: none;
   }
 
-  .publication-table-frame .queue-table tbody {
-    display: table-row-group;
+  .publication-table-frame .queue-table tr:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--cms-space-1) var(--cms-space-3);
+    margin: 0;
+    border: 0;
+    border-bottom: var(--cms-border-width) solid var(--cms-line);
+    border-radius: 0;
+    padding: var(--cms-space-3) var(--cms-space-4);
   }
 
-  .publication-table-frame .queue-table tr {
-    display: table-row;
+  .publication-table-frame .queue-table tr.publication-details-row:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .publication-table-frame .queue-table.browse-table > tbody > tr > td {
+    display: block;
+    width: auto;
+    min-width: 0;
     border: 0;
     padding: 0;
-    background: transparent;
-  }
-
-  .publication-table-frame .queue-table th,
-  .publication-table-frame .queue-table td {
-    display: table-cell;
-    width: auto;
-    border-bottom: var(--cms-border-width) solid var(--cms-line);
-    padding: var(--cms-space-4);
     text-align: left;
-    vertical-align: top;
   }
 
-  .publication-table-frame .queue-table td::before {
-    display: none;
-    content: none;
+  /* The column heads are gone here, so a screen reader hears the name of each value instead. */
+  .publication-table-frame .queue-table.browse-table > tbody > tr > td[data-label]::before {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    content: attr(data-label) ": ";
+  }
+
+  .publication-table-frame .queue-table.browse-table > tbody > tr > td[data-label="Published item"] {
+    grid-column: 1 / 3;
+  }
+
+  /* The kind stands above the title here, so a title of two lines moves nothing when it arrives. */
+  .publication-item {
+    grid-template-rows: auto auto;
+    align-items: start;
+  }
+
+  .publication-item-kind {
+    order: -1;
+  }
+
+  .publication-item-name,
+  .publication-item-name:has(+ .publication-item-kind:empty) {
+    display: -webkit-box;
+    grid-row: auto;
+    -webkit-box-orient: vertical;
+    min-height: 1.5rem;
+    -webkit-line-clamp: 2;
+    line-height: 1.25rem;
+    white-space: normal;
+  }
+
+  /* Only a row whose title loads later keeps the place of the kind and two lines. */
+  .publication-item-titled {
+    align-content: start;
+    min-height: 3.75rem;
+  }
+
+  .publication-item-titled > .publication-item-name,
+  .publication-item-titled > .skeleton-text {
+    min-height: 2.5rem;
+  }
+
+  .publication-table-frame .queue-table.browse-table > tbody > tr > td[data-label="Result"] {
+    grid-column: 1 / -1;
+  }
+
+  .publication-table-frame .queue-table.browse-table > tbody > tr > td[data-label="Time"] {
+    grid-column: 2 / -1;
+  }
+
+  .publication-table-frame .queue-table.browse-table > tbody > tr > td[data-label="Person"],
+  .publication-table-frame .queue-table.browse-table > tbody > tr > td[data-label="Time"] {
+    color: var(--cms-ink-muted);
+    font-size: var(--cms-font-sm);
+  }
+
+  .publication-table-frame
+    .queue-table.browse-table
+    > tbody
+    > tr:not(.publication-details-row)
+    > td[data-label="Details"] {
+    position: static;
+    grid-row: 1;
+    grid-column: 3;
+    box-shadow: none;
+  }
+
+  .publication-details-row .publication-job-detail-content {
+    position: static;
+    width: auto;
   }
 }
 

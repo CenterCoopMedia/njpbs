@@ -4,6 +4,7 @@ import { CuezTransferWorkspace } from "../components/cuez-transfer-workspace";
 import { HomeDrafts, MY_DRAFTS_QUERY } from "../components/HomeDrafts";
 import { Panel } from "../components/ui/Primitives";
 import type { QueueItem } from "../components/QueueList";
+import type { PublishedTitles } from "../lib/publish-activity-titles";
 import { QueueSurface } from "../components/QueueSurface";
 import { StoryCtaSettings } from "../components/StoryCtaSettings";
 import type { UsageFriction, UsageReport } from "../lib/boardwalk-usage";
@@ -48,7 +49,7 @@ const usage = (days: number): UsageReport => ({
   excludedAccounts: null,
 });
 
-function QueueFirstLoad({ jobs, delayed }: { jobs: QueueItem[]; delayed: Delayed }) {
+function QueueFirstLoad({ jobs, titles, delayed }: { jobs: QueueItem[]; titles: PublishedTitles; delayed: Delayed }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
     // The layout shift check watches for one delay, so the first read ends early and the second ends on it.
@@ -64,6 +65,8 @@ function QueueFirstLoad({ jobs, delayed }: { jobs: QueueItem[]; delayed: Delayed
     <div style={{ paddingInline: "var(--page-margin, 16px)" }}>
       <QueueSurface
         publishItems={step ? jobs : []}
+        // The titles arrive after the rows, as they do in Boardwalk.
+        publishedTitles={step < 2 ? { found: new Map(), loading: new Set(titles.found.keys()) } : titles}
         publishLoading={step === 0}
         publishError={null}
         publishRecoveryLoading={step === 1}
@@ -137,11 +140,13 @@ export function FirstLoadSpecimen({
   page,
   delayed,
   jobs,
+  titles,
 }: {
   page: FirstLoadPage;
   /** Holds a read for the gallery's `delay` time. */
   delayed: Delayed;
   jobs: QueueItem[];
+  titles: PublishedTitles;
 }) {
   const [api] = useState<CuezApi>(() => {
     const ready = createCuezFixtureApi();
@@ -172,7 +177,7 @@ export function FirstLoadSpecimen({
       ) : page === "usage" ? (
         <BoardwalkUsageSurface load={loadUsage} />
       ) : (
-        <QueueFirstLoad jobs={jobs} delayed={delayed} />
+        <QueueFirstLoad jobs={jobs} titles={titles} delayed={delayed} />
       )}
     </MemoryRouter>
   );
