@@ -20,8 +20,39 @@ const RENAMED_SECTIONS = new Map([
   ["espanol", "en-espanol"],
   ["hazardnj", "hazard-nj"],
   ["law-public-safety", "law-and-public-safety"],
+  // The list of all episodes.
+  ["podcast", "podcasts"],
   ["science-technology", "science-and-technology"],
   ["weather-category", "weather"],
+]);
+
+/** The standing pages and other lists of the old site, with the page here that serves their readers. */
+const PAGES = new Map([
+  ["about/about-press-releases", "/about/"],
+  ["about/business-and-advertising", "/sponsorship/"],
+  ["about/contact", "/contact/"],
+  ["about/editorial", "/staff/"],
+  ["about/editorial-submissions", "/op-eds/"],
+  ["about/privacy-policy", "/privacy/"],
+  ["about/team", "/staff/"],
+  ["about/where-to-watch", "/schedule/"],
+  ["american-cities-rebuilding-2020", "/njspotlight/american-cities-rebuilding-2020/"],
+  [
+    "american-cities-rebuilding-2020/american-cities-rebuilding-2020-schedule",
+    "/njspotlight/american-cities-rebuilding-2020-schedule/",
+  ],
+  [
+    "american-cities-rebuilding-2022-virtual-conversations-revitalizing-american-cities",
+    "/njspotlight/american-cities-rebuilding-2022-virtual-conversations/",
+  ],
+  ["community-conversations-share-your-story-or-comment", "/contact/"],
+  ["employment", "/about/"],
+  ["frequently-asked-questions", "/faq/"],
+  ["member-benefits", "/support/"],
+  ["most-read", "/njspotlight/"],
+  ["special-report", "/search/spotlight-archive/"],
+  ["video", "/watch/"],
+  ["weather", "/njspotlight/"],
 ]);
 
 /** /politics/, /politics/elections/, /category/politics/, /tag/water/ or /author/name/, also with /page/2/. */
@@ -30,10 +61,12 @@ const OLD_LIST_PATH = /^\/(?:(tag|author|category)\/)?((?:[^/]+\/)*?[^/]+)(?:\/p
 const sectionTopic = (name: string) => (SECTIONS.has(name) ? name : RENAMED_SECTIONS.get(name));
 
 /**
- * The list that an address of the old site showed: the topic of a section, a tag, or an author. The
- * pages of a list hold other stories here, so each page number leads to the first page.
+ * What an address of the old site showed: the topic of a section, a tag, an author, or a standing
+ * page. The pages of a list hold other stories here, so each page number leads to the first page.
  */
-export function oldListPath(path: string): { topic: string } | { tag: string } | { author: string } | null {
+export function oldListPath(
+  path: string,
+): { topic: string } | { tag: string } | { author: string } | { page: string } | null {
   const [, kind, names] = OLD_LIST_PATH.exec(path) ?? [];
   if (!names || path.length > 512) return null;
   if (kind === "author") return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(names) ? { author: names } : null;
@@ -45,6 +78,8 @@ export function oldListPath(path: string): { topic: string } | { tag: string } |
       return null;
     }
   }
+  const page = kind ? undefined : PAGES.get(names);
+  if (page) return { page };
   // Every part must be a section, so /about/education/ stays an unknown address.
   const topics = names.split("/").map(sectionTopic);
   const topic = topics.at(-1);
