@@ -15,7 +15,7 @@ const { POST_PROOF_EXHAUSTED_WARNING } = require("./no-build-post-proof-state");
 const { outputLimits } = require("./no-build-record-namespace");
 const { publicContextProgressAt } = require("./no-build-cloud-work");
 const { automaticRecoveryActive } = require("./public-context-alerts");
-const { BUDGET_END_ALERT, proofKey } = require("./page-consumer-proof");
+const { BUDGET_END_ALERT, proofKey, readOpenPosts } = require("./page-consumer-proof");
 const { ownsPublication } = require("./publication-runtime-owner");
 const {
   cmsPublicationRuntimeRef,
@@ -25,6 +25,8 @@ const {
 const { HOME_REFRESH_REASONS, readHomeRefreshHealthInTransaction } = require("./home-refresh-health");
 const { nextPublishingStatus, PUBLISHING_STATUS_PATH } = require("./publishing-status");
 const ALERT_LEASE_MS = 5 * 60_000;
+// Ten names stay under the 4,096 characters of a Telegram message.
+const ALERT_TITLE_LENGTH = 200;
 const RESUME_GRACE_MS = 5 * 60_000;
 const REBUILD_ALERT_AFTER_MS = 15 * 60_000;
 const ALERT_MESSAGES = {
@@ -456,12 +458,15 @@ async function checkConsumerProofAlerts({ firestore, send, now = Date.now, log =
       if (!queue || !(proof?.budgetEnds >= BUDGET_END_ALERT) || proof.key !== proofKey(queue)) return false;
       if (alert?.key === proof.key && (alert.sentAt || alert.nextAttemptAt > now())) return false;
       transaction.set(ref, { key: proof.key, claim, nextAttemptAt: now() + ALERT_LEASE_MS, sentAt: null });
-      return true;
+      return { queue, proof };
     });
     if (!acquired) continue;
     try {
+      const open = await readOpenPosts({ firestore, ...acquired });
       await send(
-        `NJ PBS site update ${row.id}: its check of all Pages and Posts ran out of time ${BUDGET_END_ALERT} times. The change can be live while Boardwalk says that the update takes longer than expected. The check continues at longer intervals.`,
+        open
+          ? `NJ PBS site update ${row.id}: ${open.count === 1 ? "1 Post fails its" : `${open.count} Posts fail their`} public check: ${open.posts.map(({ id, title }) => `"${title.slice(0, ALERT_TITLE_LENGTH)}" (${id})`).join(", ")}${open.count > open.posts.length ? " and others" : ""}. The update stays open until each one passes. The check continues at longer intervals.`
+          : `NJ PBS site update ${row.id}: its check of all Pages and Posts ran out of time ${BUDGET_END_ALERT} times. The change can be live while Boardwalk says that the update takes longer than expected. The check continues at longer intervals.`,
       );
       await firestore.runTransaction(async (transaction) => {
         if ((await transaction.get(ref)).data()?.claim === claim)

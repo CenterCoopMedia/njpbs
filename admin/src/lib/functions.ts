@@ -2316,6 +2316,8 @@ export interface SettingsPublicationReceipt {
   missingConsumers: string[];
   waitingForNewerContext?: true;
   warning?: string;
+  /** The published stories whose check fails, when nothing else keeps the update open. Holds at most 10 of `count`. */
+  openPosts?: { count: number; posts: { id: string; title: string }[] };
 }
 
 export type GetSettingsResponse<TValues = unknown> =

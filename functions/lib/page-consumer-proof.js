@@ -2,15 +2,18 @@
 const { operatorRefusal } = require("./operator-refusal");
 
 const { randomUUID } = require("node:crypto");
+const { FieldValue } = require("firebase-admin/firestore");
 const { digest } = require("./no-build-page-ownership");
 const { PUBLIC_CONTEXT_PATH, publicContextDigest } = require("./public-context-revision");
 
 const MAX_ATTEMPTS = 4;
 const LEASE_MS = 60_000;
 const MIN_PROOF_BUDGET_MS = 30_000;
-// A run that used its whole budget continues in the next minute. Each further one without progress waits
-// longer, because one proof can read every Page and Post (#2116). The fourth one alerts the operator.
+// A run that used its whole budget, or that left a Post open (#2164), continues in the next minute. Each further
+// one without progress waits longer, because one proof can read every Page and Post (#2116). The fourth one alerts
+// the operator.
 const BUDGET_END_ALERT = 4;
+const MAX_OPEN_POSTS = 10;
 const MAX_BUDGET_END_GAP_MS = 30 * 60_000;
 const budgetEndGap = (budgetEnds) =>
   budgetEnds < 2 ? 0 : Math.min(60_000 * 2 ** (budgetEnds - 1), MAX_BUDGET_END_GAP_MS);
@@ -70,6 +73,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
         leaseUntil: null,
         nextAttemptAt: null,
         failureReason: { code: "lease_expired" },
+        openPosts: FieldValue.delete(),
       });
       return { exhausted: true };
     }
@@ -78,6 +82,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
     const leaseUntil = Math.max(time + LEASE_MS, deadline + 5_000);
     const postCheckpoint = prior?.postCheckpoint;
     const budgetEnds = prior?.budgetEnds ?? 0;
+    const openPosts = prior?.openPosts;
     transaction.set(ref, {
       key,
       claim,
@@ -87,6 +92,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
       nextAttemptAt: leaseUntil + 60_000 * 2 ** (attempts - 1),
       ...(postCheckpoint ? { postCheckpoint } : {}),
       ...(budgetEnds ? { budgetEnds } : {}),
+      ...(openPosts ? { openPosts } : {}),
     });
     return { key, attempts, postCheckpoint, source: [deployment, context] };
   });
@@ -136,6 +142,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
         continuingPosts = false,
         wakeEnded = false,
         failureReason = { code: "confirmation_incomplete" },
+        missingPosts = [],
       } = {},
     ) {
       const exhausted = await firestore.runTransaction(async (transaction) => {
@@ -151,9 +158,11 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
         }
         // The wake's deadline ending a read leaves the proof pending without spending an attempt (#1208).
         const advanced = continuingPosts && checkpointUpdate.postCheckpoint;
-        if (waitingForInputs || wakeEnded || advanced) {
+        // Another run of the same reads does not mend a Post, so it spends no attempt either.
+        const postsOpen = !confirmed && !wakeEnded && missingPosts.length > 0;
+        if (waitingForInputs || wakeEnded || advanced || postsOpen) {
           const budgetEnds = waitingForInputs || advanced ? 0 : (prior.budgetEnds ?? 0) + 1;
-          const gap = budgetEndGap(budgetEnds);
+          const gap = Math.max(budgetEndGap(budgetEnds), postsOpen ? 60_000 : 0);
           transaction.update(ref, {
             status: "waiting",
             attempts: acquired.attempts - 1,
@@ -161,6 +170,12 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
             leaseUntil: null,
             nextAttemptAt: gap ? now() + gap : null,
             budgetEnds,
+            ...(postsOpen
+              ? { failureReason, openPosts: { ids: missingPosts.slice(0, MAX_OPEN_POSTS), count: missingPosts.length } }
+              : // Another input holds the update now, so the stories of an earlier run are not the reason.
+                waitingForInputs
+                ? { openPosts: FieldValue.delete() }
+                : {}),
             ...checkpointUpdate,
           });
           return false;
@@ -172,6 +187,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
           leaseUntil: null,
           ...(confirmed ? {} : { failureReason }),
           nextAttemptAt: confirmed || exhausted ? null : now() + 60_000 * 2 ** (acquired.attempts - 1),
+          openPosts: FieldValue.delete(),
           ...checkpointUpdate,
         });
         return exhausted;
@@ -182,4 +198,12 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
   };
 }
 
-module.exports = { BUDGET_END_ALERT, claimPageConsumerProof, publicationIdentity, proofKey, staleProof };
+/** The Posts that keep a site update open, for Boardwalk and for the alert. */
+async function readOpenPosts({ firestore, queue, proof }) {
+  if (!proof?.openPosts || proof.key !== proofKey(queue)) return null;
+  const { ids, count } = proof.openPosts;
+  const rows = await firestore.getAll(...ids.map((id) => firestore.doc(`cmsPosts/${id}`)));
+  return { count, posts: rows.map((row) => ({ id: row.id, title: row.data()?.published?.metadata?.title ?? row.id })) };
+}
+
+module.exports = { BUDGET_END_ALERT, readOpenPosts, claimPageConsumerProof, publicationIdentity, proofKey, staleProof };

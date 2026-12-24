@@ -485,7 +485,13 @@ async function confirmNoBuildPageSettings({
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
   } finally {
-    await proof.finish(result?.confirmed === true, { waitingForInputs, continuingPosts, wakeEnded, failureReason });
+    await proof.finish(result?.confirmed === true, {
+      waitingForInputs,
+      continuingPosts,
+      wakeEnded,
+      failureReason,
+      missingPosts: result?.missingPosts,
+    });
   }
 }
 
@@ -672,7 +678,22 @@ async function provePageConsumers({
     if (failures.length) unavailablePageConsumers(failures, report);
     throw error;
   }
+  if (posts.failed)
+    report({
+      missingPosts: posts.failed.slice(0, 8),
+      missingPostCount: posts.failed.length,
+      ...(posts.error ? { causes: confirmationErrorCauses(posts.error) } : {}),
+    });
   if (failures.length) return unavailablePageConsumers(failures, report);
+  if (posts.failed)
+    return {
+      confirmed: false,
+      missingPosts: posts.failed,
+      failureReason: {
+        code: "post_readback_failed",
+        ...(posts.error ? { causes: confirmationErrorCauses(posts.error, { includeSource: false }) } : {}),
+      },
+    };
   if (!posts.ready) return { confirmed: false, continuingPosts: posts.advanced, wakeEnded: true };
   const receipts = results.filter((result) => result.kind === "page");
   const contextReceipts = results.filter((result) => result.kind === "context").map((result) => result.receipt);

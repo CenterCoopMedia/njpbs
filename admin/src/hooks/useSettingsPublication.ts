@@ -80,35 +80,40 @@ export function useSettingsPublication(
     }
   };
   useEffect(() => {
-    if (!publication || publication.status !== "pending" || publication.warning) return;
+    // Open stories are checked again without staff, at intervals of a minute or more, also after the warning.
+    const openPosts = !needsRefresh && publication?.openPosts;
+    if (publication?.status !== "pending" || (publication.warning && !openPosts)) return;
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await load();
-        if (cancelled) return;
-        if (
-          !response.found ||
-          !response.publication ||
-          response.publication.originalOperationId !== publication.originalOperationId
-        ) {
-          setNeedsRefresh(true);
-          setPublication({
-            ...publication,
-            warning:
-              "This publication changed. Refresh the site update to check its status. Your draft will stay as it is.",
-          });
-          return;
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const response = await load();
+          if (cancelled) return;
+          if (
+            !response.found ||
+            !response.publication ||
+            response.publication.originalOperationId !== publication.originalOperationId
+          ) {
+            setNeedsRefresh(true);
+            setPublication({
+              ...publication,
+              warning:
+                "This publication changed. Refresh the site update to check its status. Your draft will stay as it is.",
+            });
+            return;
+          }
+          setPublication(response.publication);
+        } catch {
+          if (!cancelled)
+            setPublication({ ...publication, warning: "The site update could not be checked. Retry publication." });
         }
-        setPublication(response.publication);
-      } catch {
-        if (!cancelled)
-          setPublication({ ...publication, warning: "The site update could not be checked. Retry publication." });
-      }
-    }, 2_000);
+      },
+      openPosts ? 30_000 : 2_000,
+    );
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [load, publication]);
+  }, [load, publication, needsRefresh]);
   return { publication, observe, retry, retrying, refresh, needsRefresh };
 }

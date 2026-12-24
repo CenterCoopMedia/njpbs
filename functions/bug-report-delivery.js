@@ -1276,6 +1276,7 @@ module.exports = {
   createTelegramClient,
   createTelegramWebhookHandler,
   deliverOutboxRow,
+  escapeHtml,
   externalReport,
   isActiveAdminProfile,
   onBugReportDelivery,

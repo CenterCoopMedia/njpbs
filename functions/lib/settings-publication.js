@@ -149,6 +149,23 @@ async function readSettingsPublication({ firestore, transaction, id, sourceVersi
   return { ref, queue, publication: settingsPublicationReceipt(queue) };
 }
 
+const POST_PROOF_CONSUMERS = ["pages", "home", "posts"];
+
+/** The Posts that are the only open point of a site update. They get checked again without staff, so a retry of the
+ * whole update does not help (#2164). */
+async function readSettingsOpenPosts({ firestore, accepted: { ref, queue, publication } }) {
+  const { status, missingConsumers, waitingForNewerContext } = publication;
+  if (
+    status !== "pending" ||
+    waitingForNewerContext ||
+    !missingConsumers.length ||
+    missingConsumers.some((name) => !POST_PROOF_CONSUMERS.includes(name))
+  )
+    return null;
+  const proof = (await ref.collection("confirmation").doc("page-consumers").get()).data();
+  return require("./page-consumer-proof").readOpenPosts({ firestore, queue, proof });
+}
+
 async function readPublicationPrerequisites(firestore, transaction, rootSnapshot) {
   const pointer = assertPublicDeploymentPointer(
     (rootSnapshot ?? (await transaction.get(firestore.doc("system/publicDeployment")))).data(),
@@ -274,7 +291,8 @@ function retryableSettingsRecovery(error) {
   );
 }
 
-// A settled context wakes recovery for the current published settings only.
+// A settled context wakes recovery for the current published settings only. It starts an update again that a
+// newer context or a release interrupted.
 // Each retry uses the existing deterministic successor and its own consumer proof.
 async function resumeSupersededSettingsAfterContext({ firestore, operationId, log = logger }) {
   const sourceRefs = [...PUBLIC_SETTINGS_IDS].map((id) => firestore.doc(`cmsSettings/${id}`));
@@ -313,9 +331,13 @@ async function resumeSupersededSettingsAfterContext({ firestore, operationId, lo
           sourceVersion: published.sourceVersion,
           settings: { published },
         });
-        if (!accepted || !contextSuperseded(accepted.queue)) return;
+        if (!accepted) return;
         const original = accepted.queue.settingsPublication;
-        if (newer.publicContext.contextRevision <= original.contextRevision) return;
+        // The proof of a publication ends with its renderer, so a release leaves an open one without a next check.
+        const interrupted = contextSuperseded(accepted.queue)
+          ? newer.publicContext.contextRevision > original.contextRevision
+          : accepted.publication.status === "pending" && original.rendererSha !== root.data().activeCommitSha;
+        if (!interrupted) return;
         const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction, root);
         const current = {
           rendererSha: runtime.release,
@@ -391,6 +413,7 @@ module.exports = {
   settingsOperationId,
   settingsPublicationReceipt,
   readSettingsPublication,
+  readSettingsOpenPosts,
   prepareSettingsPublication,
   prepareSettingsRetry,
   PUBLIC_CONTEXT_PATH,
