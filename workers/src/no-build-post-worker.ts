@@ -730,9 +730,7 @@ async function serveBackground(
   dependencies: AuthoritativeDependencies,
 ): Promise<Response | null> {
   const started = Date.now();
-  // A query on a file, such as `/_publication.json?candidate=…`, asks for a new answer.
-  const cacheable =
-    readsPublicCopy(request) && (path.endsWith("/") || isHomePath(path) || !new URL(request.url).search);
+  const cacheable = readsPublicCopy(request);
   const key = new Request(`${dependencies.target.origin}${path}?__background=${dependencies.rendererSha}`);
   const cached = cacheable ? await dependencies.cache.match(key).catch(() => undefined) : undefined;
   const deadline = Number(cached?.headers.get("x-njpbs-edge-expires-at"));

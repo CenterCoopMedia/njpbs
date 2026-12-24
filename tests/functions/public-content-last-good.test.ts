@@ -124,7 +124,7 @@ it.each([
   expect(await lastGood.read(request(init), 1)).toBeNull();
 });
 
-it.each(["https://preview.example.test/contact/", `${target.origin}/contact/?cms-context=1`, `${target.origin}/posts/private/`])(
+it.each(["https://preview.example.test/contact/", `${target.origin}/contact/?preview=1`, `${target.origin}/posts/private/`])(
   "does not share storage with an unsafe address: %s", async url => {
     const { lastGood, entries } = setup();
     await lastGood.store(new Request(url), response());
@@ -595,7 +595,7 @@ it.each(["new artifact", "HEAD", "query", "credential"])("keeps the Post fallbac
   const { worker } = postWorker(lastGood, {
     ...(mode === "new artifact" ? { fetchAsset: async request => new URL(request.url).pathname === "/_publication.json"
       ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 8 }) : new Response("Assets copy") } : {}) });
-  const result = await worker.fetch(new Request(target.origin + postPath + (mode === "query" ? "?cms-check=1" : ""), {
+  const result = await worker.fetch(new Request(target.origin + postPath + (mode === "query" ? "?preview=1" : ""), {
     method: mode === "HEAD" ? "HEAD" : "GET", ...(mode === "credential" ? { headers: { authorization: "synthetic" } } : {}) }));
   expect(await result!.text()).toBe(mode === "HEAD" ? "" : "Assets copy");
   expect(result!.headers.get("x-njpbs-content-source")).toBe(mode === "HEAD" ? "r2-last-good" : null);
