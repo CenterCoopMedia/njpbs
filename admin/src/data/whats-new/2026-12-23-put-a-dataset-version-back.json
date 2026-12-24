@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "new",
+  "title": "Put an earlier dataset version back",
+  "body": "When an approved dataset has wrong numbers, open it, select Correct a reporting release, then Put this version back. Boardwalk fills in the earlier numbers, and nobody types them. The new Changed values table shows what readers will see change, for every correction. The same approval as before makes it public.",
+  "prs": []
+}

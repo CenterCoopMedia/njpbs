@@ -311,5 +311,10 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect(record.approvedReleaseId).toBe(october);
     const head = (await db.doc(`cmsDatasets/${record.id}/releases/${september}`).get()).data();
     expect(head.approvedRevision).toBe(2);
+    const read = revision => call({ action: "release", id: record.id, releaseId: september, revision });
+    expect((await read(1)).body.release).toEqual(historical.body.release);
+    expect((await read(2)).body.release.value).toBe(4.3);
+    expect((await read(3)).status).toBe(404);
+    expect((await read(0)).status).toBe(400);
   });
 });

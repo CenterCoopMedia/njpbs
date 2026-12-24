@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 import ConnectedDatasetLibrary, { DatasetLibraryDialog } from "../src/components/DatasetLibraryDialog";
@@ -311,4 +311,64 @@ it.each(["draft", "approved"])("says why approval of a draft waits, and marks th
   const rows = (await screen.findAllByRole("button", { name: "Correct this release" })).map((button) => button.closest("li")!.textContent);
   expect(rows.map((row) => row!.split(" · Revision")[0])).toEqual([
     "Latest release · Rate · November 2026 · Released 2026-12-01", "Rate · October 2026 · Released 2026-12-01", "Rate · September 2026 · Released 2026-11-01"]);
+});
+
+const latestRelease = { ...templateFeed.data, value: 111, period: { ...templateFeed.data.period, label: "November 2026" }, releasedOn: "2026-12-01", verifiedOn: "2026-12-02",
+  nextReleaseOn: "2027-01-05", changeKind: "new_release", changeNote: "", reuse: { ...templateFeed.data.reuse, exports: "denied" } };
+const earlierRelease = { ...latestRelease, value: 42, period: { ...latestRelease.period, label: "October 2026" }, releasedOn: "2026-11-01", verifiedOn: "2026-11-02",
+  nextReleaseOn: "2026-12-01", reuse: { ...latestRelease.reuse, exports: "allowed" } };
+function openReleases(state = "approved", workingRelease: object = latestRelease) {
+  const dataset = { id: "rates", title: "Electricity rates", workingRelease, workingReleaseId: "b", approvedReleaseId: "b", version: 6, state,
+    archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action === "releases") return { releases: [
+      { id: "a", label: "Rate", period: earlierRelease.period, releasedOn: "2026-11-01", approvedRevision: 1 },
+      { id: "b", label: "Rate", period: latestRelease.period, releasedOn: "2026-12-01", approvedRevision: 3 }], hasMore: false };
+    if (body.action === "release") return { release: body.revision === 2 ? { ...latestRelease, value: 77 } : body.releaseId === "a" ? earlierRelease : latestRelease };
+    if (body.action === "save") return { dataset: { ...dataset, version: 7, state: "draft", workingRelease: body.release, workingReleaseId: body.releaseId } };
+    return { dataset, useCount: 1, affectedUseCount: 1, uses: [] };
+  });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+}
+const changedRows = () => within(screen.getByRole("region", { name: "Changed values" })).getAllByRole("row").slice(1)
+  .map((row) => [...row.children].map((cell) => cell.textContent));
+
+it("puts an earlier release back as a correction of the latest one and shows what changes", async () => {
+  openReleases();
+  fireEvent.click(await screen.findByRole("button", { name: "Correct a reporting release" }));
+  expect((await screen.findAllByRole("button", { name: "Put this version back" }))).toHaveLength(1);
+  const button = screen.getByRole("button", { name: "Put this version back" });
+  expect(button).toHaveAccessibleDescription(/October 2026/);
+  fireEvent.click(button);
+  await screen.findByRole("columnheader", { name: "Approved now" });
+  expect(changedRows().map(([field]) => field)).toEqual(["Value", "Reporting period", "Released on", "Verified on"]);
+  expect(changedRows()[1]).toEqual(["Reporting period", "November 2026", "October 2026"]);
+  expect(actions()).not.toContain("save");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(actions()).toContain("save"));
+  const saved = mocks.post.mock.calls.find(([, , body]) => body.action === "save")![2];
+  expect(saved).toMatchObject({ releaseId: "b", release: { value: 42, changeKind: "correction", nextReleaseOn: "2027-01-05",
+    changeNote: "The numbers for October 2026, released on 2026-11-01, are back.", reuse: { exports: "denied" } } });
+  expect(await screen.findByRole("button", { name: /^Approve correction/ })).toBeEnabled();
+  expect(changedRows()).toHaveLength(4);
+});
+
+it("puts the numbers from before the last correction back", async () => {
+  openReleases();
+  fireEvent.click(await screen.findByRole("button", { name: "Correct a reporting release" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Put revision 2 back" }));
+  await screen.findByRole("columnheader", { name: "Approved now" });
+  expect(changedRows().map(([field]) => field)).toEqual(["Value"]);
+  expect(mocks.post.mock.calls.map(([, , body]) => body)).toContainEqual({ action: "release", id: "rates", releaseId: "b", revision: 2 });
+});
+
+it("shows an approver what a saved correction changes, and hides the table for a new release", async () => {
+  openReleases("review", { ...latestRelease, value: 5, changeKind: "correction", changeNote: "Typing error." });
+  await screen.findByRole("columnheader", { name: "Approved now" });
+  expect(changedRows().map(([field]) => field)).toEqual(["Value"]);
+  cleanup();
+  openReleases("review", { ...latestRelease, value: 5 });
+  expect(await screen.findByLabelText("Dataset title")).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Changed values" })).toBeNull();
 });

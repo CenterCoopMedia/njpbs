@@ -102,7 +102,7 @@ function parseRequest(body) {
     list: ["action", "cursor", "approvedOnly"],
     get: ["action", "id"],
     releases: ["action", "id", "cursor"],
-    release: ["action", "id", "releaseId"],
+    release: ["action", "id", "releaseId", "revision"],
     discardedDrafts: ["action", "id", "before"],
     discardedDraft: ["action", "id", "draftVersion"],
     figure: ["action", "id", "version"],
@@ -130,6 +130,12 @@ function parseRequest(body) {
   if (body.action === "releases" && body.cursor !== undefined && !validDatasetId(body.cursor))
     fail("Choose a valid reporting-release page.");
   if (body.action === "release" && !validDatasetId(body.releaseId)) fail("Choose a valid reporting release.");
+  if (
+    body.action === "release" &&
+    body.revision !== undefined &&
+    !(Number.isSafeInteger(body.revision) && body.revision > 0)
+  )
+    fail("Choose a valid revision of this reporting release.");
   if (
     body.action === "discardedDrafts" &&
     body.before !== undefined &&
@@ -450,12 +456,12 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
             const head = (await transaction.get(releaseRef)).data();
             if (!head || !Number.isSafeInteger(head.approvedRevision))
               fail("This reporting release is unavailable.", 404);
-            const revision = (
-              await transaction.get(releaseRef.collection("revisions").doc(String(head.approvedRevision)))
-            ).data();
+            const wanted = request.revision ?? head.approvedRevision;
+            if (wanted > head.approvedRevision) fail("This revision of the reporting release is unavailable.", 404);
+            const revision = (await transaction.get(releaseRef.collection("revisions").doc(String(wanted)))).data();
             if (
               !revision ||
-              revision.digest !== head.approvedDigest ||
+              (wanted === head.approvedRevision && revision.digest !== head.approvedDigest) ||
               fingerprint(revision.release) !== revision.digest
             )
               fail("This reporting release needs repair.", 409);

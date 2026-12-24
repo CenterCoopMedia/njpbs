@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BlockEditor } from "../src/components/BlockEditor";
@@ -135,4 +136,43 @@ it.each([
   rendered.rerender(view(onChange.mock.lastCall?.[0]));
   expect(screen.getByRole("radio", { name: expected.mode === "pinned" ? "Keep this reporting release" : "Use the latest approved release" })).toBeChecked();
   expect(figure).toHaveBeenCalledTimes(requests);
+});
+
+it("keeps More options closed for a standard figure and shows each choice in the preview", async () => {
+  function Harness() {
+    const [value, setValue] = useState(structuredClone(block));
+    return <InlineDataFigure block={value} onChange={data => { saved = data; setValue(current => ({ ...current, data })); }} />;
+  }
+  let saved: Record<string, unknown> = block.data;
+  const { container } = render(<Harness />);
+  const summary = await screen.findByText("More options");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  summary.closest("details")!.open = true;
+  const preview = () => container.querySelector(".dataset-figure-preview")!;
+  expect(preview().querySelector("svg")).not.toBeNull();
+  fireEvent.change(screen.getByLabelText("Show"), { target: { value: "number" } });
+  expect(preview().querySelector("svg")).toBeNull();
+  expect(screen.getByRole("radio", { name: "Compact" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Heading"), { target: { value: "What you earn" } });
+  fireEvent.change(screen.getByLabelText("Introduction"), { target: { value: "One hour of work." } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Method note" }));
+  expect(preview().querySelector("h2")).toHaveTextContent("What you earn");
+  expect(preview()).toHaveTextContent("One hour of work.");
+  expect(preview()).not.toHaveTextContent("Synthetic annual fixture.");
+  expect(saved).toEqual({ ...block.data, options: { only: "number", heading: "What you earn", introduction: "One hour of work.", method: false } });
+  // The other choices of the figure keep the options.
+  fireEvent.click(screen.getByRole("radio", { name: "Use the latest approved release" }));
+  await waitFor(() => expect(screen.getByLabelText("Heading")).toHaveValue("What you earn"));
+  expect(saved).toMatchObject({ version: { mode: "latestApproved" }, options: { heading: "What you earn" } });
+  // Back to the standard form leaves no field.
+  fireEvent.change(screen.getByLabelText("Show"), { target: { value: "" } });
+  for (const name of ["Heading", "Introduction"]) fireEvent.change(screen.getByLabelText(name), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Method note" }));
+  expect(saved).not.toHaveProperty("options");
+});
+
+it("opens More options on a figure that has a choice", async () => {
+  render(<InlineDataFigure block={{ ...block, data: { ...block.data, options: { downloads: false } } }} onChange={vi.fn()} />);
+  expect((await screen.findByText("More options")).closest("details")).toHaveAttribute("open");
+  expect(screen.getByRole("checkbox", { name: "Download line" })).not.toBeChecked();
 });

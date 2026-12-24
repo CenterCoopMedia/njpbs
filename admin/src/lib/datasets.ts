@@ -56,7 +56,8 @@ export interface DatasetApi {
     hasMore: boolean;
     nextCursor?: string | null;
   }>;
-  release(id: string, releaseId: string): Promise<{ release: DatasetRelease }>;
+  /** The approved version of a release, or one of its earlier versions by revision number. */
+  release(id: string, releaseId: string, revision?: number): Promise<{ release: DatasetRelease }>;
   discardedDrafts(id: string, before?: number): Promise<{ drafts: DiscardedDatasetDraft[]; nextBefore: number | null }>;
   discardedDraft(id: string, draftVersion: number): Promise<{ title: string; release: DatasetRelease }>;
   owners(cursor?: string): Promise<{ owners: { uid: string; name: string }[]; nextCursor: string | null }>;
@@ -100,7 +101,8 @@ export function datasetApi(getToken: () => Promise<string>): DatasetApi {
     list: (cursor, approvedOnly = false) => request({ action: "list", approvedOnly, ...(cursor ? { cursor } : {}) }),
     get: (id) => request({ action: "get", id }),
     releases: (id, cursor) => request({ action: "releases", id, ...(cursor ? { cursor } : {}) }),
-    release: (id, releaseId) => request({ action: "release", id, releaseId }),
+    release: (id, releaseId, revision) =>
+      request({ action: "release", id, releaseId, ...(revision ? { revision } : {}) }),
     discardedDrafts: (id, before) => request({ action: "discardedDrafts", id, ...(before ? { before } : {}) }),
     discardedDraft: (id, draftVersion) => request({ action: "discardedDraft", id, draftVersion }),
     owners: (cursor) => request({ action: "owners", ...(cursor ? { cursor } : {}) }),
