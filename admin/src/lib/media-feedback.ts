@@ -237,17 +237,6 @@ export function listMediaAlerts(token: string, signal?: AbortSignal) {
   );
 }
 
-/** Turns email about the reader's own alerts on or off. */
-export function saveMediaAlertEmail(token: string, alertEmail: boolean) {
-  return postFunction<{ success: true }>(
-    "cmsMutateMediaComment",
-    token,
-    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alertEmail },
-    {},
-    { appCheck: true, operation: "media-write" },
-  );
-}
-
 export function clearMediaAlerts(token: string, clearAlerts: string[]) {
   return postFunction<{ success: true }>(
     "cmsMutateMediaComment",

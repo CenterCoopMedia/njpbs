@@ -279,7 +279,7 @@ export function configurationInputs(env) {
           // config-input: CMS_MEDIA_TRANSCRIPT_BYOK_ENABLED, CMS_MEDIA_TRANSCRIPT_CONTROL_ROLE_ARN, CMS_MEDIA_TRANSCRIPT_DATA_ROLE_ARN, CMS_MEDIA_TRANSCRIPT_FALLBACK_ENABLED, CMS_MEDIA_TRANSCRIPT_LOCAL_ENABLED
           // config-input: CMS_MEDIA_TRANSCRIPT_PROCESSING_ENABLED, CMS_PREVIEW_RENDERER_SHA, CMS_PREVIEW_SERIALIZER_READY, CMS_PREVIEW_TRANSPORT, CMS_PRIVATE_VIDEO_ENABLED
           // config-input: CMS_PREVIEW_SMOKE_TARGET, CMS_PRIVATE_VIDEO_R2_BUCKET, CMS_PUBLISH_GITHUB_APP_ID, CMS_PUBLISH_GITHUB_INSTALLATION_ID, CMS_PUBLISH_GITHUB_REPOSITORY, CMS_PUBLISH_GITHUB_TRUSTED_ACTORS
-          // config-input: CMS_PUBLISH_TRANSPORT, CMS_STAFF_EMAIL_ACCOUNTS, CMS_STAFF_EMAIL_ADMIN_ORIGIN, CMS_STAFF_EMAIL_FROM, CMS_STAFF_EMAIL_ONLY_TO_SHA256, CMS_STAFF_EMAIL_REPLY_TO, CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION
+          // config-input: CMS_PUBLISH_TRANSPORT, CMS_STAFF_EMAIL_ADMIN_ORIGIN, CMS_STAFF_EMAIL_FROM, CMS_STAFF_EMAIL_ONLY_TO_SHA256, CMS_STAFF_EMAIL_REPLY_TO, CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION
           // config-input: CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN, CMS_VIDEO_REPLACEMENT_ENABLED
           // config-input: CMS_VOICEOVER_R2_BUCKET, CMS_WRITEBACK_CONFIGURED, COST_LEDGER_AWS_PULL, COST_LEDGER_CLOUDFLARE_ACCOUNT_ID, COST_LEDGER_CLOUDFLARE_PULL
           // config-input: COST_LEDGER_GCP_BILLING_TABLE, COST_LEDGER_GCP_PROJECT, COST_LEDGER_GCP_PULL, COST_LEDGER_GITHUB_ACCOUNT, COST_LEDGER_GITHUB_ACCOUNT_TYPE
@@ -322,17 +322,6 @@ export function runtimeParameters(input, discovery = {}, target = cmsTarget()) {
     const flag = row.requiredWhen?.find((name) => values[name] === "true");
     if (flag && !values[key])
       configurationFailure(`Invalid Functions configuration: ${key} is required when ${flag} is true`);
-  }
-  // Without these, the named accounts get no email and nothing says so before the first message is due.
-  if (values.CMS_STAFF_EMAIL_ACCOUNTS) {
-    const development = target.environment === "development";
-    const missing = ["CMS_STAFF_EMAIL_FROM", "CMS_STAFF_EMAIL_REPLY_TO"].find((key) => !values[key]);
-    if (missing) {
-      const variable = development ? missing.replace("CMS_", "CMS_DEV_") : missing;
-      configurationFailure(
-        `Invalid Functions configuration: ${variable} is required when staff email accounts are named`,
-      );
-    }
   }
   // Original status and restore serve only sources whose bucket is in this list (functions/lib/source-originals.js).
   const originalBuckets = values.CMS_MEDIA_ORIGINAL_BUCKETS.split(",");

@@ -129,7 +129,7 @@ describe("development Cloudflare writes", () => {
     const discovery = Object.fromEntries(["CMS_MEDIA_PURGE_SWEEP_ENABLED", "CMS_MEDIA_PURGE_REAL_DELETES_ENABLED", "COST_LEDGER_GCP_PULL",
       "COST_LEDGER_CLOUDFLARE_PULL", "COST_LEDGER_AWS_PULL", "COST_LEDGER_GITHUB_PULL"].map(name => [name, "false"]).concat(["COST_LEDGER_GCP_PROJECT",
       "COST_LEDGER_GCP_BILLING_TABLE", "COST_LEDGER_CLOUDFLARE_ACCOUNT_ID", "COST_LEDGER_GITHUB_ACCOUNT", "COST_LEDGER_GITHUB_ACCOUNT_TYPE"].map(name => [name, ""])));
-    const parameters = runtimeParameters(input, discovery, cmsTarget(env));
+    const parameters = runtimeParameters({ ...input, CMS_STAFF_EMAIL_FROM: "dev@example.org", CMS_STAFF_EMAIL_REPLY_TO: "reply@example.org" }, discovery, cmsTarget(env));
     expect(parameters.CMS_MEDIA_PUBLIC_ORIGIN).toBe("https://dev-media.example.org");
     expect(() => configurationInputs({ ...env, CMS_DEV_MEDIA_BUCKET: "njpbs" })).toThrow("CMS_DEV_MEDIA_BUCKET");
 

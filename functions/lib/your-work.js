@@ -139,7 +139,8 @@ async function readUsable(query, { pageSize, wanted, usable }) {
   return rows;
 }
 
-async function openUploads({ firestore, uid, sources, now }) {
+/** The open uploads of everybody. `actorUid` names the person. */
+async function openUploadRows({ firestore, now }) {
   // Sessions last one day, so all open ones fit in one small read.
   const snapshot = await firestore
     .collection("mediaSourceUploads")
@@ -152,10 +153,10 @@ async function openUploads({ firestore, uid, sources, now }) {
     .get();
   return snapshot.docs.flatMap((document) => {
     const session = document.data();
-    if (session.actorUid !== uid || !sources.has(session.sourceId)) return [];
     const stoppedAt = session.status === "active" ? isoString(session.stoppedAt) : null;
     return [
       {
+        actorUid: session.actorUid,
         id: document.id,
         kind: "upload",
         sourceId: session.sourceId,
@@ -166,6 +167,11 @@ async function openUploads({ firestore, uid, sources, now }) {
       },
     ];
   });
+}
+
+async function openUploads({ firestore, uid, sources, now }) {
+  const rows = await openUploadRows({ firestore, now });
+  return rows.flatMap(({ actorUid, ...row }) => (actorUid === uid && sources.has(row.sourceId) ? [row] : []));
 }
 
 async function videoRows({ firestore, uid, sources, mayRequestTranscript }) {
@@ -381,7 +387,7 @@ async function publishedRow({ summary, stored }, { queues, contractFor }) {
     return { ...row, state: "published" };
   }
   let path;
-  if (summary.kind === "post" && !summary.contentLinkDomain) {
+  if (contractFor && summary.kind === "post" && !summary.contentLinkDomain) {
     try {
       path = postPathFor(stored.published.metadata, await contractFor(stored.published.metadata));
     } catch {
@@ -389,6 +395,22 @@ async function publishedRow({ summary, stored }, { queues, contractFor }) {
     }
   }
   return { ...row, state: "live", ...(path ? { path } : {}) };
+}
+
+const isPublished = ({ summary, stored }) =>
+  summary.publishedSourceVersion !== undefined &&
+  isoString(stored.published.publishedAt) &&
+  (stored.publiclyVisible === true || (stored.publiclyVisible === undefined && summary.status === "published"));
+
+/** The published row of one story for staff-notice-signals.js: the state without the link. Null when it has none. */
+async function publicationRow(firestore, document) {
+  const stored = document.data();
+  const summary = contentRecordSummary(document.id, stored);
+  if (!summary || summary.status === "archived" || !isPublished({ summary, stored })) return null;
+  const queueId = summary.publicUpdatePending && summary.publicBuildQueueId;
+  const queue = queueId ? await firestore.collection("cmsPublishQueue").doc(queueId).get() : null;
+  const queues = new Map(queue?.exists ? [[queueId, queue.data()]] : []);
+  return publishedRow({ summary, stored }, { queues, contractFor: null });
 }
 
 async function readStories({ firestore, user, hiddenPostId, now, limit }) {
@@ -442,12 +464,7 @@ async function readStories({ firestore, user, hiddenPostId, now, limit }) {
     });
 
   const out = stories
-    .filter(
-      ({ summary, stored }) =>
-        summary.publishedSourceVersion !== undefined &&
-        isoString(stored.published.publishedAt) &&
-        (stored.publiclyVisible === true || (stored.publiclyVisible === undefined && summary.status === "published")),
-    )
+    .filter(isPublished)
     .sort((left, right) => time(right.stored.published.publishedAt) - time(left.stored.published.publishedAt));
   const queueIds = [
     ...new Set(
@@ -502,4 +519,12 @@ async function readYourWork({
   };
 }
 
-module.exports = { readYourWork, ROWS_PER_GROUP, transcriptState };
+module.exports = {
+  readYourWork,
+  ROWS_PER_GROUP,
+  SCHEDULED_PUBLISH_ACTOR,
+  STORY_FIELDS,
+  openUploadRows,
+  publicationRow,
+  transcriptState,
+};

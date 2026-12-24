@@ -137,7 +137,8 @@ describe("selective Functions releases", () => {
       CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), GOOGLE_APPLICATION_CREDENTIALS: "/synthetic/adc.json" };
     Object.assign(env, { CMS_ANALYTICS_CF_ZONE_ID: "a".repeat(32), CMS_ANALYTICS_MAILCHIMP_AUDIENCE_ID: "a".repeat(10),
       CMS_MEDIA_CLOUDFLARE_ZONE_ID: "a".repeat(32), CMS_MEDIA_R2_BUCKET: "example-bucket",
-      CMS_ADMIN_BUILD_REVISION: SHA, CMS_PREVIEW_RENDERER_SHA: SHA });
+      CMS_ADMIN_BUILD_REVISION: SHA, CMS_PREVIEW_RENDERER_SHA: SHA,
+      CMS_STAFF_EMAIL_FROM: "staff@example.test", CMS_STAFF_EMAIL_REPLY_TO: "reply@example.test" });
     const resolverOutput = script => Object.entries(RUNTIME_PARAMETERS)
       .filter(([key, row]) => row.format === "discovery" && key.startsWith(script.includes("media-purge") ? "CMS_MEDIA_PURGE_" : "COST_LEDGER_"))
       .map(([key]) => `${key}=false`).join("\n");

@@ -226,6 +226,19 @@ Use it to open:
 The displayed name, email, initials, or profile photograph should match the
 person using the CMS. Stop and sign out if they do not.
 
+## Choose what comes by email
+
+Boardwalk sends an email about your own work. Open **Account settings** and choose under **Email me about**:
+
+- **Only what needs me** is the choice until you change it. You get an email when your story does not go live, your
+  upload stops, your transcript does not finish, or a colleague assigns you a comment or mentions you.
+- **Everything** adds finished uploads and transcripts, replies, resolved comments, and shared collections.
+- **Only urgent** is a story that does not go live, or one that waits because publishing is down.
+- **None** stops all of this email. Home still shows what needs you.
+
+Urgent email comes at any hour. All other email waits from midnight to 7:00 AM ET and comes as one. Each email has a
+link to this choice. Email about your account, such as a password reset, always comes.
+
 ## See what is new in Boardwalk
 
 The gift icon in the header opens **What's new**. It lists recent changes to

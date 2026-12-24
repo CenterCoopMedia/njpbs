@@ -13,7 +13,7 @@ const { collectionPermission, storedCollection } = require("./media-collections"
 const { mediaAlertPath } = require("./media-alert-link");
 const { mediaComments, storedMediaComment, timestampIso } = require("./media-feedback");
 const { principalFromStoredUserDoc } = require("./principal");
-const { emailsKind, namedStaffAccounts } = require("./staff-email-choice");
+const { emailsKind } = require("./staff-email-choice");
 const { requesterName } = require("./video-processing-status");
 
 const MEDIA_ALERTS_COLLECTION = "mediaAlerts";
@@ -232,12 +232,9 @@ async function clearMediaAlerts({ firestore, actor, alertIds }) {
   await batch.commit();
 }
 
-/** Email about media alerts is off until the person turns it on in account settings. */
-function wantsAlertEmail(uid, userDoc, kind) {
-  if (!userDoc || userDoc.active === false) return false;
-  // The new choice replaces the switch for the accounts that have it (#2107).
-  if (namedStaffAccounts().has(uid)) return emailsKind(userDoc, kind);
-  return userDoc.preferences?.mediaAlerts?.email === true;
+/** Whether the person chose to get email about this kind of alert (staff-email-choice.js). */
+function wantsAlertEmail(userDoc, kind) {
+  return Boolean(userDoc) && userDoc.active !== false && emailsKind(userDoc, kind);
 }
 
 /**
@@ -256,16 +253,16 @@ async function alertIsOver(firestore, uid, { kind, ref, commentId, createdAt }) 
 
 /**
  * What an alert email may say now, or null when it must not be sent: the person turned email off,
- * cleared the alert, or can no longer open its target. Each delivery attempt asks again. Email that
- * waited (`held`) also leaves out what was solved in the meantime.
+ * cleared the alert, can no longer open its target, or it was solved in the meantime. Each delivery
+ * attempt asks again.
  */
-async function readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn, held = false }) {
+async function readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn }) {
   const [user, stored] = await firestore.getAll(
     firestore.collection("users").doc(uid),
     mediaAlerts(firestore, uid).doc(alertId),
   );
   const profile = user.data();
-  if (!stored.exists || !wantsAlertEmail(uid, profile, stored.get("kind"))) return null;
+  if (!stored.exists || !wantsAlertEmail(profile, stored.get("kind"))) return null;
   // Staff sign in with a verified address, so a colleague's audio access follows their level.
   const actor = {
     uid,
@@ -275,7 +272,7 @@ async function readAlertForEmail({ firestore, uid, alertId, registryFn, authoriz
   };
   const alerts = [storedAlert(alertId, stored.data())];
   const [alert] = await openAlerts({ firestore, actor, alerts, registryFn, authorizeFn });
-  if (!alert || (held && (await alertIsOver(firestore, uid, alert)))) return null;
+  if (!alert || (await alertIsOver(firestore, uid, alert))) return null;
   const colleague = (await firestore.collection("users").doc(alert.actorUid).get()).data();
   return {
     kind: alert.kind,
@@ -283,10 +280,6 @@ async function readAlertForEmail({ firestore, uid, alertId, registryFn, authoriz
     itemName: alert.itemName,
     path: mediaAlertPath(alert),
   };
-}
-
-async function saveAlertEmailChoice({ firestore, actor, email }) {
-  await firestore.collection("users").doc(actor.uid).update({ "preferences.mediaAlerts.email": email });
 }
 
 module.exports = {
@@ -299,7 +292,6 @@ module.exports = {
   mediaAlerts,
   readAlertForEmail,
   readMediaAlerts,
-  saveAlertEmailChoice,
   wantsAlertEmail,
   writeCollectionSharedAlert,
   writeCommentAlerts,
