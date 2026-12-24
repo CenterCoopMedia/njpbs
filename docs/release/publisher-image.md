@@ -114,6 +114,8 @@ The development build uses `PUBLISHER_DEVELOPMENT_PUBLIC_VARS_JSON` from the
 same key set with `CMS_DEPLOYMENT_ENVIRONMENT` set to `development` and
 `PUBLICATION_SERIALIZER_ID` set to `cloudflare-dev-publisher`. Both targets
 check that these values match the target.
+An empty or damaged map stops the run, and the error names the variable and the
+target.
 
 A development run also adds the repository variable
 `CMS_DEV_CLOUDFLARE_ACCOUNT_ID` to its variables map, and the development

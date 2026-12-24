@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { requireReleaseSource } from "./require-release-source.mjs";
@@ -195,6 +195,22 @@ export function prepareTarget({ sha, target, variables, checkout, source, env })
   return { prepared, inputFingerprint };
 }
 
+// The workflow passes each target only its own variable. An unset one arrives as an empty text.
+export function publicVariables(env, target) {
+  const name = target.environment === "development" ? "PUBLISHER_DEVELOPMENT_PUBLIC_VARS_JSON" : "PUBLISHER_PUBLIC_VARS_JSON";
+  const refuse = (problem) => new ImageRefusal(`The variable ${name} ${problem} for the ${target.environment} publisher image`);
+  const text = env.PUBLISHER_PUBLIC_VARS_JSON?.trim();
+  if (!text) throw refuse("is empty");
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw refuse("is not valid JSON");
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw refuse("is not a JSON object");
+  return value;
+}
+
 function command(executable, args, options = {}) {
   try {
     return execFileSync(executable, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, ...options });
@@ -225,9 +241,11 @@ async function main(mode, env = process.env) {
       return response.json();
     } });
     if (ci === null) console.log(`::warning::No completed source CI result for development SHA ${sha}`);
+  } else if (mode === "variables") {
+    appendFileSync(env.GITHUB_OUTPUT, `variables=${JSON.stringify(publicVariables(env, target))}\n`);
   } else if (mode === "prepare") {
     // The development pin comes from its own repository variable, separate from the account in the vars JSON.
-    const variables = { ...JSON.parse(env.PUBLISHER_PUBLIC_VARS_JSON),
+    const variables = { ...publicVariables(env, target),
       ...(target.environment === "development" ? { CMS_DEV_CLOUDFLARE_ACCOUNT_ID: env.CMS_DEV_CLOUDFLARE_ACCOUNT_ID ?? "" } : {}) };
     const { prepared, inputFingerprint } = prepareTarget({ sha, target, variables, checkout, source: source(), env });
     const dockerfile = readFileSync(path.join(prepared.source, "publisher/Dockerfile"), "utf8");
@@ -242,7 +260,7 @@ async function main(mode, env = process.env) {
   } else if (mode === "push-development" && target.environment === "development") {
     // The credentialed runner only loads image data and runs Wrangler from
     // the trusted workflow checkout. It never executes branch code.
-    const variables = JSON.parse(env.PUBLISHER_PUBLIC_VARS_JSON);
+    const variables = publicVariables(env, target);
     const account = variables.CLOUDFLARE_ACCOUNT_ID;
     if (!/^[a-f0-9]{32}$/.test(account ?? "") || account !== env.CMS_DEV_CLOUDFLARE_ACCOUNT_ID || !env.CLOUDFLARE_API_TOKEN) {
       throw new ImageRefusal("Development registry configuration refused");
