@@ -503,6 +503,24 @@ describe("plugin embeds", () => {
     expect((await ask({ file: "../screens/secret.css" })).status).toBe(400);
     expect((await ask({ plugin: "../x" })).status).toBe(400);
   });
+  it("lists each embed for staff with its dataset or the reason it cannot be placed", async () => {
+    const listed = async () => {
+      const reply = await call({ action: "embeds" }, contributor);
+      expect(reply.status, reply.body.error).toBe(200);
+      return Object.fromEntries(reply.body.embeds.filter((embed) => embed.plugin === id).map((embed) => [embed.id, embed]));
+    };
+    const found = await listed();
+    expect(found.price).toEqual({ plugin: id, pluginName: "Embed demo", id: "price", title: "Price", entry: "embeds/number.html", digest,
+      datasetKey: "electricity", datasetId, problem: null });
+    expect(found.live).toMatchObject({ datasetId: null, problem: "scripts" });
+    expect(found.two).toMatchObject({ datasetId: null, problem: "datasets" });
+    await changed(connection, { authorizedConfigRevision: 1 }, async () =>
+      expect((await listed()).price).toMatchObject({ datasetId: null, problem: "feed" }));
+    await changed(versionRef, { build: admin.firestore.FieldValue.delete() }, async () =>
+      expect((await listed()).price).toMatchObject({ digest: null, datasetId: null, problem: "build" }));
+    await changed(pluginRef, { enabled: false }, async () => expect(await listed()).toEqual({}));
+    expect((await call({ action: "embeds", pluginId: id })).status).toBe(400);
+  });
   it("serves the files in the page's own folder only", async () => {
     expect(await ask({ file: "number.css" })).toEqual({ status: 200, kind: "file", base64: Buffer.from("p{}").toString("base64") });
     expect((await ask({ file: "sub/a.svg" })).kind).toBe("file");

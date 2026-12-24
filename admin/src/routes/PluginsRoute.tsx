@@ -27,6 +27,7 @@ import {
   type PluginApi,
   type PluginBuildState,
   type PluginConnection,
+  type PluginEmbedOption,
   type PluginFileProblem,
   type PluginIntakeRun,
   type PluginInstallReview,
@@ -49,6 +50,8 @@ import type { DatasetPoint, DatasetUnit } from "../../../packages/content-core/s
 import { AP_MONTHS } from "../../../packages/content-core/src/editorial-date-format";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
+import type { DatasetPublicProjection } from "../../../packages/content-core/src/data-figure";
+import { PluginEmbedPreview } from "../components/PluginEmbedPreview";
 import { contentPagesPath, guidePath, pluginDatasetPath, pluginsPath } from "../lib/routes";
 import {
   Button,
@@ -1848,6 +1851,84 @@ function ConnectionRow({
   );
 }
 
+const EMBED_PROBLEMS: Record<NonNullable<PluginEmbedOption["problem"]>, string> = {
+  build: "This chart can go on a page after Boardwalk builds and reviews a new version of the plugin.",
+  scripts: "This chart runs scripts, so Boardwalk does not show it on pages.",
+  datasets: "Boardwalk shows only charts that use one dataset. Ask the plugin's owner to change this one.",
+  feed: "This chart can go on a page after a publisher approves the first feed for its data.",
+};
+
+function PluginEmbedRow({ embed, status }: { embed: PluginEmbedOption; status: PluginStatus }) {
+  const { getIdToken } = useAuth();
+  const { datasetId } = embed;
+  const [projection, setProjection] = useState<DatasetPublicProjection | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  // A new status can carry an approved release.
+  useEffect(() => {
+    if (!datasetId) return;
+    let current = true;
+    setError("");
+    datasetApi(getIdToken)
+      .figure({ id: datasetId, version: { mode: "latestApproved" } })
+      .then(
+        (figure) => current && setProjection(figure),
+        (cause) => current && setError(errorText(cause)),
+      );
+    return () => {
+      current = false;
+    };
+  }, [getIdToken, datasetId, attempt, status]);
+  return (
+    <li className="plugins-connection">
+      <div className="plugins-connection-head">
+        <strong>{embed.title}</strong>
+      </div>
+      {embed.problem ? <p className="plugins-muted">{EMBED_PROBLEMS[embed.problem]}</p> : null}
+      {projection ? (
+        <PluginEmbedPreview embed={embed} projection={projection} />
+      ) : error ? (
+        <InlineMessage tone="error" title="No preview">
+          {error} <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+        </InlineMessage>
+      ) : null}
+    </li>
+  );
+}
+
+/** The charts that the active version draws, each with approved values. */
+function PluginEmbeds({ api, status }: { api: PluginApi; status: PluginStatus }) {
+  const [embeds, setEmbeds] = useState<PluginEmbedOption[] | null>(null);
+  const [error, setError] = useState("");
+  const pluginId = status.plugin.id;
+  // A new status can carry an approval or another version, so the list is read again.
+  useEffect(() => {
+    let current = true;
+    setError("");
+    api.embeds().then(
+      (list) => current && setEmbeds(list.filter((embed) => embed.plugin === pluginId)),
+      (cause) => current && setError(errorText(cause)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, pluginId, status]);
+  if (error)
+    return (
+      <InlineMessage tone="error" title="Charts not loaded">
+        {error} Reload the page to try again.
+      </InlineMessage>
+    );
+  if (!embeds) return <LoadingIndicator label="Loading charts" />;
+  return (
+    <ul className="plugins-connections">
+      {embeds.map((embed) => (
+        <PluginEmbedRow key={`${embed.id}:${embed.digest}`} embed={embed} status={status} />
+      ))}
+    </ul>
+  );
+}
+
 function PluginDetail({
   api,
   askAdmin,
@@ -2015,6 +2096,16 @@ function PluginDetail({
               </ul>
             )}
           </Panel>
+          {manifest.embeds?.length ? (
+            <Panel className="plugins-section">
+              <h3>Charts for pages</h3>
+              {plugin.enabled ? (
+                <PluginEmbeds api={api} status={status} />
+              ) : (
+                <p className="plugins-muted">Turn the plugin on to see its charts.</p>
+              )}
+            </Panel>
+          ) : null}
           <PluginActivity status={status} />
         </div>
         <aside className={`plugins-detail-side${about ? " plugins-about-open" : ""}`}>
