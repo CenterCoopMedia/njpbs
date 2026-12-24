@@ -618,7 +618,7 @@ describe("new viewing copy", () => {
 
     it("sends nothing when staff cancel while the next request gets its token", async () => {
       answer = endpoint => endpoint === COPY_ENDPOINT ? wait() : Response.json(status({ state: "none", asset: current, history: [] }));
-      let held = false, release = (_token: string) => {};
+      let held = false, release: (token: string) => void;
       show({ asset: current, getIdToken: () => held ? new Promise<string>(resolve => { release = resolve; }) : Promise.resolve("fixture-token") });
       await act(async () => {});
       open(); confirm();
