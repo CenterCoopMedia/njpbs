@@ -6,6 +6,7 @@ import type {
   AnalyticsEdge,
   AnalyticsReport,
   AnalyticsUnderwriting,
+  AnalyticsUnderwritingRow,
 } from "../../../../packages/content-core/src/analytics";
 import {
   VIEWS,
@@ -35,7 +36,9 @@ import {
   UNDERWRITING_MINIMUM_NOTE,
   underwritingDefaultMonth,
   underwritingMetrics,
+  underwritingClickRate,
   underwritingMonthComplete,
+  underwritingMonthLabel,
   underwritingRuleNote,
   underwritingSiteLabel,
   underwritingSpotLabel,
@@ -180,7 +183,7 @@ function MetricCard({ metric }: { metric: Metric }) {
             ? "Current audience"
             : metric.value === "—"
               ? "Not available"
-              : "Source period shown below"}
+              : (metric.period ?? "Source period shown below")}
         </span>
       )}
     </article>
@@ -547,10 +550,21 @@ function SourceStatus({ report, go }: { report: AnalyticsReport; go: (view: Anal
     </div>
   );
 }
-function SourceWarnings({ report }: { report: AnalyticsReport }) {
+type SourceKey = "ga4" | "mailchimp" | "cloudflare";
+/** The sources each tab reads. A tab shows no notice about a source that it does not use. */
+const VIEW_SOURCES: Record<AnalyticsView, readonly SourceKey[]> = {
+  overview: ["ga4", "mailchimp", "cloudflare"],
+  content: ["ga4"],
+  audience: ["ga4"],
+  newsletter: ["mailchimp"],
+  delivery: ["cloudflare"],
+  underwriting: ["ga4"],
+};
+function SourceWarnings({ report, view }: { report: AnalyticsReport; view: AnalyticsView }) {
+  const uses = (key: SourceKey) => VIEW_SOURCES[view].includes(key);
   return (
     <div className="bw-source-notices">
-      {(["ga4", "mailchimp", "cloudflare"] as const).map((key) =>
+      {VIEW_SOURCES[view].map((key) =>
         ready(
           report[key] as { status: "ready" | "not_configured" | "unavailable"; message: string; data: unknown },
         ) ? null : (
@@ -563,20 +577,21 @@ function SourceWarnings({ report }: { report: AnalyticsReport }) {
           </p>
         ),
       )}
-      {ready(report.ga4)
-        ?.notes.slice(2)
-        .map((note) => (
-          <p className="bw-notice" key={note}>
-            <strong>GA4 data note.</strong> {note}
-          </p>
-        ))}
-      {ready(report.cloudflare) && !report.cloudflare.data!.complete && (
+      {uses("ga4") &&
+        ready(report.ga4)
+          ?.notes.slice(2)
+          .map((note) => (
+            <p className="bw-notice" key={note}>
+              <strong>GA4 data note.</strong> {note}
+            </p>
+          ))}
+      {uses("cloudflare") && ready(report.cloudflare) && !report.cloudflare.data!.complete && (
         <p className="bw-notice">
           <strong>Partial delivery period.</strong> Cloudflare returned {periodLabel(report.cloudflare.data!.period)},
           not the full requested {report.days}-day window.
         </p>
       )}
-      {ready(report.mailchimp)?.truncated && (
+      {uses("mailchimp") && ready(report.mailchimp)?.truncated && (
         <p className="bw-notice">
           <strong>Campaign results are limited.</strong> Showing {report.mailchimp.data!.campaigns.length} of{" "}
           {count(report.mailchimp.data!.totalCampaigns)} matching campaigns. Totals describe the included campaigns.
@@ -1108,13 +1123,36 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
     if (chosen === "" || data.rows.some((row) => row.month === chosen)) return chosen ?? "";
     return underwritingDefaultMonth(data);
   }
+  /** Takes the place of the reporting period on this tab: the report counts by month. */
+  private underwritingMonthChoice(data: AnalyticsUnderwriting | undefined) {
+    const months = [...new Set(data?.rows.map((row) => row.month))].sort((a, b) => b.localeCompare(a));
+    return (
+      <label>
+        Month
+        <select
+          aria-label="Month"
+          value={data ? this.underwritingMonth(data) : ""}
+          disabled={!months.length}
+          onChange={(event) => this.setState({ uwMonth: event.target.value })}
+        >
+          {["", ...months].map((month) => (
+            <option key={month} value={month}>
+              {underwritingMonthLabel(month)}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   private underwriting(audience: AnalyticsAudience) {
     const data = audience.underwriting;
     const allRows = data?.rows ?? [];
-    const months = [...new Set(allRows.map((row) => row.month))].sort((a, b) => b.localeCompare(a));
     const activeMonth = data ? this.underwritingMonth(data) : "";
     const complete = data ? underwritingMonthComplete(activeMonth, data.period.end) : false;
     const filtered = filterUnderwritingRows(allRows, activeMonth, this.state.uwQuery);
+    // The booking ID appears only where one sponsor has more than one booking in the table.
+    const sharedName = (row: AnalyticsUnderwritingRow) =>
+      filtered.some((other) => other.advertiser === row.advertiser && other.bookingId !== row.bookingId);
     const exportName = `njpbs-sponsor-views-and-clicks-${activeMonth || "all"}-${this.props.report.generatedAt.slice(0, 10)}.csv`;
     return (
       <>
@@ -1132,8 +1170,8 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
             !data || !activeMonth
               ? "Choose a month to download the file for a sponsor."
               : complete
-                ? `${dateLabel(activeMonth, true)} is complete. Download the file to send to a sponsor.`
-                : `${dateLabel(activeMonth, true)} is not complete. It has counts through ${dateLabel(data.period.end)}.`
+                ? `${underwritingMonthLabel(activeMonth)} is complete. Download the file to send to a sponsor.`
+                : `${underwritingMonthLabel(activeMonth)} is not complete. It has counts through ${dateLabel(data.period.end)}.`
           }
           source="GA4"
           action={
@@ -1158,21 +1196,6 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
                 onChange={(event) => this.setState({ uwQuery: event.target.value })}
               />
             </label>
-            <label className="bw-inline-label">
-              Month{" "}
-              <select
-                aria-label="Underwriting month"
-                value={activeMonth}
-                onChange={(event) => this.setState({ uwMonth: event.target.value })}
-              >
-                <option value="">All months</option>
-                {months.map((month) => (
-                  <option key={month} value={month}>
-                    {dateLabel(month, true)} ({month})
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
           <RowsTable
             title="Sponsor views and clicks by month and booking"
@@ -1187,10 +1210,10 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
                 {row.advertiser ?? row.bookingId}
                 <small>
                   {[
-                    activeMonth ? "" : dateLabel(row.month, true),
+                    activeMonth ? "" : underwritingMonthLabel(row.month),
                     underwritingSpotLabel(row.spot),
                     underwritingSiteLabel(row.site),
-                    row.advertiser ? row.bookingId : "",
+                    row.advertiser && sharedName(row) ? row.bookingId : "",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -1198,7 +1221,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
               </>,
               count(row.impressions),
               count(row.clicks),
-              row.clickThroughRate === null ? "—" : `${(row.clickThroughRate * 100).toFixed(2)}%`,
+              underwritingClickRate(row.clickThroughRate, "—"),
             ])}
           />
         </Card>
@@ -1284,9 +1307,8 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
       if (!uwData) {
         metrics = underwritingMetrics(null);
       } else {
-        metrics = underwritingMetrics(
-          filterUnderwritingRows(uwData.rows, this.underwritingMonth(uwData), this.state.uwQuery),
-        );
+        const month = this.underwritingMonth(uwData);
+        metrics = underwritingMetrics(filterUnderwritingRows(uwData.rows, month, this.state.uwQuery), month);
       }
     }
     const selected = this.state.selected,
@@ -1304,7 +1326,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
                   audience: "Who is visiting",
                   newsletter: "How newsletters are performing",
                   delivery: "How the site is being delivered",
-                  underwriting: "What sponsors got",
+                  underwriting: "Sponsor views and clicks",
                 }[view]
               }
             </h2>
@@ -1324,19 +1346,23 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
           {preview && <span className="bw-preview-badge">Design preview · sample data</span>}
         </div>
         <div className="bw-toolbar">
-          <label>
-            Reporting period
-            <select
-              aria-label="Reporting period"
-              value={report.days}
-              disabled={!this.props.onDaysChange}
-              onChange={(event) => this.props.onDaysChange?.(Number(event.target.value) as AnalyticsDays)}
-            >
-              <option value={7}>Last 7 complete days</option>
-              <option value={30}>Last 30 complete days</option>
-              <option value={90}>Last 90 complete days</option>
-            </select>
-          </label>
+          {view === "underwriting" ? (
+            this.underwritingMonthChoice(audience?.underwriting)
+          ) : (
+            <label>
+              Reporting period
+              <select
+                aria-label="Reporting period"
+                value={report.days}
+                disabled={!this.props.onDaysChange}
+                onChange={(event) => this.props.onDaysChange?.(Number(event.target.value) as AnalyticsDays)}
+              >
+                <option value={7}>Last 7 complete days</option>
+                <option value={30}>Last 30 complete days</option>
+                <option value={90}>Last 90 complete days</option>
+              </select>
+            </label>
+          )}
           {(view === "overview" || view === "content" || view === "audience") && (
             <label className="bw-compare">
               <input
@@ -1412,7 +1438,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
             </button>
           ))}
         </div>
-        <SourceWarnings report={report} />
+        <SourceWarnings report={report} view={view} />
         {VIEWS.map((tab) => (
           <div
             key={tab}
