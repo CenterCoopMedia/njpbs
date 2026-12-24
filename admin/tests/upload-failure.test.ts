@@ -1,14 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONNECTION_FAILED_MESSAGE, HttpError, RequestNotDispatchedError } from "../src/lib/functions";
 import { uploadThroughOutages } from "../src/lib/media-upload";
-import { failureMessage, uploadNeedsChanges } from "../src/lib/upload-failure";
+import { cancelFailureMessage, failureMessage, uploadNeedsChanges } from "../src/lib/upload-failure";
+import { reportClientError } from "../src/lib/client-error-reports";
 import { waitsForConnection } from "../src/lib/upload-wait";
 
+vi.mock("../src/lib/client-error-reports", () => ({ reportClientError: vi.fn() }));
+
+// DOMException is no Error in jsdom, but it is one in browsers.
+const named = (name: string) => Object.assign(new Error(name), { name });
 const lost = () => new TypeError(CONNECTION_FAILED_MESSAGE);
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.mocked(reportClientError).mockClear();
 });
 
 describe("upload failure text", () => {
@@ -34,6 +40,24 @@ describe("upload failure text", () => {
     expect(failureMessage(new HttpError(413, "This file is too large."), "Plain words.")).toBe("This file is too large.");
     expect(failureMessage(new Error("The upload took too long. Try again."), "Plain words.")).toBe(
       "The upload took too long. Try again.",
+    );
+  });
+
+  it("reports a reason that staff do not see, but no answer, lost connection or stopped request", () => {
+    const hidden = new TypeError("undefined is not an object");
+    failureMessage(hidden, "Plain words.");
+    expect(vi.mocked(reportClientError).mock.calls).toEqual([[{ kind: "request_failed", error: hidden }]]);
+    for (const error of [new HttpError(500, "Stopped"), lost(), named("TimeoutError"), named("AbortError")])
+      failureMessage(error, "Plain words.");
+    expect(reportClientError).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the button that cancels again, because Try again starts the upload", () => {
+    expect(cancelFailureMessage(new HttpError(409, "This upload changed. Try again."))).toBe(
+      "The upload was not canceled. Choose Cancel to try again.",
+    );
+    expect(cancelFailureMessage(lost(), "Cancel saved replacement")).toBe(
+      "The upload was not canceled. Check your connection. Choose Cancel saved replacement to try again.",
     );
   });
 

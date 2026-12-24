@@ -305,7 +305,8 @@ function auditMetadata(asset) {
   };
 }
 
-function completedAsset(session, head, now) {
+// `damaged` tells staff what to do: a saved clip and a public submission have no upload to repeat.
+function completedAsset(session, head, now, damaged = UPLOAD_DAMAGED) {
   const versionId = head.VersionId;
   if (
     typeof versionId !== "string" ||
@@ -314,7 +315,7 @@ function completedAsset(session, head, now) {
     head.Metadata?.["boardwalk-session"] !== session.id ||
     head.Metadata?.["boardwalk-asset"] !== session.assetId
   ) {
-    throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Completed object does not match its upload session");
+    throw new SourceUploadError(409, damaged, {}, "Completed object does not match its upload session");
   }
   return {
     id: session.assetId,

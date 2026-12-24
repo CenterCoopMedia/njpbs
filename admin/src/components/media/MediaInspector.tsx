@@ -55,6 +55,7 @@ import { tagMatchKey, tagsToTokens, tokensToTags } from "../../lib/media-tags";
 import { mediaCategoryLabel } from "../../lib/use-media-categories";
 import { mediaOriginLabel } from "../../lib/media-origin";
 import { focusIsLost } from "../../lib/focus-lost";
+import { failureMessage } from "../../lib/upload-failure";
 
 const DELETE_HELP = {
   audio: "Only unused uploaded audio can be deleted. You can restore it from the Audio recycle bin.",
@@ -506,9 +507,7 @@ function MediaInspectorContent({
       setConflict(isConflict);
       const message = isConflict
         ? "This asset changed. Reload it before saving."
-        : saveError instanceof Error
-          ? saveError.message
-          : "Media details could not be saved.";
+        : failureMessage(saveError, "Media details could not be saved. Your edits are still here.");
       setError(reviewChanged ? `Your review was saved. ${message}` : message);
     } finally {
       setSaving(false);
