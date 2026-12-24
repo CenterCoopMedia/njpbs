@@ -363,7 +363,7 @@ function CategoryFields({
                   variant="secondary"
                   label="Add category"
                   disabled={rows.length >= MAX_BREAKDOWN_ROWS}
-                  onClick={() => edit(listIndex, { rows: [...rows, { label: "", value: 0 }] })}
+                  onClick={() => edit(listIndex, { rows: [...rows, { label: "", value: NaN }] })}
                 />
                 <ActionControl
                   action="remove-item"
@@ -383,7 +383,7 @@ function CategoryFields({
         variant="secondary"
         label="Add category list"
         disabled={lists.length >= MAX_BREAKDOWNS}
-        onClick={() => change([...lists, { title: "", rows: [{ label: "", value: 0 }] }])}
+        onClick={() => change([...lists, { title: "", rows: [{ label: "", value: NaN }] }])}
       />
     </details>
   );
@@ -546,7 +546,7 @@ export function DatasetReleaseFields({
                               ? item
                               : event.target.value === "missing"
                                 ? { period: item.period, value: null, missingReason: "" }
-                                : { period: item.period, value: 0 },
+                                : { period: item.period, value: NaN },
                           ),
                         )
                       }
@@ -642,7 +642,7 @@ export function DatasetReleaseFields({
           action="add-item"
           label="Add observation"
           disabled={value.points.length >= 240}
-          onClick={() => change("points", [...value.points, { period: "", value: 0 }])}
+          onClick={() => change("points", [...value.points, { period: "", value: NaN }])}
         />
         <Field name="Chart text">
           <Textarea
@@ -749,7 +749,7 @@ export function DatasetReleaseFields({
               {
                 label: "",
                 unit: value.unit,
-                value: 0,
+                value: NaN,
                 period: { ...value.period },
                 geography: { ...value.geography },
                 adjustment: value.adjustment,

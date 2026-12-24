@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A dataset number stays empty until you type it",
+  "body": "New dataset values, categories, observations and comparisons started at 0, and a 0 nobody typed could be approved. They now start empty. You can save a draft without the main value, but approval asks for the number.",
+  "prs": []
+}
