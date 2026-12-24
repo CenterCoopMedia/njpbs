@@ -4,7 +4,6 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FieldValue } from "firebase-admin/firestore";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copySpotlightArchiveMedia } from "../../scripts/copy-spotlight-archive-media.mjs";
@@ -298,29 +297,17 @@ it("finds and loads only the stories that a new export changes", async () => {
 
   // Staff have the story in Boardwalk, and WordPress hides the other one.
   expect((await call({ action: "edit", id })).code).toBe(200);
-  // A new address from staff is not a change on the old site, also when the copy has no mark yet.
+  // A new address from staff is not a change on the old site.
   await firestore.doc(`cmsPosts/${id}`).update({ slug: "address-from-staff" });
-  expect(await run()).toEqual(nothing);
-  await stories.doc(id).update({ sha256: FieldValue.delete() });
   expect(await run()).toEqual(nothing);
   await writeChanged(file, { 62: { title: "Third title" }, 64: { ...planned, sourceStatus: "private" } });
   expect(await run()).toEqual({ late: { inBoardwalk: 1, notOnOldSite: 1 }, archived: 0,
     names: ["inBoardwalk: Third title", "notOnOldSite: Planned story"] });
   expect((await stories.doc("wp-example-news-64").get()).exists).toBe(true);
 
-  // Staff open the story while the load runs.
-  await firestore.doc(`cmsPosts/${id}`).delete();
-  await writeChanged(file, { 62: { title: "Fourth title" }, 64: planned });
-  const opening = new Proxy(firestore, { get(target, key) {
-    if (key === "bulkWriter") return () => {
-      const writer = target.bulkWriter(), close = writer.close.bind(writer);
-      writer.close = async () => { await target.doc(`cmsPosts/${id}`).set({ type: "post", slug }); return close(); };
-      return writer;
-    };
-    return typeof target[key] === "function" ? target[key].bind(target) : target[key];
-  } });
-  expect(await importSpotlightArchive({ firestore: opening, file, changed: true, apply: true }))
-    .toMatchObject({ late: { changed: 1, inBoardwalk: 1 } });
+  // Some Posts are older than the archive, which has no copy of their story.
+  await stories.doc(id).delete();
+  expect(await run()).toMatchObject({ late: { inBoardwalk: 1 }, archived: 0 });
 
   for (const number of [1, 2, 3]) await stories.doc(`wp-example-news-${number}`).set({ slug: `story-${number}` });
   await expect(run()).rejects.toThrow("Use an export of all stories");

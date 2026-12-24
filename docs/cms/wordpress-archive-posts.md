@@ -69,11 +69,13 @@ published Post has. It leaves out stories that are already Posts.
   also counts. The preview names each story, and all counts of `late` are 0 when nothing is missing.
   - Use the same files for `--byline-map`, `--kept-photos`, `--gone-players`, `--linked-videos` and `--tables` as in
     the full load.
-  - A story that staff have in Boardwalk is never written. `late.inBoardwalk` names it when it changed on the old site.
+  - A story that staff have in Boardwalk is never written. `late.inBoardwalk` names it when it changed on the old
+    site after the import of its Post. The name stays in each later report.
   - `late.notLoaded` names a story that the import cannot build. `review` has the reason, such as an unknown author.
   - `late.notOnOldSite` names a story that the old site no longer shows. The import does not remove it here.
   - Copy the files first. A story that loads before its photo is here counts as changed after the photo arrives.
   - The first use after a load by an older version of the script loads every story again.
+  - Run the preview again after `--apply`. It names a changed story that staff opened during the load.
   - After `--apply`, also after a run that stopped, run the author lists and the story database again.
 - Some stories are on the site twice: from NJ Spotlight and as an NJ PBS Post. The `replace` action of
   `cmsSpotlightArchive` (`id` of the story, `post` and its `baseVersion`) saves the NJ Spotlight copy

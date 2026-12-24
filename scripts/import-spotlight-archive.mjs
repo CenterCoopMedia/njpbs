@@ -24,7 +24,7 @@ import {
 } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
-const { INDEX, STORIES, indexDocuments, indexRow } = require("../functions/lib/spotlight-archive.js");
+const { IMPORT_RECORDS, INDEX, STORIES, indexDocuments, indexRow } = require("../functions/lib/spotlight-archive.js");
 const { createPublishedSnapshot } = require("../functions/lib/publish-snapshot.js");
 const { blockContentError } = require("../functions/lib/block-content-validation.js");
 const { collectPublishedMediaUsage, mediaUsageDocument } = require("../functions/lib/media-usage.js");
@@ -58,15 +58,13 @@ export function archiveStory(story, context) {
 
 /**
  * The mark of what readers see of a story: its content, and the old address, kind and time in its record.
- * Staff can give it another address here, and a story without a date gets the time of the load, so
- * those two do not count.
+ * A story without a date gets the time of the load, so that time does not count.
  */
 const contentMark = ({ published, record: { permalink, legacyPath, postType, postDateUtc } }) =>
   sha256(
     canonicalJson({
       ...published,
       publishedAt: null,
-      metadata: { ...published.metadata, slug: null },
       record: [permalink, legacyPath, postType, postDateUtc].map((value) => value ?? null),
     }),
   );
@@ -106,6 +104,9 @@ export async function importSpotlightArchive({
         (await firestore.collection(STORIES).select("sha256").get()).docs.map((doc) => [doc.id, doc.data().sha256]),
       )
     : null;
+  // The revision on the old site that the Post of each story comes from.
+  const records = changed && (await firestore.collection(IMPORT_RECORDS).select("sourceRevision.sha256").get()).docs;
+  const revisions = new Map((records || []).map((doc) => [doc.id, doc.data().sourceRevision?.sha256]));
   const late = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, notLoaded: 0 };
   const name = (action, id, { title, permalink } = {}) => {
     late[action]++;
@@ -135,7 +136,9 @@ export async function importSpotlightArchive({
       if (held?.has(id)) await name("notOnOldSite", id, story);
       continue;
     }
-    if (posts.has(id) && !held?.has(id)) {
+    if (posts.has(id)) {
+      // Staff have this story in Boardwalk. A person decides about a change on the old site.
+      if (held && revisions.get(id) !== story.revision.sha256) await name("inBoardwalk", id, story);
       counts.alreadyPosts++;
       continue;
     }
@@ -149,12 +152,6 @@ export async function importSpotlightArchive({
     const sha = contentMark(built.story);
     if (held) {
       if (held.get(id) === sha) continue;
-      // Staff have this story in Boardwalk. A person decides about the change on the old site.
-      if (posts.has(id)) {
-        const copy = held.get(id) ? null : (await firestore.doc(`${STORIES}/${id}`).get()).data();
-        if (!copy || contentMark(copy) !== sha) await name("inBoardwalk", id, story);
-        continue;
-      }
       await name(held.has(id) ? "changed" : "new", id, story);
     }
     counts.archived++;
@@ -163,7 +160,7 @@ export async function importSpotlightArchive({
       counts.conversionIssues[code] = (counts.conversionIssues[code] ?? 0) + 1;
     if (writer) {
       const ref = firestore.doc(`${STORIES}/${id}`);
-      loaded.push({ id, story, sha, slug: built.story.slug, assetIds: built.usage.assetIds });
+      loaded.push({ id, sha, slug: built.story.slug, assetIds: built.usage.assetIds });
       writes.push(writer.set(ref, built.story), writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
     }
   }
@@ -186,10 +183,7 @@ export async function importSpotlightArchive({
     const removed = new Set(inactive.docs.map((doc) => doc.id));
     const marks = firestore.bulkWriter();
     const marked = [];
-    const opened = new Set(posts.docs.map((doc) => doc.id));
-    for (const { id, story, sha, slug, assetIds } of loaded) {
-      // Staff opened this story during the load, so their Post has the text from before the change.
-      if (held && opened.has(id)) await name("inBoardwalk", id, story);
+    for (const { id, sha, slug, assetIds } of loaded) {
       const reason =
         taken.has(slug) && taken.get(slug) !== id
           ? "address-taken"
