@@ -1382,10 +1382,10 @@ it.each(["unchanged", "changed Post roster", "staff retry", "in-flight staff ret
   expect((await queueRef.get()).data().consumerReceipts).toBeUndefined();
 
   if (change === "changed Post roster") {
-    // A retained withdrawal changes the proof roster without changing the Home catalog.
+    // A withdrawal that keeps the published status changes the proof roster without changing the Home catalog.
     const prior = (await firestore.doc("cmsPosts/settings-post-0").get()).data();
     const slug = "withdrawn-settings-story";
-    await firestore.doc("cmsPosts/withdrawn-settings-post").set({ ...prior, slug, previousSlugs: [], publiclyVisible: false,
+    await firestore.doc("cmsPosts/withdrawn-settings-post").set({ ...prior, slug, previousSlugs: [], publiclyVisible: false, status: "published",
       published: { ...prior.published, metadata: { ...prior.published.metadata, slug, previousSlugs: [] } } });
   }
   if (change === "staff retry") await queueRef.update({ settingsRetryAt: Timestamp.now() });
