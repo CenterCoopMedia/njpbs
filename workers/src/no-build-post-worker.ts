@@ -19,7 +19,11 @@ import {
   postRoutePaths,
   postSlugForPath,
 } from "../../site/src/lib/public-content-routes";
-import { projectPublishedProgramRead, type PublishedRecordContent } from "../../site/src/lib/published-record-render";
+import {
+  projectPublishedProgramIndexRead,
+  projectPublishedProgramRead,
+  type PublishedRecordContent,
+} from "../../site/src/lib/published-record-render";
 import {
   projectPublishedPostRead,
   type PublishedPostContent,
@@ -547,24 +551,28 @@ export function isIndependentPostBackgroundPath(path: string): boolean {
   return (isBackgroundPath(path) && !isHomePath(path)) || path.startsWith("/_astro/");
 }
 
-/** An accepted Program that is newer than its prepared output. The result has no background state header, so the
+/** An accepted Program, or the list of all Programs, that is newer than its prepared output. The result has no background state header, so the
  * publication proof still waits for the prepared bytes. */
 async function renderRecordReply(
   path: string,
   reply: NoBuildPostReply,
   dependencies: AuthoritativeDependencies,
 ): Promise<{ reply: NoBuildPostReply; bytes?: Uint8Array<ArrayBuffer> }> {
+  const index = path === "/programs/";
   if (
     !dependencies.renderRecord ||
     publicRecordFamily(path) !== "programs" ||
     reply.status !== 200 ||
-    reply.headers?.["x-njpbs-record-visible"] !== "true"
+    (!index && reply.headers?.["x-njpbs-record-visible"] !== "true")
   )
     throw new Error("Invalid record reply");
-  const content = await projectPublishedProgramRead(reply.published, path, dependencies.rendererSha, new Date());
+  const content = index
+    ? await projectPublishedProgramIndexRead(reply.published, dependencies.rendererSha, new Date())
+    : await projectPublishedProgramRead(reply.published, path, dependencies.rendererSha, new Date());
   if (
-    content.target.documentId !== reply.headers["x-njpbs-record-id"] ||
-    String(content.target.sourceVersion) !== reply.headers["x-njpbs-source-version"]
+    !index &&
+    (content.target.documentId !== reply.headers?.["x-njpbs-record-id"] ||
+      String(content.target.sourceVersion) !== reply.headers["x-njpbs-source-version"])
   )
     throw new Error("Record identity changed");
   const html = await dependencies.renderRecord(content);

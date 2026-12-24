@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { projectPublishedProgramRead, projectPublishedRecordRead } from "../src/lib/published-record-render";
+import {
+  projectPublishedProgramIndexRead,
+  projectPublishedProgramRead,
+  projectPublishedRecordRead,
+} from "../src/lib/published-record-render";
 import { now, recordAsset, recordDocument, recordRead, rendererSha } from "./fixtures/published-records/fixtures";
 
 describe("compiled Program/Event immutable inputs", () => {
@@ -95,7 +99,7 @@ describe("compiled Program/Event immutable inputs", () => {
     events.assets[0].url = "javascript:alert(1)";
     await expect(projectPublishedRecordRead(events, "/events/", rendererSha, now)).rejects.toThrow();
   });
-  it("renders one edited Program only with key art the build described exactly", async () => {
+  it("renders one edited Program with the prepared key art only when the build described it exactly", async () => {
     const { id: assetId, ...art } = recordAsset("jpeg");
     const file = (format: string) => `/_astro/art.${format}`;
     const keyArt = {
@@ -129,12 +133,11 @@ describe("compiled Program/Event immutable inputs", () => {
       { height: 541 },
       { credit: "New" },
     ]) {
-      await expect(
-        project({ ...read, programKeyArt: { ...keyArt, original: { ...keyArt.original, ...original } } }),
-      ).rejects.toThrow();
+      const other = { ...keyArt, original: { ...keyArt.original, ...original } };
+      expect((await project({ ...read, programKeyArt: other })).programKeyArt).toEqual(art);
     }
-    await expect(project({ ...read, programKeyArt: { ...keyArt, sourceVersion: 8 } })).rejects.toThrow();
-    await expect(project({ ...read, programKeyArt: undefined })).rejects.toThrow();
+    expect((await project({ ...read, programKeyArt: { ...keyArt, sourceVersion: 8 } })).programKeyArt).toEqual(art);
+    expect((await project({ ...read, programKeyArt: undefined })).programKeyArt).toEqual(art);
     await expect(project(read, "/programs/")).rejects.toThrow();
     // The build suppresses this logo on this page, so it lists no art for it.
     const logo = "8ba39d8d-adc2-47d9-af5f-c07dcdf3f10b",
@@ -145,5 +148,27 @@ describe("compiled Program/Event immutable inputs", () => {
     await expect(
       project({ ...read, documents: [...read.documents, recordDocument("program", "program-two")] }),
     ).rejects.toThrow();
+
+    // The list takes the same description, and shows the original image where the description differs or is missing.
+    const list = (value: object) =>
+      projectPublishedProgramIndexRead(
+        { ...read, programKeyArt: undefined, kind: "published-program-index", ...value },
+        rendererSha,
+        now,
+      );
+    const prepared = await list({
+      documents: [...read.documents, recordDocument("program", "program-two")],
+      programGridArt: [keyArt],
+    });
+    expect(prepared.target).toMatchObject({ pagePath: "/programs/", documentId: null });
+    expect(prepared.programs.map((program) => program.programId)).toEqual(["program-one", "program-two"]);
+    expect(prepared.programGridArt?.[0]).toEqual({ programId: "program-one", image: keyArt.content });
+    for (const programGridArt of [[], [{ ...keyArt, original: { ...keyArt.original, assetId: "other" } }]])
+      expect((await list({ programGridArt })).programGridArt).toEqual([{ programId: "program-one", image: art }]);
+    expect((await list({ ...suppressed, kind: "published-program-index", programGridArt: [] })).programGridArt).toEqual(
+      [],
+    );
+    await expect(list({ programGridArt: undefined })).rejects.toThrow();
+    await expect(list({ kind: "published-program", programGridArt: [] })).rejects.toThrow();
   });
 });

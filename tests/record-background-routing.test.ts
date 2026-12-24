@@ -18,6 +18,7 @@ function harness(ready = true) {
   let afterDecision: (() => void) | undefined;
   let reply: NoBuildPostReply | undefined;
   let rendered = 0;
+  const asked = new Map<string, unknown>();
   const body = '<!doctype html><html><main>Frozen Program output</main></html>';
   const worker = createTransitionalPostReadWorker({ rendererSha: sha, rendererReady: true, recordRendererReady: ready,
     cache: { async match(key) { const value = entries.get(String(key instanceof Request ? key.url : key));
@@ -29,8 +30,8 @@ function harness(ready = true) {
       if (unknown) throw new Error("Durable withdrawal manifest is invalid");
       return authority && ({ ...authority, withdrawal: marker.ownedPaths.includes(path) ? authority.withdrawal : null });
     },
-    async getDecision(): Promise<NoBuildPostReply> {
-      calls++; if (failed) throw new Error("Authority unavailable"); afterDecision?.();
+    async getDecision(path, _method, options): Promise<NoBuildPostReply> {
+      asked.set(path, options); calls++; if (failed) throw new Error("Authority unavailable"); afterDecision?.();
       if (reply) return reply;
       return { kind: "background", status: 200, bytes: btoa(body), headers: {
         "content-type": "text/html; charset=utf-8", "x-njpbs-public-context-revision": "1",
@@ -43,7 +44,7 @@ function harness(ready = true) {
     renderRecord: async content => { rendered++; return `<!doctype html><html><main>${content.programs[0].title}</main></html>`; },
     fetchAsset: async () => asset(),
   });
-  return { worker, body, get rendered() { return rendered; }, get calls() { return calls; }, get authorityReads() { return authorityReads; },
+  return { worker, body, options: (path: string) => asked.get(path), get rendered() { return rendered; }, get calls() { return calls; }, get authorityReads() { return authorityReads; },
     missingAsset() { asset = () => new Response("Page not found", { status: 404 }); }, setAuthority(value: typeof authority) { authority = value; },
     setReply(value: NoBuildPostReply) { reply = value; }, gateAuthority() { gated = true; }, openAuthority() { gated = false; started.splice(0).forEach(release => release()); },
     nextRead: () => new Promise<() => void>(resolve => { const release = started.shift(); if (release) resolve(release); else waiting.push(resolve); }),
@@ -195,6 +196,20 @@ it("renders an accepted Program that is newer than its prepared output, and cach
   expect(first!.headers.get("x-njpbs-background-state")).toBeNull();
   expect((await h.request(livePath))!.headers.get("x-njpbs-background-cache")).toBe("HIT"); expect(h.rendered).toBe(1);
 });
+it("renders the list of accepted Programs that is newer than its prepared output", async () => {
+  const { programKeyArt, ...read } = liveProgram({ title: "Edited title" }).published as { programKeyArt: unknown };
+  const reply: NoBuildPostReply = { kind: "record", status: 200, published: { ...read, kind: "published-program-index", programGridArt: [programKeyArt] },
+    headers: { "x-njpbs-public-context-revision": "4", "x-njpbs-background-purge-tag": "njpbs-post-background" } };
+  const h = harness(); h.setReply(reply);
+  const first = await h.request("/programs/"); expect(first?.status).toBe(200); expect(await first!.text()).toContain("Edited title"); await h.drain();
+  expect(first!.headers.get("x-njpbs-background-state")).toBeNull();
+  expect((await h.request("/programs/"))!.headers.get("x-njpbs-background-cache")).toBe("HIT"); expect(h.rendered).toBe(1);
+  expect(h.options("/programs/")).toMatchObject({ liveRecords: true });
+  // One Program's page never takes a list, and the other lists do not ask for one.
+  const detail = harness(); detail.setReply({ ...reply, headers: { ...liveProgram().headers } });
+  expect(await (await detail.request(livePath))!.text()).toBe("Retained static Assets"); expect(detail.rendered).toBe(0);
+  const events = harness(); await events.request("/events/"); expect(events.options("/events/")).not.toHaveProperty("liveRecords");
+});
 it("keeps a withdrawal ahead of a live Program until a newer generation", async () => {
   const reply = liveProgram({ slug: "example", previousSlugs: [] });
   const h = harness(); h.setReply(reply); h.setAuthority({ owned: true, withdrawal: marker });
@@ -208,13 +223,15 @@ it("stops a live Program at the deadline of the output that holds its key art", 
   const h = harness(); h.setReply(reply);
   expect(await (await h.request(livePath))!.text()).toBe("Retained static Assets");
 });
-it("keeps the older copy when the key art is not the described art or the reply names another Program", async () => {
+it("keeps the older copy when the reply names another Program, and never waits for prepared key art", async () => {
   const other = liveProgram(); other.headers!["x-njpbs-record-id"] = "program-two";
+  const wrong = harness(); wrong.setReply(other);
+  expect(await (await wrong.request(livePath))!.text()).toBe("Retained static Assets"); expect(wrong.rendered).toBe(0);
   const art = liveProgram(); (art.published as LiveRead).programKeyArt!.original.assetId = "other";
   const missing = liveProgram(); delete (missing.published as LiveRead).programKeyArt;
-  for (const reply of [other, art, missing]) {
+  for (const reply of [art, missing]) {
     const h = harness(); h.setReply(reply);
-    const response = await h.request(livePath); expect(await response!.text()).toBe("Retained static Assets"); expect(h.rendered).toBe(0);
+    expect((await h.request(livePath))?.status).toBe(200); expect(h.rendered).toBe(1);
   }
 });
 

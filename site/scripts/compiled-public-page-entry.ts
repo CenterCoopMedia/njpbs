@@ -180,8 +180,12 @@ export async function renderPublishedRecordFamily(content: PublishedRecordConten
   if (content.programKeyArt !== undefined && (target.family !== "programs" || index || content.programs.length !== 1)) {
     throw new ProgramImagePreparationError("program_image_contract");
   }
+  if (content.programGridArt !== undefined && target.pagePath !== "/programs/") {
+    throw new ProgramImagePreparationError("program_image_contract");
+  }
   if (
     content.programKeyArt === undefined &&
+    content.programGridArt === undefined &&
     content.programs.some((program) => program.keyArt && program.keyArt.mimeType !== "image/gif") &&
     !content.programImageDescriptors
   ) {

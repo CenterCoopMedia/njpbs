@@ -93,7 +93,12 @@ async function prepareRecordPublicationRetry({ firestore, transaction, accepted,
         transaction.update(firestore.doc(`cmsPublishQueue/${identity.originalOperationId}`), {
           successorOperationId: identity.operationId,
         });
-        if (deferred) bumpPublicContextRevision(transaction, firestore, { withdrawal: true, recordWithdrawal: true });
+        if (deferred)
+          bumpPublicContextRevision(transaction, firestore, {
+            withdrawal: true,
+            recordWithdrawal: true,
+            recordPublication: identity,
+          });
       },
     };
   }
