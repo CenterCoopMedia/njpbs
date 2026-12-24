@@ -303,6 +303,7 @@ describe("Post template trusted persistence", () => {
       showUpdatedDate: true,
       lastMeaningfulUpdatedAt: "2026-09-10T12:00:00.000Z",
       lastMeaningfulUpdatedBy: "author",
+      corrections: [{ date: "2026-09-10", text: "The vote was in 2025." }],
     };
     await db.doc("cmsPosts/source").set(source);
     const body = {
@@ -331,7 +332,7 @@ describe("Post template trusted persistence", () => {
       recordMeaningfulUpdate: false,
       showUpdatedDate: false,
     });
-    for (const field of ["date", "published", "publiclyVisible", "firstPublishedAt", "lastMeaningfulUpdatedAt", "lastMeaningfulUpdatedBy"]) {
+    for (const field of ["date", "published", "publiclyVisible", "firstPublishedAt", "lastMeaningfulUpdatedAt", "lastMeaningfulUpdatedBy", "corrections"]) {
       expect(draft).not.toHaveProperty(field);
     }
     expect(draft.slug).not.toBe(source.slug);

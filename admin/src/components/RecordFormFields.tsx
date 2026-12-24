@@ -54,7 +54,7 @@ import { LifecycleFeedbackRevealProvider } from "./LifecycleActionsPanel";
 import type { RecordForm } from "./RecordForm";
 import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 import { renderRecordFieldGroup, renderRecordSectionFieldset } from "./RecordFormFieldGroups";
-import { buildPostMetadataPanels, renderPostStoryMetadata } from "./RecordFormPostMetadata";
+import { buildCorrectionsPanel, buildPostMetadataPanels, renderPostStoryMetadata } from "./RecordFormPostMetadata";
 import { Button, Select } from "./ui/Primitives";
 
 type RecordFormFieldInputs = Pick<
@@ -783,6 +783,7 @@ export function RecordFormFields({
               ]
             : []),
           ...postMetadataPanels,
+          ...buildCorrectionsPanel(record, interactionLocked || !canSave, changeField),
           ...(postInspector
             ? [
                 {

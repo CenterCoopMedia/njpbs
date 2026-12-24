@@ -93,6 +93,7 @@ const baseArticleJsonLd =
         canonicalPath,
         datePublished: post.archivePublishedAt ?? post.displayDate,
         dateModified: post.updateShown ? post.updatedDate : null,
+        corrections: post.corrections,
         imageUrl: post.heroImage?.url ?? null,
         credits,
         site: Astro.site!,

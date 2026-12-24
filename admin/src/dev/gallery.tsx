@@ -184,6 +184,7 @@ import { FocalPointControl } from "../components/FocalPointControl";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import guideLandscape from "../../../site/public/brand/spotlight/energy-environment.jpg";
 import { ContentShelfSources } from "../components/ContentShelfPicker";
+import { PostCorrectionsEditor } from "../components/PostCorrectionsEditor";
 import { RelatedPostsEditor } from "../components/RelatedPostsEditor";
 import "./gallery-crypto";
 import { AsyncActionButton, Button, Panel } from "../components/ui/Primitives";
@@ -3511,6 +3512,17 @@ function PaidTranscriptSpecimen({ initial = FAILED_FREE_TRANSCRIPT }: { initial?
   );
 }
 
+function CorrectionsSpecimen() {
+  const [value, setValue] = useState([
+    { date: "2026-12-24", text: "An earlier version gave the wrong year for the county vote. It was 2025." },
+  ]);
+  return (
+    <Panel>
+      <PostCorrectionsEditor value={value} disabled={false} onChange={setValue} />
+    </Panel>
+  );
+}
+
 export const SHOTS: Shot[] = [
   {
     id: "scheduled-home-list",
@@ -3690,6 +3702,13 @@ export const SHOTS: Shot[] = [
     title: "Related links panel",
     note: "Reading layout Post: two saved related Posts, one no longer published, and the published Post picker.",
     render: () => <RelatedLinksSpecimen />,
+  },
+  {
+    id: "corrections-panel",
+    title: "Corrections panel",
+    note: "Published Post: one saved correction with its text and date, and the button that adds one more.",
+    width: 390,
+    render: () => <CorrectionsSpecimen />,
   },
   {
     id: "control-roles",

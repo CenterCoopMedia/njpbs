@@ -72,6 +72,8 @@ const PRESERVED_EDITOR_FIELDS = new Set([
   "date",
   "recordMeaningfulUpdate",
   "showUpdatedDate",
+  // An earlier version must not take away a correction that readers were given (#360).
+  "corrections",
 ]);
 
 class RestoreRevisionRejection extends Error {

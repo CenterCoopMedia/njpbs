@@ -7,6 +7,8 @@
 // origin, logo, the byline and dates already printed on the page) — no invented
 // socials, founding dates or other claims absent from the public page.
 
+import type { PostCorrection } from "../../../packages/content-core/src/post-corrections";
+
 export interface JsonLd {
   "@context": "https://schema.org";
   "@type": string;
@@ -99,6 +101,7 @@ export function newsArticleJsonLd(input: {
   canonicalPath: string;
   datePublished: string | null;
   dateModified: string | null;
+  corrections?: readonly PostCorrection[];
   imageUrl?: string | null;
   credits: readonly { name: string; slug?: string }[];
   site: string | URL;
@@ -118,6 +121,15 @@ export function newsArticleJsonLd(input: {
     url: abs(input.canonicalPath),
     ...(input.datePublished ? { datePublished: input.datePublished } : {}),
     ...(input.dateModified ? { dateModified: input.dateModified } : {}),
+    ...(input.corrections?.length
+      ? {
+          correction: input.corrections.map(({ date, text }) => ({
+            "@type": "CorrectionComment",
+            text,
+            datePublished: date,
+          })),
+        }
+      : {}),
     ...(input.imageUrl ? { image: input.imageUrl } : {}),
     ...(authors.length > 0 ? { author: authors } : {}),
     publisher: {

@@ -1,4 +1,5 @@
 import { postCardImage } from "../../../packages/content-core/src/post-card-image.ts";
+import { correctionNotesHtml } from "./post-corrections.ts";
 import { renderContentLinks, type ContentLinkEntry } from "./content-link-render";
 import { contentLink } from "../../../packages/content-core/src/content-link.ts";
 import {
@@ -339,7 +340,7 @@ function postContentHtml(post: CmsPostBuildData, pageUrl: string, cards: readonl
   const more = omitted
     ? `<p><a href="${escapeHtml(pageUrl)}">See the full story with interactive content on NJ PBS</a></p>`
     : "";
-  return portableContentHtml(html + more, pageUrl);
+  return portableContentHtml(correctionNotesHtml(post) + html + more, pageUrl);
 }
 
 function collapsedText(value: string): string {

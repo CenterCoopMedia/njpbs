@@ -13,6 +13,7 @@ const additionalFieldLabels: Record<string, string> = {
   leadMedia: "Lead media",
   postSidebar: "Public sidebar",
   relatedPostIds: "Related links",
+  corrections: "Corrections",
   dataHubReporting: "Data Hub reporting settings",
   keyArt: "Program artwork URL",
   pageTheme: "Page theme",

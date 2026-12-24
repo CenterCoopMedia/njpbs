@@ -11,6 +11,7 @@ import {
   type PostLeadMedia,
 } from "../../../packages/content-core/src/post-lead-media.ts";
 import { isPostSidebar, type PostSidebar } from "../../../packages/content-core/src/post-sidebar.ts";
+import { postCorrections, type PostCorrection } from "../../../packages/content-core/src/post-corrections.ts";
 import { relatedPostIds } from "../../../packages/content-core/src/related-posts.ts";
 import { heroBackgroundMetadata } from "../../../packages/content-core/src/hero-background.ts";
 import {
@@ -130,6 +131,7 @@ export interface CmsPostBuildData extends ContentLinkMetadata {
   publishedLayout?: PublishedLayout;
   postSidebar?: PostSidebar;
   relatedPostIds?: string[];
+  corrections?: PostCorrection[];
   summary: string;
   excerpt: string;
   categories: string[];
@@ -572,6 +574,7 @@ export function projectCmsPost(
     ...(relatedPostIds(metadata.relatedPostIds).length
       ? { relatedPostIds: relatedPostIds(metadata.relatedPostIds) }
       : {}),
+    ...(postCorrections(metadata.corrections).length ? { corrections: postCorrections(metadata.corrections) } : {}),
     summary: optionalString(metadata.summary, "summary") ?? "",
     excerpt: optionalString(metadata.excerpt, "excerpt") ?? "",
     categories,

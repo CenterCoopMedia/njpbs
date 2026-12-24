@@ -29,6 +29,8 @@ function duplicatedPostDocument(source) {
   }
   delete copied.publishAt;
   delete copied.scheduledPublicationTransport;
+  // A correction tells readers about an error in the source story.
+  delete copied.corrections;
   if (copied.liveBlog)
     copied.liveBlog = {
       ...copied.liveBlog,

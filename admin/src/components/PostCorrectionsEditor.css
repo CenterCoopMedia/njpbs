@@ -1,0 +1,27 @@
+.post-corrections-editor ol {
+  display: grid;
+  gap: 1.25rem;
+  margin-block: 0 1rem;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.post-corrections-editor li {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.post-corrections-editor label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.post-corrections-editor__date {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.post-corrections-editor__date label {
+  flex: 0 1 14rem;
+}

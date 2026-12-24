@@ -453,6 +453,24 @@ check any route-change warning before saving.
 To reopen a post, use its row in **Posts**, a result in **All content**, or a
 recent-work link from **Home**.
 
+### Correct a published story
+
+When a published story had an error, tell readers what changed:
+
+1. Open the Post and correct the text.
+2. Open **Corrections** and select **Add a correction**.
+3. Write what was wrong and what is right. The date starts as today.
+4. Save and publish.
+
+The public story shows the word **Correction**, the date and your text below the
+byline. A Spanish edition shows **Corrección**. The original publication date
+stays. The RSS feed starts the story with the same note.
+
+A Post holds up to 10 corrections, and the newest one goes first. The panel shows
+on Posts that were published and on stories that came from the NJ Spotlight site.
+**Restore** keeps the corrections of the current version. A duplicate and a new
+Spanish edition start without corrections.
+
 ## Group posts in a story list
 
 A story list puts a series or a special project together. Each published post in

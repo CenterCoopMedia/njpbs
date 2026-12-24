@@ -78,6 +78,26 @@ describe("news article JSON-LD (#1044)", () => {
     expect(data.url).toBe("https://njpbs.org/posts/trenton-budget-hearing/");
   });
 
+  it("states each correction with its day, and nothing when there is none", () => {
+    const article = (corrections?: { date: string; text: string }[]) =>
+      newsArticleJsonLd({
+        title: "A story",
+        description: "",
+        canonicalPath: "/posts/a-story/",
+        datePublished: "2026-08-20",
+        dateModified: null,
+        corrections,
+        credits: [],
+        site: SITE,
+      });
+    expect(article([{ date: "2026-08-22", text: "The vote was in 2025." }])).toMatchObject({
+      datePublished: "2026-08-20",
+      correction: [{ "@type": "CorrectionComment", text: "The vote was in 2025.", datePublished: "2026-08-22" }],
+    });
+    expect(article([])).not.toHaveProperty("correction");
+    expect(article()).not.toHaveProperty("correction");
+  });
+
   it("omits the modified date unless the newsroom chose to show one", () => {
     const silent = newsArticleJsonLd({
       title: "A story",
