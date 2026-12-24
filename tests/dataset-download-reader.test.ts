@@ -87,6 +87,9 @@ describe("dataset download reader", () => {
     expect(await read([1], [1, 2], null)).toBe("download");
     expect(await read([1], [1, 2], 1)).toBe("download");
     expect(await read([2], [1, 2], 1)).toBe("download");
+    // A correction that no figure shows does not close the address of a revision that one showed.
+    expect(await read([1], [1], null)).toBe("gone");
+    expect(await read([1], [1], 1)).toBe("download");
     // Without a published use, all are closed again.
     expect(await read([], [1, 2], null)).toBe("gone");
   });
