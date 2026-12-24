@@ -1,6 +1,6 @@
 /* Scoped presentation tokens for Show's tablet composition. */
 .live-workspace {
-  --live-gap: 14px;
+  --live-gap: var(--cms-space-4);
   --live-control: 58px;
   --live-canvas: #e4edf5;
   --live-surface: #fefefe;
