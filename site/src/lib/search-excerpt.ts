@@ -9,8 +9,12 @@ export function plainExcerpt(text: string, limit: number): string {
   return boundary > 0 ? `${normalized.slice(0, boundary)} …` : "…";
 }
 
-/** Pagefind HTML is untrusted: emit fresh text and mark nodes only. */
-export function pagefindExcerpt(html: string, content?: string): DocumentFragment {
+/**
+ * Pagefind HTML is untrusted: emit fresh text and mark nodes only.
+ * The text of a page starts with its title, and the result already shows the title as its heading. So an
+ * excerpt that starts inside the title gives way to the text after it.
+ */
+export function pagefindExcerpt(html: string, content?: string, title = ""): DocumentFragment {
   const template = document.createElement("template");
   template.innerHTML = html;
   const fragment = document.createDocumentFragment();
@@ -50,6 +54,19 @@ export function pagefindExcerpt(html: string, content?: string): DocumentFragmen
   const full = content === undefined ? "" : normalize(content);
   const start = text ? full.indexOf(text) : -1;
   const lastStart = text ? full.lastIndexOf(text) : -1;
+  const heading = normalize(title);
+  const afterTitle = heading && full.startsWith(heading) ? /^\.?(?:\s+|$)(.*)/.exec(full.slice(heading.length)) : null;
+  if (afterTitle && start >= 0 && start < heading.length) {
+    const word = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    const marked = new Set([...fragment.querySelectorAll("mark")].map((mark) => word(mark.textContent!)));
+    const opening = document.createDocumentFragment();
+    for (const part of plainExcerpt(afterTitle[1]!, 200).split(/( )/)) {
+      const mark = marked.has(word(part)) && word(part) ? document.createElement("mark") : null;
+      if (mark) mark.textContent = part;
+      opening.append(mark ?? part);
+    }
+    return opening;
+  }
   // Pagefind does not expose its chosen excerpt offset. For repeated text,
   // mark an omitted end only when every possible occurrence omits that end.
   if (start > 0 && !/^(?:…|\.\.\.)/.test(text)) fragment.prepend(document.createTextNode("… "));

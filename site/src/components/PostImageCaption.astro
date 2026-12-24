@@ -11,7 +11,11 @@ const credit = Astro.props.credit?.trim();
 {(caption || credit) && (
   <figcaption class="post-image-caption">
     {caption}
-    {credit && <span class="post-image-credit">{credit}</span>}
+    {credit && (
+      <span class="post-image-credit" data-pagefind-ignore data-pagefind-meta="credit">
+        {credit}
+      </span>
+    )}
   </figcaption>
 )}
 

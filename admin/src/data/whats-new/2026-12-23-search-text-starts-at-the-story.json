@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Search results start with the story",
+  "body": "In the website search, the short text under a result now starts with the summary or the description. It no longer starts with the title again, the section, the byline, the photo credit, or the season and episode. People can still find a story by its author or tag, and a video by its program or season.",
+  "prs": []
+}

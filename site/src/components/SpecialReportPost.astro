@@ -43,7 +43,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
 ---
 
 <article class="special-report" data-post-presentation="special-report">
-  <div class="special-report__brand">
+  <div class="special-report__brand" data-pagefind-ignore data-pagefind-meta="section">
     <strong>NJ PBS Special Report</strong>
     <span>{subject}</span>
   </div>
@@ -122,11 +122,11 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
       <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
 
       {(categories.length > 0 || topics.length > 0) && (
-        <footer class="special-report__topics">
+        <footer class="special-report__topics" data-pagefind-ignore>
           {categories.length > 0 && (
             <>
               <h2>Categories</h2>
-              <ul>
+              <ul data-pagefind-meta="categories">
                 {categories.map((category) => (
                   <li>
                     <a href={postIndexFilterHref("category", category)}>{category}</a>
@@ -138,7 +138,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
           {topics.length > 0 && (
             <>
               <h2>Tags</h2>
-              <ul>
+              <ul data-pagefind-meta="tags">
                 {topics.map((topic) => (
                   <li>
                     <a href={postIndexFilterHref("tag", topic)}>{topic}</a>
