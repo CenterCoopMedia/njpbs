@@ -47,9 +47,11 @@ describe("manual race editing", () => {
     const draft = () => JSON.parse(screen.getByLabelText("Saved draft").textContent!);
     const final = screen.getByRole("checkbox", { name: "These are the final results" });
     const status = screen.getByRole("combobox", { name: "Race status" });
-    expect(final).toBeDisabled();
+    expect(final).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(final);
+    expect(draft()).not.toHaveProperty("final");
     fireEvent.change(status, { target: { value: "certified" } });
-    expect(final).toBeEnabled();
+    expect(final).not.toHaveAttribute("aria-disabled");
     fireEvent.click(final);
     expect(draft().final).toBe(true);
     fireEvent.change(screen.getAllByRole("spinbutton", { name: "Votes" })[0], { target: { value: "621" } });

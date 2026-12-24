@@ -88,6 +88,7 @@ export function ElectionResultsEditor({
   }, [itemCounts, hasRemovalNotice]);
   const settled = electionResultsSettled(races);
   const final = block.data.final === true;
+  const finalLocked = manualReadOnly || (!settled && !final);
   // A race that opens again also ends the final state.
   const update = (next: ElectionRace[], discrete = false) =>
     onChange({ races: next, ...(final && electionResultsSettled(next) ? { final } : {}) }, discrete);
@@ -119,9 +120,11 @@ export function ElectionResultsEditor({
         <input
           type="checkbox"
           checked={final}
-          disabled={manualReadOnly || (!settled && !final)}
+          aria-disabled={finalLocked || undefined}
           aria-describedby={`results-${block.id}-final-help`}
-          onChange={(event) => onChange({ races, ...(event.target.checked ? { final: true } : {}) }, true)}
+          onChange={(event) => {
+            if (!finalLocked) onChange({ races, ...(event.target.checked ? { final: true } : {}) }, true);
+          }}
         />
         These are the final results
       </label>
