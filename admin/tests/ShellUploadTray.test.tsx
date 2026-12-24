@@ -270,7 +270,7 @@ describe("sending a failed upload again from the tray", () => {
       keepFailedUpload(owner, "c", file, {}, send);
     });
     // The collapsed tray shows only this line, so it names the file.
-    expect(await screen.findByText("dock.jpg not uploaded", { selector: "header span" })).toBeVisible();
+    expect(await screen.findByText("1 of 2 done, not uploaded: dock.jpg", { selector: "header span" })).toBeVisible();
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("dock.jpg");
     expect(screen.queryByRole("button", { name: "Try all again" })).not.toBeInTheDocument();
 
@@ -308,7 +308,7 @@ describe("sending a failed upload again from the tray", () => {
         });
       }
     });
-    expect(await screen.findByText("3 files not uploaded", { selector: "header span" })).toBeVisible();
+    expect(await screen.findByText("0 of 3 done, 3 files not uploaded", { selector: "header span" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Try all again" }));
     await waitFor(() => expect(sent).toEqual(["a.jpg"]));
     fireEvent.click(screen.getByRole("button", { name: "Stop b.jpg" }));
