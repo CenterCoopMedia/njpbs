@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The recycle bin shows every deleted image",
+  "body": "A few images that were deleted before removal dates existed did not appear in the recycle bin. They now do, and you can restore them. The bin also has no limit on the number of deleted images, and its search looks in the whole bin.",
+  "prs": []
+}

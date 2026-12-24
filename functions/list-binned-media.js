@@ -4,22 +4,32 @@ const { runReadOnlyTransaction } = require("./lib/read-only-transaction");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
-const { can, hasCapability, hasGlobalCapability } = require("./lib/rbac");
+const { hasCapability, hasGlobalCapability } = require("./lib/rbac");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { mediaAssetSummary } = require("./lib/media-library");
-const { MAX_MEDIA_SCAN, SUMMARY_FIELDS, setPrivateNoStore } = require("./list-media");
+const { SUMMARY_FIELDS, setPrivateNoStore } = require("./list-media");
 const logger = require("firebase-functions/logger");
 const { MEDIA_PURGE_CONTROL_PATH, isImmediatePurgeDelegate } = require("./lib/media-bin");
 const { readPurgeDeployment } = require("./lib/media-purge-deployment");
 
 const BIN_FIELDS = [...SUMMARY_FIELDS, "purgeAfter", "tombstonedAt", "tombstonedBy"];
 
-function readAudioBinPage(firestore, assets, page, pageSize) {
-  // Audio stays available until restored. Read one page from the deletion-date index.
-  const query = assets
-    .where("lifecycle", "==", "tombstoned")
-    .where("kind", "==", "audio")
-    .where("source", "==", "upload")
+// What each bin holds. The sources are every value an upload or a seed writes for that kind, and naming
+// them lets both bins use the deletion-date index. A voiceover take has no restore, so it is not listed.
+const BIN_SCOPES = Object.freeze({
+  image: { lifecycles: ["tombstoned", "purging"], sources: ["upload", "site_seed"] },
+  audio: { lifecycles: ["tombstoned"], sources: ["upload"] },
+});
+
+// One page, newest first, in the order of the deletion date. Firestore leaves out each record without the sort
+// field, and only this date is safe: both writers of "tombstoned" (update-media, set-media-lifecycle) set
+// it in the same write. Images deleted before removal dates existed have no purgeAfter.
+function readBinPage(firestore, kind, page, pageSize) {
+  const query = firestore
+    .collection("media_assets")
+    .where("lifecycle", "in", BIN_SCOPES[kind].lifecycles)
+    .where("kind", "==", kind)
+    .where("source", "in", BIN_SCOPES[kind].sources)
     .orderBy("tombstonedAt", "desc");
   return runReadOnlyTransaction(firestore, async (transaction) => {
     const { count: total } = (await transaction.get(query.count())).data();
@@ -76,45 +86,24 @@ function createCmsListBinnedMediaHandler(deps = {}) {
         return res.status(400).json({ error: "Use a positive page and pageSize from 1 to 100." });
       }
       // Authorization precedes every response count and page selection.
-      const assets = firestore.collection("media_assets");
-      const audioPage = kind === "audio" ? await readAudioBinPage(firestore, assets, page, pageSize) : null;
-      const snapshot =
-        audioPage?.snapshot ??
-        (await assets
-          .where("lifecycle", "in", ["tombstoned", "purging"])
-          .orderBy("purgeAfter", "asc")
-          .select(...BIN_FIELDS)
-          .limit(MAX_MEDIA_SCAN + 1)
-          .get());
-      if (!audioPage && snapshot.size > MAX_MEDIA_SCAN) {
-        return res.status(503).json({ error: "The image bin needs indexed paging before it can list more assets." });
-      }
-      const records = snapshot.docs.flatMap((document) => {
+      const { snapshot, total, pageCount, currentPage } = await readBinPage(firestore, kind, page, pageSize);
+      const pageRecords = snapshot.docs.flatMap((document) => {
         const stored = document.data();
-        if (stored.kind !== kind || !can(user.principal, "media.manage")) return [];
         const summary = mediaAssetSummary(document.id, { ...stored, lifecycle: "active" });
-        if (!summary) return [];
+        if (!summary) {
+          log.warn("A deleted file has an invalid record and cannot be listed", { assetId: document.id });
+          return [];
+        }
         return [
           {
             ...summary,
             lifecycle: stored.lifecycle,
-            purgeAfter: kind === "image" ? stored.purgeAfter : null,
+            purgeAfter: kind === "image" ? (stored.purgeAfter ?? null) : null,
             tombstonedAt: stored.tombstonedAt ?? null,
             tombstonedBy: stored.tombstonedBy ?? null,
           },
         ];
       });
-      const total = audioPage?.total ?? records.length;
-      const pageCount = audioPage?.pageCount ?? Math.max(1, Math.ceil(total / pageSize));
-      const currentPage = audioPage?.currentPage ?? Math.min(page, pageCount);
-      const pageRecords = audioPage
-        ? records
-        : records
-            .sort(
-              (left, right) =>
-                (left.purgeAfter ?? "").localeCompare(right.purgeAfter ?? "") || left.id.localeCompare(right.id),
-            )
-            .slice((currentPage - 1) * pageSize, currentPage * pageSize);
       const canViewUsers = hasCapability(user.principal, "users.view");
       // Match source-media-uploader's permission, deduplication and name limits.
       const uids = canViewUsers
