@@ -295,16 +295,18 @@ function useReadyVideos({
     undefined,
     !enabled || (load.status === "ready" && load.updating),
   );
-  // A ready video whose file is replaced is processed again. It is news again when that ends.
-  const pendingKey = pending.map((video) => video.id).join();
+  // A ready video whose file is replaced is processed again, and is news again when that ends.
+  // The news also ends when its video leaves the list.
+  const records = load.status === "ready" ? load.records : null;
   useEffect(() => {
-    const again = new Set(pendingKey.split(","));
+    if (!records) return;
+    const states = new Map(records.map((video) => [video.id, video.viewingCopy?.state]));
     setReady((previous) => {
-      const heights = new Map([...previous.heights].filter(([id]) => !again.has(id)));
-      if (heights.size === previous.heights.size) return previous;
-      return { heights, news: previous.news && again.has(previous.news.id) ? undefined : previous.news };
+      const heights = new Map([...previous.heights].filter(([id]) => states.get(id) !== "processing"));
+      const news = previous.news && states.get(previous.news.id) === "ready" ? previous.news : undefined;
+      return heights.size === previous.heights.size && news === previous.news ? previous : { heights, news };
     });
-  }, [pendingKey]);
+  }, [records]);
   // A kept height is right for one window width only.
   const anyReady = ready.heights.size > 0;
   useEffect(() => {

@@ -274,6 +274,29 @@ describe("choosing a video", () => {
       await waitFor(() => expect(shown()).toBe(poster("a", "newer").url));
     });
 
+    it("ends the message for screen readers when its video leaves the results", async () => {
+      const busy = asset({ id: "a", viewingCopy: working });
+      const done = { ...busy, viewingCopy: copy };
+      stubVideoPages([
+        page([busy]),
+        status({ id: "a", viewingCopy: copy }),
+        page([done]),
+        page([asset({ id: "b", name: "Other clip" })]),
+        page([done]),
+      ]);
+      render(chooser());
+      await card(/^Station clip, video/);
+      const region = document.querySelector(".media-chooser-body > [role=status]")!;
+      await poll();
+      await waitFor(() => expect(region.textContent).toBe(`Station clip: ${note}`));
+      await search("other");
+      await card(/^Other clip/);
+      expect(region.textContent).toBe("");
+      await search("station");
+      await card(/^Station clip, video/);
+      expect(region.textContent).toBe("");
+    });
+
     it("tells a screen reader each time a video becomes ready, and once for each time", async () => {
       const [a, b] = ["a", "b"].map((id) => asset({ id, name: `Clip ${id}`, fileVersion: "1", viewingCopy: working }));
       const done = (video: SourceMediaAssetSummary) => ({ ...video, viewingCopy: copy });
