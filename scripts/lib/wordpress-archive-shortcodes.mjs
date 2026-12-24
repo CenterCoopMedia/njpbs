@@ -299,6 +299,13 @@ function themeBlocks(html, { lookup, insert, linkedCard, storyCard }) {
   );
 }
 
+/** The data of the old search tables is not in the export. A table that the list does not name stays out. */
+const dataTables = (html, { tables }, insert) =>
+  replaceShortcode(html, "datatable", false, ({ slug }) => {
+    const table = tables?.get(letters(slug));
+    return table ? `\n\n${insert("data_table", { ...table, source: "", sourceHref: "" })}\n\n` : null;
+  });
+
 const wordSet = (text) =>
   new Set(
     plainHtml(text)
@@ -379,7 +386,7 @@ export function storyBodyHtml(story, lookup) {
       url: target.permalink,
       photo: !hidesPhotos(target) && target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
     });
-  let html = chartFrames(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }))
+  let html = chartFrames(themeBlocks(dataTables(story.html, lookup, insert), { lookup, insert, linkedCard, storyCard }))
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )

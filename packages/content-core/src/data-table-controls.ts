@@ -39,11 +39,14 @@ export function installDataTableControls(root: ParentNode): () => void {
       heading.setAttribute("aria-sort", ascending ? "ascending" : "descending");
       const cellText = (row: HTMLTableRowElement) => row.cells[column].textContent?.trim() ?? "";
       const numbers = new Map(rows.map((row) => [row, sortableNumber(cellText(row))]));
-      const unit = numbers.get(rows[0])?.unit;
-      const numeric = unit !== undefined && [...numbers.values()].every((number) => number?.unit === unit);
+      const filled = rows.filter((row) => cellText(row));
+      const unit = filled[0] && numbers.get(filled[0])?.unit;
+      const numeric = unit !== undefined && filled.every((row) => numbers.get(row)?.unit === unit);
       const sorted = [...rows].sort((a, b) => {
         const left = cellText(a),
           right = cellText(b);
+        // A row with no value comes last in both directions.
+        if (!left || !right) return Number(!left) - Number(!right);
         const result = numeric
           ? numbers.get(a)!.value - numbers.get(b)!.value
           : left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
