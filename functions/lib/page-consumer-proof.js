@@ -24,6 +24,7 @@ const proofKey = (queue) =>
     publicationIdentity(queue),
     ...["settingsRetryAt", "cardRetryAt", "recordRetryAt"].map((field) => queue[field]?.toMillis?.() ?? null),
   ]);
+const savedPages = (checkpoint) => Object.keys(checkpoint?.receipts ?? {}).length;
 const staleProof = (key, attempts) => ({
   key,
   status: "stale",
@@ -81,6 +82,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
     const attempts = (prior?.attempts ?? 0) + 1;
     const leaseUntil = Math.max(time + LEASE_MS, deadline + 5_000);
     const postCheckpoint = prior?.postCheckpoint;
+    const pageCheckpoint = prior?.pageCheckpoint;
     const budgetEnds = prior?.budgetEnds ?? 0;
     const openPosts = prior?.openPosts;
     transaction.set(ref, {
@@ -91,10 +93,11 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
       leaseUntil,
       nextAttemptAt: leaseUntil + 60_000 * 2 ** (attempts - 1),
       ...(postCheckpoint ? { postCheckpoint } : {}),
+      ...(pageCheckpoint ? { pageCheckpoint } : {}),
       ...(budgetEnds ? { budgetEnds } : {}),
       ...(openPosts ? { openPosts } : {}),
     });
-    return { key, attempts, postCheckpoint, source: [deployment, context] };
+    return { key, attempts, postCheckpoint, pageCheckpoint, source: [deployment, context] };
   });
   if (!acquired) return null;
   if (acquired.exhausted) {
@@ -108,11 +111,15 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
     });
     return null;
   }
-  let postCheckpoint;
+  const recorded = {};
   return {
     postCheckpoint: acquired.postCheckpoint,
+    pageCheckpoint: acquired.pageCheckpoint,
     recordPostCheckpoint(checkpoint) {
-      postCheckpoint = checkpoint;
+      recorded.postCheckpoint = checkpoint;
+    },
+    recordPageCheckpoint(checkpoint) {
+      recorded.pageCheckpoint = checkpoint;
     },
     /** Another publication or a release wrote the shared state during this run. Its pages and captures can then
      * disagree with each other although each of them is right. When this read fails, the run's own result stands. */
@@ -149,15 +156,18 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
         const prior = (await transaction.get(ref)).data();
         if (prior?.claim !== claim || prior.key !== acquired.key) return false;
         let checkpointUpdate = {};
-        if (confirmed && prior.postCheckpoint) checkpointUpdate = { postCheckpoint: null };
-        if (!confirmed && postCheckpoint !== undefined) {
+        if (confirmed) {
+          for (const name of ["postCheckpoint", "pageCheckpoint"]) if (prior[name]) checkpointUpdate[name] = null;
+        } else if (Object.keys(recorded).length) {
           const queue = (await transaction.get(queueRef)).data();
           if (queue && queue.status !== "cancelled" && proofKey(queue) === acquired.key && now() < prior.leaseUntil) {
-            checkpointUpdate = { postCheckpoint };
+            checkpointUpdate = recorded;
           }
         }
         // The wake's deadline ending a read leaves the proof pending without spending an attempt (#1208).
-        const advanced = continuingPosts && checkpointUpdate.postCheckpoint;
+        const advanced =
+          (continuingPosts && checkpointUpdate.postCheckpoint) ||
+          (wakeEnded && savedPages(checkpointUpdate.pageCheckpoint) > savedPages(prior.pageCheckpoint));
         // Another run of the same reads does not mend a Post, so it spends no attempt either.
         const postsOpen = !confirmed && !wakeEnded && missingPosts.length > 0;
         if (waitingForInputs || wakeEnded || advanced || postsOpen) {

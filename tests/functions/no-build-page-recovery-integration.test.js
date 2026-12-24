@@ -26,6 +26,7 @@ import { retainedHomeSources, pageDocument } from "../../site/tests/fixtures/pub
 import settingsConfirmation from "../../functions/lib/no-build-page-settings-confirmation.js";
 import pageProof from "../../functions/lib/page-consumer-proof.js";
 import alerts from "../../functions/lib/post-background-alerts.js";
+import proofReads from "../../functions/lib/settings-proof-transaction.js";
 import postSettingsConfirmation from "../../functions/lib/no-build-post-settings-confirmation.js";
 import postRecovery from "../../functions/lib/no-build-post-recovery.js";
 import postPublication from "../../functions/lib/no-build-post-publication.js";
@@ -1565,12 +1566,13 @@ it.each(["unchanged", "changed Post roster", "staff retry", "in-flight staff ret
   const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
   const proofRef = queueRef.collection("confirmation").doc("page-consumers");
   const publicFetch = settingsPublicFetch(home);
-  const visited = new Set();
+  const visited = new Set(), pagesRead = new Set();
   let time = Date.now(), firstWake = true;
   const options = { firestore, operationId: settingsOperationId, target, headers, now: () => time,
     currentCodeRequest: scheduleFixture.request, fetchPublic: async (url, options) => {
       const path = new URL(url).pathname;
-      if (path.startsWith("/posts/")) {
+      if (!path.startsWith("/posts/")) pagesRead.add(path);
+      else {
         const firstPost = !visited.size;
         visited.add(path);
         if (firstPost && firstWake) {
@@ -1584,7 +1586,7 @@ it.each(["unchanged", "changed Post roster", "staff retry", "in-flight staff ret
       return publicFetch(url, options);
     } };
   expect(await settingsConfirmation.confirmNoBuildPageSettings(options)).toEqual({ confirmed: false });
-  const firstBatch = [...visited];
+  const firstBatch = [...visited], everyPage = [...pagesRead].sort();
   expect(firstBatch).toHaveLength(8);
   const checkpoint = (await proofRef.get()).data();
   if (change === "in-flight staff retry") {
@@ -1608,8 +1610,12 @@ it.each(["unchanged", "changed Post roster", "staff retry", "in-flight staff ret
   firstWake = false;
   time += 9_000;
   visited.clear();
+  pagesRead.clear();
   expect(await settingsConfirmation.confirmNoBuildPageSettings(options)).toEqual({ confirmed: true });
   expect(visited.size).toBe(change === "unchanged" ? 2 : 10);
+  // The first run verified every Page, so the next one reads only Home again. A retry of staff reads all of them (#2220).
+  if (change.endsWith("staff retry")) expect([...pagesRead].sort()).toEqual(everyPage);
+  else expect([...pagesRead].sort()).toEqual(["/", "/_home-sources.json"]);
   for (const path of firstBatch) expect(visited.has(path)).toBe(change !== "unchanged");
   const { consumerReceipts } = (await queueRef.get()).data();
   expect(consumerReceipts.posts).toEqual(consumerReceipts.pages);
@@ -1805,6 +1811,31 @@ it.each(["new Post", "withdrawal", "snapshot", "owner"])("refuses %s movement af
   expect(moved).toBe(true);
   expect((await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data().consumerReceipts).toBeUndefined();
 });
+
+it.each([
+  ["nothing", 0, []],
+  ["a private draft edit", 1, ["cmsPosts/settings-post-0", { title: "Newer private draft" }]],
+  ["one Post owner", 1, [`${postOwnership.OWNER_COLLECTION}/settings-post-0`, { ownedSlugs: ["settings-story-0", "old-settings-story-0", "older-story"] }]],
+  ["the public context", 3, ["system/publicDeployment/contexts/public", { revision: 4 }]],
+])("proves again only the Posts that %s changed after the first read", async (change, provedAgain, [path, update]) => {
+  await seedFullPageCoverage();
+  await seedSettingsPosts(3);
+  const identity = { rendererSha: sha, contextRevision: 3, contextDigest: context.publicContextDigest(3) };
+  const read = (proofs, onProof) => firestore.runTransaction(async native => {
+    const proved = await proofReads.currentProofs(native, proofs);
+    return postSettingsConfirmation.postSettingsCoverage({ firestore, transaction: proofReads.settingsProofTransaction(native),
+      identity, target, proved, onProof });
+  });
+  const first = [], second = [];
+  const coverage = await read([], proof => first.push(proof));
+  expect(first.map(({ entry }) => entry.postId).sort()).toEqual(["settings-post-0", "settings-post-1", "settings-post-2"]);
+  if (path) await firestore.doc(path).update(update);
+  const again = await read(first, proof => second.push(proof));
+  expect(second).toHaveLength(provedAgain);
+  expect(again.entries).toHaveLength(3);
+  if (["nothing", "a private draft edit"].includes(change)) expect(again).toEqual(coverage);
+  else expect(again.entries).not.toEqual(coverage.entries);
+}, 45_000);
 
 it.each([[20, 22_800], [52, 42_800]])("models CODE IO and shared public-readback time for 20 Pages and %i cold Posts", async (posts, elapsed) => {
   vi.useFakeTimers();

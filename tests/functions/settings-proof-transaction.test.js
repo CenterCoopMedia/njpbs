@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import proofReads from "../../functions/lib/settings-proof-transaction.js";
 
-const { settingsProofTransaction, readSettingsInputs } = proofReads;
+const { settingsProofTransaction, recordedReads, currentProofs, readSettingsInputs } = proofReads;
 afterEach(() => vi.useRealTimers());
 const document = path => ({ path });
 const query = key => ({ key, isEqual: other => other.key === key });
@@ -98,4 +98,29 @@ it("waits for the failed source batch and refuses partial coverage", async () =>
   await vi.advanceTimersByTimeAsync(100);
   await refused;
   expect(active).toBe(0);
+});
+
+it("keeps an earlier proof only while its records and its query results are the same", async () => {
+  const at = seconds => ({ seconds, nanoseconds: 0 });
+  const stored = new Map([["posts/a", at(1)], ["posts/b", at(1)]]);
+  const row = path => ({ ref: document(path), exists: stored.has(path), updateTime: stored.get(path) });
+  const roster = { isEqual: other => other === roster, select: () => roster };
+  const native = {
+    get: async reference => reference === roster ? { docs: [...stored.keys()].map(row) } : row(reference.path),
+    getAll: async (...references) => references.filter(({ path }) => path).map(({ path }) => row(path)),
+  };
+  const prove = async read => {
+    const recorded = recordedReads(settingsProofTransaction(native));
+    await read(recorded.transaction);
+    return { reads: recorded.reads };
+  };
+  const one = await prove(transaction => transaction.get(document("posts/a")));
+  const absent = await prove(transaction => transaction.getAll(document("posts/b"), document("posts/c")));
+  const listed = await prove(transaction => transaction.get(roster));
+  const unknown = { reads: { ...one.reads, complete: false } };
+  expect(await currentProofs(native, [one, absent, listed, unknown])).toEqual([one, absent, listed]);
+  stored.set("posts/c", at(2));
+  expect(await currentProofs(native, [one, absent, listed])).toEqual([one]);
+  stored.set("posts/a", at(3));
+  expect(await currentProofs(native, [one])).toEqual([]);
 });
