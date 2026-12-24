@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Firestore } from "firebase-admin/firestore";
+import { contentLink } from "../../packages/content-core/src/content-link";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 
 const requireModule = createRequire(import.meta.url);
@@ -21,9 +22,6 @@ const { readNoBuildPostDecision } = requireModule("../../functions/lib/no-build-
 };
 const { verifyOwnedPostRoutes } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
   verifyOwnedPostRoutes(input: Record<string, unknown>): Promise<void>;
-};
-const { contentLink } = requireModule("../../functions/lib/content-link.js") as {
-  contentLink(metadata: unknown, normalHref: string): { href: string; external: boolean };
 };
 const { postRoutePath } = requireModule("../../functions/lib/post-slug-contract.js") as {
   postRoutePath(slug: string, spotlight: boolean): string;
