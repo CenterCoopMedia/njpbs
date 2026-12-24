@@ -3805,6 +3805,8 @@
   color: var(--color-ink);
   font-size: var(--font-size-content-body);
   line-height: var(--line-height-content-body);
+  /* A long web address wraps instead of widening the block that holds the text. */
+  overflow-wrap: anywhere;
 }
 
 .rich-text-surface:focus-visible {
