@@ -211,7 +211,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       const snapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
       const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
       if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) {
-        throw new PublicVideoError("Media asset not found", 404);
+        throw new PublicVideoError("This video is no longer in the library.", 404);
       }
       const config = awsConfigFn();
       const r2 = r2Fn();

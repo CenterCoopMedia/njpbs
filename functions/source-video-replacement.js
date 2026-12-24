@@ -74,7 +74,7 @@ async function getReplacement({ firestore, request, now = Date.now() }) {
   const assetRow = await firestore.doc(`mediaSourceAssets/${request.assetId}`).get();
   const asset = assetRow.exists ? parseSourceMediaAsset(assetRow.id, assetRow.data()) : null;
   if (!asset || asset.sourceId !== request.sourceId)
-    throw Object.assign(Error("Media asset not found"), { status: 404 });
+    throw Object.assign(Error("This video is no longer in the library."), { status: 404 });
   const ref = replacementRef(firestore, request.assetId),
     record = (await ref.get()).data();
   const previous = record?.previousId ? await ref.collection("versions").doc(record.previousId).get() : null;

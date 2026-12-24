@@ -508,14 +508,14 @@ function createCmsCreateSourceMediaReadHandler(deps = {}) {
       if (request.replacementId) requireReplacePermission(actor, source);
       const asset = await readSourceMediaAsset(firestore, request);
       if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) {
-        throw new SourceObjectError(404, "Media asset not found");
+        throw new SourceObjectError(404, "This video is no longer in the library.");
       }
       const access = await createReadFn(source, asset, request.action);
       // Storage verification and signing await external services. A promotion or
       // deletion during that work must not release the earlier file's URL.
       const fresh = await readSourceMediaAsset(firestore, request);
       if (!fresh || fresh.sourceId !== source.id || !objectKeyWithinSource(source, fresh.objectKey)) {
-        throw new SourceObjectError(404, "Media asset not found");
+        throw new SourceObjectError(404, "This video is no longer in the library.");
       }
       if (sourceMediaReadIdentity(fresh, request.action) !== sourceMediaReadIdentity(asset, request.action)) {
         throw new SourceObjectError(409, "The video changed. Refresh it and try again.");
