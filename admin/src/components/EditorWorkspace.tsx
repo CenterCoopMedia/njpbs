@@ -2335,6 +2335,11 @@ function EditorWorkspaceContent({
     const lostLease = heldLeaseKey.current === key && !editorLock.ownsLock && !editorLock.yielded;
     heldLeaseKey.current = editorLock.ownsLock ? key : null;
     if (rereadLeaseKey.current !== key && !lostLease) return;
+    // Reading again closes an open media picker, so wait until its files and details are done.
+    if (mediaPickerDirty) {
+      rereadLeaseKey.current = key;
+      return;
+    }
     rereadLeaseKey.current = null;
     if (activeSurfaceDirty) return;
     if (surface.kind === "page") reloadPage();
@@ -2346,6 +2351,7 @@ function EditorWorkspaceContent({
     editorLock.ownsLock,
     editorLock.ready,
     editorLock.yielded,
+    mediaPickerDirty,
     saving,
   ]);
 
