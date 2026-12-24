@@ -33,6 +33,7 @@ export function contentMediaCount(blocks: readonly AdminBlock[], fields: Record<
   }
   addAssetIds(ids, [
     fields.social,
+    fields.homeHero,
     { assetId: fields.heroBackgroundImage },
     { assetId: fields.leadMedia === undefined ? fields.heroImage : undefined },
     ...[...leadMediaAssetIds(fields.leadMedia), ...liveBlogMediaAssetIds(fields.liveBlog)].map((assetId) => ({

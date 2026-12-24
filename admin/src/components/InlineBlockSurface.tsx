@@ -285,6 +285,8 @@ interface BlockSurfaceProps {
   coverageCardCapacity?: number;
   /** The different media files the whole post or page uses now. */
   contentMediaCount?: number;
+  /** The most images one gallery holds in this post or page. */
+  galleryMax?: number;
   showPageSeedAssets?: boolean;
   textLinkActions?: boolean;
   homeShelf?: boolean;
@@ -307,6 +309,7 @@ export function InlineBlockSurface({
   onConvertCoverage,
   coverageCardCapacity = Number.POSITIVE_INFINITY,
   contentMediaCount = 0,
+  galleryMax = IMAGE_GALLERY_MAX,
   showPageSeedAssets = false,
   textLinkActions = false,
   homeShelf = false,
@@ -456,6 +459,7 @@ export function InlineBlockSurface({
         <InlineImageGallery
           block={block}
           contentMediaCount={contentMediaCount}
+          galleryMax={galleryMax}
           hasError={hasError}
           errorId={errorId}
           loadMedia={loadMedia}
@@ -1412,6 +1416,7 @@ function InlineCtaRow({ block, hasError, errorId, onChange, textLinkActions = fa
 function InlineImageGallery({
   block,
   contentMediaCount = 0,
+  galleryMax = IMAGE_GALLERY_MAX,
   hasError,
   errorId,
   loadMedia,
@@ -1426,8 +1431,13 @@ function InlineImageGallery({
   const images = storedImages.map(imageFromValue);
   const noticeRemoval = useRemovalNotice();
   const [chooserOpen, setChooserOpen] = useState(false);
-  // The save takes at most this many different files in one post or page, wherever they are used.
-  const room = Math.max(0, IMAGE_GALLERY_MAX - Math.max(images.length, contentMediaCount));
+  // The save also counts the different files used anywhere in the post or page.
+  const fileRoom = IMAGE_GALLERY_MAX - contentMediaCount;
+  const room = Math.max(0, Math.min(galleryMax - images.length, fileRoom));
+  const limitText =
+    fileRoom < galleryMax - images.length
+      ? `A post or page holds up to ${IMAGE_GALLERY_MAX} different files.`
+      : `This gallery holds up to ${galleryMax} images.`;
 
   function commit(next: readonly unknown[]) {
     onChange({ ...block.data, images: next });
@@ -1548,11 +1558,7 @@ function InlineImageGallery({
       >
         {loadMedia ? "Add images" : "Add image"}
       </Button>
-      {room === 0 ? (
-        <p className="field-hint">
-          A post or page holds up to {IMAGE_GALLERY_MAX} different files. Remove an image to add another.
-        </p>
-      ) : null}
+      {room === 0 ? <p className="field-hint">{limitText} Remove an image to add another.</p> : null}
       {chooserOpen && loadMedia ? (
         <MediaChooserDialog
           open
@@ -1565,7 +1571,7 @@ function InlineImageGallery({
           onClose={() => setChooserOpen(false)}
           chooseLimit={{
             max: room,
-            message: `This gallery can take ${room} more ${room === 1 ? "image" : "images"}. A post or page holds up to ${IMAGE_GALLERY_MAX} different files. The last images were not selected.`,
+            message: `You can add ${room} more ${room === 1 ? "image" : "images"}. ${limitText} The last images were not selected.`,
           }}
           onChooseMany={(assets) => addImages(assets.map((asset) => asset.id))}
         />

@@ -72,6 +72,7 @@ import {
   SECTION_BLOCK_TOTAL_MAX,
   blockTotalMax,
   editorFieldsForBlock,
+  imageGalleryMax,
   apResultsEditorFields,
   googleFormEditorFields,
   mediaFrameEditorFields,
@@ -1540,6 +1541,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
         }
         coverageCardCapacity={coverageCardCapacity}
         contentMediaCount={mediaCount}
+        galleryMax={imageGalleryMax(section)}
         removalPrompt={pendingRemovalId === block.id ? blockRemovalPrompt(block, index + 1) : null}
         onDuplicate={editor.duplicateContent}
         onRemove={requestRemoveBlock}

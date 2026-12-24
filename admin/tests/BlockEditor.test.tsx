@@ -1831,7 +1831,7 @@ describe("BlockEditor component fields", () => {
     editBlock("Edit image gallery 1");
     fireEvent.click(screen.getAllByRole("button", { name: "Add images" })[0]);
     for (const tile of await screen.findAllByRole("button", { name: /^News desk, image/ })) fireEvent.click(tile);
-    expect(screen.getByText(/This gallery can take 1 more image\./)).toBeVisible();
+    expect(screen.getByText(/You can add 1 more image\./)).toBeVisible();
     expect(screen.getByRole("button", { name: "Add 1 image" })).toBeEnabled();
 
     rerender(editor(98));
