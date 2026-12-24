@@ -191,9 +191,9 @@ function createPostMediaReader(firestore, transaction) {
   };
 }
 
+const postAssetIds = (snapshot) => collectPublishedMediaUsage({ collection: "cmsPosts", snapshot }).assetIds;
 function supportsPostMediaInTransaction(transaction, firestore, document, options) {
-  const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: document.published });
-  return supportsMediaAssetsInTransaction(transaction, firestore, assetIds, options);
+  return supportsMediaAssetsInTransaction(transaction, firestore, postAssetIds(document.published), options);
 }
 async function supportsMediaAssetsInTransaction(
   transaction,
@@ -703,10 +703,7 @@ function postDecisionFacts(document) {
   };
   // A withdrawn or damaged Post never reaches these checks, so their errors wait for the use.
   try {
-    const assetIds = supportedSnapshot(document)
-      ? collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: published }).assetIds
-      : null;
-    return { ...facts, assetIds };
+    return { ...facts, assetIds: supportedSnapshot(document) ? postAssetIds(published) : null };
   } catch (error) {
     return { ...facts, error };
   }
