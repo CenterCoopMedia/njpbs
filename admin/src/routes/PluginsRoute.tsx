@@ -1874,14 +1874,18 @@ function PluginEmbedRow({
   const [attempt, setAttempt] = useState(0);
   // A new status can carry an approved release.
   useEffect(() => {
-    if (!datasetId) return;
-    let current = true;
     setError("");
+    if (!datasetId) return setProjection(null);
+    let current = true;
     datasetApi(getIdToken)
       .figure({ id: datasetId, version: { mode: "latestApproved" } })
       .then(
         (figure) => current && setProjection(figure),
-        (cause) => current && setError(errorText(cause)),
+        (cause) => {
+          if (!current) return;
+          setProjection(null);
+          setError(errorText(cause));
+        },
       );
     return () => {
       current = false;
