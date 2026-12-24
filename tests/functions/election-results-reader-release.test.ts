@@ -50,10 +50,10 @@ describe("election results reader capability", () => {
     else expect(() => parse(pair)).toThrow();
   });
 
-  it("advertises private pair reader writer version 2", () => {
+  it("advertises private pair reader version 3", () => {
     const emitted = privatePairReaderCapabilities(sha);
-    expect(emitted.post.electionResultsVersion).toBe(2);
-    expect(emitted.page.electionResultsVersion).toBe(2);
+    expect(emitted.post.electionResultsVersion).toBe(3);
+    expect(emitted.page.electionResultsVersion).toBe(3);
   });
 
   it.each([0, 0.85, 1])("reads expected vote fraction %s through editorial approval and public capture", expectedVoteShare => {

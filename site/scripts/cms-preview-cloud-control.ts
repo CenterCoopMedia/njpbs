@@ -146,7 +146,7 @@ export async function confirmPreviewRuntimeReady(
       phase: "ready",
       dataHubCompositionVersion: 1,
       liveBlogVersion: 1,
-      electionResultsVersion: 2,
+      electionResultsVersion: 3,
       checkedAt: new Date().toISOString(),
       startupTimingsMs: previewTimings(timingsMs),
     });

@@ -4,6 +4,7 @@ import {
   ELECTION_RESULTS_LIMITS,
   electionRaceKey,
   electionResultsError,
+  electionResultsSettled,
   type ElectionCandidate,
   type ElectionRace,
   type ElectionRaceStatus,
@@ -85,14 +86,18 @@ export function ElectionResultsEditor({
     focusAfterRemoval.current = undefined;
     if (!hasRemovalNotice) (target === null ? addRace.current : addCandidates.current.get(target))?.focus();
   }, [itemCounts, hasRemovalNotice]);
-  const update = (next: ElectionRace[], discrete = false) => onChange({ races: next }, discrete);
+  const settled = electionResultsSettled(races);
+  const final = block.data.final === true;
+  // A race that opens again also ends the final state.
+  const update = (next: ElectionRace[], discrete = false) =>
+    onChange({ races: next, ...(final && electionResultsSettled(next) ? { final } : {}) }, discrete);
   const changeRace = (id: string, next: ElectionRace) => update(races.map((race) => (race.id === id ? next : race)));
   const changeCandidate = (race: ElectionRace, candidate: ElectionCandidate, patch: Partial<ElectionCandidate>) =>
     changeRace(race.id, {
       ...race,
       candidates: race.candidates.map((item) => (item.id === candidate.id ? { ...item, ...patch } : item)),
     });
-  const error = electionResultsError({ races }, false);
+  const error = electionResultsError({ races, ...(final ? { final } : {}) }, false);
   return (
     <section className="inline-block-surface election-results-editor" aria-label="Election results editor">
       {!sourceKnown ? (
@@ -110,6 +115,21 @@ export function ElectionResultsEditor({
       </p>
       <p>Manual races require a staff publisher to approve their exact values. A concession is not a race call.</p>
       {error ? <p role="alert">{error}</p> : null}
+      <label className="election-results-editor__final">
+        <input
+          type="checkbox"
+          checked={final}
+          disabled={manualReadOnly || (!settled && !final)}
+          aria-describedby={`results-${block.id}-final-help`}
+          onChange={(event) => onChange({ races, ...(event.target.checked ? { final: true } : {}) }, true)}
+        />
+        These are the final results
+      </label>
+      <p id={`results-${block.id}-final-help`}>
+        {settled
+          ? "Readers see the date of the results. The page stops checking for updates."
+          : "Available when every race has an AP race call, official results or certified results."}
+      </p>
       {races.length === 0 ? <p>Add the first race. Numbers stay private until approval and publication.</p> : null}
       {races.map((race, raceIndex) => {
         const approval = approvals.find((item) => item.blockId === block.id && item.raceId === race.id);

@@ -42,4 +42,19 @@ describe("manual race editing", () => {
     fireEvent.click(history);
     expect(within(history.parentElement!).getByText(/Latest approved revision 2: Editor A/)).toBeVisible();
   });
+  it("marks settled results as final and ends the final state when a race opens again", () => {
+    render(<Draft />);
+    const draft = () => JSON.parse(screen.getByLabelText("Saved draft").textContent!);
+    const final = screen.getByRole("checkbox", { name: "These are the final results" });
+    const status = screen.getByRole("combobox", { name: "Race status" });
+    expect(final).toBeDisabled();
+    fireEvent.change(status, { target: { value: "certified" } });
+    expect(final).toBeEnabled();
+    fireEvent.click(final);
+    expect(draft().final).toBe(true);
+    fireEvent.change(screen.getAllByRole("spinbutton", { name: "Votes" })[0], { target: { value: "621" } });
+    expect(draft().final).toBe(true);
+    fireEvent.change(status, { target: { value: "counting" } });
+    expect(draft()).not.toHaveProperty("final");
+  });
 });
