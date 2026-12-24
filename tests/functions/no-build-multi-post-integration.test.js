@@ -741,6 +741,24 @@ describe("independent public routes, catalog and confirmation", () => {
     await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target: targets.publicationTarget("production"),
       fetchPublic: async () => new Response("page", answer), rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 } })).rejects.toThrow(reason);
   });
+  it("reads every withdrawn Post, also one that was withdrawn before the last release", async () => {
+    for (const id of ["first", "second"]) expect((await publish(id)).code).toBe(200);
+    const transition = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
+    expect((await invoke(transition, { collection: "cmsPosts", id: "first", baseVersion: 2, action: "unpublish" })).code).toBe(200);
+    const state = await owner("first");
+    const candidate = { commitSha: sha, workerVersionId: "fixture-version", noBuildPost: {
+      schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
+    const paths = [];
+    // No Post is chosen, as when nothing changed since the last release.
+    const read = answer => recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target: targets.publicationTarget("production"),
+      posts: new Set(), knownFailures: new Map([["first", state.operationId]]), rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 },
+      fetchPublic: async url => { paths.push(new URL(url).pathname); return answer(); } });
+    await expect(read(() => new Response("page", { headers: { "cache-control": "no-store" } }))).rejects.toThrow("status expected 410, found 200");
+    expect(new Set(paths)).toEqual(new Set([`/posts/${state.slug}/`]));
+    expect(await read(() => new Response("", { status: 410, headers: { "cache-control": "no-store", "x-njpbs-content-source": "cms-no-build",
+      "x-njpbs-publication-operation": state.operationId, "x-njpbs-source-version": String(state.sourceVersion),
+      "x-njpbs-admission-revision": "1", "x-njpbs-renderer-sha": sha } }))).toEqual([]);
+  });
   it("keeps the proof of the release open when the content database fails, and ends the other waits", async () => {
     for (const id of ["first", "second"]) expect((await publish(id)).code).toBe(200);
     const target = targets.publicationTarget("production");

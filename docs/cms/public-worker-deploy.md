@@ -51,7 +51,8 @@ The command keeps the list in `release-posts.json` beside the prepared
 artifact.
 
 After the switch the same selection is read on the public site, and no longer
-the address of every instant Post. The traffic is on the new release by then, so
+the address of every visible instant Post. Every withdrawn Post is still read,
+because a release must not bring one back. The traffic is on the new release by then, so
 a Post with an error answer, or with bytes that differ from their digest and no
 other fault, does not hold the lease: the record settles, and the
 command names the Post and ends well, because the publisher of the new release

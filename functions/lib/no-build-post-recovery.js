@@ -1176,7 +1176,7 @@ async function readReplacedRendererSha(firestore) {
 }
 
 /**
- * Reads the chosen Posts on the public site after the switch. Traffic is already on the
+ * Reads the chosen Posts and every withdrawn Post on the public site after the switch. Traffic is already on the
  * candidate, so a Post that is not shown does not fail the proof of the release: it is
  * returned, and the caller names it. `knownFailures` gives, by Post, the publication that the release
  * before this one did not show either; a newer publication of that Post is read. `posts` names the Posts to read; without it they are chosen here.
@@ -1202,6 +1202,7 @@ async function verifyNoBuildPostPublicRoute({
   const owners = allOwners.filter(
     (owner) =>
       isStatic(owner) ||
+      !owner.state.visible ||
       (reasons.has(owner.state.postId) && knownFailures.get(owner.state.postId) !== owner.state.operationId),
   );
   rollout.report({ event: "public_posts_selected", reads: owners.length, ...summary });
