@@ -568,6 +568,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
               ...(usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs ? { withdrawalCatalog: true } : {}),
               ...(isSearchTextPath(path) ? { meaningWithdrawalSources: true } : {}),
               withdrawnAddresses: true,
+              withdrawnRecords: true,
               ...(path === "/programs/" && dependencies.renderRecord ? { liveRecords: true } : {}),
             }
           : undefined;
@@ -1463,6 +1464,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           dependencies.getDecision(path, method, {
             retainedAggregate: true,
             withdrawnAddresses: true,
+            withdrawnRecords: true,
             ...(path === MEANING_INDEX_PATH ? { meaningWithdrawalSources: true } : {}),
           }),
         );

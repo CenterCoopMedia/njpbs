@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createTransitionalPostReadWorker } from "../workers/src/transitional-post-read-worker";
+import { withoutWithdrawnPosts } from "../workers/src/withdrawn-post-lists";
 import type { NoBuildPostReply } from "../cms-api/src/index";
 import { recordAsset, recordRead } from "../site/tests/fixtures/published-records/fixtures";
 import type { RecordRouteAuthority, RecordWithdrawal } from "../workers/src/durable-record-withdrawals";
@@ -233,6 +234,29 @@ it("keeps the older copy when the reply names another Program, and never waits f
     const h = harness(); h.setReply(reply);
     expect((await h.request(livePath))?.status).toBe(200); expect(h.rendered).toBe(1);
   }
+});
+
+it.each([
+  ["/programs/", '<li> <a href="/programs/gone/"><h2>Gone</h2></a> </li>', '<li> <a href="/programs/kept/"><h2>Kept</h2></a> </li>'],
+  ["/events/", '<li data-start="2026-01-01"><h3><a href="/programs/gone/">Gone</a></h3></li>', '<li data-start="2026-01-02"><h3><a href="/events/kept/">Kept</a></h3></li>'],
+  ["/sitemap-0.xml", "<url><loc>https://njpbs.org/programs/gone/</loc></url>", "<url><loc>https://njpbs.org/programs/kept/</loc></url>"],
+  ["/feeds/news.xml", "<item><guid>urn:njpbs:content:program:gone</guid><link>https://njpbs.org/programs/gone/</link></item>",
+    "<item><guid>urn:njpbs:content:program:kept</guid><link>https://njpbs.org/programs/kept/</link></item>"],
+  ["/feeds/news.xml", '<item><guid>urn:njpbs:content:post:a</guid><link>https://njpbs.org/posts/a/</link><content:encoded><![CDATA[<a href="https://njpbs.org/programs/gone/">Gone</a>]]></content:encoded></item>',
+    '<item><guid>urn:njpbs:content:post:b</guid><link>https://njpbs.org/posts/b/</link><content:encoded><![CDATA[<a href="https://njpbs.org/programs/kept/">Kept</a>]]></content:encoded></item>'],
+])("removes a withdrawn Program or Event from %s by its address (#1097)", async (path, gone, kept) => {
+  const nav = '<ul><li><a href="/about/">About</a><ul><li><a href="/watch/">Watch</a></li></ul></li></ul>';
+  const response = await withoutWithdrawnPosts(path, new Response(`${nav}<ul>${gone}${kept}</ul>`),
+    async () => ({ withdrawalRevision: 4, slugs: new Set(), postSlugsById: new Map() }), undefined, 4, ["/programs/gone/"]);
+  expect(await response!.text()).toBe(`${nav}<ul>${kept}</ul>`);
+});
+
+it("removes a Post that embeds the card of a withdrawn Program from the content API (#1097)", async () => {
+  const item = (id: string, program: string) => ({ type: "post", id: `urn:njpbs:content:post:${id}`, url: `https://njpbs.org/posts/${id}/`,
+    contentHtml: `<p><a href="https://njpbs.org/programs/${program}/">${program}</a></p>` });
+  const response = await withoutWithdrawnPosts("/api/v1/content/1.json", Response.json({ items: [item("a", "gone"), item("b", "kept")] }),
+    async () => ({ withdrawalRevision: 4, slugs: new Set(), postSlugsById: new Map() }), undefined, 4, ["/programs/gone/"]);
+  expect(await response!.json()).toEqual({ items: [item("b", "kept")] });
 });
 
 it.each([["names no withdrawn Post", "", 200], ["links to the withdrawn Post", '<a href="/posts/withdrawn-story/">Earlier</a>', 503]])(

@@ -14,7 +14,10 @@ async function readPrograms({ firestore, owner, rendererSha, role }) {
     runReadOnlyTransaction(firestore, (transaction) =>
       readPendingRecordFamilyInTransaction({ firestore, transaction, family: "programs", rendererSha }),
     ),
-    owner.serve(new Request(`https://njpbs.org${PROGRAM_KEY_ART_PATH}`), { withdrawnAddresses: true }),
+    owner.serve(new Request(`https://njpbs.org${PROGRAM_KEY_ART_PATH}`), {
+      withdrawnAddresses: true,
+      recordReaderSha: rendererSha,
+    }),
   ]);
   const file = response?.status === 200 ? await response.json() : null;
   return {

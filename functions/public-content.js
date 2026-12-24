@@ -357,6 +357,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           retainedAggregate = false,
           held,
           liveRecords = false,
+          withdrawnRecords = false,
         } = req.body;
         if (
           typeof path !== "string" ||
@@ -451,6 +452,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
                     withdrawnAddresses: withdrawnAddresses === true,
                     meaningWithdrawalSources: meaningWithdrawalSources === true,
                     retainedAggregate: retainedAggregate === true,
+                    ...(withdrawnRecords === true ? { recordReaderSha: rendererSha } : {}),
                     recordAuthority,
                     ...(keeps ? { held } : {}),
                     takeBytes: (value, { digest, size }) => {

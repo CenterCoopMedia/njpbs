@@ -98,9 +98,13 @@ const addressedOutputs = new Set([
   "meaningSearch",
 ]);
 
+// These outputs show a Program or an Event as an entry with its own address.
+const recordOutputs = new Set(["feed", "contentApi", "sitemap", "programs", "events", "meaningSearch"]);
+
 /** The addresses of every withdrawal since the receipt, or null when one of
- * them has none recorded. Page-independent outputs leave Page links in place. */
-function declaredWithdrawals(context, receipt, output) {
+ * them has none recorded. Page-independent outputs leave Page links in place.
+ * `recordReaderSha` is the release of a Worker that can remove a Program or an Event. */
+function declaredWithdrawals(context, receipt, output, recordReaderSha = undefined) {
   if (!addressedOutputs.has(output)) return null;
   const before = receipt.withdrawalRevision ?? 0,
     current = context.withdrawalRevision ?? 0;
@@ -120,6 +124,11 @@ function declaredWithdrawals(context, receipt, output) {
       posts.push({ postId: entry.postId, slugs: entry.slugs });
     } else if (Array.isArray(entry?.paths) && entry.paths.length) {
       if (!pageIndependentOutputs.has(output)) pages.push(...entry.paths);
+    } else if (Array.isArray(entry?.recordPaths) && entry.recordPaths.length) {
+      if (!recordReaderSha || !recordOutputs.has(output)) return null;
+      // The index of an earlier release can hold the text of a record card under a Post address.
+      if (output === "meaningSearch" && receipt.rendererSha !== recordReaderSha) return null;
+      pages.push(...entry.recordPaths);
     } else return null;
   }
   return { revision: current, posts, pages };
