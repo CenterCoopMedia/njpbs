@@ -21,6 +21,8 @@ import settingsApi from '../../functions/settings.js';
 import contentSections from '../../functions/lib/content-sections.js';
 import mediaCategories from '../../functions/lib/media-categories.js';
 import { backfillPageSeedMedia, PAGE_SEED_MEDIA } from '../../scripts/backfill-page-seed-media.mjs';
+import { seedContentSections } from '../../scripts/seed-content-sections.mjs';
+import { backfillBylineProjections } from '../../scripts/backfill-byline-projections.mjs';
 
 // The emulator boundary is mandatory. Never use ADC or a live project in tests.
 if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? '')) throw new Error('Run with the Firestore emulator');
@@ -594,6 +596,11 @@ describe('isolated published-content seed', () => {
     expect(await refresh({ firestore: dev, manifest: unreferenced })).toMatchObject({ removed: at('cmsPosts/post-one') });
     expect((await dev.doc(`cmsAuthorProfilesPublic/${authorId}`).get()).data().jobTitle).toBe('Senior reporter');
     expect((await dev.doc(`cmsAuthorProfilesPublic/au_${'2'.repeat(32)}`).get()).data().displayName).toBe('Second author');
+    expect((await verifyPublished({ firestore: dev, manifest: unreferenced })).verified).toBe(true);
+    // The CMS deploy and the byline backfill find their fields already written (#598).
+    expect((await dev.doc('cmsPages/contact').get()).data().section).toBe('station');
+    expect(await seedContentSections({ firestore: dev })).toMatchObject({ pagesStamped: 0, sectionsCreated: 0 });
+    expect(await backfillBylineProjections({ firestore: dev })).toEqual({ synced: 2 });
     expect((await verifyPublished({ firestore: dev, manifest: unreferenced })).verified).toBe(true);
     await source.doc(`cmsAuthorProfilesPublic/au_${'2'.repeat(32)}`).delete();
     // A withdrawn public profile leaves dev, as on production; the working profile stays.

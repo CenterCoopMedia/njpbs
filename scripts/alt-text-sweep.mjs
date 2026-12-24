@@ -79,6 +79,7 @@ export function parseModelReply(output) {
   // Current Claude Code prints the whole event list for --output-format json;
   // the answer is in its final result event.
   if (Array.isArray(value)) value = value.findLast((event) => isObject(event) && event.type === "result");
+  if (isObject(value) && value.stop_reason === "refusal") throw invalidReply("refused");
   if (isObject(value) && value.is_error === true) throw invalidReply("cli_error");
   if (isObject(value) && typeof value.result === "string") {
     value = parseJson(value.result.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
@@ -135,7 +136,12 @@ export async function claudeModel({ imagePath, title, context, retryNote = "" },
         maxBuffer: 1024 * 1024,
         env: { ...process.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
       },
-      (error, output) => (error ? reject(error) : resolve(output)),
+      (error, output) => {
+        // The CLI prints its result event and exits 1 for a refusal or an API error.
+        if (!error || (error.code === 1 && output)) return resolve(output);
+        // A stop for too much output also kills the process, but sets a code.
+        reject(error.killed && !error.code ? new Error("model_timed_out", { cause: error }) : error);
+      },
     );
     child.stdin.end(prompt);
   });
@@ -396,6 +402,7 @@ export async function runSweep({
     if (error instanceof ReportWriteError) throw error;
     const safeReasons = new Set([
       "invalid_model_reply",
+      "model_timed_out",
       "invalid_image_url",
       "image_download_failed",
       "image_too_large",
