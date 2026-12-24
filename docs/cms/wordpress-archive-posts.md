@@ -2,7 +2,8 @@
 
 `scripts/import-wordpress-archive-posts.mjs` reads a version 2 interchange file
 from the [extractor](wordpress-archive-interchange.md) and creates one draft
-Post for each published article, special report, video and podcast episode. It
+Post for each published article, special report, video, podcast episode, special and
+candidate profile. It
 publishes nothing. `--apply` works on a local emulator only, because thousands
 of archive stories in `cmsPosts` slow down the site (#2068). Load an archive with
 `scripts/import-spotlight-archive.mjs`, which has its own collection.
@@ -91,6 +92,12 @@ published Post has. It leaves out stories that are already Posts.
 - The lead of a video is its player: the public YouTube copy, or the PBS
   player, with the featured photo as the poster. The lead of another story is
   its featured photo. A copy of that photo in the body is dropped, unless it has a link.
+- A `special` is an event or a report with parts. Each page ends with the list of all pages. A part
+  shows the title of its special as the summary, and takes its section. It also takes the date of the special
+  when that is earlier, because WordPress gave most parts the day of an old import.
+- An `in-the-seat` story is the profile of a candidate in the elections of 2019. It opens with the district, the
+  party and the election, and its video when PBS has one. Its tags are "In the Seat" and the legislative
+  district, and the old district and party lists lead to those topic pages.
 - A link to another imported story goes to that story's new address.
 - Categories and tags come from the [category and tag map](wordpress-archive-interchange.md#category-and-tag-map).
 - Bylines are custom credits named from the story's Co-Authors Plus terms:
@@ -98,8 +105,8 @@ published Post has. It leaves out stories that are already Posts.
   guest profile linked to the account), then `--byline-map` entries
   (a JSON object mapping WordPress logins or `cap-<login>` slugs to display
   names for accounts omitted from the WXR export). A story with no byline term
-  uses its WordPress author. A "Number of the day" item has no byline, as on
-  its WordPress page.
+  uses its WordPress author. A "Number of the day" item, a special and a
+  candidate profile have no byline, as on their WordPress pages.
 - `spotlightNews` is on and the draft is unassigned, so staff choose its
   section. `date` is the original station-local day.
 - The slug is the WordPress slug when Boardwalk accepts it, otherwise one made

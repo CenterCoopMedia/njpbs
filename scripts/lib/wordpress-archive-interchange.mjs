@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 // bytes per source byte, with additional space needed for the envelope.
 const MAX_LINE_BYTES = 13 * 1024 * 1024;
 const COUNTS = { story: 0, attachment: 0, author: 0, guestAuthor: 0, unmappable: 0 };
-const STORY_TYPES = ["post", "njt_video", "special-report", "podcast"];
+const STORY_TYPES = ["post", "njt_video", "special-report", "podcast", "special", "in-the-seat"];
 const STATUSES = {
   story: ["publish", "future", "draft", "pending", "private"],
   attachment: ["inherit", "private", "publish"],

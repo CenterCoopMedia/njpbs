@@ -25,7 +25,7 @@ EXCERPT = "{https://wordpress.org/export/1.2/excerpt/}"
 CONTENT = "{http://purl.org/rss/1.0/modules/content/}"
 DC = "{http://purl.org/dc/elements/1.1/}"
 STORY_STATUSES = {"publish", "future", "draft", "pending", "private"}
-STORY_TYPES = {"post", "njt_video", "special-report", "podcast"}
+STORY_TYPES = {"post", "njt_video", "special-report", "podcast", "special", "in-the-seat"}
 # WordPress keeps players, dek, credits and shortcode bodies outside the post body.
 # Only these keys leave the export: other metadata can hold account data.
 STORY_META = re.compile(
@@ -33,7 +33,7 @@ STORY_META = re.compile(
     r"|soundcloud_track_id|related_features|related_header|_redirect"
     r"|_coveam_(?:cove_player_id|youtube_id|youtubestatus|covestatus)"
     r"|_yoast_wpseo_(?:title|metadesc)"
-    r"|_custom_html_embed_\d+_html|podcast_(?:iframe_url|credits|transcript)"
+    r"|_custom_html_embed_\d+_html|podcast_(?:iframe_url|credits|transcript)|transcript"
 )
 AUTHOR_META = re.compile(r"cap-(?:title|description)|_thumbnail_id|allow_guest_author_bio")
 ATTACHMENT_META = re.compile(r"image_credit|image_source_link|_wp_attachment_image_alt")

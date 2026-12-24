@@ -18,9 +18,10 @@ const get = (path: string, storyAt: (path: string) => Promise<string | null>, re
 
 it("knows the address of each kind of story on the old site", () => {
   const paths = ["/2012/06/12-0614-0121/", "/stories/11/1102/0028/", "/stories/15/06/18/state-board/", "/video/caf%c3%a9",
-    "/podcast/episode-5/", "/special-report/guide/", "/blog-post/note/"];
+    "/podcast/episode-5/", "/special-report/guide/", "/blog-post/note/", "/in-the-seat/ann-reed/",
+    "/special/clean_water/", "/special/clean_water/clean_water-video1/"];
   expect(paths.map(oldStoryPath)).toEqual([...paths.slice(0, 3), "/video/caf%C3%A9/", ...paths.slice(4)]);
-  const others = ["/", "/2012/06/", "/video/", "/video/a/b/", "/tag/water/", "/njspotlight/story/", "/video/a%2Fb/", undefined];
+  const others = ["/", "/2012/06/", "/video/", "/video/a/b/", "/special/", "/special/a/b/c/", "/tag/water/", "/njspotlight/story/", "/video/a%2Fb/", undefined];
   expect(others.map(oldStoryPath)).toEqual(others.map(() => null));
 });
 
@@ -56,9 +57,14 @@ it("knows the address of each kind of list on the old site", () => {
     "/podcast/page/2/": { topic: "podcasts" },
     "/video/page/2/": { page: "/watch/" },
     "/about/contact": { page: "/contact/" },
+    "/special/": { page: "/search/spotlight-archive/" },
+    "/district/24/page/2/": { topic: "legislative-district-24" },
+    "/district/1-senate/": { topic: "legislative-district-1" },
+    "/political-party/democrat/": { topic: "in-the-seat" },
+    "/nj-decides/nj-decides-in-the-seat/": { topic: "in-the-seat" },
   };
   expect(Object.keys(known).map(oldListPath)).toEqual(Object.values(known));
-  const others = ["/", "/about/", "/about/education/", "/politics/unknown/", "/page/2/", "/category/video/", "/welcome/", "/tag/", "/tag/water/feed/", "/tag/%/",
+  const others = ["/", "/about/", "/about/education/", "/politics/unknown/", "/page/2/", "/category/video/", "/tag/district/24/", "/district/", "/welcome/", "/tag/", "/tag/water/feed/", "/tag/%/",
     "/author/first-person/feed/", "/author/..%2F/"];
   expect(others.map(oldListPath)).toEqual(others.map(() => null));
 });

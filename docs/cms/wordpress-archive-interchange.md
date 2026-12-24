@@ -31,7 +31,7 @@ reaches the end of the export.
 | `kind` | Fields |
 | --- | --- |
 | `header` | `format` is `wordpress-archive`. `version` is `2`. `source` is the stable source key. |
-| `story` | `postId`, `revision`, `postType`, `title`, `slug`, `permalink`, `sourceStatus`, `lifecycle`, `postDate`, `postDateUtc`, `authorLogin`, `taxonomy`, `parentPostId`, `featuredAttachmentId`, `html`, `excerpt`, `guid`, and `meta`. `postType` is `post`, `njt_video`, `special-report` or `podcast`. `meta` holds the custom fields that the page shows, such as player IDs, the line under the headline, sidebars and author notes. |
+| `story` | `postId`, `revision`, `postType`, `title`, `slug`, `permalink`, `sourceStatus`, `lifecycle`, `postDate`, `postDateUtc`, `authorLogin`, `taxonomy`, `parentPostId`, `featuredAttachmentId`, `html`, `excerpt`, `guid`, and `meta`. `postType` is `post`, `njt_video`, `special-report`, `podcast`, `special` or `in-the-seat`. `meta` holds the custom fields that the page shows, such as player IDs, the line under the headline, sidebars and author notes. |
 | `attachment` | Same fields as a story without `postType`, with `attachmentUrl` in place of `featuredAttachmentId`. |
 | `author` | `authorId`, `login`, `displayName`, and `revision`. A story's `authorLogin` can refer to an author row from the same source. |
 | `guestAuthor` | `postId`, `login`, `displayName`, `linkedLogin`, `meta`, and `revision`, from a published Co-Authors Plus `guest-author` item. A story's `author` taxonomy term with slug `cap-<login>` names this byline. `linkedLogin` is the WordPress user login the profile is linked to, or `null`. `meta` holds the profile's position, biography, photo id and biography setting. |

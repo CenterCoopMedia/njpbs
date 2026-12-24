@@ -2,10 +2,12 @@
 // import command supplies the clock, the actor and the free slug.
 
 import { createRequire } from "node:module";
+import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics.ts";
 import { oldListPath } from "../../packages/content-core/src/spotlight-old-lists.ts";
 import { DEV_TARGETS } from "../assert-dev-cms-targets.mjs";
 import { ArchiveInputError, sha256 } from "./wordpress-archive-interchange.mjs";
 import {
+  candidacy,
   hidesPhotos,
   inCategory,
   isFileLabel,
@@ -60,6 +62,33 @@ export function importExclusion(story, only = null) {
   if (story.postType === "njt_video" && !story.lostVideo && !storyVideoUrl(story) && !letters(text))
     return "no-player-or-text";
   return null;
+}
+
+const ELECTION_SECTION = { taxonomy: "category", slug: "elections-2019", label: "Elections 2019" };
+
+/**
+ * What the old site took from elsewhere for two kinds of story. A part of a special has the headline of
+ * the special above its own, and the date of the special when its own is only the day that it was copied
+ * to WordPress. A candidate profile was in lists by district, which are tags here.
+ */
+export function completeStories(stories) {
+  const byId = new Map(stories.map((story) => [story.postId, story]));
+  for (const story of stories) {
+    // Brightcove no longer has the videos of 2011.
+    if (story.postType === "special" && story.html.includes("BrightcoveExperience")) story.lostVideo = true;
+    const special = story.postType === "special" && byId.get(story.parentPostId);
+    if (special) {
+      if (special.postDate < story.postDate)
+        Object.assign(story, { postDate: special.postDate, postDateUtc: special.postDateUtc });
+      story.excerpt ||= special.title;
+      if (!story.taxonomy.length) story.taxonomy = special.taxonomy;
+    }
+    if (story.postType === "in-the-seat") {
+      const { number } = candidacy(story);
+      const tag = (label) => ({ taxonomy: "post_tag", slug: archiveTopicSlug(label), label });
+      story.taxonomy.push(ELECTION_SECTION, tag("In the Seat"), tag(`Legislative District ${number}`));
+    }
+  }
 }
 
 export function archivePostId(source, postId) {
@@ -168,8 +197,9 @@ const bylineName = (names, login) => names.guests.get(login) ?? names.users.get(
 // A byline term with no name in the export or byline map goes to review: dropping it
 // would lose a contributor, and the WordPress author can be the editor who entered it.
 export function storyCredits(story, names) {
-  // WordPress shows no byline on these short items.
-  if (inCategory(story, "number-of-the-day")) return normalizeStoryCredits([]);
+  // WordPress shows no byline on these items.
+  if (inCategory(story, "number-of-the-day") || ["special", "in-the-seat"].includes(story.postType))
+    return normalizeStoryCredits([]);
   const credits = [];
   const add = (name) => {
     if (name && !credits.some((credit) => credit.name === name)) credits.push({ kind: "custom", name });
@@ -190,7 +220,9 @@ export function storyCredits(story, names) {
 
 /** The slug to try first: the WordPress slug when Boardwalk accepts it, else one from the title. */
 export function preferredSlug(story) {
-  return isMintablePostSlug(story.slug) ? story.slug : mintablePostSlugRoot(termLabel(story.title) || story.slug);
+  // Specials have names such as "clean_water-video1", or one word ("test", "budget") that says too little here.
+  const slug = story.postType !== "special" ? story.slug : /[_-]/.test(story.slug) && story.slug.replaceAll("_", "-");
+  return isMintablePostSlug(slug) ? slug : mintablePostSlugRoot(termLabel(story.title) || story.slug);
 }
 
 /** The path that identifies an upload, without the host, the site folder or a size suffix. */
@@ -249,6 +281,7 @@ export function storyLookup(rows) {
   const guids = new Map();
   const permalinks = new Map();
   const children = new Map();
+  const parts = new Map();
   const authors = new Map();
   const byName = new Map();
   for (const row of rows) {
@@ -267,6 +300,8 @@ export function storyLookup(rows) {
     if (row.guid) guids.set(row.guid, row);
     const page = row.kind === "story" && pageKey(row.permalink);
     if (page) permalinks.set(page.key, row);
+    if (row.postType === "special" && row.parentPostId && row.sourceStatus === "publish")
+      parts.set(row.parentPostId, [...(parts.get(row.parentPostId) ?? []), row]);
     if (row.kind === "attachment" && row.parentPostId) {
       children.set(row.parentPostId, [...(children.get(row.parentPostId) ?? []), row]);
     }
@@ -275,6 +310,7 @@ export function storyLookup(rows) {
     story: (id) => stories.get(id),
     attachment: (id) => attachments.get(id),
     byGuid: (guid) => guids.get(guid),
+    parts: (id) => parts.get(id) ?? [],
     byPermalink: (url) => permalinks.get(pageKey(url ?? "")?.key),
     // An account with no profile of its own shows the profile with its byline name.
     author: (login, name) => authors.get(login) ?? byName.get(name),
@@ -302,7 +338,11 @@ function oldSitePage(href) {
   if (!url || !OLD_SITE.test(url.hostname)) return null;
   const path = url.pathname.replace(/\/*$/, "/");
   // These folders are gone, and the old site has no redirect for them. The story kept its name.
-  const [, name] = /^\/news\/(?:video|uncategorized|\d{4}\/\d\d\/\d\d)\/([^/]+)\/$/.exec(path) ?? [];
+  // Specials link to their parts by the name alone.
+  const [, name] =
+    /^\/(?:news\/(?:video|uncategorized|\d{4}\/\d\d\/\d\d)\/([^/]+)|([\w-]+-video\d+))\/$/
+      .exec(path)
+      ?.filter(Boolean) ?? [];
   if (name) return { key: `name:${name.toLowerCase()}`, hash: url.hash };
   const id = /^\/(?:news\/)?$/.test(path) && url.searchParams.get("p");
   if (id) return { key: `id:${id}`, hash: url.hash };
@@ -395,7 +435,9 @@ function playsGone(block, gonePlayers) {
 
 /** A story whose lost player was all it had says so in one line. The boxes about its authors are not the story. */
 function withLostLine(story, blocks, player) {
-  if (storyVideoUrl(story) || blocks.some(({ type }) => type !== "bio_card")) return blocks;
+  // Every page of a special has its list of parts, so there the line always tells what is missing.
+  if (storyVideoUrl(story)) return blocks;
+  if (story.postType !== "special" && blocks.some(({ type }) => type !== "bio_card")) return blocks;
   const url = player ? playerUrl(player) : "";
   const kind = /soundcloud/.test(url) ? "recording" : /infogram|flourish/.test(url) ? "chart" : "video";
   const content = [{ type: "text", text: `This ${kind} is no longer available.` }];
