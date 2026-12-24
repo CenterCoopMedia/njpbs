@@ -2,6 +2,7 @@
 const { Filter } = require("firebase-admin/firestore");
 const { operatorRefusal } = require("./operator-refusal");
 
+const { everyPost } = require("./settings-proof-scope");
 const { postRoutePath, postRoutePaths } = require("./post-slug-contract");
 const { createHash } = require("node:crypto");
 const { publiclyVisible } = require("./public-video-references");
@@ -43,14 +44,7 @@ function refuse(postId, reason) {
 
 /** The published roster, not the admitted catalog or sitemap, defines coverage.
  * Private later drafts do not change this roster or its public source seal. */
-async function postSettingsCoverage({
-  firestore,
-  transaction,
-  identity,
-  target,
-  codeCapture,
-  showsPost = (_metadata) => true,
-}) {
+async function postSettingsCoverage({ firestore, transaction, identity, target, codeCapture, showsPost = everyPost }) {
   const recordId = identity.recordId ?? identity.documentId;
   const [rows, pointer, revision] = await Promise.all([
     showsPost

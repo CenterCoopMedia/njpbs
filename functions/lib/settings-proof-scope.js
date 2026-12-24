@@ -7,6 +7,7 @@ const {
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
 } = require("./cms-settings-contract");
 
+/** @type {(metadata: any) => boolean} */
 const everyPost = () => true;
 const EVERYTHING = Object.freeze({ homeOnly: false, showsPost: everyPost });
 // Of the CMS Pages, only Home shows these settings. Post lists and author pages have their own consumers.
@@ -39,4 +40,4 @@ function bannerOnEveryPage({ published, previous, previousQueue }) {
   return Boolean(published.values.njDecides || previous?.values?.njDecides || unfinished);
 }
 
-module.exports = { settingsProofScope, bannerOnEveryPage };
+module.exports = { everyPost, settingsProofScope, bannerOnEveryPage };
