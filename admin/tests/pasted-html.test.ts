@@ -94,6 +94,13 @@ describe("pasting into a rich-text field", () => {
     );
   });
 
+  it("keeps typed Word numbers in a field that has no lists", () => {
+    const item = (marker: string, words: string) =>
+      `<p style='mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>${marker}<span>&nbsp;</span></span>${words}</p>`;
+    const saved = pasted((e) => e.view.pasteHTML(item("1.", "First") + item("2.", "Second")), true);
+    expect(saved?.map((node) => node.content?.[0].text)).toEqual(["1.\u00a0First", "2.\u00a0Second"]);
+  });
+
   it("keeps plain-text paste, a leading line break and the editor's own copied HTML as they were", () => {
     expect(pasted((e) => e.view.pasteText("First line\n\nSecond line"))).toEqual([
       paragraph(text("First line")),

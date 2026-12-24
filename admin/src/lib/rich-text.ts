@@ -48,7 +48,13 @@ export const RICH_TEXT_HEADING_CONTEXT_KEY = new PluginKey<string>("richTextHead
 const CleanPaste = Extension.create({
   name: "cleanPaste",
   addProseMirrorPlugins() {
-    return [new Plugin({ props: { transformPastedHTML: cleanPastedHtml } })];
+    return [
+      new Plugin({
+        props: {
+          transformPastedHTML: (html, view) => cleanPastedHtml(html, Boolean(view.state.schema.nodes.bulletList)),
+        },
+      }),
+    ];
   },
 });
 

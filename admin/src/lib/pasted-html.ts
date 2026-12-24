@@ -126,7 +126,8 @@ function convertWordLists(body: HTMLElement): void {
   }
 }
 
-export function cleanPastedHtml(html: string): string {
+/** With `hasLists` false the field has no lists, so Word numbers and bullets stay as typed text. */
+export function cleanPastedHtml(html: string, hasLists = true): string {
   const document = new DOMParser().parseFromString(html, "text/html");
   const body = document.body;
   if (body.querySelector("[data-pm-slice]")) return html;
@@ -138,7 +139,7 @@ export function cleanPastedHtml(html: string): string {
   for (const block of Array.from(body.querySelectorAll(REMOVABLE_WHEN_EMPTY)).reverse()) {
     if (!hasText(block) && !block.querySelector("hr, pre, table")) block.remove();
   }
-  convertWordLists(body);
+  if (hasLists) convertWordLists(body);
   for (const link of Array.from(body.querySelectorAll("a[href^='#'], a[href^='file:' i]"))) {
     link.replaceWith(...Array.from(link.childNodes));
   }
