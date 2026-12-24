@@ -22,10 +22,11 @@ export function pageLinksHtml({ page, pages, href, previous, next }: PageLinks):
     to < 1 || to > pages ? "" : `<a class="page-links__step" rel="${rel}" href="${href(to)}">${label}</a>`;
   const numbers = shownPages(page, pages).map((value, index, all) => {
     const gap = index && value - all[index - 1] > 1 ? '<li class="page-links__gap" aria-hidden="true">…</li>' : "";
+    const label = value.toLocaleString("en-US");
     const link =
       value === page
-        ? `<a aria-current="page" href="${href(value)}"><span class="sr-only">Page </span>${value}</a>`
-        : `<a href="${href(value)}"><span class="sr-only">Page </span>${value}</a>`;
+        ? `<a aria-current="page" href="${href(value)}"><span class="sr-only">Page </span>${label}</a>`
+        : `<a href="${href(value)}"><span class="sr-only">Page </span>${label}</a>`;
     return `${gap}<li>${link}</li>`;
   });
   return `<nav class="page-links" aria-label="Pages">${step(page - 1, "prev", previous)}<ol>${numbers.join("")}</ol>${step(page + 1, "next", next)}</nav>`;

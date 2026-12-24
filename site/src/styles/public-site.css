@@ -1712,6 +1712,7 @@ html[data-motion="off"] .sched--public .sched__item:hover .sched__media {
 }
 .page-links ol {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin: 0;
   padding: 0;

@@ -101,14 +101,15 @@ describe("the addresses of the Post list", () => {
     }
   });
 
-  it("gives a release proof and a HEAD of page 1 the answer of the publisher", async () => {
+  it("gives a release proof the answer of the publisher, and a HEAD the headers of its page", async () => {
     const proof = await serve("/posts/?cms-code=abc");
     expect(await proof.response.text()).toBe(list(85));
     expect(proof.response.headers.get("etag")).toBe('"list"');
     expect(proof.response.headers.get("x-njpbs-html-sha256")).toBe("a".repeat(64));
-    expect((await serve("/posts/", { method: "HEAD" })).read.mock.calls[0][0].method).toBe("HEAD");
-    const head = await serve("/posts/page/2/", { method: "HEAD" });
-    expect([head.response.status, await head.response.text()]).toEqual([200, ""]);
+    for (const path of ["/posts/", "/posts/page/2/"]) {
+      const { response } = await serve(path, { method: "HEAD" });
+      expect([response.status, await response.text(), response.headers.get("etag")]).toEqual([200, "", null]);
+    }
     expect((await serve("/posts/page/9/", { method: "HEAD" })).response.status).toBe(404);
   });
 
@@ -123,5 +124,6 @@ it("links the first page, the last page and the pages next to this one", () => {
   const nav = pageLinksHtml({ page: 5, pages: 9, href: (page) => `/p/${page}/`, previous: "Newer", next: "Older" });
   expect(nav.match(/page-links__gap/g)).toHaveLength(2);
   expect(nav).toContain('aria-current="page" href="/p/5/"');
+  expect(pageLinksHtml({ page: 1, pages: 1125, href: String, previous: "", next: "" })).toContain("1,125</a>");
   expect(pageLinksHtml({ page: 1, pages: 1, href: String, previous: "", next: "" })).toBe("");
 });

@@ -102,7 +102,6 @@ export async function servePostsPage(
   if (pathPage === "1") return Response.redirect(new URL(`${LIST_PATH}${url.search}`, url).href, 301);
   const asked = postIndexView(url.searchParams);
   const view = pathPage ? { ...asked, page: Number(pathPage) } : asked;
-  if (request.method === "HEAD" && view.page === 1) return read(request);
   const headers = new Headers(request.headers);
   for (const name of ["if-none-match", "if-modified-since", "range"]) headers.delete(name);
   const response = await read(new Request(new URL(LIST_PATH, url), { method: "GET", headers }));
