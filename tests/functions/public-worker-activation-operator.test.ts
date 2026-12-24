@@ -538,6 +538,37 @@ describe("public Worker activation operator", () => {
     }
   });
 
+  it.each([
+    ["two failed writes", 2, "failed", ["terminal-failure", "terminal-failure", "terminal-failure"]],
+    ["no successful write", 6, "reconciling", [...Array(6).fill("terminal-failure"), "reconcile"]],
+  ] as const)("keeps an explicit refusal through %s to Firestore", async (_label, failures, outcome, actions) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: false, errors: [{ code: 10000 }] }, { status: 403 })));
+    vi.useFakeTimers();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const url = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/deployments`;
+      const refusal = await requestCloudflareJson({ url, method: "POST", token: TOKEN }).catch(error => error);
+      const fixture = operator({
+        requestJson: requestQueue([workersResponse(), triggersResponse(), triggersResponse(),
+          disabledSubdomainResponse(), disabledSubdomainResponse(), refusal, predecessorServes()]),
+      });
+      for (let index = 0; index < failures; index++) {
+        fixture.settleOutcomeFn.mockRejectedValueOnce(new Error("Firestore is unavailable"));
+      }
+      const result = runPublicWorkerActivationOperator(fixture.input);
+      await vi.runAllTimersAsync();
+      await expect(result).resolves.toMatchObject({ outcome });
+      expect(fixture.settleOutcomeFn.mock.calls.map(([{ evidence }]) => evidence.action)).toEqual(actions);
+      // The refused write itself is never sent again.
+      expect(fixture.requestJson.mock.calls.filter(([request]) =>
+        request.method === "POST" && request.url.endsWith("/deployments"))).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("asks a lost read again, sends a write once, and stops on a refusal", async () => {
     const url = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts`;
     const lost = () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("reset"), { code: "ECONNRESET" }) }));

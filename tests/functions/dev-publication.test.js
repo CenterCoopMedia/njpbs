@@ -8,8 +8,11 @@ import manifestModule from "../../functions/lib/public-media-manifest.js";
 import publicationModule from "../../functions/lib/no-build-post-publication.js";
 import reconciliation from "../../functions/lib/publish-reconcile.js";
 import buildState from "../../functions/lib/publish-build-state.js";
+import cloudflareEvidence from "../../functions/lib/public-deployment-cloudflare.js";
+import { settleRefusedDeployment } from "../../site/scripts/deployment-lease-hold.ts";
 import { buildFailedBeforeUpload, inspectDevPublicationRetry, prepare, uploadFailedBeforeLease } from "../../site/scripts/cms-dev-publication.mjs";
 
+const { publicDeploymentRefusalEvidence } = cloudflareEvidence;
 const project = process.env.GCLOUD_PROJECT ?? "demo-njpbs";
 const id = { queueId: "A1b2C3d4E5f6G7h8I9j0", buildBatchId: "cms-A1b2C3d4E5f6G7h8I9j0", commitSha: "a".repeat(40) };
 const runtime = { owner: "cloudflare", release: id.commitSha };
@@ -333,6 +336,20 @@ it("an uncertain activation retains the generic lease and permits no second prov
   expect((await queueRef().get()).data().status).toBe("pending");
   expect((await dev.settleDevDeploymentOutcome(db, id, retry.lease, activation())).outcome).toBe("deployed");
   expect(await dev.finishDevPublication(db, id)).toBe("success");
+});
+
+it("records a refused deployment after a failed first write, and the lease is free again", async () => {
+  await prepared();
+  const { lease } = await dev.acquireDevDeploymentLease(db, id);
+  await dev.claimDevDeploymentWrite(db, lease);
+  const settle = vi.fn(() => dev.settleDevDeploymentOutcome(db, id, lease, publicDeploymentRefusalEvidence(id.buildBatchId)));
+  settle.mockRejectedValueOnce(new Error("Firestore is unavailable"));
+  const onFault = vi.fn();
+  expect(await settleRefusedDeployment(settle, { onFault })).toMatchObject({ outcome: "failed", idempotent: false });
+  expect(onFault).toHaveBeenCalledTimes(1);
+  expect(await pointer()).toMatchObject({ state: "idle", activeGeneration: 0 });
+  // The first write can also have succeeded with a lost answer.
+  expect(await settle()).toMatchObject({ outcome: "failed", idempotent: true });
 });
 
 it("conflicting provider evidence cannot activate or settle the queue", async () => {
