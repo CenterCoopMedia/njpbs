@@ -17,7 +17,8 @@ const next = "b".repeat(40);
 const target = publicationTarget("production");
 const prose = { id: "p", type: "prose", order: 0, visible: true, data: { html: "<p>Text</p>" } };
 
-async function post(id: string, { day = 1, blocks = [prose], visible = true, ...metadata }: Record<string, any> = {}) {
+type PostFixture = { day?: number; blocks?: unknown[]; visible?: boolean; slug?: string; [field: string]: unknown };
+async function post(id: string, { day = 1, blocks = [prose], visible = true, ...metadata }: PostFixture = {}) {
   const slug = metadata.slug ?? id;
   await db.doc(`cmsPosts/${id}`).set({
     id,

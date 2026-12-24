@@ -63,7 +63,7 @@ async function selectReleasePosts({ firestore, owners }) {
   const changed = reasons.size;
 
   const visible = new Set(owners.filter(({ state }) => state.visible).map(({ state }) => state.postId));
-  const contract = await readNoBuildPostCapability({ firestore });
+  const contract = await readNoBuildPostCapability({ firestore, transaction: undefined });
   const newest = (
     await firestore
       .collection("cmsPosts")

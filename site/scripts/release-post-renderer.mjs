@@ -7,8 +7,7 @@ import { build } from "esbuild";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 // The upload uses the Wrangler of the repository root. Its runtime renders here too.
-const uploadRuntime = () =>
-  createRequire(createRequire(path.join(root, "package.json")).resolve("wrangler/package.json"))("miniflare").Miniflare;
+const requireFromWrangler = createRequire(new URL("../../node_modules/wrangler/package.json", import.meta.url));
 
 /**
  * Starts the compiled Post renderer of a release in the local Workers runtime, before the
@@ -18,7 +17,7 @@ export async function startReleasePostRenderer({
   rendererDirectory,
   commitSha,
   environment,
-  Miniflare = uploadRuntime(),
+  Miniflare = requireFromWrangler("miniflare").Miniflare,
 }) {
   const seal = JSON.parse(await readFile(path.join(rendererDirectory, "renderer-release.json"), "utf8"));
   if (seal.rendererSha !== commitSha) throw new Error("The retained renderer belongs to another release");
