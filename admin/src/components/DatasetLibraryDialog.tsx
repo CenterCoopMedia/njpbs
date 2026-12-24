@@ -99,8 +99,8 @@ export function DatasetLibraryDialog({
   const busy = activity !== null;
   const [fileReading, setFileReading] = useState<FileReading>("done");
   const readingFile = fileReading === "reading";
-  // A file that is being read is work that an exit would lose.
-  const unsaved = dirty || readingFile;
+  // An exit would lose a file that is not in the table yet.
+  const unsaved = dirty || fileReading !== "done";
   // A read holds no work, so a person can leave while it runs.
   const writing = activity === "writing";
   // Each new page and each write starts a new turn. A read that answers after its turn changes nothing.
@@ -196,23 +196,26 @@ export function DatasetLibraryDialog({
     if (target?.isConnected && focusIsLost()) target.focus();
   }, [busy, discard]);
   // A save made to leave waits for the file, then saves the release that holds its rows.
-  const exitSaves = useRef<((read: boolean) => void)[]>([]);
-  const saveNow = useRef(save);
+  const exitSaves = useRef<(() => void)[]>([]);
+  const exitSave = useRef<() => Promise<boolean>>(async () => false);
   useLayoutEffect(() => {
-    saveNow.current = save;
+    exitSave.current = async () => {
+      if (fileReading !== "unplaced") return save(true);
+      // The person stays once, because the form shows what the file needs. The next exit saves without the file.
+      setFileReading("done");
+      return false;
+    };
   });
   useEffect(() => {
-    if (!readingFile) for (const resume of exitSaves.current.splice(0)) resume(fileReading === "done");
-  }, [readingFile, fileReading]);
+    if (!readingFile) for (const resume of exitSaves.current.splice(0)) resume();
+  }, [readingFile]);
   useRegisterContentQuickEditGuard({
     label: title || "Dataset",
     dirty: unsaved,
     saving: writing,
     save: async () => {
-      // A refused file keeps the person here, where its problems show.
-      if (readingFile && !(await new Promise<boolean>((resume) => exitSaves.current.push(resume))))
-        return { status: "failed" };
-      return { status: (await saveNow.current(true)) ? "saved" : "failed" };
+      if (readingFile) await new Promise<void>((resume) => exitSaves.current.push(resume));
+      return { status: (await exitSave.current()) ? "saved" : "failed" };
     },
   });
   useEffect(() => {
@@ -247,6 +250,7 @@ export function DatasetLibraryDialog({
     setTitle(next.title);
     setRelease(next.workingRelease);
     setDirty(false);
+    setFileReading("done");
     setEditing(true);
     setReleases([]);
     setReleaseCursor(null);

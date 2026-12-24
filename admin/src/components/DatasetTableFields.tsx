@@ -278,36 +278,36 @@ function ColumnList({
   );
 }
 
-/** "refused" means that a file of this turn did not go into the table. */
-export type FileReading = "reading" | "done" | "refused";
+/** "unplaced" means that a chosen file is not in the table: it was refused, or its columns are not chosen yet. */
+export type FileReading = "reading" | "done" | "unplaced";
 /** Reads files one after the other, so the figures for each group go into the rows that were chosen before them. */
 function useFileQueue(onReading: (state: FileReading) => void) {
-  const files = useRef({ waiting: 0, last: Promise.resolve(), refused: false, closed: false });
+  const files = useRef({ waiting: 0, last: Promise.resolve(), unplaced: false, closed: false });
   useEffect(() => {
     const queue = files.current;
     queue.closed = false;
     return () => {
       // A file that finishes after this form closed belongs to no release.
       queue.closed = true;
-      if (queue.waiting) onReading("done");
+      onReading("done");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form closes
   }, []);
-  return function readNext(chosen: File, use: (source: TableFile) => void, refuse: (problems: string[]) => void) {
+  return function readNext(chosen: File, use: (source: TableFile) => boolean, refuse: (problems: string[]) => void) {
     const queue = files.current;
     if (!queue.waiting++) {
-      queue.refused = false;
+      queue.unplaced = false;
       onReading("reading");
     }
     queue.last = queue.last.then(async () => {
       try {
         const source = await openFile(chosen);
-        if (!queue.closed) use(source);
+        if (!queue.closed && !use(source)) queue.unplaced = true;
       } catch (error) {
-        queue.refused = true;
+        queue.unplaced = true;
         if (!queue.closed) refuse(problemsOf(error));
       }
-      if (!--queue.waiting && !queue.closed) onReading(queue.refused ? "refused" : "done");
+      if (!--queue.waiting && !queue.closed) onReading(queue.unplaced ? "unplaced" : "done");
     });
   };
 }
@@ -366,6 +366,7 @@ export function DatasetTableFields({
   function fill(source: TableFile) {
     try {
       fillFrom(source);
+      onReading("done");
     } catch (error) {
       setProblems(problemsOf(error));
     }
@@ -380,7 +381,9 @@ export function DatasetTableFields({
         setProblems([]);
         // A later file has the same columns, so it fills the table at once.
         const { upload, columns } = latest.current;
-        if (upload.id && upload.name && columns.length) fillFrom(source);
+        if (!upload.id || !upload.name || !columns.length) return false;
+        fillFrom(source);
+        return true;
       },
       setProblems,
     );
@@ -392,6 +395,7 @@ export function DatasetTableFields({
         const groups = fillTableGroups(latest.current, source);
         setGroupProblems([]);
         put({ ...latest.current, groups });
+        return true;
       },
       setGroupProblems,
     );

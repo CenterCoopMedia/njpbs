@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 import ConnectedDatasetLibrary, { DatasetLibraryDialog } from "../src/components/DatasetLibraryDialog";
 import { ContentQuickActionsBoundary, useContentQuickEditGuard } from "../src/context/ContentQuickActionsContext";
 import { datasetApi } from "../src/lib/datasets";
+import { emptyDatasetTableRelease } from "../../packages/content-core/src/datasets";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import templateFeed from "../../tests/fixtures/plugins/electricity-feed.json";
 // @ts-expect-error The shared fixture is plain JavaScript.
@@ -458,11 +459,15 @@ it("lets a person who cannot edit a table try to read the approved release again
   expect(await screen.findByText("The rows and columns are the same.")).toBeInTheDocument();
 });
 
+const refused = TOWN_CSV.replace("Average Value", "Mean value");
+const columnless = { ...emptyDatasetTableRelease(), label: "Tax" };
 it.each([
-  ["saved", TOWN_CSV, "saved"],
-  ["kept open", TOWN_CSV.replace("Average Value", "Mean value"), "failed"],
-])("waits for a table file before a save made to leave (%s)", async (_name, csv, outcome) => {
-  const record = { id: "tax", title: "Tax", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined }, workingReleaseId: "r1", approvedReleaseId: null,
+  ["the file fills the table", TOWN_CSV, "saved", false, {}],
+  ["the file is refused", refused, "failed", false, {}],
+  ["the file is refused before the answer", refused, "failed", true, {}],
+  ["the columns are not chosen yet", TOWN_CSV, "failed", true, columnless],
+])("waits for a table file before a save made to leave: %s", async (_name, csv, outcome, early, changes) => {
+  const record = { id: "tax", title: "Tax", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined, ...changes }, workingReleaseId: "r1", approvedReleaseId: null,
     version: 1, state: "draft", archived: false, canEdit: true, canApprove: true };
   mocks.post.mockImplementation(async () => ({ dataset: record, useCount: 0, affectedUseCount: 0, uses: [] }));
   let guard!: ReturnType<typeof useContentQuickEditGuard>;
@@ -477,10 +482,15 @@ it.each([
   expect(guard.dirty).toBe(false);
   fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
   expect(guard.dirty).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve));
+  if (early) {
+    await act(async () => finish(csv));
+    expect(guard.dirty).toBe(true);
+  }
   const left = guard.save();
   await new Promise((resolve) => setTimeout(resolve));
   expect(actions()).not.toContain("save");
-  finish(csv);
+  if (!early) finish(csv);
   expect(await left).toEqual({ status: outcome });
   const saves = mocks.post.mock.calls.filter(([, , body]) => body.action === "save");
   expect(saves.map(([, , body]) => body.release.rows.length)).toEqual(outcome === "saved" ? [3] : []);
