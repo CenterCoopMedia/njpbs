@@ -54,7 +54,8 @@ import {
 import { closeUploadDialog, type UploadDialogReuse, type UploadDialogRequest } from "../../lib/upload-dialog-store";
 import { useMediaCategories } from "../../lib/use-media-categories";
 import { useUploadCollections } from "../../lib/use-upload-collections";
-import { readUploadDefaults, saveUploadDefaults, type UploadDefaults } from "../../lib/upload-defaults";
+import { saveUploadDefaults } from "../../lib/media-preferences-store";
+import { readUploadDefaults, type UploadDefaults } from "../../lib/upload-defaults";
 import {
   COLLECTION_GROUP_LABELS,
   MEDIA_COLLECTION_LIST_SCOPES,
