@@ -2,6 +2,7 @@ import { contentLinkRedirect } from "../../packages/content-core/src/content-lin
 import { authorPublicPath } from "../../packages/content-core/src/author-profiles";
 import { publicPostReceiptIdentity } from "../../packages/content-core/src/public-post-receipt-identity";
 import { isVideoCatalogPath } from "../../packages/content-core/src/video-catalog-path";
+import { base64Bytes } from "./base64";
 import { publicRecordFamily } from "./durable-record-withdrawals";
 import type { NoBuildPostReply } from "../../cms-api/src/index";
 import {
@@ -804,7 +805,7 @@ async function serveBackground(
   }
   // Set one case-insensitive Cache-Control value.
   headers.set("Cache-Control", "no-store");
-  const bytes = rendered ?? Uint8Array.from(atob(reply.bytes!), (character) => character.charCodeAt(0));
+  const bytes = rendered ?? base64Bytes(reply.bytes!);
   if (
     reply.status === 200 &&
     /^\/(programs|shows|events)\/[^/]+\/$/.test(path) &&

@@ -1,6 +1,7 @@
 import { contentLinkRedirect } from "../../packages/content-core/src/content-link.ts";
 import sourcePayload from "../../functions/lib/no-build-page-source-payload.js";
 import type { NoBuildPageReply } from "../../cms-api/src/index";
+import { base64Bytes } from "./base64";
 import { isIndependentPostBackgroundPath } from "./no-build-post-worker";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { isPublicPagePath, PUBLIC_PAGES } from "../../packages/content-core/src/public-pages";
@@ -377,7 +378,7 @@ export function createNoBuildPageWorker(deps: {
             )
               throw new Error("Invalid schedule file seal");
           }
-          const bytes = Uint8Array.from(atob(reply.bytes), (value) => value.charCodeAt(0));
+          const bytes = base64Bytes(reply.bytes);
           const json = path === "/_schedule-sources.json";
           const seal = json ? receipt.projectionJson : receipt.retainedPdf;
           const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (value) =>
