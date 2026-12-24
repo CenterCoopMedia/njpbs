@@ -67,6 +67,38 @@ describe("Menu", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("runs the only item at once where a direct name is given", () => {
+    const onSelect = vi.fn();
+    const menu = (visible: MenuItem[]) => <Menu directName="Edit comment by Alex" items={visible} label="More actions" />;
+    const edit: MenuItem = { key: "edit", label: "Edit comment", icon: "pencil", onSelect };
+    const { rerender } = render(menu([edit, { key: "delete", label: "Delete comment", hidden: true, onSelect: vi.fn() }]));
+    const button = screen.getByRole("button", { name: "Edit comment by Alex" });
+    expect(button).not.toHaveAttribute("aria-haspopup");
+    expect(button).not.toHaveAttribute("aria-expanded");
+    fireEvent.keyDown(button, { key: "ArrowDown" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(button);
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    rerender(menu([{ ...edit, disabledReason: "Save or cancel the comment you are editing first." }]));
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(onSelect).toHaveBeenCalledOnce();
+
+    rerender(menu([edit, { key: "delete", label: "Delete comment", onSelect: vi.fn() }]));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    // The other item goes away while the menu is open. The menu stays, so nothing moves under the pointer.
+    rerender(menu([edit]));
+    expect(screen.getByRole("menuitem", { name: "Edit comment" })).toBeInTheDocument();
+  });
+
+  it("keeps the only item in a menu without a direct name", () => {
+    render(<Menu items={[{ key: "archive", label: "Archive collection", onSelect: vi.fn() }]} label="More collection actions" />);
+    expect(screen.getByRole("button", { name: "More collection actions" })).toHaveAttribute("aria-haspopup", "menu");
+  });
+
   it("closes on Escape with focus back on the trigger", () => {
     render(<Menu items={items()} label="More actions" />);
     const trigger = screen.getByRole("button", { name: "More actions" });

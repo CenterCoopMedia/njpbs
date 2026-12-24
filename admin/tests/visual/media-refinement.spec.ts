@@ -426,8 +426,8 @@ for (const kind of ["image", "document", "video"] as const) {
       await expect(page.getByRole("menu")).toContainText(`Current results · ${kind === "image" ? 1 : kind === "document" ? 2 : 3} of 3`);
       await page.keyboard.press("Escape");
       await expect(more).toBeFocused();
-      await download.click();
-      await expect(page.getByRole("menuitem", { name: kind === "video" ? "Download video" : "Download original", exact: true })).toBeVisible();
+      // One version needs no menu: the button downloads it.
+      await expect(download).not.toHaveAttribute("aria-haspopup");
     });
   }
 }

@@ -38,10 +38,9 @@ function install(exportResponse: () => Promise<Response>) {
   return { requests, blobs, click };
 }
 
-/** Export CSV sits in the menu beside Show. */
+/** Export CSV is the button beside Show. */
 async function chooseExport() {
-  fireEvent.click(await screen.findByRole("button", { name: "Comment list actions" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: /^Export CSV All saved comments that match Show/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Export CSV" }));
 }
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -52,13 +51,13 @@ describe("comment CSV download", () => {
     const exported = { ...comment, id: "b".repeat(64), parentId: comment.id, text: "Reply beyond first page" };
     const { requests, blobs, click } = install(() => new Promise(resolve => { reply = resolve; }));
     render(<Harness />);
-    await screen.findByRole("button", { name: "Comment list actions" });
+    await screen.findByRole("button", { name: "Export CSV" });
     expect(requests.filter(request => request.export)).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("Show"), { target: { value: "resolved" } });
     await chooseExport();
     await waitFor(() => expect(requests.filter(request => request.export)).toHaveLength(1));
     expect(requests.at(-1)).toMatchObject({ export: "resolved", ref: { id: "video-1" } });
-    expect(screen.getByRole("button", { name: "Comment list actions" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Export CSV" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Exporting…")).toHaveAttribute("role", "status");
     await act(async () => reply!(json({ error: "Access changed. Try again." }, 403)));
     expect(await screen.findByText("Access changed. Try again.")).toBeVisible();

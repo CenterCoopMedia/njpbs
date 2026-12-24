@@ -201,6 +201,12 @@ export interface MenuProps {
   tooltip?: string;
   /** -1 takes the trigger out of the tab order, as a roving grid does for cards without focus. */
   tabIndex?: number;
+  /**
+   * With one item left, the trigger runs it at once under this name, in the same place and size.
+   * A menu never holds one plain action. Leave this out where the only item is rare or cannot be
+   * taken back, such as Archive, so that it stays one step away.
+   */
+  directName?: string;
 }
 
 // A menu button, such as a toolbar or tile "More actions" control.
@@ -216,11 +222,18 @@ export function Menu({
   disabled,
   showGroupLabels,
   fitBelow,
+  directName,
 }: MenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [openAt, setOpenAt] = useState<number | null>(null);
   const menuId = useId();
-  const available = !disabled && items.some((item) => !item.hidden);
+  const visible = items.filter((item) => !item.hidden);
+  // An open menu stays a menu, also when its other items go away.
+  const direct = directName && openAt === null && visible.length === 1 ? visible[0] : null;
+  const available = !disabled && visible.length > 0 && !direct?.disabledReason;
+  const help = direct
+    ? [direct.label, direct.disabledReason ?? direct.description].filter(Boolean).join(". ")
+    : tooltip;
   const close = useCallback((returnFocus: boolean) => {
     setOpenAt(null);
     if (returnFocus) triggerRef.current?.focus();
@@ -232,9 +245,9 @@ export function Menu({
       {...(variant ? { variant } : {})}
       aria-controls={openAt === null ? undefined : menuId}
       aria-disabled={available ? undefined : true}
-      aria-expanded={openAt !== null}
-      aria-haspopup="menu"
-      aria-label={children ? undefined : label}
+      aria-expanded={direct ? undefined : openAt !== null}
+      aria-haspopup={direct ? undefined : "menu"}
+      aria-label={children ? undefined : direct ? directName : label}
       className={[
         variant ? "ui-menu-button" : "ui-menu-trigger",
         variant && !children ? "action-control-icon" : undefined,
@@ -243,10 +256,12 @@ export function Menu({
         .filter(Boolean)
         .join(" ")}
       onClick={() => {
-        if (available) setOpenAt(openAt === null ? 0 : null);
+        if (!available) return;
+        if (direct) direct.onSelect();
+        else setOpenAt(openAt === null ? 0 : null);
       }}
       onKeyDown={(event) => {
-        if (!available || openAt !== null || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+        if (direct || !available || openAt !== null || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
         event.preventDefault();
         setOpenAt(event.key === "ArrowDown" ? 0 : -1);
       }}
@@ -254,7 +269,7 @@ export function Menu({
       tabIndex={tabIndex}
       type="button"
     >
-      <Icon name={icon} />
+      <Icon name={(!children && direct?.icon) || icon} />
       {/* A labeled button menu shows only its icon on phones. */}
       {variant && children ? <span className="button-compact-label">{children}</span> : children}
     </Trigger>
@@ -262,7 +277,7 @@ export function Menu({
 
   return (
     <>
-      {tooltip ? <Tooltip content={tooltip}>{trigger}</Tooltip> : trigger}
+      {help ? <Tooltip content={help}>{trigger}</Tooltip> : trigger}
       {openAt !== null ? (
         <MenuSurface
           getAnchor={() => triggerRef.current?.getBoundingClientRect() ?? null}
