@@ -145,6 +145,13 @@ function metadataDocumentWithSeed(pageId: PublicPageId, document: Record<string,
   return merged;
 }
 
+// A page stored without a title shows its registry title in Details, but publishing refuses it.
+// The next block save stores the title that the form already shows.
+function unsavedPageTitle(pageId: PublicPageId, document: Record<string, unknown>): Record<string, unknown> {
+  if (typeof document.title === "string" && document.title.trim() !== "") return {};
+  return { title: pageMetadataFromDocument(pageId, metadataDocumentWithSeed(pageId, document)).title };
+}
+
 // The Content tab is the editor workspace, built on the decision core (issue #201).
 //
 // This layer owns the auth token and the authenticated function boundary, keeping
@@ -336,6 +343,7 @@ export function ContentTab({
   // marked Home saves need the marker to admit the complete fixed composition. One entry per
   // page is enough because every successful response replaces it with the new server state.
   const storedPageBlocks = useRef(new Map<PublicPageId, StoredPageContent>());
+  const unsavedPageMetadata = useRef(new Map<PublicPageId, Record<string, unknown>>());
   // A successful content read admits this editor. Preview keeps the same coarse
   // capabilities; the server checks stored ownership and area on each request.
   // Own-content readers retain preview access after their draft leaves draft status.
@@ -481,9 +489,11 @@ export function ContentTab({
         const seed = pageCompositionSeed(pageId);
         const seededBlocks = seed ? (seed.blocks as AdminBlock[]) : [];
         storedPageBlocks.current.set(pageId, { blocks: seededBlocks });
+        const metadata = pageMetadataFromDocument(pageId, seed?.metadata ?? {});
+        unsavedPageMetadata.current.set(pageId, pageMetadataSaveDocument(metadata));
         return {
           blocks: enforcePublicPageOwnership ? editableBlocksForPublicPage(pageId, seededBlocks) : seededBlocks,
-          metadata: pageMetadataFromDocument(pageId, seed?.metadata ?? {}),
+          metadata,
           expectedAbsent,
         };
       }
@@ -516,6 +526,7 @@ export function ContentTab({
       // load-error state instead (full document schema validation is tracked in #531).
       const storedPage = storedPageContentFromDocument(pageId, data);
       storedPageBlocks.current.set(pageId, storedPage);
+      unsavedPageMetadata.current.set(pageId, unsavedPageTitle(pageId, data));
       return {
         blocks: enforcePublicPageOwnership
           ? editableBlocksForPublicPage(pageId, storedPage.blocks, storedPage.homeCompositionVersion)
@@ -595,6 +606,7 @@ export function ContentTab({
       const saved = response.document;
       const persisted = storedPageContentFromDocument(pageId, saved);
       storedPageBlocks.current.set(pageId, persisted);
+      unsavedPageMetadata.current.set(pageId, unsavedPageTitle(pageId, saved));
       return {
         blocks: enforcePublicPageOwnership
           ? editableBlocksForPublicPage(pageId, persisted.blocks, persisted.homeCompositionVersion)
@@ -648,6 +660,7 @@ export function ContentTab({
       if (storedPage.homeCompositionVersion === 2 && baseVersion === undefined) {
         throw new Error("Reload Home before saving its current version.");
       }
+      let unsavedMetadata = unsavedPageMetadata.current.get(pageId);
       let assertReviewActive: (() => void) | undefined;
       if (baseVersion === undefined && createOnly !== true) {
         const reviewed = await reviewCurrentSaveVersion(
@@ -660,11 +673,13 @@ export function ContentTab({
               blocks,
               enforcePublicPageOwnership,
               storedPage: storedPageContentFromDocument(pageId, document),
+              unsavedMetadata: unsavedPageTitle(pageId, document),
             }).document,
           storedPage,
         );
         baseVersion = reviewed.version;
         storedPage = storedPageContentFromDocument(pageId, reviewed.document);
+        unsavedMetadata = unsavedPageTitle(pageId, reviewed.document);
         assertReviewActive = reviewed.assertActive;
       }
       const request = pageBlocksSaveRequest({
@@ -677,6 +692,7 @@ export function ContentTab({
         createOnly,
         seedFromLegacyPage,
         saveGroupId,
+        unsavedMetadata,
       });
       const idToken = await getIdToken();
       assertReviewActive?.();
