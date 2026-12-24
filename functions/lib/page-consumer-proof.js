@@ -8,6 +8,12 @@ const { PUBLIC_CONTEXT_PATH, publicContextDigest } = require("./public-context-r
 const MAX_ATTEMPTS = 4;
 const LEASE_MS = 60_000;
 const MIN_PROOF_BUDGET_MS = 30_000;
+// A run that used its whole budget continues in the next minute. Each further one without progress waits
+// longer, because one proof reads every Page and Post (#2116). The fourth one alerts the operator.
+const BUDGET_END_ALERT = 4;
+const MAX_BUDGET_END_GAP_MS = 30 * 60_000;
+const budgetEndGap = (budgetEnds) =>
+  budgetEnds < 2 ? 0 : Math.min(60_000 * 2 ** (budgetEnds - 1), MAX_BUDGET_END_GAP_MS);
 const publicationIdentity = (queue) =>
   queue?.settingsPublication ?? queue?.libraryCardPublication ?? queue?.recordPublication;
 const proofKey = (queue) =>
@@ -75,6 +81,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
     const attempts = (prior?.attempts ?? 0) + 1;
     const leaseUntil = Math.max(time + LEASE_MS, deadline + 5_000);
     const postCheckpoint = prior?.postCheckpoint;
+    const budgetEnds = prior?.budgetEnds ?? 0;
     transaction.set(ref, {
       key,
       claim,
@@ -83,6 +90,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
       leaseUntil,
       nextAttemptAt: leaseUntil + 60_000 * 2 ** (attempts - 1),
       ...(postCheckpoint ? { postCheckpoint } : {}),
+      ...(budgetEnds ? { budgetEnds } : {}),
     });
     return { key, attempts, postCheckpoint };
   });
@@ -136,13 +144,17 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
           }
         }
         // The wake's deadline ending a read leaves the proof pending without spending an attempt (#1208).
-        if (waitingForInputs || wakeEnded || (continuingPosts && checkpointUpdate.postCheckpoint)) {
+        const advanced = continuingPosts && checkpointUpdate.postCheckpoint;
+        if (waitingForInputs || wakeEnded || advanced) {
+          const budgetEnds = waitingForInputs || advanced ? 0 : (prior.budgetEnds ?? 0) + 1;
+          const gap = budgetEndGap(budgetEnds);
           transaction.update(ref, {
             status: "waiting",
             attempts: acquired.attempts - 1,
             claim: null,
             leaseUntil: null,
-            nextAttemptAt: null,
+            nextAttemptAt: gap ? now() + gap : null,
+            budgetEnds,
             ...checkpointUpdate,
           });
           return false;
@@ -164,4 +176,4 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
   };
 }
 
-module.exports = { claimPageConsumerProof, publicationIdentity, proofKey, staleProof };
+module.exports = { BUDGET_END_ALERT, claimPageConsumerProof, publicationIdentity, proofKey, staleProof };

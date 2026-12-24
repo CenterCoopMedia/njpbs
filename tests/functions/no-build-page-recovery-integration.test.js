@@ -2,7 +2,7 @@ import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { interruptConfirmation } from "../helpers/interrupt-confirmation.js";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import ownership from "../../functions/lib/no-build-page-ownership.js";
 import recovery from "../../functions/lib/no-build-page-recovery.js";
 import recheckEndpoint from "../../functions/recheck-publication.js";
@@ -24,6 +24,7 @@ import postOwnership from "../../functions/lib/no-build-post-ownership.js";
 import { retainedHomeSources, pageDocument } from "../../site/tests/fixtures/published-pages/fixtures";
 import settingsConfirmation from "../../functions/lib/no-build-page-settings-confirmation.js";
 import pageProof from "../../functions/lib/page-consumer-proof.js";
+import alerts from "../../functions/lib/post-background-alerts.js";
 import postSettingsConfirmation from "../../functions/lib/no-build-post-settings-confirmation.js";
 import postRecovery from "../../functions/lib/no-build-post-recovery.js";
 import postPublication from "../../functions/lib/no-build-post-publication.js";
@@ -1104,11 +1105,55 @@ it("spends no page-consumers attempt when the wake deadline cuts any one step of
         target, headers, log, now: () => now, deadline: now + wakeBudget, currentCodeRequest: scheduleFixture.request,
         fetchPublic: settingsPublicFetch(home) }));
     } finally { timers.mockRestore(); }
-    if (!confirmed) expect((await proofRef.get()).data(), `guard ${cut}`).toMatchObject({ status: "waiting", attempts: 0, claim: null });
+    if (!confirmed) {
+      expect((await proofRef.get()).data(), `guard ${cut}`).toMatchObject({ status: "waiting", attempts: 0, claim: null });
+      await proofRef.update({ nextAttemptAt: null, budgetEnds: 0 });
+    }
     cut++;
   }
   expect(cut).toBeGreaterThan(5);
   expect(log.warn).not.toHaveBeenCalled();
+});
+
+it("waits longer after each run without time left and sends one alert until a staff retry (#2116)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const proofRef = queueRef.collection("confirmation").doc("page-consumers");
+  await queueRef.update({ consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
+  const log = { warn: vi.fn(), error: vi.fn() }, send = vi.fn(async () => {});
+  let time = Date.now(), reads = 0;
+  const wakeBudget = 31_000, setTimer = globalThis.setTimeout;
+  const run = async (endsEarly) => {
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) =>
+      setTimer(callback, endsEarly && delay === wakeBudget ? 0 : delay, ...args));
+    try {
+      return await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+        now: () => time, deadline: time + wakeBudget, currentCodeRequest: scheduleFixture.request,
+        fetchPublic: (...args) => { reads++; return settingsPublicFetch(home)(...args); } });
+    } finally { timers.mockRestore(); }
+  };
+  const alert = () => alerts.checkConsumerProofAlerts({ firestore, send, now: () => time, log });
+  for (const [index, minutes] of [0, 2, 4, 8, 16, 30, 30].entries()) {
+    expect(await run(true)).toEqual({ confirmed: false });
+    const proof = (await proofRef.get()).data();
+    expect(proof).toMatchObject({ status: "waiting", attempts: 0, budgetEnds: index + 1,
+      nextAttemptAt: minutes ? time + minutes * 60_000 : null });
+    await alert();
+    await alert();
+    expect(send).toHaveBeenCalledTimes(index < 3 ? 0 : 1);
+    if (minutes) {
+      // Not due yet: the run stops before any read.
+      const before = reads;
+      expect(await run(false)).toEqual({ confirmed: false });
+      expect(reads).toBe(before);
+    }
+    time += minutes * 60_000 + 1;
+  }
+  expect(send.mock.calls[0][0]).toContain(settingsOperationId);
+  // A staff retry is a new proof: it starts at once.
+  await run(true);
+  await queueRef.update({ settingsRetryAt: FieldValue.serverTimestamp() });
+  expect(await run(false)).toEqual({ confirmed: true });
 });
 
 it("still fails the page-consumers attempt when a Page fails beside a read the wake deadline cut (#1208)", async () => {
@@ -1654,7 +1699,6 @@ it.each(["missing", "disabled", "another renderer"])("keeps settings pending bef
 
 it("repairs the owned Home picker while a missing Schedule packet leaves settings pending without CODE reads", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
-  const { FieldValue } = await import("firebase-admin/firestore");
   await firestore.doc("system/publicDeployment/contexts/public").update({ "externalInputs.schedulePacket": FieldValue.delete() });
   const queueBefore = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data();
   const result = await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
@@ -1668,7 +1712,6 @@ it("repairs the owned Home picker while a missing Schedule packet leaves setting
 
 it("keeps cheap missing-input waits outside the Page proof budget and confirms when the packet arrives", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
-  const { FieldValue } = await import("firebase-admin/firestore");
   const contextRef = firestore.doc(context.PUBLIC_CONTEXT_PATH);
   const packet = (await contextRef.get()).data().externalInputs.schedulePacket;
   await contextRef.update({ "externalInputs.schedulePacket": FieldValue.delete() });

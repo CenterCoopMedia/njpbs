@@ -15,6 +15,7 @@ const { POST_PROOF_EXHAUSTED_WARNING } = require("./no-build-post-proof-state");
 const { outputLimits } = require("./no-build-record-namespace");
 const { publicContextProgressAt } = require("./no-build-cloud-work");
 const { automaticRecoveryActive } = require("./public-context-alerts");
+const { BUDGET_END_ALERT, proofKey } = require("./page-consumer-proof");
 const { ownsPublication } = require("./publication-runtime-owner");
 const {
   cmsPublicationRuntimeRef,
@@ -442,9 +443,39 @@ async function checkPostProofAlerts({ firestore, send, now = Date.now, log = log
   }
 }
 
+// A site update whose check keeps running out of time is not settled for staff. Alert once per proof;
+// a new publication or a staff retry starts a new proof.
+async function checkConsumerProofAlerts({ firestore, send, now = Date.now, log = logger }) {
+  const rows = await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").get();
+  for (const row of rows.docs) {
+    const proofRef = row.ref.collection("confirmation").doc("page-consumers");
+    const ref = row.ref.collection("alerts").doc("consumer-proof");
+    const claim = randomUUID();
+    const acquired = await firestore.runTransaction(async (transaction) => {
+      const [queue, proof, alert] = (await transaction.getAll(row.ref, proofRef, ref)).map((value) => value.data());
+      if (!queue || !(proof?.budgetEnds >= BUDGET_END_ALERT) || proof.key !== proofKey(queue)) return false;
+      if (alert?.key === proof.key && (alert.sentAt || alert.nextAttemptAt > now())) return false;
+      transaction.set(ref, { key: proof.key, claim, nextAttemptAt: now() + ALERT_LEASE_MS, sentAt: null });
+      return true;
+    });
+    if (!acquired) continue;
+    try {
+      await send(
+        `NJ PBS site update ${row.id}: its check of all Pages and Posts ran out of time ${BUDGET_END_ALERT} times. The change can be live while Boardwalk says that the update takes longer than expected. The check continues at longer intervals.`,
+      );
+      await firestore.runTransaction(async (transaction) => {
+        if ((await transaction.get(ref)).data()?.claim === claim)
+          transaction.update(ref, { sentAt: now(), claim: null });
+      });
+    } catch {
+      log.error("Site update check alert delivery failed", { operationId: row.id });
+    }
+  }
+}
+
 async function checkPostBackgroundAlerts(options) {
   try {
-    await checkPostProofAlerts(options);
+    await Promise.all([checkPostProofAlerts(options), checkConsumerProofAlerts(options)]);
   } finally {
     try {
       await require("./public-context-alerts").checkPublicContextAlerts(options);
@@ -454,4 +485,4 @@ async function checkPostBackgroundAlerts(options) {
     }
   }
 }
-module.exports = { checkPostBackgroundAlerts, checkPostProofAlerts };
+module.exports = { checkPostBackgroundAlerts, checkPostProofAlerts, checkConsumerProofAlerts };
