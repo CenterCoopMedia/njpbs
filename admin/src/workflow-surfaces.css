@@ -691,9 +691,14 @@
     text-align: left;
   }
 
-  .publication-table-frame .queue-table td::before {
-    display: none;
-    content: none;
+  /* The column heads are gone here, so a screen reader hears the name of each value instead. */
+  .publication-table-frame .queue-table.browse-table > tbody > tr > td[data-label]::before {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    content: attr(data-label) ": ";
   }
 
   .publication-table-frame .queue-table.browse-table > tbody > tr > td[data-label="Published item"] {

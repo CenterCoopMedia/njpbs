@@ -17,6 +17,8 @@ for (const width of [390, 1440]) {
     await expect(row.locator("time")).toBeInViewport({ ratio: 1 });
     const frame = page.locator(".publication-table-frame");
     expect(await frame.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+    // Without the column heads, each value brings its own name for a screen reader.
+    if (width === 390) await expect(row.getByRole("cell", { name: "Person: Jordan Avery" })).toBeVisible();
     if (width === 390) expect((await row.boundingBox())!.height).toBeLessThanOrEqual(140);
   });
 
