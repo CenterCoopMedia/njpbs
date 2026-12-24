@@ -7,9 +7,9 @@ Checks the things a static build can get silently wrong — the logistical
 errors a feature catalog cares about:
 
   - head/SEO contract on every page (favicon, canonical, OG, Twitter, robots,
-    title, description, lang/charset/viewport, absolute og:image). Public
-    pages must be indexable; prototype/wiki/rollback pages must
-    stay noindexed;
+    title, description, lang/charset/viewport, absolute og:image). Pages
+    that staff can hide follow their saved setting; other public pages must
+    be indexable; prototype/wiki/rollback pages must stay noindexed;
   - internal-link integrity: every href/src that points inside the site
     resolves to a file the build actually emitted (a dangling link is a 404);
   - external-link safety: off-site links open with rel=noopener (+ noreferrer
@@ -40,6 +40,40 @@ SITE_ORIGIN = "https://njpbs.org"
 # /newsletters/ is the default header and Home band newsletter link (live CMS Page since Dec. 1, 2026).
 # /api/ links to /data-hub/ and /copyright/ (docs/public-api.md).
 CMS_ONLY_ROUTES = {"/newsletters/", "/data-hub/", "/copyright/"}
+
+# Staff can hide each of these pages from search engines, so either robots state
+# is valid. The paths match PUBLIC_PAGES in packages/content-core/src/public-pages.ts.
+SAVED_SETTING_PAGES = {
+    "/index.html",
+    "/watch/index.html",
+    "/live/index.html",
+    "/schedule/index.html",
+    "/kids/index.html",
+    "/support/index.html",
+    "/give/index.html",
+    "/passport/index.html",
+    "/about/index.html",
+    "/staff/index.html",
+    "/contact/index.html",
+    "/faq/index.html",
+    "/accessibility/index.html",
+    "/closed-captioning/index.html",
+    "/privacy/index.html",
+    "/public-file/index.html",
+    "/eeo/index.html",
+    "/meeting-notices/index.html",
+    "/data-hub/index.html",
+}
+# Code alone decides that these pages are open.
+INDEXABLE_FULL_BUILD_PAGES = {
+    "/video/index.html",
+    "/donate/index.html",
+    "/api/index.html",
+    "/posts/index.html",
+    "/programs/index.html",
+    "/events/index.html",
+    "/feeds/index.html",
+}
 
 findings: list[dict] = []
 
@@ -173,32 +207,6 @@ def audit():
         finding("high", DIST, "build", "no HTML pages found in dist — build missing or empty")
         return findings
 
-    INDEXABLE_FULL_BUILD_PAGES = {
-        "/index.html",
-        "/watch/index.html",
-        "/video/index.html",
-        "/live/index.html",
-        "/schedule/index.html",
-        "/kids/index.html",
-        "/support/index.html",
-        "/give/index.html",
-        "/donate/index.html",
-        "/passport/index.html",
-        "/about/index.html",
-        "/api/index.html",
-        "/accessibility/index.html",
-        "/closed-captioning/index.html",
-        "/privacy/index.html",
-        "/public-file/index.html",
-        "/eeo/index.html",
-        "/meeting-notices/index.html",
-        "/contact/index.html",
-        "/faq/index.html",
-        "/posts/index.html",
-        "/programs/index.html",
-        "/events/index.html",
-        "/feeds/index.html",
-    }
     INDEXABLE_FULL_BUILD_PREFIXES = ()
     # These public primary-nav destinations claim an active state on their own
     # route. Keep the dist-level check tied only to links that are local.
@@ -230,11 +238,15 @@ def audit():
         # A retired public URL can now point at a new canonical Page address.
         is_alias = bool(canon and canon.startswith(SITE_ORIGIN + "/")
                         and canon != SITE_ORIGIN + page.removesuffix("index.html"))
+        follows_saved_setting = page in SAVED_SETTING_PAGES and not (COMING_SOON or is_alias)
         expects_noindex = COMING_SOON or is_alias or (
             page not in INDEXABLE_FULL_BUILD_PAGES
             and not page.startswith(INDEXABLE_FULL_BUILD_PREFIXES)
         )
-        if expects_noindex:
+        if follows_saved_setting:
+            if robots is not None and "noindex" in robots:
+                finding("low", page, "head", f"hidden from search engines (got {robots!r}); check the saved setting")
+        elif expects_noindex:
             if robots is None or "noindex" not in robots:
                 finding("high", page, "head", f"robots not noindex (got {robots!r})")
         elif robots is not None and "noindex" in robots:
