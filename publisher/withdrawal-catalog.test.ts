@@ -307,21 +307,21 @@ it("caches successful republish authority for 60 seconds while fresh newer R2 wi
   expect(backoff?.status).toBe(503);
   expect(backoff?.headers.get("cache-control")).toBe("no-store");
   expect(backoff?.headers.get("retry-after")).toBe("1");
-  expect(reads).toBe(2); // Failure throttling is separate from successful authority.
+  expect(reads).toBe(3); // Two failed reads for the first request (#114); the next one gets the stored failure.
   down = false;
   clock += 1_001;
   expect((await request())?.status).toBe(200);
-  expect(reads).toBe(3);
+  expect(reads).toBe(4);
   await publishWithdrawalCatalog(options(), async () => observation(false, 5));
   for (const method of ["GET", "HEAD"]) {
     const withdrawn = await request(method);
     expect(withdrawn?.status).toBe(410);
     expect(withdrawn?.headers.get("x-njpbs-gone-branch")).toBe("post-tombstone-conflict");
   }
-  expect(reads).toBe(5); // Each read still sees the older visible receipt.
+  expect(reads).toBe(6); // Each read still sees the older visible receipt.
   owner = observation(true, 6).owners[0];
   expect((await request())?.status).toBe(200);
-  expect(reads).toBe(6);
+  expect(reads).toBe(7);
   expect(assets).toBe(0);
   expect(identities).toBe(4); // Successful GETs read the artifact identity.
 });
@@ -382,7 +382,7 @@ it.each(["production", "development"])(
     for (const [url, response] of entries) if (response.headers.get("cache-tag") === tag) entries.delete(url);
     down = true;
     expect((await request())?.status).toBe(503);
-    expect(reads).toBe(2);
+    expect(reads).toBe(3); // The purge forces a read, and its failure gets one more.
     expect(assets).toBe(0);
     expect(identities).toBe(1); // Only the initial successful GET needs its code identity.
   },
