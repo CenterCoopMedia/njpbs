@@ -111,7 +111,7 @@ export function cardImage(
   const files = thumbnails.map((item) => ({ url: item.url, width: item.width }));
   if (width < 960 && width > files[files.length - 1].width) files.push({ url, width });
   return {
-    src: (files.findLast((file) => file.width <= 960) ?? files[0]).url,
+    src: (files.filter((file) => file.width <= 960).pop() ?? files[0]).url,
     srcset: files.map((file) => `${file.url} ${file.width}w`).join(", "),
     sizes: frameSizes(image, frames),
     width,
