@@ -13,6 +13,7 @@ const { collectionPermission, storedCollection } = require("./media-collections"
 const { mediaAlertPath } = require("./media-alert-link");
 const { mediaComments, storedMediaComment, timestampIso } = require("./media-feedback");
 const { principalFromStoredUserDoc } = require("./principal");
+const { emailsKind, namedStaffAccounts } = require("./staff-email-choice");
 const { requesterName } = require("./video-processing-status");
 
 const MEDIA_ALERTS_COLLECTION = "mediaAlerts";
@@ -232,21 +233,39 @@ async function clearMediaAlerts({ firestore, actor, alertIds }) {
 }
 
 /** Email about media alerts is off until the person turns it on in account settings. */
-function wantsAlertEmail(userDoc) {
-  return Boolean(userDoc) && userDoc.active !== false && userDoc.preferences?.mediaAlerts?.email === true;
+function wantsAlertEmail(uid, userDoc, kind) {
+  if (!userDoc || userDoc.active === false) return false;
+  // The new choice replaces the switch for the accounts that have it (#2107).
+  if (namedStaffAccounts().has(uid)) return emailsKind(userDoc, kind);
+  return userDoc.preferences?.mediaAlerts?.email === true;
+}
+
+/**
+ * Whether a comment stopped waiting for the person after this alert: its thread was resolved, or the
+ * assignment went to somebody else. A mention in a thread that was resolved before still waits.
+ */
+async function alertIsOver(firestore, uid, { kind, ref, commentId, createdAt }) {
+  if (kind !== "assignment" && kind !== "mention") return false;
+  const comments = mediaComments(firestore, ref);
+  const comment = (await comments.doc(commentId).get()).data();
+  // Only the first comment of a thread holds its state.
+  const thread = comment?.parentId ? (await comments.doc(comment.parentId).get()).data() : comment;
+  if (kind === "assignment" && thread?.assigneeUid !== uid) return true;
+  return (timestampIso(thread?.resolvedAt) ?? "") > timestampIso(createdAt);
 }
 
 /**
  * What an alert email may say now, or null when it must not be sent: the person turned email off,
- * cleared the alert, or can no longer open its target. Each delivery attempt asks again.
+ * cleared the alert, or can no longer open its target. Each delivery attempt asks again. Email that
+ * waited (`held`) also leaves out what was solved in the meantime.
  */
-async function readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn }) {
+async function readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn, held = false }) {
   const [user, stored] = await firestore.getAll(
     firestore.collection("users").doc(uid),
     mediaAlerts(firestore, uid).doc(alertId),
   );
   const profile = user.data();
-  if (!stored.exists || !wantsAlertEmail(profile)) return null;
+  if (!stored.exists || !wantsAlertEmail(uid, profile, stored.get("kind"))) return null;
   // Staff sign in with a verified address, so a colleague's audio access follows their level.
   const actor = {
     uid,
@@ -256,7 +275,7 @@ async function readAlertForEmail({ firestore, uid, alertId, registryFn, authoriz
   };
   const alerts = [storedAlert(alertId, stored.data())];
   const [alert] = await openAlerts({ firestore, actor, alerts, registryFn, authorizeFn });
-  if (!alert) return null;
+  if (!alert || (held && (await alertIsOver(firestore, uid, alert)))) return null;
   const colleague = (await firestore.collection("users").doc(alert.actorUid).get()).data();
   return {
     kind: alert.kind,

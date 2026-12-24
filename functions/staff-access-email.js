@@ -12,6 +12,8 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
 const { readAlertForEmail } = require("./lib/media-alerts");
+const { namedStaffAccounts } = require("./lib/staff-email-choice");
+const { inQuietHours, quietHoursEnd } = require("./lib/staff-notices");
 const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
 const STAFF_EMAIL_API_TOKEN = defineSecret("CMS_STAFF_EMAIL_API_TOKEN");
@@ -99,11 +101,16 @@ function renderDetails(details, title) {
   if (details.length === 0) return "";
   const rows = details
     .map(
-      ({ label, value }) => `
+      ({ label, value, note, url }) => `
     <tr>
       <td style="padding:12px 16px;border-top:1px solid #dfe3f2;">
         <div style="margin:0 0 3px;color:#59617a;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.04em;line-height:16px;text-transform:uppercase;">${escapeHtml(label)}</div>
-        <div style="margin:0;color:#090f2f;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:23px;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(value)}</div>
+        <div style="margin:0;color:#090f2f;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:23px;overflow-wrap:anywhere;word-break:break-word;">${url ? `<a href="${escapeHtml(url)}" style="color:#2638c4;font-weight:700;">${escapeHtml(value)}</a>` : escapeHtml(value)}</div>${
+          note
+            ? `
+        <div style="margin:4px 0 0;color:#29304a;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;">${escapeHtml(note)}</div>`
+            : ""
+        }
       </td>
     </tr>`,
     )
@@ -145,7 +152,6 @@ function renderEmailHtml({
           ${renderNjpbsEmailHeader(serviceLabel)}
           <tr>
             <td style="padding:30px 28px 10px;">
-              <div style="margin:0 0 8px;color:#2638c4;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.08em;line-height:18px;text-transform:uppercase;">NJ PBS</div>
               <h1 style="margin:0 0 22px;color:#090f2f;font-family:Arial,Helvetica,sans-serif;font-size:28px;font-weight:700;line-height:35px;">${escapeHtml(heading)}</h1>
               ${renderParagraphs(paragraphs)}
               ${renderDetails(details, detailsTitle)}
@@ -174,6 +180,7 @@ function renderEmailHtml({
 </html>`;
 }
 
+/** @param {Record<string, any>} content */
 function renderEmailText({
   serviceLabel = "Staff services",
   heading,
@@ -186,7 +193,9 @@ function renderEmailText({
 }) {
   const blocks = ["NJ PBS", serviceLabel, heading, ...paragraphs];
   if (details.length > 0) {
-    blocks.push(`${detailsTitle}\n${details.map(({ label, value }) => `${label}: ${value}`).join("\n")}`);
+    blocks.push(
+      `${detailsTitle}\n${details.map(({ label, value, note, url }) => [`${label}: ${value}`, note, url].filter(Boolean).join("\n")).join(details.some(({ url }) => url) ? "\n\n" : "\n")}`,
+    );
   }
   blocks.push(`${ctaLabel}: ${ctaUrl}`, closing, "NJ PBS\nMontclair State University");
   return `${blocks.filter(Boolean).join("\n\n")}\n`;
@@ -201,6 +210,10 @@ const MEDIA_ALERT_HEADINGS = {
   collection_shared: (name) => `${name} shared a collection with you`,
 };
 
+/**
+ * @param {any} message
+ * @param {{ adminOrigin?: string }} [options]
+ */
 function renderStaffAccessEmail(message, { adminOrigin } = {}) {
   const origin = (adminOrigin || "https://admin.njpbs.org").replace(/\/$/, "");
   const hello = greeting(message.displayName);
@@ -322,6 +335,8 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
     attachments: [njpbsEmailLogoAttachment()],
   };
 }
+
+const staffEmailAdminOrigin = () => configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
 
 function staffEmailIdentity(deps = {}) {
   return {
@@ -524,6 +539,17 @@ async function markOutboxRenderingFailed(firestore, id, expected, error, now = n
   });
 }
 
+async function holdOutboxMessage(firestore, id, expected, now) {
+  const ref = firestore.collection(OUTBOX_COLLECTION).doc(id);
+  return firestore.runTransaction(async (transaction) => {
+    const row = (await transaction.get(ref)).data();
+    if (row && deliverableOutboxRow(row, now) && sameOutboxRevision(row, expected)) {
+      transaction.update(ref, { nextAttemptAt: quietHoursEnd(now), updatedAt: now });
+    }
+    return { state: "skipped" };
+  });
+}
+
 async function deliverStaffAccessEmail(id, deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
@@ -532,10 +558,15 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   const candidate = await readDeliverableOutboxMessage(firestore, id, now());
   if (!candidate) return { state: "skipped" };
 
-  const adminOrigin = deps.adminOrigin ?? configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
+  const adminOrigin = deps.adminOrigin ?? staffEmailAdminOrigin();
   // A retry can come an hour later, so the choice and access are read again for each attempt. A failed
   // read throws here and leaves the message pending.
   const isAlert = candidate.eventType === MEDIA_ALERT_EVENT;
+  // Mail from before the account was named (#2107). New alerts of these accounts go with staff notices.
+  // The next try moves to the morning, so these do not fill the batch in front of a password reset.
+  if (isAlert && inQuietHours(now()) && namedStaffAccounts().has(candidate.uid)) {
+    return holdOutboxMessage(firestore, id, candidate, now());
+  }
   const mediaAlert = isAlert
     ? await readAlertForEmail({
         firestore,
@@ -676,6 +707,7 @@ const onStaffAccessEmailRetry = onSchedule(
 module.exports = {
   MEDIA_ALERT_EVENT,
   EmailDeliveryError,
+  MEDIA_ALERT_HEADINGS,
   MAX_JSON_REQUEST_BYTES,
   OUTBOX_COLLECTION,
   STAFF_EMAIL_ACCOUNT_ID,
@@ -686,11 +718,15 @@ module.exports = {
   claimOutboxMessage,
   createCloudflareEmailSender,
   deliverStaffAccessEmail,
+  greeting,
   onStaffAccessEmailRetry,
   outboxId,
   queueStaffAccessEmail,
   recoverExpiredSendingEmails,
+  renderEmailHtml,
+  renderEmailText,
   renderStaffAccessEmail,
   retryPendingStaffAccessEmails,
+  staffEmailAdminOrigin,
   staffEmailIdentity,
 };

@@ -297,6 +297,21 @@ describe("stories in Your work", () => {
     expect(work).not.toHaveProperty("moreNotLive");
   });
 
+  it("keeps the page check of the live version while a newer version fails", async () => {
+    const next = (status) =>
+      published({
+        publicSourceVersion: 2,
+        publishBuildPending: false,
+        publishBuildSettlement: { status: "failed", sourceVersion: 3, operation: "publish" },
+        publicPostProof: { operationId: "a".repeat(20), sourceVersion: 2, status, retryPending: false, error: null },
+      });
+    await put("cmsPosts", { passed: next("verified"), refused: next("failed") });
+    const rows = Object.fromEntries((await read()).published.map((row) => [row.id, row]));
+    expect(rows.passed).toMatchObject({ state: "not_live", liveVersion: 2 });
+    expect(rows.passed).not.toHaveProperty("pageFailed");
+    expect(rows.refused).toMatchObject({ state: "not_live", liveVersion: 2, pageFailed: true });
+  });
+
   it("does not claim live when the check of the public page failed", async () => {
     const proven = (status, retryPending) => published({
       publishBuildPending: false,
@@ -354,6 +369,23 @@ describe("stories in Your work", () => {
       ["scheduled", "scheduled", ago(-48)],
       ["approved", "approved", ago(3)],
     ]);
+  });
+
+  it("says when the scheduler could not publish a story, to its owner", async () => {
+    const failed = { updatedBy: "system:scheduler", scheduledPublishFailure: { failedAt: ago(1), reason: "No section" } };
+    await put("cmsPosts", { mine: story(failed), other: story({ ...failed, createdBy: "staff-2" }), plain: story({ updatedAt: ago(3) }) });
+    const { drafts } = await read();
+    expect(drafts.map((row) => [row.id, row.scheduleFailedAt, row.scheduleFailedReason])).toEqual([
+      ["mine", ago(1), "No section"],
+      ["plain", undefined, undefined],
+    ]);
+  });
+
+  it("gives the staff email every row, and Home a few", async () => {
+    const rows = Object.fromEntries(Array.from({ length: ROWS_PER_GROUP + 3 }, (_, index) => [`s${index}`, story()]));
+    await put("cmsPosts", rows);
+    expect((await read()).drafts).toHaveLength(ROWS_PER_GROUP);
+    expect((await read({ limit: Infinity })).drafts).toHaveLength(ROWS_PER_GROUP + 3);
   });
 
   it("applies the read check to each story", async () => {

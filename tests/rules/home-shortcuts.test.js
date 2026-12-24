@@ -41,6 +41,14 @@ describe("Home shortcut preferences", () => {
   it.each(["other", "admin"])("denies %s changing another account's shortcuts", async uid => {
     await assertFails(updateDoc(doc(database(uid), "users/owner"), { "preferences.homeShortcuts": ["media", "guide"] }));
   });
+  it("lets the owner choose their email, and nobody set who has the choice", async () => {
+    const reference = doc(database("owner"), "users/owner");
+    await assertSucceeds(updateDoc(reference, { "preferences.staffEmail.level": "urgent" }));
+    await assertFails(updateDoc(doc(database("other"), "users/owner"), { "preferences.staffEmail.level": "everything" }));
+    for (const uid of ["owner", "admin"])
+      await assertFails(updateDoc(doc(database(uid), "users/owner"), { staffEmailChoice: true }));
+    await assertFails(getDoc(doc(database("owner"), "staffNotices/owner--story-1")));
+  });
   it("cannot change privileges or read protected content through a preference", async () => {
     const client = database("owner");
     await assertFails(updateDoc(doc(client, "users/owner"), { "preferences.homeShortcuts": ["recent-edits", "assigned"], role: "admin" }));

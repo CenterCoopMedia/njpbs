@@ -83,11 +83,15 @@
         { "fieldPath": "triggeredAt", "order": "DESCENDING" }
       ]
     },
-    { "collectionGroup": "releases", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "runtime.owner", "order": "ASCENDING" },
-      { "fieldPath": "runtime.release", "order": "ASCENDING" },
-      { "fieldPath": "nextAttemptAt", "order": "ASCENDING" }
-    ] },
+    {
+      "collectionGroup": "releases",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "runtime.owner", "order": "ASCENDING" },
+        { "fieldPath": "runtime.release", "order": "ASCENDING" },
+        { "fieldPath": "nextAttemptAt", "order": "ASCENDING" }
+      ]
+    },
     {
       "collectionGroup": "ugcSubmissions",
       "queryScope": "COLLECTION",
@@ -2014,22 +2018,38 @@
         }
       ]
     },
-    { "collectionGroup": "cmsDatasetUses", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "collection", "order": "ASCENDING" },
-      { "fieldPath": "documentId", "order": "ASCENDING" }
-    ] },
-    { "collectionGroup": "cmsDatasetUses", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "datasetId", "order": "ASCENDING" },
-      { "fieldPath": "releaseId", "order": "ASCENDING" }
-    ] },
-    { "collectionGroup": "cmsDatasetUses", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "datasetId", "order": "ASCENDING" },
-      { "fieldPath": "releasePolicy", "order": "ASCENDING" }
-    ] },
-    { "collectionGroup": "cmsDatasetRefreshJobs", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "status", "order": "ASCENDING" },
-      { "fieldPath": "lastProcessedAt", "order": "ASCENDING" }
-    ] },
+    {
+      "collectionGroup": "cmsDatasetUses",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "collection", "order": "ASCENDING" },
+        { "fieldPath": "documentId", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "cmsDatasetUses",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "datasetId", "order": "ASCENDING" },
+        { "fieldPath": "releaseId", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "cmsDatasetUses",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "datasetId", "order": "ASCENDING" },
+        { "fieldPath": "releasePolicy", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "cmsDatasetRefreshJobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "lastProcessedAt", "order": "ASCENDING" }
+      ]
+    },
     {
       "collectionGroup": "mediaSourceTranscriptJobs",
       "queryScope": "COLLECTION",
@@ -2093,17 +2113,24 @@
         { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
       ]
     },
-    { "collectionGroup": "cmsPublishQueue", "fieldPath": "recordConfirmationPendingAt",
-      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
-    },
-    { "collectionGroup": "cmsPublishQueue", "fieldPath": "withdrawalOutputsPendingAt",
-      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
-    },
-    { "collectionGroup": "cmsPublishQueue", "fieldPath": "postProofAlertPendingAt",
+    {
+      "collectionGroup": "cmsPublishQueue",
+      "fieldPath": "recordConfirmationPendingAt",
       "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
     },
     {
-      "collectionGroup": "superseded", "fieldPath": "recordSeed.master.key",
+      "collectionGroup": "cmsPublishQueue",
+      "fieldPath": "withdrawalOutputsPendingAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
+    },
+    {
+      "collectionGroup": "cmsPublishQueue",
+      "fieldPath": "postProofAlertPendingAt",
+      "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }]
+    },
+    {
+      "collectionGroup": "superseded",
+      "fieldPath": "recordSeed.master.key",
       "indexes": [
         { "order": "ASCENDING", "queryScope": "COLLECTION" },
         { "order": "DESCENDING", "queryScope": "COLLECTION" },
@@ -2143,6 +2170,12 @@
     },
     {
       "collectionGroup": "mediaUploadRequests",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "staffNotices",
       "fieldPath": "expireAt",
       "ttl": true,
       "indexes": []
