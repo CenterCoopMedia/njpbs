@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -141,7 +140,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
         proofKey(queue) !== acquired.key ||
         now() >= prior.leaseUntil
       ) {
-        throw operatorRefusal(Object.assign(new Error("Page consumer confirmation lease expired"), { status: 409 }));
+        throw Object.assign(new Error("Page consumer confirmation lease expired"), { status: 409 });
       }
     },
     async finish(

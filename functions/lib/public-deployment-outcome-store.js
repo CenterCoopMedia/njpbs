@@ -1,6 +1,5 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./read-only-transaction");
-const { operatorRefusal } = require("./operator-refusal");
 
 const {
   assertNoBuildPageCandidateInTransaction,
@@ -113,7 +112,7 @@ const LEASE_BATCH_FIELDS = [
 ];
 
 function stateError(message) {
-  throw operatorRefusal(new PublicDeploymentStateError(message));
+  throw new PublicDeploymentStateError(message);
 }
 
 // Preserve the existing public error identity, but let callers distinguish a

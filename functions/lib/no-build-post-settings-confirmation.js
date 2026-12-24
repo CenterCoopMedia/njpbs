@@ -1,6 +1,5 @@
 "use strict";
 const { Filter } = require("firebase-admin/firestore");
-const { operatorRefusal } = require("./operator-refusal");
 
 const { everyPost } = require("./settings-proof-scope");
 const { postRoutePath, postRoutePaths } = require("./post-slug-contract");
@@ -39,7 +38,7 @@ const ROSTER_FIELDS = [
 const PROOF_CONCURRENCY = 8;
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function refuse(postId, reason) {
-  throw operatorRefusal(Object.assign(new Error(`The settings Post proof for ${postId} ${reason}.`), { status: 409 }));
+  throw Object.assign(new Error(`The settings Post proof for ${postId} ${reason}.`), { status: 409 });
 }
 
 /** The published roster, not the admitted catalog or sitemap, defines coverage.

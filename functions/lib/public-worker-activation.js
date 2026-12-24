@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 // Pure evidence projection for an already-active Cloudflare deployment. This
 // module does not authorize or perform a deployment and does not call
@@ -71,9 +70,7 @@ function alignedCandidate(leaseValue, candidateValue, target) {
   const lease = assertPublicDeploymentLeaseReceipt(leaseValue);
   const candidate = projectPublicWorkerCandidate(candidateValue, lease.buildBatchId, { target });
   if (candidate.generation !== lease.generation || candidate.commitSha !== lease.commitSha) {
-    throw operatorRefusal(
-      new PublicDeploymentStateError("The public Worker candidate does not match its deployment lease"),
-    );
+    throw new PublicDeploymentStateError("The public Worker candidate does not match its deployment lease");
   }
   return { lease, candidate };
 }

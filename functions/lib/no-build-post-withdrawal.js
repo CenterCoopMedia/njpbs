@@ -1,7 +1,6 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { FieldValue } = require("firebase-admin/firestore");
-const { operatorRefusal } = require("./operator-refusal");
 
 const { can } = require("./rbac");
 const { contentResourceSection } = require("./content-authorization");
@@ -28,7 +27,7 @@ const HOME_OUTPUT_WITHDRAWAL_WARNING =
   "Home removal is not confirmed. The previous card can remain visible until the Home update succeeds.";
 
 function refuse(message, status = 409) {
-  throw operatorRefusal(Object.assign(new Error(message), { status }));
+  throw Object.assign(new Error(message), { status });
 }
 
 /** A removal adds no media to the site, and each output that it makes again checks its own media.

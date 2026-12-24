@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { isDeepStrictEqual } = require("node:util");
 const { contentLink } = require("./content-link");
@@ -21,7 +20,7 @@ const {
   staticProofInput,
 } = require("./no-build-post-static-proof");
 function refuse(message = "The static Post return no longer matches its admitted publication.") {
-  throw operatorRefusal(Object.assign(new Error(message), { status: 409 }));
+  throw Object.assign(new Error(message), { status: 409 });
 }
 async function currentStaticPublication({ firestore, transaction, state }) {
   const document = (await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data();

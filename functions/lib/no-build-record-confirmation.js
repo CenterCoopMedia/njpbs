@@ -1,6 +1,5 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./read-only-transaction");
-const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
@@ -22,7 +21,7 @@ const {
 } = require("./no-build-post-recovery");
 const { readSettingsProofs } = require("./no-build-post-settings-confirmation");
 function refuse() {
-  throw operatorRefusal(Object.assign(new Error("The public record receipt is unavailable."), { status: 409 }));
+  throw Object.assign(new Error("The public record receipt is unavailable."), { status: 409 });
 }
 
 async function familyAuthority({ firestore, transaction, accepted }) {

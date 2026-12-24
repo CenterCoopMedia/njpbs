@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { candidateNoBuildPageContract } = require("./no-build-page-ownership");
 
@@ -43,7 +42,7 @@ const INPUT_FIELDS = new Set([
 const STORED_FIELDS = new Set([...INPUT_FIELDS, "recordedAt"]);
 
 function stateError(message) {
-  throw operatorRefusal(new PublicDeploymentStateError(message));
+  throw new PublicDeploymentStateError(message);
 }
 
 function plainObject(value) {

@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { isDeepStrictEqual } = require("node:util");
 const { publicationRuntime } = require("./publication-runtime-owner");
@@ -20,7 +19,7 @@ const validSha = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(v
 let preparedHomeSources = null;
 
 function refuse(message = "Home publication ownership is unavailable.") {
-  throw operatorRefusal(Object.assign(new Error(message), { status: 409 }));
+  throw Object.assign(new Error(message), { status: 409 });
 }
 
 // Paused serving and unfinished publication do not release the root or catalog.

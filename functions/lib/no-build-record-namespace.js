@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const NAMESPACE_PATH = "system/publicDeployment/noBuildRecordFamilies/current";
 const CONTEXT_OUTPUTS = ["listings", "authors", "feed", "contentApi", "sitemap", "search"];
@@ -9,7 +8,7 @@ const CHECKPOINT_FAMILIES = [...RECORD_FAMILIES, VIDEO_CATALOG_OUTPUT];
 // Search generations and their reference manifests share this bound.
 const SEARCH_FILES_MAX = 4096;
 function refuse() {
-  throw operatorRefusal(Object.assign(new Error("Record namespace ownership is unavailable."), { status: 409 }));
+  throw Object.assign(new Error("Record namespace ownership is unavailable."), { status: 409 });
 }
 function recordFamilies(value = []) {
   if (

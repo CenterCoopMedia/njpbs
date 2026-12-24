@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -34,13 +33,11 @@ const { contextOutputs, readRecordNamespace } = require("./no-build-record-names
 
 const recordFamily = (document) => ({ program: "programs", event: "events" })[document?.type] ?? null;
 function refuse(message, scheduleDeferred = false) {
-  throw operatorRefusal(
-    Object.assign(new Error(message), {
-      status: 409,
-      code: "record_publication_unavailable",
-      ...(scheduleDeferred ? { scheduleDeferred: true } : {}),
-    }),
-  );
+  throw Object.assign(new Error(message), {
+    status: 409,
+    code: "record_publication_unavailable",
+    ...(scheduleDeferred ? { scheduleDeferred: true } : {}),
+  });
 }
 function prerequisiteFailure(error) {
   if (error.status === 409 || error.code === "failed-precondition") error.scheduleDeferred = true;
@@ -417,12 +414,10 @@ async function readRecordPublication({ firestore, transaction = undefined, opera
     publiclyVisible(stored) !== state.visible ||
     recordSnapshotDigest(stored?.published) !== state.snapshotDigest
   ) {
-    throw operatorRefusal(
-      Object.assign(new Error("This record publication was replaced. Reload before publishing."), {
-        status: 409,
-        code: "record_publication_replaced",
-      }),
-    );
+    throw Object.assign(new Error("This record publication was replaced. Reload before publishing."), {
+      status: 409,
+      code: "record_publication_replaced",
+    });
   }
   return { ref, queue, state, publication: receipt };
 }

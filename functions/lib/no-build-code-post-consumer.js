@@ -1,6 +1,5 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./read-only-transaction");
-const { operatorRefusal } = require("./operator-refusal");
 const { postSlugForPath } = require("./post-slug-contract");
 const { alternatePostId } = require("./spanish-edition");
 
@@ -18,7 +17,7 @@ const { readCachedCodePostContext } = require("./code-post-immutable-cache");
 
 const captures = new WeakMap();
 function refuse() {
-  throw operatorRefusal(Object.assign(new Error("The current code Post context is unavailable."), { status: 409 }));
+  throw Object.assign(new Error("The current code Post context is unavailable."), { status: 409 });
 }
 function targetFor(firestore) {
   return pagePublicationTarget({ firestore });

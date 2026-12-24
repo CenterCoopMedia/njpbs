@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -21,9 +20,7 @@ const operationIdFor = (id, version, action) => hash(["library-card-publication-
 const successorIdFor = (identity) =>
   hash([identity.originalOperationId, identity.contextRevision, identity.rendererSha]).slice(0, 20);
 function refuse(message) {
-  throw operatorRefusal(
-    Object.assign(new Error(message), { status: 409, code: "library_card_publication_unavailable" }),
-  );
+  throw Object.assign(new Error(message), { status: 409, code: "library_card_publication_unavailable" });
 }
 // Working workflow/version fields do not change an approved public card.
 const cardDigest = (record) => hash(record?.approvedLibraryVersion ?? null);
@@ -109,12 +106,10 @@ async function readLibraryCardPublication({ firestore, transaction, operationId,
     laterApproval ||
     cardDigest(shapeJoinedRecord(identity.recordId, stored, events)) !== identity.cardDigest
   ) {
-    throw operatorRefusal(
-      Object.assign(new Error("This card publication was replaced. Reload before publishing."), {
-        status: 409,
-        code: "library_card_publication_replaced",
-      }),
-    );
+    throw Object.assign(new Error("This card publication was replaced. Reload before publishing."), {
+      status: 409,
+      code: "library_card_publication_replaced",
+    });
   }
   return { ref, queue, publication: receipt };
 }

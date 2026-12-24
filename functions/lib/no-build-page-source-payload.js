@@ -1,8 +1,7 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 function refuse() {
-  throw operatorRefusal(Object.assign(new Error("Rendered record source binding is unavailable"), { status: 409 }));
+  throw Object.assign(new Error("Rendered record source binding is unavailable"), { status: 409 });
 }
 function canonical(value) {
   return Array.isArray(value)

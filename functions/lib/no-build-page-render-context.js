@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 const { readHomePostCandidates, selectHomePosts } = require("./home-post-selection");
 
 const { readNoBuildPageProjectionInTransaction } = require("./no-build-page-source");
@@ -35,7 +34,7 @@ const { allInOrder } = require("./transaction-documents");
 const { timeStage } = require("./public-read-timing");
 
 function refuse(message) {
-  throw operatorRefusal(Object.assign(new Error(`Build-free Page context: ${message}`), { status: 409 }));
+  throw Object.assign(new Error(`Build-free Page context: ${message}`), { status: 409 });
 }
 const pick = (value, fields) =>
   Object.fromEntries(
