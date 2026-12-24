@@ -123,20 +123,6 @@ function finalDateLine(races: ElectionRace[]): string {
   return `<p class="election-results__final">Results as of <time datetime="${escapeHtml(latest)}">${escapeHtml(longDate.format(new Date(latest)))}</time>. These results are no longer updated.</p>`;
 }
 
-const STATUS_FILTERS = [
-  ["called", "AP called"],
-  ["awaiting", "Awaiting results"],
-] as const;
-/** Live results change status while the page is open; final results cannot. */
-function statusFilter(data: ElectionResultsData): string {
-  const present = [...new Set(data.races.map((race) => race.status))];
-  if (data.final && present.length < 2) return "";
-  const options = data.final
-    ? present.map((status) => [status, status === "called" ? "AP called" : ELECTION_RACE_STATUSES[status]] as const)
-    : STATUS_FILTERS;
-  return `<label>Race status<select data-election-status-input><option value="all">All races</option>${options.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>`;
-}
-
 function resultsExplainer(final: boolean): string {
   const text = final ? FINAL_RESULTS_EXPLAINER : DEFAULT_RESULTS_EXPLAINER;
   return `<details class="election-results__explainer"><summary>How to read these results</summary><div>${text
@@ -216,7 +202,9 @@ export function renderElectionResults(
   const panelLevel = Math.min(6, raceLevel + 1);
   const raceAnchor = (race: ElectionRace) => `election-${blockId}-${race.id}`;
   const jumps = `<nav class="election-results__jumps" aria-label="Jump to a race"><p>Jump to a race</p><ul role="list">${data.races.map((race) => `<li><a data-election-jump="${escapeHtml(race.id)}" href="#${escapeHtml(raceAnchor(race))}">${escapeHtml(jumpLabel(race))}</a></li>`).join("")}</ul></nav>`;
-  const statusControl = statusFilter(data);
+  const statusControl = data.final
+    ? ""
+    : '<label>Race status<select data-election-status-input><option value="all">All races</option><option value="called">AP called</option><option value="awaiting">Awaiting results</option></select></label>';
   const filters = `<div class="election-results__filters" data-election-filters hidden><label>Search races<input type="search" data-election-search-input placeholder="Office, district or candidate" autocomplete="off" /></label>${statusControl}<p class="election-results__filter-count" data-election-filter-count role="status" aria-live="polite" aria-atomic="true"></p></div><p class="election-results__no-matches" data-election-no-matches hidden>No races match. Change the search${statusControl ? " or race status" : ""}.</p>`;
   const csvHelp = escapeHtml(`election-${blockId}-csv-help`);
   const download = publicResults

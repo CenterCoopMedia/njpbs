@@ -157,18 +157,4 @@ describe("Published hub election results contract", () => {
       "Race called by The Associated Press.",
     );
   });
-  it("offers only the statuses that a final section contains", () => {
-    const data = finalResults();
-    const race = data.races[0];
-    race.status = "certified";
-    race.sourceKind = "official";
-    delete race.calledCandidateId;
-    delete race.apCallUrl;
-    document.body.innerHTML = renderElectionResults(hub.id, data, 2, undefined, true);
-    expect(Array.from(document.querySelectorAll("option"), (option) => option.textContent)).toEqual([
-      "All races",
-      "Certified results",
-      "AP called",
-    ]);
-  });
 });
