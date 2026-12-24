@@ -37,6 +37,8 @@ import {
   type SpotlightSearchReply,
   type SpotlightSitemapStories,
   type SpotlightSitemapYears,
+  type SpotlightTopicPage,
+  type SpotlightTopicSection,
 } from "./spotlight-stories";
 import {
   PUBLIC_CONTENT_FUNCTION,
@@ -526,6 +528,24 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     address: string,
   ): Promise<SpotlightSitemapStories | { retryAfterSeconds: number } | null> {
     return this.#readSpotlight(address, (stories) => stories.sitemapStories(year));
+  }
+
+  async getSpotlightTopic(
+    slug: string,
+    page: number,
+    address: string,
+  ): Promise<SpotlightTopicPage | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.topic(slug, page));
+  }
+
+  async getSpotlightTopicSections(
+    address: string,
+  ): Promise<SpotlightTopicSection[] | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.topicSections());
+  }
+
+  async getSpotlightTopicSlugs(address: string): Promise<string[] | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.topicSlugs());
   }
 
   async #readSpotlight<T>(

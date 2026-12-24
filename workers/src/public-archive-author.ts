@@ -27,7 +27,7 @@ const storeKey = (path: string) => `spotlight-archive-authors/v1${path}`;
 /** A copy older than this is served, and then replaced behind the reader. */
 const FRESH_MS = 10 * 60_000;
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
 function pageLink(author: ArchiveAuthor, page: number, label: string, rel: string): string {
@@ -35,8 +35,8 @@ function pageLink(author: ArchiveAuthor, page: number, label: string, rel: strin
   return `<a class="btn" rel="${rel}" href="${author.path}${page > 1 ? `${page}/` : ""}">${label}</a>`;
 }
 
-/** The main element: name, number of stories, and the stories with title and date. */
-export function archiveAuthorHtml(author: ArchiveAuthor): string {
+/** The main element: name, number of stories, `before`, and the stories with title and date. */
+export function archiveAuthorHtml(author: ArchiveAuthor, before = ""): string {
   const count = `${author.total.toLocaleString("en-US")} ${author.total === 1 ? "story" : "stories"} from NJ Spotlight News`;
   const items = author.stories.map(
     ({ title, date, slug }) =>
@@ -46,7 +46,7 @@ export function archiveAuthorHtml(author: ArchiveAuthor): string {
     author.pages > 1
       ? `<nav class="archive-author__pages" aria-label="Pages">${pageLink(author, author.page - 1, "Newer stories", "prev")}<span>Page ${author.page} of ${author.pages}</span>${pageLink(author, author.page + 1, "Older stories", "next")}</nav>`
       : "";
-  return `<section class="page-hero"><div class="wrap page-hero__inner"><p class="page-hero__kicker">NJ Spotlight News</p><h1>${escapeHtml(author.name)}</h1><p class="page-hero__lead">${count}</p></div></section><div class="wrap archive-author"><ul class="archive-author__stories">${items.join("")}</ul>${pages}</div>`;
+  return `<section class="page-hero"><div class="wrap page-hero__inner"><p class="page-hero__kicker">NJ Spotlight News</p><h1>${escapeHtml(author.name)}</h1><p class="page-hero__lead">${count}</p></div></section><div class="wrap archive-author">${before}<ul class="archive-author__stories">${items.join("")}</ul>${pages}</div>`;
 }
 
 /** The line on a staff page that opens the person's stories in the archive. */

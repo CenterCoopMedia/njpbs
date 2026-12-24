@@ -9,7 +9,7 @@ const story = {
 const none = async () => null;
 const cache = { match: async () => undefined, put: async () => {} };
 const list = (path: string, readers: Partial<ArchiveListReaders>, method = "GET", kept: Pick<Cache, "match" | "put"> = cache) =>
-  archiveListResponse(new Request(`https://example.org${path}`, { method }), { feed: none, years: none, stories: none, authors: none, ...readers }, kept);
+  archiveListResponse(new Request(`https://example.org${path}`, { method }), { feed: none, years: none, stories: none, authors: none, topics: none, ...readers }, kept);
 const get = (path: string, feed: ArchiveListReaders["feed"], method = "GET") => list(path, { feed }, method);
 
 it("writes the fields of the old feed, with the old IDs and the new addresses", async () => {
@@ -43,12 +43,15 @@ it("lists the years and the authors, and the stories of one year", async () => {
   const head = '<?xml version="1.0" encoding="UTF-8"?>\n';
   const space = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
   expect(await index!.text()).toBe(`${head}<sitemapindex ${space}><sitemap><loc>https://example.org/njspotlight/sitemap-2026.xml</loc>`
-    + "<lastmod>2026-12-23T20:30:24.000Z</lastmod></sitemap><sitemap><loc>https://example.org/njspotlight/sitemap-authors.xml</loc></sitemap></sitemapindex>\n");
+    + "<lastmod>2026-12-23T20:30:24.000Z</lastmod></sitemap><sitemap><loc>https://example.org/njspotlight/sitemap-authors.xml</loc></sitemap>"
+    + "<sitemap><loc>https://example.org/njspotlight/sitemap-topics.xml</loc></sitemap></sitemapindex>\n");
   const stories = vi.fn(async (year: string) => year === "2026" ? [story] : []);
   expect(await (await list("/njspotlight/sitemap-2026.xml", { stories }))!.text()).toBe(`${head}<urlset ${space}>`
     + "<url><loc>https://example.org/njspotlight/rail-road/</loc><lastmod>2026-12-23T20:30:24.000Z</lastmod></url></urlset>\n");
   expect(stories).toHaveBeenCalledWith("2026", "missing");
   expect(await list("/njspotlight/sitemap-1999.xml", { stories })).toBeNull();
+  expect(await (await list("/njspotlight/sitemap-topics.xml", { topics: async () => ["water"] }))!.text()).toContain(
+    "<url><loc>https://example.org/njspotlight/topics/</loc></url><url><loc>https://example.org/njspotlight/topics/water/</loc></url>");
 });
 
 it("reads the authors once a day", async () => {

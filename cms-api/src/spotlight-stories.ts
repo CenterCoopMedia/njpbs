@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
 import { hasServerCredential } from "./record-code";
 
 /** One published NJ Spotlight story or video. `body` is its plain text, for the search. */
@@ -53,6 +54,22 @@ const PAGE_SIZE = 20;
 export type SpotlightSitemapYears = { year: string; modifiedAt: string }[];
 export type SpotlightSitemapStories = Pick<SpotlightStoryRow, "slug" | "modifiedAt">[];
 
+/** One page of the stories of a section or tag, newest first. */
+export type SpotlightTopicPage = {
+  name: string;
+  total: number;
+  page: number;
+  pages: number;
+  /** True when the topic has enough stories for the sitemap and for search engines. */
+  listed: boolean;
+  stories: Pick<SpotlightStoryRow, "title" | "date" | "slug">[];
+};
+export type SpotlightTopicSection = { slug: string; name: string; total: number };
+
+/** The archive has 71,000 topics. Most have one or two stories. */
+const LISTED_TOPIC = 10;
+const TOPIC_PAGE_SIZE = 50;
+
 /** The old feed had this many stories, and no videos. */
 const FEED_SIZE = 10;
 
@@ -86,6 +103,8 @@ export class SpotlightStories extends DurableObject<Env> {
         topic TEXT NOT NULL, is_category INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (topic, is_category, n)
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS topic_story ON topic (n);
+      -- The spellings of each topic address. A name can stay after its last story.
+      CREATE TABLE IF NOT EXISTS topic_name (slug TEXT NOT NULL, topic TEXT NOT NULL, PRIMARY KEY (slug, topic)) WITHOUT ROWID;
       CREATE VIRTUAL TABLE IF NOT EXISTS story_text USING fts5(
         title, byline, summary, body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2'
       );
@@ -129,7 +148,10 @@ export class SpotlightStories extends DurableObject<Env> {
           [row.categories, 1],
           [row.tags, 0],
         ] as const)
-          for (const topic of new Set(topics)) sql.exec("INSERT INTO topic VALUES (?, ?, ?)", topic, isCategory, n);
+          for (const topic of new Set(topics)) {
+            sql.exec("INSERT INTO topic VALUES (?, ?, ?)", topic, isCategory, n);
+            sql.exec("INSERT OR IGNORE INTO topic_name VALUES (?, ?)", archiveTopicSlug(topic), topic);
+          }
         sql.exec(
           "INSERT INTO story_text (rowid, title, byline, summary, body) VALUES (?, ?, ?, ?, ?)",
           ...[n, title, byline, summary, body],
@@ -185,6 +207,52 @@ export class SpotlightStories extends DurableObject<Env> {
       );
       return { ...story, image: image && JSON.parse(image), topics: [...topics].map(({ topic }) => topic) };
     });
+  }
+
+  /** A section and a tag with the same name are one topic. */
+  topic(slug: string, page: number): SpotlightTopicPage {
+    const { sql } = this.ctx.storage;
+    const from = "FROM story WHERE n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)";
+    const { total } = sql.exec<{ total: number }>(`SELECT count(*) AS total ${from}`, slug).one();
+    const stories = sql
+      .exec<SpotlightTopicPage["stories"][number]>(
+        `SELECT title, date, slug ${from} ORDER BY published_at DESC, id LIMIT ? OFFSET ?`,
+        ...[slug, TOPIC_PAGE_SIZE, (page - 1) * TOPIC_PAGE_SIZE],
+      )
+      .toArray();
+    const pages = Math.ceil(total / TOPIC_PAGE_SIZE);
+    return { name: this.#topicName(slug), total, page, pages, listed: total >= LISTED_TOPIC, stories };
+  }
+
+  /** The spelling of the section, or the most used spelling. */
+  #topicName(slug: string): string {
+    const [name] = this.ctx.storage.sql.exec<{ topic: string }>(
+      `SELECT topic FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?
+        GROUP BY topic ORDER BY max(is_category) DESC, count(*) DESC, topic LIMIT 1`,
+      slug,
+    );
+    return name?.topic ?? "";
+  }
+
+  /** The topics with enough stories, by address. */
+  topicSlugs(): string[] {
+    return [...this.#listedTopics()].map(({ slug }) => slug);
+  }
+
+  /** The sections with enough stories, by name. */
+  topicSections(): SpotlightTopicSection[] {
+    return [...this.#listedTopics()]
+      .filter(({ section }) => section)
+      .map(({ slug, total }) => ({ slug, name: this.#topicName(slug), total }))
+      .sort((a, b) => a.name.localeCompare(b.name, "en"));
+  }
+
+  #listedTopics() {
+    return this.ctx.storage.sql.exec<{ slug: string; total: number; section: number }>(
+      `SELECT slug, count(DISTINCT n) AS total, max(is_category) AS section FROM topic JOIN topic_name USING (topic)
+        WHERE slug != '' GROUP BY slug HAVING total >= ? ORDER BY slug`,
+      LISTED_TOPIC,
+    );
   }
 
   sitemapYears(): SpotlightSitemapYears {
