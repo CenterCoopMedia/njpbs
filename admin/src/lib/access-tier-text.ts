@@ -8,7 +8,7 @@ export const ACCESS_TIER_TEXT: Record<AccessTier, { name: string; summary: strin
   contributor: {
     name: "Contributor",
     summary:
-      "Viewer access, plus draft, preview and submit their own work; upload and manage media. Cannot publish or edit another person's work.",
+      "Viewer access, plus write and preview their own drafts; upload and manage media. A publisher publishes their work. Cannot edit another person's work.",
   },
   editor: {
     name: "Editor",

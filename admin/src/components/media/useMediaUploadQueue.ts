@@ -21,7 +21,7 @@ import {
 import { photoFilePlace } from "../../lib/photo-file-place";
 import { shootLocationProblem } from "../../lib/shoot-location";
 import { dropUploadFile, keepUploadFile, noteUploadFailure } from "../../lib/upload-file-store";
-import { splitUploadFiles, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
+import { splitUploadFiles, unsupportedUploadMessage, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import { routeChosenFiles } from "../../lib/upload-router";
 import {
   attachUploadOwner,
@@ -575,7 +575,7 @@ export function useMediaUploadQueue({
       resolvedUploadScope === "library"
         ? routed.unsupported.map((file) => ({
             fileName: file.name,
-            message: UNSUPPORTED_UPLOAD_MESSAGE,
+            message: unsupportedUploadMessage(file.name),
           }))
         : [];
     const candidates =

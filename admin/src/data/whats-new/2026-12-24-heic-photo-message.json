@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Clear message for HEIC photos from an iPhone",
+  "body": "When you add an iPhone photo in the HEIC format, Boardwalk now names the format and asks for a JPEG copy. The description of the contributor level no longer mentions a submit step, which Boardwalk does not have.",
+  "prs": []
+}

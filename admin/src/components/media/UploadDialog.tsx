@@ -24,7 +24,7 @@ import { uploadMediaTagsText } from "../../lib/media-tags";
 import { AUDIO_UPLOAD_MIME_TYPE, authorizedMediaUploadCategory, EMPTY_FILE_MESSAGE } from "../../lib/media-upload";
 import { libraryUploader } from "../../lib/library-upload";
 import { listMediaSources, uploadableSharedVideoSource } from "../../lib/source-media";
-import { universalUploadAccept, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
+import { universalUploadAccept, unsupportedUploadMessage, VIDEO_UPLOAD_ACCEPT } from "../../lib/upload-destination";
 import type { VideoUploadResult } from "../../lib/source-media-upload";
 import {
   clearRejectedUploads,
@@ -588,7 +588,7 @@ export function UploadDialogBody({
       name,
       icon: "info" as const,
       meta: "",
-      error: UNSUPPORTED_UPLOAD_MESSAGE,
+      error: unsupportedUploadMessage(name),
       selection: null,
       onRemove: clearRejectedUploads,
     })),

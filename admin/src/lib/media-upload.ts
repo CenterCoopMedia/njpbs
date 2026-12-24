@@ -20,6 +20,12 @@ export const IMAGE_UPLOAD_MIME_TYPES = new Set(["image/jpeg", "image/png", "imag
 /** Uncompressed PCM WAV, the voiceover library's format. The server checks the header. */
 export const AUDIO_UPLOAD_MIME_TYPE = "audio/wav";
 
+/** An iPhone saves photos as HEIC unless its camera is set to "Most Compatible". */
+export function heicPhotoMessage(fileName: string): string | null {
+  return /\.hei[cf]$/i.test(fileName.trim())
+    ? "This is a HEIC photo from an iPhone, and Boardwalk cannot use that format. Save a copy as JPEG and add the copy."
+    : null;
+}
 export const MEDIA_UPLOAD_MIME_TYPES = new Set([...IMAGE_UPLOAD_MIME_TYPES, "application/pdf", AUDIO_UPLOAD_MIME_TYPE]);
 
 export const EMPTY_FILE_MESSAGE = "This file is empty (0 bytes). Export it again from the source, then add it.";
@@ -39,6 +45,8 @@ export function validateMediaUploadFile(file: File, imagesOnly = false): string 
   }
   const acceptedTypes = imagesOnly ? IMAGE_UPLOAD_MIME_TYPES : MEDIA_UPLOAD_MIME_TYPES;
   if (!acceptedTypes.has(file.type)) {
+    const heic = heicPhotoMessage(fileName);
+    if (heic) return heic;
     return imagesOnly
       ? "Choose a JPEG, PNG, WebP, GIF, or AVIF file."
       : "Choose a JPEG, PNG, WebP, GIF, AVIF, PDF, or WAV file.";
