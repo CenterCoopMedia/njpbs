@@ -53,8 +53,8 @@ export function importExclusion(story, only = null) {
   if (only && !only.has(story.postId)) return "not-selected";
   if (story.sourceStatus !== "publish") return `status:${story.sourceStatus}`;
   // WordPress sends readers of these stories to another page.
-  if (story.meta._redirect) return "redirect";
-  const text = plainHtml(story.html.replace(/\[[^\]]*\]|https?:\/\/\S+/g, " "));
+  if (/^https?:\/\//.test(story.meta._redirect ?? "")) return "redirect";
+  const text = plainHtml(story.html.replace(/\[[^\]]*\]/g, " ")).replace(/https?:\/\/\S+/g, " ");
   if (story.postType === "njt_video" && !storyVideoUrl(story) && !letters(text)) return "no-player-or-text";
   return null;
 }

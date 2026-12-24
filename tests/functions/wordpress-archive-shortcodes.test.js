@@ -116,7 +116,11 @@ it("uses the public YouTube copy of a video, then the PBS player, and leaves out
     .toBe("https://player.pbs.org/widget/partnerplayer/300/");
   const withText = html => importExclusion({ ...video({}), html });
   expect(withText("<p>The council voted.</p>")).toBeNull();
+  expect(withText('<p><a href="https://example.org/transcript">Transcript</a></p>')).toBeNull();
   expect(withText("<p>&nbsp;[video_player id=1]</p> https://example.org/v")).toBe("no-player-or-text");
+  // Only an address in this field sends readers to another page.
+  const redirect = _redirect => importExclusion(story("1", { postType: "post", meta: { _redirect } }));
+  expect([redirect("https://example.org/watch/"), redirect("A sentence.")]).toEqual(["redirect", null]);
 });
 
 it("reads the first row of a table head as its column names", () => {
