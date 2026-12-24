@@ -175,11 +175,13 @@ it("shows AP election results as the results block, which names the address of t
   const frame = (n) => `<iframe class="ap-embed" title="Live results" src="${layout(n)}" width="100%" scrolling="no"></iframe>`;
   const script = '<script defer src="https://interactives.apelections.org/election-results/assets/microsite/resizeClient.js"></script>';
   const { blocks, report } = convert(story("1", {
-    html: `[custom_html id="1"]<!-- wp:html -->${frame(3)}${script}<!-- /wp:html -->`,
+    html: `[custom_html id="1"]<!-- wp:html -->${frame(3)}<!-- /wp:html -->`,
     meta: { _custom_html_embed_0_html: frame(2) + script },
   }));
   expect(report.issues).toEqual([]);
   expect(blocks.map(block => [block.type, block.data])).toEqual([["embed", { url: layout(2) }], ["embed", { url: layout(3) }]]);
+  const mixed = convert(story("1", { html: `<!-- wp:html --><h3>Governor</h3>${frame(2)}${frame(3)}${script}<!-- /wp:html -->` }));
+  expect(mixed.blocks.map(block => block.type)).toEqual(["prose", "embed", "embed"]);
 });
 
 it("shows no empty box for a custom HTML block with only styles or an old live blog", () => {

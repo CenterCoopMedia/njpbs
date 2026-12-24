@@ -19,6 +19,8 @@ const LINK_SUMMARY_MAX = 500;
 // Advertising, sharing, search and tracking slots of the WordPress page, and names that
 // no plugin registers. They hold no story content. The list for "toc" comes after the text of a special.
 const DROPPED = "inline-support|subscribe|share|search|ad|spotlight-ad-\\d+|propublica|inbar-end|related|mc-survey|toc";
+const AP_FRAME =
+  /^(<iframe\b[^>]*>\s*<\/iframe>)\s*<script\b[^>]*"https:\/\/interactives\.apelections\.org\/[^>]*>\s*<\/script>$/i;
 const ACTIVE_MARKUP = /<(?:script|iframe|style|object|embed|form|svg|canvas|audio|video)\b/i;
 
 const escape = (value) =>
@@ -194,12 +196,11 @@ function authorCards(story, lookup) {
   return [...cards.values()];
 }
 
-/** The scripts of Infogram, Flourish and AP do not work in the sandboxed HTML block. Their frames show the same chart. */
+/** The scripts of Infogram and Flourish show an empty box in the sandboxed HTML block. Their frames show the same chart. */
 function chartFrames(html) {
   // Infogram's old address leads to the same charts.
   return html
     .replace(/(?:https?:)?\/\/e\.infogr\.am\//g, "https://e.infogram.com/")
-    .replace(/<script\b[^>]*\bsrc="https:\/\/interactives\.apelections\.org\/[^"]*"[^>]*>\s*<\/script>/g, "")
     .replace(
       /<div class="infogram-embed"([^>]*)>\s*<\/div>\s*(?:<script>[^<]*InfogramEmbeds[\s\S]*?<\/script>)?/g,
       (match, attributes) => {
@@ -338,7 +339,8 @@ export function storyBodyHtml(story, lookup) {
   const insert = (type, data) => `<!--archive-block:${inserts.push({ type, data }) - 1}-->`;
 
   function customHtml(source) {
-    const html = source.trim();
+    // Our pages size AP results themselves. AP's script beside other markup sends the block to the converter.
+    const html = source.trim().replace(AP_FRAME, "$1");
     // Styles alone show nothing, and they do not reach the page from inside the block.
     if (/^(?:<style\b[^>]*>[^<]*<\/style>\s*)*$/i.test(html)) return "";
     // The live blog 24liveblog loads with a script, which the sandboxed block refuses.
