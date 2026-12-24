@@ -53,6 +53,11 @@ Each check names the failure it stops.
    publisher token (`NJPBS_PUBLISHER_CLOUDFLARE_TOKEN`) and publication bucket key
    (`NJPBS_PUBLICATION_R2_CREDENTIAL`) are checked only where they are set; they
    are not GitHub secrets.
+6. Private settings: the live Functions have a private setting (`private` in
+   `config/functions-configuration.json`) and the environment has no secret for
+   it, so the deploy would end it; or a repository variable holds one, which the
+   public workflow log shows. A value that differs from the secret is a report
+   line. The output gives names only.
 
 ## Report lines
 

@@ -92,7 +92,15 @@ never reads the production variable unless the row says `production`. A
 `CMS_DEV_*` name reads that dev-only repository variable, and an unset one leaves
 the default. `off` keeps the default, and `target` takes the value that
 `developmentInputs()` computes from the dev target. The table refuses a
-variable-backed input without a source. SDK declarations and actual export bindings supply the export and
+variable-backed input without a source.
+
+Repository variables are public: the workflow logs show every one. A private value is an environment secret.
+The table marks its input `private`, and a deploy refuses it among the variables. A deploy also stops when the
+live Functions have a private setting and the environment has no secret for it. To end the setting on purpose,
+set the secret to an empty JSON list with spaces (`[      ]`; GitHub masks each secret value in the logs, so a
+shorter value would hide other text).
+
+SDK declarations and actual export bindings supply the export and
 runtime-account inventory; do not maintain a second export list. The common
 runner exposes these operations from the repository root in Bash:
 

@@ -8,7 +8,7 @@ import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, cpSync, symlinkSync
 import { loadFunctionSource } from "../../scripts/lib/functions-deploy-inventory.mjs";
 import { DEPLOYMENT_COMPONENTS } from "../../scripts/lib/deployment-components.mjs";
 import { configurationInputs, runtimeParameters, runtimeDotenv, validateDeploymentConfiguration,
-  CMS_RELEASE_SECRET_NAMES, FUNCTION_SECRETS, NATIVE_CONFIGURATION, validateConfigurationTable, desiredSecret } from "../../scripts/lib/functions-configuration.mjs";
+  CMS_RELEASE_SECRET_NAMES, FUNCTION_SECRETS, NATIVE_CONFIGURATION, validateConfigurationTable, desiredSecret, privateInputDrift, requirePrivateInputs } from "../../scripts/lib/functions-configuration.mjs";
 import { configurationRequirements, verifyOrProvision, verifyMediaLifecycle, mediaCanary, verifyMediaBindings, verifyNativeResources, nativeConfigurationProvider,
   provisionDiscoverySecrets, resolveDiscovery } from "../../scripts/configure-cms-functions.mjs";
 import { prepareCloudPublicationWake } from "../../scripts/prepare-cloud-publication-wake.mjs";
@@ -67,6 +67,47 @@ function fixture() {
 }
 
 describe("Functions configuration contract", () => {
+  it("takes a private input only from the environment and refuses it among the repository variables", () => {
+    const name = "CMS_BUG_REPORT_EMAIL_BCC", value = "copy@example.test";
+    expect(configurationInputs({ ...env, [name]: value })[name]).toBe(value);
+    for (const key of [name, "CMS_DEV_BUG_REPORT_EMAIL_BCC"]) {
+      let message;
+      try { configurationInputs({ ...env, CMS_DEPLOYMENT_VARIABLES_JSON: JSON.stringify({ [key]: value }) }); }
+      catch (error) { message = error.message; }
+      expect(message).toContain(key);
+      expect(message).not.toContain(value);
+    }
+    const table = JSON.parse(readFileSync(new URL("../../config/functions-configuration.json", import.meta.url), "utf8"));
+    Object.assign(table.inputs[name], { variable: name, development: "off" });
+    expect(() => validateConfigurationTable(table)).toThrow(/Invalid private input/);
+  });
+
+  it("names a live private setting without a secret, and one that differs, but shows no value", () => {
+    const name = "CMS_BUG_REPORT_EMAIL_BCC", none = { absent: [], differs: [] };
+    const live = [{ [name]: '["first@example.test","second@example.test"]' }, { [name]: '["first@example.test","second@example.test"]' }];
+    for (const absent of [undefined, "", " "])
+      expect(privateInputDrift(live, { [name]: absent })).toEqual({ absent: [name], differs: [] });
+    expect(privateInputDrift(live, { [name]: "first@example.test, second@example.test" })).toEqual(none);
+    // Firebase accepts single quotes in a supplied list.
+    expect(privateInputDrift(live, { [name]: "['first@example.test','second@example.test']" })).toEqual(none);
+    expect(privateInputDrift(live, { [name]: "first@example.test" })).toEqual({ absent: [], differs: [name] });
+    // One Function that lost the setting still differs.
+    expect(privateInputDrift([live[0], {}], { [name]: "first@example.test,second@example.test" })).toEqual({ absent: [], differs: [name] });
+    // The empty list ends the setting on purpose; nothing live needs no secret.
+    expect(privateInputDrift(live, { [name]: "[      ]" })).toEqual({ absent: [], differs: [name] });
+    for (const empty of ["[]", '[""]', "", undefined]) expect(privateInputDrift([{ [name]: empty }], {})).toEqual(none);
+    expect(() => requirePrivateInputs(live, { [name]: "" })).toThrow(/private setting of the live Functions .*: CMS_BUG_REPORT_EMAIL_BCC$/);
+    expect(() => requirePrivateInputs(live, { [name]: "first@example.test" })).not.toThrow();
+    expect(() => requirePrivateInputs([{}], {})).not.toThrow();
+    // Live Functions that were not read can have the setting.
+    expect(() => requirePrivateInputs(null, {})).toThrow(/were not read/);
+    expect(() => requirePrivateInputs(null, { [name]: "first@example.test" })).not.toThrow();
+    let message;
+    try { privateInputDrift(live, { [name]: "[first@example.test" }); } catch (error) { message = error.message; }
+    expect(message).toMatch(/not readable: CMS_BUG_REPORT_EMAIL_BCC/);
+    expect(message).not.toContain("example.test");
+  });
+
   it("takes the report repository only from its own variable and supplies the original buckets", () => {
     const variables = JSON.stringify({ CMS_BUG_REPORT_GITHUB_REPOSITORY: "example-owner/private-reports",
       CMS_MEDIA_ORIGINAL_BUCKETS: "fixture-originals,fixture-archive" });
