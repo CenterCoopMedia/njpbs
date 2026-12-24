@@ -53,6 +53,7 @@ import {
   type SaveContentRequest,
   type MediaListQuery,
   type PublicRuntimeReceipt,
+  spotlightArchiveTitles,
 } from "../lib/functions";
 import { loadAssignableUsers as loadAssignmentStaff } from "../lib/assignments";
 import {
@@ -943,6 +944,10 @@ export function ContentTab({
     },
     [getIdToken],
   );
+  const loadArchiveTitles = useCallback(
+    async (ids: string[]) => spotlightArchiveTitles(await getIdToken(), ids),
+    [getIdToken],
+  );
   const loadStoryList = useCallback(
     async (postId: string) => (await cmsStoryListOf(await getIdToken(), postId)).list,
     [getIdToken],
@@ -1268,6 +1273,7 @@ export function ContentTab({
         archiveLibraryRecords={archiveLibraryRecords}
         loadLibrarySelection={loadLibrarySelection}
         loadStoryList={loadStoryList}
+        loadArchiveTitles={loadArchiveTitles}
         loadSavedViews={loadSavedViews}
         mutateSavedViews={mutateSavedViews}
         loadRecord={loadRecord}

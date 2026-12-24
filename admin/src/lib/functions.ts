@@ -2136,6 +2136,15 @@ export function searchSpotlightArchive(
   return postFunction("cmsSpotlightArchive", idToken, { action: "search", ...search });
 }
 
+/** The title that readers see for each of these stories, or null for a story that they cannot open. */
+export async function spotlightArchiveTitles(idToken: string, ids: string[]): Promise<Record<string, string | null>> {
+  const { titles } = await postFunction<{ titles: Record<string, string | null> }>("cmsSpotlightArchive", idToken, {
+    action: "titles",
+    ids,
+  });
+  return titles;
+}
+
 /** Copies an archive story into Posts at the same address, or returns the Post made earlier. */
 export function editSpotlightArchiveStory(idToken: string, id: string): Promise<{ id: string; created: boolean }> {
   return postFunction("cmsSpotlightArchive", idToken, { action: "edit", id });

@@ -95,6 +95,10 @@ it("lists the related stories that editors chose, as readers see each one now", 
   await firestore.doc(`wordpressArchivePosts/${others[2]}`).set({ postId: "njpbs-copy" });
   const now = ["Story 72b /njspotlight/story-72b/", "Story 73b /njspotlight/story-73b/"];
   expect(await titles()).toEqual(now);
+  const read = (body, options) => call({ action: "titles", ...body }, options);
+  expect((await read({ ids: others })).value.titles).toEqual({ [others[0]]: null, [others[1]]: "Story 72b", [others[2]]: "Story 73b", [others[3]]: null });
+  for (const ids of [undefined, [], ["../x"], [...others, id, "wp-example-news-75"]]) expect((await read({ ids })).code).toBe(400);
+  expect((await read({ ids: others }, { role: "none" })).code).toBe(403);
   // A list can name a story and the Post that took it over. Readers see it once, and never the open story itself.
   await firestore.doc(`spotlightArchiveStories/${id}`).update({ "published.metadata.relatedPostIds": [...others.slice(1), "njpbs-copy"] });
   expect(await titles()).toEqual(now);
