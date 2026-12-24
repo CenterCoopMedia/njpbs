@@ -322,6 +322,23 @@ describe("Data Hub figure with a hide time", () => {
     expect(hubReleaseBinding({ ...hub, blocks })).toBeUndefined();
     expect(currentSections(blocks, Date.parse(hideAfter)).some((block) => block.id === "price")).toBe(false);
   });
+
+  it("stays in its row when the row has the hide time", () => {
+    const hub = page(projection());
+    const price = hub.blocks.find((block) => block.id === "price")!;
+    const inRow = (time: { hideAfter?: string }) => {
+      const row = { id: "row", type: "row" as const, order: 0, visible: true, data: { columns: [12] }, ...time };
+      const child = { ...price, layout: { rowId: "row", column: 0 } };
+      const blocks = [...hub.blocks.filter((block) => block !== price), row, child];
+      return { ...hub, blocks: blocks.map((block, order) => ({ ...block, order })) };
+    };
+    const timed = inRow({ hideAfter: "2027-01-01T04:59:00.000Z" });
+    expect(hubReleaseBinding(timed)).toBeUndefined();
+    expect(currentSections(timed.blocks, Date.parse("2027-01-01T04:59:00.000Z")).some(({ id }) => id === "price")).toBe(
+      false,
+    );
+    expect(hubReleaseBinding(inRow({}))?.projections).toHaveLength(1);
+  });
 });
 
 describe("Data Hub electricity credit, layout and refusals", () => {

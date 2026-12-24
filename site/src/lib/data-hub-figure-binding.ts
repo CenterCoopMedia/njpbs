@@ -2,6 +2,7 @@ import { hubReleaseFigure, hubReleaseProblem } from "../../../packages/content-c
 import { createDatasetFigureResolver } from "../../../packages/content-core/src/dataset-figures.ts";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout.ts";
 import type { PageBlock } from "../../../packages/content-core/src/content-model.ts";
+import { timedSectionIds } from "../../../packages/content-core/src/section-hide.ts";
 import type { DatasetPublicProjection } from "../../../packages/content-core/src/data-figure.ts";
 
 /** The approved releases frozen with the Hub Page, one for each figure they replace. The Page blocks leave out
@@ -15,11 +16,12 @@ export function hubReleaseBinding(page: {
   if (page.dataHubCompositionVersion !== 1) return undefined;
   const resolve = createDatasetFigureResolver(page.datasetFigures);
   const visible = visibleLayoutBlocks(page.blocks);
+  const timed = timedSectionIds(visible);
   const found = new Map<string, DatasetPublicProjection>();
   const replaced = new Set<string>();
   for (const block of visible) {
-    // A figure with a hide time (#2305) must stay its own section, which can leave the page.
-    if (block.type !== "data_figure" || block.hideAfter !== undefined) continue;
+    // A figure with a hide time (#2305), its own or its row's, must stay its own section, which can leave the page.
+    if (block.type !== "data_figure" || timed.has(block.id) || timed.has(block.layout?.rowId ?? "")) continue;
     const projection = resolve(block.id, block.data);
     const figure = projection && hubReleaseFigure(projection.release);
     if (!figure || found.has(figure) || hubReleaseProblem(projection.release)) continue;
