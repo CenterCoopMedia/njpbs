@@ -59,6 +59,7 @@ const DIRECT_WRITE_OWNERS = new Set([
   "lib/media-collection-pins-store.ts",
   "lib/saved-content-view-store.ts",
   "lib/saved-media-view-store.ts",
+  "lib/staff-email-store.ts",
 ]);
 const FIRESTORE_READ_IMPORTS = new Set([
   "collection",
