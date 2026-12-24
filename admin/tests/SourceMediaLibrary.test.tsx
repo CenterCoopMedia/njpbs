@@ -1,6 +1,7 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetDisplayChoices, VIDEO_PER_PAGE_KEY } from "../src/lib/account-display";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { SourceMediaLibrary, VideoPoster } from "../src/routes/SourceMediaLibrary";
 import { reportClientError } from "../src/lib/client-error-reports";
@@ -274,6 +275,7 @@ beforeEach(() => {
   installMediaFeedbackFetch();
   getIdToken.mockResolvedValue("staff-token");
   localStorage.clear();
+  forgetDisplayChoices();
   resetUploadRouter();
   closeUploadDialog();
   transferStore.reset();
@@ -2434,6 +2436,24 @@ describe("video library organization", () => {
     expect(updateSourceMediaMetadata).not.toHaveBeenCalled();
     expect(setFavorite).not.toHaveBeenCalled();
     expect(deleteSourceMedia).not.toHaveBeenCalled();
+  });
+
+  it("opens with the items per page chosen before, and a link's own number wins", async () => {
+    localStorage.setItem(VIDEO_PER_PAGE_KEY, "96");
+    renderLibrary();
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
+      sourceId: "video-library", q: "", limit: 96, posters: true,
+    }));
+    cleanup();
+    renderLibrary(source, "/media?limit=48");
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
+      sourceId: "video-library", q: "", limit: 48, posters: true,
+    }));
+    // 24 is the number a link leaves out, so the choice itself must be kept.
+    fireEvent.change(within(openVideoDisplay()).getByRole("combobox", { name: "Per page" }), { target: { value: "24" } });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
+      sourceId: "video-library", q: "", limit: 24, posters: true,
+    }));
   });
 
   it("changes Display locally and requests only the new page limit", async () => {

@@ -28,6 +28,8 @@ export interface MediaDisplaySelectRowModel {
   value: string;
   options: readonly (DisplayOptionModel & { appSetting?: boolean })[];
   onChange?: (value: string) => void;
+  /** Why the choice waits. The control is off while this is set, and the reason shows under it. */
+  waitsFor?: string;
 }
 
 export interface MediaDisplayFieldOptionModel extends DisplayOptionModel {
@@ -138,6 +140,8 @@ export function MediaDisplayPopover({
             {row.label}
           </label>
           <Select
+            aria-describedby={row.waitsFor ? `${rowId}-note` : undefined}
+            disabled={Boolean(row.waitsFor)}
             id={rowId}
             onChange={row.onChange ? (event) => row.onChange?.(event.target.value) : undefined}
             value={row.value}
@@ -148,6 +152,11 @@ export function MediaDisplayPopover({
               </option>
             ))}
           </Select>
+          {row.waitsFor ? (
+            <p className="media-display-note media-display-list-note" id={`${rowId}-note`}>
+              {row.waitsFor}
+            </p>
+          ) : null}
         </Fragment>
       );
     }

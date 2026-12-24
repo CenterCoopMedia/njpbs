@@ -91,6 +91,8 @@ export interface MediaToolbarProps {
   display: MediaDisplayPreferences;
   onDisplayChange: (next: MediaDisplayPreferences) => void;
   onDisplayReset: () => void;
+  /** Items per page. A surface whose page size is fixed leaves it out, and the row with it. */
+  perPage?: { value: number; choices: readonly number[]; onChange: (value: number) => void; waitsFor?: string };
   savedViews?: MediaToolbarSavedViewsConfiguration;
   initialPopover?: MediaToolbarPopover;
   initialFilterProperty?: MediaFilterProperty;
@@ -244,10 +246,12 @@ function imageDisplayConfiguration({
   display,
   onDisplayChange,
   onReset,
+  perPage,
 }: {
   display: MediaDisplayPreferences;
   onDisplayChange: (next: MediaDisplayPreferences) => void;
   onReset: () => void;
+  perPage: MediaToolbarProps["perPage"];
 }): MediaDisplayConfiguration {
   return {
     rows: [
@@ -306,6 +310,19 @@ function imageDisplayConfiguration({
           onDisplayChange({ ...display, fields: { ...display.fields, [key]: !display.fields[key] } });
         },
       },
+      ...(perPage
+        ? [
+            {
+              kind: "select" as const,
+              id: "per-page",
+              label: "Per page",
+              value: String(perPage.value),
+              options: perPage.choices.map((value) => ({ value: String(value), label: String(value) })),
+              onChange: (value: string) => perPage.onChange(Number(value)),
+              waitsFor: perPage.waitsFor,
+            },
+          ]
+        : []),
     ],
     onReset,
   };
@@ -455,6 +472,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
           display,
           onDisplayChange,
           onReset: onDisplayReset,
+          perPage: props.perPage,
         }),
     upload: mayUpload
       ? {

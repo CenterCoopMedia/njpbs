@@ -5,9 +5,9 @@ import { mediaLabels } from "./media-labels";
 // Kept here too so existing imports keep working; media-format.ts owns it.
 export { formatMediaBytes };
 
-// Per-browser display preferences for the images tab.
-// They live in browser storage, never in the URL, and blocked storage falls back to the
-// defaults. The storage key and field names are a contract for later phases: the reader
+// Display preferences for each media tab.
+// They are stored with the account and in the browser (account-display.ts), never in the URL, and
+// blocked storage falls back to the defaults. The storage key and field names are a contract for later phases: the reader
 // ignores keys it does not know and reads a missing or unknown layout as grid, so old and
 // new builds agree.
 
@@ -192,7 +192,7 @@ export function writeMediaDisplay<Surface extends MediaDisplaySurface>(
   preferences: MediaDisplayPreferencesFor<Surface>,
 ): void {
   try {
-    // Video page size belongs to the URL, so browser preferences keep only visual choices.
+    // Items per page is its own stored choice, and a link can set it, so it is not kept here.
     const stored = surface === "video" ? { ...preferences, pageSize: undefined } : preferences;
     store?.setItem(mediaDisplayStorageKey(surface), JSON.stringify(stored));
   } catch {
