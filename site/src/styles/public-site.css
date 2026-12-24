@@ -30,6 +30,10 @@
     display: none !important;
   }
 }
+/* A frame whose timed sections have all hidden leaves no space behind. */
+[data-timed-sections]:not(:has(> p, [data-block-id])) {
+  display: none;
+}
 
 /* ---- Buttons ---- */
 /* Browser placeholder text is too faint in both themes. Each theme's quiet

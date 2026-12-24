@@ -64,7 +64,7 @@ it("turns the exact starting runtime ready in its transaction", async () => {
   expect(db.create).toHaveBeenCalledExactlyOnceWith(db.readerRef, {
     schemaVersion: 1,
     rendererSha,
-    pageReaderVersion: 3,
+    pageReaderVersion: 4,
   });
   expect(db.set).toHaveBeenCalledWith(db.ref, {
     ...control,

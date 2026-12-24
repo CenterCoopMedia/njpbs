@@ -85,7 +85,7 @@ it.each(["public", "preview", "api", "api-releasing", "api-changed", "preview-sh
   if (kind === "api-changed") await db.doc("cmsDeploymentReceipts/cmsApi").update({ "mutation.providerIdentities.workerVersionId": "another-version" });
   if (kind === "preview-sha") await db.doc("system/cmsPreviewRuntime").update({ rendererSha: old });
   if (kind === "public-sha") await db.doc("system/publicDeployment").update({ activeCommitSha: old });
-  if (kind === "unknown") await db.doc(`${compatibility.ROOT}/public/${sha}`).update({ pageReaderVersion: 4 });
+  if (kind === "unknown") await db.doc(`${compatibility.ROOT}/public/${sha}`).update({ pageReaderVersion: 5 });
   const before = (await db.doc("cmsPages/contact").get()).data();
   expect((await invoke([ap], { title: "Changed" })).code).toBe(409);
   expect((await db.doc("cmsPages/contact").get()).data()).toEqual(before);

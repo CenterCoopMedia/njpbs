@@ -12,6 +12,7 @@ import { isCmsImageUrl, isCmsMediaUrl } from "../../../packages/content-core/src
 import { serviceCompositionError } from "../../../packages/content-core/src/service-composition.ts";
 import { homeCompositionError } from "../../../packages/content-core/src/home-composition-contract.ts";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout.ts";
+import { currentSections } from "../../../packages/content-core/src/section-hide.ts";
 import {
   isPageTheme,
   isPublishedLayout,
@@ -170,6 +171,17 @@ function projectedBlocks(
         )
         .map((block, index) => (hasRows ? { ...block, order: index } : block))
     : visible.sort((left, right) => left.order - right.order);
+}
+
+/** Drop sections past their hide time. Home version 2 keeps its hidden named sections in the list. */
+function blocksAt(blocks: PageBlock[], now: Date): PageBlock[] {
+  if (!blocks.some((block) => block.hideAfter !== undefined)) return blocks;
+  const visible = visibleLayoutBlocks(blocks);
+  const visibleIds = new Set(visible.map((block) => block.id));
+  const current = new Map(currentSections(visible, now.getTime()).map((block) => [block.id, block]));
+  const kept = blocks.filter((block) => !visibleIds.has(block.id) || current.has(block.id));
+  const hasRows = kept.some((block) => block.type === "row");
+  return kept.map((block, order) => ({ ...(current.get(block.id) ?? block), order: hasRows ? order : block.order }));
 }
 
 function referencedImageAssetIds(blocks: readonly PageBlock[]): Set<string> {
@@ -369,6 +381,9 @@ export function projectCmsPage(doc: CmsPageDoc, options: ProjectOptions): CmsPag
     sourceVersion = Number.isInteger(doc.version) && Number(doc.version) > 0 ? Number(doc.version) : null;
     publishedAt = null;
   }
+
+  // After the frozen figures are checked: they cover every saved section, also one that has ended.
+  blocks = blocksAt(blocks, options.now);
 
   const hubError = dataHubPageError(doc.id, metadata.dataHubCompositionVersion, blocks);
   if (hubError) throw new Error(hubError);

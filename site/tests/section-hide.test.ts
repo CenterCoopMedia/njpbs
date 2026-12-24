@@ -1,0 +1,289 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseBlocks, type PageBlock } from "../../packages/content-core/src/content-model";
+import { validateSection } from "../../packages/content-core/src/editor-admin";
+import { contentBlockHtml, renderContentGroups } from "../../packages/content-core/src/content-row-render";
+import { groupLinkCardDirectories } from "../../packages/content-core/src/link-card-directory-groups";
+import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import {
+  HIDE_SECTION_SCRIPT,
+  HIDE_SECTION_SCRIPT_HASH,
+  currentSections,
+  sectionHasEnded,
+} from "../../packages/content-core/src/section-hide";
+import { projectCmsServicePage } from "../src/lib/cms-service-page";
+import { renderServiceBody } from "../src/lib/cms-service-render";
+import { launchFallbackPages } from "../src/data/launch-fallback";
+import { projectCmsPage, type CmsPageDoc } from "../src/lib/cms-loader";
+
+const require = createRequire(import.meta.url);
+const reader = require("../../functions/lib/page-reader-contract.js");
+
+const END = "2027-01-01T04:59:00.000Z";
+const LATER = "2027-01-02T04:59:00.000Z";
+const end = Date.parse(END);
+
+const text = (id: string, extra: Record<string, unknown> = {}, words = id) =>
+  ({
+    id,
+    type: "prose",
+    order: 0,
+    visible: true,
+    data: { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: words }] }] } },
+    ...extra,
+  }) as unknown as PageBlock;
+const divider = (id: string) => ({ id, type: "divider", order: 0, visible: true, data: {} }) as unknown as PageBlock;
+const row = (id: string, extra: Record<string, unknown> = {}) =>
+  ({ id, type: "row", order: 0, visible: true, data: { columns: [6, 6] }, ...extra }) as unknown as PageBlock;
+const placed = (...blocks: PageBlock[]) => blocks.map((block, order) => ({ ...block, order }));
+const ids = (blocks: readonly { id: string }[]) => blocks.map((block) => block.id).join(" ");
+
+describe("hide time rules", () => {
+  it("accepts one stored form on a top section or a row and refuses the rest", () => {
+    const parse = (block: PageBlock, ...rest: PageBlock[]) => parseBlocks(placed(block, ...rest)).ok;
+    expect(parse(text("a", { hideAfter: END }))).toBe(true);
+    expect(parse(row("r", { hideAfter: END }), text("a", { layout: { rowId: "r", column: 0 } }))).toBe(true);
+    for (const hideAfter of ["2026-12-31", "2027-01-01T04:59:00Z", "", null, 1, "tomorrow"])
+      expect(parse(text("a", { hideAfter }))).toBe(false);
+    expect(parse(row("r"), text("a", { hideAfter: END, layout: { rowId: "r", column: 0 } }))).toBe(false);
+    expect(parse(text("a", { hideAfter: END, section: "home-passport-copy" }))).toBe(false);
+  });
+
+  it("belongs to Pages, not Posts", () => {
+    const blocks = placed(text("a", { hideAfter: END }));
+    expect(validateSection("genericPage", blocks)).toBeNull();
+    expect(validateSection("post", blocks)?.reason).toMatch(/only on Pages/);
+    expect(validateSection("post", placed(text("a")))).toBeNull();
+  });
+
+  it("needs the reader that knows the field", () => {
+    const blocks = placed(text("a", { hideAfter: END }));
+    expect(reader.pageReaderSupports(blocks, "contact", 3)).toBe(false);
+    expect(reader.pageReaderSupports(blocks, "contact", 4)).toBe(true);
+    expect(reader.pageReaderSupports(placed(text("a")), "contact", 0)).toBe(true);
+  });
+});
+
+describe("sections at a time", () => {
+  it("ends at the time itself, before and after", () => {
+    const blocks = placed(text("a"), text("notice", { hideAfter: END }), text("b"));
+    expect(ids(currentSections(blocks, end - 1))).toBe("a notice b");
+    expect(ids(currentSections(blocks, end))).toBe("a b");
+    expect(ids(currentSections(blocks, end + 1))).toBe("a b");
+    expect(sectionHasEnded({}, end)).toBe(false);
+  });
+
+  it("returns a page without hide times as it was", () => {
+    const blocks = [text("a"), divider("d1"), divider("d2"), text("b")];
+    expect(currentSections(blocks, end)).toEqual(blocks);
+  });
+
+  it("removes a whole row and keeps the row grammar", () => {
+    const blocks = placed(
+      row("r1", { hideAfter: END }),
+      text("a", { layout: { rowId: "r1", column: 0 } }),
+      row("r2"),
+      text("b", { layout: { rowId: "r2", column: 1 } }),
+    );
+    const left = currentSections(blocks, end);
+    expect(ids(left)).toBe("r2 b");
+    expect(parseBlocks(left).ok).toBe(true);
+  });
+
+  it.each([
+    ["between two dividers", "a | N | b", "a | b"],
+    ["first, with a divider below", "N | a", "a"],
+    ["last, with a divider above", "a | N", "a"],
+    ["alone between the ends", "N", ""],
+    ["two in a row", "a | N N | b", "a | b"],
+    ["only one of two is timed", "a | N b | c", "a | b | c"],
+    ["dividers that already touched", "a | | b N", "a | | b"],
+  ])("leaves no divider without content: %s", (_name, before, after) => {
+    const build = (value: string) =>
+      placed(
+        ...value
+          .split(" ")
+          .filter(Boolean)
+          .map((part, index) =>
+            part === "|" ? divider(`d${index}`) : text(`${part}${index}`, part === "N" ? { hideAfter: END } : {}),
+          ),
+      );
+    const shape = (blocks: readonly PageBlock[]) =>
+      blocks.map((block) => (block.type === "divider" ? "|" : block.id[0])).join(" ");
+    expect(shape(currentSections(build(before), end - 1))).toBe(before);
+    expect(shape(currentSections(build(before), end))).toBe(after);
+  });
+
+  it("removes one divider at a time when neighbors end at different times", () => {
+    const blocks = placed(
+      divider("d1"),
+      text("n1", { hideAfter: END }),
+      divider("d2"),
+      text("n2", { hideAfter: LATER }),
+      text("z"),
+    );
+    expect(ids(currentSections(blocks, end))).toBe("d1 n2 z");
+    expect(ids(currentSections(blocks, Date.parse(LATER)))).toBe("d1 z");
+  });
+});
+
+describe("the page projection", () => {
+  const NOW = new Date("2026-12-24T17:00:00.000Z");
+  const doc = (blocks: PageBlock[]): CmsPageDoc =>
+    ({
+      id: "contact",
+      title: "Contact",
+      description: "Reach us",
+      template: "genericPage",
+      status: "published",
+      publishAt: NOW.toISOString(),
+      version: 4,
+      blocks,
+      published: {
+        blocks,
+        metadata: { title: "Contact", description: "Reach us" },
+        publishedAt: NOW.toISOString(),
+        publishedBy: "editor-1",
+        sourceVersion: 4,
+      },
+    }) as unknown as CmsPageDoc;
+  it("drops the section at the time in the published page and in Preview, and keeps the title", () => {
+    const saved = doc(placed(text("notice", { hideAfter: END })));
+    for (const options of [{ mode: "published" as const }, { mode: "draft" as const, pageId: "contact" as const }]) {
+      expect(projectCmsPage(saved, { ...options, now: new Date(end - 1) })?.blocks).toHaveLength(1);
+      const after = projectCmsPage(saved, { ...options, now: new Date(end) });
+      expect(after).toMatchObject({ title: "Contact", description: "Reach us", blocks: [] });
+      expect(JSON.stringify(after)).not.toContain("notice");
+    }
+  });
+});
+
+describe("markup", () => {
+  const render = (blocks: PageBlock[]) =>
+    renderContentGroups(blocks, (block) => ({ html: `<p>${block.id}</p>` }))
+      .map(contentBlockHtml)
+      .join("");
+
+  it("does not change a section without a time", () => {
+    expect(render(placed(text("a")))).toBe(
+      '<div class="cms-block cms-block--prose" data-block-id="a" data-block-type="prose"><p>a</p></div>',
+    );
+  });
+
+  it("marks a timed section, keeps it out of search and puts the script last inside it", () => {
+    expect(render(placed(text("a", { hideAfter: END })))).toBe(
+      `<div class="cms-block cms-block--prose" data-block-id="a" data-block-type="prose" data-hide-after="${END}" data-schedule-pending data-pagefind-ignore="all"><p>a</p><script>${HIDE_SECTION_SCRIPT}</script></div>`,
+    );
+  });
+
+  it("keeps a timed link card out of a directory", () => {
+    const card = (id: string, extra = {}) =>
+      ({ id, type: "link_card", order: 0, visible: true, data: {}, ...extra }) as unknown as PageBlock;
+    const kinds = (blocks: PageBlock[]) =>
+      groupLinkCardDirectories(blocks.map((block) => ({ block, html: "" }))).map((group) =>
+        group.kind === "block" ? "card" : group.groups.length,
+      );
+    expect(kinds([card("a"), card("b"), card("c", { hideAfter: END }), card("d"), card("e")])).toEqual([2, "card", 2]);
+    expect(kinds([card("a"), card("b")])).toEqual([2]);
+  });
+
+  it("marks every kind of section on a service page", () => {
+    const service = (extra: Record<string, unknown>) =>
+      projectCmsServicePage({
+        frame: launchFallbackPages.watch!,
+        title: "Watch",
+        description: "Summary",
+        assets: {},
+        blocks: placed(
+          {
+            id: "cta",
+            type: "cta_row",
+            order: 0,
+            visible: true,
+            data: { ctas: [{ label: "Go", href: "/live/" }] },
+            ...extra,
+          } as unknown as PageBlock,
+          text("copy", extra),
+          divider("line"),
+          text("note", extra),
+        ),
+      });
+    const html = (page: ReturnType<typeof service>) =>
+      renderServiceBody(page)
+        .map((run) => ("html" in run ? run.html : ""))
+        .join("");
+    expect(html(service({}))).not.toMatch(/hide-after|<script/);
+    expect(html(service({ hideAfter: END })).match(/data-hide-after="/g)).toHaveLength(2);
+    expect(service({ hideAfter: END }).actionsHideAfter).toBe(END);
+    expect(renderServiceBody(service({ hideAfter: END })).filter((run) => "html" in run && run.timed)).toHaveLength(2);
+  });
+});
+
+describe("the script in the page", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+  });
+  function open(now: number, hideAfter = END) {
+    vi.setSystemTime(now);
+    document.body.innerHTML = `<main><p id="before"></p><div id="notice" data-hide-after="${hideAfter}" data-schedule-pending><p>Tonight</p><script type="text/plain"></script></div></main>`;
+    const listeners: Record<string, () => void> = {};
+    const shim = {
+      currentScript: document.querySelector("script"),
+      addEventListener: (name: string, listener: () => void) => (listeners[name] = listener),
+      removeEventListener: vi.fn(),
+    };
+    new Function("document", "addEventListener", "removeEventListener", HIDE_SECTION_SCRIPT)(
+      shim,
+      (name: string, listener: () => void) => (listeners[name] = listener),
+      vi.fn(),
+    );
+    return { notice: () => document.getElementById("notice"), listeners };
+  }
+
+  it("shows the section before the time and removes it at the time in an open tab", () => {
+    const { notice } = open(end - 60_000);
+    expect(notice()?.hasAttribute("data-schedule-pending")).toBe(false);
+    expect(document.querySelector("script")).toBeNull();
+    vi.advanceTimersByTime(59_999);
+    expect(notice()).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(notice()).toBeNull();
+    expect(document.getElementById("before")).not.toBeNull();
+  });
+
+  it("removes a passed section at once", () => {
+    expect(open(end).notice()).toBeNull();
+  });
+
+  it("waits for a time further away than one browser timer", () => {
+    const far = 60 * 86_400_000;
+    const { notice } = open(end - far);
+    vi.advanceTimersByTime(far - 1);
+    expect(notice()).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(notice()).toBeNull();
+  });
+
+  it("checks the time again when a sleeping tab comes back", () => {
+    const { notice, listeners } = open(end - 60_000);
+    vi.setSystemTime(end + 5);
+    listeners.visibilitychange();
+    expect(notice()).toBeNull();
+  });
+
+  it("is allowed by hash in both policies", () => {
+    expect(`sha256-${createHash("sha256").update(HIDE_SECTION_SCRIPT).digest("base64")}`).toBe(
+      HIDE_SECTION_SCRIPT_HASH,
+    );
+    const headers = readFileSync(join(process.cwd(), "public", "_headers"), "utf8");
+    for (const policy of [headers, SECURITY_HEADER_BASELINE["content-security-policy-report-only"]])
+      expect(policy).toContain(`'${HIDE_SECTION_SCRIPT_HASH}'`);
+  });
+});

@@ -18,6 +18,7 @@ import { parseDataTableForEditing } from "../../../packages/content-core/src/dat
 import { clampHeadingLevel } from "../../../packages/content-core/src/heading-outline";
 import { isNoticeAddedAt } from "../../../packages/content-core/src/document-list";
 import type { AdminBlock } from "./block-factory";
+import { withHideAfter } from "./hide-after";
 import { recordsEqual } from "./record-equality";
 import {
   editContentRows,
@@ -65,6 +66,7 @@ export type UndoEntry<B extends AdminBlock = AdminBlock> =
   | { kind: "restoreData"; id: string; fields: Record<string, unknown>; overlaySafe: string[] }
   | { kind: "restoreLiveBlogSidebar"; id: string; sidebar: boolean }
   | { kind: "restoreVisible"; id: string; visible: boolean; ids?: string[] }
+  | { kind: "restoreHideAfter"; id: string; hideAfter?: string }
   | { kind: "restoreBlock"; block: AdminBlock };
 
 // These plain controls are stored inside rich text, but do not have a TipTap
@@ -493,6 +495,8 @@ export type BlockEditorAction =
   // assembler filters on it, and the editor shows every block with its visibility control.
   | { kind: "setLiveBlogSidebar"; id: string; sidebar: boolean }
   | { kind: "setVisible"; id: string; visible: boolean; homeSection?: boolean }
+  // Set or clear the time after which readers stop seeing a page section (#2305).
+  | { kind: "setHideAfter"; id: string; hideAfter?: string }
   | { kind: "replaceBlock"; id: string; type: BlockType; data: Record<string, unknown> }
   // Reconcile the server's canonical ids onto the live list after a save (#515). The server
   // owns each block's id and returns them for the blocks the save sent; `idMap` maps each
@@ -645,6 +649,14 @@ function applyHistoryEntry(
         ...(entry.ids ? { ids: entry.ids } : {}),
       },
     };
+  }
+  if (entry.kind === "restoreHideAfter") {
+    const target = blocks.find((block) => block.id === entry.id);
+    if (!target) return { error: "That content is no longer on the page." };
+    const next = blocks.map((block) => (block.id === entry.id ? withHideAfter(block, entry.hideAfter) : block));
+    const invalid = validateSection(section, next);
+    if (invalid) return { error: invalid.reason };
+    return { blocks: next, inverse: { ...entry, hideAfter: target.hideAfter } };
   }
   if (entry.kind === "restoreBlock") {
     const target = blocks.find((block) => block.id === entry.block.id);
@@ -829,6 +841,7 @@ function reconcileEntryId(
   if (
     entry.kind === "restoreData" ||
     entry.kind === "restoreVisible" ||
+    entry.kind === "restoreHideAfter" ||
     entry.kind === "restoreHomeText" ||
     entry.kind === "restoreLiveBlogSidebar"
   ) {
@@ -1000,6 +1013,16 @@ export function blockEditorReducer(
         redo: [],
         coalesce: null,
       };
+    }
+    case "setHideAfter": {
+      const target = state.blocks.find((block) => block.id === action.id);
+      if (!target || target.hideAfter === action.hideAfter) return state;
+      const blocks = state.blocks.map((block) =>
+        block.id === action.id ? withHideAfter(block, action.hideAfter) : block,
+      );
+      const invalid = validateSection(section, blocks);
+      if (invalid) return { ...state, error: invalid.reason };
+      return pushHistory(state, blocks, { kind: "restoreHideAfter", id: action.id, hideAfter: target.hideAfter }, null);
     }
     case "reconcileIds": {
       const idMap = action.idMap;

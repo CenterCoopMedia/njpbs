@@ -9,7 +9,7 @@ import { RetainedEditorHost } from "./RetainedEditorHost";
 import { EditorOverlayOwner } from "./EditorOverlayOwner";
 import { EditorInlineWriting } from "../context/EditorInlineWriting";
 import { BLOCK_TYPE_ICONS } from "./ContentPicker";
-import { Menu, type MenuItem } from "./ui/Menu";
+import type { MenuItem } from "./ui/Menu";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { outlineSummary, outlineTypeLabel } from "../lib/content-outline";
@@ -27,6 +27,7 @@ import { blockHasSettings } from "../lib/block-settings";
 import type { RemovalPrompt } from "../lib/destructive-actions";
 import type { MediaCategoryDefinition } from "../lib/functions";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
+import { HideAfterLabel, HideAfterMenu } from "./HideAfterControl";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
 import { Button, InlineMessage, Panel } from "./ui/Primitives";
@@ -116,6 +117,7 @@ export const BlockCard = memo(function BlockCard({
   onConfirmRemove,
   removalPrompt,
   onToggleVisible,
+  onHideAfter,
   textLinkActions = false,
   homeShelf = false,
   arrangeHomeSection = false,
@@ -125,6 +127,8 @@ export const BlockCard = memo(function BlockCard({
   loadHomeSources,
 }: {
   block: AdminBlock;
+  /** Pages only: set or clear the time after which readers stop seeing the section. */
+  onHideAfter?: (id: string, hideAfter: string | undefined) => void;
   onLiveBlogSidebar?: (id: string, sidebar: boolean) => void;
   onReportingSelectionChange?: BlockReportingSelectionHandler;
   placementControls?: ReactNode;
@@ -294,6 +298,9 @@ export const BlockCard = memo(function BlockCard({
       else view.openPane("details", "selection");
     } else setOpen(true);
   }
+  const hideAfterLabel = block.hideAfter ? (
+    <HideAfterLabel hideAfter={block.hideAfter} className="block-card-hidden-flag" />
+  ) : null;
   const menuItems: MenuItem[] = [
     {
       key: "details",
@@ -487,8 +494,9 @@ export const BlockCard = memo(function BlockCard({
                   Hidden from page
                 </span>
               ) : null}
+              {hideAfterLabel}
             </>
-          ) : separateTitle || !block.visible ? (
+          ) : separateTitle || !block.visible || block.hideAfter ? (
             <>
               {separateTitle ? (
                 <span className="block-card-title" id={regionId} title={staffTitle}>
@@ -500,6 +508,7 @@ export const BlockCard = memo(function BlockCard({
                   Hidden from page
                 </span>
               ) : null}
+              {hideAfterLabel}
             </>
           ) : undefined
         }
@@ -527,8 +536,10 @@ export const BlockCard = memo(function BlockCard({
               onClick={beginEditing}
             />
             {view?.kind ? (
-              <Menu
-                variant="ghost"
+              <HideAfterMenu
+                block={block}
+                name={actionName}
+                onHideAfter={onHideAfter}
                 label={`${actionName} actions`}
                 items={menuItems}
                 disabled={readOnly}

@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
-import { Menu } from "./ui/Menu";
 import { createPortal } from "react-dom";
 import { LIVE_BLOG_SIDEBAR } from "../../../packages/content-core/src/live-blog-layout";
 import { groupContentRows } from "../../../packages/content-core/src/content-layout";
@@ -26,6 +25,7 @@ import { ReorderHandle } from "./ReorderHandle";
 import { Icon } from "./ui/Icon";
 import { ActionControl } from "./ui/ActionControl";
 import { EditorFrameHeader } from "./EditorFrameHeader";
+import { HideAfterLabel, HideAfterMenu } from "./HideAfterControl";
 import { AddContent } from "./ContentPicker";
 import { MoveContentDialog } from "./MoveContentDialog";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
@@ -77,6 +77,7 @@ interface ContentRowCanvasProps {
   onRemove: (id: string) => void;
   onDuplicate: (id: string, column?: number) => void;
   onToggleVisible: (id: string) => void;
+  onHideAfter?: (id: string, hideAfter: string | undefined) => void;
 }
 
 type PlacementState = Pick<ContentRowCanvasProps, "blocks" | "onMove" | "renderKey"> & {
@@ -128,6 +129,7 @@ export function ContentRowCanvas({
   onRemove,
   onDuplicate,
   onToggleVisible,
+  onHideAfter,
 }: ContentRowCanvasProps) {
   const view = useEditorWorkspaceView();
   const canEditCustomHtml = useContext(CustomHtmlEditing);
@@ -379,6 +381,9 @@ export function ContentRowCanvas({
                     <>
                       {view?.kind ? "Row" : "Span"} {rowNumber}
                       {!row.visible ? <span className="content-row-hidden-label">Hidden</span> : null}
+                      {row.hideAfter ? (
+                        <HideAfterLabel hideAfter={row.hideAfter} className="content-row-hidden-label" />
+                      ) : null}
                     </>
                   }
                   meta={
@@ -430,8 +435,10 @@ export function ContentRowCanvas({
                           <Icon name="content" />
                         </Button>
                       ) : (
-                        <Menu
-                          variant="ghost"
+                        <HideAfterMenu
+                          block={row}
+                          name={`row ${rowNumber}`}
+                          onHideAfter={onHideAfter}
                           label={`Row ${rowNumber} actions`}
                           disabled={readOnly}
                           items={[

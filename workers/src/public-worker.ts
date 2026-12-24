@@ -7,6 +7,7 @@ import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS } from "../../packages/content-core/s
 export { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { hasVideoPlayer } from "../../packages/content-core/src/video-page";
 import { generatedHeadingLevelAt, renderBlock } from "../../packages/content-core/src/content-render";
+import { currentSections, timedSectionIds } from "../../packages/content-core/src/section-hide";
 import { contentBlockHtml, renderContentGroups } from "../../packages/content-core/src/content-row-render";
 import { createReadingSections } from "../../packages/content-core/src/reading-sections";
 import { contactPageFallback } from "../../packages/content-core/src/contact-page-fallback";
@@ -271,7 +272,11 @@ async function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise
 function renderedBlocks(page: ContactRenderPage): string {
   // The runtime Contact page reuses a built shell that may load analytics, so it
   // never plays a video (VPPA, #2751). A video block on Contact renders nothing.
-  const blocks = page.blocks.filter((block) => block.type !== "video");
+  const blocks = currentSections(
+    page.blocks.filter((block) => block.type !== "video"),
+    Date.now(),
+  );
+  const timedIds = timedSectionIds(blocks);
   const readingSections = page.publishedLayout === "reading" ? createReadingSections() : undefined;
   const groups = renderContentGroups(blocks, (block, index) => {
     const generatedHeadingLevel = generatedHeadingLevelAt(blocks, index);
@@ -279,7 +284,7 @@ function renderedBlocks(page: ContactRenderPage): string {
       generatedHeadingLevel,
       html: renderBlock(block, {
         generatedHeadingLevel,
-        sectionHeadingId: readingSections?.addHeading,
+        sectionHeadingId: timedIds.has(block.layout?.rowId ?? block.id) ? undefined : readingSections?.addHeading,
         resolveAsset: (assetId) => page.assets[assetId] ?? null,
       }),
     };

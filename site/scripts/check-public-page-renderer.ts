@@ -73,6 +73,46 @@ execFileSync(
     },
   },
 );
+/** A section with a hide time, on a page of ordinary sections and on a service page (#2305). */
+async function checkHideAfter(render: (content: unknown) => Promise<string>) {
+  const hideAfter = "2026-10-13T03:59:00.000Z";
+  const html = async (pageId: string, blocks: PageBlock[], at: Date) => {
+    const read = publishedPageRead(pageId, rendererSha);
+    read.page.blocks = blocks.map((block, order) => ({ ...block, order }));
+    return render(await projectPublishedPageRead(read, pageId, rendererSha, at));
+  };
+  const prose = (id: string, extra: Partial<PageBlock> = {}) =>
+    ({
+      id,
+      type: "prose",
+      visible: true,
+      data: {
+        content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Words of ${id}` }] }] },
+      },
+      ...extra,
+    }) as PageBlock;
+  const line = (id: string) => ({ id, type: "divider", visible: true, data: {} }) as PageBlock;
+  const ended = new Date(hideAfter);
+  for (const pageId of ["contact", "about"]) {
+    const lead = pageId === "about" ? [pageCompositionSeed("about")!.blocks[0]!] : [];
+    const timed = [...lead, prose("first"), line("line-1"), prose("notice", { hideAfter }), line("line-2"), prose("z")];
+    const plain = [...lead, prose("first"), line("line-1"), prose("z")];
+    const before = await html(pageId, timed, now);
+    assert.match(before, /Words of notice/);
+    assert.equal(
+      (before.match(/data-hide-after="/g) ?? []).length,
+      2,
+      "The section and its spare divider have the time",
+    );
+    // After the time the page is the page that staff would have without the section.
+    assert.equal(await html(pageId, timed, ended), await html(pageId, plain, ended), `${pageId} after the hide time`);
+    const plainHtml = await html(pageId, plain, now);
+    assert.doesNotMatch(plainHtml, /data-hide-after|data-timed-sections/, "Pages without a time do not change");
+    const only = await html(pageId, [prose("notice", { hideAfter })], ended);
+    assert.doesNotMatch(only, /Words of notice/);
+    assert.match(only, /<h1[^>]*>[^<]*Published Page &amp; context/, "The title stays when every section has ended");
+  }
+}
 const reads = pageIds.map((pageId) => publishedPageRead(pageId, rendererSha));
 const sources = retainedHomeSources(rendererSha);
 const originalHomeRead = publishedPageRead("home", rendererSha);
@@ -290,6 +330,7 @@ try {
     assert.equal(html.includes('data-page-theme="nj-decides"'), scenario.heading);
     assert.equal(html.includes('aria-label="Election announcement"'), scenario.enabled && !scenario.heading);
   }
+  await checkHideAfter(compiled.renderPublishedPage);
   const aboutRead = publishedPageRead("about", rendererSha);
   const [aboutActions, ...aboutSections] = pageCompositionSeed("about")!.blocks;
   const added = [
