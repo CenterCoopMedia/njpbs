@@ -286,7 +286,8 @@ function retryableSettingsRecovery(error) {
   );
 }
 
-// A settled context wakes recovery for the current published settings only.
+// A settled context wakes recovery for the current published settings only. It starts an update again that a
+// newer context or a release interrupted.
 // Each retry uses the existing deterministic successor and its own consumer proof.
 async function resumeSupersededSettingsAfterContext({ firestore, operationId, log = logger }) {
   const sourceRefs = [...PUBLIC_SETTINGS_IDS].map((id) => firestore.doc(`cmsSettings/${id}`));
@@ -325,9 +326,13 @@ async function resumeSupersededSettingsAfterContext({ firestore, operationId, lo
           sourceVersion: published.sourceVersion,
           settings: { published },
         });
-        if (!accepted || !contextSuperseded(accepted.queue)) return;
+        if (!accepted) return;
         const original = accepted.queue.settingsPublication;
-        if (newer.publicContext.contextRevision <= original.contextRevision) return;
+        // The proof of a publication ends with its renderer, so a release leaves an open one without a next check.
+        const interrupted = contextSuperseded(accepted.queue)
+          ? newer.publicContext.contextRevision > original.contextRevision
+          : accepted.publication.status === "pending" && original.rendererSha !== root.data().activeCommitSha;
+        if (!interrupted) return;
         const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction, root);
         const current = {
           rendererSha: runtime.release,
