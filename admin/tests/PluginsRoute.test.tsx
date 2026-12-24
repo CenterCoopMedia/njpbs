@@ -147,8 +147,8 @@ describe("plugin library", () => {
     expect(within(card).getByText("Figures for New Jersey stories.")).toBeInTheDocument();
     expect(within(card).getByText("Off")).toBeInTheDocument();
     expect(within(card).getByText("DH")).toBeInTheDocument();
-    // One plugin leaves room for the steps that explain plugins.
-    const steps = screen.getByText("How plugins work").closest("details")!;
+    // The steps that explain plugins come after the staff requests answer, so they never move.
+    const steps = (await screen.findByText("How plugins work")).closest("details")!;
     expect(steps).not.toHaveAttribute("open");
     expect(within(steps).getByText("Boardwalk data plugin template on GitHub"))
       .toHaveAttribute("href", "https://github.com/CenterCoopMedia/boardwalk-plugin-template");

@@ -1096,10 +1096,30 @@ tr:focus-within .browse-row-inline {
     justify-content: flex-start;
   }
 
+  /* The two actions share one line. The menu of New content opens over the width of both. */
   .content-browse-heading-actions:has(> .content-library-create) {
-    flex-direction: column;
-    align-items: stretch;
-    min-width: 0;
+    position: relative;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .content-browse-heading-actions:has(> .content-library-create) > .content-library-create {
+    position: static;
+  }
+
+  /* A text-only link starts on the page margin, as the buttons above it do. */
+  .workspace-browse-toolbar .content-library-primary-actions > .button-ghost {
+    justify-self: start;
+    width: auto;
+    margin-inline-start: -11px;
+  }
+
+  /* Each record is a card on the page, so the table has no surface of its own. */
+  .record-list .table-frame:has(> .browse-table),
+  .record-list .data-table.browse-table {
+    border: 0;
+    background: transparent;
   }
 
   .content-browse-frame.table-frame {

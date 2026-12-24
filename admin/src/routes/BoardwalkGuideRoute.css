@@ -11,7 +11,6 @@
 
 .admin-guide-search {
   position: relative;
-  width: min(52rem, 100%);
   margin-bottom: var(--space-4);
 }
 

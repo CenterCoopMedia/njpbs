@@ -110,3 +110,41 @@ for (const [id, inner] of BOXES) {
     for (const side of sides) expect(side).toEqual(["0px", "0px", "0px"]);
   });
 }
+
+test("the two actions of the library share one line on a phone, and the menu stays on the page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/gallery.html?embed=browsing-family-shell&family=library&frame=shell");
+  const create = page.getByRole("button", { name: "New content" });
+  const datasets = page.getByRole("button", { name: "Datasets" });
+  await expect(create).toBeVisible();
+  expect((await create.boundingBox())!.y).toBeCloseTo((await datasets.boundingBox())!.y, 0);
+  await create.click();
+  const menu = (await page.getByRole("navigation", { name: "Create a content record" }).boundingBox())!;
+  expect(menu.x).toBeCloseTo(16, 0);
+  expect(menu.x + menu.width).toBeCloseTo(374, 0);
+  expect(menu.y).toBeGreaterThanOrEqual((await create.boundingBox())!.y + 36);
+});
+
+test("the record cards of a phone list lie on the page, without a white box behind them", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/gallery.html?embed=browsing-family-shell&family=record-list&frame=shell");
+  const table = page.locator(".record-list .browse-table");
+  await expect(table).toBeVisible();
+  for (const box of [table, page.locator(".record-list .table-frame")]) {
+    await expect(box).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  }
+  expect((await table.locator(".content-index-row").first().boundingBox())!.x).toBeCloseTo(16, 0);
+});
+
+for (const width of [390, 1440]) {
+  test(`an activity name stands on the middle line of its icon at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/gallery.html?embed=activity-populated&frame=shell");
+    const middle = async (selector: string) => {
+      const box = (await page.locator(selector).first().boundingBox())!;
+      return box.y + box.height / 2;
+    };
+    await expect(page.locator(".activity-card").first()).toBeVisible();
+    expect(Math.abs((await middle(".activity-card h4")) - (await middle(".activity-event-icon")))).toBeLessThan(2);
+  });
+}

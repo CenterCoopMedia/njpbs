@@ -17,10 +17,6 @@
   display: grid;
   gap: var(--space-2);
 }
-.boardwalk-usage-toolbar select {
-  min-height: 44px;
-  max-width: 100%;
-}
 .boardwalk-usage section {
   min-width: 0;
 }

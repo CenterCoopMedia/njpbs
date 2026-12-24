@@ -76,6 +76,15 @@
   color: var(--cms-ink-secondary);
 }
 
+/* The way back to the list, on its own line above the title. */
+.layout-back {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 1.5rem;
+  margin-block-end: var(--cms-space-2);
+}
+
 /* A text-only button at the start of a row: its label, not its invisible box, meets the margin. */
 .layout-flush.button {
   margin-inline-start: calc(-1 * var(--cms-space-3));

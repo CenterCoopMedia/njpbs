@@ -5,12 +5,66 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <title>Page not found | Boardwalk</title>
+    <link rel="icon" href="/favicon.png" />
+    <!-- This file is served without the app, so it carries its own copy of the app's colors, font and margins. -->
+    <style>
+      @font-face {
+        font-family: "PBS Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("/brand/fonts/PBSSans.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "PBS Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("/brand/fonts/PBSSans-Bold.woff2") format("woff2");
+      }
+      body {
+        margin: 0;
+        background: #e6ebf0;
+        color: #13223b;
+        font: 400 1rem/1.5 "PBS Sans", system-ui, sans-serif;
+      }
+      main {
+        padding: 1rem;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        line-height: 1.25;
+      }
+      p {
+        margin: 0.25rem 0 1rem;
+        color: #344764;
+      }
+      a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        border-radius: 0.25rem;
+        padding: 0 1rem;
+        background: #2638c4;
+        color: #fff;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      a:focus-visible {
+        outline: 2px solid #2638c4;
+        outline-offset: 2px;
+      }
+      @media (min-width: 721px) {
+        main {
+          padding: 1.5rem;
+        }
+      }
+    </style>
   </head>
   <body>
     <main>
-      <h1>Page not found</h1>
-      <p>The requested Admin page does not exist.</p>
-      <p><a href="/">Return to Boardwalk</a></p>
+      <h1>This page doesn't exist</h1>
+      <p>The address you followed isn't part of Boardwalk. It may have changed, or the link may be wrong.</p>
+      <a href="/">Go to newsroom home</a>
     </main>
   </body>
 </html>

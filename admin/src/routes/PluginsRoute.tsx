@@ -1210,9 +1210,22 @@ function AskDialog({
 
 /**
  * Requests from staff, for admins, at the end of the library so nothing above them moves when they
- * load. One read returns them all; a refresh replaces the list, and a failed read shows here with a retry.
+ * load. The box is as high as its list, so the parts below it (the children) wait for the first
+ * answer. One read returns them all; a refresh replaces the list, and a failed read shows here with
+ * a retry.
  */
-function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boolean; revision: number }) {
+function PluginRequests({
+  api,
+  admin,
+  revision,
+  children,
+}: {
+  api: PluginApi;
+  admin: boolean;
+  revision: number;
+  children: ReactNode;
+}) {
+  const [settled, setSettled] = useState(!admin);
   const [list, setList] = useState<{ requests: PluginRequest[]; more: boolean } | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -1231,9 +1244,12 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
         // already cleared, and the next read drops it (coordinator ruling on #1213: accepted).
         setList(result);
         setCleared({});
+        setSettled(true);
       },
       () => {
-        if (active) setLoadError(true);
+        if (!active) return;
+        setLoadError(true);
+        setSettled(true);
       },
     );
     return () => {
@@ -1261,46 +1277,49 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
       <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
     </InlineMessage>
   ) : null;
-  if (!admin) return null;
+  if (!admin) return children;
   return (
-    <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
-      <h3 id="plugins-requests-title">Requests from staff</h3>
-      {list?.more ? (
-        <p className="plugins-muted">
-          There are more than {list.requests.length} requests. The oldest show as you clear handled ones.
-        </p>
-      ) : null}
-      {!failure && !list?.requests.length ? (
-        <p className="plugins-muted">{list ? "None yet" : "Loading requests"}</p>
-      ) : null}
-      <ul>
-        {list?.requests.map((request) => (
-          <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
-            <div>
-              <strong>{request.pluginName ?? "A new plugin"}</strong>
-              <span className="plugins-muted">
-                {request.requestedByName ?? "A staff member"} · {dateLabel(request.requestedAt)}
-              </span>
-              <p>{request.note}</p>
-            </div>
-            {/* A cleared row stays in place with a badge, so the rows below it never move. */}
-            {cleared[request.id] ? (
-              <StatusBadge tone="neutral">Cleared</StatusBadge>
-            ) : (
-              <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request)}>
-                Clear
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {error ? (
-        <InlineMessage tone="error" title="Not cleared">
-          {error}
-        </InlineMessage>
-      ) : null}
-      {failure}
-    </Panel>
+    <>
+      <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
+        <h3 id="plugins-requests-title">Requests from staff</h3>
+        {list?.more ? (
+          <p className="plugins-muted">
+            There are more than {list.requests.length} requests. The oldest show as you clear handled ones.
+          </p>
+        ) : null}
+        {!failure && !list?.requests.length ? (
+          <p className="plugins-muted">{list ? "None yet" : "Loading requests"}</p>
+        ) : null}
+        <ul>
+          {list?.requests.map((request) => (
+            <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
+              <div>
+                <strong>{request.pluginName ?? "A new plugin"}</strong>
+                <span className="plugins-muted">
+                  {request.requestedByName ?? "A staff member"} · {dateLabel(request.requestedAt)}
+                </span>
+                <p>{request.note}</p>
+              </div>
+              {/* A cleared row stays in place with a badge, so the rows below it never move. */}
+              {cleared[request.id] ? (
+                <StatusBadge tone="neutral">Cleared</StatusBadge>
+              ) : (
+                <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request)}>
+                  Clear
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {error ? (
+          <InlineMessage tone="error" title="Not cleared">
+            {error}
+          </InlineMessage>
+        ) : null}
+        {failure}
+      </Panel>
+      {settled ? children : null}
+    </>
   );
 }
 
@@ -2640,8 +2659,11 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
             </Button>
           ) : null}
           {plugins ? failure : null}
-          {plugins ? <PluginRequests api={api} admin={admin} revision={revision} /> : null}
-          {plugins ? <HowPluginsWork admin={admin} /> : null}
+          {plugins ? (
+            <PluginRequests api={api} admin={admin} revision={revision}>
+              <HowPluginsWork admin={admin} />
+            </PluginRequests>
+          ) : null}
         </section>
       )}
       <InstallDialog

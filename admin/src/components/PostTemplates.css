@@ -73,16 +73,6 @@
 .post-templates-page > .post-template-fields {
   margin: 0;
 }
-.post-templates-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: start;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-.post-templates-heading h1 {
-  margin: 0;
-}
 .post-template-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));

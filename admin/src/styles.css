@@ -9373,7 +9373,7 @@
   }
 
   .reports-toolbar {
-    flex-direction: column;
+    flex-flow: column nowrap;
   }
 
   .reports-toolbar > .button {
