@@ -43,7 +43,8 @@ published Post has. It leaves out stories that are already Posts.
   `--kept-photos kept.json`, a JSON list of WordPress attachment ids, names the maps that stay.
   Old videos keep their stills, also a video in an article.
 - `--gone-players gone.json` is a JSON list of video, recording and chart ids that their services no
-  longer have. The story shows its other player or its text, and no empty box.
+  longer have. The story shows its other player or its text, and no empty box. A story that has
+  nothing else says in one line that the video, recording or chart is no longer available.
 - The public site serves an archive story at `/njspotlight/<slug>/` when no Post
   answers there.
 - In Boardwalk, **Posts > NJ Spotlight archive** searches titles, bylines and dates.

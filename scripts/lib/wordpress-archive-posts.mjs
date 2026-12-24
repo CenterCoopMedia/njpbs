@@ -57,7 +57,8 @@ export function importExclusion(story, only = null) {
   // WordPress sends readers of these stories to another page.
   if (/^https?:\/\//.test(story.meta._redirect ?? "")) return "redirect";
   const text = plainHtml(story.html.replace(/\[[^\]]*\]/g, " ")).replace(/https?:\/\/\S+/g, " ");
-  if (story.postType === "njt_video" && !storyVideoUrl(story) && !letters(text)) return "no-player-or-text";
+  if (story.postType === "njt_video" && !story.lostVideo && !storyVideoUrl(story) && !letters(text))
+    return "no-player-or-text";
   return null;
 }
 
@@ -379,12 +380,27 @@ function bylineLine(story, names) {
     .replace(/, ([^,]*)$/, " and $1");
 }
 
+const playerUrl = ({ type, data }) =>
+  type === "embed" ? data.url : type === "html" && /^<iframe src="([^"]+)"[^>]*><\/iframe>$/.exec(data.html)?.[1];
+
 /** Whether a block is the player of a video, recording or chart that no longer exists. */
-function playsGone({ type, data }, gonePlayers) {
-  const url =
-    type === "embed" ? data.url : type === "html" && /^<iframe src="([^"]+)"[^>]*><\/iframe>$/.exec(data.html)?.[1];
-  const ids = url ? url.replace(/%[\da-f]{2}/gi, " ").split(/[^\w-]+/) : [];
+function playsGone(block, gonePlayers) {
+  const ids = playerUrl(block)
+    ? playerUrl(block)
+        .replace(/%[\da-f]{2}/gi, " ")
+        .split(/[^\w-]+/)
+    : [];
   return ids.some((id) => gonePlayers.has(id));
+}
+
+/** A story whose lost player was all it had says so in one line. The boxes about its authors are not the story. */
+function withLostLine(story, blocks, player) {
+  if (storyVideoUrl(story) || blocks.some(({ type }) => type !== "bio_card")) return blocks;
+  const url = player ? playerUrl(player) : "";
+  const kind = /soundcloud/.test(url) ? "recording" : /infogram|flourish/.test(url) ? "chart" : "video";
+  const content = [{ type: "text", text: `This ${kind} is no longer available.` }];
+  const data = { content: { type: "doc", content: [{ type: "paragraph", content }] } };
+  return [{ id: "lost-player", type: "prose", visible: true, data }, ...blocks];
 }
 
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
@@ -419,11 +435,13 @@ function convertWithPhotos(story, { source, lookup, media, links, names, hidesPh
   const ordered = (list) => list.map((block, order) => ({ ...block, order }));
   // A player with nothing to play is an empty box.
   const shown = converted.filter((block) => !playsGone(block, gonePlayers));
-  const blocks = ordered(withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters)));
+  const text = withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters));
+  const lost = converted.find((block) => !shown.includes(block));
+  const blocks = ordered(lost || story.lostVideo ? withLostLine(story, text, lost) : text);
+  const video = storyVideoUrl(story);
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
   const featured = attachment ? media.find(attachment.attachmentUrl) : null;
   const image = featured?.kind === "image" ? featured : null;
-  const video = storyVideoUrl(story);
   if (video) {
     const title = storyTitle(story).slice(0, LEAD_TITLE_MAX);
     const lead = { kind: "embed", data: { url: video, title }, ...(image ? { posterAssetId: image.assetId } : {}) };
@@ -438,10 +456,10 @@ function convertWithPhotos(story, { source, lookup, media, links, names, hidesPh
   const repeated = wide ? blocks.find(isLead) : undefined;
   const recorded = termLabel(wordpressTypography(image.description));
   const body = blocks.filter((block) => block !== repeated);
-  const text = wide
+  const rest = wide
     ? withoutRepeatedLine(body, [recorded, image.credit, `${recorded} ${image.credit}`].filter(letters))
     : body;
-  const useRecorded = (!repeated || text !== body) && !isFileLabel(recorded, attachment);
+  const useRecorded = (!repeated || rest !== body) && !isFileLabel(recorded, attachment);
   const alt = (repeated?.data.alt || termLabel(image.altText)).slice(0, LEAD_ALT_MAX);
   // An opening photo cannot hold a longer caption. The photo in the text can, so it stays there.
   if (repeated?.data.caption?.length > LEAD_CAPTION_MAX) return { blocks, report, leadMedia: null };
@@ -452,7 +470,7 @@ function convertWithPhotos(story, { source, lookup, media, links, names, hidesPh
   };
   if (!isPostLeadMedia(lead, false)) return { blocks, report, leadMedia: null };
   return {
-    blocks: ordered(text),
+    blocks: ordered(rest),
     report,
     leadMedia: lead,
   };
