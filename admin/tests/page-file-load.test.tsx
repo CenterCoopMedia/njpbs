@@ -195,6 +195,21 @@ describe("page file recovery", () => {
       expect(load).toHaveBeenCalledOnce();
     });
 
+    it("stops a request that hangs at the end of the wait", async () => {
+      const deadline = vi.spyOn(AbortSignal, "timeout").mockImplementation((time) => {
+        const stop = new AbortController();
+        setTimeout(() => stop.abort(), time);
+        return stop.signal;
+      });
+      vi.stubGlobal("fetch", (_url: URL, init: RequestInit) => new Promise((_done, fail) => {
+        init.signal!.addEventListener("abort", () => fail(new DOMException("late", "TimeoutError")));
+      }));
+      const failed = loadPageFile(() => Promise.reject(missing(file))).catch(error => error);
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(await failed).toMatchObject({ missingAfterRelease: true });
+      expect(deadline).toHaveBeenCalledExactlyOnceWith(8_000);
+    });
+
     it("asks no other origin, and opens no page without its styles", async () => {
       const fetcher = answers(200);
       const elsewhere = vi.fn(() => Promise.reject(missing("https://cms.example/assets/QueueRoute-b3.js")));

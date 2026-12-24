@@ -47,7 +47,9 @@ async function pageFileArrives(file: string): Promise<boolean> {
   if (url.origin !== window.location.origin) return false;
   for (const end = Date.now() + WAIT_MS; ;) {
     try {
-      if ((await fetch(url, { method: "HEAD", cache: "no-store" })).ok) return true;
+      // A request that hangs must not hold the reload message past the wait.
+      const signal = AbortSignal.timeout(Math.max(1_000, end - Date.now()));
+      if ((await fetch(url, { method: "HEAD", cache: "no-store", signal })).ok) return true;
     } catch {
       return false;
     }

@@ -18,9 +18,21 @@ const FILES: Record<string, [type: string, body: string]> = {
   "main-cccccccc.css": ["text/css", "h1 { color: rgb(1, 2, 3); }"],
 };
 
+const watchShifts = () => {
+  const store = window as unknown as { shifts: number };
+  store.shifts = 0;
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries() as unknown as { value: number }[]) store.shifts += entry.value;
+  }).observe({ type: "layout-shift", buffered: true });
+};
+/** The layout-shift check: nothing that is on screen may move. */
+const expectStill = async (page: Page) =>
+  expect(await page.evaluate(() => (window as unknown as { shifts: number }).shifts)).toBeLessThan(0.01);
+
 /** Answers 404 for a file until its number of requests is used up. Returns the count of page loads. */
 async function serve(page: Page, missing: Record<string, number>) {
   const seen = { loads: 0 };
+  await page.addInitScript(watchShifts);
   await page.route(`${SITE}/**`, (route) => {
     const name = new URL(route.request().url()).pathname.replace("/assets/", "");
     if (name === "/") {
@@ -43,8 +55,10 @@ for (const file of ["main-aaaaaaaa.js", "react-bbbbbbbb.js"]) {
     await page.goto(SITE);
     await expect(page.getByRole("status")).toHaveText("Boardwalk is starting. This can take a moment after an update.");
     await page.screenshot({ path: testInfo.outputPath("starting.png") });
+    await expectStill(page);
     await expect(page.getByRole("heading", { name: "Home" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("status")).toHaveCount(0);
+    await expectStill(page);
     expect(seen.loads).toBe(2);
   });
 }
@@ -78,6 +92,27 @@ test("a file that fails after the start does not reload the page", async ({ page
   expect(seen.loads).toBe(1);
 });
 
+test("the last message stays when the files come back but no reload is left", async ({ page }) => {
+  await serve(page, { "main-aaaaaaaa.js": 1 });
+  await page.addInitScript(() =>
+    sessionStorage.setItem("njpbs:start-reloads", JSON.stringify([Date.now(), Date.now(), Date.now()])));
+  await page.goto(SITE);
+  const button = page.getByRole("button", { name: "Reload the page" });
+  await expect(button).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(button).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Boardwalk could not start.");
+  await expectStill(page);
+});
+
+test("a check that hangs does not hold the page in the starting message", async ({ page }) => {
+  await serve(page, { "main-aaaaaaaa.js": Number.POSITIVE_INFINITY });
+  await page.route(`${SITE}/assets/main-aaaaaaaa.js`, (route) => route.request().method() === "HEAD" ? undefined : route.fallback());
+  await page.addInitScript(() => sessionStorage.setItem("njpbs:start-reloads", JSON.stringify([Date.now()])));
+  await page.goto(SITE);
+  await expect(page.getByRole("button", { name: "Reload the page" })).toBeVisible({ timeout: 25_000 });
+});
+
 for (const width of [1440, 390]) {
   test(`a lasting fault ends with a message and a button at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
@@ -92,6 +127,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole("status")).toContainText("Boardwalk could not start. Check your connection, then reload the page.");
     expect(seen.loads).toBe(2);
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expectStill(page);
     await page.screenshot({ path: testInfo.outputPath(`start-fault-${width}.png`) });
     await page.keyboard.press("Tab");
     await expect(button).toBeFocused();
