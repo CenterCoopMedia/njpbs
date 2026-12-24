@@ -44,6 +44,13 @@ function fixture() {
 }
 
 describe("Post template field contract", () => {
+  it("keeps what a data figure shows in a content template, and nothing of it in a layout template", () => {
+    const data = { datasetId: "rate", version: { mode: "latestApproved" }, display: "expanded",
+      options: { only: "chart", heading: "Rent keeps rising", method: false } };
+    const source = { ...fixture(), blocks: [{ id: "figure", type: "data_figure", data, order: 0, visible: true }] };
+    expect(capturePost(source, "content").blocks[0].data).toEqual(data);
+    expect(capturePost(source, "layout").blocks[0].data).not.toHaveProperty("options");
+  });
   it("retains canonical structure and starter content while clearing story and access state", () => {
     const source = fixture();
     const snapshot = capturePost(source, "content");
