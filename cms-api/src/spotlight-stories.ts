@@ -167,7 +167,7 @@ export class SpotlightStories extends DurableObject<Env> {
   /**
    * Some stories are in the archive two times, with one title and one date. Often one is a teaser of
    * the other. Both keep their address, and the lists show one: the copy from the old site before a
-   * Post, and then the first published, which is the full story.
+   * Post, and then the lowest number, which is the full story. Author pages use the same rule.
    */
   #double() {
     if (this.#doubles) return this.#doubles;
@@ -175,7 +175,7 @@ export class SpotlightStories extends DurableObject<Env> {
       .exec<{ n: number; slug: string; main: string }>(
         `SELECT n, slug, main FROM (
           SELECT n, slug, first_value(slug) OVER copies AS main, row_number() OVER copies AS place FROM story
-          WINDOW copies AS (PARTITION BY title, date ORDER BY id NOT LIKE 'wp-%', published_at, id)
+          WINDOW copies AS (PARTITION BY title, date ORDER BY id NOT LIKE 'wp-%', length(id), id)
         ) WHERE place > 1`,
       )
       .toArray();
@@ -193,9 +193,11 @@ export class SpotlightStories extends DurableObject<Env> {
   search({ query, topic, year, sort, page }: SpotlightSearch): SpotlightSearchReply {
     const { sql } = this.ctx.storage;
     this.#filters ??= {
-      topics: [...sql.exec<{ topic: string }>("SELECT DISTINCT topic FROM topic WHERE is_category ORDER BY topic")].map(
-        (row) => row.topic,
-      ),
+      topics: [
+        ...sql.exec<{ topic: string }>(
+          `SELECT DISTINCT topic FROM topic WHERE is_category AND ${this.#double().listed} ORDER BY topic`,
+        ),
+      ].map((row) => row.topic),
       years: [
         ...sql.exec<{ year: string }>("SELECT DISTINCT substr(date, 1, 4) AS year FROM story ORDER BY year DESC"),
       ].map((row) => row.year),

@@ -202,39 +202,42 @@ it("lists one of two equal stories, and names its address for the other one", as
     row: { ...row(id, title), date: "2034-01-02", publishedAt: `2034-01-02T0${hour}:00:00Z`, ...changes },
   });
   await post([
-    story("wp-teaser", 7, "Double"),
-    story("wp-full", 6, "Double"),
+    story("wp-1000", 6, "Double", { categories: ["Only the second"] }),
+    story("wp-999", 7, "Double"),
     story("post", 5, "Copied"),
     story("wp-copied", 9, "Copied"),
     story("wp-other-day", 6, "Double", { date: "2034-01-03" }),
     ...Array.from({ length: 6 }, (_, n) => story(`wp-single-${n}`, 1, `Single ${n}`)),
   ]);
-  const listed = ["wp-copied", "wp-full", "wp-other-day"];
+  const listed = ["wp-999", "wp-copied", "wp-other-day"];
   const slugs = (found: unknown) =>
     (found as { slug: string }[]).map(({ slug }) => slug).filter((slug) => !slug.startsWith("wp-single"));
   const stories = (found: unknown) => slugs((found as { stories: { slug: string }[] }).stories).sort();
   const address = "192.0.2.8";
   expect(stories(await reader().searchSpotlight({ ...all, query: "double" }, address))).toEqual([
-    "wp-full",
+    "wp-999",
     "wp-other-day",
   ]);
   expect(stories(await reader().searchSpotlight({ ...all, year: "2034" }, address))).toEqual(listed);
   expect(stories(await reader().getSpotlightTopic("water", 1, address))).toEqual(expect.arrayContaining(listed));
-  expect(stories(await reader().getSpotlightTopic("water", 1, address))).not.toContain("wp-teaser");
-  expect(slugs(await reader().getSpotlightFeed(address))).not.toContain("wp-teaser");
+  expect(stories(await reader().getSpotlightTopic("water", 1, address))).not.toContain("wp-1000");
+  expect(slugs(await reader().getSpotlightFeed(address))).not.toContain("wp-1000");
   expect(slugs(await reader().getSpotlightSitemapStories("2034", address)).sort()).toEqual(listed);
+  expect(await reader().searchSpotlight(all, address)).toMatchObject({
+    topics: expect.not.arrayContaining(["Only the second"]),
+  });
   const main = (slug: string) => reader().getSpotlightMainStory(slug);
-  expect(await Promise.all(["wp-teaser", "post", "wp-full", "wp-other-day", "none"].map(main))).toEqual([
-    "wp-full",
+  expect(await Promise.all(["wp-1000", "post", "wp-999", "wp-other-day", "none"].map(main))).toEqual([
+    "wp-999",
     "wp-copied",
     null,
     null,
     null,
   ]);
   // Without the first one, the lists show the other.
-  await post([{ id: "wp-full", row: null }]);
-  expect(await main("wp-teaser")).toBeNull();
-  expect(slugs(await reader().getSpotlightSitemapStories("2034", address))).toContain("wp-teaser");
+  await post([{ id: "wp-999", row: null }]);
+  expect(await main("wp-1000")).toBeNull();
+  expect(slugs(await reader().getSpotlightSitemapStories("2034", address))).toContain("wp-1000");
   expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightMainStory("post")).toBeNull();
 });
 
