@@ -66,6 +66,7 @@ describe("compiled and static Post output", () => {
       documents: listed.map(({ document }) => document),
       assets: listed.flatMap(({ assets }) => assets as { id: string }[]),
       authors: registeredAuthor.authors,
+      partialAuthorIds: [],
       settings: [],
       navigationPages: [],
       sourceSeal: {

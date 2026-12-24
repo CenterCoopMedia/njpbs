@@ -660,8 +660,10 @@ async function readyPostList(
     return { behind: false };
   const stored = (wanted: string) => livePosts.cache.match(livePostsKey(wanted, dependencies)).catch(() => undefined);
   const list = await stored("/posts/");
-  const copy = path === "/posts/" ? list : await stored(path);
   const revisionOf = (value?: Response) => Number(value?.headers.get("x-njpbs-public-context-revision"));
+  const page = path === "/posts/" ? list : await stored(path);
+  // A newer list without this author, after a changed byline, ends the copy of the author page.
+  const copy = revisionOf(page) >= revisionOf(list) ? page : undefined;
   const current = revisionOf(copy) >= newest;
   // An author's name or the site menu can change without a Post change. The copy answers until the next one is ready.
   // The list is made first, and the author pages with it. An author page without a copy does not start it again.

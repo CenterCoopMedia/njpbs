@@ -314,6 +314,14 @@ it("makes the author pages with the newer list, and leaves the ones that it cann
   // A page that failed, an author with archive Posts, and a retired address keep the prepared bytes, and start no more reads.
   for (const slug of ["broken", "archive", "retired"]) expect(await text(`/authors/${slug}/`)).toContain("Prepared list");
   await h.drain(); expect(h.liveReads).toBe(reads); expect(h.rendered).toBe(4);
+  // The next change takes the first author out of the byline: the copy with the Post ends, and the other page is renewed.
+  const later = listReplies("5", "c", "Second title"), next = structuredClone(read);
+  next.documents[0].published.metadata = { ...next.documents[0].published.metadata, title: "Second title",
+    credits: (next.documents[0].published.metadata.credits as unknown[]).slice(1) };
+  h.setReply(later.behind); h.setLive(async () => ({ ...later.live, published: { ...next, authors: people.slice(1), partialAuthorIds: [id("c")] } })); h.purge();
+  expect(await text("/posts/")).toContain("/posts/ New Post"); await h.drain();
+  expect(await text("/authors/one/")).toContain("Prepared list");
+  expect(await text("/authors/two/")).toContain("/authors/two/ Second title");
 });
 it("removes a withdrawn Post from a ready list that is older than the withdrawal", async () => {
   const { live, behind } = listReplies(); const h = harness(true, true); h.setReply(behind); h.setLive(async () => live);
