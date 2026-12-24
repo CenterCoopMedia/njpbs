@@ -13,7 +13,7 @@ const {
   assertCmsPublicationCloudAdmission,
 } = require("./cms-publication-runtime-control");
 const { deploymentPublicationTarget } = require("./publication-target");
-const { bannerOnEveryPage } = require("./settings-proof-scope");
+const { bannerOnEveryPage, changedOutputs } = require("./settings-proof-scope");
 const {
   PUBLIC_CONTEXT_PATH,
   readPublicContextRevisionInTransaction,
@@ -63,6 +63,13 @@ function refuse(message, diagnosticCode) {
   );
 }
 
+/** The consumers that this publication waits for. One without `waitsFor` waits for all of them. */
+function waitedConsumers({ waitsFor = REQUIRED_CONSUMERS }) {
+  if (!Array.isArray(waitsFor) || !ROUTE_CONSUMERS.every((name) => waitsFor.includes(name)))
+    refuse("This settings publication receipt is invalid.");
+  return REQUIRED_CONSUMERS.filter((name) => waitsFor.includes(name));
+}
+
 function settingsPublicationReceipt(queue, now = Date.now()) {
   if (queue?.status === "public_unconfirmed") queue = { ...queue, status: "failed" };
   const identity = queue?.settingsPublication;
@@ -91,16 +98,18 @@ function settingsPublicationReceipt(queue, now = Date.now()) {
   ) {
     refuse("This settings publication receipt is invalid.");
   }
-  const missingConsumers = missingPublicContextConsumers(queue, identity, REQUIRED_CONSUMERS, ROUTE_CONSUMERS);
-  const superseded = contextSuperseded(queue);
-  const failed = queue.status === "failed" || (queue.status === "cancelled" && !superseded);
+  const missingConsumers = missingPublicContextConsumers(queue, identity, waitedConsumers(identity), ROUTE_CONSUMERS);
+  // The lists still render for a publication that does not need them. Their end does not change its result.
+  const open = missingConsumers.length > 0;
+  const superseded = open && contextSuperseded(queue);
+  const failed = open && (queue.status === "failed" || (queue.status === "cancelled" && !superseded));
   const startedAt =
     (superseded ? queue.completedAt?.toMillis?.() : undefined) ??
     queue.settingsRetryAt?.toMillis?.() ??
     queue.triggeredAt?.toMillis?.() ??
     queue.createdAt?.toMillis?.() ??
     now;
-  const overdue = (superseded || missingConsumers.length > 0) && now - startedAt >= PUBLICATION_BUDGET_MS;
+  const overdue = open && now - startedAt >= PUBLICATION_BUDGET_MS;
   return {
     queueId: identity.operationId,
     originalOperationId: identity.originalOperationId,
@@ -109,7 +118,7 @@ function settingsPublicationReceipt(queue, now = Date.now()) {
     rendererSha: identity.rendererSha,
     contextRevision: identity.contextRevision,
     contextDigest: identity.contextDigest,
-    status: failed ? "failed" : superseded || missingConsumers.length ? "pending" : "success",
+    status: failed ? "failed" : open ? "pending" : "success",
     missingConsumers,
     ...(superseded ? { waitingForNewerContext: true } : {}),
     ...(failed
@@ -181,6 +190,17 @@ async function readPublicationPrerequisites(firestore, transaction, rootSnapshot
   return { revision, runtime: { owner: "cloudflare", release: pointer.activeCommitSha } };
 }
 
+/** What a publication waits for: the outputs that it can change, and those that the one before it still waits for. */
+function consumersToWaitFor({ id, published, previous, previousQueue, everyPage }) {
+  const before = previousQueue?.settingsPublication;
+  if (everyPage || !before) return REQUIRED_CONSUMERS;
+  const outputs = [
+    ...changedOutputs({ id, published, previous, all: AGGREGATE_CONSUMERS }),
+    ...missingPublicContextConsumers(previousQueue, before, waitedConsumers(before), ROUTE_CONSUMERS),
+  ];
+  return REQUIRED_CONSUMERS.filter((name) => ROUTE_CONSUMERS.includes(name) || outputs.includes(name));
+}
+
 async function prepareSettingsPublication({ firestore, transaction, id, published, previous, actor }) {
   const root = await transaction.get(firestore.doc("system/publicDeployment"));
   const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction, root);
@@ -194,6 +214,7 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
     previousQueue = (
       await transaction.get(firestore.doc(`cmsPublishQueue/${previousQueue.successorOperationId}`))
     ).data();
+  const everyPage = isBanner && bannerOnEveryPage({ published, previous, previousQueue });
   const { enqueuePublicContextInTransaction } = require("./public-context-publication");
   const prepared = await enqueuePublicContextInTransaction({
     firestore,
@@ -213,7 +234,12 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
     contextRevision: prepared.contextRevision,
     contextDigest: prepared.contextDigest,
     requiredConsumers: REQUIRED_CONSUMERS,
-    ...(isBanner ? { bannerOnEveryPage: bannerOnEveryPage({ published, previous, previousQueue }) } : {}),
+    ...(isBanner
+      ? {
+          bannerOnEveryPage: everyPage,
+          waitsFor: consumersToWaitFor({ id, published, previous, previousQueue, everyPage }),
+        }
+      : {}),
   };
   return {
     publication: settingsPublicationReceipt({
@@ -331,12 +357,12 @@ async function resumeSupersededSettingsAfterContext({ firestore, operationId, lo
           sourceVersion: published.sourceVersion,
           settings: { published },
         });
-        if (!accepted) return;
+        if (accepted?.publication.status !== "pending") return;
         const original = accepted.queue.settingsPublication;
         // The proof of a publication ends with its renderer, so a release leaves an open one without a next check.
         const interrupted = contextSuperseded(accepted.queue)
           ? newer.publicContext.contextRevision > original.contextRevision
-          : accepted.publication.status === "pending" && original.rendererSha !== root.data().activeCommitSha;
+          : original.rendererSha !== root.data().activeCommitSha;
         if (!interrupted) return;
         const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction, root);
         const current = {
@@ -365,7 +391,7 @@ async function resumeSupersededSettingsAfterContext({ firestore, operationId, lo
 }
 
 async function prepareSettingsRetry({ firestore, transaction, accepted }) {
-  if (!accepted.publication.warning && !contextSuperseded(accepted.queue))
+  if (!accepted.publication.warning && !accepted.publication.waitingForNewerContext)
     return { write() {}, publication: accepted.publication };
   const { retryPublicContextInTransaction } = require("./public-context-publication");
   const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction);

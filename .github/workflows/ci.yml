@@ -374,6 +374,9 @@ jobs:
         timeout-minutes: 7 # Hang guard: 3x max 139s (median 102s, p99 125s) (210 successful Site jobs, runs 45175090443-45406212494, Nov. 2026).
         working-directory: site
         run: npm run test:public-post-runtime
+      - name: Compare the settings outputs with real renders
+        working-directory: site
+        run: npm run check:settings-outputs
       - name: Public build
         working-directory: site
         env:
