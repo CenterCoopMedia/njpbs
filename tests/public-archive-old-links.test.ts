@@ -12,6 +12,7 @@ const authors: Record<string, unknown> = {
   "/authors/staff-person/": { moved: "/authors/staff-person/njspotlight/", temporary: true },
 };
 const lists = {
+  boardwalk: "https://boardwalk.example.org",
   topicOfTag: async (tag: string) => (tag === "n-j" ? "nj" : null),
   readAuthor: async (path: string) => authors[path] ?? null,
   readPage: async () => new Response(null),
@@ -122,7 +123,7 @@ it("leads the old staff addresses to Boardwalk and leaves their query behind", a
   for (const path of ["/wp-login.php?redirect_to=https%3A%2F%2Fexample.org&_wpnonce=1", "/wp-admin", "/wp-admin/", "/wp-admin/post.php?post=1"]) {
     const response = await get(path, storyAt);
     expect([response!.status, response!.headers.get("location"), response!.headers.get("cache-control")])
-      .toEqual([302, "https://admin.njpbs.org/?from=njspotlight", "no-store"]);
+      .toEqual([302, "https://boardwalk.example.org/?from=njspotlight", "no-store"]);
   }
   for (const path of ["/wp-admin/admin-ajax.php", "/wp-admin/admin-post.php", "/wp-admin/css/login.css", "/wp-login.php/x", "/wp-administrator/", "/xmlrpc.php"])
     expect(await get(path, storyAt), path).toBeNull();

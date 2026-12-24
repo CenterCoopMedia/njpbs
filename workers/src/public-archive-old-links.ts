@@ -4,6 +4,8 @@ import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-
 import { oldListPath, oldPageStandIn } from "../../packages/content-core/src/spotlight-old-lists";
 
 interface OldLinkReaders {
+  /** The origin of the Boardwalk that belongs to this site. */
+  boardwalk: string;
   /** The slug of the story that had this path. */
   storyAt(path: string): Promise<string | null>;
   /** The address name of the topic page for an old tag. */
@@ -16,8 +18,6 @@ interface OldLinkReaders {
 
 /** The sign-in and admin screens of the old site, and not what its pages load in the background. */
 const OLD_STAFF_PATH = /^\/(?:wp-login\.php|wp-admin(?:\/(?:(?!admin-(?:ajax|post)\.php$)[a-z0-9-]+\.php)?)?)$/;
-/** Boardwalk shows a line about the move on its sign-in screen for this address. */
-const BOARDWALK_FROM_SPOTLIGHT = "https://admin.njpbs.org/?from=njspotlight";
 
 /** Addresses that the old site sent to another of its stories, with the address of that story. */
 const SENT_ON = new Map([
@@ -81,7 +81,8 @@ export async function oldLinkResponse(
   if (OLD_STAFF_PATH.test(pathname)) {
     // The old query can hold a sign-in token or an address to return to, so it stays behind.
     headers.set("cache-control", "no-store");
-    headers.set("location", BOARDWALK_FROM_SPOTLIGHT);
+    // Boardwalk shows a line about the move on its sign-in screen for this marker.
+    headers.set("location", `${readers.boardwalk}/?from=njspotlight`);
     return new Response(null, { status: 302, headers });
   }
   try {
