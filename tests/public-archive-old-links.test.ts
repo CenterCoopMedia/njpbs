@@ -53,9 +53,12 @@ it("knows the address of each kind of list on the old site", () => {
     "/category/energy-environment/page/2/": { topic: "energy-and-environment" },
     "/tag/Caf%c3%a9-life/page/3/": { tag: "cafe-life" },
     "/author/first-person/page/2": { author: "first-person" },
+    "/podcast/page/2/": { topic: "podcasts" },
+    "/video/page/2/": { page: "/watch/" },
+    "/about/contact": { page: "/contact/" },
   };
   expect(Object.keys(known).map(oldListPath)).toEqual(Object.values(known));
-  const others = ["/", "/about/", "/about/education/", "/politics/unknown/", "/page/2/", "/tag/", "/tag/water/feed/", "/tag/%/",
+  const others = ["/", "/about/", "/about/education/", "/politics/unknown/", "/page/2/", "/category/video/", "/welcome/", "/tag/", "/tag/water/feed/", "/tag/%/",
     "/author/first-person/feed/", "/author/..%2F/"];
   expect(others.map(oldListPath)).toEqual(others.map(() => null));
 });
@@ -67,6 +70,8 @@ it("leads an old section, tag or author to its page here", async () => {
   expect(await leads("/author/first-person/page/2/")).toBe("/authors/first-person/");
   expect(await leads("/author/f-person/")).toBe("/authors/first-person/");
   expect(await leads("/author/staff-person/")).toBe("/authors/staff-person/");
+  expect(await leads("/about/team/?a=1")).toBe("/staff/?a=1");
+  expect(await leads("/american-cities-rebuilding-2020/")).toBe("/njspotlight/american-cities-rebuilding-2020/");
   expect(await leads("/tag/never-there/")).toBeUndefined();
   expect(await leads("/author/never-there/")).toBeUndefined();
   expect(await get("/politics/", async () => null, new Response("A page here"))).toBeNull();

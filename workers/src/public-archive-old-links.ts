@@ -34,6 +34,7 @@ async function newPath(pathname: string, { storyAt, topicOfTag, readAuthor }: Ol
   }
   const list = oldListPath(pathname);
   if (!list) return null;
+  if ("page" in list) return list.page;
   if ("author" in list) {
     const path = `/authors/${list.author}/`;
     const author = (await readAuthor(path)) as { moved?: string; temporary?: true } | null;
