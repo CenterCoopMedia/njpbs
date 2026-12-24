@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { publicPostRenderEnvironment } from "./public-post-render-environment";
 import { publicPostRendererRelease } from "./public-post-renderer-release.ts";
 import { publicationTarget } from "../../functions/lib/publication-target";
-import { createPublicBuildSettings } from "../../functions/lib/public-build-settings.js";
 const site = fileURLToPath(new URL("..", import.meta.url));
 const repo = path.dirname(site);
 const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trimEnd();
@@ -35,8 +34,6 @@ if (phase !== "--copy-assets") {
         }
       : process.env,
   );
-  // Release preparation checks this receipt for both targets; test pages have none.
-  const publicBuildSettings = testPages ? undefined : createPublicBuildSettings(sha, compilerEnvironment, process.env);
   if (!assertDevelopmentSource(repo)) throw new Error("Compile public Post templates from clean exact source");
   execFileSync(
     process.execPath,
@@ -61,11 +58,6 @@ if (phase !== "--copy-assets") {
   if (git("rev-parse", "HEAD") !== sha || !assertDevelopmentSource(repo))
     throw new Error("Public Post source changed during compilation");
   await writeFile(seal, JSON.stringify(releaseSeal) + "\n");
-  if (publicBuildSettings)
-    await writeFile(
-      path.join(path.dirname(seal), "public-build-settings.json"),
-      JSON.stringify(publicBuildSettings) + "\n",
-    );
 }
 if (phase !== "--compile-only" && !testPages) {
   const release = JSON.parse(await readFile(seal, "utf8"));

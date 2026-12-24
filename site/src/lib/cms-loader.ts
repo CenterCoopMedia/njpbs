@@ -438,17 +438,11 @@ export async function readCmsContentFromDatabase(
 export async function readPublicArtifactContentFromDatabase(
   database: CmsFirestoreDatabase & HistoryDatabase,
   request: Pick<PublicArtifactBuildRequest, "buildBatchId" | "commitSha"> &
-    Partial<Pick<PublicArtifactBuildRequest, "batchMode">> & { preparationId?: string },
+    Partial<Pick<PublicArtifactBuildRequest, "batchMode">>,
   wallClock: Date,
 ): Promise<PublicArtifactContentRead> {
   if (typeof database.runTransaction !== "function") {
     throw new Error("Public artifact inventory requires a read-time transaction");
-  }
-  if (
-    request.preparationId !== undefined &&
-    (request.batchMode !== undefined || request.buildBatchId !== `cms-${request.preparationId}`)
-  ) {
-    throw new Error("Invalid detached release preparation request");
   }
   const background =
     request.batchMode === "background"
@@ -457,24 +451,12 @@ export async function readPublicArtifactContentFromDatabase(
   if (request.batchMode === "background" && !background) throw new Error("Invalid background publication identity");
   const batchSnapshot = await database
     .collection(
-      request.preparationId !== undefined
-        ? "system/publicReleasePreparations/entries"
-        : background
-          ? `cmsPublishQueue/${background[1]}/backgroundPreparation`
-          : "system/publicDeployment/buildBatches",
+      background ? `cmsPublishQueue/${background[1]}/backgroundPreparation` : "system/publicDeployment/buildBatches",
     )
-    .doc(request.preparationId ?? (background ? background[2] : request.buildBatchId))
+    .doc(background ? background[2] : request.buildBatchId)
     .get();
   if (!batchSnapshot.exists) throw new Error("The public publication reservation does not exist");
-  const stored =
-    request.preparationId === undefined
-      ? batchSnapshot.data()
-      : requireModule(
-          "../../../functions/lib/public-release-preparation.js",
-        ).projectPublicReleasePreparationReservation(batchSnapshot.data(), {
-          preparationId: request.preparationId,
-          commitSha: request.commitSha,
-        });
+  const stored = batchSnapshot.data();
   const backgroundReservation = isPlainObject(stored?.reservation) ? stored.reservation : null;
   if (
     background &&

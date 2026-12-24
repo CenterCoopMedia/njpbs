@@ -3,10 +3,8 @@ set -euo pipefail
 umask 077
 
 if ! [[ ( $# -eq 3 && ( $1 == "--apply-runner" || $1 == "--retire" ) ) ||
-        ( $# -eq 4 && $1 == "--prepare" ) ||
-        ( ( $# -eq 3 || ( $# -eq 4 && ${4:-} == "--apply" ) ) && ( $1 == "--supersede-upload-exhausted" || $1 == "--end-exhausted" ) ) ||
-        ( ( $# -eq 4 || ( $# -eq 5 && ${5:-} == "--apply" ) ) && $1 == "--retry" ) ]]; then
-  echo "Usage: stage-cms-publication-cloud-release.sh --apply-runner|--retire <operation-id> <commit-sha> OR --prepare <operation-id> <new-commit-sha> <old-commit-sha> OR --retry <operation-id> <new-commit-sha> <old-commit-sha> [--apply] OR --supersede-upload-exhausted|--end-exhausted <operation-id> <commit-sha> [--apply]" >&2
+        ( ( $# -eq 3 || ( $# -eq 4 && ${4:-} == "--apply" ) ) && ( $1 == "--supersede-upload-exhausted" || $1 == "--end-exhausted" ) ) ]]; then
+  echo "Usage: stage-cms-publication-cloud-release.sh --apply-runner|--retire <operation-id> <commit-sha> OR --supersede-upload-exhausted|--end-exhausted <operation-id> <commit-sha> [--apply]" >&2
   exit 64
 fi
 
@@ -53,13 +51,13 @@ fi
 
 # The committed source names placeholder development resources. A renderer built
 # from it refuses every photo in the development media store.
-if [[ ( $1 == "--apply-runner" || $1 == "--prepare" ) && ${CMS_DEPLOYMENT_ENVIRONMENT:-} == "development" &&
+if [[ $1 == "--apply-runner" && ${CMS_DEPLOYMENT_ENVIRONMENT:-} == "development" &&
       ! -e "$repository_root/.rendered-deployment-inputs.json" ]]; then
   /usr/bin/node "$repository_root/scripts/render-development-config.mjs" --development --root "$repository_root" >&2
 fi
 
 exec 3<"$CREDENTIALS_DIRECTORY/firebase-service-account"
-if [[ $1 == "--apply-runner" || $1 == "--prepare" ]]; then
+if [[ $1 == "--apply-runner" ]]; then
   exec 4<"$CREDENTIALS_DIRECTORY/publication-storage"
   exec 5<"$CREDENTIALS_DIRECTORY/media-manager"
 fi

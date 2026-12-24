@@ -3,29 +3,17 @@ import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { expectedPublicBuildValues, readPreparedPublicBuildSettings } from "./prepared-public-build-settings";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { App } from "firebase-admin/app";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
-import { safeGrpcErrorCode } from "./cms-publication-error-identity";
 import { parsePreviewStorageCredential } from "./cms-preview-storage-credential";
 import { createCmsPublicationCloudStorage, type CloudPublicationIdentity } from "./cms-publication-cloud-storage";
 import { assertCmsPublicationSourceCheckout, CmsPublicationRuntimeGuardError } from "./cms-publication-runtime-guard";
 import { firebaseAdminRuntime } from "./firebase-admin-runtime";
-import {
-  CLOUD_RELEASE_ATTEMPT_LIMIT,
-  cloudReleaseCollection,
-  cloudReleaseHttpStatus,
-  checkpointNoBuildCloudRelease,
-} from "./no-build-cloud-release";
-import {
-  CmsPublicationProcessorError,
-  buildFrozenPublication,
-  freezeBackgroundPublicationInputs,
-} from "./process-cms-publication";
+import { CLOUD_RELEASE_ATTEMPT_LIMIT, cloudReleaseCollection } from "./no-build-cloud-release";
+import { buildFrozenPublication, freezeBackgroundPublicationInputs } from "./process-cms-publication";
 import { installInterruptGuard } from "./release-interrupt-guard";
-import { UpstreamError as ScheduleUpstreamError } from "./sync-schedule.mjs";
 import {
   assertProductionFirestoreRouting,
   parseCmsPublicationFirebaseServiceAccount,
@@ -65,10 +53,6 @@ const { publicMediaManifestRef, publicMediaManifestVerificationRef } = requireMo
 );
 const { assertPublicWorkerCandidateMatchesBatch } = requireModule("../../functions/lib/public-worker-candidate.js");
 const { cloudCmsPublicationRuntimeControl } = requireModule("../../functions/lib/cms-publication-runtime-control.js");
-const { preparePublicRelease, recordPreparedPublicReleaseCheckpoint } = requireModule(
-  "../../functions/lib/public-release-preparation.js",
-);
-const { PreparedPublicReleaseError } = requireModule("../../functions/lib/public-release-error.js");
 const { PUBLIC_CONTEXT_PATH } = requireModule("../../functions/lib/public-context-revision.js");
 const { createPostBackgroundStorage } = requireModule("../../functions/lib/post-background-storage.js");
 
@@ -93,11 +77,9 @@ function operatorError(message: string): never {
 
 type ReleaseArguments =
   | { action: "apply" | "retire"; queueId: string; commitSha: string }
-  | { action: "supersede-upload-exhausted" | "end-exhausted"; queueId: string; commitSha: string; apply: boolean }
-  | { action: "prepare"; queueId: string; commitSha: string; oldCommitSha: string }
-  | { action: "retry"; queueId: string; commitSha: string; oldCommitSha: string; apply: boolean };
+  | { action: "supersede-upload-exhausted" | "end-exhausted"; queueId: string; commitSha: string; apply: boolean };
 const RELEASE_USAGE =
-  "Usage: stage-cms-publication-cloud-release.sh --apply-runner|--retire <operation-id> <commit-sha> OR --prepare <operation-id> <new-commit-sha> <old-commit-sha> OR --retry <operation-id> <new-commit-sha> <old-commit-sha> [--apply] OR --supersede-upload-exhausted|--end-exhausted <operation-id> <commit-sha> [--apply]";
+  "Usage: stage-cms-publication-cloud-release.sh --apply-runner|--retire <operation-id> <commit-sha> OR --supersede-upload-exhausted|--end-exhausted <operation-id> <commit-sha> [--apply]";
 export function parseReleaseArguments(args: string[]): ReleaseArguments {
   if (args[0] === "--supersede-upload-exhausted" || args[0] === "--end-exhausted") {
     if (
@@ -113,29 +95,6 @@ export function parseReleaseArguments(args: string[]): ReleaseArguments {
       commitSha: args[2],
       apply: args.length === 4,
     };
-  }
-  if (args[0] === "--prepare") {
-    if (
-      args.length !== 4 ||
-      !QUEUE_ID.test(args[1] ?? "") ||
-      !COMMIT_SHA.test(args[2] ?? "") ||
-      !COMMIT_SHA.test(args[3] ?? "") ||
-      args[2] === args[3]
-    )
-      operatorError(RELEASE_USAGE);
-    return { action: "prepare", queueId: args[1], commitSha: args[2], oldCommitSha: args[3] };
-  }
-  if (args[0] === "--retry") {
-    if (
-      ![4, 5].includes(args.length) ||
-      !QUEUE_ID.test(args[1] ?? "") ||
-      !COMMIT_SHA.test(args[2] ?? "") ||
-      !COMMIT_SHA.test(args[3] ?? "") ||
-      args[2] === args[3] ||
-      (args.length === 5 && args[4] !== "--apply")
-    )
-      operatorError(RELEASE_USAGE);
-    return { action: "retry", queueId: args[1], commitSha: args[2], oldCommitSha: args[3], apply: args.length === 5 };
   }
   if (
     args.length !== 3 ||
@@ -452,123 +411,6 @@ export async function endExhaustedCloudRelease({
   return apply ? firestore.runTransaction(settle) : runReadOnlyTransaction(firestore, settle);
 }
 
-/** Recheck the complete paused release fence in one transaction. The default
- * is read-only; applying changes only the exhausted request, never its journal,
- * artifact, batch, deployment pointer or publication controls. */
-export async function retryCmsPublicationCloudRelease({
-  firestore,
-  queueId,
-  commitSha,
-  oldCommitSha,
-  apply = false,
-  now = Date.now,
-  target = PRODUCTION,
-}: {
-  firestore: Firestore;
-  queueId: string;
-  commitSha: string;
-  oldCommitSha: string;
-  apply?: boolean;
-  now?: () => number;
-  target?: PublicationTarget;
-}) {
-  const CLOUD_SERIALIZER_ID = target.serializerId;
-  if (
-    !QUEUE_ID.test(queueId ?? "") ||
-    !COMMIT_SHA.test(commitSha ?? "") ||
-    !COMMIT_SHA.test(oldCommitSha ?? "") ||
-    commitSha === oldCommitSha ||
-    typeof apply !== "boolean"
-  )
-    operatorError("The cloud release retry input is invalid");
-  const buildBatchId = `cms-${queueId}`;
-  const requestRef = firestore.doc(`${cloudReleaseCollection(CLOUD_SERIALIZER_ID)}/${queueId}`);
-  const retire = async (transaction: Transaction) => {
-    const [request, batch, pointer, runtime] = (
-      await transaction.getAll(
-        requestRef,
-        firestore.doc(`system/publicDeployment/buildBatches/${buildBatchId}`),
-        firestore.doc("system/publicDeployment"),
-        firestore.doc("system/cmsPublicationRuntime"),
-      )
-    ).map((row) => row.data());
-    if (!request || !batch || !pointer || !runtime) operatorError("A required cloud release document is missing");
-    if (
-      request.schemaVersion !== 1 ||
-      request.queueId !== queueId ||
-      request.buildBatchId !== buildBatchId ||
-      request.runtime?.owner !== "cloudflare" ||
-      request.runtime?.release !== commitSha ||
-      request.commitSha !== commitSha
-    ) {
-      operatorError("The request does not belong to this cloud release");
-    }
-    if (
-      request.status !== "failed" ||
-      request.attempts !== CLOUD_RELEASE_ATTEMPT_LIMIT ||
-      request.nextAttemptAt !== null
-    ) {
-      operatorError("The request is not in the exhausted failed state");
-    }
-    if (
-      typeof request.artifactCheckpointDigest !== "string" ||
-      !/^[a-f0-9]{64}$/.test(request.artifactCheckpointDigest) ||
-      typeof request.inputSha256 !== "string" ||
-      !/^[a-f0-9]{64}$/.test(request.inputSha256)
-    )
-      operatorError("The request digests are invalid");
-    if (
-      batch.status !== "ready" ||
-      batch.commitSha !== commitSha ||
-      batch.runtime?.owner !== "cloudflare" ||
-      batch.runtime?.release !== commitSha ||
-      !Number.isSafeInteger(batch.generation) ||
-      batch.generation < 1
-    ) {
-      operatorError("The batch is not ready for this cloud release");
-    }
-    if (
-      pointer.state !== "idle" ||
-      pointer.activeCommitSha !== oldCommitSha ||
-      pointer.newestEligibleBuildBatchId !== buildBatchId ||
-      pointer.newestEligibleGeneration !== batch.generation ||
-      !Number.isSafeInteger(pointer.activeGeneration) ||
-      pointer.activeGeneration < 0 ||
-      pointer.activeGeneration !== batch.reservedAgainstGeneration ||
-      batch.generation <= pointer.activeGeneration
-    ) {
-      operatorError("The pointer is not idle at the old release with this batch eligible");
-    }
-    if (runtime.cloud?.serializerId !== CLOUD_SERIALIZER_ID)
-      operatorError("The runtime does not name this cloud publisher");
-    if (
-      runtime.phase !== "paused" ||
-      runtime.cloud?.phase !== "paused" ||
-      runtime.commitSha !== commitSha ||
-      runtime.cloud?.commitSha !== commitSha
-    ) {
-      operatorError("Both publication phases must be paused at the new release");
-    }
-    const retryAt = now();
-    if (!Number.isSafeInteger(retryAt) || retryAt < 1) operatorError("The retry time is invalid");
-    const after = { status: "pending", attempts: 0, nextAttemptAt: retryAt, failureReason: null };
-    if (apply) transaction.update(requestRef, after);
-    return {
-      queueId,
-      buildBatchId,
-      commitSha,
-      oldCommitSha,
-      generation: batch.generation,
-      activeGeneration: pointer.activeGeneration,
-      before: { status: "failed", attempts: CLOUD_RELEASE_ATTEMPT_LIMIT, nextAttemptAt: null },
-      after,
-      written: apply,
-      dryRun: !apply,
-    };
-  };
-  return apply ? firestore.runTransaction(retire) : runReadOnlyTransaction(firestore, retire);
-}
-
 /** The release runner names the target from its run record and always passes
  * it. Unset is the installed production runner. Any other value refuses before
  * credentials are read, so the build child never compiles for a mixed target. */
@@ -631,29 +473,20 @@ interface StageDependencies {
     commitSha: string;
     runtime: { owner: "cloudflare"; release: string };
   }) => Promise<{ batch: { generation: number; cutoffAt: { toMillis(): number } } }>;
-  prepareDetached: (input: {
-    firestore: Firestore;
-    preparationId: string;
-    commitSha: string;
-    oldCommitSha: string;
-    target?: PublicationTarget;
-  }) => Promise<{ generation: number; cutoffAt: { toMillis(): number } }>;
   readContent: (
     firestore: Firestore,
-    identity: { buildBatchId: string; commitSha: string; preparationId?: string },
+    identity: { buildBatchId: string; commitSha: string },
     scratch: string,
   ) => Promise<Buffer>;
   freezeExternalInputs: typeof freezeBackgroundPublicationInputs;
   build: typeof buildFrozenPublication;
   prepareArtifact: typeof preparePublicWorkerArtifact;
   readPreparedArtifact: (directory: string) => Promise<PreparedArtifact>;
-  checkpoint: typeof checkpointNoBuildCloudRelease;
-  recordCheckpoint: typeof recordPreparedPublicReleaseCheckpoint;
 }
 
 async function frozenContent(
   firestore: Firestore,
-  identity: { buildBatchId: string; commitSha: string; preparationId?: string },
+  identity: { buildBatchId: string; commitSha: string },
   scratch: string,
 ): Promise<Buffer> {
   // The one historical read of this release. The scratch file stays outside
@@ -678,14 +511,11 @@ async function preparedArtifact(directory: string): Promise<PreparedArtifact> {
 const defaultDependencies: StageDependencies = {
   assertSourceCheckout: assertCmsPublicationSourceCheckout,
   reserveBatch: reservePublicBuildBatch,
-  prepareDetached: preparePublicRelease,
   readContent: frozenContent,
   freezeExternalInputs: freezeBackgroundPublicationInputs,
   build: buildFrozenPublication,
   prepareArtifact: preparePublicWorkerArtifact,
   readPreparedArtifact: preparedArtifact,
-  checkpoint: checkpointNoBuildCloudRelease,
-  recordCheckpoint: recordPreparedPublicReleaseCheckpoint,
 };
 
 type StageReleaseInput = {
@@ -704,101 +534,37 @@ type StageReleaseInput = {
   now?: () => number;
   interrupted?: () => boolean;
   dependencies?: Partial<StageDependencies>;
-  /** Without it the release runner uploads and activates the staged directory itself (no checkpoint, no request). */
-  prepareAgainstCommitSha?: string;
   target?: PublicationTarget;
 };
-
-type PrepareStage =
-  "preflight" | "input freeze" | "build" | "checkpoint upload" | "checkpoint restore" | "checkpoint record";
-
-class PrepareStageError extends CmsPublicationCloudReleaseOperatorError {
-  readonly diagnostic: string;
-
-  constructor(
-    stage: PrepareStage,
-    detail: string,
-    readonly refusalMessage?: string,
-  ) {
-    super(`${stage}: ${refusalMessage ?? detail}`);
-    this.diagnostic = `${stage}: ${detail}`;
-  }
-}
 
 function operatorErrorMessage(error: unknown): string | undefined {
   try {
     if (error instanceof CmsPublicationCloudReleaseOperatorError || error instanceof CmsPublicationRuntimeGuardError)
       return error.message;
-    if (error instanceof PreparedPublicReleaseError) return (error as Error).message;
   } catch {
     /* Provider error objects may be malformed. */
   }
 }
 
-function prepareFailureDetail(error: unknown): string {
-  const status = cloudReleaseHttpStatus(error);
-  if (status !== undefined) return `Request failed (HTTP ${status})`;
-  try {
-    // Schedule's upstream error carries its status in an operator-owned sentence.
-    if (error instanceof ScheduleUpstreamError) {
-      const match = /^TVSS (?:broadcast|kids) \d{4}-\d{2}-\d{2} failed with HTTP ([1-5]\d{2})$/.exec(error.message);
-      return match ? `Request failed (HTTP ${match[1]})` : "UpstreamError";
-    }
-    if (error && typeof error === "object") {
-      const code = safeGrpcErrorCode(Object.getOwnPropertyDescriptor(error, "code")?.value);
-      if (code) return code;
-      const name = Object.getOwnPropertyDescriptor(error, "name")?.value;
-      if (name === "AbortError" || name === "TimeoutError") return name;
-    }
-    if (error instanceof CmsPublicationProcessorError) return "CmsPublicationProcessorError";
-    if (error instanceof PreparedPublicReleaseError) return "PreparedPublicReleaseError";
-    if (error instanceof CmsPublicationCloudReleaseOperatorError || error instanceof CmsPublicationRuntimeGuardError)
-      return "OperatorError";
-    if (error instanceof SyntaxError) return "SyntaxError";
-    if (error instanceof TypeError) return "TypeError";
-  } catch {
-    /* Provider error objects may be malformed. */
-  }
-  return "Error";
-}
-
-/** Trusted release producer. Detached preparation and runner staging build NEW
- * while OLD stays ready and publishing. Neither mode uploads a Worker version or
- * changes public traffic. */
-export async function stageCmsPublicationCloudRelease(input: StageReleaseInput) {
-  let stage: PrepareStage = "preflight";
-  try {
-    return await produceCloudRelease(input, (next) => {
-      stage = next;
-    });
-  } catch (error) {
-    if (input.prepareAgainstCommitSha === undefined) throw error;
-    const refusal = operatorErrorMessage(error);
-    throw new PrepareStageError(stage, prepareFailureDetail(error), refusal);
-  }
-}
-
-async function produceCloudRelease(
-  {
-    firestore,
-    storage,
-    queueId,
-    commitSha,
-    stateDirectory,
-    distDirectory = path.join(site, "dist"),
-    rendererDirectory = path.join(site, ".public-post-renderer"),
-    buildEnvironment,
-    mediaManagerCredential,
-    prepareAgainstCommitSha,
-    readRetainedVideoCatalog: readCatalog,
-    seedVectors,
-    now = Date.now,
-    interrupted = () => false,
-    dependencies: overrides,
-    target = PRODUCTION,
-  }: StageReleaseInput,
-  setStage: (stage: PrepareStage) => void,
-) {
+/** Trusted release producer. It builds NEW while OLD stays ready and
+ * publishing. The release runner uploads and activates the staged directory. */
+export async function stageCmsPublicationCloudRelease({
+  firestore,
+  storage,
+  queueId,
+  commitSha,
+  stateDirectory,
+  distDirectory = path.join(site, "dist"),
+  rendererDirectory = path.join(site, ".public-post-renderer"),
+  buildEnvironment,
+  mediaManagerCredential,
+  readRetainedVideoCatalog: readCatalog,
+  seedVectors,
+  now = Date.now,
+  interrupted = () => false,
+  dependencies: overrides,
+  target = PRODUCTION,
+}: StageReleaseInput) {
   if (
     !QUEUE_ID.test(queueId ?? "") ||
     !COMMIT_SHA.test(commitSha ?? "") ||
@@ -807,20 +573,7 @@ async function produceCloudRelease(
   ) {
     operatorError("The cloud release input is invalid");
   }
-  if (
-    prepareAgainstCommitSha !== undefined &&
-    (!COMMIT_SHA.test(prepareAgainstCommitSha) || prepareAgainstCommitSha === commitSha)
-  ) {
-    operatorError("The detached release predecessor is invalid");
-  }
   const dependencies = { ...defaultDependencies, ...overrides };
-  // Shared release records treat an absent target as production.
-  const scoped = target.environment === "development" ? { target } : {};
-  // The build child compiles for the target, so the expected settings follow it.
-  const compileTarget = target.environment === "development" ? { CMS_DEPLOYMENT_ENVIRONMENT: target.environment } : {};
-  const expectedValues = prepareAgainstCommitSha
-    ? expectedPublicBuildValues(commitSha, { ...buildEnvironment, ...compileTarget })
-    : undefined;
   await dependencies.assertSourceCheckout(commitSha);
   const runtime = { owner: "cloudflare" as const, release: commitSha };
   const buildBatchId = `cms-${queueId}`;
@@ -832,8 +585,7 @@ async function produceCloudRelease(
   if (!control.exists || !pointer.exists) operatorError("The publication control state is missing");
   const cloud = cloudCmsPublicationRuntimeControl(control.data());
   // The runner stages while the active release still publishes; the settle moves the control.
-  const expectedPublisher = prepareAgainstCommitSha ?? pointer.data()?.activeCommitSha;
-  if (cloud.serializerId !== target.serializerId || cloud.commitSha !== expectedPublisher) {
+  if (cloud.serializerId !== target.serializerId || cloud.commitSha !== pointer.data()?.activeCommitSha) {
     operatorError("The cloud publisher is not pinned to this release");
   }
   // Lease acquisition checks the held write marker before taking over a reconciling lease.
@@ -841,42 +593,20 @@ async function produceCloudRelease(
     operatorError("A public deployment is in progress");
   }
   if (pointer.data()?.activeCommitSha === commitSha) operatorError("This release is already the active public source");
-  if (prepareAgainstCommitSha && pointer.data()?.activeCommitSha !== prepareAgainstCommitSha) {
-    operatorError("The detached release predecessor is no longer active");
-  }
-  const otherMode = await firestore
-    .doc(
-      prepareAgainstCommitSha
-        ? `system/publicDeployment/buildBatches/${buildBatchId}`
-        : `system/publicReleasePreparations/entries/${queueId}`,
-    )
-    .get();
-  if (otherMode.exists) operatorError("This operation id belongs to the other release mode; use a new operation id");
   await storage.assertReady();
   const stopIfInterrupted = () => {
     if (interrupted()) operatorError("The cloud release was interrupted; retry with the same operation id");
   };
   stopIfInterrupted();
 
-  setStage("input freeze");
-  const batch = prepareAgainstCommitSha
-    ? await dependencies.prepareDetached({
-        firestore,
-        preparationId: queueId,
-        commitSha,
-        oldCommitSha: prepareAgainstCommitSha,
-        ...scoped,
-      })
-    : (await dependencies.reserveBatch({ firestore, buildBatchId, commitSha, runtime })).batch;
+  const { batch } = await dependencies.reserveBatch({ firestore, buildBatchId, commitSha, runtime });
   const directory = path.join(stateDirectory, "releases", queueId);
   // The runner keeps its first complete build here instead of an R2 checkpoint.
   const runnerComplete = `${directory}.complete`;
-  const kept = prepareAgainstCommitSha
-    ? ""
-    : await readFile(runnerComplete, "utf8").catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return "";
-        throw error;
-      });
+  const kept = await readFile(runnerComplete, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  });
   if (!kept) {
     await rm(directory, { recursive: true, force: true });
     await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -886,19 +616,11 @@ async function produceCloudRelease(
     // Firestore serves the historical read only near the reservation cutoff.
     // After the input is frozen, no attempt reads the database for content again.
     if (now() - batch.cutoffAt.toMillis() > MAX_PUBLIC_ARTIFACT_CUTOFF_AGE_MILLIS) {
-      operatorError(
-        prepareAgainstCommitSha
-          ? "The preparation expired before its input was frozen; use a new operation id"
-          : "The reservation expired before its input was frozen; retire it and use a new operation id",
-      );
+      operatorError("The reservation expired before its input was frozen; retire it and use a new operation id");
     }
     input = await storage.freezeInput(
       queueId,
-      await dependencies.readContent(
-        firestore,
-        { buildBatchId, commitSha, ...(prepareAgainstCommitSha ? { preparationId: queueId } : {}) },
-        stateDirectory,
-      ),
+      await dependencies.readContent(firestore, { buildBatchId, commitSha }, stateDirectory),
     );
   }
   const identity: CloudPublicationIdentity = {
@@ -908,18 +630,14 @@ async function produceCloudRelease(
     inputSha256: createHash("sha256").update(input).digest("hex"),
   };
 
-  // The first complete build of this input wins. A retry stages those stored
+  // The first complete build of this input wins. A retry stages those kept
   // bytes; a second build can differ, because external feeds change.
-  setStage("checkpoint restore");
   let prepared: PreparedArtifact;
   if (kept) {
     if (kept !== identity.inputSha256)
       operatorError("The kept runner build belongs to another input; use a new operation id");
     prepared = await dependencies.readPreparedArtifact(directory);
-  } else if (await storage.restoreArtifact(identity, directory)) {
-    prepared = await dependencies.readPreparedArtifact(directory);
   } else {
-    setStage("input freeze");
     const retained = path.join(stateDirectory, "inputs", queueId);
     await rm(retained, { recursive: true, force: true });
     await mkdir(retained, { recursive: true, mode: 0o700 });
@@ -934,19 +652,16 @@ async function produceCloudRelease(
       readRetainedVideoCatalog: readCatalog,
     });
     stopIfInterrupted();
-    setStage("build");
     // A stale compiled graph from another source must never be staged.
     await rm(rendererDirectory, { recursive: true, force: true });
     await seedVectors?.(distDirectory);
     // The build script names its offline retained-input mode "background". The
     // reservation and the identity stay those of this release.
-    // Detached preparation reports a controlled error instead of child logs.
     const artifactReceipt = await dependencies.build({
       buildBatchId,
       commitSha,
       retainedInputDirectory: retained,
       artifactReceiptPath: path.join(directory, "artifact-inventory.json"),
-      ...(prepareAgainstCommitSha ? { forwardBuildOutput: false } : {}),
       buildEnvironment: {
         ...buildEnvironment,
         PUBLIC_ARTIFACT_BATCH_MODE: "background",
@@ -975,39 +690,6 @@ async function produceCloudRelease(
   }
   await assertReleaseRendererSeals(directory, commitSha, target.environment);
   stopIfInterrupted();
-  if (prepareAgainstCommitSha) {
-    await readPreparedPublicBuildSettings(directory, commitSha, expectedValues!);
-    setStage("checkpoint upload");
-    const { artifactCheckpointDigest } = await dependencies.checkpoint({
-      storage,
-      identity,
-      directory,
-      onRestore: () => setStage("checkpoint restore"),
-    });
-    // Check the restored checkpoint, including the first-complete-build winner.
-    setStage("checkpoint restore");
-    const publicBuildSettings = await readPreparedPublicBuildSettings(directory, commitSha, expectedValues!);
-    setStage("checkpoint record");
-    await dependencies.recordCheckpoint({
-      firestore,
-      preparationId: queueId,
-      commitSha,
-      inputSha256: identity.inputSha256,
-      artifactCheckpointDigest,
-      preparedArtifact: prepared,
-      publicBuildSettings,
-      ...scoped,
-    });
-    return {
-      queueId,
-      buildBatchId,
-      commitSha,
-      generation: batch.generation,
-      artifactDigest: prepared.artifactDigest,
-      artifactCheckpointDigest,
-      status: "prepared" as const,
-    };
-  }
   // A publication that went live or became eligible meanwhile supersedes this reservation.
   // One that does so after this read fails the runner's upload or lease, and the
   // runner starts a new operation from there (jawn-ops release runner).
@@ -1107,7 +789,6 @@ export async function main(args = process.argv.slice(2), environment: NodeJS.Pro
     const target = cloudReleaseTarget(environment);
     const parsed = parseReleaseArguments(args);
     const { action, queueId, commitSha } = parsed;
-    if (parsed.action === "prepare") expectedPublicBuildValues(commitSha, environment);
     // The account must belong to the target project, so a mixed credential refuses.
     const serviceAccount = parseCmsPublicationFirebaseServiceAccount(
       readFileSync(FIREBASE_CREDENTIAL_FD, "utf8"),
@@ -1123,18 +804,6 @@ export async function main(args = process.argv.slice(2), environment: NodeJS.Pro
     if (parsed.action === "supersede-upload-exhausted" || parsed.action === "end-exhausted") {
       const end = parsed.action === "end-exhausted" ? endExhaustedCloudRelease : supersedeUploadExhaustedCloudRelease;
       const result = await end({ firestore: initialize(), queueId, commitSha, apply: parsed.apply, target });
-      process.stdout.write(`${JSON.stringify(result)}\n`);
-      return;
-    }
-    if (parsed.action === "retry") {
-      const result = await retryCmsPublicationCloudRelease({
-        firestore: initialize(),
-        queueId,
-        commitSha,
-        oldCommitSha: parsed.oldCommitSha,
-        apply: parsed.apply,
-        target,
-      });
       process.stdout.write(`${JSON.stringify(result)}\n`);
       return;
     }
@@ -1172,18 +841,11 @@ export async function main(args = process.argv.slice(2), environment: NodeJS.Pro
       },
       seedVectors: (distDirectory) =>
         seedSearchVectors({ firestore, bucket: target.backgroundBucket, app, distDirectory }),
-      ...(parsed.action === "prepare" ? { prepareAgainstCommitSha: parsed.oldCommitSha } : {}),
       interrupted: installInterruptGuard(),
     });
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
-    if (error instanceof PrepareStageError) {
-      process.stderr.write(`Cloud release refused: ${error.diagnostic}\n`);
-      // The release driver matches existing operator refusals by their full text.
-      if (error.refusalMessage !== undefined) process.stderr.write(`Cloud release refused: ${error.refusalMessage}\n`);
-    } else {
-      process.stderr.write(`Cloud release refused: ${controlledErrorMessage(error)}\n`);
-    }
+    process.stderr.write(`Cloud release refused: ${controlledErrorMessage(error)}\n`);
     process.exitCode = 1;
   } finally {
     storage?.close();

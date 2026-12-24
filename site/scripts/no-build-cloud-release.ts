@@ -2,11 +2,10 @@ import type { PreviewStorageCredential } from "./cms-preview-storage-credential"
 import { retainCloudPreviewPublicContext } from "./cms-preview-cloud-storage";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { isDeepStrictEqual } from "node:util";
 import { cp, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Firestore, Transaction } from "firebase-admin/firestore";
+import type { Firestore } from "firebase-admin/firestore";
 import { createCmsPublicationCloudStorage, type CloudPublicationIdentity } from "./cms-publication-cloud-storage";
 import {
   openCmsPublicationCloudTokenJournal,
@@ -24,18 +23,9 @@ import {
 } from "../src/lib/public-worker-artifact";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import type { PublicationAccess } from "./activate-public-worker-candidate";
-import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const require = createRequire(import.meta.url);
 const { assertPublicationOwner } = require("../../functions/lib/publication-runtime-owner");
-const { readPreparedReleaseProof } = require("../../functions/lib/public-release-promotion");
-const { projectPublicWorkerCandidate } = require("../../functions/lib/public-worker-candidate");
-const { digest: metadataDigest } = require("../../functions/lib/no-build-page-ownership");
-const {
-  stagePublicMediaManifest,
-  markPublicMediaManifestReady,
-} = require("../../functions/lib/public-media-manifest-store");
-const { recordPublicWorkerCandidate } = require("../../functions/lib/public-worker-candidate-store");
 const site = fileURLToPath(new URL("..", import.meta.url));
 type Storage = ReturnType<typeof createCmsPublicationCloudStorage>;
 export const cloudReleaseCollection = (serializerId: string) => {
@@ -168,79 +158,6 @@ async function verifyRelease(directory: string, identity: CloudPublicationIdenti
   )
     throw new Error("Cloud release renderer differs");
   return prepared;
-}
-
-/** Checkpoint exact bytes without creating executable work or making a public
- * candidate eligible. Preparation and staging share this storage boundary. */
-export async function checkpointNoBuildCloudRelease({
-  storage,
-  identity,
-  directory,
-  onRestore,
-}: {
-  storage: Storage;
-  identity: CloudPublicationIdentity;
-  directory: string;
-  onRestore?: () => void;
-}) {
-  if (!storage.includesRenderer) throw new Error("Cloud release storage must retain the complete renderer");
-  const input = await storage.readInput(identity.queueId);
-  if (!input || hash(input) !== identity.inputSha256) throw new Error("Cloud release input differs");
-  const prepared = await verifyRelease(directory, identity);
-  const artifactCheckpointDigest = await storage.checkpointArtifact(identity, directory, onRestore);
-  onRestore?.();
-  if (!(await storage.restoreArtifact(identity, directory, artifactCheckpointDigest)))
-    throw new Error("Cloud release checkpoint is missing");
-  const restored = await verifyRelease(directory, identity);
-  if (restored.artifactDigest !== prepared.artifactDigest) throw new Error("Cloud release checkpoint conflicts");
-  return { prepared: restored, artifactCheckpointDigest };
-}
-
-async function readPreparedReleaseRequest(
-  firestore: Firestore,
-  transaction: Transaction,
-  preparationId: string,
-  commitSha: string,
-  target?: PublicationTarget,
-) {
-  const retained = await readPreparedReleaseProof(transaction, firestore, preparationId, commitSha, target);
-  const [batch, candidate, promotion] = await transaction.getAll(
-    firestore.doc(`system/publicDeployment/buildBatches/cms-${preparationId}`),
-    firestore.doc(`system/publicDeployment/buildBatches/cms-${preparationId}/candidates/worker`),
-    firestore.doc(`system/publicReleasePreparations/entries/${preparationId}/promotions/reservation`),
-  );
-  if (
-    !batch.exists ||
-    !["ready", "deploying", "reconciling"].includes(batch.data()?.status) ||
-    !promotion.exists ||
-    promotion.data()?.proofDigest !== metadataDigest(retained.proof)
-  )
-    throw new Error("Prepared release promotion differs");
-  assertPublicationOwner(batch.data(), { owner: "cloudflare", release: commitSha });
-  const { recordedAt: _at, ...liveCandidate } = projectPublicWorkerCandidate(candidate.data(), null, { target });
-  if (!isDeepStrictEqual(liveCandidate, retained.candidate)) throw new Error("Prepared release candidate differs");
-  return retained;
-}
-
-/** Materialize only sealed metadata. The atomic promotion already created the
- * original owner's request, so interruption here resumes the same durable job. */
-async function materializePreparedRelease(
-  firestore: Firestore,
-  preparationId: string,
-  commitSha: string,
-  target?: PublicationTarget,
-) {
-  const retained = await runReadOnlyTransaction(firestore, async (transaction) =>
-    readPreparedReleaseProof(transaction, firestore, preparationId, commitSha, target),
-  );
-  await stagePublicMediaManifest({ firestore, manifest: retained.proof.mediaManifest });
-  await markPublicMediaManifestReady({ firestore, manifest: retained.proof.mediaManifest });
-  await recordPublicWorkerCandidate({
-    firestore,
-    candidate: retained.candidate,
-    runtime: { owner: "cloudflare", release: commitSha },
-    target,
-  });
 }
 
 /** One request per pass. The cloud journal retains its original job until a
@@ -389,62 +306,43 @@ export async function runNoBuildCloudRelease({
   try {
     await assertCmsPublicationSourceCheckout(commitSha, sourceGit);
     let prepared: Awaited<ReturnType<typeof verifyRelease>>;
-    if (request.preparationId !== undefined) {
-      stage = "release verification";
-      if (request.preparationId !== row.id) throw new Error("Prepared release operation differs");
-      // A leased candidate keeps its original reconciliation path. Its metadata
-      // is already durable and must not be registered again after traffic moves.
-      if (batch.status === "reserved" || batch.status === "ready")
-        await materializePreparedRelease(firestore, row.id, commitSha, target);
-      const sealed = await runReadOnlyTransaction(firestore, (transaction) =>
-        readPreparedReleaseRequest(firestore, transaction, row.id, commitSha, target),
-      );
-      prepared = assertPreparedPublicWorkerArtifact(request.preparedArtifact);
-      if (
-        !isDeepStrictEqual(prepared, sealed.preparedArtifact) ||
-        identity.inputSha256 !== sealed.proof.inputSha256 ||
-        request.artifactCheckpointDigest !== sealed.proof.artifactCheckpointDigest
-      )
-        throw new Error("Prepared release proof differs");
-    } else {
-      const directory = path.join(stateDirectory, "releases", row.id);
-      stage = "artifact restore";
-      await mkdir(directory, { recursive: true, mode: 0o700 });
-      stage = "input read";
-      const input = await storage.readInput(row.id);
-      if (!input || hash(input) !== identity.inputSha256 || !/^[a-f0-9]{64}$/.test(request.artifactCheckpointDigest))
-        throw new Error("Cloud release input differs");
-      stage = "artifact restore";
-      if (!(await storage.restoreArtifact(identity, directory, request.artifactCheckpointDigest)))
-        throw new Error("Cloud release artifact is missing");
-      stage = "release verification";
-      prepared = await verifyRelease(directory, identity);
-      // Wrangler imports this exact sealed graph from the exact image checkout.
-      const renderer = path.join(site, ".public-post-renderer");
-      stage = "artifact restore";
-      await rm(renderer, { recursive: true, force: true });
-      await cp(path.join(directory, "renderer"), renderer, { recursive: true, errorOnExist: true });
-      stage = "candidate upload";
-      await uploadPublicWorkerCandidate({
-        firestore: firestore as never,
-        runtime,
-        cloudflareApiToken,
-        artifactReceiptPath: path.join(directory, "artifact-inventory.json"),
-        preparedArtifactPath: path.join(directory, "prepared-worker.json"),
-        distDirectory: path.join(directory, "dist"),
-        ...(target ? { target } : {}),
-      });
-      const { publicationReceiptDigest, artifactFileCount, artifactBytes, ...publication } = prepared;
-      stage = "context retention";
-      await retainCloudPreviewPublicContext({
-        firestore: firestore as never,
-        file: path.join(directory, "public-context.json"),
-        publication,
-        ...previewStorageCredential,
-        allowCloudRecovery: true,
-        ...(target ? { bucket: target.previewBucket, deploymentEnvironment: target.environment } : {}),
-      });
-    }
+    const directory = path.join(stateDirectory, "releases", row.id);
+    stage = "artifact restore";
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    stage = "input read";
+    const input = await storage.readInput(row.id);
+    if (!input || hash(input) !== identity.inputSha256 || !/^[a-f0-9]{64}$/.test(request.artifactCheckpointDigest))
+      throw new Error("Cloud release input differs");
+    stage = "artifact restore";
+    if (!(await storage.restoreArtifact(identity, directory, request.artifactCheckpointDigest)))
+      throw new Error("Cloud release artifact is missing");
+    stage = "release verification";
+    prepared = await verifyRelease(directory, identity);
+    // Wrangler imports this exact sealed graph from the exact image checkout.
+    const renderer = path.join(site, ".public-post-renderer");
+    stage = "artifact restore";
+    await rm(renderer, { recursive: true, force: true });
+    await cp(path.join(directory, "renderer"), renderer, { recursive: true, errorOnExist: true });
+    stage = "candidate upload";
+    await uploadPublicWorkerCandidate({
+      firestore: firestore as never,
+      runtime,
+      cloudflareApiToken,
+      artifactReceiptPath: path.join(directory, "artifact-inventory.json"),
+      preparedArtifactPath: path.join(directory, "prepared-worker.json"),
+      distDirectory: path.join(directory, "dist"),
+      ...(target ? { target } : {}),
+    });
+    const { publicationReceiptDigest, artifactFileCount, artifactBytes, ...publication } = prepared;
+    stage = "context retention";
+    await retainCloudPreviewPublicContext({
+      firestore: firestore as never,
+      file: path.join(directory, "public-context.json"),
+      publication,
+      ...previewStorageCredential,
+      allowCloudRecovery: true,
+      ...(target ? { bucket: target.previewBucket, deploymentEnvironment: target.environment } : {}),
+    });
     stage = "activation";
     const result = await runPublicWorkerActivationOperator({
       firestore: firestore as never,

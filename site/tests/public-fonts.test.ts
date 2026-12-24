@@ -44,11 +44,6 @@ describe("pinned public build fonts", () => {
       "node /app/site/scripts/prepare-public-fonts.mjs",
       "node --import /app/site/node_modules/tsx/dist/loader.mjs /app/site/scripts/build-compiled-renderer.ts",
     ],
-    [
-      "docs/cms/cloud-publisher.md",
-      "node site/scripts/prepare-public-fonts.mjs",
-      "Build offline, compile the same-source renderer",
-    ],
     [".github/workflows/ci.yml", "node site/scripts/prepare-public-fonts.mjs", "Compile and verify private renderer"],
     [
       ".github/workflows/cms-dev-publish.yml",

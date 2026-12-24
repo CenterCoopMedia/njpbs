@@ -58,61 +58,16 @@ node site/scripts/prepare-public-fonts.mjs
 The private `njpbs-site` repository keeps its tracked fonts and needs no added
 preparation. These steps apply to the public source split.
 
-## Detached preparation
+## Retained outputs and withdrawals
 
-The routine release does not use detached preparation: it stages with
-`--apply-runner` (see [Release order](#release-order)). This section describes
-the separate `--prepare` mode of
-[stage-cms-publication-cloud-release.sh](../../scripts/stage-cms-publication-cloud-release.sh),
-which a caller starts only after it has verified the exact NEW source's
-[immutable publisher image receipt](../release/publisher-image.md#receipt).
+When a renderer or context change makes an aggregate output (listings, authors,
+feed, Content API, sitemap or search) stale, its serving cutoff is 24 hours after
+that output's `verifiedAt`. An old receipt can expire as soon as a release changes
+the renderer.
 
-The caller runs it with `--prepare <operation-id> <new-commit-sha> <old-commit-sha>`. Both runtime
-controls and active public source must be ready at OLD.
-The caller sets `CMS_DEPLOYMENT_ENVIRONMENT` from its run target for prepare,
-seal and check. `development` selects every name from the development entry of
-[`publication-target.js`](../../functions/lib/publication-target.js): project,
-publisher journal, buckets and Worker. The Firebase account must belong to that
-project. Unset means production. Any other value refuses before a credential is read.
-The immutable preparation records NEW, proposed generation, exact predecessor,
-context and server read-time. It reserves no live generation, changes no pin,
-traffic or media fence, and creates no wakeable release request.
-
-Freeze published input at that exact cutoff within the existing 60-second
-historical-read bound. Checkpoint it for later retries. A changed context or
-predecessor requires a new operation ID. The loader admits `preparationId` only
-with its exact `cms-{operationId}` batch and no other batch mode. Ordinary and
-detached reservation modes cannot reuse each other's identity, even concurrently.
-
-Build offline, compile the same-source renderer, check seals/compatibility and
-checkpoint the complete artifact. Restore and byte-verify before marking it
-prepared. A partial checkpoint or merely complete local directory is not
-uploadable. The [candidate build settings](candidate-build-settings.md) record binds
-the effective public compiler inputs to the checkpoint and seal. Restored,
-missing or changed inputs must pass that comparison before seal and fresh check.
-The optional uploader `--preparation <operation-id>` retains one
-exact uploaded provider version without taking the live lease, making it
-eligible, registering media or changing traffic. Both receipts, Assets and
-restored renderer must belong to that retained directory/source.
-
-Candidate live-blog contract must match exact NEW and version 3 before sealing.
-Never seed a missing marker by hand. Once newer live-blog appearance/follow-up
-data is published, a lower-contract rollback is unsupported: fix forward.
-After a stale final-ready check, the caller retains the receipts and prepares
-a fresh operation within its retry limit. A fresh operation
-uses the original verified image for the same NEW source and release inputs.
-The candidate must take a fresh content cutoff and pass the same checks.
-
-Before preparing a release, read the last-good receipt for each of the six
-aggregate outputs (listings, authors, feed, Content API, sitemap and paired
-search). Recheck their ages before activation. When a renderer or context
-change makes an output stale, its serving cutoff is 24 hours after that
-output's `verifiedAt`. An old receipt can expire as soon as the release changes
-the renderer. Check that each renderer's retained Assets graph is compatible
-and each receipt has enough time left for the replacement to verify. If a
-receipt is missing or too old, start the release only after the publisher has
-verified a fresh output. Use the [context recovery procedure](#external-inputs-output-recovery-and-health)
-for a failed preparation, then read the resulting receipts again.
+A published live blog needs a renderer of contract version 3. Once newer
+live-blog appearance or follow-up data is published, a rollback to a renderer
+of a lower contract is unsupported: fix forward.
 
 After a withdrawal, the Worker can serve a retained output (a list, feed,
 content API page, sitemap, or Program, event or video page) and removes the
@@ -154,9 +109,7 @@ Removal of a Post that was never listed does not fence the list. Every publicati
 a custom content link, and Home does not place it (`everListed: false` on the Post owner).
 The same applies to a custom Page that was always `noindex` without a custom
 content link and that the header and footer do not link to. A navigation
-published after the Page was last published restores the cutoff. The candidate's
-preparation read-time and the final-ready check qualify the release itself.
-Each output keeps its original serving timestamps through both checks.
+published after the Page was last published restores the cutoff.
 
 While the `programs` output is older than an accepted Program, the reader renders
 that Program's page from its published snapshot. Its key art comes from
@@ -189,15 +142,11 @@ and woken, staff work is queued. After the switch there is no rewind: a failed
 step ends the run with the command that finishes it. jawn-ops `docs/release.md`
 lists each step and each stop.
 
-## Retried and retired attempts
+## Retired attempts
 
-The producer also supports
-`--retry <operation-id> <new-commit-sha> <old-commit-sha>` and
-`--retire <operation-id> <commit>` under its own source validation. The release
-run creates no release request. A promoted detached preparation
-(`prepared-cms-publication-cloud-release.sh --promote`) still creates one, and
-`--retry` and the exhausted-request commands below apply to that request and to
-any request that an earlier release left.
+The producer also supports `--retire <operation-id> <commit>` under its own
+source validation. The release run creates no release request. The
+exhausted-request commands below apply to a request that an earlier release left.
 
 Retain `dist/`, `artifact-inventory.json`, `prepared-worker.json`,
 `public-context.json` and the complete renderer graph/seals. Immutable private

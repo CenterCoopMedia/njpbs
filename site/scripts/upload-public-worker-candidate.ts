@@ -45,12 +45,6 @@ const { writeLiveBlogContractMarker } = requireModule("../../functions/lib/live-
 const { parseCloudflareToken } = requireModule("../../scripts/bootstrap-public-deployment.cjs") as {
   parseCloudflareToken(value: string): string;
 };
-const {
-  readPublicReleasePreparation,
-  preparedPublicWorkerCandidateRef,
-  recordPreparedPublicWorkerCandidate,
-  assertPreparedPublicReleaseCheckpoint,
-} = requireModule("../../functions/lib/public-release-preparation.js");
 type PublicationRuntime = { owner: "node-compute" | "cloudflare"; release: string };
 const { assertPublicationOwner, assertRuntimeSource, runtimeFields } = requireModule(
   "../../functions/lib/publication-runtime-owner.js",
@@ -418,7 +412,6 @@ export async function uploadPublicWorkerCandidate({
   runCommand = null,
   publicBuildEnvironment = {},
   runtime,
-  preparationId,
   target,
 }: {
   artifactReceiptPath: string;
@@ -430,7 +423,6 @@ export async function uploadPublicWorkerCandidate({
   runCommand?: CommandRunner | null;
   publicBuildEnvironment?: Record<string, string | undefined>;
   runtime?: PublicationRuntime;
-  preparationId?: string;
   target?: PublicationTarget;
 }): Promise<PublicWorkerCandidate> {
   // Resolve the Wrangler config first: a refused dev config precedes every read and Wrangler call.
@@ -462,9 +454,6 @@ export async function uploadPublicWorkerCandidate({
     await readJson(preparedArtifactPath, "The prepared public Worker artifact"),
   );
   assertArtifactAlignment(artifact, prepared);
-  if (preparationId !== undefined && prepared.buildBatchId !== `cms-${preparationId}`) {
-    throw new Error("The detached upload does not match its preparation");
-  }
   const rendererRelease = await readJson(
     path.join(distDirectory, "posts/_no-build-assets/renderer-release.json"),
     "The public Post renderer release",
@@ -474,29 +463,10 @@ export async function uploadPublicWorkerCandidate({
     prepared.commitSha,
   );
 
-  let batch: { noBuildStaticInput?: unknown; runtime?: PublicationRuntime };
-  if (preparationId !== undefined) {
-    batch = await readPublicReleasePreparation({
-      firestore,
-      preparationId,
-      commitSha: prepared.commitSha,
-      target: selected,
-    });
-    await assertPreparedPublicReleaseCheckpoint({
-      firestore,
-      preparationId,
-      preparedArtifact: prepared,
-      target: selected,
-    });
-  } else {
-    const snapshot = await publicBuildBatchRef(firestore, artifact.buildBatchId).get();
-    if (!snapshot.exists) throw new Error("The public deployment reservation does not exist");
-    batch = snapshot.data() as typeof batch;
-  }
-  const executor = runtime ?? {
-    owner: preparationId === undefined ? "node-compute" : "cloudflare",
-    release: prepared.commitSha,
-  };
+  const snapshot = await publicBuildBatchRef(firestore, artifact.buildBatchId).get();
+  if (!snapshot.exists) throw new Error("The public deployment reservation does not exist");
+  const batch = snapshot.data() as { noBuildStaticInput?: unknown; runtime?: PublicationRuntime };
+  const executor = runtime ?? { owner: "node-compute", release: prepared.commitSha };
   assertRuntimeSource(executor, prepared.commitSha);
   assertPublicationOwner(batch, executor);
   const manifest = manifestFromArtifact(artifact, batch);
@@ -512,11 +482,7 @@ export async function uploadPublicWorkerCandidate({
     throw new Error("Wrangler 4 is required to upload a public Worker candidate");
   }
 
-  const candidateRef =
-    preparationId === undefined
-      ? publicWorkerCandidateRef(firestore, artifact.buildBatchId)
-      : preparedPublicWorkerCandidateRef(firestore, preparationId);
-  const storedSnapshot = await candidateRef.get();
+  const storedSnapshot = await publicWorkerCandidateRef(firestore, artifact.buildBatchId).get();
   let workerVersionId: string | null = null;
   if (storedSnapshot.exists) {
     const stored = projectPublicWorkerCandidate(storedSnapshot.data(), null, { target: selected });
@@ -616,9 +582,6 @@ export async function uploadPublicWorkerCandidate({
       write();
     });
   }
-  if (preparationId !== undefined) {
-    return recordPreparedPublicWorkerCandidate({ firestore, preparationId, candidate, target: selected });
-  }
   await stagePublicMediaManifest({ firestore, manifest });
   await markPublicMediaManifestReady({ firestore, manifest });
   return (
@@ -631,9 +594,9 @@ export async function uploadPublicWorkerCandidate({
   ).candidate;
 }
 
-/** A checkpoint restore populates its retained directory, not site/dist or the
+/** Staging populates its retained directory, not site/dist or the
  * compiled graph imported by Wrangler. Restore that exact graph before upload. */
-export async function restoreDetachedReleaseUploadPaths(
+export async function restoreReleaseUploadPaths(
   preparedArtifactPath: string,
   rendererDirectory = path.join(repoRoot, "site/.public-post-renderer"),
   git?: Parameters<typeof assertCmsPublicationSourceCheckout>[1],
@@ -667,7 +630,7 @@ export async function restoreDetachedReleaseUploadPaths(
 
 /** flock follows the shared open file description. The parent keeps its
  * directory descriptor open through graph restoration and Wrangler's read. */
-export async function lockDetachedReleaseCheckout(directory = path.join(repoRoot, "site")) {
+export async function lockReleaseCheckout(directory = path.join(repoRoot, "site")) {
   const handle = await open(directory, "r");
   try {
     await new Promise<void>((resolve, reject) => {
@@ -703,7 +666,7 @@ export async function uploadCloudflareReleaseCandidate({
   firestore?: Firestore;
 }): Promise<PublicWorkerCandidate> {
   assertProductionFirestoreRouting(environment);
-  // Unset is production, as for a prepared release.
+  // Unset is production.
   const target = publicationTarget(environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production");
   const scoped = target.environment === "development" ? { target } : {};
   if (target.environment === "development") devCloudflareAccount(environment);
@@ -732,7 +695,7 @@ export async function uploadCloudflareReleaseCandidate({
       preparedArtifactPath,
       firestore: db,
       cloudflareApiToken,
-      distDirectory: await restoreDetachedReleaseUploadPaths(preparedArtifactPath),
+      distDirectory: await restoreReleaseUploadPaths(preparedArtifactPath),
       runtime: { owner: "cloudflare", release: prepared.commitSha },
       publicBuildEnvironment: parseNoBuildPostEnvironment(environment),
       ...scoped,
@@ -760,11 +723,9 @@ export async function uploadCloudflareReleaseCandidate({
 
 function parseUploadArguments(argv: string[]) {
   const [artifactReceiptPath, preparedArtifactPath, ...extra] = argv;
-  const preparationId =
-    extra.length === 2 && extra[0] === "--preparation" && /^[A-Za-z0-9]{20}$/.test(extra[1]) ? extra[1] : undefined;
   const cloudflare = extra.length === 1 && extra[0] === "--cloudflare";
   if (
-    (extra.length > 0 && preparationId === undefined && !cloudflare) ||
+    (extra.length > 0 && !cloudflare) ||
     !artifactReceiptPath ||
     !preparedArtifactPath ||
     !path.isAbsolute(artifactReceiptPath) ||
@@ -772,12 +733,12 @@ function parseUploadArguments(argv: string[]) {
   ) {
     throw new Error("Absolute artifact inventory and prepared Worker receipt paths are required");
   }
-  return { artifactReceiptPath, preparedArtifactPath, preparationId, cloudflare };
+  return { artifactReceiptPath, preparedArtifactPath, cloudflare };
 }
 
 export async function main(argv = process.argv.slice(2), environment: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const { artifactReceiptPath, preparedArtifactPath, preparationId, cloudflare } = parseUploadArguments(argv);
-  const lock = preparationId || cloudflare ? await lockDetachedReleaseCheckout() : undefined;
+  const { artifactReceiptPath, preparedArtifactPath, cloudflare } = parseUploadArguments(argv);
+  const lock = cloudflare ? await lockReleaseCheckout() : undefined;
   try {
     const candidate = cloudflare
       ? await uploadCloudflareReleaseCandidate({
@@ -793,14 +754,11 @@ export async function main(argv = process.argv.slice(2), environment: NodeJS.Pro
       : await uploadPublicWorkerCandidate({
           artifactReceiptPath,
           preparedArtifactPath,
-          ...(preparationId
-            ? { preparationId, distDirectory: await restoreDetachedReleaseUploadPaths(preparedArtifactPath) }
-            : {}),
           publicBuildEnvironment: parseNoBuildPostEnvironment(environment),
           recoveryVersionId: (environment.PUBLIC_WORKER_RECOVERY_VERSION_ID ?? "").trim() || null,
         });
     console.log(
-      `Recorded ${preparationId ? "detached" : cloudflare ? "Cloudflare release" : "public"} Worker candidate ${candidate.workerVersionId} for generation ${candidate.generation}`,
+      `Recorded ${cloudflare ? "Cloudflare release" : "public"} Worker candidate ${candidate.workerVersionId} for generation ${candidate.generation}`,
     );
   } finally {
     await lock?.close();
