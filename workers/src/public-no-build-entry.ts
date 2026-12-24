@@ -6,7 +6,6 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "./transitional-post-read-worker";
 import {
   renderPublishedPost,
-  renderPublishedPostIndex,
   renderPublishedPage,
   renderPublicPageContext,
   renderPublishedRecordFamily,
@@ -183,7 +182,7 @@ async function serve(
     target,
     rendererSha,
     render: renderPublishedPost,
-    renderPostIndex: renderPublishedPostIndex,
+    // No renderPostIndex: the live Post list made readers wait up to 5 s on development (#1022).
     renderRecord: renderPublishedRecordFamily,
     cache: caches.default,
     rendererReady: !env.NO_BUILD_POST_RENDERER_SHA || env.NO_BUILD_POST_RENDERER_SHA === rendererSha,
