@@ -24,6 +24,18 @@ export function electionPartyTone(party?: string): "neutral" | "democratic" | "r
   return "neutral";
 }
 
+const isOfficial = (race: ElectionRace) => race.status === "official" || race.status === "certified";
+const officialDay = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "America/New_York" });
+/** The state dates its official results by day, without a time. */
+const sourceDate = (race: ElectionRace) => (isOfficial(race) ? officialDay.format(new Date(race.asOf)) : race.asOf);
+
+/** The winner of an AP call or, for official results, of the state's own list. */
+function isWinner(race: ElectionRace, candidate: ElectionCandidate): boolean {
+  return isOfficial(race)
+    ? ELECTION_CANDIDATE_DETAILS[candidate.id]?.winner === true
+    : race.status === "called" && race.calledCandidateId === candidate.id;
+}
+
 function leadingCandidate(race: ElectionRace): string | undefined {
   if (race.status !== "counting" || race.candidates.some((candidate) => candidate.votes === null)) return;
   const highest = Math.max(...race.candidates.map((candidate) => candidate.votes!));
@@ -64,7 +76,7 @@ function candidateCard(
 ): string {
   const called = race.status === "called" && race.calledCandidateId === candidate.id;
   const photo = candidate.photo ? (resolvePhoto?.(candidate) ?? "") : "";
-  const position = called
+  const position = isWinner(race, candidate)
     ? '<span class="election-results__winner"><span class="election-results__winner-check" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="m3 8 3 3 7-7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Winner</span>'
     : candidate.id === leading
       ? '<span class="election-results__leading">Leading</span>'
@@ -86,7 +98,7 @@ function table(race: ElectionRace, leading: string | undefined): string {
   const rows = race.candidates
     .map(
       (candidate) =>
-        `<tr><th scope="row">${candidateName(candidate, `${race.id}-${candidate.id}-table`)}${ELECTION_CANDIDATE_DETAILS[candidate.id]?.incumbent ? " (Incumbent)" : ""}${race.status === "called" && race.calledCandidateId === candidate.id ? " (Winner; AP called this race)" : candidate.id === leading ? " (Leading)" : ""}${candidateCampaign(candidate, `${race.id}-${candidate.id}-table`)}</th><td>${escapeHtml(candidate.party?.trim() || "Not specified")}</td><td>${votes(candidate.votes)}</td><td>${percent(candidate.share)}</td></tr>`,
+        `<tr><th scope="row">${candidateName(candidate, `${race.id}-${candidate.id}-table`)}${ELECTION_CANDIDATE_DETAILS[candidate.id]?.incumbent ? " (Incumbent)" : ""}${race.status === "called" && race.calledCandidateId === candidate.id ? " (Winner; AP called this race)" : isWinner(race, candidate) ? " (Winner)" : candidate.id === leading ? " (Leading)" : ""}${candidateCampaign(candidate, `${race.id}-${candidate.id}-table`)}</th><td>${escapeHtml(candidate.party?.trim() || "Not specified")}</td><td>${votes(candidate.votes)}</td><td>${percent(candidate.share)}</td></tr>`,
     )
     .join("");
   return `<details class="election-results__details"><summary data-election-focus="${escapeHtml(race.id)}-table-toggle"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="2" y="3" width="16" height="14" rx="1" stroke="currentColor" stroke-width="1.5"/><path d="M2 7h16M7 7v10" stroke="currentColor" stroke-width="1.5"/></svg><span>View results as a table</span></summary><div class="election-results__table-scroll" role="region" data-election-focus="${escapeHtml(race.id)}-table-scroll" tabindex="0" aria-label="${escapeHtml(race.office)} ${escapeHtml(race.district)} results table"><table><caption>${escapeHtml(race.office)} · ${escapeHtml(race.district)}. ${ELECTION_RACE_STATUSES[race.status]}.</caption><thead><tr><th scope="col">Candidate</th><th scope="col">Party</th><th scope="col">Votes</th><th scope="col">Share</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
@@ -114,17 +126,22 @@ These results are no longer updated. Unless a race is marked as certified, its t
 
 Each race lists its source and the source’s update time in Eastern time.`;
 
+const OFFICIAL_RESULTS_EXPLAINER = `These are official results from the source named under each race. They are no longer updated here.
+
+Vote shares are calculated from the official vote counts.`;
+
 const longDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "America/New_York" });
 function finalDateLine(races: ElectionRace[]): string {
-  const latest = races.reduce(
-    (last, race) => (Date.parse(race.asOf) > Date.parse(last) ? race.asOf : last),
-    races[0].asOf,
-  );
-  return `<p class="election-results__final">Results as of <time datetime="${escapeHtml(latest)}">${escapeHtml(longDate.format(new Date(latest)))}</time>. These results are no longer updated.</p>`;
+  const latest = races.reduce((last, race) => (Date.parse(race.asOf) > Date.parse(last.asOf) ? race : last));
+  return `<p class="election-results__final">Results as of <time datetime="${escapeHtml(sourceDate(latest))}">${escapeHtml(longDate.format(new Date(latest.asOf)))}</time>. These results are no longer updated.</p>`;
 }
 
-function resultsExplainer(final: boolean): string {
-  const text = final ? FINAL_RESULTS_EXPLAINER : DEFAULT_RESULTS_EXPLAINER;
+function resultsExplainer(data: ElectionResultsData): string {
+  const text = !data.final
+    ? DEFAULT_RESULTS_EXPLAINER
+    : data.races.every(isOfficial)
+      ? OFFICIAL_RESULTS_EXPLAINER
+      : FINAL_RESULTS_EXPLAINER;
   return `<details class="election-results__explainer"><summary>How to read these results</summary><div>${text
     .split(/\n\s*\n/)
     .map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`)
@@ -164,7 +181,7 @@ function resultsCsv(data: ElectionResultsData): string {
         race.expectedVoteShare,
         race.sourceLabel,
         race.sourceUrl,
-        race.asOf,
+        sourceDate(race),
         race.status === "called" && race.calledCandidateId === candidate.id ? "Yes" : "",
         race.apCallUrl,
       ]);
@@ -221,7 +238,7 @@ export function renderElectionResults(
   const csv = publicResults
     ? `<template data-election-csv>${escapeHtml(resultsCsv(data)).replaceAll("\r", "&#13;")}</template>`
     : "";
-  return `<section class="election-results" data-election-results="${escapeHtml(blockId)}"${data.final ? " data-election-final" : ""} aria-label="Election results"><h${level} class="election-results__title">Election results</h${level}>${update}${filters}${download}${resultsExplainer(data.final === true)}<div data-election-results-content>${csv}${jumps}${data.races
+  return `<section class="election-results" data-election-results="${escapeHtml(blockId)}"${data.final ? " data-election-final" : ""} aria-label="Election results"><h${level} class="election-results__title">Election results</h${level}>${update}${filters}${download}${resultsExplainer(data)}<div data-election-results-content>${csv}${jumps}${data.races
     .map((race) => {
       const leading = leadingCandidate(race);
       const credits = race.candidates
@@ -233,7 +250,9 @@ export function renderElectionResults(
         race.expectedVoteShare !== undefined
           ? `Est. ${number.format(race.expectedVoteShare * 100)}% of expected vote counted`
           : race.reportingShare === null
-            ? "Reporting share unavailable"
+            ? isOfficial(race)
+              ? ""
+              : "Reporting share unavailable"
             : `${number.format(race.reportingShare)}% reporting`;
       const instant = new Date(race.asOf);
       const attribution =
@@ -243,8 +262,10 @@ export function renderElectionResults(
       const note =
         race.status === "certified"
           ? "Certified results from the official source."
-          : race.sourceKind === "official"
-            ? "Official-source results only. No projections."
+          : race.status === "official"
+            ? "Official results."
+            : race.sourceKind === "official"
+              ? "Official-source results only. No projections."
             : race.status === "awaiting"
               ? "Results will appear here as The Associated Press reports them."
               : "Unofficial vote totals. No race call unless attributed to AP.";
@@ -256,7 +277,7 @@ export function renderElectionResults(
       ].join(" ");
       return `<article class="election-results__race" data-election-race="${escapeHtml(race.id)}" data-election-status="${race.status}" data-election-search="${escapeHtml(search)}" aria-labelledby="${titleId}">
       <header class="election-results__header"><div><p class="election-results__eyebrow">New Jersey</p><h${raceLevel} id="${titleId}" tabindex="-1">${escapeHtml(race.office)} · ${escapeHtml(race.district)}</h${raceLevel}></div><p class="election-results__status">${ELECTION_RACE_STATUSES[race.status]}</p></header>
-      <div class="election-results__body"><aside class="election-results__panel" aria-label="${escapeHtml(race.office)} ${escapeHtml(race.district)} results status"><h${panelLevel}>Results status</h${panelLevel}><div class="election-results__total"><p class="election-results__total-value">${totalVotes(race)}</p><p>Total votes counted</p></div><div class="election-results__updates">${race.status === "awaiting" ? "" : `<p class="election-results__reporting">${escapeHtml(counted)}</p>`}<p class="election-results__as-of"><span class="election-results__updated-wide">Last updated</span><span class="election-results__updated-compact">Updated </span><time datetime="${escapeHtml(race.asOf)}">${escapeHtml(date.format(instant))} · ${escapeHtml(time.format(instant))} ET</time></p></div></aside><div class="election-results__standings"><div class="election-results__columns" aria-hidden="true"><span>Candidate</span><span>Votes</span><span>Share</span></div><ul class="election-results__candidates" role="list">${race.candidates.map((candidate) => candidateCard(candidate, race, leading, resolvePhoto)).join("")}</ul></div>
+      <div class="election-results__body"><aside class="election-results__panel" aria-label="${escapeHtml(race.office)} ${escapeHtml(race.district)} results status"><h${panelLevel}>Results status</h${panelLevel}><div class="election-results__total"><p class="election-results__total-value">${totalVotes(race)}</p><p>Total votes counted</p></div><div class="election-results__updates">${race.status === "awaiting" || !counted ? "" : `<p class="election-results__reporting">${escapeHtml(counted)}</p>`}<p class="election-results__as-of"><span class="election-results__updated-wide">Last updated</span><span class="election-results__updated-compact">Updated </span><time datetime="${escapeHtml(sourceDate(race))}">${escapeHtml(date.format(instant))}${isOfficial(race) ? "" : ` · ${escapeHtml(time.format(instant))} ET`}</time></p></div></aside><div class="election-results__standings"><div class="election-results__columns" aria-hidden="true"><span>Candidate</span><span>Votes</span><span>Share</span></div><ul class="election-results__candidates" role="list">${race.candidates.map((candidate) => candidateCard(candidate, race, leading, resolvePhoto)).join("")}</ul></div>
 </div>
       ${table(race, leading)}
       <footer class="election-results__footer"><p>Source: <a data-election-focus="${escapeHtml(race.id)}-source" href="${escapeHtml(race.sourceUrl)}" rel="noopener noreferrer">${escapeHtml(race.sourceLabel)}</a></p>${attribution}<p class="election-results__note">${note}</p>${credits ? `<p class="election-results__photo-credits">Photo credits: ${escapeHtml(credits)}</p>` : ""}</footer>

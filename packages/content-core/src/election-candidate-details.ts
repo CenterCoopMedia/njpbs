@@ -5,12 +5,15 @@ export interface ElectionCandidateDetails {
   profileUrl: string;
   campaignWebsite?: string;
   incumbent: boolean;
+  /** The state's "Official List" of Dec. 2, 2026 marks this candidate as the winner. Shown only with official results. */
+  winner?: true;
 }
 export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandidateDetails>> = {
   "us-senate-cory-booker": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-u-s-senate/",
     campaignWebsite: "https://corybooker.com/",
     incumbent: true,
+    winner: true,
   },
   "us-senate-justin-murphy": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-u-s-senate/",
@@ -31,6 +34,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
       "https://www.njspotlightnews.org/special-report/2026-primary-election-profile-1st-congressional-district/",
     campaignWebsite: "https://www.donaldnorcrossforcongress.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-01-damon-galdo": {
     profileUrl:
@@ -49,6 +53,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
       "https://www.njspotlightnews.org/special-report/2026-primary-election-profile-2nd-congressional-district/",
     campaignWebsite: "https://mullockforcongress.com/",
     incumbent: false,
+    winner: true,
   },
   "us-house-02-ramon-mora-jr": {
     profileUrl:
@@ -60,6 +65,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-3rd-congressional-district/",
     campaignWebsite: "https://www.herbforcongress.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-03-michael-p-mcguire": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-3rd-congressional-district/",
@@ -80,6 +86,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-4th-congressional-district/",
     campaignWebsite: "https://smith4nj.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-04-rachel-peace": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-4th-congressional-district/",
@@ -90,6 +97,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/primary-election-profile-5th-congressional-district/",
     campaignWebsite: "https://josh4jersey.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-05-sean-kirrane": {
     profileUrl: "https://www.njspotlightnews.org/special-report/primary-election-profile-5th-congressional-district/",
@@ -105,6 +113,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-6th-congressional-district/",
     campaignWebsite: "https://www.pallonefornewjersey.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-06-hillary-herzig": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-6th-congressional-district/",
@@ -120,6 +129,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-7th-congressional-district/",
     campaignWebsite: "https://rebeccabennettforcongress.com/",
     incumbent: false,
+    winner: true,
   },
   "us-house-07-seamus-patrick-otoole": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-7th-congressional-district/",
@@ -129,6 +139,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-8th-congressional-district/",
     campaignWebsite: "https://www.robmenendez.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-08-aristotle-eliopoulos": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-8th-congressional-district/",
@@ -147,6 +158,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-9th-congressional-district/",
     campaignWebsite: "https://www.nelliepoufornewjersey.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-09-rosie-pino": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-9th-congressional-district/",
@@ -162,6 +174,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-10th-congressional-district/",
     campaignWebsite: "https://www.lamonicaforcongress.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-10-carmen-bucco": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-10th-congressional-district/",
@@ -172,6 +185,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-11th-congressional-district/",
     campaignWebsite: "https://www.analiliafornj.com/",
     incumbent: true,
+    winner: true,
   },
   "us-house-11-joe-hathaway": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-11th-congressional-district/",
@@ -187,6 +201,7 @@ export const ELECTION_CANDIDATE_DETAILS: Readonly<Record<string, ElectionCandida
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-12th-congressional-district/",
     campaignWebsite: "https://hamawyfornj.com/",
     incumbent: false,
+    winner: true,
   },
   "us-house-12-gregg-mele": {
     profileUrl: "https://www.njspotlightnews.org/special-report/2026-primary-12th-congressional-district/",
