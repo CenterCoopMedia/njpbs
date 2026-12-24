@@ -305,7 +305,6 @@ export async function runNoBuildCloudRelease({
   let stage: CloudReleaseFailureStage = "source check";
   try {
     await assertCmsPublicationSourceCheckout(commitSha, sourceGit);
-    let prepared: Awaited<ReturnType<typeof verifyRelease>>;
     const directory = path.join(stateDirectory, "releases", row.id);
     stage = "artifact restore";
     await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -317,7 +316,7 @@ export async function runNoBuildCloudRelease({
     if (!(await storage.restoreArtifact(identity, directory, request.artifactCheckpointDigest)))
       throw new Error("Cloud release artifact is missing");
     stage = "release verification";
-    prepared = await verifyRelease(directory, identity);
+    const prepared = await verifyRelease(directory, identity);
     // Wrangler imports this exact sealed graph from the exact image checkout.
     const renderer = path.join(site, ".public-post-renderer");
     stage = "artifact restore";
