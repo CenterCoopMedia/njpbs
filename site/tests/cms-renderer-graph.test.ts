@@ -58,7 +58,9 @@ function commitAll(edits: Record<string, string>) {
   return command(["commit-tree", tree, "-p", baseline], "fixture\n");
 }
 const commit = (path: string, source: string) => commitAll({ [path]: source });
-const graph = (sha: string) => fingerprintRendererGraph(sha, { cwd, parserRequire });
+const apiOrigin = (CMS_PRODUCTION_API_ORIGIN: string) => ({ CMS_PRODUCTION_API_ORIGIN });
+const graph = (sha: string, env = apiOrigin("https://api.fixture.test")) =>
+  fingerprintRendererGraph(sha, { cwd, parserRequire, env });
 beforeAll(async () => {
   cwd = mkdtempSync(join(tmpdir(), "cms-renderer-graph-"));
   git("init", "--bare", "-q");
@@ -278,10 +280,9 @@ describe("committed renderer inputs", () => {
 });
 
 it("binds resolved API inputs into the graph", async () => {
-  const env = { CMS_PRODUCTION_API_ORIGIN: "https://api.fixture.test" };
-  const configured = await fingerprintRendererGraph(baseline, { cwd, parserRequire, env });
-  expect(configured).not.toBeNull();
-  expect(configured!.fingerprint).not.toBe(original!.fingerprint);
+  const changed = await graph(baseline, apiOrigin("https://other-api.fixture.test"));
+  expect(changed).not.toBeNull();
+  expect(changed!.fingerprint).not.toBe(original!.fingerprint);
 });
 it.each(["scripts/render-development-config.mjs", "config/development-inputs.json"])(
   "binds a rendering source dependency into the graph (%s)",
