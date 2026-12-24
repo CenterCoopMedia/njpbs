@@ -48,7 +48,8 @@ export type UnavailableReason =
   | "live-blog-feed-failed"
   | "author-profile-pending"
   | "spotlight-archive-unavailable"
-  | "dataset-download-failed";
+  | "dataset-download-failed"
+  | "plugin-embed-failed";
 
 function withHeader(response: Response, reason: UnavailableReason): Response {
   try {
