@@ -221,6 +221,7 @@ import { createRoot } from "react-dom/client";
 import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router";
 import { EditorWorkspace, type LoadedRecord, type PageContent, type Surface } from "../components/EditorWorkspace";
 import { QueueList, type QueueItem } from "../components/QueueList";
+import { TranscriptionCredentials } from "../components/TranscriptionCredentials";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
 import { PluginsSurface } from "../routes/PluginsRoute";
 import DatasetLibraryDialog from "../components/DatasetLibraryDialog";
@@ -3442,7 +3443,6 @@ function PaidTranscriptSpecimen({ initial = FAILED_FREE_TRANSCRIPT }: { initial?
         settings={{ languageCode: "en-US", maxSpeakers: 4 }}
         duration={1800}
         sizeBytes={54_000_000}
-        refresh={0}
         onSelect={() => {}}
         onRequested={(response) => setTranscript(response.transcript)}
         onBusyChange={() => {}}
@@ -5082,6 +5082,19 @@ export const SHOTS: Shot[] = [
     title: "Video transcript: a free retry stopped with the same error",
     note: "The warning stands above the choices. One button sends the transcript to the paid service. The visual spec answers the transcript requests.",
     render: () => <PaidTranscriptSpecimen initial={{ ...FAILED_FREE_TRANSCRIPT, repeatedFailure: true }} />,
+  },
+  {
+    id: "transcription-keys",
+    title: "Account settings: transcription keys",
+    note: "Closed until opened. The visual spec answers the key requests.",
+    render: () => (
+      <div className="account-settings">
+        <TranscriptionCredentials
+          getIdToken={galleryToken}
+          principal={{ id: "gallery-admin", grants: [{ role: "admin", sections: [] }] }}
+        />
+      </div>
+    ),
   },
   {
     id: "media-collection-picker",

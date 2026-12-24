@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import {
   disconnectTranscriptionCredential,
@@ -8,84 +8,70 @@ import {
   type TranscriptionCredential,
   type TranscriptionCredentialScope,
 } from "../lib/transcription-credentials";
-import { Button, InlineMessage, StatusBadge, TextInput } from "./ui/Primitives";
+import { mediaLabels } from "../lib/media-labels";
+import { Button, InlineMessage, Panel, StatusBadge, TextInput } from "./ui/Primitives";
 import "./TranscriptionCredentials.css";
 
-type Activity = { dirty: boolean; busy: boolean };
 interface Props {
   principal: Principal;
   getIdToken: () => Promise<string>;
-  disabled?: boolean;
-  onDirtyChange?: (dirty: boolean) => void;
-  onBusyChange?: (busy: boolean) => void;
 }
 
-export function TranscriptionCredentials({
-  principal,
-  getIdToken,
-  disabled = false,
-  onDirtyChange,
-  onBusyChange,
-}: Props) {
-  const [activity, setActivity] = useState<Record<string, Activity>>({});
-  const onActivity = useCallback((scope: TranscriptionCredentialScope, dirty: boolean, busy: boolean) => {
-    setActivity((previous) => ({ ...previous, [scope]: { dirty, busy } }));
-  }, []);
-  const dirty = Object.values(activity).some((value) => value.dirty);
-  const busy = Object.values(activity).some((value) => value.busy);
-  // Before paint, so the page above knows about work by the time a person can see it and click.
-  useLayoutEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
-  useLayoutEffect(() => {
-    onBusyChange?.(busy);
-    return () => onBusyChange?.(false);
-  }, [busy, onBusyChange]);
-  if (!principal.id) return <p>Sign in to manage transcription keys.</p>;
+/** Where a link to the keys goes. The section opens for it. */
+export const TRANSCRIPTION_KEYS_ID = "transcription-keys";
+
+/**
+ * The person's own transcription key, and the station's for those who manage settings, in Account
+ * settings (#1490). Closed until asked for, so an ordinary visit reads no key status.
+ */
+export function TranscriptionCredentials({ principal, getIdToken }: Props) {
+  const [linked] = useState(() => window.location.hash === `#${TRANSCRIPTION_KEYS_ID}`);
+  // Once opened, the forms stay mounted, so closing the section never drops a typed key.
+  const [opened, setOpened] = useState(linked);
+  const section = useRef<HTMLDetailsElement>(null);
+  // The browser looks for the linked section before this page has loaded it.
+  useEffect(() => {
+    if (!linked) return;
+    section.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    section.current?.querySelector("summary")?.focus({ preventScroll: true });
+  }, [linked]);
+  if (!principal.id) return null;
   return (
-    <section className="transcription-credentials" aria-label="Transcription keys">
-      <h3>Transcription keys</h3>
-      <p>
-        Store an ElevenLabs key for transcription. Saving a key does not verify it or start a provider request. A
-        configured key can still be invalid or lack billing access.
-      </p>
-      <p>
-        Saving a key does not start transcription. Use New transcript to choose a configured key and authorize a request
-        when the service is enabled. Transcripts created with personal or station keys belong to the station video
-        library.
-      </p>
-      <p>Keys are not returned to this screen. Enter a replacement to change a saved key.</p>
-      <CredentialForm
-        key={`${principal.id}:personal`}
-        scope="personal"
-        getIdToken={getIdToken}
-        disabled={disabled}
-        onActivity={onActivity}
-      />
-      {can(principal, "settings.manage", {}) ? (
-        <CredentialForm
-          key={`${principal.id}:organization`}
-          scope="organization"
-          getIdToken={getIdToken}
-          disabled={disabled}
-          onActivity={onActivity}
-        />
-      ) : null}
-    </section>
+    <Panel className="account-settings-panel">
+      <details
+        className="transcription-credentials"
+        id={TRANSCRIPTION_KEYS_ID}
+        onToggle={(event) => event.currentTarget.open && setOpened(true)}
+        open={linked}
+        ref={section}
+      >
+        <summary>
+          <h2>{mediaLabels.transcriptionKeys}</h2>
+          <span>Save an ElevenLabs key for paid video transcription.</span>
+        </summary>
+        {opened ? (
+          <div className="transcription-credentials-forms">
+            <p>
+              Choose a saved key under New transcript in a video. Saving a key does not check it, start a transcription
+              or cost anything.
+            </p>
+            <CredentialForm key={`${principal.id}:personal`} scope="personal" getIdToken={getIdToken} />
+            {can(principal, "settings.manage", {}) ? (
+              <CredentialForm key={`${principal.id}:organization`} scope="organization" getIdToken={getIdToken} />
+            ) : null}
+          </div>
+        ) : null}
+      </details>
+    </Panel>
   );
 }
 
 function CredentialForm({
   scope,
   getIdToken,
-  disabled,
-  onActivity,
 }: {
   scope: TranscriptionCredentialScope;
   getIdToken: Props["getIdToken"];
-  disabled: boolean;
-  onActivity: (scope: TranscriptionCredentialScope, dirty: boolean, busy: boolean) => void;
 }) {
   const [credential, setCredential] = useState<TranscriptionCredential | null>(null);
   const [key, setKey] = useState("");
@@ -100,7 +86,7 @@ function CredentialForm({
   const pendingRef = useRef(false);
   const helpId = useId();
   const title = scope === "personal" ? "Your private key" : "Station default key";
-  const blocked = disabled || loading || pending || needsReload;
+  const blocked = loading || pending || needsReload;
   const validKey = /^[\x21-\x7e]{16,4096}$/.test(key);
   useEffect(() => {
     mounted.current = true;
@@ -110,10 +96,6 @@ function CredentialForm({
   }, []);
   // Key text stays in this component's state only. Unmount releases the state;
   // submission clears the input before waiting for authentication or the network.
-  useEffect(() => {
-    onActivity(scope, key.length > 0, pending);
-    return () => onActivity(scope, false, false);
-  }, [scope, key.length, pending, onActivity]);
   useEffect(() => {
     let current = true;
     setLoading(true);
@@ -180,7 +162,7 @@ function CredentialForm({
   }
   return (
     <form className="transcription-credential-form" aria-label={title} onSubmit={submit}>
-      <h4>{title}</h4>
+      <h3>{title}</h3>
       <p>
         {scope === "personal"
           ? "Only your account can manage this key."
@@ -213,7 +195,10 @@ function CredentialForm({
           onChange={(event) => setKey(event.target.value)}
         />
       </label>
-      <p id={helpId}>Enter 16 to 4096 printable characters without spaces. The entry clears when you submit it.</p>
+      <p id={helpId}>
+        Enter 16 to 4096 printable characters without spaces. A saved key is never shown again; enter a new one to
+        replace it.
+      </p>
       <div className="transcription-credential-buttons">
         <Button type="submit" variant="primary" disabled={blocked || !validKey || confirmDisconnect}>
           {pending ? "Saving change" : credential?.configured ? "Replace key" : "Save key"}
@@ -230,7 +215,7 @@ function CredentialForm({
         ) : null}
         {needsReload ? (
           <Button
-            disabled={disabled || pending || loading}
+            disabled={pending || loading}
             onClick={() => {
               setKey("");
               setNotice("");
