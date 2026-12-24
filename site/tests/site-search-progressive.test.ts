@@ -68,7 +68,7 @@ afterEach(() => {
 });
 describe("NJ Spotlight stories in the site search", () => {
   const search = async (address?: string, answer = new Response(null, { status: 503 })) => {
-    const fetch = vi.fn(async (_url: string, _options?: RequestInit) => answer);
+    const fetch = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(async () => answer);
     // Each search also asks if the search index changed. Only the archive counts here.
     vi.stubGlobal("fetch", async (url: string, options?: RequestInit) =>
       url.startsWith("/pagefind/") ? new Response(null, { status: 503 }) : fetch(url, options),
