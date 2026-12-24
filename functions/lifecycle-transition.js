@@ -46,7 +46,6 @@ const { editorTemplateForPage } = require("./lib/public-page-contract");
 const { collectWorkingMediaUsage, mediaUsageDocument } = require("./lib/media-usage");
 const { mediaReplacementRef } = require("./lib/media-replacement");
 const { postPresentationError } = require("./lib/post-formats");
-const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 const { addressedPublishChanges } = require("./lib/publish-build-state");
 
 const TRANSITION_COLLECTIONS = new Set(["cmsPages", "cmsPosts"]);
@@ -774,7 +773,7 @@ function createCmsTransitionContentHandler(deps = {}) {
 
 const cmsTransitionContent = cmsOnRequest(
   // A Post withdrawal reads the published copy of every public record in one transaction (78% of 256 MiB).
-  { cors: true, invoker: "public", secrets: [...publishSecretBindings], memory: "512MiB" },
+  { cors: true, invoker: "public", memory: "512MiB" },
   createCmsTransitionContentHandler(),
 );
 

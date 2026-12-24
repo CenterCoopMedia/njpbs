@@ -61,7 +61,6 @@ describe("live blogs through the existing Post publication and preview paths", (
     db = isolatedFirestore("live-blog-publish.test.js");
   });
   beforeEach(async () => {
-    vi.stubEnv("CMS_PUBLISH_TRANSPORT", "serializer");
     await clearEmulatorFirestore(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" }, db);
     await db.doc("sections/news").set({ label: "News" });
     await db.doc("cmsPosts/post-one").set({ id: "post-one", type: "post", title: "Local coverage", summary: "Synthetic Post reporting.",

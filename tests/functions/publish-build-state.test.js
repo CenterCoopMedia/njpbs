@@ -7,7 +7,6 @@ import publicDeployment from "../../functions/lib/public-deployment.js";
 const {
   addressedPublishChanges,
   isPendingPublishChange,
-  markBuildEnqueuedInTransaction,
   settleBuildQueue,
   settleBuildQueueInTransaction,
 } = publishBuildState;
@@ -57,18 +56,6 @@ describe("publish build addressed changes", () => {
     ])).toEqual([]);
   });
 
-  it.each([
-    { change: PAGE_CHANGE, status: "draft", publiclyVisible: true },
-    { change: { ...PAGE_CHANGE, operation: "withdraw" }, status: "draft", publiclyVisible: false },
-  ])("claims an exact pending public update independently of working status", async ({ change, status, publiclyVisible }) => {
-    const { firestore } = refs();
-    const transaction = { get: vi.fn(async () => ({ exists: true, data: () => ({
-      status, publiclyVisible, publishBuildPending: true, publishBuildQueueId: null,
-      published: { sourceVersion: 7 },
-    }) })), update: vi.fn() };
-    expect(await markBuildEnqueuedInTransaction(firestore, transaction, { queueId: "queue-one", changes: [change] })).toBe(1);
-    expect(transaction.update).toHaveBeenCalledOnce();
-  });
   it("admits only the public settings documents", () => {
     const chrome = { ...BANNER_CHANGE, id: "public-site-chrome" };
     expect(addressedPublishChanges([
@@ -77,41 +64,6 @@ describe("publish build addressed changes", () => {
       { ...BANNER_CHANGE, id: "newsroom-home" },
       { ...BANNER_CHANGE, sourceVersion: 0 },
     ])).toEqual([BANNER_CHANGE, chrome]);
-  });
-
-  it("marks content pending state but does not read or mutate settings rows", async () => {
-    const { firestore } = refs();
-    const transaction = {
-      get: vi.fn(async (ref) => {
-        if (ref.path.startsWith("cmsSettings/")) {
-          throw new Error("A settings row must not be read for content pending state");
-        }
-        return {
-          exists: true,
-          data: () => ({
-            status: "published",
-            publishBuildPending: true,
-            publishBuildQueueId: null,
-            published: { sourceVersion: 7 },
-          }),
-        };
-      }),
-      update: vi.fn(),
-    };
-
-    const marked = await markBuildEnqueuedInTransaction(
-      firestore,
-      transaction,
-      { queueId: "queue-one", changes: [BANNER_CHANGE, PAGE_CHANGE] },
-    );
-
-    expect(marked).toBe(1);
-    expect(transaction.get).toHaveBeenCalledTimes(1);
-    expect(transaction.get.mock.calls[0][0].path).toBe("cmsPages/home");
-    expect(transaction.update).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "cmsPages/home" }),
-      { publishBuildQueueId: "queue-one" },
-    );
   });
 
   it("settles content pending state and leaves the settings document untouched", async () => {

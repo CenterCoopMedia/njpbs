@@ -1,7 +1,6 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { spawnSync } from "node:child_process";
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -118,26 +117,6 @@ test("dev dispatch repository admits only the approved repository without admitt
   } finally { rmSync(workspace, { recursive: true, force: true }); }
 });
 
-test("dev writeback readiness requires the proved enabled value", () => {
-  const workspace = mkdtempSync(join(tmpdir(), "dev-writeback-test-"));
-  const root = pathToFileURL(`${workspace}/`);
-  try {
-    for (const path of ["cms-api/wrangler.dev.jsonc", "preview-renderer/wrangler.dev.jsonc",
-      "workers/wrangler.preview.dev.jsonc", "workers/wrangler.staff-preview.dev.jsonc", "firebase.dev.json", "functions/.env.njpbs-site-dev"]) {
-      mkdirSync(dirname(join(workspace, path)), { recursive: true });
-      writeFileSync(join(workspace, path), readConfigSource(path));
-    }
-    const envPath = join(workspace, "functions/.env.njpbs-site-dev");
-    const env = readFileSync(envPath, "utf8");
-    assert.match(env, /^CMS_WRITEBACK_CONFIGURED=true$/m);
-    assert.equal(assertDevConfigs(root), true);
-    for (const replacement of ["CMS_WRITEBACK_CONFIGURED=false", "CMS_WRITEBACK_CONFIGURED=", ""]) {
-      writeFileSync(envPath, env.replace("CMS_WRITEBACK_CONFIGURED=true", replacement));
-      assert.throws(() => assertDevConfigs(root), /Dev deployment config refused/);
-    }
-  } finally { rmSync(workspace, { recursive: true, force: true }); }
-});
-
 test("saved preview output agrees with the dev publication target tuple", () => {
   const selected = previewOutputTarget(DEV_TARGETS.CMS_DEPLOYMENT_ENVIRONMENT, DEV_TARGETS.FIREBASE_PROJECT_ID);
   assert.equal(selected.bucket, DEV_TARGETS.CMS_PREVIEW_BUCKET);
@@ -195,35 +174,6 @@ test("both dev intake bindings refuse missing, blank, and sending modes", () => 
     assert.equal(assertDevConfigs(root), true);
   } finally { rmSync(workspace, { recursive: true, force: true }); }
 });
-
-test("dev dispatch cannot select the production publish event", () => {
-  const script = 'process.stdout.write(JSON.stringify(require("./functions/publish").buildDispatchPayload({queueId:"q1",triggeredBy:"dev"})))';
-  const dev = spawnSync(process.execPath, ["-e", script], {
-    cwd: new URL("../", import.meta.url),
-    env: { ...process.env, GCLOUD_PROJECT: "njpbs-site-dev", CMS_DEPLOYMENT_ENVIRONMENT: "development", CMS_PUBLISH_TRANSPORT: "github" },
-    encoding: "utf8",
-  });
-  assert.equal(dev.status, 0, dev.stderr);
-  assert.deepEqual(JSON.parse(dev.stdout), {
-    event_type: "cms_dev_publish",
-    client_payload: { queueId: "q1", triggeredBy: "dev", environment: "development", projectId: "njpbs-site-dev", transport: "github" },
-  });
-  const production = spawnSync(process.execPath, ["-e", script], {
-    cwd: new URL("../", import.meta.url),
-    env: { ...process.env, GCLOUD_PROJECT: "njpbs-site", CMS_DEPLOYMENT_ENVIRONMENT: "production" },
-    encoding: "utf8",
-  });
-  assert.notEqual(production.status, 0);
-  assert.match(production.stderr, /Development publication requires/);
-  const wrongProject = spawnSync(process.execPath, ["-e", script], {
-    cwd: new URL("../", import.meta.url),
-    env: { ...process.env, GCLOUD_PROJECT: "njpbs-site", CMS_DEPLOYMENT_ENVIRONMENT: "development", CMS_PUBLISH_TRANSPORT: "github" },
-    encoding: "utf8",
-  });
-  assert.notEqual(wrongProject.status, 0);
-  assert.match(wrongProject.stderr, /Development publication requires/);
-});
-
 
 test("dev deploy admits only the owner on main and shares the dev concurrency group", () => {
   const { parse } = require("yaml");

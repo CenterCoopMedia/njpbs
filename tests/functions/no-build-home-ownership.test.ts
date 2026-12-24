@@ -89,7 +89,6 @@ beforeAll(() => {
       !/^demo-njpbs(?:-[a-z0-9-]+)?$/.test(process.env.GCLOUD_PROJECT ?? "")) throw new Error("Use a local demo Firestore emulator");
 });
 beforeEach(async () => {
-  vi.stubEnv("CMS_PUBLISH_TRANSPORT", "serializer");
   await Promise.all([db.doc(HOME_PAGE_OWNER_PATH).delete(), db.recursiveDelete(db.collection("cmsBackgroundOutputs")),
     db.recursiveDelete(db.collection(registry.OWNER_COLLECTION)),
     db.recursiveDelete(db.collection("cmsPublishQueue")), db.recursiveDelete(db.collection("cmsPosts")),

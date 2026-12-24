@@ -46,10 +46,7 @@ refusePrivateVariables(variables);
 for (const [name, value] of Object.entries(variables)) process.env[name] ??= value;
 const env = process.env;
 env.CMS_TARGET = environment;
-if (dev) {
-  env.CMS_DEPLOYMENT_ENVIRONMENT = "development";
-  env.CMS_PUBLISH_TRANSPORT = "github";
-} else env.CMS_PUBLISH_TRANSPORT = "serializer";
+if (dev) env.CMS_DEPLOYMENT_ENVIRONMENT = "development";
 env.GITHUB_REPOSITORY ||= env.CANONICAL_GITHUB_REPOSITORY;
 env.VITE_CANONICAL_GITHUB_REPOSITORY ||= env.CANONICAL_GITHUB_REPOSITORY;
 env.WRANGLER_SEND_METRICS = "false";

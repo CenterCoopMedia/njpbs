@@ -73,7 +73,7 @@ const { readPublicContextInTransaction, readPublicBackgroundContextInTransaction
 const { createPostBackgroundStorage } = require("../../functions/lib/post-background-storage");
 const { verifiedPreviewProjection } = require("../../functions/lib/editorial-preview-projection");
 const {
-  enqueuePostWithdrawalBuild,
+  recordReservedWithdrawalRefusal,
   warnFirstHomeFailure,
 } = require("../../functions/lib/transitional-post-withdrawal");
 const {
@@ -829,7 +829,7 @@ export function noBuildPostMaintenance({
       const queue = (await firestore.doc(`cmsPublishQueue/${state.operationId}`).get()).data();
       if (!samePublicationOwner({ runtime: queue?.backgroundRuntime }, runtime)) continue;
       try {
-        await enqueuePostWithdrawalBuild({ firestore, operationId: state.operationId });
+        await recordReservedWithdrawalRefusal({ firestore, operationId: state.operationId });
       } catch {
         console.error("Post withdrawal full build could not start");
       }

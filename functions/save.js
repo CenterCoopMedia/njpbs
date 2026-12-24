@@ -83,7 +83,6 @@ const { automationWriteRefusal, readAutomationAccount } = require("./lib/automat
 const { withCmsSaveWarmup } = require("./lib/cms-save-warmup");
 const { readFrozenLibraryPublicationMessage } = require("./lib/frozen-library-publication");
 const { buildFreeRefusalMessage, fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
-const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 const logger = require("firebase-functions/logger");
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
@@ -1050,7 +1049,6 @@ function createCmsSaveHandler(deps = {}) {
                 config: noBuildConfig,
               })
             : noBuildConfig.valid && noBuildConfig.families?.pages?.mode === "all"));
-      let publishReadiness = null;
       let publicationReadinessChecked = false;
       if ((publish === true || scheduleAt !== undefined) && assertPublishReadyFn) {
         const canReachPublication = hasCapability(
@@ -1062,7 +1060,7 @@ function createCmsSaveHandler(deps = {}) {
           return;
         }
         if (!mayUseNoBuild) {
-          publishReadiness = await assertPublishReadyFn({ firestore });
+          await assertPublishReadyFn({ firestore });
           publicationReadinessChecked = true;
         }
       }
@@ -1070,8 +1068,7 @@ function createCmsSaveHandler(deps = {}) {
       // The serializer needs no external dispatch. Reserve its queue before the
       // transaction so the snapshot, its queue id, and the queue row can commit
       // together. A failed request then leaves none of those records behind.
-      const atomicSerializerPublish =
-        publish === true && (publishReadiness?.transport === "serializer" || mayUseNoBuild);
+      const atomicSerializerPublish = publish === true && (publicationReadinessChecked || mayUseNoBuild);
       let publishQueueRef = null;
       let publishQueueAuditRef = null;
       // cmsPublish needs publication access, so a direct live update uses only the
@@ -2919,7 +2916,7 @@ function createCmsSaveHandler(deps = {}) {
           if (!(error instanceof PublicationReadinessRequired)) throw error;
           // Release the content transaction before readiness can reconcile queue rows.
           // Then re-read and authorize the source and target before saving anything.
-          publishReadiness = await assertPublishReadyFn({ firestore });
+          await assertPublishReadyFn({ firestore });
           publicationReadinessChecked = true;
           saved = await saveTransaction();
         }
@@ -3003,7 +3000,7 @@ function createCmsSaveHandler(deps = {}) {
 
 const cmsSaveContent = cmsOnRequest(
   // A publish of the Data Hub page passes the default 256 MiB and Cloud Run stops it.
-  { cors: true, secrets: [...publishSecretBindings], memory: "512MiB" },
+  { cors: true, memory: "512MiB" },
   withCmsSaveWarmup(
     createCmsSaveHandler({
       enablePublishSnapshot: true,

@@ -85,7 +85,6 @@ beforeAll(() => {
   }
 });
 beforeEach(async () => {
-  vi.stubEnv("CMS_PUBLISH_TRANSPORT", "serializer");
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`, { method: "DELETE" }, db);
   await db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
     families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });

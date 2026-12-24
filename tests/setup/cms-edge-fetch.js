@@ -14,7 +14,6 @@ process.env.CMS_BUG_REPORT_GITHUB_REPOSITORY_ID ??= "1000001";
 process.env.CMS_BUG_REPORT_FIX_GITHUB_REPOSITORY ??= "example-owner/private-reports";
 process.env.CMS_BUG_REPORT_FIX_GITHUB_REPOSITORY_ID ??= "1000001";
 process.env.CLOUDFLARE_ACCOUNT_ID ??= "a".repeat(32);
-process.env.CMS_PUBLISH_GITHUB_TRUSTED_ACTORS ??= JSON.stringify(["fixture-user"]);
 process.env.CMS_DEV_ACCESS_ORIGIN ??= "https://fixture.cloudflareaccess.com";
 process.env.CMS_DEV_EDITOR_EMAIL ??= "editor-4@example.org";
 process.env.CMS_DEV_SDK_CLIENT_EMAIL ??= "dev-seed-writer@njpbs-site-dev.iam.gserviceaccount.com";

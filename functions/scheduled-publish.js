@@ -51,8 +51,6 @@ const { buildFreeRefusalMessage } = require("./lib/build-free-refusal");
 const { withFrozenCredits } = require("./lib/story-credit-directory");
 const { PublicVideoError, withPublicVideos } = require("./lib/public-video");
 
-const { publishSecretBindings } = require("./lib/cms-publish-credentials");
-
 const SCHEDULED_COLLECTIONS = ["cmsPages", "cmsPosts"];
 const SCHEDULER_ACTOR = "system:scheduler";
 // Each content record has its own transaction. This cap bounds the one build
@@ -858,18 +856,14 @@ function createScheduledPublishRunner(deps = {}) {
 const onScheduledPublish = onSchedule(
   {
     schedule: "every 1 minutes",
-    secrets: [...publishSecretBindings, CMS_EDGE_ORIGIN_SECRET],
+    secrets: [CMS_EDGE_ORIGIN_SECRET],
     concurrency: 1,
     maxInstances: 1,
     timeoutSeconds: 300,
     // It publishes the same records as cmsSaveContent, so it needs the same memory.
     memory: "512MiB",
   },
-  async (event) => {
-    if (process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" && process.env.CMS_WRITEBACK_CONFIGURED !== "true")
-      return;
-    return createScheduledPublishRunner()(event);
-  },
+  async (event) => createScheduledPublishRunner()(event),
 );
 
 module.exports = {

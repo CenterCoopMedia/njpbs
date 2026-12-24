@@ -188,7 +188,7 @@ describe("selective Functions releases", () => {
     ["explicit empty list", "CMS_BUG_REPORT_EMAIL_BCC", "[]", "[]"],
     ["one list item", "CMS_BUG_REPORT_EMAIL_BCC", "first@example.test", '["first@example.test"]'],
     ["several list items", "CMS_BUG_REPORT_EMAIL_BCC", "first@example.test,second@example.test", '["first@example.test","second@example.test"]'],
-    ["JSON text", "CMS_PUBLISH_GITHUB_TRUSTED_ACTORS", '[ "fixture-bot" ]', '[ "fixture-bot" ]'],
+    ["JSON text", "CMS_PREVIEW_SMOKE_TARGET", '{ "kind": "fixture" }', '{ "kind": "fixture" }'],
     ["boolean text", "CMS_PREVIEW_SERIALIZER_READY", "true", "true"],
     ["numeric text", "CMS_MEDIA_MAX_UPLOAD_BYTES", "26214400", "26214400"],
   ])("compares %s using the serving parameter encoding", (_label, key, input, served) => {
