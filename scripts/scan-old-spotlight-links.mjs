@@ -22,7 +22,7 @@ const COLLECTIONS = [
   "spotlightArchiveStories",
   "spotlightArchiveAuthors",
 ];
-/** The rows of a dataset are in its releases, also in the ones that a newer one replaced. */
+/** Each approved revision of a dataset, also the ones that a newer one replaced. */
 const RELEASES = "cmsDatasets releases";
 // The record of an import keeps the old address of the story on purpose.
 const RECORD_FIELDS = new Set(["record", "sourceRef", "archiveImport"]);
@@ -59,7 +59,7 @@ export async function scanOldSpotlightLinks(firestore) {
   let documents = 0;
   const sources = [
     ...COLLECTIONS.map((name) => [name, firestore.collection(name)]),
-    [RELEASES, firestore.collectionGroup("releases")],
+    [RELEASES, firestore.collectionGroup("revisions")],
   ];
   for (const [collection, query] of sources)
     for await (const doc of query.stream()) {

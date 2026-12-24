@@ -35,7 +35,7 @@ it("counts the old links by place and changes nothing", async () => {
     "cmsSettings/site-navigation": { items: [{ label: "News", href: old }] },
     // The import keeps the old address of each story here.
     "spotlightArchiveStories/wp-1": { slug: "three", record: { permalink: `${old}/d/` } },
-    "cmsDatasets/towns/releases/r1": { rows: [{ source: `${old}/wp-content/uploads/a.pdf` }] },
+    "cmsDatasets/towns/releases/r1/revisions/1": { release: { source: { url: `${old}/wp-content/uploads/a.pdf` } } },
     "cmsVersionHistory/x": { before: `${old}/e/` },
   };
   for (const [path, data] of Object.entries(documents)) await firestore.doc(path).set(data);
@@ -46,12 +46,12 @@ it("counts the old links by place and changes nothing", async () => {
     rows: [
       {
         place: "cmsDatasets releases",
-        field: "rows[].source",
+        field: "release.source.url",
         host,
         kind: "file",
         links: 1,
         documents: 1,
-        examples: ["cmsDatasets/towns/releases/r1"],
+        examples: ["cmsDatasets/towns/releases/r1/revisions/1"],
       },
       {
         place: "cmsPosts",
