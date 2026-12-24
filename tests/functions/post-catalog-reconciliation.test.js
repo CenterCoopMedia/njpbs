@@ -141,7 +141,8 @@ describe("48-owner Post catalog during reconciliation", () => {
       reader.readPublishedHomePostCards({ firestore: db, transaction, slugs: ids, now: new Date("2026-10-27T12:00:00.000Z") }));
     const first = await read();
     expect(first.map((card) => card.document.id)).toEqual(ids);
-    expect(wholeReads.splice(0).sort()).toEqual(ids);
+    // The address queries of a first read return the card fields, so no Post is read twice.
+    expect(wholeReads).toEqual([]);
     expect(await read()).toEqual(first);
     expect(wholeReads).toEqual([]);
     // A video at the top of the body gives the card its Watch label.

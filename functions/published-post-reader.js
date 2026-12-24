@@ -648,19 +648,20 @@ function deepFreeze(value) {
 }
 
 /** Each Firestore client keeps the Posts of its last Home read. A Post is the same while its record has the
- * same update time, so the body, which only decides opensWithVideo, is read once per change (#1771). */
+ * same update time, so the body, which only decides opensWithVideo, is read once per change (#1771).
+ * Rows of a first read hold all card fields, so no Post is read twice. */
 const homeCardOwners = new WeakMap();
-async function readHomeCardOwners({ firestore, transaction, rows }) {
-  const known = homeCardOwners.get(firestore) ?? new Map();
+async function readHomeCardOwners({ firestore, transaction, rows, known }) {
   const timeOf = (row) => row.updateTime?.valueOf();
   const changed = rows.filter((row) => !timeOf(row) || known.get(row.id)?.updateTime !== timeOf(row));
-  const read = changed.length
-    ? await readFieldsInTransaction(
-        transaction,
-        changed.map((row) => row.ref),
-        CARD_FIELDS,
-      )
-    : [];
+  const read =
+    known.size && changed.length
+      ? await readFieldsInTransaction(
+          transaction,
+          changed.map((row) => row.ref),
+          CARD_FIELDS,
+        )
+      : changed;
   const fresh = new Map(
     read.map((row) => {
       const document = row.data();
@@ -683,11 +684,12 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
   const uniqueSlugs = [...new Set(slugs)];
   const chunks = [];
   for (let offset = 0; offset < uniqueSlugs.length; offset += 30) chunks.push(uniqueSlugs.slice(offset, offset + 30));
-  // These queries find each Post that has one of the addresses. The Post itself is read after them.
+  const known = homeCardOwners.get(firestore) ?? new Map();
+  // These queries find each Post that has one of the addresses. With kept Posts, only a changed Post is read after them.
   const posts = firestore
     .collection("cmsPosts")
     .where("published.metadata.type", "==", "post")
-    .select("published.metadata.slug", "published.metadata.previousSlugs");
+    .select(...(known.size ? ["published.metadata.slug", "published.metadata.previousSlugs"] : CARD_FIELDS));
   const matches = await Promise.all(
     chunks.map(async (chunk) => {
       const limit = 2 * chunk.length + 1;
@@ -703,7 +705,7 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
   );
   const owners = new Map(uniqueSlugs.map((slug) => [slug, new Map()]));
   const found = [...new Map(matches.flat().map((row) => [row.id, row])).values()];
-  const records = await readHomeCardOwners({ firestore, transaction, rows: found });
+  const records = await readHomeCardOwners({ firestore, transaction, rows: found, known });
   for (const row of found) {
     const metadata = row.data().published.metadata;
     for (const slug of [metadata.slug, ...(metadata.previousSlugs ?? [])]) {
