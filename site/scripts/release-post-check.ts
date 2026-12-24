@@ -8,8 +8,15 @@ import { contentLink, type ContentLinkMetadata } from "../../packages/content-co
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 
 const requireModule = createRequire(import.meta.url);
-const { listNoBuildPostOwners } = requireModule("../../functions/lib/no-build-post-ownership.js") as {
+const { listNoBuildPostOwners, readNoBuildPostOwner } = requireModule(
+  "../../functions/lib/no-build-post-ownership.js",
+) as {
   listNoBuildPostOwners(input: { firestore: Firestore }): Promise<{ state: PostOwner }[]>;
+  readNoBuildPostOwner(input: {
+    firestore: Firestore;
+    transaction: undefined;
+    postId: string;
+  }): Promise<{ state: PostOwner | null }>;
 };
 const { selectReleasePosts } = requireModule("../../functions/lib/release-post-selection.js") as {
   selectReleasePosts(input: { firestore: Firestore; owners: { state: PostOwner }[] }): Promise<{
@@ -328,7 +335,11 @@ export async function checkReleasePosts({
     let reason: string | null;
     // Staff can publish the Post again after the owners were read.
     let publication = operationId!;
-    if (decision instanceof Error) reason = `The content service refuses this Post: ${message(decision)}`;
+    if (decision instanceof Error) {
+      reason = `The content service refuses this Post: ${message(decision)}`;
+      const current = (await readNoBuildPostOwner({ firestore, transaction: undefined, postId })).state;
+      publication = current?.operationId ?? publication;
+    }
     // Another kind is a Post that staff withdrew or moved after the owners were read.
     else if (decision.kind !== "post") return;
     else {

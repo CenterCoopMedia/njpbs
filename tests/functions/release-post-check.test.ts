@@ -106,7 +106,7 @@ describe("the check before the lease", () => {
   const shown = () => new Response("page", { headers: { "x-njpbs-content-source": "cms-no-build" } });
   const failed = () => new Response("", { status: 503, headers: { "x-njpbs-unavailable-reason": "post-reader-failed" } });
   // The answers of the new release's public Worker. The runtime suite runs the real one.
-  const run = (fetchPublic: never, refuse: string[]) => {
+  const run = (fetchPublic: never, refuse: string[], meanwhile = async () => {}) => {
     const stop = vi.fn(async () => {});
     const page = new TextEncoder().encode("<!doctype html><html></html>");
     const serve = vi.fn(async (url: string, replies: Record<string, unknown>) => {
@@ -119,7 +119,7 @@ describe("the check before the lease", () => {
     });
     const explain = async () => "Unknown block type";
     return { stop, serve, result: checkReleasePosts({ firestore: db, target, commitSha: next, activeCommitSha: active,
-      rendererDirectory: "/unused", fetchPublic, startRenderer: async () => ({ serve, explain, stop }), wait: async () => {}, settleMs: 0 }) };
+      rendererDirectory: "/unused", fetchPublic, startRenderer: async () => (await meanwhile(), { serve, explain, stop }), wait: async () => {}, settleMs: 0 }) };
   };
 
   it("separates a Post that readers would lose from one that they do not see now", async () => {
@@ -154,8 +154,11 @@ describe("the check before the lease", () => {
   it("names a Post that the content service refuses, and goes on", async () => {
     await post("mismatch", { blocks: [] });
     await db.doc("cmsPosts/mismatch").update({ "published.sourceVersion": 9 });
-    const { result, serve } = run(live({ "/posts/mismatch/": failed }), []);
-    expect(await result).toMatchObject({ broken: [], alreadyBroken: [{ postId: "mismatch", reason: expect.stringContaining("The content service refuses") }] });
+    // Staff publish it again after the owners were read: the later publication is the one that was refused.
+    const { result, serve } = run(live({ "/posts/mismatch/": failed }), [], async () => {
+      await db.doc(`${OWNER_COLLECTION}/mismatch`).update({ operationId: "B".repeat(20) });
+    });
+    expect(await result).toMatchObject({ broken: [], alreadyBroken: [{ postId: "mismatch", operationId: "B".repeat(20), reason: expect.stringContaining("The content service refuses") }] });
     expect(serve).not.toHaveBeenCalled();
   });
 });
