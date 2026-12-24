@@ -190,10 +190,10 @@ describe("native schedule source wiring", () => {
     expect(client).not.toMatch(/--schedule-(?:desktop|mobile)-/);
 
     expect(schedule).toMatch(
-      /\[data-native-schedule\] \{[^}]*--schedule-minute: 2\.4px;[^}]*--schedule-row-min: 68px;/,
+      /\[data-native-schedule\] \{[^}]*--schedule-minute: 0\.15rem;[^}]*--schedule-row-min: 4\.25rem;/,
     );
     expect(schedule).toMatch(
-      /@media \(max-width: 700px\) \{\s*\[data-native-schedule\] \{[^}]*--schedule-minute: 2\.3px;[^}]*--schedule-row-min: 65px;/,
+      /@media \(max-width: 700px\) \{\s*\[data-native-schedule\] \{[^}]*--schedule-minute: 0\.162rem;[^}]*--schedule-row-min: 4\.7rem;/,
     );
     expect(schedule).toContain("height: calc(var(--day-length) * var(--schedule-minute));");
     expect(schedule.match(/top: calc\(var\(--start\) \* var\(--schedule-minute\)\);/g)).toHaveLength(4);
