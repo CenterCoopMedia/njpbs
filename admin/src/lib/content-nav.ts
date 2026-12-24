@@ -2,8 +2,8 @@ import {
   isRetiredRecordKind,
   retiredRecordLabel,
   type RecordKind,
-  type SectionId,
-} from "../../../packages/content-core/src/editor-admin";
+} from "../../../packages/content-core/src/record-kinds";
+import type { SectionId } from "../../../packages/content-core/src/editor-admin";
 import type { LibraryRecordKind } from "./content-vocab";
 import { PUBLIC_PAGES, publicPage, type PublicPageId } from "../../../packages/content-core/src/public-pages";
 

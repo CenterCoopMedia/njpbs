@@ -335,6 +335,28 @@ announcements, chart alternatives and focus return with a screen reader. Check
 both figure views and dated and latest documents on a phone and at both zoom
 levels. Record hosted build and accessibility results with the manual evidence.
 
+### Boardwalk Menu (`admin/src/components/ui/Menu.tsx`)
+
+Renders a button that opens a list of actions. Where the caller gives a direct
+name and one action is left, the same button runs that action at once.
+
+- **Menu.** The button has a name, `aria-haspopup="menu"` and `aria-expanded`.
+  Enter, Space or an arrow key opens the list. Escape closes it and returns the
+  focus to the button.
+- **Direct action.** The button has the direct name and no menu attributes.
+  Enter and Space run the action. Arrow keys do nothing. The tooltip shows the
+  short label of the action, and the longer explanation is the accessible description.
+- **An action that cannot run.** The button stays in the tab order with
+  `aria-disabled="true"`. The tooltip and the accessible description give the
+  reason.
+- **A menu that shrinks.** A menu that is open stays a menu when its other actions
+  go away. It becomes a direct button only after it closes.
+
+Verify: with the keyboard only, open and close a menu, run a direct action, and
+reach an action that cannot run. Confirm names, descriptions and focus with a
+screen reader. `admin/tests/Menu.test.tsx` covers the names, the states and the
+change from a menu to a direct action.
+
 ## Adding a component
 
 A new or changed design-system component is not done until:
