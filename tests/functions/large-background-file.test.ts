@@ -1,0 +1,188 @@
+import express from "express";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import type { Transaction } from "firebase-admin/firestore";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { db } from "../../functions/lib/firebase.js";
+import context from "../../functions/lib/public-context-revision.js";
+import publication from "../../functions/lib/public-context-publication.js";
+import background from "../../functions/lib/post-background-outputs.js";
+import deployment from "../../functions/lib/public-deployment.js";
+import largeFile from "../../functions/lib/large-file-reply.js";
+import post from "../../functions/lib/no-build-post-publication.js";
+import publicContent from "../../functions/public-content.js";
+
+const release = "a".repeat(40),
+  runtime = { owner: "cloudflare" as const, release };
+const meaning = "/search/meaning-index.json",
+  script = "/pagefind/pagefind.js";
+const taken = { postId: "taken-post", slugs: ["taken-story"] };
+const large = Buffer.from(
+  JSON.stringify({
+    version: 1,
+    passages: Array.from({ length: 30_000 }, (_, id) => ({ id, text: `Passage ${id} \u2014 ma\u00f1ana` })),
+  }),
+);
+const objects = new Map<string, Buffer>();
+let sizes: (number | undefined)[] = [],
+  race: (() => Promise<unknown>) | null = null,
+  errors: unknown[] = [];
+const artifacts = {
+  async put(key: string, bytes: Uint8Array) {
+    objects.set(key, Buffer.from(bytes));
+  },
+  async get(key: string, options: { size?: number } = {}) {
+    sizes.push(options.size);
+    return objects.get(key) ?? null;
+  },
+};
+let decisions = 0;
+const app = express();
+app.use(express.json());
+app.post(
+  "/",
+  publicContent.createCmsGetPublicPageHandler({
+    firestore: db,
+    backgroundArtifacts: artifacts,
+    log: { error: (...fields: unknown[]) => errors.push(fields), warn() {} },
+    readNoBuildPostFn: async (fields: Parameters<typeof post.readNoBuildPostDecision>[0]) => {
+      // The second decision of a request follows the read of its bytes.
+      if (++decisions === 2) await race?.();
+      return post.readNoBuildPostDecision(fields);
+    },
+  }),
+);
+const server = app.listen(0, "127.0.0.1");
+const read = async (path: string, encoding = "gzip", options = {}) => {
+  decisions = 0;
+  const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "accept-encoding": encoding },
+    body: JSON.stringify({
+      mode: "no-build-post-v1",
+      path,
+      rendererSha: release,
+      withdrawnAddresses: true,
+      meaningWithdrawalSources: true,
+      ...options,
+    }),
+  });
+  return { response, reply: await response.json() };
+};
+const takeDown = () =>
+  db.runTransaction(async (transaction) => {
+    const state = (await transaction.get(db.doc(context.PUBLIC_CONTEXT_PATH))).data()!;
+    const counts = { withdrawalRevision: 0, postWithdrawalRevision: 0, ...state };
+    context.bumpPublicContextRevision(transaction, db, {
+      withdrawal: true,
+      postWithdrawal: counts,
+      withdrawnAddresses: taken,
+    });
+  });
+
+beforeAll(async () => {
+  if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? ""))
+    throw new Error("Use a local demo Firestore emulator");
+  if (!server.listening) await once(server, "listening");
+});
+afterAll(() => new Promise((resolve) => server.close(resolve)));
+beforeEach(async () => {
+  await Promise.all(
+    ["cmsPublishQueue", "cmsBackgroundOutputs", "cmsPosts"].map((name) => db.recursiveDelete(db.collection(name))),
+  );
+  await db.recursiveDelete(db.doc("system/publicDeployment"));
+  await db
+    .doc("system/publicDeployment")
+    .set({
+      ...deployment.initialPublicDeploymentPointer(),
+      activeGeneration: 1,
+      activeCommitSha: release,
+      activeDeploymentId: "fixture-release",
+      lastReservedGeneration: 1,
+      newestEligibleGeneration: 1,
+      newestEligibleBuildBatchId: "fixture-release",
+    });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1 });
+  await db
+    .doc("system/cmsPublicationRuntime")
+    .set({ schemaVersion: 1, phase: "ready", commitSha: release, serializerId: "cloudflare-publisher" });
+  await db.runTransaction(async (transaction) => {
+    const accepted = await publication.enqueuePublicContextInTransaction({
+      transaction,
+      firestore: db,
+      operationId: "A".repeat(20),
+      runtime,
+      reason: "context",
+      contextRevision: 1,
+    });
+    accepted.write();
+  });
+  await background
+    .createPostBackgroundOutputs({
+      firestore: db,
+      enabled: true,
+      runtime,
+      recoveryOutputs: ["search"],
+      artifacts,
+      searchFileCount: 2,
+      readContextInTransaction: (transaction: Transaction) =>
+        context.readPublicBackgroundContextInTransaction(transaction, db),
+      build: async () => ({
+        input: {
+          kind: "public-background",
+          rendererSha: release,
+          contextDigest: context.publicContextDigest(1),
+          routes: [],
+        },
+        assets: [],
+        files: [
+          { path: script, bytes: Buffer.from("search()"), contentType: "text/javascript; charset=utf-8" },
+          { path: meaning, bytes: large, contentType: "application/json" },
+        ],
+      }),
+    })
+    .recover();
+  sizes = [];
+  errors = [];
+  race = null;
+});
+
+it("sends a large search file in parts, with the reply of a small one", async () => {
+  expect(large.length).toBeGreaterThan(largeFile.LARGE_FILE_BYTES);
+  const small = await read(script);
+  expect(small.response.headers.has("content-length")).toBe(true);
+  for (const encoding of ["gzip", "identity"]) {
+    const { response, reply } = await read(meaning, encoding);
+    expect(response.status).toBe(200);
+    // A reply in parts has no length up front.
+    expect(response.headers.has("content-length")).toBe(false);
+    expect(response.headers.get("cache-control")).toBe(small.response.headers.get("cache-control"));
+    expect(Buffer.from(reply.bytes, "base64").equals(large)).toBe(true);
+    expect(Object.keys(reply)).toEqual(Object.keys(small.reply));
+    expect(Object.keys(reply.headers).sort()).toEqual(Object.keys(small.reply.headers).sort());
+    expect(reply).toMatchObject({ kind: "background", status: 200, headers: { "content-type": "application/json" } });
+  }
+  // The read gets the size from the receipt.
+  expect(sizes).toContain(large.length);
+  expect((await read(meaning, "gzip", { method: "HEAD" })).reply).toMatchObject({ status: 200, bytes: "" });
+  expect(errors).toEqual([]);
+});
+
+it("names a withdrawal with a large file, and refuses one that is damaged or changed during the read", async () => {
+  await takeDown();
+  const { reply } = await read(meaning);
+  expect(reply.withdrawn).toMatchObject({ revision: 1, posts: [taken] });
+  expect(Buffer.from(reply.bytes, "base64").equals(large)).toBe(true);
+  race = () => db.doc("system/publicDeployment").update({ activeCommitSha: "b".repeat(40) });
+  expect((await read(meaning)).response.status).toBe(503);
+  await db.doc("system/publicDeployment").update({ activeCommitSha: release });
+  race = null;
+  const [key] = [...objects].find(([, bytes]) => bytes.length === large.length)!;
+  const damaged = Buffer.from(large);
+  damaged[5] ^= 1;
+  objects.set(key, damaged);
+  expect((await read(meaning)).reply).toMatchObject({
+    status: 503,
+    bytes: Buffer.from("Content is being updated.").toString("base64"),
+  });
+});

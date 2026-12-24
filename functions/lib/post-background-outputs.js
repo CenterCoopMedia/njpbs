@@ -1059,11 +1059,13 @@ function createPostBackgroundOutputs({
    * @param {Request} request
    * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, meaningWithdrawalSources?: boolean, retainedAggregate?: boolean, recordAuthority?: {
    *   path: string, family: string, contextRevision: number, rendererSha: string
-   * }}} [options]
+   * }, takeBytes?: (bytes: Uint8Array) => void}} [options] `takeBytes` gets the bytes of a 200 answer to a
+   * GET, and the Response then has no body: a Response makes its own copy of its bytes, twice.
    */
   async function serve(
     request,
     {
+      takeBytes,
       withdrawalCatalog = false,
       withdrawnAddresses = false,
       meaningWithdrawalSources = false,
@@ -1071,7 +1073,7 @@ function createPostBackgroundOutputs({
       recordAuthority,
     } = {},
   ) {
-    const reader = { withdrawalCatalog, withdrawnAddresses, meaningWithdrawalSources, retainedAggregate };
+    const reader = { withdrawalCatalog, withdrawnAddresses, meaningWithdrawalSources, retainedAggregate, takeBytes };
     let path = new URL(request.url).pathname;
     let output = backgroundOutputForPath(path);
     const asset = isBackgroundAssetPath(path);
@@ -1150,7 +1152,7 @@ function createPostBackgroundOutputs({
         if (!file && withdrawalFence(state, reader) !== null) return unavailable("background-withdrawal-unverified");
         if (!file) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
         const load = async () => {
-          const stored = await artifacts.get(file.key, { signal });
+          const stored = await artifacts.get(file.key, { signal, size: file.size });
           requireValue(stored instanceof Uint8Array && hash(stored) === file.digest);
           return stored;
         };
@@ -1167,7 +1169,9 @@ function createPostBackgroundOutputs({
           state = current;
           continue;
         }
-        return new Response(request.method === "HEAD" ? null : bytes, {
+        const taken = request.method === "GET" && reader.takeBytes !== undefined;
+        if (taken) reader.takeBytes(bytes);
+        return new Response(taken || request.method === "HEAD" ? null : bytes, {
           status: 200,
           headers: {
             "Cache-Control": "no-store",

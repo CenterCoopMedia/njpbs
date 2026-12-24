@@ -110,28 +110,35 @@ function createPostBackgroundStorage(bucketName = process.env.NO_BUILD_POST_BACK
       }
       signal?.throwIfAborted();
     },
-    async get(key, { signal, maxBytes = 16 * 1024 * 1024 } = {}) {
+    /** With `size`, the bytes go straight into one buffer of that size: no list of parts and no join. */
+    async get(key, { signal, maxBytes = 16 * 1024 * 1024, size: expected } = {}) {
       if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 25 * 1024 * 1024)
         throw new Error("Invalid background read bound");
+      if (expected !== undefined && !(Number.isSafeInteger(expected) && expected >= 0 && expected <= maxBytes))
+        throw new Error("Invalid background read size");
       signal?.throwIfAborted();
       const stream = file(key).createReadStream();
       const abort = () => stream.destroy(signal.reason);
       signal?.addEventListener("abort", abort, { once: true });
       if (signal?.aborted) abort();
       const chunks = [];
+      const whole = expected === undefined ? null : Buffer.allocUnsafe(expected);
       let size = 0;
       try {
         for await (const chunk of stream) {
           size += chunk.length;
           if (size > maxBytes) throw new Error("Background artifact is too large");
-          chunks.push(chunk);
+          if (whole && size > expected) throw new Error("Background artifact is larger than its receipt");
+          if (whole) whole.set(chunk, size - chunk.length);
+          else chunks.push(chunk);
         }
       } finally {
         signal?.removeEventListener("abort", abort);
         stream.destroy();
       }
       signal?.throwIfAborted();
-      return Buffer.concat(chunks, size);
+      if (whole && size !== expected) throw new Error("Background artifact is smaller than its receipt");
+      return whole ?? Buffer.concat(chunks, size);
     },
   };
 }
