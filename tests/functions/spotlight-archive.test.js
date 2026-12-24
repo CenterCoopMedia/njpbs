@@ -266,5 +266,5 @@ it("puts a story into the NJ PBS Post of the same story, which keeps its address
   expect((await call({ action: "search" })).value.stories.find(story => story.id === id).inPosts).toBe(true);
   expect((await call({ action: "edit", id })).value).toEqual({ id: post, created: false });
   expect((await replace({ baseVersion: 4 })).code).toBe(409);
-  expect(await importSpotlightArchive({ firestore, file: fixture, apply: true })).toMatchObject({ alreadyPosts: 1 });
+  expect(await importSpotlightArchive({ firestore, file: fixture, apply: true })).toMatchObject({ alreadyPosts: 1, next: expect.stringContaining("index-spotlight-authors.mjs") });
 });
