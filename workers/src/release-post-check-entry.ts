@@ -5,7 +5,7 @@ import { renderPostHtml } from "./no-build-post-worker";
 import publicWorker from "./public-no-build-entry";
 
 /** A reserved host name: no public address of either site uses it. */
-export const EXPLAIN_ORIGIN = "https://explain.invalid";
+const EXPLAIN_ORIGIN = "https://explain.invalid";
 
 // A public answer names no cause, so the check asks here why a Post has no page.
 async function explain(request: Request): Promise<Response> {

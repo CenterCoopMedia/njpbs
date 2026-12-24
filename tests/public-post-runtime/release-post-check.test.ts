@@ -45,8 +45,8 @@ describe.each(["production", "development"])("the public Worker of a release for
       expect(await reason(decision(prose))).toBeNull();
       if (environment === "production") expect(await reason(decision(video))).toBeNull();
       expect(await reason(story())).toBeNull();
-      expect(await reason(decision(prose, { contentLinkMode: "custom", contentLinkUrl: "https://example.org/report" }))).toBeNull();
-      expect(await reason(decision(prose, {}, [{ id: "list", type: "coverage_list", visible: true, order: 0, data: {} }]))).toMatch(/coverage_list|block/i);
+      expect(await reason(decision(prose, { slug: "outside-report", contentLinkMode: "custom", contentLinkUrl: "https://example.org/report" }))).toBeNull();
+      expect(await reason(decision(prose, { slug: "old-block" }, [{ id: "list", type: "coverage_list", visible: true, order: 0, data: {} }]))).toMatch(/coverage_list|block/i);
     } finally {
       await renderer.stop();
     }
