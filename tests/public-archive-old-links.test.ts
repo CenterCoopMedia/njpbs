@@ -116,3 +116,16 @@ it("leads a standing page only to a page that exists", async () => {
   for (const unsure of [await lead("weather", () => 503), await lead("weather", () => 404, { "x-njpbs-publication-refresh": "pending" })])
     expect([unsure!.status, unsure!.headers.get("location"), unsure!.headers.get("cache-control")]).toEqual([503, null, "no-store"]);
 });
+
+it("leads the old staff addresses to Boardwalk and leaves their query behind", async () => {
+  const storyAt = vi.fn(async () => "new-slug");
+  for (const path of ["/wp-login.php?redirect_to=https%3A%2F%2Fexample.org&_wpnonce=1", "/wp-admin", "/wp-admin/", "/wp-admin/post.php?post=1"]) {
+    const response = await get(path, storyAt);
+    expect([response!.status, response!.headers.get("location"), response!.headers.get("cache-control")])
+      .toEqual([302, "https://admin.njpbs.org/?from=njspotlight", "no-store"]);
+  }
+  for (const path of ["/wp-admin/admin-ajax.php", "/wp-admin/admin-post.php", "/wp-admin/css/login.css", "/wp-login.php/x", "/wp-administrator/", "/xmlrpc.php"])
+    expect(await get(path, storyAt), path).toBeNull();
+  expect(await get("/wp-login.php", storyAt, missing(), "POST")).toBeNull();
+  expect(storyAt).not.toHaveBeenCalled();
+});

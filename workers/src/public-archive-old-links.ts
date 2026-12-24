@@ -14,6 +14,11 @@ interface OldLinkReaders {
   readPage(path: string): Promise<Response>;
 }
 
+/** The sign-in and admin screens of the old site, and not what its pages load in the background. */
+const OLD_STAFF_PATH = /^\/(?:wp-login\.php|wp-admin(?:\/(?:(?!admin-(?:ajax|post)\.php$)[a-z0-9-]+\.php)?)?)$/;
+/** Boardwalk shows a line about the move on its sign-in screen for this address. */
+const BOARDWALK_FROM_SPOTLIGHT = "https://admin.njpbs.org/?from=njspotlight";
+
 /** Addresses that the old site sent to another of its stories, with the address of that story. */
 const SENT_ON = new Map([
   [
@@ -63,7 +68,7 @@ async function newPath(
 
 /**
  * An address of the old NJ Spotlight site that finds no page here leads to the same story, topic or
- * author on this site. Development only until management approves the move (#1395).
+ * author on this site, and an old staff address leads to Boardwalk. Development only until management approves the move (#1395).
  */
 export async function oldLinkResponse(
   request: Request,
@@ -73,6 +78,12 @@ export async function oldLinkResponse(
   if (response.status !== 404 || !["GET", "HEAD"].includes(request.method)) return null;
   const { pathname, search } = new URL(request.url);
   const headers = new Headers({ ...SECURITY_HEADER_BASELINE, "cache-control": "public, max-age=0, must-revalidate" });
+  if (OLD_STAFF_PATH.test(pathname)) {
+    // The old query can hold a sign-in token or an address to return to, so it stays behind.
+    headers.set("cache-control", "no-store");
+    headers.set("location", BOARDWALK_FROM_SPOTLIGHT);
+    return new Response(null, { status: 302, headers });
+  }
   try {
     const path = await newPath(pathname, readers);
     if (!path) return null;
