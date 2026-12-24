@@ -143,7 +143,7 @@ interface CompiledMetric {
   methodNote?: string;
   released?: string;
   checked?: string;
-  datasetRelease?: { credit: string };
+  datasetRelease?: { credit: string; license?: string };
   scheduled?: HubScheduledChange;
 }
 function compiledMetrics(html: string): CompiledMetric[] {
@@ -195,10 +195,13 @@ function compiledSectionFallback(html: string, data: DataHubSectionData, level: 
 /** No script changes these rows on the day an announced value starts, so both values show with their periods. */
 function fallbackRows(metric: CompiledMetric): string {
   const credit = metric.datasetRelease?.credit ? ` · ${escapeHtml(metric.datasetRelease.credit)}` : "";
+  const license = metric.datasetRelease?.license
+    ? ` · License: ${escapeHtml(metric.datasetRelease.license.trim())}`
+    : "";
   return [metric, ...(metric.scheduled ? [{ ...metric, ...metric.scheduled.changes }] : [])]
     .map(
       (row) =>
-        `<tr><td>${escapeHtml(row.display)}</td><td>${escapeHtml(row.period)}</td><td><a href="${escapeHtml(row.sourceUrl)}">${escapeHtml(row.source)}</a>${credit}</td></tr>`,
+        `<tr><td>${escapeHtml(row.display)}</td><td>${escapeHtml(row.period)}</td><td><a href="${escapeHtml(row.sourceUrl)}">${escapeHtml(row.source)}</a>${credit}${license}</td></tr>`,
     )
     .join("");
 }
