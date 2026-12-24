@@ -2317,6 +2317,38 @@ function EditorWorkspaceContent({
     setRecordReloadCount((count) => count + 1);
   }
 
+  // The content on screen was read before somebody else could save it. When their session ends, or
+  // when this tab lost its own lease (a closed laptop) and nobody holds it now, read again before
+  // the first edit. Otherwise a handed-over story shows the old text and the first save is refused.
+  // Unsaved work stays as it is: its version guard still asks before it replaces anything.
+  const heldLeaseKey = useRef<string | null>(null);
+  const rereadLeaseKey = useRef<string | null>(null);
+  useEffect(() => {
+    const key = activeEditorLockSurfaceKey;
+    if (heldLeaseKey.current !== key) heldLeaseKey.current = null;
+    if (rereadLeaseKey.current !== key) rereadLeaseKey.current = null;
+    if (!key || !editorLock.ready || saving) return;
+    if (editorLock.blockingLock) {
+      rereadLeaseKey.current = key;
+      return;
+    }
+    const lostLease = heldLeaseKey.current === key && !editorLock.ownsLock && !editorLock.yielded;
+    heldLeaseKey.current = editorLock.ownsLock ? key : null;
+    if (rereadLeaseKey.current !== key && !lostLease) return;
+    rereadLeaseKey.current = null;
+    if (activeSurfaceDirty) return;
+    if (surface.kind === "page") reloadPage();
+    else reloadRecord();
+  }, [
+    activeEditorLockSurfaceKey,
+    activeSurfaceDirty,
+    editorLock.blockingLock,
+    editorLock.ownsLock,
+    editorLock.ready,
+    editorLock.yielded,
+    saving,
+  ]);
+
   const loadPageWithPreview = useMemo<typeof loadPage>(() => {
     if (!loadPage) return undefined;
     return (pageId, section) => {

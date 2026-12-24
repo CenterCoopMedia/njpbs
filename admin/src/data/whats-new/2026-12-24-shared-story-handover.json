@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A story you take over from somebody else shows the latest text",
+  "body": "When another person hands a story over to you or closes it, the editor now loads the text they last saved, so your first save goes through. Your own unsaved words stay in place. If a save is refused because the story changed somewhere else, the message has a \"Show my choices\" button that takes you to the options.",
+  "prs": []
+}
