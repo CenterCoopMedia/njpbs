@@ -1,6 +1,6 @@
 "use strict";
 
-// Sends email for a new media alert to a person who turned that on. The alert already exists when
+// Sends email for a new media alert to a person who turned that on for its kind. The alert already exists when
 // this runs, so a mail failure never affects the change or the list in the admin. The staff mail
 // outbox owns retries, and its document ID stops a repeated event from sending a second message.
 
@@ -23,7 +23,7 @@ async function emailMediaAlert({ uid, alertId, kind }, deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
   const profile = (await firestore.collection("users").doc(uid).get()).data();
-  if (!wantsAlertEmail(profile) || !profile.email) return { state: "not_wanted" };
+  if (!wantsAlertEmail(profile, kind) || !profile.email) return { state: "not_wanted" };
   const id = `${uid}--${alertId}--${MEDIA_ALERT_EVENT}`;
   try {
     await firestore.runTransaction(async (transaction) =>

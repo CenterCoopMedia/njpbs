@@ -1780,7 +1780,7 @@ describe("media feedback API", () => {
           const sendEmail = vi.fn(async () => ({ provider: "test", delivered: true }));
           const send = async (overrides = {}) => {
             const [alert] = await alertsOf("staff-3");
-            return mediaAlerts.emailMediaAlert({ uid: "staff-3", alertId: alert.id }, {
+            return mediaAlerts.emailMediaAlert({ uid: "staff-3", alertId: alert.id, kind: alert.kind }, {
               firestore: db, sendEmail, adminOrigin: "https://admin.example.org",
               registryFn: () => registry, authorizeFn: async () => true, ...overrides,
             });
@@ -1815,6 +1815,21 @@ describe("media feedback API", () => {
             expect(message.text + message.html).not.toContain("Private words");
           });
 
+          it("sends only the kinds the person kept", async () => {
+            const skip = (alertEmailSkip) => invoke(createCmsMutateMediaCommentHandler,
+              { schemaVersion: 1, alertEmailSkip }, staffOnly("staff-3"));
+            await setEmail(true);
+            expect((await skip(["mention", "resolved"])).statusCode).toBe(200);
+            expect(await send()).toEqual({ state: "not_wanted" });
+            const profile = (await db.doc("users/staff-3").get()).data();
+            // A thread that is opened again goes with "resolved", and a kind nobody left out is sent.
+            expect(["mention", "resolved", "reopened", "reply", "assignment", "collection_shared"]
+              .filter(kind => alertStore.wantsAlertEmail(profile, kind))).toEqual(["reply", "assignment", "collection_shared"]);
+            for (const refused of [["video_version"], "mention", [1]]) expect((await skip(refused)).statusCode).toBe(400);
+            expect((await skip([])).statusCode).toBe(200);
+            expect(await send()).toEqual({ state: "sent" });
+          });
+
           it("sends nothing about a file the person cannot open, or to an inactive account", async () => {
             await setEmail(true);
             const refused = Object.assign(new Error("No access"), { name: "MediaSourceAccessError", status: 403 });
@@ -1844,6 +1859,8 @@ describe("media feedback API", () => {
 
           it.each([
             ["turns email off", () => setEmail(false), async () => true],
+            ["leaves out this kind", () => db.doc("users/staff-3").update({ "preferences.mediaAlerts.emailSkip": ["mention"] }),
+              async () => true],
             ["loses access to the file", async () => {}, async () => {
               throw Object.assign(new Error("No access"), { name: "MediaSourceAccessError", status: 403 });
             }],

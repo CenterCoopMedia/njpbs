@@ -13,6 +13,7 @@ const {
   commentAlertRecipients,
   readMediaAlerts,
   saveAlertEmailChoice,
+  saveAlertEmailSkip,
   writeCommentAlerts,
 } = require("./lib/media-alerts");
 const { canonicalMediaAssetRef, mediaAssetRefDocumentId, storedMediaAssetRef } = require("./lib/media-asset-ref");
@@ -1086,6 +1087,12 @@ function createCmsMutateMediaCommentHandler(deps = {}) {
       if (request.alertEmail !== undefined) {
         const actor = await requestActor(runtime, req);
         await saveAlertEmailChoice({ ...runtime, actor, email: request.alertEmail });
+        res.status(200).json({ success: true });
+        return;
+      }
+      if (request.alertEmailSkip !== undefined) {
+        const actor = await requestActor(runtime, req);
+        await saveAlertEmailSkip({ ...runtime, actor, skip: request.alertEmailSkip });
         res.status(200).json({ success: true });
         return;
       }

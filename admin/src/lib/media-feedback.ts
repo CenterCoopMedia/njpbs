@@ -248,6 +248,20 @@ export function saveMediaAlertEmail(token: string, alertEmail: boolean) {
   );
 }
 
+/** The kinds a person can choose for alert email, as functions/lib/media-feedback.js names them. */
+export type MediaAlertEmailKind = "assignment" | "mention" | "reply" | "resolved" | "collection_shared";
+
+/** Saves the kinds of alert the reader does not want by email. */
+export function saveMediaAlertEmailSkip(token: string, alertEmailSkip: MediaAlertEmailKind[]) {
+  return postFunction<{ success: true }>(
+    "cmsMutateMediaComment",
+    token,
+    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alertEmailSkip },
+    {},
+    { appCheck: true, operation: "media-write" },
+  );
+}
+
 export function clearMediaAlerts(token: string, clearAlerts: string[]) {
   return postFunction<{ success: true }>(
     "cmsMutateMediaComment",

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "Choose which media alerts reach your email",
+  "body": "When Email me about media alerts is on in Account settings, you can now choose the kinds: a comment assigned to you, a mention, a reply, a thread that is resolved or open again, or a collection shared with you. Every kind is on to start, as before.",
+  "prs": []
+}

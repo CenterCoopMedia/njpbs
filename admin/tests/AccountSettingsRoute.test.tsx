@@ -6,6 +6,7 @@ import { spoken } from "./helpers/announcement";
 
 const storeMocks = vi.hoisted(() => ({
   saveMediaAlertEmail: vi.fn(),
+  saveMediaAlertEmailSkip: vi.fn(),
   saveControlPresentation: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ const navigationMocks = vi.hoisted(() => ({
 vi.mock("../src/lib/media-feedback", async (original) => ({
   ...(await original<object>()),
   saveMediaAlertEmail: storeMocks.saveMediaAlertEmail,
+  saveMediaAlertEmailSkip: storeMocks.saveMediaAlertEmailSkip,
 }));
 
 vi.mock("../src/lib/control-presentation-store", () => ({
@@ -101,6 +103,36 @@ describe("account settings route", () => {
     fireEvent.click(email);
     await waitFor(() => expect(storeMocks.saveMediaAlertEmail).toHaveBeenLastCalledWith("staff-token", true));
     expect(storeMocks.saveMediaAlertEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the kinds of alert email only while it is on, all chosen, and saves quick changes in order", async () => {
+    let finish: () => void = () => undefined;
+    storeMocks.saveMediaAlertEmailSkip
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(undefined);
+    const shellWith = (mediaAlerts: unknown) => {
+      const shell = shellWithPreference("text");
+      return { ...shell, getIdToken: async () => "staff-token",
+        userDoc: { ...shell.userDoc, preferences: { mediaAlerts } } as typeof shell.userDoc };
+    };
+    const view = (mediaAlerts: unknown) => <ShellProvider value={shellWith(mediaAlerts)}><AccountSettingsRoute /></ShellProvider>;
+    const { rerender } = render(view({ email: false }));
+    expect(screen.queryByRole("group", { name: "Email me when a colleague" })).toBeNull();
+    rerender(view({ email: true }));
+    const kinds = within(screen.getByRole("group", { name: "Email me when a colleague" }));
+    expect(kinds.getAllByRole("checkbox")).toHaveLength(5);
+    for (const kind of kinds.getAllByRole("checkbox")) expect(kind).toBeChecked();
+
+    fireEvent.click(kinds.getByRole("checkbox", { name: "Replies in your thread" }));
+    fireEvent.click(kinds.getByRole("checkbox", { name: "Mentions you" }));
+    await waitFor(() => expect(storeMocks.saveMediaAlertEmailSkip).toHaveBeenCalledWith("staff-token", ["reply"]));
+    finish();
+    await waitFor(() => expect(storeMocks.saveMediaAlertEmailSkip).toHaveBeenLastCalledWith("staff-token", ["mention", "reply"]));
+    expect(kinds.getByRole("checkbox", { name: "Mentions you" })).not.toBeChecked();
+    // The live profile takes over; another change there shows.
+    rerender(view({ email: true, emailSkip: ["mention", "reply"] }));
+    rerender(view({ email: true, emailSkip: [] }));
+    await waitFor(() => expect(kinds.getByRole("checkbox", { name: "Mentions you" })).toBeChecked());
   });
 
   it("previews and saves the selected value through the exact account boundary", async () => {

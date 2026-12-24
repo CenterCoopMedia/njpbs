@@ -231,14 +231,20 @@ async function clearMediaAlerts({ firestore, actor, alertIds }) {
   await batch.commit();
 }
 
-/** Email about media alerts is off until the person turns it on in account settings. */
-function wantsAlertEmail(userDoc) {
-  return Boolean(userDoc) && userDoc.active !== false && userDoc.preferences?.mediaAlerts?.email === true;
+/**
+ * Email about media alerts is off until the person turns it on in account settings. It then covers
+ * every kind but those they left out, so a new kind of alert is included until they say otherwise.
+ */
+function wantsAlertEmail(userDoc, kind) {
+  const choice = userDoc?.preferences?.mediaAlerts;
+  if (!userDoc || userDoc.active === false || choice?.email !== true) return false;
+  const skip = Array.isArray(choice.emailSkip) ? choice.emailSkip : [];
+  return !skip.includes(kind === "reopened" ? "resolved" : kind);
 }
 
 /**
- * What an alert email may say now, or null when it must not be sent: the person turned email off,
- * cleared the alert, or can no longer open its target. Each delivery attempt asks again.
+ * What an alert email may say now, or null when it must not be sent: the person turned email off
+ * for this kind, cleared the alert, or can no longer open its target. Each delivery attempt asks again.
  */
 async function readAlertForEmail({ firestore, uid, alertId, registryFn, authorizeFn }) {
   const [user, stored] = await firestore.getAll(
@@ -246,7 +252,7 @@ async function readAlertForEmail({ firestore, uid, alertId, registryFn, authoriz
     mediaAlerts(firestore, uid).doc(alertId),
   );
   const profile = user.data();
-  if (!stored.exists || !wantsAlertEmail(profile)) return null;
+  if (!stored.exists || !wantsAlertEmail(profile, stored.get("kind"))) return null;
   // Staff sign in with a verified address, so a colleague's audio access follows their level.
   const actor = {
     uid,
@@ -270,6 +276,10 @@ async function saveAlertEmailChoice({ firestore, actor, email }) {
   await firestore.collection("users").doc(actor.uid).update({ "preferences.mediaAlerts.email": email });
 }
 
+async function saveAlertEmailSkip({ firestore, actor, skip }) {
+  await firestore.collection("users").doc(actor.uid).update({ "preferences.mediaAlerts.emailSkip": skip });
+}
+
 module.exports = {
   ALERTS_SUBCOLLECTION,
   MEDIA_ALERTS_COLLECTION,
@@ -281,6 +291,7 @@ module.exports = {
   readAlertForEmail,
   readMediaAlerts,
   saveAlertEmailChoice,
+  saveAlertEmailSkip,
   wantsAlertEmail,
   writeCollectionSharedAlert,
   writeCommentAlerts,

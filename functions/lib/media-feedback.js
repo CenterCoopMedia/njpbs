@@ -18,6 +18,8 @@ const ITEMS_COLLECTION = "items";
 const REQUESTS_COLLECTION = "requests";
 const MAX_FEEDBACK_TEXT_CHARACTERS = 2_000;
 const MAX_CLEARED_ALERTS = 100;
+/** The kinds a person can choose for alert email. A thread that is opened again counts as "resolved". */
+const ALERT_EMAIL_KINDS = Object.freeze(["assignment", "mention", "reply", "resolved", "collection_shared"]);
 const MAX_COMMENT_PAGE_SIZE = 30;
 const MAX_TIMESTAMP_SECONDS = 253_402_300_799;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -383,6 +385,16 @@ function parseMutateMediaCommentRequest(value) {
       throw new MediaFeedbackValidationError("Alert email must be on or off");
     }
     return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alertEmail: value.alertEmail };
+  }
+  // The kinds of alert the reader does not want by email. The list replaces the one before it.
+  if (plainObject(value) && value.alertEmailSkip !== undefined) {
+    rejectUnknownFields(value, new Set(["schemaVersion", "alertEmailSkip"]));
+    requireSchemaVersion(value.schemaVersion);
+    const kinds = value.alertEmailSkip;
+    if (!Array.isArray(kinds) || !kinds.every((kind) => ALERT_EMAIL_KINDS.includes(kind))) {
+      throw new MediaFeedbackValidationError("Choose the kinds of alert email from the list");
+    }
+    return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, alertEmailSkip: [...new Set(kinds)] };
   }
   rejectUnknownFields(
     value,
@@ -936,6 +948,7 @@ function commentCreateFingerprint(
 }
 
 module.exports = {
+  ALERT_EMAIL_KINDS,
   COMMENT_ACTIONS,
   COMMENT_HAS_REPLIES_CODE,
   COMMENT_TIME_CHANGED_CODE,

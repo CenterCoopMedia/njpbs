@@ -155,7 +155,8 @@ new media alerts. Home shows the number of alerts in **Media alerts**. You get a
 - Shares a private collection with you
 
 Boardwalk does not alert you about your own changes. To get these alerts by email too, turn on
-**Email me about media alerts** in Account settings.
+**Email me about media alerts** in Account settings. You then get an email for every kind of alert in
+this list. Under **Email me when a colleague**, clear a kind to stop its email. The alert still shows on Home.
 
 <figure class="admin-docs-screenshot">
   <p class="admin-docs-image-note">Screenshot omitted from this source distribution.</p>
