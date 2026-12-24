@@ -128,12 +128,13 @@ export async function importSpotlightArchive({
     const id = archivePostId(context.source, story.postId);
     const exclusion = importExclusion(story, only);
     // The page would have nothing to show, or not the facts of its candidate. A person decides about it.
-    if (["no-player-or-text", "no-district-or-party"].includes(exclusion)) {
+    const unfit = ["no-player-or-text", "no-district-or-party"].includes(exclusion);
+    if (unfit) {
       counts.review[exclusion] = (counts.review[exclusion] ?? 0) + 1;
       await report({ postId: story.postId, action: "review", reason: exclusion });
     }
     if (exclusion) {
-      if (held?.has(id)) await name("notOnOldSite", id, story);
+      if (held?.has(id) || (held && posts.has(id))) await name(unfit ? "notLoaded" : "notOnOldSite", id, story);
       continue;
     }
     if (posts.has(id)) {
