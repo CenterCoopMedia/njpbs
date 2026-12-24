@@ -1584,7 +1584,7 @@ export function SourceMediaLibrary({
   const videoLocation = parseVideoMediaLocation(routeParams.toString(), perPage);
   const videoQuery = videoLocation.query;
   const videoQueryKey = `${userId}:${source.id}:${JSON.stringify(videoQuery)}`;
-  const paging = useCursorPaging(videoQueryKey);
+  const paging = useCursorPaging(videoQueryKey, "videos");
   const { cursor } = paging;
   const { display, setDisplay, resetDisplay } = useMediaDisplay("video");
   // MediaSearchField owns the typed draft. Keep only a ref here so preserving that draft across
@@ -2145,7 +2145,7 @@ export function SourceMediaLibrary({
         }
       })
       .catch((loadError: unknown) => {
-        if (current) {
+        if (current && !paging.leaveLostPage(loadError)) {
           setRefreshingCompletion(false);
           paging.reloadFailed();
           if (!background) {

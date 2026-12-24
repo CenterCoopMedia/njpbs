@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The media library remembers your page",
+  "body": "When you reload the media library, or open another screen and press Back, you now return to the page you were on. Before, you started again at page 1. This works in Images, Audio, Videos, and Favorites. You can also leave a page open for up to a day and still go to the next one.",
+  "prs": []
+}
