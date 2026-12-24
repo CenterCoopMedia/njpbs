@@ -225,7 +225,7 @@ export function MediaFavoritesLibrary({
     const after = encodeFavoritesMediaLocation(null, null).toString();
     if (prepareFilterUndo(before, after)) writeLocation(null, null);
   }
-  const paging = useCursorPaging(userId);
+  const paging = useCursorPaging(userId, "favorites");
   const [attempt, setAttempt] = useState(0);
   const favoritesLibraryRevision = useSyncExternalStore(subscribeFavoritesChange, favoritesChangeRevisionValue);
   const seenFavoritesRevision = useRef(favoritesLibraryRevision);

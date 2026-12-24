@@ -26,6 +26,8 @@ interface MediaLibraryListOptions {
   onCountChange: (count: number | null, revision: number) => void;
   /** True when an action emptied the page and another page loads instead of this result. */
   leaveEmptyPage: (records: number, nextCursor: string | null) => boolean;
+  /** True when the page a reload or Back returned to is gone and the first page loads instead. */
+  leaveLostPage: (error: unknown) => boolean;
   onLoaded: (result: ListMediaResponse) => void;
   onFailed: () => void;
   onCorrectPage: (result: ListMediaResponse) => void;
@@ -52,6 +54,7 @@ export function useMediaLibraryList({
   reloadList,
   onCountChange,
   leaveEmptyPage,
+  leaveLostPage,
   onLoaded,
   onFailed,
   onCorrectPage,
@@ -116,7 +119,7 @@ export function useMediaLibraryList({
           onCorrectPage(result);
         })
         .catch((loadError: unknown) => {
-          if (!current) return;
+          if (!current || leaveLostPage(loadError)) return;
           awaitingFavoriteSeed.current = false;
           setFavoriteSeed({});
           onFailed();

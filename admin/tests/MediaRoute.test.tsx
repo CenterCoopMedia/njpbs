@@ -438,6 +438,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   installMediaFeedbackFetch();
   localStorage.clear();
+  sessionStorage.clear();
   forgetDisplayChoices();
   mocks.meaningAsset = null;
   mocks.meaningProps = [];
@@ -3028,7 +3029,7 @@ describe("MediaRoute images toolbar", () => {
     }), undefined, expect.objectContaining({ favorites: true }));
     expect(params(router).get("page")).toBeNull();
     expect(document.querySelector(".media-result-status")).toHaveTextContent("90 results");
-    expect(screen.getByText("Page 2 · reload returns to page 1")).toBeVisible();
+    expect(screen.getByText("Page 2")).toBeVisible();
     expect(within(pager).getByRole("button", { name: "Previous page" })).toBeEnabled();
   });
 
@@ -3193,6 +3194,33 @@ describe("MediaRoute images toolbar", () => {
     expect(params(router).get("view")).toBe("weekly");
   });
 
+  it("opens the same page after a reload, and the first page when that page is too old", async () => {
+    const list = cursorPagedList(3);
+    mocks.list.mockImplementation(list);
+    const first = renderRoute("/media/images");
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[1]).toMatchObject({ cursor: cursorTokens[0], page: 2 }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled());
+    first.unmount();
+    clearMediaSessionCache();
+    mocks.list.mockClear();
+
+    const second = renderRoute("/media/images");
+    expect(await screen.findByText("Page 2")).toBeVisible();
+    expect(mocks.list).toHaveBeenCalledOnce();
+    expect(mocks.list.mock.calls[0]?.[1]).toMatchObject({ cursor: cursorTokens[0], page: 2 });
+    second.unmount();
+    clearMediaSessionCache();
+
+    mocks.list.mockImplementation(async (token: string, query: MediaListQuery) => {
+      if (query.cursor) throw new HttpError(410, "Media continuation expired. Return to the first page.");
+      return list(token, query);
+    });
+    renderRoute("/media/images");
+    expect(await screen.findByText("Page 1")).toBeVisible();
+    expect(screen.queryByText("Media library could not be loaded")).toBeNull();
+  });
+
   it("keeps cursor history in memory, clears the selection and leaves cursors out of the URL", async () => {
     mocks.list.mockImplementation(cursorPagedList(3));
     const { router } = renderRoute("/media/images?selected=asset-one");
@@ -3207,9 +3235,9 @@ describe("MediaRoute images toolbar", () => {
     expect(params(router).get("selected")).toBeNull();
     expect(params(router).get("page")).toBeNull();
     expect(router.state.location.search).not.toContain("cursor");
-    await screen.findByText("Page 2 · reload returns to page 1");
+    await screen.findByText("Page 2");
     fireEvent.click(within(screen.getByRole("navigation", { name: "Media pages" })).getByRole("button", { name: "Previous page" }));
-    await screen.findByText("Page 1 · reload returns to page 1");
+    await screen.findByText("Page 1");
     await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[1]).not.toHaveProperty("cursor"));
     expect(router.state.historyAction).toBe("PUSH");
     await act(async () => { await router.navigate(-1); });
@@ -3295,7 +3323,7 @@ describe("MediaRoute images toolbar", () => {
       q: "studio", page: 1, paging: "cursor",
     })));
     expect(mocks.list.mock.calls.at(-1)?.[1]).not.toHaveProperty("cursor");
-    expect(await screen.findByText("Page 1 · reload returns to page 1")).toBeVisible();
+    expect(await screen.findByText("Page 1")).toBeVisible();
   });
 
   it("shows the selection bar with Select this page only while items are selected, announces the count from an always-mounted status, and returns focus to the last card after Clear selection", async () => {
