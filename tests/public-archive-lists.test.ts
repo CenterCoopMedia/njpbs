@@ -57,7 +57,12 @@ it("lists the years and the authors, and the stories of one year", async () => {
 it("reads the authors once a day", async () => {
   const copies = new Map<string, Response>();
   const kept = {
-    match: async (key: RequestInfo | URL) => copies.get((key as Request).url)?.clone(),
+    // The zone can give a copy a longer browser time (#2104).
+    match: async (key: RequestInfo | URL) => {
+      const copy = copies.get((key as Request).url)?.clone();
+      copy?.headers.set("cache-control", "public, max-age=172800");
+      return copy;
+    },
     put: async (key: RequestInfo | URL, response: Response) => void copies.set((key as Request).url, response),
   };
   const authors = vi.fn(async () => ["/authors/ann-reed/", "/authors/lee-park/njspotlight/"]);
@@ -66,7 +71,9 @@ it("reads the authors once a day", async () => {
   expect(first!.headers.get("cache-control")).toBe("public, max-age=86400");
   const xml = await first!.text();
   expect(xml).toContain("<url><loc>https://example.org/authors/ann-reed/</loc></url><url><loc>https://example.org/authors/lee-park/njspotlight/</loc></url>");
-  expect(await (await list(`${path}?a=2`, { authors }, "GET", kept))!.text()).toBe(xml);
+  const second = await list(`${path}?a=2`, { authors }, "GET", kept);
+  expect(second!.headers.get("cache-control")).toBe("public, max-age=86400");
+  expect(await second!.text()).toBe(xml);
   expect(authors).toHaveBeenCalledTimes(1);
   expect((await list(path, { authors: none }))!.status).toBe(503);
   const broken = async () => { throw new Error("no cache"); };

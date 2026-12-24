@@ -13,6 +13,7 @@ import {
 } from "../../packages/content-core/src/dataset-downloads";
 import type { DatasetDownloadRequest, DatasetListEntry } from "../../packages/content-core/src/datasets";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { edgeCopy } from "./edge-copy";
 import { ingressRateRefusal } from "./public-release-rate-control";
 import { withUnavailableReason } from "./public-unavailable-reason";
 
@@ -61,7 +62,7 @@ export function createDatasetDownloadReader({
       return head(new Response(null, { status: 404, headers: { ...base, "Cache-Control": DATASET_DOWNLOAD_CURRENT } }));
     const key = new Request(`${origin}/__dataset-download/v1${url.pathname}${url.search}`);
     const cached = await cache.match(key).catch(() => undefined);
-    if (cached) return head(cached);
+    if (cached) return head(edgeCopy(cached, listed ? DATASET_LIST_CACHE : DATASET_DOWNLOAD_CURRENT));
     try {
       await admit(request);
     } catch (error) {
