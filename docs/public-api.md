@@ -121,7 +121,7 @@ Change `.csv` to `.json` for the JSON file.
 
 `/api/v1/datasets.json` lists the datasets that a page on njpbs.org uses, by title. Each one has
 its id, its period and place, its source and license, and the addresses of its latest files as
-`csvUrl` and `jsonUrl`. The [NJ Data Hub](https://njpbs.org/data-hub/) shows most of them as
+`csvUrl` and `jsonUrl`. The NJ Data Hub (`/data-hub/`) shows most of them as
 figures. The list can be up to 5 minutes old.
 
 To try the addresses, use New Jersey's average residential electricity price:
