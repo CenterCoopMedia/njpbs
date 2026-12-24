@@ -214,6 +214,15 @@ beforeEach(async () => {
 });
 
 describe("video replacement HTTP contract and processing boundary", () => {
+  it("tells the browser the current version when a cancel has an old one, and cancels only with it", async () => {
+    const { sessionId } = (await start()).body.upload;
+    const signed = await call("sign", { sourceId: source.id, sessionId, version: 1,
+      parts: [{ partNumber: 1, sizeBytes: video.length, checksumSha256: checksum }] });
+    const refused = await call("cancel", { sourceId: source.id, sessionId, version: 1 });
+    expect(refused).toMatchObject({ statusCode: 409, body: { version: signed.body.version } });
+    expect((await db.doc(`mediaSourceUploads/${sessionId}`).get()).data().status).toBe("active");
+    expect((await call("cancel", { sourceId: source.id, sessionId, version: refused.body.version })).statusCode).toBe(200);
+  });
   it("commits a replacement candidate once after the Firestore SDK retries its callback", async () => {
     const started = await start();
     expect(started.statusCode).toBe(200);

@@ -276,28 +276,31 @@ function requestVideoUploadStart(...[token, sourceId, file, metadata, options = 
 }
 
 /**
- * A lost answer to a signing request leaves an old session version here, and the server refuses it.
- * Then the current version is read once, and the cancel is sent again.
+ * A lost answer to a signing request leaves an old session version here. The server refuses it and
+ * answers with the current one, so the cancel is sent once more.
  */
 export async function cancelVideoUpload(
   token: string | null | (() => Promise<string>),
   sourceId: string,
   session: VideoUploadSession,
 ) {
-  const post = <T>(endpoint: string, version?: number) =>
+  const cancel = (version: number) =>
     controlRequest(async (signal) => {
       const idToken = typeof token === "function" ? await token() : token;
       signal.throwIfAborted();
-      const body = { sourceId, sessionId: session.sessionId, ...(version === undefined ? {} : { version }) };
-      return postFunction<T>(endpoint, idToken, body, {}, { appCheck: true, signal });
+      return postFunction<{ success: true; canceled: true }>(
+        "cmsCancelSourceMediaUpload",
+        idToken,
+        { sourceId, sessionId: session.sessionId, version },
+        {},
+        { appCheck: true, signal },
+      );
     });
-  const cancel = (version: number) => post<{ success: true; canceled: true }>("cmsCancelSourceMediaUpload", version);
   try {
     return await cancel(session.version);
   } catch (error) {
-    if (!(error instanceof HttpError) || error.status !== 409 || error.data.code === "upload_completed") throw error;
-    const current = await post<ResumeResponse>("cmsResumeSourceMediaUpload");
-    return cancel("upload" in current ? current.upload.version : session.version);
+    if (!(error instanceof HttpError) || error.status !== 409 || typeof error.data.version !== "number") throw error;
+    return cancel(error.data.version);
   }
 }
 

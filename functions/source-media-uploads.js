@@ -210,7 +210,9 @@ function requireOwnedSession(
     throw new SourceUploadError(403, "You do not have permission to replace video files");
   }
   if (checkVersion && session.version !== request.version) {
-    throw new SourceUploadError(409, UPLOAD_CHANGED, {}, "Upload session changed; resume it and try again");
+    // The browser loses the current version when the answer to its last request is lost.
+    const details = { version: session.version };
+    throw new SourceUploadError(409, UPLOAD_CHANGED, details, "Upload session changed; resume it and try again");
   }
   if (checkExpiry && Date.parse(session.expiresAt) <= nowMs && session.status !== "completed") {
     throw new SourceUploadError(410, UPLOAD_GONE, {}, "Upload session expired");

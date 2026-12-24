@@ -111,7 +111,7 @@ function objectRequest(target) {
 
 const VIEWING_COPY_MISSING = "The viewing copy of this video is not available. Reload the video.";
 
-async function verifyTarget(client, target, options) {
+async function verifyTarget(client, target, options, missing = VIEWING_COPY_MISSING) {
   let head;
   try {
     head = await client.send(new HeadObjectCommand(objectRequest(target)), options);
@@ -120,13 +120,12 @@ async function verifyTarget(client, target, options) {
       if (target.kind === "original") {
         throw new SourceObjectError(404, "The original file of this video is not available.");
       }
-      throw new SourceObjectError(409, VIEWING_COPY_MISSING);
+      throw new SourceObjectError(409, missing);
     }
     throw mapOriginalStorageError(error);
   }
   if (head.VersionId !== target.objectVersionId || head.ContentLength !== target.sizeBytes) {
-    const message =
-      target.kind === "original" ? "The original file of this video changed. Reload the video." : VIEWING_COPY_MISSING;
+    const message = target.kind === "original" ? "The original file of this video changed. Reload the video." : missing;
     throw new SourceObjectError(409, message);
   }
   return head;

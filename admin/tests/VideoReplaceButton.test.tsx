@@ -398,21 +398,18 @@ it("keeps replacement and rollback available while transcription is waiting", as
   expect(screen.getByText("The video is ready. Its transcript is waiting to be processed.")).toBeVisible();
 });
 
-it.each(["open", "finished"])("reads the current version when a cancel has an old one and the upload is %s", async state => {
+it("cancels with the current version when the server says that the saved one is old, without resuming the upload", async () => {
   const session = { sessionId: "stale-session", assetId: asset.id, partSize: 16 * 1024 * 1024, totalParts: 1, expiresAt: "2099-01-01T00:00:00Z", version: 1 };
   localStorage.setItem(`boardwalk-video-replacement:editor:${asset.id}`, JSON.stringify({ requestId: "stale-request", expectedVersion: 2, session }));
-  let read = false;
   answer = (endpoint, body) => {
-    if (endpoint === "cmsResumeSourceMediaUpload") { read = true; return Response.json(state === "open" ? { upload: { ...session, version: 3, completedParts: [] } } : { asset }); }
     if (endpoint !== "cmsCancelSourceMediaUpload") return Response.json(status({ state: "none", history: [] }));
-    if (state === "finished" && read) return Response.json({ error: "finished", code: "upload_completed" }, { status: 409 });
-    return body.version === 3 ? Response.json({ canceled: true }) : Response.json({ error: "This upload changed. Try again." }, { status: 409 });
+    return body.version === 3 ? Response.json({ canceled: true }) : Response.json({ error: "This upload changed. Try again.", version: 3 }, { status: 409 });
   };
   show(); fireEvent.click(screen.getByRole("button", { name: "Cancel saved replacement" }));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel saved replacement" })).toBeNull());
-  expect(requests.filter(row => row.endpoint === "cmsCancelSourceMediaUpload").map(row => row.body.version)).toEqual(state === "open" ? [1, 3] : [1, 1]);
-  if (state === "finished") expect(await screen.findByRole("alert")).toHaveTextContent("already finished and cannot be canceled");
-  else expect(screen.queryByRole("alert")).toBeNull();
+  expect(requests.filter(row => row.endpoint === "cmsCancelSourceMediaUpload").map(row => row.body.version)).toEqual([1, 3]);
+  expect(requests.some(row => row.endpoint === "cmsResumeSourceMediaUpload")).toBe(false);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("retains a deferred cleanup session so staff can cancel without recovering the file first", async () => {
