@@ -1,8 +1,10 @@
 import { build } from "esbuild";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { prose } from "../../site/tests/fixtures/shadow-posts/fixtures";
 
 // The production entry, run for the development target, and its compiled graph use service/Assets boundary fixtures.
 // The real Firestore suite separately proves the exact candidate lease gate.
@@ -12,12 +14,19 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
   const bundle = await build({ entryPoints: [fileURLToPath(new URL("../../workers/src/public-no-build-entry.ts", import.meta.url))],
     absWorkingDir: repo, bundle: true, write: false, platform: "browser", format: "esm" });
   const body = JSON.stringify({ buildBatchId: "cms-fixture", generation: 7, commitSha: rendererSha });
-  const story = '<head><link rel="canonical" href="https://njpbs.org/njspotlight/rail-2/"></head><p>Rail</p>';
+  const read = (slug: string) => ({ ...prose, document: { ...prose.document, id: slug, published: { ...prose.document.published,
+    metadata: { ...prose.document.published.metadata, slug, spotlightNews: true, categories: ["Water"], tags: ["Clean Rivers"] } } } });
+  const published = read("post-2");
+  const post = { kind: "post", published, receipt: { schemaVersion: 1, postId: "post-2", operationId: "00000000000000000001",
+    sourceVersion: published.document.published.sourceVersion, rendererSha, generation: 5, admissionRevision: 1, slug: "post-2", spotlight: true,
+    ownedSlugs: ["post-2"], visible: true, contextDigest: "b".repeat(64) } };
   const authority = `import { WorkerEntrypoint } from 'cloudflare:workers';
     const calls = [];
     export class PublicContentEntrypoint extends WorkerEntrypoint {
-      getSpotlightMainStory(slug) { return slug === 'rail-2' ? 'rail' : null; }
+      getSpotlightMainStory(slug) { return slug.endsWith('-2') ? slug.slice(0, -2) : null; }
+      getArchiveStory(path) { return path === '/njspotlight/rail-2/' ? ${JSON.stringify(read("rail-2"))} : null; }
       getNoBuildPost(path, sha, method, probe) {
+        if (path === '/njspotlight/post-2/') return ${JSON.stringify(post)};
         if (path.startsWith('/njspotlight/')) return { kind: 'pass' };
         calls.push({ path, sha, method, candidate: probe?.buildBatchId, version: probe?.versionId });
         if (path !== '/_publication.json' || sha !== ${JSON.stringify(rendererSha)} ||
@@ -32,7 +41,7 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
       env: { NO_BUILD_POST_RENDERER_SHA: { type: "text", value: rendererSha }, PUBLICATION_ENVIRONMENT: { type: "text", value: "development" },
         CMS_API: { type: "worker", worker: "authority", exportName: "PublicContentEntrypoint" },
         ASSETS: { type: "fetcher", handler: (request: { url: string }) => new URL(request.url).pathname.startsWith("/njspotlight/")
-          ? new WorkerResponse(story, { headers: { "content-type": "text/html" } })
+          ? new WorkerResponse(null, { status: 404 })
           : new WorkerResponse(body, { headers: { "content-type": "application/json" } }) } } } },
     { config: { name: "authority", type: "worker", compatibilityDate: "2026-07-09",
       manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: authority } } } } },
@@ -55,8 +64,18 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
       { path: "/_publication.json", sha: rendererSha, method: "GET", candidate: "cms-fixture", version: "fixture-version" },
       { path: "/_publication.json", sha: rendererSha, method: "GET", candidate: "foreign", version: "fixture-version" },
     ]);
-    // The second address of a story that is in the archive two times names the first one.
-    const second = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/rail-2/");
-    expect([second.status, await second.text()]).toEqual([200, story.replace("rail-2", "rail")]);
+    // A story from the archive opens its topic pages, and its second address names the first one.
+    const story = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/rail-2/");
+    const html = await story.text();
+    expect([story.status, story.headers.has("x-njpbs-html-sha256")]).toEqual([200, false]);
+    expect(html).toMatch(/<link rel="canonical" href="[^"]*\/njspotlight\/rail\/"/);
+    expect(html).toContain('href="/njspotlight/topics/water/"');
+    expect(html).toContain('href="/njspotlight/topics/clean-rivers/"');
+    // A Post keeps the exact bytes that its header proves, or its release stops.
+    const own = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/post-2/");
+    const bytes = Buffer.from(await own.arrayBuffer());
+    expect(own.status).toBe(200);
+    expect(bytes.toString()).toContain("post-topics");
+    expect(own.headers.get("x-njpbs-html-sha256")).toBe(createHash("sha256").update(bytes).digest("hex"));
   } finally { await runtime.dispose(); }
 });
