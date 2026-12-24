@@ -20,7 +20,7 @@ function harness(ready = true, lists = false) {
   let reply: NoBuildPostReply | undefined;
   let rendered = 0, listFails = false, liveReads = 0;
   let live: () => Promise<NoBuildPostReply> = async () => { throw new Error("No live list"); };
-  let list = (titles: string) => `<!doctype html><html><main>${titles}</main></html>`;
+  let list: (titles: string, path: string) => string = titles => `<!doctype html><html><main>${titles}</main></html>`;
   const asked = new Map<string, unknown>();
   // The last prepared list, whatever its age.
   let retained: NoBuildPostReply = { kind: "background", status: 200, bytes: btoa("<!doctype html><html><main>Last prepared list</main></html>"),
@@ -52,7 +52,7 @@ function harness(ready = true, lists = false) {
     waitUntil: task => { pending.push(task); }, render: async () => { throw new Error("Record bytes need no Post render"); },
     renderRecord: async content => { rendered++; return `<!doctype html><html><main>${content.programs[0].title}</main></html>`; },
     renderPostIndex: async content => { rendered++; if (listFails) throw new Error("The list did not render");
-      return list(content.posts.map(post => post.title).join()); },
+      return list(content.posts.map(post => post.title).join(), content.target.pagePath); },
     ...(lists ? { readWithdrawnSlugs: async () => ({ withdrawalRevision: 0, slugs: [], postSlugsById: [] }) } : {}),
     fetchAsset: async () => asset(),
   });
@@ -235,7 +235,7 @@ function listReplies(revision = "4", prepared = "c", title = "New Post") {
       title, date: "2026-10-15", tags: [], locale: "en" }, blocks: [] } };
   const headers = { "x-njpbs-public-context-revision": revision, "x-njpbs-list-revision": revision, "x-njpbs-background-purge-tag": "njpbs-post-background" };
   const live: NoBuildPostReply = { kind: "record", status: 200, headers, published: { kind: "published-post-index", complete: true, documents: [document],
-    assets: [], authors: [], settings: [], navigationPages: [], sourceSeal: recordRead("programs", sha).sourceSeal } };
+    assets: [], authors: [], partialAuthorIds: [], settings: [], navigationPages: [], sourceSeal: recordRead("programs", sha).sourceSeal } };
   const behind: NoBuildPostReply = { kind: "background", status: 200, bytes: btoa("<!doctype html><html><main>Prepared list</main></html>"),
     headers: { ...headers, "content-type": "text/html; charset=utf-8", "x-njpbs-background-context-sha256": listDigest(prepared),
       "x-njpbs-background-renderer-sha": sha, "x-njpbs-background-state": "stale" } };
@@ -294,6 +294,34 @@ it("keeps the prepared list when the newer one cannot be made, and does not try 
     }
     expect(h.liveReads).toBe(1);
   }
+});
+it("makes the author pages with the newer list, and leaves the ones that it cannot make to the full build (#1022)", async () => {
+  const { live, behind } = listReplies(); const h = harness(true, true); h.setReply(behind);
+  const author = (authorId: string, slug: string) => ({ id: authorId, authorId, slug, displayName: slug, links: {}, photo: null, snapshotVersion: 1, previousSlugs: [], hiddenPostIds: [] });
+  const id = (letter: string) => `au_${letter.repeat(32)}`;
+  const people = [author(id("a"), "one"), author(id("b"), "broken"), author(id("c"), "archive"), author(id("d"), "two")];
+  const read = structuredClone(live.published) as { documents: { published: { metadata: Record<string, unknown> } }[] } & Record<string, unknown>;
+  read.documents[0].published.metadata.credits = people.map(({ authorId, slug, displayName }) => ({ kind: "registered", authorId, slug, displayName }));
+  h.setLive(async () => ({ ...live, published: { ...read, authors: people, partialAuthorIds: [id("c")] } }));
+  h.renderList((titles, path) => { if (path === "/authors/broken/") throw new Error("This page did not render"); return `<!doctype html><html><main>${path} ${titles}</main></html>`; });
+  const text = async (path: string) => { const response = await h.request(path); expect(response?.status).toBe(200); return response!.text(); };
+  // An author page starts the work too, and its reader does not wait.
+  expect(await text("/authors/one/")).toContain("Prepared list"); await h.drain(); h.expireEdge("/authors/one/");
+  const reads = h.liveReads; expect(h.rendered).toBe(4);
+  expect(await text("/authors/one/")).toContain("/authors/one/ New Post");
+  expect(await text("/authors/two/")).toContain("/authors/two/ New Post");
+  expect(await text("/posts/")).toContain("/posts/ New Post");
+  // A page that failed, an author with archive Posts, and a retired address keep the prepared bytes, and start no more reads.
+  for (const slug of ["broken", "archive", "retired"]) expect(await text(`/authors/${slug}/`)).toContain("Prepared list");
+  await h.drain(); expect(h.liveReads).toBe(reads); expect(h.rendered).toBe(4);
+  // The next change takes the first author out of the byline: the copy with the Post ends, and the other page is renewed.
+  const later = listReplies("5", "c", "Second title"), next = structuredClone(read);
+  next.documents[0].published.metadata = { ...next.documents[0].published.metadata, title: "Second title",
+    credits: (next.documents[0].published.metadata.credits as unknown[]).slice(1) };
+  h.setReply(later.behind); h.setLive(async () => ({ ...later.live, published: { ...next, authors: people.slice(1), partialAuthorIds: [id("c")] } })); h.purge();
+  expect(await text("/posts/")).toContain("/posts/ New Post"); await h.drain();
+  expect(await text("/authors/one/")).toContain("Prepared list");
+  expect(await text("/authors/two/")).toContain("/authors/two/ Second title");
 });
 it("removes a withdrawn Post from a ready list that is older than the withdrawal", async () => {
   const { live, behind } = listReplies(); const h = harness(true, true); h.setReply(behind); h.setLive(async () => live);
