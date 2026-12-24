@@ -8,6 +8,7 @@
 const { isDeepStrictEqual } = require("node:util");
 const { CMS_EDGE_HEADER } = require("./cms-edge");
 const { visibleLayoutBlocks } = require("./content-layout");
+const { admittedMediaThumbnails } = require("./media-library");
 const { readArchiveMedia } = require("./spotlight-archive-media");
 const { IMPORT_RECORDS, STORIES, STORY_ID, bylineText, takenOver } = require("./spotlight-archive");
 
@@ -84,13 +85,19 @@ async function storyChanges(firestore, ids) {
     ...new Set(stories.flatMap(({ published }) => (published && leadAssetId(published.metadata)) || [])),
   ];
   const media = await readArchiveMedia(firestore, assetIds, firestore);
-  const images = new Map(assetIds.map((assetId, index) => [assetId, media[index].publicSnapshot.data()]));
+  const images = new Map(
+    assetIds.map((assetId, index) => {
+      const { privateSnapshot, publicSnapshot } = media[index];
+      return [assetId, { ...publicSnapshot.data(), thumbnails: privateSnapshot.data()?.thumbnails }];
+    }),
+  );
   return ids.map((id, index) => {
     const { published, source, record } = stories[index];
     if (!published) return { id, row: null };
     const { slug, title, date, credits, summary, leadMedia, categories = [], tags = [] } = published.metadata;
     const { postDateUtc, postType, permalink, legacyPath } = record;
     const image = images.get(leadAssetId(published.metadata));
+    const thumbnails = admittedMediaThumbnails(image?.thumbnails);
     const publishedAt = postDateUtc ?? source?.firstPublishedAt ?? published.publishedAt;
     return {
       id,
@@ -106,7 +113,15 @@ async function storyChanges(firestore, ids) {
         modifiedAt: source?.published.publishedAt ?? publishedAt,
         // A video entry of the old site whose player is gone is an article here.
         video: Boolean(leadMedia && leadMedia.kind !== "image") && (!postType || postType === "njt_video"),
-        image: image ? { url: image.url, mimeType: image.mimeType, width: image.width, height: image.height } : null,
+        image: image?.url
+          ? {
+              url: image.url,
+              mimeType: image.mimeType,
+              width: image.width,
+              height: image.height,
+              ...(thumbnails.length ? { thumbnails } : {}),
+            }
+          : null,
         categories,
         tags,
         oldPaths: [permalink && new URL(permalink).pathname, legacyPath].filter(Boolean),

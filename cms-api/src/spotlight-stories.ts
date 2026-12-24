@@ -20,7 +20,14 @@ export type SpotlightStoryRow = {
   modifiedAt: string;
   video: boolean;
   /** The opening picture. */
-  image: { url: string; mimeType: string; width: number; height: number } | null;
+  image: {
+    url: string;
+    mimeType: string;
+    width: number;
+    height: number;
+    /** The recorded small files. */
+    thumbnails?: { url: string; width: number; height: number }[];
+  } | null;
   categories: string[];
   tags: string[];
   /** The paths that the story had on the old site. */
@@ -70,9 +77,22 @@ export type SpotlightTopicPage = {
 };
 export type SpotlightTopicSection = { slug: string; name: string; total: number };
 
+/** One page of all stories, newest first. The first page opens with the newest articles, and no page repeats them. */
+export type SpotlightNewsPage = {
+  total: number;
+  page: number;
+  pages: number;
+  lead: Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "summary" | "image">[];
+  stories: Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "video">[];
+};
+
 /** The archive has 71,000 topics. Most have one or two stories. */
 const LISTED_TOPIC = 10;
 const TOPIC_PAGE_SIZE = 50;
+
+/** The section page opens with this many articles. Videos have no picture to lead with. */
+const LEAD_SIZE = 4;
+const NEWS_PAGE_SIZE = 40;
 
 /** The old feed had this many stories, and no videos. */
 const FEED_SIZE = 10;
@@ -286,6 +306,41 @@ export class SpotlightStories extends DurableObject<Env> {
       );
       return { ...story, image: image && JSON.parse(image), topics: [...topics].map(({ topic }) => topic) };
     });
+  }
+
+  news(page: number): SpotlightNewsPage {
+    const { sql } = this.ctx.storage;
+    const { listed } = this.#double();
+    const lead = sql
+      .exec<Omit<SpotlightNewsPage["lead"][number], "image"> & { n: number; image: string | null }>(
+        `SELECT n, title, date, slug, byline, summary, image FROM story
+          WHERE NOT video AND ${listed} ORDER BY published_at DESC, id LIMIT ?`,
+        LEAD_SIZE,
+      )
+      .toArray();
+    const from = `FROM story WHERE ${listed} AND n NOT IN (${lead.map(({ n }) => n).join(",")})`;
+    const { rest } = sql.exec<{ rest: number }>(`SELECT count(*) AS rest ${from}`).one();
+    const stories = sql.exec<Omit<SpotlightNewsPage["stories"][number], "video"> & { video: number }>(
+      `SELECT title, date, slug, byline, video ${from} ORDER BY published_at DESC, id LIMIT ? OFFSET ?`,
+      ...[NEWS_PAGE_SIZE, (page - 1) * NEWS_PAGE_SIZE],
+    );
+    return {
+      total: rest + lead.length,
+      page,
+      pages: Math.max(1, Math.ceil(rest / NEWS_PAGE_SIZE)),
+      lead:
+        page > 1
+          ? []
+          : lead.map(({ title, date, slug, byline, summary, image }) => ({
+              title,
+              date,
+              slug,
+              byline,
+              summary,
+              image: image && JSON.parse(image),
+            })),
+      stories: [...stories].map((story) => ({ ...story, video: Boolean(story.video) })),
+    };
   }
 
   /** A section and a tag with the same name are one topic. */
