@@ -1,0 +1,21 @@
+.viewer-tabs {
+  display: flex;
+  flex: none;
+  border-block-end: var(--cms-border-width) solid var(--cms-line);
+  background: var(--cms-surface-chrome);
+}
+.viewer-tabs > [role="tab"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: var(--cms-space-1);
+  white-space: normal;
+  border: 0;
+  border-block-end: 2px solid transparent;
+}
+/* Retain selection through the shared ghost button's hover and pressed styles. */
+.viewer-tabs > .button[role="tab"][aria-selected="true"]:not(:disabled) {
+  border-block-end-color: var(--cms-brand);
+  color: var(--cms-brand);
+  background: var(--cms-surface);
+}

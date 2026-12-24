@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { InspectorSection } from "../ui/Inspector";
+import { Menu, type MenuItem } from "../ui/Menu";
 import { AsyncActionButton, Button, InlineMessage, Select, Textarea } from "../ui/Primitives";
 import { LinkedCommentContext } from "../../lib/linked-comment";
 import type { MediaComment, MediaCommentPerson } from "../../lib/media-feedback";
@@ -36,6 +37,9 @@ import { CommentAssignee, CommentAssignmentForm } from "./CommentAssignment";
 import { commentFileLabel, commentTime, passageChangedLabel } from "../../lib/media-comment-labels";
 import { MentionTextarea } from "./MentionTextarea";
 import "./MediaFeedbackSections.css";
+
+/** The menu that holds a comment's less used actions. Focus returns to it after each of them. */
+const COMMENT_MENU = "media-comment-more";
 
 function CommentMeta({ comment }: { comment: MediaComment }) {
   const edited = comment.updatedAt !== comment.createdAt;
@@ -402,7 +406,7 @@ export function MediaFeedbackSections({
     }
     if (focusRequest.kind === "assign") {
       // An assignee who hands on a thread they did not write can no longer assign it.
-      (item?.querySelector<HTMLButtonElement>("button[data-comment-assign]") ?? item)?.focus();
+      (item?.querySelector<HTMLButtonElement>(`:scope > .media-feedback-actions .${COMMENT_MENU}`) ?? item)?.focus();
       return;
     }
     const stateButton = item?.querySelector<HTMLButtonElement>(
@@ -548,7 +552,51 @@ export function MediaFeedbackSections({
     // reply may sit on one of them, so the server's hasReplies also hides Delete. Once every page
     // is loaded, the loaded replies are complete and stay current after a reply is deleted.
     const canDelete = !thread || (thread.replies.length === 0 && !(feedback.comments.nextCursor && comment.hasReplies));
-    const busyElsewhere = Boolean(editingId && editingId !== comment.id);
+    const editFirst =
+      editingId && editingId !== comment.id ? "Save or cancel the comment you are editing first." : undefined;
+    const rowOf = () => document.getElementById(`media-comment-${comment.id}`) as HTMLLIElement | null;
+    const moreActions: MenuItem[] = [
+      {
+        key: "assign",
+        label: comment.assignee ? "Change assignee" : "Assign",
+        icon: "users",
+        hidden: !(thread && comment.canResolve && comment.assignee !== undefined && !isResolved(comment)),
+        onSelect: () => {
+          setAssigningId(comment.id);
+          feedback.clearCommentError();
+        },
+      },
+      {
+        key: "edit",
+        label: "Edit comment",
+        icon: "pencil",
+        hidden: !comment.canEdit,
+        disabledReason: editFirst,
+        onSelect: () => {
+          editTriggerRow.current = rowOf();
+          setEditingId(comment.id);
+          setEditDraft(comment.text);
+          setEditMentions([]);
+          setDeletingId(undefined);
+          feedback.clearCommentError();
+        },
+      },
+      {
+        key: "delete",
+        label: "Delete comment",
+        icon: "trash",
+        danger: true,
+        group: "danger",
+        hidden: !comment.canEdit || !canDelete,
+        disabledReason: editFirst,
+        onSelect: () => {
+          deleteTriggerRow.current = rowOf();
+          setDeletingId(comment.id);
+          setEditingId(undefined);
+          feedback.clearCommentError();
+        },
+      },
+    ];
     return (
       <>
         <CommentMeta comment={comment} />
@@ -579,7 +627,7 @@ export function MediaFeedbackSections({
                   setEditDraft("");
                   feedback.clearCommentError();
                   requestAnimationFrame(() =>
-                    editTriggerRow.current?.querySelector<HTMLButtonElement>("button[data-comment-edit]")?.focus(),
+                    editTriggerRow.current?.querySelector<HTMLButtonElement>(`.${COMMENT_MENU}`)?.focus(),
                   );
                 }}
               >
@@ -643,51 +691,15 @@ export function MediaFeedbackSections({
                 onClick={() => void changeThreadState(thread, index)}
               />
             ) : null}
-            {thread && comment.canResolve && comment.assignee !== undefined && !isResolved(comment) ? (
-              <Button
-                data-comment-assign
-                aria-expanded={assigningId === comment.id}
+            {moreActions.some((item) => !item.hidden) ? (
+              <Menu
+                className={COMMENT_MENU}
                 disabled={pending || locked}
-                onClick={() => {
-                  setAssigningId(assigningId === comment.id ? undefined : comment.id);
-                  feedback.clearCommentError();
-                }}
-              >
-                {comment.assignee ? "Change assignee" : "Assign"}
-              </Button>
-            ) : null}
-            {comment.canEdit ? (
-              <>
-                <Button
-                  data-comment-edit
-                  disabled={pending || locked || busyElsewhere}
-                  onClick={(event) => {
-                    editTriggerRow.current = event.currentTarget.closest("li");
-                    setEditingId(comment.id);
-                    setEditDraft(comment.text);
-                    setEditMentions([]);
-                    setDeletingId(undefined);
-                    feedback.clearCommentError();
-                  }}
-                >
-                  Edit comment
-                </Button>
-                {canDelete ? (
-                  <Button
-                    variant="danger-quiet"
-                    data-comment-delete
-                    disabled={pending || locked || busyElsewhere}
-                    onClick={(event) => {
-                      deleteTriggerRow.current = event.currentTarget.closest("li");
-                      setDeletingId(comment.id);
-                      setEditingId(undefined);
-                      feedback.clearCommentError();
-                    }}
-                  >
-                    Delete comment
-                  </Button>
-                ) : null}
-              </>
+                items={moreActions}
+                label={`More actions for the comment by ${comment.authorName}`}
+                tooltip="More actions"
+                variant="ghost"
+              />
             ) : null}
           </div>
         ) : null}
@@ -739,7 +751,7 @@ export function MediaFeedbackSections({
                   setDeletingId(undefined);
                   feedback.clearCommentError();
                   requestAnimationFrame(() =>
-                    deleteTriggerRow.current?.querySelector<HTMLButtonElement>("button[data-comment-delete]")?.focus(),
+                    deleteTriggerRow.current?.querySelector<HTMLButtonElement>(`.${COMMENT_MENU}`)?.focus(),
                   );
                 }}
               >
@@ -906,18 +918,22 @@ export function MediaFeedbackSections({
                   </option>
                 ))}
               </Select>
-              <Button
+              <Menu
                 disabled={feedback.commentExport.pending || feedback.comments.loading || pending}
-                onClick={() => void feedback.exportComments()}
-              >
-                {feedback.commentExport.pending ? "Exporting…" : "Export CSV"}
-              </Button>
+                items={[
+                  {
+                    key: "export",
+                    label: "Export CSV",
+                    icon: "download",
+                    description: "All saved comments that match Show, with replies and comments not yet loaded.",
+                    onSelect: () => void feedback.exportComments(),
+                  },
+                ]}
+                label="Comment list actions"
+                tooltip="More actions"
+                variant="ghost"
+              />
             </div>
-          ) : null}
-          {threads.length > 0 ? (
-            <p className="media-feedback-help">
-              Exports all saved comments matching Show, including replies and comments not yet loaded.
-            </p>
           ) : null}
           {feedback.commentExport.error ? (
             <InlineMessage tone="error" title="Comments could not be exported">
@@ -925,7 +941,7 @@ export function MediaFeedbackSections({
             </InlineMessage>
           ) : null}
           <p className="media-feedback-status" role="status">
-            {feedback.commentExport.notice}
+            {feedback.commentExport.pending ? "Exporting…" : feedback.commentExport.notice}
           </p>
           <p className="media-feedback-status" role="status">
             {threadNotice}

@@ -65,7 +65,8 @@ async function selectBoth() {
 
 describe("video batch favorites over the HTTP contract", () => {
   it("announces batch feedback through the shell without a second inline live region", async () => {
-    const pending = deferred<Response>(); batch = () => pending.promise;
+    const pending = deferred<Response>();
+    batch = (body) => { for (const ref of body.refs) states.set(ref.id, true); return pending.promise; };
     render(<MemoryRouter><SuccessNoticeProvider routeKey="a"><Harness /></SuccessNoticeProvider></MemoryRouter>);
     const notifications = screen.getByRole("region", { name: "Notifications" });
     const announcement = notifications.querySelector("[aria-live]");
@@ -78,6 +79,7 @@ describe("video batch favorites over the HTTP contract", () => {
     expect(screen.queryByRole("status")).toBeNull();
 
     batch = async () => { throw new TypeError("Connection lost"); };
+    await screen.findByRole("button", { name: "Remove from favorites: Two" });
     fireEvent.click(screen.getByRole("button", { name: "Select both" }));
     fireEvent.click(within(bar()).getByRole("button", { name: "Remove from favorites" }));
     await waitFor(() => expect(announcement).toHaveTextContent("The favorite changes were not confirmed."));
@@ -120,7 +122,8 @@ describe("video batch favorites over the HTTP contract", () => {
     render(view()); await selectBoth();
     fireEvent.click(within(bar()).getByRole("button", { name: "Add to favorites" }));
     await screen.findByText("Saving favorites…");
-    expect(within(bar()).getByRole("button", { name: "Remove from favorites" })).toBeDisabled();
+    expect(within(bar()).getByRole("button", { name: "Add to favorites" })).toBeDisabled();
+    expect(within(bar()).queryByRole("button", { name: "Remove from favorites" })).toBeNull();
     expect(within(bar()).getByRole("button", { name: "Clear selection" })).toBeDisabled();
     await act(async () => pending.resolve(json({ success: true, favorite: true, results: [
       { ref: refs[0], favorite: true, changed: false },

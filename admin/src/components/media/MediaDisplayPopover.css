@@ -63,22 +63,6 @@
   margin: calc(-1 * var(--cms-space-2)) 0 0;
 }
 
-.media-display-per-page {
-  display: flex;
-  align-items: center;
-  gap: var(--cms-space-3);
-}
-
-.media-display-per-page .field-control {
-  width: 5rem;
-  flex: none;
-}
-
-.media-display-note-below {
-  display: grid;
-  gap: var(--cms-space-1);
-}
-
 .media-display-saved {
   display: grid;
   gap: var(--cms-space-3);
@@ -135,10 +119,6 @@
   gap: var(--cms-space-2);
   color: var(--cms-danger);
   font-size: var(--cms-font-sm);
-}
-
-.media-display-reset-filters {
-  justify-self: start;
 }
 
 .media-display-footer {

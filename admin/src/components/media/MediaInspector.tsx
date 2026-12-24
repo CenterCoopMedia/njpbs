@@ -4,6 +4,9 @@ import { MediaDialogContext } from "../../context/MediaDialogContext";
 import { AudioPlayback, type AudioToken } from "./AudioMedia";
 import { MediaApprovals } from "./MediaApprovals";
 import { MediaFeedbackSections } from "./MediaFeedbackSections";
+import { ViewerTabs } from "./ViewerTabs";
+import { LinkedCommentContext } from "../../lib/linked-comment";
+import { commentsTabLabel } from "../../lib/media-comment-threads";
 import {
   useCallback,
   useEffect,
@@ -15,7 +18,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { AssetImage } from "../ui/AssetImage";
 import { InfoTooltip } from "../ui/InfoTooltip";
 import { Inspector, InspectorSection } from "../ui/Inspector";
@@ -251,6 +254,14 @@ function MediaInspectorContent({
   const [commentDirty, setCommentDirty] = useState(false);
   const feedbackDirty = feedback.reviewDirty || commentDirty;
   const maySave = canEdit || feedback.enabled;
+  // Beside the image, the column shows one part at a time. Each part stays mounted, so no edit is lost.
+  const inParts = docked && feedback.enabled;
+  const partsId = useId();
+  const linkedComment = useContext(LinkedCommentContext);
+  const [view, setView] = useState<"details" | "comments" | "review">(linkedComment ? "comments" : "details");
+  useEffect(() => {
+    if (linkedComment) setView("comments");
+  }, [linkedComment]);
   const formId = useId();
   const descriptionId = useId();
   const [name, setName] = useState(asset.name);
@@ -382,9 +393,13 @@ function MediaInspectorContent({
       submitting.current = false;
     }
   }
+  function failDetails(message: string) {
+    setError(message);
+    setView("details");
+  }
   async function submit() {
     if (!dirty || !canEdit) {
-      if (!(await feedback.saveReview())) return;
+      if (!(await feedback.saveReview())) return setView("review");
       setReviewOnlySaved(true);
       setSaved(true);
       return;
@@ -395,27 +410,27 @@ function MediaInspectorContent({
     const nextLicense = license.trim();
     const tagResult = normalizeMediaTags(currentTags);
     if (tagDraft.trim()) {
-      setError("Press Enter or comma to add the tag before saving.");
+      failDetails("Press Enter or comma to add the tag before saving.");
       return;
     }
     if (!nextName) {
-      setError("Enter a media name.");
+      failDetails("Enter a media name.");
       return;
     }
     if (asset.source === "upload" && nextOriginalName !== asset.originalName) {
       const filenameError = validateMediaFilename(nextOriginalName, asset.mimeType);
       if (filenameError) {
-        setError(filenameError);
+        failDetails(filenameError);
         return;
       }
     }
     if (tagResult.error) {
-      setError(tagResult.error);
+      failDetails(tagResult.error);
       return;
     }
     const locationProblem = shootLocationProblem(shootLocation);
     if (locationProblem) {
-      setError(locationProblem);
+      failDetails(locationProblem);
       return;
     }
     if (
@@ -423,12 +438,12 @@ function MediaInspectorContent({
       assignedCategories.length > 8 ||
       !assignedCategories.includes(asset.category)
     ) {
-      setError("Choose up to eight categories and keep the primary category assigned.");
+      failDetails("Choose up to eight categories and keep the primary category assigned.");
       return;
     }
 
     const reviewChanged = feedback.reviewDirty;
-    if (!(await feedback.saveReview())) return;
+    if (!(await feedback.saveReview())) return setView("review");
 
     const metadata: UpdateMediaMetadata = {
       ...(asset.source === "upload" && nextOriginalName !== asset.originalName
@@ -536,6 +551,8 @@ function MediaInspectorContent({
     const footer = saveControl.current?.closest<HTMLElement>(".ui-inspector-footer");
     const inspector = saveControl.current?.closest(".ui-inspector");
     if (!(field instanceof HTMLElement) || !inspector?.contains(field) || !footer || footer.contains(field)) return;
+    // A button under the pointer must not move between press and release, or the click misses it.
+    if (field.matches("button") && !field.matches(":focus-visible")) return;
     if (field.getBoundingClientRect().bottom > footer.getBoundingClientRect().top) {
       field.scrollIntoView({ block: "center", inline: "nearest" });
     }
@@ -636,7 +653,9 @@ function MediaInspectorContent({
     </div>
   ) : null;
   const previewActions = docked && (favoriteControl || replaceControl);
-  const showSavedNotice = saved && !reviewOnlySaved;
+  // The review shows its own notice, so the footer speaks for it only while another part is on screen.
+  const reviewNotice = reviewOnlySaved && inParts && view !== "review";
+  const showSavedNotice = saved && (!reviewOnlySaved || reviewNotice);
   const footer =
     actionsTarget && canEdit && !error && !showSavedNotice && !previewActions && !showFramedCancel ? undefined : (
       <div className="media-image-inspector-footer" data-viewer-keys="off" data-pinned={pinFormActions || undefined}>
@@ -647,8 +666,8 @@ function MediaInspectorContent({
           </InlineMessage>
         ) : null}
         {showSavedNotice ? (
-          <InlineMessage tone="success" title="Media details saved">
-            The current version is {asset.version}.
+          <InlineMessage tone="success" title={reviewNotice ? "Your review saved" : "Media details saved"}>
+            {reviewNotice ? "Only you can see your review." : `The current version is ${asset.version}.`}
           </InlineMessage>
         ) : null}
         {previewActions ? (
@@ -667,6 +686,15 @@ function MediaInspectorContent({
       </div>
     );
 
+  const feedbackSections = (
+    <MediaFeedbackSections
+      context={inParts ? { view, id: partsId } : undefined}
+      feedback={feedback}
+      locked={locked || saving || deleting}
+      onCommentDirtyChange={setCommentDirty}
+      reviewSaveMode="combined"
+    />
+  );
   const inspectorLayout = docked ? { docked: true as const } : { onClose: onClose! };
 
   return (
@@ -683,426 +711,452 @@ function MediaInspectorContent({
         open
         storageKey="images"
       >
-        <form className="media-image-inspector-form" id={formId} onSubmit={save}>
-          {!docked ? (
-            <InspectorSection id="preview" title="Preview">
-              {asset.kind === "audio" ? (
-                <AudioPlayback asset={asset} getIdToken={getIdToken} />
-              ) : (
-                <a
-                  aria-describedby={descriptionId}
-                  className="media-image-inspector-preview"
-                  href={asset.url}
-                  onClick={
-                    onOpenFullSize
-                      ? (event) => {
-                          event.preventDefault();
-                          onOpenFullSize();
-                        }
-                      : undefined
+        {inParts ? (
+          <ViewerTabs
+            className="media-inspector-tabs"
+            label="Asset context"
+            value={view}
+            items={[
+              { value: "details", label: "Details", panelId: `${partsId}-details` },
+              {
+                value: "comments",
+                label: commentsTabLabel(feedback.comments.comments, Boolean(feedback.comments.nextCursor)),
+                panelId: `${partsId}-comments`,
+              },
+              { value: "review", label: "Your review", panelId: `${partsId}-review` },
+            ]}
+            onChange={setView}
+          />
+        ) : null}
+        <form
+          className="media-image-inspector-form"
+          id={formId}
+          // The browser focuses a missing field only while its part is on screen.
+          onInvalidCapture={() => flushSync(() => setView("details"))}
+          onSubmit={save}
+        >
+          <div
+            {...(inParts
+              ? { "aria-label": "Details", hidden: view !== "details", id: `${partsId}-details`, role: "tabpanel" }
+              : {})}
+            className="media-inspector-part"
+          >
+            {!docked ? (
+              <InspectorSection id="preview" title="Preview">
+                {asset.kind === "audio" ? (
+                  <AudioPlayback asset={asset} getIdToken={getIdToken} />
+                ) : (
+                  <a
+                    aria-describedby={descriptionId}
+                    className="media-image-inspector-preview"
+                    href={asset.url}
+                    onClick={
+                      onOpenFullSize
+                        ? (event) => {
+                            event.preventDefault();
+                            onOpenFullSize();
+                          }
+                        : undefined
+                    }
+                    rel={onOpenFullSize ? undefined : "noreferrer"}
+                    target={onOpenFullSize ? undefined : "_blank"}
+                  >
+                    <MediaPreview asset={asset} />
+                    {onOpenFullSize ? (
+                      <span>
+                        Open full size <Icon name="maximize" />
+                      </span>
+                    ) : (
+                      <span>
+                        {asset.originalAvailable ? "Open web copy" : "Open original"} <Icon name="external-link" />
+                      </span>
+                    )}
+                  </a>
+                )}
+                <p className="media-file-summary" id={descriptionId}>
+                  {asset.mimeType} · {formatMediaBytes(asset.sizeBytes)}
+                  {asset.width && asset.height ? ` · ${asset.width} × ${asset.height}` : ""}
+                </p>
+                {favoriteControl || replaceControl ? (
+                  <div className="media-image-inspector-preview-actions">
+                    {favoriteControl}
+                    {replaceControl}
+                  </div>
+                ) : null}
+              </InspectorSection>
+            ) : null}
+
+            {asset.voiceover ? (
+              <InspectorSection id="voiceover" title="Voiceover">
+                <ReadOnlyField label="Performer" value={asset.voiceover.performer_name} />
+                <ReadOnlyField label="Style" value={asset.voiceover.style} />
+                <ReadOnlyField label="Family" value={asset.voiceover.family} />
+                <ReadOnlyField label="Take" value={String(asset.voiceover.take)} />
+                <ReadOnlyField
+                  label="Duration"
+                  value={
+                    asset.voiceover.duration_seconds
+                      ? formatMediaDuration(asset.voiceover.duration_seconds)
+                      : "Not recorded"
                   }
-                  rel={onOpenFullSize ? undefined : "noreferrer"}
-                  target={onOpenFullSize ? undefined : "_blank"}
-                >
-                  <MediaPreview asset={asset} />
-                  {onOpenFullSize ? (
-                    <span>
-                      Open full size <Icon name="maximize" />
-                    </span>
-                  ) : (
-                    <span>
-                      {asset.originalAvailable ? "Open web copy" : "Open original"} <Icon name="external-link" />
-                    </span>
-                  )}
-                </a>
-              )}
-              <p className="media-file-summary" id={descriptionId}>
-                {asset.mimeType} · {formatMediaBytes(asset.sizeBytes)}
-                {asset.width && asset.height ? ` · ${asset.width} × ${asset.height}` : ""}
-              </p>
-              {favoriteControl || replaceControl ? (
-                <div className="media-image-inspector-preview-actions">
-                  {favoriteControl}
-                  {replaceControl}
-                </div>
-              ) : null}
-            </InspectorSection>
-          ) : null}
+                />
+                <ReadOnlyField label="Text" value={asset.voiceover.display_text ?? asset.voiceover.text} />
+                <ReadOnlyField label="Flags" value={asset.voiceover.flags.join(", ")} />
+              </InspectorSection>
+            ) : null}
 
-          {asset.voiceover ? (
-            <InspectorSection id="voiceover" title="Voiceover">
-              <ReadOnlyField label="Performer" value={asset.voiceover.performer_name} />
-              <ReadOnlyField label="Style" value={asset.voiceover.style} />
-              <ReadOnlyField label="Family" value={asset.voiceover.family} />
-              <ReadOnlyField label="Take" value={String(asset.voiceover.take)} />
-              <ReadOnlyField
-                label="Duration"
-                value={
-                  asset.voiceover.duration_seconds
-                    ? formatMediaDuration(asset.voiceover.duration_seconds)
-                    : "Not recorded"
-                }
-              />
-              <ReadOnlyField label="Text" value={asset.voiceover.display_text ?? asset.voiceover.text} />
-              <ReadOnlyField label="Flags" value={asset.voiceover.flags.join(", ")} />
-            </InspectorSection>
-          ) : null}
-
-          <InspectorSection id="details" title={mediaLabels.basicsSection}>
-            {canEdit ? (
-              <>
-                <label className="media-inspector-field">
-                  {mediaLabels.title}
-                  <TextInput
-                    disabled={fieldsLocked}
-                    maxLength={180}
-                    onChange={(event) => setName(event.target.value)}
-                    required
-                    value={name}
-                  />
-                </label>
-                {asset.source === "upload" ? (
-                  <div className="media-inspector-field">
-                    <div className="editor-field-label-row">
-                      <label htmlFor={`${descriptionId}-filename-input`}>Filename</label>
-                      <InfoTooltip
-                        label="Filename"
-                        content="This changes library metadata only. The stored file and URL stay the same."
+            <InspectorSection id="details" title={mediaLabels.basicsSection}>
+              {canEdit ? (
+                <>
+                  <label className="media-inspector-field">
+                    {mediaLabels.title}
+                    <TextInput
+                      disabled={fieldsLocked}
+                      maxLength={180}
+                      onChange={(event) => setName(event.target.value)}
+                      required
+                      value={name}
+                    />
+                  </label>
+                  {asset.source === "upload" ? (
+                    <div className="media-inspector-field">
+                      <div className="editor-field-label-row">
+                        <label htmlFor={`${descriptionId}-filename-input`}>Filename</label>
+                        <InfoTooltip
+                          label="Filename"
+                          content="This changes library metadata only. The stored file and URL stay the same."
+                        />
+                      </div>
+                      <TextInput
+                        aria-describedby={`${descriptionId}-filename`}
+                        aria-label="Filename"
+                        disabled={fieldsLocked}
+                        id={`${descriptionId}-filename-input`}
+                        maxLength={255}
+                        onChange={(event) => setOriginalName(event.target.value)}
+                        required
+                        value={originalName}
+                      />
+                      <span className="media-inspector-field-help" id={`${descriptionId}-filename`}>
+                        This changes library metadata only. The stored file and URL stay the same.
+                      </span>
+                    </div>
+                  ) : null}
+                  <label className="media-inspector-field">
+                    Description
+                    <Textarea
+                      disabled={fieldsLocked}
+                      maxLength={2_000}
+                      onChange={(event) => setDescription(event.target.value)}
+                      rows={3}
+                      value={description}
+                    />
+                  </label>
+                  {asset.kind !== "audio" ? (
+                    <div className="media-inspector-field">
+                      <div className="editor-field-label-row">
+                        <label htmlFor={`${descriptionId}-alt-input`}>{mediaLabels.altText}</label>
+                        <InfoTooltip label="About alt text" content={altHelp} />
+                      </div>
+                      <Textarea
+                        aria-describedby={`${descriptionId}-alt`}
+                        aria-label={mediaLabels.altText}
+                        disabled={fieldsLocked}
+                        id={`${descriptionId}-alt-input`}
+                        maxLength={500}
+                        onChange={(event) => setAltText(event.target.value)}
+                        rows={3}
+                        value={altText}
+                      />
+                      <span className="media-inspector-field-help" id={`${descriptionId}-alt`}>
+                        {altHelp}
+                      </span>
+                    </div>
+                  ) : null}
+                  {asset.kind === "image" ? (
+                    <div className="media-inspector-field">
+                      <label htmlFor={`${descriptionId}-shot`}>{mediaLabels.shootLocation}</label>
+                      <ShootLocationField
+                        disabled={fieldsLocked}
+                        id={`${descriptionId}-shot`}
+                        onChange={setShootLocation}
+                        value={shootLocation}
                       />
                     </div>
+                  ) : null}
+                  <label className="media-inspector-field">
+                    {mediaLabels.steward}
                     <TextInput
-                      aria-describedby={`${descriptionId}-filename`}
-                      aria-label="Filename"
                       disabled={fieldsLocked}
-                      id={`${descriptionId}-filename-input`}
-                      maxLength={255}
-                      onChange={(event) => setOriginalName(event.target.value)}
-                      required
-                      value={originalName}
+                      maxLength={120}
+                      onChange={(event) => setSteward(event.target.value)}
+                      placeholder="Person or team"
+                      value={steward}
                     />
-                    <span className="media-inspector-field-help" id={`${descriptionId}-filename`}>
-                      This changes library metadata only. The stored file and URL stay the same.
-                    </span>
-                  </div>
-                ) : null}
-                <label className="media-inspector-field">
-                  Description
-                  <Textarea
-                    disabled={fieldsLocked}
-                    maxLength={2_000}
-                    onChange={(event) => setDescription(event.target.value)}
-                    rows={3}
-                    value={description}
-                  />
-                </label>
-                {asset.kind !== "audio" ? (
-                  <div className="media-inspector-field">
-                    <div className="editor-field-label-row">
-                      <label htmlFor={`${descriptionId}-alt-input`}>{mediaLabels.altText}</label>
-                      <InfoTooltip label="About alt text" content={altHelp} />
-                    </div>
-                    <Textarea
-                      aria-describedby={`${descriptionId}-alt`}
-                      aria-label={mediaLabels.altText}
-                      disabled={fieldsLocked}
-                      id={`${descriptionId}-alt-input`}
-                      maxLength={500}
-                      onChange={(event) => setAltText(event.target.value)}
-                      rows={3}
-                      value={altText}
-                    />
-                    <span className="media-inspector-field-help" id={`${descriptionId}-alt`}>
-                      {altHelp}
-                    </span>
-                  </div>
-                ) : null}
-                {asset.kind === "image" ? (
-                  <div className="media-inspector-field">
-                    <label htmlFor={`${descriptionId}-shot`}>{mediaLabels.shootLocation}</label>
-                    <ShootLocationField
-                      disabled={fieldsLocked}
-                      id={`${descriptionId}-shot`}
-                      onChange={setShootLocation}
-                      value={shootLocation}
-                    />
-                  </div>
-                ) : null}
-                <label className="media-inspector-field">
-                  {mediaLabels.steward}
-                  <TextInput
-                    disabled={fieldsLocked}
-                    maxLength={120}
-                    onChange={(event) => setSteward(event.target.value)}
-                    placeholder="Person or team"
-                    value={steward}
-                  />
-                </label>
-              </>
-            ) : (
-              <>
-                <ReadOnlyField label={mediaLabels.title} value={name} />
-                {asset.source === "upload" ? <ReadOnlyField label="Filename" value={originalName} /> : null}
-                <ReadOnlyField label="Description" value={description} />
-                {asset.kind !== "audio" ? <ReadOnlyField label={mediaLabels.altText} value={altText} /> : null}
-                {asset.kind === "image" ? (
-                  <ReadOnlyField label={mediaLabels.shootLocation} value={asset.shootLocation ?? ""} />
-                ) : null}
-                <ReadOnlyField label={mediaLabels.steward} value={asset.steward ?? "Unassigned"} />
-              </>
-            )}
-            {asset.metadataUpdateRequested ? (
-              <InlineMessage tone="info" title="Metadata update requested">
-                Request recorded for the metadata pass.
-              </InlineMessage>
-            ) : null}
-            {asset.altTextGenerated && altText === (asset.altText ?? "") ? (
-              <InlineMessage tone="info" title="Generated alt text">
-                The alt-text sweep wrote this text. Check it and edit it if needed.
-              </InlineMessage>
-            ) : null}
-          </InspectorSection>
-
-          <InspectorSection count={license.trim() || undefined} id="rights" title="Rights">
-            {canEdit ? (
-              <>
-                <label className="media-inspector-field">
-                  License
-                  <TextInput
-                    disabled={fieldsLocked}
-                    maxLength={120}
-                    onChange={(event) => setLicense(event.target.value)}
-                    value={license}
-                  />
-                </label>
-                <label className="media-inspector-field">
-                  Credit
-                  <TextInput
-                    disabled={fieldsLocked}
-                    maxLength={300}
-                    onChange={(event) => setCredit(event.target.value)}
-                    value={credit}
-                  />
-                </label>
-              </>
-            ) : (
-              <>
-                <ReadOnlyField label="License" value={license} />
-                <ReadOnlyField label="Credit" value={credit} />
-              </>
-            )}
-            {license.trim() ? null : (
-              <InlineMessage tone="warning" title="No license entered">
-                This file has no license. Add one so the rights are on record.
-              </InlineMessage>
-            )}
-          </InspectorSection>
-
-          <InspectorSection count={tags.length} id="tags" title="Tags">
-            {canEdit ? (
-              <MediaTagInput
-                surface="images"
-                disabled={fieldsLocked}
-                draft={tagDraft}
-                onChange={setTags}
-                onCommit={(values) => {
-                  committedTags.current.push(...values);
-                }}
-                onDraftChange={setTagDraft}
-                placeholder="Add tag…"
-                localTags={[...asset.tags, ...pageTags, ...recentTags]}
-                tokens={tags}
-              />
-            ) : (
-              <ReadOnlyField label="Tags" value={currentTags.join(", ")} />
-            )}
-          </InspectorSection>
-
-          <InspectorSection count={assignedCategories.length} id="categories" title="Categories">
-            {canEdit ? (
-              <fieldset aria-label="Category assignments" className="media-category-assignments">
-                <legend>
-                  <span>Category assignments</span>
-                  <InfoTooltip label="Category assignments" content={CATEGORY_HELP} />
-                </legend>
-                <div>
-                  {categories
-                    .filter((category) => category.active || assignedCategories.includes(category.id))
-                    .map((category) => {
-                      const primary = category.id === asset.category;
-                      const checked = assignedCategories.includes(category.id);
-                      return (
-                        <label key={category.id}>
-                          <input
-                            aria-label={`${category.label}${primary ? " (primary)" : ""}${!category.active ? " (archived)" : ""}`}
-                            aria-describedby={
-                              category.description ? `${descriptionId}-${category.id}-description` : undefined
-                            }
-                            checked={checked}
-                            disabled={fieldsLocked || primary || (!category.active && !checked)}
-                            onChange={() => {
-                              setAssignedCategories((current) => {
-                                if (current.includes(category.id)) return current.filter((id) => id !== category.id);
-                                if (current.length >= 8) {
-                                  setError("Choose no more than eight categories.");
-                                  return current;
-                                }
-                                setError(null);
-                                return [...current, category.id];
-                              });
-                            }}
-                            type="checkbox"
-                          />
-                          <span>
-                            {category.label}
-                            {primary ? " (primary)" : ""}
-                            {!category.active ? " (archived)" : ""}
-                            {category.description ? (
-                              <small id={`${descriptionId}-${category.id}-description`}>{category.description}</small>
-                            ) : null}
-                          </span>
-                        </label>
-                      );
-                    })}
-                </div>
-              </fieldset>
-            ) : (
-              <div className="media-inspector-readonly-field">
-                <div className="editor-field-label-row">
-                  <span>Category assignments</span>
-                  <InfoTooltip label="Category assignments" content={CATEGORY_HELP} />
-                </div>
-                <p>
-                  {categories
-                    .filter((category) => assignedCategories.includes(category.id))
-                    .map(
-                      (category) =>
-                        `${category.label}${category.id === asset.category ? " (primary)" : ""}${!category.active ? " (archived)" : ""}`,
-                    )
-                    .join(", ")}
-                </p>
-              </div>
-            )}
-          </InspectorSection>
-
-          {approvalVersions && getIdToken ? (
-            <InspectorSection id="media-approvals" title="Approvals" defaultOpen={false} mountWhenOpen>
-              <MediaApprovals
-                key={JSON.stringify([asset.id, approvalVersions.original, approvalVersions.viewingCopy])}
-                mediaRef={{ backend: "r2", id: asset.id }}
-                versions={approvalVersions}
-                getIdToken={getIdToken}
-                locked={locked || saving || deleting}
-              />
-            </InspectorSection>
-          ) : null}
-          {/* The server refuses this read for accounts that only browse. */}
-          {canEdit && loadDeleteUsage ? (
-            <MediaUsageSection
-              // A replaced file changes what each row says, so the list is read again.
-              key={`usage-${asset.id}-${approvalVersions?.original ?? ""}`}
-              noun={asset.kind === "audio" ? "audio file" : asset.kind}
-              load={(signal) => loadDeleteUsage(asset, signal)}
-            />
-          ) : null}
-          {canEdit && getIdToken && asset.kind === "image" && asset.fileReplacedAt ? (
-            <ImageFileHistorySection
-              key={`earlier-${asset.id}`}
-              asset={asset}
-              getIdToken={getIdToken}
-              onUse={onUseEarlierFile}
-              onReload={onReload}
-              loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(asset, signal) : undefined}
-              disabled={dirty || feedbackDirty || fieldsLocked || deleting}
-            />
-          ) : null}
-          <MediaFeedbackSections
-            feedback={feedback}
-            locked={locked || saving || deleting}
-            onCommentDirtyChange={setCommentDirty}
-            reviewSaveMode="combined"
-          />
-
-          <InspectorSection defaultOpen={false} id="file" title="File information">
-            <dl className="media-image-inspector-facts">
-              <div>
-                <dt>Type</dt>
-                <dd>{asset.mimeType}</dd>
-              </div>
-              <div>
-                <dt>Origin</dt>
-                <dd>{mediaOriginLabel(asset.source)}</dd>
-              </div>
-              <div>
-                <dt>Size</dt>
-                <dd>{formatMediaBytes(asset.sizeBytes)}</dd>
-              </div>
-              <div>
-                <dt>Dimensions</dt>
-                <dd>{asset.width && asset.height ? `${asset.width} × ${asset.height}` : "Not recorded"}</dd>
-              </div>
-              {asset.thumbnailFailed ? (
-                <div>
-                  <dt>Thumbnail</dt>
-                  <dd>Thumbnail failed. The original file still works.</dd>
-                </div>
-              ) : null}
-              <div>
-                <dt>Version</dt>
-                <dd>{asset.version}</dd>
-              </div>
-              {asset.fileReplacedAt ? (
-                <div>
-                  <dt>File replaced</dt>
-                  <dd>{displayDate(asset.fileReplacedAt)}</dd>
-                </div>
-              ) : null}
-              <div>
-                <dt>Updated</dt>
-                <dd>{displayDate(asset.updatedAt)}</dd>
-              </div>
-              <div>
-                <dt>Categories</dt>
-                <dd>
-                  <MediaCategoryChips categoryIds={asset.categories} categories={categories} />
-                </dd>
-              </div>
-              {asset.source !== "upload" ? (
-                <div>
-                  <dt>Original filename</dt>
-                  <dd>{asset.originalName}</dd>
-                </div>
-              ) : null}
-            </dl>
-          </InspectorSection>
-
-          {canEdit && asset.source === "upload" ? (
-            <DangerZone heading={mediaLabels.deleteAction}>
-              <p className="media-inspector-field-help">{DELETE_HELP[deleteKindFor(asset)]}</p>
-              {deleteError ? (
-                <InlineMessage tone="error" title="Media was not deleted">
-                  <span>{deleteError}</span>
-                  {deleteConflict ? <Button onClick={onReload}>Reload asset</Button> : null}
+                  </label>
+                </>
+              ) : (
+                <>
+                  <ReadOnlyField label={mediaLabels.title} value={name} />
+                  {asset.source === "upload" ? <ReadOnlyField label="Filename" value={originalName} /> : null}
+                  <ReadOnlyField label="Description" value={description} />
+                  {asset.kind !== "audio" ? <ReadOnlyField label={mediaLabels.altText} value={altText} /> : null}
+                  {asset.kind === "image" ? (
+                    <ReadOnlyField label={mediaLabels.shootLocation} value={asset.shootLocation ?? ""} />
+                  ) : null}
+                  <ReadOnlyField label={mediaLabels.steward} value={asset.steward ?? "Unassigned"} />
+                </>
+              )}
+              {asset.metadataUpdateRequested ? (
+                <InlineMessage tone="info" title="Metadata update requested">
+                  Request recorded for the metadata pass.
                 </InlineMessage>
               ) : null}
-              <Button
-                disabled={dirty || feedbackDirty || fieldsLocked || deleteConflict}
-                onClick={() => setConfirmingDelete(true)}
-                variant="danger"
-              >
-                {mediaLabels.deleteMenuAction}
-              </Button>
-              {confirmingDelete ? (
-                <DeleteMediaDialog
-                  kind={deleteKindFor(asset)}
-                  name={asset.name}
-                  loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(asset, signal) : undefined}
-                  onUsageError={logDeleteUsageError}
-                  onClose={() => setConfirmingDelete(false)}
-                  onDelete={removeFromLibrary}
-                />
+              {asset.altTextGenerated && altText === (asset.altText ?? "") ? (
+                <InlineMessage tone="info" title="Generated alt text">
+                  The alt-text sweep wrote this text. Check it and edit it if needed.
+                </InlineMessage>
               ) : null}
-            </DangerZone>
-          ) : null}
+            </InspectorSection>
+
+            <InspectorSection count={license.trim() || undefined} id="rights" title="Rights">
+              {canEdit ? (
+                <>
+                  <label className="media-inspector-field">
+                    License
+                    <TextInput
+                      disabled={fieldsLocked}
+                      maxLength={120}
+                      onChange={(event) => setLicense(event.target.value)}
+                      value={license}
+                    />
+                  </label>
+                  <label className="media-inspector-field">
+                    Credit
+                    <TextInput
+                      disabled={fieldsLocked}
+                      maxLength={300}
+                      onChange={(event) => setCredit(event.target.value)}
+                      value={credit}
+                    />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <ReadOnlyField label="License" value={license} />
+                  <ReadOnlyField label="Credit" value={credit} />
+                </>
+              )}
+              {license.trim() ? null : (
+                <InlineMessage tone="warning" title="No license entered">
+                  This file has no license. Add one so the rights are on record.
+                </InlineMessage>
+              )}
+            </InspectorSection>
+
+            <InspectorSection count={tags.length} id="tags" title="Tags">
+              {canEdit ? (
+                <MediaTagInput
+                  surface="images"
+                  disabled={fieldsLocked}
+                  draft={tagDraft}
+                  onChange={setTags}
+                  onCommit={(values) => {
+                    committedTags.current.push(...values);
+                  }}
+                  onDraftChange={setTagDraft}
+                  placeholder="Add tag…"
+                  localTags={[...asset.tags, ...pageTags, ...recentTags]}
+                  tokens={tags}
+                />
+              ) : (
+                <ReadOnlyField label="Tags" value={currentTags.join(", ")} />
+              )}
+            </InspectorSection>
+
+            <InspectorSection count={assignedCategories.length} id="categories" title="Categories">
+              {canEdit ? (
+                <fieldset aria-label="Category assignments" className="media-category-assignments">
+                  <legend>
+                    <span>Category assignments</span>
+                    <InfoTooltip label="Category assignments" content={CATEGORY_HELP} />
+                  </legend>
+                  <div>
+                    {categories
+                      .filter((category) => category.active || assignedCategories.includes(category.id))
+                      .map((category) => {
+                        const primary = category.id === asset.category;
+                        const checked = assignedCategories.includes(category.id);
+                        return (
+                          <label key={category.id}>
+                            <input
+                              aria-label={`${category.label}${primary ? " (primary)" : ""}${!category.active ? " (archived)" : ""}`}
+                              aria-describedby={
+                                category.description ? `${descriptionId}-${category.id}-description` : undefined
+                              }
+                              checked={checked}
+                              disabled={fieldsLocked || primary || (!category.active && !checked)}
+                              onChange={() => {
+                                setAssignedCategories((current) => {
+                                  if (current.includes(category.id)) return current.filter((id) => id !== category.id);
+                                  if (current.length >= 8) {
+                                    setError("Choose no more than eight categories.");
+                                    return current;
+                                  }
+                                  setError(null);
+                                  return [...current, category.id];
+                                });
+                              }}
+                              type="checkbox"
+                            />
+                            <span>
+                              {category.label}
+                              {primary ? " (primary)" : ""}
+                              {!category.active ? " (archived)" : ""}
+                              {category.description ? (
+                                <small id={`${descriptionId}-${category.id}-description`}>{category.description}</small>
+                              ) : null}
+                            </span>
+                          </label>
+                        );
+                      })}
+                  </div>
+                </fieldset>
+              ) : (
+                <div className="media-inspector-readonly-field">
+                  <div className="editor-field-label-row">
+                    <span>Category assignments</span>
+                    <InfoTooltip label="Category assignments" content={CATEGORY_HELP} />
+                  </div>
+                  <p>
+                    {categories
+                      .filter((category) => assignedCategories.includes(category.id))
+                      .map(
+                        (category) =>
+                          `${category.label}${category.id === asset.category ? " (primary)" : ""}${!category.active ? " (archived)" : ""}`,
+                      )
+                      .join(", ")}
+                  </p>
+                </div>
+              )}
+            </InspectorSection>
+
+            {approvalVersions && getIdToken ? (
+              <InspectorSection id="media-approvals" title="Approvals" defaultOpen={false} mountWhenOpen>
+                <MediaApprovals
+                  key={JSON.stringify([asset.id, approvalVersions.original, approvalVersions.viewingCopy])}
+                  mediaRef={{ backend: "r2", id: asset.id }}
+                  versions={approvalVersions}
+                  getIdToken={getIdToken}
+                  locked={locked || saving || deleting}
+                />
+              </InspectorSection>
+            ) : null}
+            {/* The server refuses this read for accounts that only browse. */}
+            {canEdit && loadDeleteUsage ? (
+              <MediaUsageSection
+                // A replaced file changes what each row says, so the list is read again.
+                key={`usage-${asset.id}-${approvalVersions?.original ?? ""}`}
+                noun={asset.kind === "audio" ? "audio file" : asset.kind}
+                load={(signal) => loadDeleteUsage(asset, signal)}
+              />
+            ) : null}
+            {canEdit && getIdToken && asset.kind === "image" && asset.fileReplacedAt ? (
+              <ImageFileHistorySection
+                key={`earlier-${asset.id}`}
+                asset={asset}
+                getIdToken={getIdToken}
+                onUse={onUseEarlierFile}
+                onReload={onReload}
+                loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(asset, signal) : undefined}
+                disabled={dirty || feedbackDirty || fieldsLocked || deleting}
+              />
+            ) : null}
+            {inParts ? null : feedbackSections}
+
+            <InspectorSection defaultOpen={false} id="file" title="File information">
+              <dl className="media-image-inspector-facts">
+                <div>
+                  <dt>Type</dt>
+                  <dd>{asset.mimeType}</dd>
+                </div>
+                <div>
+                  <dt>Origin</dt>
+                  <dd>{mediaOriginLabel(asset.source)}</dd>
+                </div>
+                <div>
+                  <dt>Size</dt>
+                  <dd>{formatMediaBytes(asset.sizeBytes)}</dd>
+                </div>
+                <div>
+                  <dt>Dimensions</dt>
+                  <dd>{asset.width && asset.height ? `${asset.width} × ${asset.height}` : "Not recorded"}</dd>
+                </div>
+                {asset.thumbnailFailed ? (
+                  <div>
+                    <dt>Thumbnail</dt>
+                    <dd>Thumbnail failed. The original file still works.</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt>Version</dt>
+                  <dd>{asset.version}</dd>
+                </div>
+                {asset.fileReplacedAt ? (
+                  <div>
+                    <dt>File replaced</dt>
+                    <dd>{displayDate(asset.fileReplacedAt)}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt>Updated</dt>
+                  <dd>{displayDate(asset.updatedAt)}</dd>
+                </div>
+                <div>
+                  <dt>Categories</dt>
+                  <dd>
+                    <MediaCategoryChips categoryIds={asset.categories} categories={categories} />
+                  </dd>
+                </div>
+                {asset.source !== "upload" ? (
+                  <div>
+                    <dt>Original filename</dt>
+                    <dd>{asset.originalName}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </InspectorSection>
+
+            {canEdit && asset.source === "upload" ? (
+              <DangerZone heading={mediaLabels.deleteAction}>
+                <p className="media-inspector-field-help">{DELETE_HELP[deleteKindFor(asset)]}</p>
+                {deleteError ? (
+                  <InlineMessage tone="error" title="Media was not deleted">
+                    <span>{deleteError}</span>
+                    {deleteConflict ? <Button onClick={onReload}>Reload asset</Button> : null}
+                  </InlineMessage>
+                ) : null}
+                <Button
+                  disabled={dirty || feedbackDirty || fieldsLocked || deleteConflict}
+                  onClick={() => setConfirmingDelete(true)}
+                  variant="danger"
+                >
+                  {mediaLabels.deleteMenuAction}
+                </Button>
+                {confirmingDelete ? (
+                  <DeleteMediaDialog
+                    kind={deleteKindFor(asset)}
+                    name={asset.name}
+                    loadUsage={loadDeleteUsage ? (signal) => loadDeleteUsage(asset, signal) : undefined}
+                    onUsageError={logDeleteUsageError}
+                    onClose={() => setConfirmingDelete(false)}
+                    onDelete={removeFromLibrary}
+                  />
+                ) : null}
+              </DangerZone>
+            ) : null}
+          </div>
+          {inParts ? feedbackSections : null}
         </form>
       </Inspector>
     </>

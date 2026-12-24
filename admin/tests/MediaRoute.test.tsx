@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { LOCKED_MENU_REASON } from "../src/lib/media-tile-actions";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -79,7 +79,7 @@ vi.mock("../src/components/MediaMeaningResults", async () => {
 // The "All media" strip has its own tests. This stand-in only shows where it mounts and
 // which search it gets, so the request counts here stay about the tab itself.
 vi.mock("../src/components/media/MediaSearchAll", () => ({
-  MediaSearchAll: ({ query }: { query: string }) => <div data-query={query} data-testid="media-search-all" />,
+  MediaSearchAll: ({ children, query }: { children?: ReactNode; query: string }) => <div data-query={query} data-testid="media-search-all">{children}</div>,
 }));
 
 // Render counters for the typing-isolation test: every card is one MediaTile, and the toolbar
@@ -3077,10 +3077,9 @@ describe("MediaRoute images toolbar", () => {
     expect(name).toBeChecked();
     expect(name).toBeDisabled();
     expect(name).toHaveAccessibleDescription("Always shown");
-    const perPage = within(panel).getByRole("combobox", { name: "Per page" });
-    expect(perPage).toBeDisabled();
-    expect(perPage).toHaveValue("30");
-    expect(perPage).toHaveAccessibleDescription("Set by the server");
+    // Sort has its own control, and no row shows a value nobody can change.
+    expect(within(panel).getAllByRole("combobox").map((row) => row.getAttribute("id")?.split("-").at(-1))).toEqual(["density"]);
+    expect(within(panel).getAllByRole("button", { name: /^Reset/ })).toHaveLength(1);
     fireEvent.click(within(panel).getByRole("radio", { name: "Large" }));
     fireEvent.change(within(panel).getByLabelText("Density"), { target: { value: "compact" } });
     fireEvent.click(within(panel).getByRole("checkbox", { name: "Category" }));
@@ -3310,13 +3309,12 @@ describe("MediaRoute images toolbar", () => {
     expect(more).toHaveFocus();
   });
 
-  it("puts Related results at the top of the results, before the grid", async () => {
+  it("puts Related results in the search line, before the grid", async () => {
     mocks.meaningAsset = { ...asset, id: "related-asset", name: "Verified related photo" };
     renderRoute("/media/images?q=studio");
     await screen.findByRole("button", { name: /^Studio control room/ });
     const related = screen.getByRole("button", { name: "Open related media fixture" });
-    const results = document.querySelector(".media-results") as HTMLElement;
-    expect(results).toContainElement(related);
+    expect(screen.getByTestId("media-search-all")).toContainElement(related);
     const grid = screen.getByRole("grid", { name: "Images" });
     expect(related.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -3601,12 +3599,18 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
     const inspector = within(viewer).getByRole("complementary", { name: "Asset details" });
+    fireEvent.click(await within(inspector).findByRole("tab", { name: "Your review" }));
     const notes = await within(inspector).findByRole("textbox", { name: "Notes" });
     await waitFor(() => expect(notes).toBeEnabled());
     fireEvent.change(notes, { target: { value: "Private viewer note" } });
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     await within(inspector).findByText("Your private review is version 1.");
     expect(within(viewer).getByRole("button", { name: "Save details" })).toBeDisabled();
+    expect(within(viewer).getAllByText("Your review saved")).toHaveLength(1);
+    // On another part the footer says it, because the review's own notice is not on screen.
+    fireEvent.click(within(inspector).getByRole("tab", { name: "Comments" }));
+    expect(within(viewer).getAllByText("Your review saved").filter((notice) => !notice.closest("[hidden]"))).toHaveLength(1);
+    fireEvent.click(within(inspector).getByRole("tab", { name: "Your review" }));
     expect(within(viewer).getAllByText("Your review saved")).toHaveLength(1);
     // The footer keeps only Replace file, which the viewer now offers too (#1490); no empty Save row.
     const footer = inspector.querySelector<HTMLElement>(".ui-inspector-footer")!;

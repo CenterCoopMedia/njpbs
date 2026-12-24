@@ -385,18 +385,17 @@ describe("MediaFavoritesLibrary", () => {
     expect(mocks.mutateViews).toHaveBeenCalledOnce();
   });
 
-  it("resets saved-view filters without changing display preferences", async () => {
+  it("resets only the display from Display and keeps the filters", async () => {
     localStorage.setItem(mediaDisplayStorageKey("favorites"), JSON.stringify({ layout: "list", density: "compact" }));
     const { router } = renderLibrary("reset-view-user", undefined, "/media/favorites?kind=video");
     await screen.findByRole("grid", { name: "Favorite media" });
 
     fireEvent.click(screen.getByRole("button", { name: "Display" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Display" }))
-      .getByRole("button", { name: "Reset filters to default" }));
+      .getByRole("button", { name: /^Reset/ }));
 
-    await waitFor(() => expect(router.state.location.search).toBe(""));
-    expect(JSON.parse(localStorage.getItem(mediaDisplayStorageKey("favorites")) ?? "null"))
-      .toEqual(expect.objectContaining({ layout: "list", density: "compact" }));
+    expect(within(screen.getByRole("dialog", { name: "Display" })).getByRole("radio", { name: "Grid" })).toBeChecked();
+    expect(router.state.location.search).toBe("?kind=video");
   });
 
   it("restores the canonical Type URL after Clear all without restoring selection or writing", async () => {

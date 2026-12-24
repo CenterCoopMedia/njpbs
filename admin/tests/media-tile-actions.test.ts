@@ -169,6 +169,16 @@ describe("media tile actions", () => {
     expect(mediaMenuItems(overBulk, () => {}).find((item) => item.key === "edit-tags")?.hidden).toBe(true);
   });
 
+  it("offers one favorite action in the menu and the bar once each state is known", () => {
+    for (const surface of ["images", "video"] as const) {
+      for (const [allFavorites, expected] of [[true, "favorite-remove"], [false, "favorite-add"]] as const) {
+        const actions = mediaSelectionActions({ surface, count: 12, canEdit: true, allFavorites });
+        for (const shown of [actions.filter((action) => !action.hidden), mediaBarActions(actions)])
+          expect(shown.map((action) => action.id).filter((id) => id.startsWith("favorite"))).toEqual([expected]);
+      }
+    }
+  });
+
   it("includes batch favorites only for image selections of 1 through 100, in both menu and bar", () => {
     for (const count of [0, 1, 100, 101]) {
       const actions = mediaSelectionActions({ surface: "images", count, canEdit: true });

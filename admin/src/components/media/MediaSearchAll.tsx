@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { canUseAudioLibrary, canUseMediaLibrary } from "../../lib/access";
@@ -78,6 +78,8 @@ export interface MediaSearchAllProps {
   emptyResults: HTMLElement | null;
   principal: Parameters<typeof canUseMediaLibrary>[0] | null;
   getIdToken: () => Promise<string>;
+  /** The tab's related results. Their toggle takes a place in the row and their matches open below it. */
+  children?: ReactNode;
 }
 
 function kindOfSource(sourceId: string): MediaSearchAllKind {
@@ -118,7 +120,14 @@ function otherSources(kind: MediaSearchAllKind, state: KindState, currentSource:
 // The other media under a tab's search box: one row of links with the number of matches on each
 // other tab. When the tab itself finds nothing, the best matches of the other kinds follow its
 // "no match" message, where they move nothing. Each kind fails and retries on its own.
-export function MediaSearchAll({ emptyResults, currentSource, getIdToken, principal, query }: MediaSearchAllProps) {
+export function MediaSearchAll({
+  children,
+  emptyResults,
+  currentSource,
+  getIdToken,
+  principal,
+  query,
+}: MediaSearchAllProps) {
   const headingId = useId();
   const coverageId = `${headingId}-coverage`;
   const q = query.trim();
@@ -172,7 +181,7 @@ export function MediaSearchAll({ emptyResults, currentSource, getIdToken, princi
     return () => controller.abort();
   }, [load, mayUseAudio, mayUseImages, q]);
 
-  if (!q) return null;
+  if (!q && !children) return null;
   const available = KIND_ORDER.filter((kind) => results[kind].status !== "hidden");
   // The links appear together, so a slower kind never moves a link that is already there.
   const searching = available.some((kind) => results[kind].status === "loading");
@@ -198,69 +207,71 @@ export function MediaSearchAll({ emptyResults, currentSource, getIdToken, princi
 
   return (
     <>
-      <section aria-labelledby={headingId} className="media-search-all">
-        <div className="media-search-all-header">
-          <h3 className="media-search-all-title" id={headingId}>
-            Other media for “{q}”
-          </h3>
-          <div aria-labelledby={headingId} className="media-search-all-links" ref={linksRef} role="group" tabIndex={-1}>
-            {searching ? (
-              <p className="media-search-all-note" role="status">
-                Searching other media.
-              </p>
-            ) : (
-              others.map(({ kind, sources }) => (
-                <Fragment key={kind}>
-                  {sources.map(({ id, label, total }) =>
-                    total === 0 ? (
-                      <span className="media-search-all-note" key={id}>
-                        {label} (0)
-                      </span>
-                    ) : (
-                      <span className="media-search-all-source" data-source={id} key={id}>
-                        <Link
-                          className="media-search-all-link"
-                          to={`${tabPath(kind, id)}?${new URLSearchParams({ q })}`}
-                        >
-                          {label}
-                          {total === null ? "" : ` (${total})`}
-                        </Link>
-                        {total === null ? (
-                          <span className="media-search-all-note" role="alert">
-                            not searched
-                          </span>
-                        ) : null}
-                      </span>
-                    ),
-                  )}
-                  {sources.some(({ total }) => total === null) ? (
-                    <Button
-                      size="compact"
-                      aria-label={`Try again: ${KIND_LABELS[kind]}`}
-                      disabled={retrying !== null}
-                      onClick={() => void retry(kind)}
-                    >
-                      <Icon name="refresh" /> Try again
-                    </Button>
-                  ) : null}
-                </Fragment>
-              ))
-            )}
-            {!searching && others.every(({ sources }) => sources.length === 0) ? (
-              <p className="media-search-all-note">No other media to search.</p>
-            ) : null}
-          </div>
-          <Button
-            aria-controls={coverageId}
-            aria-expanded={coverageOpen}
-            className="media-search-all-coverage-toggle"
-            onClick={() => setCoverageOpen((open) => !open)}
-            size="compact"
-            variant="ghost"
-          >
-            What this search covers <Icon name={coverageOpen ? "chevron-up" : "chevron-down"} />
-          </Button>
+      {/* The related results keep their place and their scan while no search is set. */}
+      <section aria-labelledby={headingId} className="media-search-line" hidden={!q}>
+        <h3 className="sr-only" id={headingId}>
+          Other media for “{q}”
+        </h3>
+        <span aria-hidden="true" className="media-search-line-lead">
+          Also in
+        </span>
+        <div aria-labelledby={headingId} className="media-search-all-links" ref={linksRef} role="group" tabIndex={-1}>
+          {searching ? (
+            <p className="media-search-all-note" role="status">
+              Searching other media.
+            </p>
+          ) : (
+            others.map(({ kind, sources }) => (
+              <Fragment key={kind}>
+                {sources.map(({ id, label, total }) =>
+                  total === 0 ? (
+                    <span className="media-search-all-note" key={id}>
+                      {label} (0)
+                    </span>
+                  ) : (
+                    <span className="media-search-all-source" data-source={id} key={id}>
+                      <Link className="media-search-all-link" to={`${tabPath(kind, id)}?${new URLSearchParams({ q })}`}>
+                        {label}
+                        {total === null ? "" : ` (${total})`}
+                      </Link>
+                      {total === null ? (
+                        <span className="media-search-all-note" role="alert">
+                          not searched
+                        </span>
+                      ) : null}
+                    </span>
+                  ),
+                )}
+                {sources.some(({ total }) => total === null) ? (
+                  <Button
+                    size="compact"
+                    aria-label={`Try again: ${KIND_LABELS[kind]}`}
+                    disabled={retrying !== null}
+                    onClick={() => void retry(kind)}
+                  >
+                    <Icon name="refresh" /> <span className="button-compact-label">Try again</span>
+                  </Button>
+                ) : null}
+              </Fragment>
+            ))
+          )}
+          {!searching && others.every(({ sources }) => sources.length === 0) ? (
+            <p className="media-search-all-note">No other media to search.</p>
+          ) : null}
         </div>
+        {children}
+        <Button
+          aria-controls={coverageId}
+          aria-expanded={coverageOpen}
+          className="media-search-all-coverage-toggle"
+          onClick={() => setCoverageOpen((open) => !open)}
+          aria-label="What this search covers"
+          size="compact"
+          title="What this search covers"
+          variant="ghost"
+        >
+          <Icon name="info" />
+        </Button>
         <ul className="media-search-all-coverage" hidden={!coverageOpen} id={coverageId}>
           {coverage.map((source) => (
             <li key={source.id}>
@@ -270,7 +281,7 @@ export function MediaSearchAll({ emptyResults, currentSource, getIdToken, princi
           ))}
         </ul>
       </section>
-      {emptyResults && listed.length
+      {q && emptyResults && listed.length
         ? createPortal(
             <section aria-labelledby={`${headingId}-lists`} className="media-search-all">
               <h3 className="media-search-all-title" id={`${headingId}-lists`}>

@@ -160,7 +160,7 @@ describe("MediaInspector viewer modes", () => {
 
   it("puts Delete from library last, as an open group rather than a disclosure", () => {
     render(<MediaInspector {...commonProps} docked />);
-    const form = screen.getByRole("complementary", { name: "Asset details" }).querySelector("form")!;
+    const form = screen.getByRole("complementary", { name: "Asset details" }).querySelector<HTMLElement>("form > .media-inspector-part")!;
     const zone = within(form).getByRole("region", { name: "Delete from library" });
     expect(form.lastElementChild).toBe(zone);
     expect(within(zone).getByRole("button", { name: "Delete…" })).toBeVisible();

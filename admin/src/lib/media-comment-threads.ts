@@ -68,6 +68,12 @@ export function filterCounts(threads: readonly CommentThread[]): Record<CommentF
   return counts;
 }
 
+/** The Comments tab with its open threads. A plus says that more comments are not loaded yet (#1490). */
+export function commentsTabLabel(comments: readonly MediaComment[], moreToLoad: boolean): string {
+  const { open } = filterCounts(commentThreads(comments));
+  return open || moreToLoad ? `Comments (${open}${moreToLoad ? "+" : ""})` : "Comments";
+}
+
 /** First comments of the threads the filter shows. Replies have no time, so they get no marker. */
 export function filteredTimelineComments(comments: readonly MediaComment[], filter: CommentFilter): MediaComment[] {
   return commentThreads(comments)

@@ -6,7 +6,8 @@
   --ui-sheet-full: calc(100dvh - var(--ui-sheet-top-clearance, 4.5rem));
   position: fixed;
   inset: auto 0 0 0;
-  z-index: calc(70 + var(--ui-sheet-level, 0) * 2);
+  /* Under the popover layer, so a menu opened in a sheet shows above it. */
+  z-index: calc(var(--cms-z-sheet) + var(--ui-sheet-level, 0) * 2);
   display: flex;
   flex-direction: column;
   max-height: var(--ui-sheet-full);

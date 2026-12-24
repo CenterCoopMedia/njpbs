@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaFeedbackSections } from "../src/components/media/MediaFeedbackSections";
 import {
+  commentsTabLabel,
   commentThreads,
   filteredTimelineComments,
   mentionQuery,
@@ -129,6 +130,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Opens a comment's More actions menu and returns the names in it. */
+function openCommentMenu(comment: HTMLElement) {
+  fireEvent.click(within(comment).getAllByRole("button", { name: /^More actions for the comment by/ })[0]);
+  return screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
+}
+
+describe("the Comments tab label", () => {
+  it("counts open threads and says when more comments are not loaded yet", () => {
+    const reply = { ...lowerThird, id: id(90), parentId: lowerThird.id };
+    const resolved = { ...lowerThird, id: id(91), resolvedAt: "2026-10-06T14:01:00.000Z" };
+    expect(commentsTabLabel([], false)).toBe("Comments");
+    expect(commentsTabLabel([lowerThird, reply, resolved], false)).toBe("Comments (1)");
+    expect(commentsTabLabel([lowerThird, reply, resolved], true)).toBe("Comments (1+)");
+    expect(commentsTabLabel([resolved], true)).toBe("Comments (0+)");
+  });
+});
+
 describe("comment thread helpers", () => {
   it("groups replies under their first comment and filters whole threads", () => {
     const threads = commentThreads(COMMENTS);
@@ -200,7 +218,8 @@ describe("comment threads in the inspector", () => {
     expect(within(thread).getByText("Mentioned: Walter Casey")).toBeVisible();
     // Replies have no resolve control, and a first comment with replies has no delete.
     expect(within(replies).queryByRole("button", { name: /Mark resolved/ })).not.toBeInTheDocument();
-    expect(within(threadItem(color.text)).getByRole("button", { name: "Delete comment" })).toBeVisible();
+    expect(openCommentMenu(threadItem(color.text))).toContain("Delete comment");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 
     fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "resolved" } });
     const resolved = threadItem(audio.text);
@@ -376,7 +395,8 @@ describe("comment threads in the inspector", () => {
     render(<Harness />);
     await screen.findByText(renamed.text);
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit comment" }));
+    openCommentMenu(threadItem(renamed.text));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit comment" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Edit comment by Sam Staff" }),
       { target: { value: "Check the color @Walter Casey, please", selectionStart: 37 } });
     fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
@@ -392,7 +412,8 @@ describe("comment threads in the inspector", () => {
     try {
       render(<Harness />);
       await screen.findByText(lowerThird.text);
-      fireEvent.click(within(threadItem(lowerThird.text)).getByRole("button", { name: "Edit comment" }));
+      openCommentMenu(threadItem(lowerThird.text));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Edit comment" }));
       fireEvent.change(screen.getByRole("textbox", { name: "Edit comment by Jody Example" }),
         { target: { value: "Lower third covers the name.", selectionStart: 28 } });
       fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
@@ -440,8 +461,9 @@ describe("comment threads in the inspector", () => {
     install(() => json({}, 500), { comments: fullPage, nextCursor: "next-page" });
     const { unmount } = render(<Harness />);
     await screen.findByText(color.text);
-    expect(within(threadItem(color.text)).getByRole("button", { name: "Edit comment" })).toBeVisible();
-    expect(within(threadItem(color.text)).queryByRole("button", { name: "Delete comment" })).not.toBeInTheDocument();
+    const partial = openCommentMenu(threadItem(color.text));
+    expect(partial).toContain("Edit comment");
+    expect(partial).not.toContain("Delete comment");
     unmount();
     vi.unstubAllGlobals();
 
@@ -449,7 +471,7 @@ describe("comment threads in the inspector", () => {
     install(() => json({}, 500), { comments: [withReplies], nextCursor: null });
     render(<Harness />);
     await screen.findByText(color.text);
-    expect(within(threadItem(color.text)).getByRole("button", { name: "Delete comment" })).toBeVisible();
+    expect(openCommentMenu(threadItem(color.text))).toContain("Delete comment");
   });
 
   it("says where a new comment went when the filter hides it and moves focus to the filter", async () => {

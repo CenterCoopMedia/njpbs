@@ -118,10 +118,10 @@ describe("SelectionBar", () => {
     expect(screen.getByRole("button", { name: "Item 3" })).toHaveFocus();
   });
 
-  it("uses explicit pointer targets and preserves text preference as results narrow, down to 21rem", () => {
+  it("uses explicit pointer targets and preserves text preference as results narrow", () => {
     expect(css).toMatch(/@container media-selection \(max-width: 40rem\)/);
-    expect(css).toMatch(/@container media-selection \(max-width: 25rem\)/);
-    expect(css).toMatch(/@container media-selection \(max-width: 21rem\)\s*\{\s*\.media-selection-bar-page-short,\s*\.media-selection-bar-divider\s*\{\s*display: none;/);
+    expect(css).toMatch(/@container media-selection \(max-width: 72rem\)/);
+    expect(css).toMatch(/@container media-selection \(max-width: 25rem\)\s*\{\s*\.media-selection-bar-page-short,\s*\.media-selection-bar-divider\s*\{\s*display: none;/);
     expect(css).toMatch(/min-width: var\(--cms-control-standard-target\)/);
     expect(css).toContain('.media-selection-bar[data-presentation="icons"] .media-selection-bar-label');
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);

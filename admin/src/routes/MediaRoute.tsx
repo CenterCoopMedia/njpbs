@@ -649,10 +649,6 @@ export function MediaLibrarySurface({
     }, 0);
   }
 
-  function resetSavedViewDefaults() {
-    setSearchParams(encodeMediaLocation(DEFAULT_MEDIA_QUERY, null), { replace: true });
-  }
-
   function setLocation(query: typeof location.query, selectedId = location.selectedId, replace = true) {
     writeLocation({ ...location, query, selectedId }, replace);
   }
@@ -1284,6 +1280,7 @@ export function MediaLibrarySurface({
       surface: "images",
       count: collectionAssets.length,
       canEdit: canEditSelection,
+      allFavorites: favorites.allFavorites(collectionAssets.map(({ id }) => ({ backend: "r2", id }))),
       download: true,
     });
     if (!favorites.retryDisabled) return actions;
@@ -1605,7 +1602,6 @@ export function MediaLibrarySurface({
           display,
           onApply: applySavedView,
           onMissing: removeMissingSavedView,
-          onResetFilters: resetSavedViewDefaults,
         }}
         state={location}
         uploadFocusRequest={uploadFocusRequest}
@@ -1616,7 +1612,24 @@ export function MediaLibrarySurface({
         getIdToken={getIdToken}
         principal={principal}
         query={location.query.q}
-      />
+      >
+        {/* Stays mounted across loads, so its scan and cache are never restarted. */}
+        {!audioLibrary ? (
+          <MediaMeaningResults
+            identity={mediaIdentity}
+            refreshRevision={attempt + meaningRevision}
+            query={location.query}
+            loadMedia={loadMedia}
+            loadCorpus={loadCorpus}
+            disabled={inspectorDirty || metadataSaving || bulkSession !== null}
+            onSelect={(asset) => {
+              if (inspectorDirty || metadataSaving || bulkSession) return;
+              setRelatedSelection({ context: selectionContext, asset });
+              selectAsset(asset.id);
+            }}
+          />
+        ) : null}
+      </MediaSearchAll>
 
       {deleteTarget ? (
         <DeleteMediaDialog
@@ -1692,23 +1705,6 @@ export function MediaLibrarySurface({
           onFiles={(files) => routeChosenFiles(files)}
         >
           <div className="media-results">
-            {/* Related results sits at the top of the results, closed, and stays mounted across
-              loads, so its scan and cache are never restarted. */}
-            {!audioLibrary ? (
-              <MediaMeaningResults
-                identity={mediaIdentity}
-                refreshRevision={attempt + meaningRevision}
-                query={location.query}
-                loadMedia={loadMedia}
-                loadCorpus={loadCorpus}
-                disabled={inspectorDirty || metadataSaving || bulkSession !== null}
-                onSelect={(asset) => {
-                  if (inspectorDirty || metadataSaving || bulkSession) return;
-                  setRelatedSelection({ context: selectionContext, asset });
-                  selectAsset(asset.id);
-                }}
-              />
-            ) : null}
             {/* The message takes the place of the loading shape, so it moves nothing above it. */}
             {loadError ? (
               <InlineMessage tone="error" title="Media library could not be loaded">

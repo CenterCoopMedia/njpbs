@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "improved",
+  "title": "The Media library shows less at once",
+  "body": "A search in Images now has one line above the results: matches on other tabs, Related results and what the search covers. When you select items, the bar shows Add to favorites, or Remove from favorites when every item is already a favorite. In the full-size image viewer, Details, Comments and Your review are tabs. A comment shows Reply and Mark resolved; its More actions menu has Assign, Edit and Delete. Export CSV is in the menu beside Show. Display no longer repeats Sort, and has one reset.",
+  "prs": []
+}
