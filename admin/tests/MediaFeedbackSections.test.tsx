@@ -371,14 +371,19 @@ describe("media feedback sections", () => {
     expectRequest(fetchMock, "cmsGetMediaReview", { schemaVersion: 1, ref });
     expectRequest(fetchMock, "cmsListMediaComments", { schemaVersion: 1, ref, limit: 30 });
 
-    const editButtons = screen.getAllByRole("button", { name: "Edit comment" });
-    fireEvent.click(editButtons[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^More actions for the comment by/ })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit comment" }));
     const draft = screen.getByRole("textbox", { name: `Edit comment by ${firstComment.authorName}` });
     fireEvent.change(draft, { target: { value: "Unsaved first edit" } });
 
-    const remainingEdit = screen.getByRole("button", { name: "Edit comment" });
-    expect(remainingEdit).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Delete comment" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^More actions for the comment by/ }));
+    for (const name of [/^Edit comment/, /^Delete comment/]) {
+      const action = screen.getByRole("menuitem", { name });
+      expect(action).toHaveAttribute("aria-disabled", "true");
+      expect(action).toHaveTextContent("Save or cancel the comment you are editing first.");
+      fireEvent.click(action);
+    }
+    expect(screen.queryByText("Delete this comment?")).not.toBeInTheDocument();
     expect(draft).toHaveValue("Unsaved first edit");
     expect(within(draft.closest("li")!).getByText(firstComment.authorName)).toBeVisible();
   });

@@ -191,13 +191,16 @@ function createPostMediaReader(firestore, transaction) {
   };
 }
 
-async function supportsPostMediaInTransaction(
+const postAssetIds = (snapshot) => collectPublishedMediaUsage({ collection: "cmsPosts", snapshot }).assetIds;
+function supportsPostMediaInTransaction(transaction, firestore, document, options) {
+  return supportsMediaAssetsInTransaction(transaction, firestore, postAssetIds(document.published), options);
+}
+async function supportsMediaAssetsInTransaction(
   transaction,
   firestore,
-  document,
+  assetIds,
   { accepting = false, readMedia = createPostMediaReader(firestore, transaction), deployment = undefined } = {},
 ) {
-  const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: document.published });
   if (assetIds.length > 100) return false;
   const assets = await readMedia(assetIds);
   try {
@@ -687,6 +690,51 @@ async function prepareNoBuildPostPublication({
   };
 }
 
+/** What a decision needs from one Post record. It depends on that record only, so a catalog keeps it for as long as
+ * the record has the same update time. */
+function postDecisionFacts(document) {
+  const published = document?.published;
+  const facts = {
+    exists: document !== undefined,
+    visible: publiclyVisible(document),
+    published: published && { sourceVersion: published.sourceVersion, metadata: published.metadata },
+    snapshotDigest: published ? canonicalDigest(published) : null,
+    datasetFiguresDigest: published?.datasetFigures ? canonicalDigest(published.datasetFigures) : null,
+  };
+  // A withdrawn or damaged Post never reaches these checks, so their errors wait for the use.
+  try {
+    return { ...facts, assetIds: supportedSnapshot(document) ? postAssetIds(published) : null };
+  } catch (error) {
+    return { ...facts, error };
+  }
+}
+const updateTimeOf = (record) => record.updateTime?.valueOf();
+const readDecisionRecord = async (firestore, transaction, postId) =>
+  (await readFieldsInTransaction(transaction, [firestore.doc(`cmsPosts/${postId}`)], POST_DECISION_FIELDS))[0];
+
+/** Each Firestore client keeps the facts of the Posts in its last catalog. */
+const catalogFacts = new WeakMap();
+
+/** Reads the update time of each known record in this transaction, and in full only the new and changed records. */
+async function readCatalogFacts({ firestore, transaction, postIds }) {
+  const known = catalogFacts.get(firestore) ?? new Map();
+  const knownIds = postIds.filter((postId) => known.has(postId));
+  const refs = knownIds.map((postId) => firestore.doc(`cmsPosts/${postId}`));
+  const records = refs.length ? await readFieldsInTransaction(transaction, refs, ["status"]) : [];
+  const updateTimes = new Map(knownIds.map((postId, index) => [postId, updateTimeOf(records[index])]));
+  const entries = await Promise.all(
+    postIds.map(async (postId) => {
+      const entry = known.get(postId);
+      if (entry?.updateTime && entry.updateTime === updateTimes.get(postId)) return [postId, entry];
+      const record = await readDecisionRecord(firestore, transaction, postId);
+      return [postId, { updateTime: updateTimeOf(record), facts: postDecisionFacts(record.data()), home: null }];
+    }),
+  );
+  const current = new Map(entries);
+  catalogFacts.set(firestore, current);
+  return current;
+}
+
 /** Version and visibility are checked in the same read transaction as ownership.
  * Nothing here selects an older static baseline for an owned path. */
 async function readNoBuildPostDecision({ firestore, path, rendererSha, probe, log, authorityOnly = false }) {
@@ -829,6 +877,15 @@ async function readNoBuildPostDecisionInTransaction({
     log.warn?.("Public Post catalog owner refused", { postId, reason });
   };
   for (const owner of malformedOwners) refuseOwner(owner, "malformed_owner");
+  const factsById = await readCatalogFacts({
+    firestore,
+    transaction,
+    postIds: owners.map(({ state }) => state.postId),
+  });
+  // One read for the media of all Posts. Each Post then takes its own files from it.
+  await readMedia([
+    ...new Set(owners.flatMap(({ state }) => (state.visible && factsById.get(state.postId).facts.assetIds) || [])),
+  ]);
   // Reconcile every owner in one read transaction, all at once: a switch turns
   // the decision cache off, and the Worker ends a catalog read after 3 s. Eight
   // owners at a time took 3 s for 147 Posts, and newer Posts then answered 404.
@@ -841,6 +898,7 @@ async function readNoBuildPostDecisionInTransaction({
         owner,
         path: single ? path : postRoutePath(owner.state.slug, false),
         catalog: !single,
+        known: factsById.get(owner.state.postId),
         canSkipUnverifiedSnapshot,
       }),
     ),
@@ -886,6 +944,7 @@ async function readOwnedPostDecision({
   path,
   slug = undefined,
   catalog = false,
+  known = undefined,
   canSkipUnverifiedSnapshot = false,
 }) {
   const state = effectiveNoBuildPostState(owner.state, capability);
@@ -918,15 +977,15 @@ async function readOwnedPostDecision({
     servingEnabled = contract.enabled;
   } else if (rendererSha !== state.rendererSha) refuse();
   if (pointer.state === "idle" && pointer.activeCommitSha !== rendererSha) refuse();
-  const document = (
-    await readFieldsInTransaction(transaction, [firestore.doc(`cmsPosts/${state.postId}`)], POST_DECISION_FIELDS)
-  )[0].data();
+  const facts =
+    known?.facts ?? postDecisionFacts((await readDecisionRecord(firestore, transaction, state.postId)).data());
+  const { published } = facts;
   // A withdrawn Post whose record was deleted answers 410 from its owner state alone (#686).
-  const deletedWithdrawal = !state.visible && document === undefined;
+  const deletedWithdrawal = !state.visible && !facts.exists;
   const liveBlogCompatibility = require("./live-blog-compatibility");
   const rendererContract = candidate ? candidateNoBuildContract(candidate.noBuildPost) : capability;
   let liveBlogContract = rendererContract;
-  if (liveBlogCompatibility.requiredLiveBlogContractVersion(document?.published?.metadata?.liveBlog) > 1)
+  if (liveBlogCompatibility.requiredLiveBlogContractVersion(published?.metadata?.liveBlog) > 1)
     liveBlogContract = {
       ...liveBlogContract,
       liveBlogContractVersion: await liveBlogCompatibility.readLiveBlogContractForRenderer({
@@ -935,17 +994,16 @@ async function readOwnedPostDecision({
         rendererSha,
       }),
     };
-  if (!liveBlogCompatibility.candidateSupportsOwnedLiveBlog(state, document?.published, liveBlogContract)) {
+  if (!liveBlogCompatibility.candidateSupportsOwnedLiveBlog(state, published, liveBlogContract)) {
     refuse("The installed Post renderer does not support the published live blog.");
   }
   if (
     !deletedWithdrawal &&
-    (document?.published?.sourceVersion !== state.sourceVersion ||
-      publiclyVisible(document) !== state.visible ||
-      document?.published?.metadata?.slug !== state.slug ||
-      (state.snapshotDigest && canonicalDigest(document?.published) !== state.snapshotDigest) ||
-      (state.datasetFiguresDigest &&
-        canonicalDigest(document?.published?.datasetFigures) !== state.datasetFiguresDigest))
+    (published?.sourceVersion !== state.sourceVersion ||
+      facts.visible !== state.visible ||
+      published?.metadata?.slug !== state.slug ||
+      (state.snapshotDigest && facts.snapshotDigest !== state.snapshotDigest) ||
+      (state.datasetFiguresDigest && facts.datasetFiguresDigest !== state.datasetFiguresDigest))
   ) {
     if (canSkipUnverifiedSnapshot && state.ownedSlugs.includes(state.slug)) {
       return {
@@ -971,30 +1029,40 @@ async function readOwnedPostDecision({
     ...(state.snapshotDigest ? { snapshotDigest: state.snapshotDigest } : {}),
     ...(state.datasetFiguresDigest ? { datasetFiguresDigest: state.datasetFiguresDigest } : {}),
     // The Worker answers the other address of the slug with a 301 to this section.
-    ...(spotlightRouteFor(rendererContract, document?.published?.metadata) ? { spotlight: true } : {}),
+    ...(spotlightRouteFor(rendererContract, published?.metadata) ? { spotlight: true } : {}),
     generation: Math.max(state.generation, candidate?.generation ?? 0),
   };
   if (!state.visible && (catalog || slug)) return { kind: "gone", receipt };
   // Current admission selects new operations. An accepted owner keeps serving
   // its exact published snapshot and can finish confirmation after a pause.
   if (!servingEnabled || !admission.valid) refuse();
-  if (
-    state.visible &&
-    (!supportedSnapshot(document) ||
-      !(await supportsPostMediaInTransaction(transaction, firestore, document, { readMedia, deployment: pointer })))
-  )
-    refuse();
-  assertRefreshableHome(
-    await readHomePlacements(
-      transaction,
-      firestore,
-      state.postId,
-      state.ownedSlugs,
-      document?.published?.metadata,
-      undefined,
-      readHome,
-    ),
-  );
+  if (state.visible) {
+    if (facts.error) throw facts.error;
+    if (
+      !facts.assetIds ||
+      !(await supportsMediaAssetsInTransaction(transaction, firestore, facts.assetIds, {
+        readMedia,
+        deployment: pointer,
+      }))
+    )
+      refuse();
+  }
+  // The search for a Post in Home reads every text of Home. Its result holds for the same Home and addresses.
+  const homeKey = JSON.stringify([updateTimeOf(await readHome()), state.ownedSlugs]);
+  if (!known?.updateTime || known.home !== homeKey) {
+    assertRefreshableHome(
+      await readHomePlacements(
+        transaction,
+        firestore,
+        state.postId,
+        state.ownedSlugs,
+        published?.metadata,
+        undefined,
+        readHome,
+      ),
+    );
+    if (known) known.home = homeKey;
+  }
   if (catalog || ["/_publication.json", "/_content-status.json"].includes(path)) return { kind: "receipts", receipt };
   const { backgroundOutputForPath: outputForPath, isBackgroundAssetPath } = require("./post-background-outputs");
   if (outputForPath(path) || isBackgroundAssetPath(path))

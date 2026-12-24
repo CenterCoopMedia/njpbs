@@ -117,7 +117,6 @@ export function SelectionBar({
         aria-label={label}
         className="media-selection-bar"
         data-presentation={presentation}
-        data-dense-actions={promoted.length >= 3 || undefined}
         ref={bar}
         role="group"
         onFocusCapture={(event) => {

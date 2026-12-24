@@ -57,15 +57,21 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+/** Shows one part of the details column. Each part stays mounted, so a draft in another one is kept. */
+async function openPart(name: "Details" | "Your review") {
+  fireEvent.click(await screen.findByRole("tab", { name }));
+}
+
 describe("unified Audio media route", () => {
   it.each(["staff", "contributor"] as const)("keeps %s Audio reviews without granting upload or metadata management", async role => {
     mocks.save.mockResolvedValueOnce(json({success:true,review:{...review,notes:"Read-only reviewer note",version:2}}));
     renderRoute(`/voiceovers?asset=${voiceover.id}`, {...shell,principal:{id:"reviewer-1",grants:[{role,sections:["news"],registeredMediaSections:["news"]}]}});
     await screen.findByRole("heading",{name:"Audio"});
+    await openPart("Your review");
     const notes=await screen.findByRole("textbox",{name:"Notes"});
     await waitFor(() => expect(notes).toHaveValue("Original note"));
     expect(screen.queryByRole("button",{name:"Upload media"})).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox",{name:"Title"})).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Title", {selector:"input"})).not.toBeInTheDocument();
     expect(screen.queryByRole("link",{name:/^Images/})).not.toBeInTheDocument();
     fireEvent.change(notes,{target:{value:"Read-only reviewer note"}});
     fireEvent.click(screen.getByRole("button",{name:"Save details"}));
@@ -110,8 +116,9 @@ describe("unified Audio media route", () => {
     expect(within(sources).getAllByRole("link").map(link => link.textContent?.replace(/\d+$/, "").trim())).toEqual(["Images","Videos","Public submissions","Audio","Favorites","Collections","Comments","Recycle bin"]);
     expect(within(sources).getByRole("link", {name:/^Audio/})).toHaveAttribute("aria-current","page");
     const details = await screen.findByRole("complementary", {name:"Asset details"});
-    expect(await within(details).findByRole("textbox", {name:"Notes"})).toHaveValue("Original note");
     expect(within(details).getByText("Jordan Avery", {exact:true})).toBeVisible();
+    await openPart("Your review");
+    expect(await within(details).findByRole("textbox", {name:"Notes"})).toHaveValue("Original note");
     expect(mocks.fetch.mock.calls.some(([url,init]) => String(url).endsWith("cmsListMedia") && JSON.parse(String(init.body)).kinds?.[0] === "audio")).toBe(true);
     expect(mocks.fetch.mock.calls.some(([url]) => String(url).endsWith("cmsVoiceoverLibrary") || String(url).endsWith("cmsVoiceoverAudio"))).toBe(false);
     expect(NAV_DESTINATIONS.some(item => item.id === "voiceovers")).toBe(false);
@@ -143,6 +150,7 @@ describe("unified Audio media route", () => {
   it("confirms a personal review save without writing media metadata or the shared favorite", async () => {
     mocks.save.mockResolvedValueOnce(json({success:true,review:{...review,notes:"Use for station IDs",version:2}}));
     renderRoute(`/media/voiceovers?asset=${voiceover.id}`);
+    await openPart("Your review");
     const notes=await screen.findByRole("textbox",{name:"Notes"});
     await waitFor(() => expect(notes).toHaveValue("Original note"));
     fireEvent.change(notes,{target:{value:"Use for station IDs"}});
@@ -156,13 +164,18 @@ describe("unified Audio media route", () => {
 
   it("validates metadata before committing a personal review from the combined save", async () => {
     renderRoute(`/media/voiceovers?asset=${voiceover.id}`);
+    await openPart("Your review");
     const notes=await screen.findByRole("textbox",{name:"Notes"});
     await waitFor(() => expect(notes).toHaveValue("Original note"));
+    fireEvent.change(notes,{target:{value:"Keep this review draft"}});
+    await openPart("Details");
     const name=screen.getByRole("textbox",{name:"Title"});
     fireEvent.change(name,{target:{value:""}});
-    fireEvent.change(notes,{target:{value:"Keep this review draft"}});
+    await openPart("Your review");
     fireEvent.submit(name.closest("form")!);
     expect(await screen.findByText("Enter a media name.")).toBeVisible();
+    // The part that holds the field with the problem comes back into view.
+    expect(name).toBeVisible();
     expect(mocks.save).not.toHaveBeenCalled();
     expect(notes).toHaveValue("Keep this review draft");
   });
@@ -180,9 +193,11 @@ describe("unified Audio media route", () => {
       return json({success:true,changed:true,asset:{...voiceover,name:"Updated station identification",version:2,etag:'"media.fixture.2"'}});
     });
     renderRoute(`/media/voiceovers?asset=${voiceover.id}`);
+    await openPart("Your review");
     const notes = await screen.findByRole("textbox",{name:"Notes"});
     await waitFor(() => expect(notes).toHaveValue("Original note"));
     fireEvent.change(notes,{target:{value:"Keep this reading"}});
+    await openPart("Details");
     fireEvent.change(screen.getByRole("textbox",{name:"Title"}),{target:{value:"Updated station identification"}});
     fireEvent.click(screen.getByRole("button",{name:"Save details"}));
 
@@ -207,6 +222,7 @@ describe("unified Audio media route", () => {
     let reject!: (error: Error) => void;
     mocks.save.mockReturnValueOnce(new Promise((_,fail) => {reject=fail;}));
     const {router} = renderRoute(`/media/voiceovers?asset=${voiceover.id}`);
+    await openPart("Your review");
     const notes = await screen.findByRole("textbox", {name:"Notes"});
     await waitFor(() => expect(notes).toHaveValue("Original note"));
     fireEvent.change(notes,{target:{value:"Keep this reading"}});

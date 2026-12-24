@@ -139,7 +139,6 @@ import { SourceMediaLibraryBrowse } from "./SourceMediaLibraryBrowse";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { continuationRestartRequired } from "../lib/media-continuation";
 import {
-  DEFAULT_VIDEO_MEDIA_QUERY,
   parseVideoMediaLocation,
   encodeVideoMediaLocation,
   type VideoMediaLocationQuery,
@@ -204,6 +203,7 @@ import {
 } from "../lib/video-viewer-layout";
 import { samePosterObject, sharePosterRead, VideoPoster } from "./SourceMediaPoster";
 import { useSourceVideoPreviewRead } from "../lib/use-source-video-preview-read";
+import { focusIsLost } from "../lib/focus-lost";
 
 export { sharePosterRead, VideoPoster };
 
@@ -1676,13 +1676,6 @@ export function SourceMediaLibrary({
       }
     }, 0);
   }
-  function resetSavedViewDefaults() {
-    const params = encodeVideoMediaLocation(DEFAULT_VIDEO_MEDIA_QUERY, null);
-    internalNavigation.current = "";
-    setRouteParams(params);
-    searchDraft.current = "";
-    resetPaging();
-  }
   const viewerReturnSearch = useRef<string>();
   const linkedFileVersion = routeParams.get("file");
   const linkKey = `${userId}:${source.id}:${routeParams.get("asset") ?? ""}:${routeParams.get("t") ?? ""}:${linkedFileVersion ?? ""}`;
@@ -1765,8 +1758,7 @@ export function SourceMediaLibrary({
     // A reload after an action moves focus itself when the page is ready.
     if (!shownSearchRevision || actionFocus.current) return;
     // A remount can remove the focused result. Keep focus in the library.
-    const active = document.activeElement;
-    if (!active || active === document.body || !active.isConnected) document.getElementById("video-search")?.focus();
+    if (focusIsLost()) document.getElementById("video-search")?.focus();
   }, [shownSearchRevision]);
   const [viewerOrder, setViewerOrder] = useState<SourceMediaAssetSummary[]>([]);
   const [quickLook, setQuickLook] = useState<QuickLookVideoSession | null>(null);
@@ -2495,7 +2487,6 @@ export function SourceMediaLibrary({
     }
     if (uploader?.uid && uploader.name?.trim()) uploaderNames.set(uploader.uid, uploader.name);
   }
-  const currentSort = search ? "name_asc" : videoQuery.sort;
   const toolbar: MediaToolbarSurfaceConfiguration = {
     surface: "video",
     ...videoToolbarControls({
@@ -2549,25 +2540,6 @@ export function SourceMediaLibrary({
             { value: "loose", label: "Loose" },
           ],
           onChange: (value) => setDisplay({ ...display, density: value as typeof display.density }),
-        },
-        {
-          kind: "select",
-          id: "sort",
-          label: "Sort by",
-          value: currentSort,
-          disabled: Boolean(search),
-          note: search ? "Clear search to change sort" : undefined,
-          noteBelow: Boolean(search),
-          options: [
-            { value: "updated_desc", label: "Recently updated" },
-            { value: "updated_asc", label: "Oldest update" },
-            { value: "name_asc", label: "Name A–Z" },
-            { value: "size_desc", label: "File size, largest first" },
-            { value: "size_asc", label: "File size, smallest first" },
-          ],
-          onChange: (value) => {
-            if (!search) applyDraftQuery({ sort: value as VideoMediaSort });
-          },
         },
         {
           kind: "fields",
@@ -2727,7 +2699,6 @@ export function SourceMediaLibrary({
             display,
             onApply: applySavedView,
             onMissing: removeMissingSavedView,
-            onResetFilters: resetSavedViewDefaults,
           },
         }}
         searchAll={

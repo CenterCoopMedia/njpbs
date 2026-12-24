@@ -18,6 +18,10 @@
 /admin-status.json
   Cache-Control: private, no-store
 
+# The next deploy reads this list to keep the files of earlier builds.
+/admin-files.json
+  Cache-Control: private, no-store
+
 # One prefix rule per SPA rewrite family keeps the Pages rule count bounded.
 /dashboard*
   Cache-Control: private, no-store

@@ -260,7 +260,13 @@ for (const tab of ["images", "voiceovers"]) {
     const toolbar = page.getByRole("toolbar", { name: "Library controls", exact: true });
     await expect(toolbar).toBeVisible();
     const search = toolbar.getByRole("searchbox");
-    if (await search.count()) await search.fill("fixture draft");
+    if (await search.count()) {
+      await search.fill("fixture draft");
+      // The line of other tabs' matches arrives after the search, and must not widen the page.
+      const others = page.locator(".media-search-all-links");
+      await expect(others).toBeVisible();
+      await expect(others).not.toContainText("Searching other media.");
+    }
     for (const width of [1440, 390, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       await expect(chrome).toHaveCSS("padding-left", width === 390 ? "16px" : "24px");

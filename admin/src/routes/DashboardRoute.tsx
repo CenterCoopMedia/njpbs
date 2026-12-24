@@ -18,7 +18,6 @@ import { fetchAdminStatus } from "../lib/admin-status";
 import { DEFAULT_CONTENT_QUERY, encodeContentQuery } from "../lib/content-query";
 import { MY_DRAFTS_QUERY } from "../components/HomeDrafts";
 import type { ContentRecordSummary } from "../lib/content-records";
-import { yourWorkOnHome } from "../lib/your-work-access";
 import { cmsBulkArchiveContent, cmsGetNewsroomBanner, cmsListContent, cmsYourWork } from "../lib/functions";
 import { listMediaAlerts } from "../lib/media-feedback";
 import { loadPublishActivitySummary } from "../lib/publish-activity";
@@ -81,7 +80,7 @@ export function DashboardRoute() {
       currentUserId={user.uid}
       loadRecords={loadRecords}
       loadDrafts={loadDrafts}
-      loadYourWork={yourWorkOnHome() ? loadYourWork : undefined}
+      loadYourWork={loadYourWork}
       archiveDraft={canManageContentRecords(principal) ? archiveDraft : undefined}
       loadPublishActivity={async () => loadPublishActivitySummary(await getIdToken())}
       loadMediaAlerts={canAccessMediaWorkspace(principal) ? loadMediaAlerts : undefined}

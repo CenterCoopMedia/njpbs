@@ -5,6 +5,7 @@ import { Button } from "../ui/Primitives";
 import { Tooltip } from "../ui/Tooltip";
 import "./UploadTrayDock.css";
 import "./UploadTray.css";
+import { focusIsLost } from "../../lib/focus-lost";
 
 export type UploadTrayRowStatus =
   | "ready"
@@ -243,7 +244,7 @@ export function UploadTrayRows({
     if (acted.current === null) return;
     const index = acted.current;
     acted.current = null;
-    if (document.activeElement && document.activeElement !== document.body) return;
+    if (!focusIsLost()) return;
     const first = (at: number) =>
       list.current?.querySelector<HTMLElement>(`[data-upload-row-index="${at}"] button:not([disabled])`);
     for (let at = index; at < rows.length; at += 1) if (first(at)) return first(at)!.focus();
@@ -329,8 +330,7 @@ export function UploadTray({
     const tray = trayRef.current;
     if (!pending || !tray) return;
 
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && active.isConnected) {
+    if (!focusIsLost()) {
       pendingFocus.current = null;
       return;
     }

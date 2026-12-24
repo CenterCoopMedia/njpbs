@@ -233,6 +233,8 @@ function collectWorkingMediaUsage({
   return boundedUsage(occurrences, documentOccurrences);
 }
 
+/** @param {{ collection: string, snapshot: any, documentId?: string, documentVersion?: number, settingsSchemas?: any }} source
+ * `documentId` and `documentVersion` are for settings only. */
 function collectPublishedMediaUsage({
   collection,
   documentId,

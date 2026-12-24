@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 async function blockNonLocalRequests(page: Page) {
@@ -13,6 +13,11 @@ async function blockNonLocalRequests(page: Page) {
 async function expectNoOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <=
     document.documentElement.clientWidth + 1)).toBe(true);
+}
+
+async function chooseCommentAction(page: Page, comment: Locator, name: string) {
+  await comment.getByRole("button", { name: /^More actions for the comment by/ }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
 for (const width of [390, 1280]) {
@@ -54,21 +59,21 @@ for (const width of [390, 1280]) {
     await link.focus();
     await expect(link).toBeFocused();
     await expectNoOverflow(page);
-    await comment.getByRole("button", { name: "Edit comment", exact: true }).click();
+    await chooseCommentAction(page, comment, "Edit comment");
     await comment.getByRole("textbox", { name: /^Edit comment by/ }).fill("Discarded edit draft.");
     await details.getByRole("button", { name: "Cancel edit", exact: true }).click();
-    await expect(comment.getByRole("button", { name: "Edit comment", exact: true })).toBeFocused();
-    await comment.getByRole("button", { name: "Edit comment", exact: true }).click();
+    await expect(comment.getByRole("button", { name: /^More actions for the comment by/ })).toBeFocused();
+    await chooseCommentAction(page, comment, "Edit comment");
     await comment.getByRole("textbox", { name: /^Edit comment by/ }).fill("Edited staff feedback.");
     await details.getByRole("button", { name: "Save comment", exact: true }).click();
     const edited = details.getByRole("listitem").filter({ hasText: "Edited staff feedback." });
     await expect(edited).toBeVisible();
     await expectNoOverflow(page);
-    await edited.getByRole("button", { name: "Delete comment", exact: true }).click();
+    await chooseCommentAction(page, edited, "Delete comment");
     await edited.getByRole("group", { name: /^Confirm deletion of comment by/ })
       .getByRole("button", { name: "Keep comment", exact: true }).click();
-    await expect(edited.getByRole("button", { name: "Delete comment", exact: true })).toBeFocused();
-    await edited.getByRole("button", { name: "Delete comment", exact: true }).click();
+    await expect(edited.getByRole("button", { name: /^More actions for the comment by/ })).toBeFocused();
+    await chooseCommentAction(page, edited, "Delete comment");
     await edited.getByRole("group", { name: /^Confirm deletion of comment by/ })
       .getByRole("button", { name: "Delete comment", exact: true }).click();
     await expect(edited).toHaveCount(0);
@@ -93,8 +98,7 @@ for (const width of [390, 1280]) {
     await expect(details.getByText("Your review saved", { exact: true })).toBeVisible();
     const otherComment = details.getByRole("listitem").filter({ hasText: "Riley Chen" });
     await expect(otherComment).toBeVisible();
-    await expect(otherComment.getByRole("button", { name: "Edit comment" })).toHaveCount(0);
-    await expect(otherComment.getByRole("button", { name: "Delete comment" })).toHaveCount(0);
+    await expect(otherComment.getByRole("button", { name: /^More actions for the comment by/ })).toHaveCount(0);
     await details.getByRole("textbox", { name: "New comment", exact: true }).fill("Shared video feedback.");
     await details.getByRole("button", { name: "Add comment", exact: true }).click();
     await expect(details.getByText("Shared video feedback.", { exact: true })).toBeVisible();

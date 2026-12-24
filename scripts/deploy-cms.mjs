@@ -27,7 +27,7 @@ import {
 import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { faultText, networkRetriesExhausted, repeatNetworkFault } from "./lib/network-fault.mjs";
-import { httpFault, providerWrite, readBackWrite } from "./lib/provider-call.mjs";
+import { failureKind, httpFault, providerWrite, readBackWrite } from "./lib/provider-call.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 process.chdir(root);
@@ -609,6 +609,22 @@ const steps = {
   },
   async "admin-deploy"() {
     await requireSiteTypes();
+    // Open tabs still ask for the files of the build that this deploy replaces.
+    const { keepEarlierAdminFiles } = await import("./lib/admin-earlier-files.mjs");
+    const { developmentInstallAccess } = await import("./lib/development-install-credentials.mjs");
+    try {
+      await keepEarlierAdminFiles({
+        dist: join(root, "admin/dist"),
+        origin: target.adminOrigin,
+        headers: dev
+          ? developmentInstallAccess(JSON.stringify(JSON.parse(env.CMS_PREVIEW_SMOKE_CREDENTIAL).adminAccess))
+          : {},
+      });
+    } catch (error) {
+      console.log(
+        `Warning: earlier Admin files were not kept (${failureKind(error)}); open tabs use their own recovery.`,
+      );
+    }
     const config = join(root, "admin/wrangler.jsonc");
     try {
       // Pages reads this tracked file from its directory; it names production's bindings.

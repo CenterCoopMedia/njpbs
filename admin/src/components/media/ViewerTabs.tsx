@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Button } from "../ui/Primitives";
+import "./ViewerTabs.css";
 
 /** Tabs hide existing work panes; their callers keep each pane mounted. */
 export function ViewerTabs<T extends string>({
@@ -18,7 +19,7 @@ export function ViewerTabs<T extends string>({
   const id = useId();
   return (
     <div
-      className={className}
+      className={["viewer-tabs", className].filter(Boolean).join(" ")}
       role="tablist"
       aria-label={label}
       data-viewer-keys="off"

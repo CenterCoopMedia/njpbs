@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-23",
+  "kind": "fixed",
+  "title": "A video becomes available while Choose a video is open",
+  "body": "When you add a video to a story and its web copy is still processing, you can leave Choose a video open. The video becomes available there by itself when its web copy is ready. Before, you had to close the window and open it again.",
+  "prs": []
+}

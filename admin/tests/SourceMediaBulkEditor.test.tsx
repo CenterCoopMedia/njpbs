@@ -92,7 +92,7 @@ function imageEditor({
 function HarnessContent({ records = [first, second], mediaSource = source, userId = "staff" }: { records?: SourceMediaAssetSummary[]; mediaSource?: MediaSourceSummary; userId?: string }) {
   const grid = useRef<MediaGridHandle>(null);
   const bulk = useSourceMediaBulkEditing({
-    source: mediaSource, userId, records, favorites: { retryDisabled: false, reconcile: () => undefined }, getIdToken, disabled: false, onRefresh, onTagsSaved,
+    source: mediaSource, userId, records, favorites: { retryDisabled: false, reconcile: () => undefined, allFavorites: () => false }, getIdToken, disabled: false, onRefresh, onTagsSaved,
     returnFocus: () => restoreMediaFocus(grid.current, () => document.getElementById("video-search")?.focus()),
   });
   const latest = bulk.latestBatchItem;

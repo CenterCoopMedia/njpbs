@@ -510,7 +510,7 @@
   color: var(--cms-ink-muted);
 }
 
-.media-tile-unavailable {
+.media-tile-availability {
   display: flex;
   gap: var(--cms-space-1);
   align-items: flex-start;
@@ -520,7 +520,11 @@
   font-weight: 600;
 }
 
-.media-tile-unavailable > .icon {
+.media-tile-availability[data-ready] {
+  color: var(--cms-positive);
+}
+
+.media-tile-availability > .icon {
   flex: none;
   margin-block-start: 0.1em;
 }

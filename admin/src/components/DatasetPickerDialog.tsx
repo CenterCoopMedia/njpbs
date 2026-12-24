@@ -9,6 +9,7 @@ import {
 import { validateDatasetRelease, type DatasetRelease } from "../../../packages/content-core/src/datasets";
 import type { DatasetApi, DatasetSummary } from "../lib/datasets";
 import { Button, StatusBadge, TextInput } from "./ui/Primitives";
+import { focusIsLost } from "../lib/focus-lost";
 
 export interface DataFigureDatasetApi extends DatasetApi {
   figure(input: { id: string; version: DataFigureVersion }): Promise<DatasetPublicProjection>;
@@ -107,7 +108,7 @@ export function DatasetPickerDialog({
     void load();
   }, [load, open]);
   useEffect(() => {
-    if (!open || busy || candidateBusy || document.activeElement !== document.body) return;
+    if (!open || busy || candidateBusy || !focusIsLost()) return;
     if (candidate) candidateChoice.current?.focus();
     else if (error) errorBox.current?.focus();
     else dialog.current?.querySelector<HTMLInputElement>("input")?.focus();

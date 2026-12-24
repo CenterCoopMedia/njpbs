@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaSearchAll, type MediaSearchAllProps } from "../src/components/media/MediaSearchAll";
@@ -170,5 +171,19 @@ describe("MediaSearchAll", () => {
     ]);
     unmount();
     expect(render(panel({ query: "  " })).container).toBeEmptyDOMElement();
+  });
+
+  it("keeps the tab's related results mounted between searches and hides them without one", async () => {
+    let mounts = 0;
+    function Related() { useEffect(() => { mounts += 1; }, []); return <button type="button">Related results</button>; }
+    const children = <Related />;
+    const { rerender } = render(panel({ children, query: "" }));
+    expect(screen.queryByRole("button", { name: "Related results" })).toBeNull();
+    rerender(panel({ children }));
+    expect(screen.getByRole("button", { name: "Related results" })).toBeVisible();
+    await screen.findByRole("link", { name: "Videos (38)" });
+    rerender(panel({ children, query: "" }));
+    expect(screen.queryByRole("button", { name: "Related results" })).toBeNull();
+    expect(mounts).toBe(1);
   });
 });

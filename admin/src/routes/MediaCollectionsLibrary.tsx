@@ -2207,7 +2207,6 @@ export function MediaCollectionsLibrary({
           currentViewId: mediaLocation.view,
           onApply: applySavedView,
           onMissing: removeMissingSavedView,
-          onResetFilters: () => writeLocation("active", null, null),
         }}
       />
       {listMoreError ? (

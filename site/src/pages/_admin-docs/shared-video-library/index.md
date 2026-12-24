@@ -44,8 +44,9 @@ can open the source, and it does not publish the video. Voiceover favorites use
 the same shared heart and appear in **Favorites**.
 
 To change several favorites at once, select up to 100 videos and choose **Add
-to favorites** or **Remove from favorites** in the selection bar. The same
-actions appear in a selected card's menu. Wait for the save to finish before
+to favorites** in the selection bar. When every selected video is a favorite,
+the bar shows **Remove from favorites** instead. The same
+action appears in a selected card's menu. Wait for the save to finish before
 opening a video. Any videos that could not be changed stay selected for retry;
 if the result is unconfirmed, check the refreshed hearts before trying again.
 

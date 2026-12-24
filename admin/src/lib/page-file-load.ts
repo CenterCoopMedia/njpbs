@@ -1,7 +1,10 @@
 import { adminPerf } from "./perf-receipts";
 
-// After a release, an open tab still asks for the previous build's page files, which no longer
-// exist. Browsers and Vite word that failure differently, so match each known form.
+// A page file can be missing in two cases (#2064):
+// - In the first seconds after a deploy, a new file can still answer 404. The loader waits for it.
+// - A tab from an old build asks for a file that is gone. A deploy keeps the files of the last seven
+//   days (scripts/lib/admin-earlier-files.mjs), so only an older tab gets here. It needs a reload.
+// Browsers and Vite word the failure differently, so match each known form.
 const MISSING_FILE_MESSAGES = [
   /error loading dynamically imported module/i, // Firefox
   /failed to fetch dynamically imported module/i, // Chromium
@@ -33,12 +36,46 @@ export class PageFileLoadError extends Error {
   }
 }
 
+const missingFile = (error: PageFileLoadError) =>
+  (error.cause instanceof Error ? error.cause.message : "").match(/https?:\/\/\S+|\/assets\/\S+/)?.[0];
+
+const WAIT_MS = 8_000;
+
+// True when the server has the file, now or within the wait. A lost connection ends the wait at once.
+async function pageFileArrives(file: string): Promise<boolean> {
+  const url = new URL(file, window.location.href);
+  if (url.origin !== window.location.origin) return false;
+  for (const end = Date.now() + WAIT_MS; ;) {
+    try {
+      // A request that hangs must not hold the reload message past the wait.
+      const signal = AbortSignal.timeout(Math.max(1_000, end - Date.now()));
+      if ((await fetch(url, { method: "HEAD", cache: "no-store", signal })).ok) return true;
+    } catch {
+      return false;
+    }
+    if (Date.now() >= end) return false;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+}
+
 // Every dynamic import in the admin goes through here.
 export async function loadPageFile<T>(load: () => Promise<T>): Promise<T> {
   try {
     return await load();
   } catch (error) {
-    throw error instanceof PageFileLoadError ? error : new PageFileLoadError(error);
+    if (error instanceof PageFileLoadError) throw error;
+    const failure = new PageFileLoadError(error);
+    const file = failure.missingAfterRelease ? missingFile(failure) : undefined;
+    const arrived = file !== undefined && (await pageFileArrives(file));
+    // Vite does not ask for a failed stylesheet again, so a second try would open the page without it.
+    if (!arrived || /\.css$/.test(file)) throw failure;
+    try {
+      // Chromium asks for the file again. Another browser can repeat its first answer, and then the
+      // caller's reload finds the file.
+      return await load();
+    } catch {
+      throw failure;
+    }
   }
 }
 
@@ -66,8 +103,7 @@ export function reloadOncePerBuild(
   storage: Pick<Storage, "getItem" | "setItem"> | null = sessionStore(),
 ): boolean {
   if (!(error instanceof PageFileLoadError) || !error.missingAfterRelease || !storage) return false;
-  const cause = error.cause instanceof Error ? error.cause.message : "";
-  const file = cause.match(/https?:\/\/\S+|\/assets\/\S+/)?.[0] ?? "unnamed";
+  const file = missingFile(error) ?? "unnamed";
   const key = `${MARKER_PREFIX}${adminPerf.receipt().build ?? "unknown"}:${file}`;
   try {
     if (storage.getItem(key) !== null) return false;

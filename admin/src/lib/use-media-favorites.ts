@@ -51,6 +51,9 @@ export function useMediaFavorites(
   const pendingMutations = useRef(new Map<string, PendingMutation>());
   const usedSeeds = useRef(new WeakSet<FavoriteSeed>());
   const [, renderPending] = useState(0);
+  // A selection carries across pages, so the last state the server gave for each item stays readable.
+  const seen = useRef<{ userId: string; values: Record<string, boolean> }>({ userId, values: {} });
+  if (seen.current.userId !== userId) seen.current = { userId, values: {} };
 
   useEffect(() => {
     const currentGeneration = ++generation.current;
@@ -71,9 +74,11 @@ export function useMediaFavorites(
       JSON.stringify(uniqueMediaFavoriteRefs(states.map((item) => item.ref))) === refsKey
     ) {
       usedSeeds.current.add(seed);
+      const values = Object.fromEntries(states.map((item) => [mediaFavoriteKey(item.ref), item.favorite]));
+      Object.assign(seen.current.values, values);
       setState((previous) => ({
         context,
-        values: Object.fromEntries(states.map((item) => [mediaFavoriteKey(item.ref), item.favorite])),
+        values,
         loadError: "",
         saveError: previous.context === context ? previous.saveError : "",
       }));
@@ -85,9 +90,11 @@ export function useMediaFavorites(
         if (generation.current !== currentGeneration || contextRef.current.context !== context) return;
         const result = await listMediaFavoriteStates(token, pageRefs);
         if (generation.current !== currentGeneration || contextRef.current.context !== context) return;
+        const values = Object.fromEntries(result.states.map((item) => [mediaFavoriteKey(item.ref), item.favorite]));
+        Object.assign(seen.current.values, values);
         setState((previous) => ({
           context,
-          values: Object.fromEntries(result.states.map((item) => [mediaFavoriteKey(item.ref), item.favorite])),
+          values,
           loadError: "",
           saveError: previous.context === context ? previous.saveError : "",
         }));
@@ -145,6 +152,7 @@ export function useMediaFavorites(
           // A read that started before this confirmed write cannot replace it with an older
           // projection. Invalidating its generation keeps the authoritative mutation result.
           generation.current++;
+          seen.current.values[key] = result.favorite;
           setState((previous) =>
             previous.context === context
               ? {
@@ -180,6 +188,7 @@ export function useMediaFavorites(
         renderPending((value) => value + 1);
       }
       if (reconcile && contextRef.current.userId === mutation.userId) {
+        delete seen.current.values[key];
         setMutationRevision((value) => value + 1);
       }
     }
@@ -193,6 +202,11 @@ export function useMediaFavorites(
 
   return {
     value: (ref: MediaFavoriteRef) => visible?.values[mediaFavoriteKey(ref)],
+    /** Whether each item is a favorite, as last seen. Undefined while that is not known. */
+    allFavorites: (items: readonly MediaFavoriteRef[]): boolean | undefined => {
+      const states = items.map((ref): boolean | undefined => seen.current.values[mediaFavoriteKey(ref)]);
+      return states.includes(false) ? false : states.length === 0 || states.includes(undefined) ? undefined : true;
+    },
     pending: (ref: MediaFavoriteRef) => pendingMutations.current.has(operationKey(ref)),
     loadError: visible?.loadError ?? "",
     saveError: visible?.saveError ?? "",
@@ -202,7 +216,11 @@ export function useMediaFavorites(
     },
     // A batch can finish after the server saved some items and the request still failed,
     // and a single-item write must not swallow that reload.
-    reconcile: () => setAttempt((value) => value + 1),
+    // The batch may have changed any item, so no state is known until the server gives it again.
+    reconcile: () => {
+      seen.current.values = {};
+      setAttempt((value) => value + 1);
+    },
     setFavorite,
     toggle,
   };

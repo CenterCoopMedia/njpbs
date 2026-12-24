@@ -8,6 +8,7 @@ import type {
 } from "../lib/functions";
 import { AsyncActionButton, Button, InlineMessage, Panel, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
+import { focusIsLost } from "../lib/focus-lost";
 
 export interface MediaCategorySettingsTransport {
   load: () => Promise<ListMediaCategoriesResponse>;
@@ -111,8 +112,7 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
         categories: replaceCategory(state.categories, response.category),
       });
       // A person can move on while the save runs; then the focus stays with them.
-      const active = document.activeElement;
-      if (active === pressed || active === document.body) focusNext.current = editButton(response.category.id);
+      if (focusIsLost() || document.activeElement === pressed) focusNext.current = editButton(response.category.id);
       setEditingId(null);
       setConfirmingArchive(null);
       setCreating(false);

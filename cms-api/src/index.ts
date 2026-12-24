@@ -35,6 +35,8 @@ import {
   type SpotlightFeedStory,
   type SpotlightSearch,
   type SpotlightSearchReply,
+  type SpotlightSitemapStories,
+  type SpotlightSitemapYears,
 } from "./spotlight-stories";
 import {
   PUBLIC_CONTENT_FUNCTION,
@@ -514,6 +516,12 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return (reply as { author?: unknown } | null)?.author ?? null;
   }
 
+  /** The first page of each archive author with more than one story. Development only (#1395). */
+  async getArchiveAuthorPaths(): Promise<string[] | null> {
+    const reply = await this.#readArchive("archive-author-paths-v1", "/authors/", /^\/authors\/$/);
+    return (reply as { paths?: string[] | null } | null)?.paths ?? null;
+  }
+
   /** A search in the NJ Spotlight stories, or null without their database. Development only (#1395). */
   async searchSpotlight(
     search: SpotlightSearch,
@@ -525,6 +533,19 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   /** The stories of the NJ Spotlight feed, or null without their database. Development only (#1395). */
   async getSpotlightFeed(address: string): Promise<SpotlightFeedStory[] | { retryAfterSeconds: number } | null> {
     return this.#readSpotlight(address, (stories) => stories.feed());
+  }
+
+  async getSpotlightSitemapYears(
+    address: string,
+  ): Promise<SpotlightSitemapYears | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.sitemapYears());
+  }
+
+  async getSpotlightSitemapStories(
+    year: string,
+    address: string,
+  ): Promise<SpotlightSitemapStories | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.sitemapStories(year));
   }
 
   async #readSpotlight<T>(

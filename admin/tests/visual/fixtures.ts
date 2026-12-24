@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { startClock } from "./capture";
 export * from "@playwright/test";
 
-/** Serve proof fonts on a context or a page with its own request guard. */
-export async function installProofFonts(context: BrowserContext | Page): Promise<void> {
+/**
+ * Serve the proof fonts and start the fixed time. The `test` below does this for its own context; a test that opens
+ * another context, or a page with its own request guard, calls it there.
+ */
+export async function installProof(context: BrowserContext | Page): Promise<void> {
+  await startClock(context);
   await context.route(/\/brand\/fonts\/PBSSans[\w-]*\.woff2$/, route => {
     const face = route.request().url().endsWith("PBSSans-Black.woff2") ? "Black"
       : route.request().url().endsWith("PBSSans-Bold.woff2") ? "Bold" : "Regular";
@@ -12,10 +17,10 @@ export async function installProofFonts(context: BrowserContext | Page): Promise
   });
 }
 
-/** Visual proof uses the repository's open fonts instead of a live media server. */
-export const test = base.extend<{ proofFonts: void }>({
-  proofFonts: [async ({ context }, use) => {
-    await installProofFonts(context);
+/** Visual proof uses the repository's open fonts instead of a live media server, and one fixed start time. */
+export const test = base.extend<{ proof: void }>({
+  proof: [async ({ context }, use) => {
+    await installProof(context);
     await use();
   }, { auto: true }],
 });

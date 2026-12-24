@@ -5,6 +5,7 @@ import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { AsyncActionButton, Button, InlineMessage } from "../components/ui/Primitives";
 import { useOverlayRoot } from "../components/ui/floating";
 import { monthName, money, type CostLedgerView } from "./cost-ledger-drafts";
+import { focusIsLost } from "../lib/focus-lost";
 
 /** Native modal uses the same dialog surface and controls as the shared leave guard. */
 export function CostMonthReview({
@@ -58,11 +59,7 @@ export function CostMonthReview({
   }, []);
   useEffect(() => {
     const element = dialog.current;
-    if (
-      element &&
-      (!element.contains(document.activeElement) ||
-        (document.activeElement instanceof HTMLButtonElement && document.activeElement.disabled))
-    ) {
+    if (element && (!element.contains(document.activeElement) || focusIsLost())) {
       (element.querySelector<HTMLElement>("button:not(:disabled)") ?? element).focus();
     }
   }, [busy, pendingCount]);

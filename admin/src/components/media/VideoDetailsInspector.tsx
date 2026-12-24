@@ -673,7 +673,7 @@ export function VideoDetailsInspector({
       >
         {contextual ? (
           <ViewerTabs
-            className="video-context-tabs viewer-tabs"
+            className="video-context-tabs"
             label="Asset context"
             value={contextView}
             items={[

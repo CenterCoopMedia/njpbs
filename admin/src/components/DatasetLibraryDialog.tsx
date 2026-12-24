@@ -31,6 +31,7 @@ import { SkeletonText } from "./ui/Skeleton";
 import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, TextInput } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { useRegisterContentQuickEditGuard } from "../context/ContentQuickActionsContext";
+import { focusIsLost } from "../lib/focus-lost";
 
 /** A dataset opens even when the approved version of its correction cannot be read. */
 async function readCorrected(api: DatasetApi, dataset: DatasetRecord): Promise<DatasetRelease | null> {
@@ -166,7 +167,7 @@ export function DatasetLibraryDialog({
         : fallback === "back"
           ? backTrigger.current
           : null;
-    if (target?.isConnected && document.activeElement === document.body) target.focus();
+    if (target?.isConnected && focusIsLost()) target.focus();
   }, [busy, discard]);
   useRegisterContentQuickEditGuard({
     label: title || "Dataset",

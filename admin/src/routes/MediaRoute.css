@@ -303,8 +303,16 @@
   }
 }
 
-.media-image-inspector-form {
+.media-image-inspector-form,
+.media-inspector-part:not([hidden]) {
   display: contents;
+}
+
+/* The parts of the column beside an image stay in reach while a long part scrolls. */
+.media-inspector-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .media-inspector-field {

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { launchCmsBrowser, parseBrowserCredential, submitCmsSignIn } from "./cms-debug-browser.mjs";
@@ -114,7 +114,11 @@ export async function waitForAdminFiles(
 function builtAdminFiles() {
   const folder = new URL("../admin/dist/assets/", import.meta.url);
   if (!existsSync(folder)) return [];
+  // The deploy adds the files of earlier builds; this file runs from partial checkouts, so it reads the list itself.
+  const list = new URL("../admin/dist/admin-files.json", import.meta.url);
+  const listed = existsSync(list) ? JSON.parse(readFileSync(list, "utf8")).files : {};
   return readdirSync(folder)
+    .filter((name) => listed[name]?.keepUntil === undefined)
     .filter((name) => /\.(?:js|css)$/.test(name))
     .map((name) => `/assets/${name}`);
 }

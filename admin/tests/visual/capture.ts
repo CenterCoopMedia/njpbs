@@ -38,6 +38,33 @@ export async function freezeClock(page: Page | BrowserContext, nowMs = FROZEN_NO
   }, nowMs);
 }
 
+/**
+ * Start every page at the same instant and let its time run.
+ *
+ * Fixtures write times such as "3 hours ago" from the present time, so without this the words, the line breaks and the
+ * heights of a page change with the hour of the run. Time runs on, so saves, polls and timeouts behave as usual.
+ * A test that needs time to stand still calls freezeClock or page.clock, and both replace this.
+ */
+export async function startClock(context: BrowserContext | Page): Promise<void> {
+  // One offset for the whole test, so a reload does not turn the time back.
+  await context.addInitScript((offset: number) => {
+    const RealDate = Date as DateConstructor & { shifted?: boolean };
+    if (RealDate.shifted) return;
+    class ShiftedDate extends RealDate {
+      static shifted = true;
+      constructor(...args: unknown[]) {
+        if (args.length === 0) super(RealDate.now() + offset);
+        else super(...(args as [number]));
+      }
+      static now(): number {
+        return RealDate.now() + offset;
+      }
+    }
+    // eslint-disable-next-line no-global-assign
+    globalThis.Date = ShiftedDate as unknown as DateConstructor;
+  }, FROZEN_NOW - Date.now());
+}
+
 /** Wait for font resolution; the visual fixture supplies repository-owned Public Sans. */
 export async function waitForFonts(page: Page): Promise<void> {
   await page.evaluate(async () => {

@@ -46,7 +46,7 @@ for (const width of [390, 1280]) {
     if (width === 390) {
       await page.getByRole("button", { name: "More actions: 2 items", exact: true }).first().click();
       await expect(page.getByRole("menuitem", { name: "Add to favorites", exact: true })).toBeVisible();
-      await expect(page.getByRole("menuitem", { name: "Remove from favorites", exact: true })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Remove from favorites", exact: true })).toHaveCount(0);
       await page.keyboard.press("Escape");
     }
     const card = page.getByRole("button", { name: /^County interview, video/ });
@@ -55,7 +55,9 @@ for (const width of [390, 1280]) {
     await expect(page.getByRole("menuitem", { name: "Add to favorites", exact: true })).toBeVisible();
     await page.getByRole("menuitem", { name: "Add to favorites", exact: true }).click();
     await expect(page.getByText("Saving favorites…", { exact: true })).toBeVisible();
-    await expect(bar.getByRole("button", { name: "Remove from favorites", exact: true })).toBeDisabled();
+    // The bar has Add or Remove, never both; while the save runs it stays Add and disabled (#1490).
+    await expect(bar.getByRole("button", { name: "Add to favorites", exact: true })).toBeDisabled();
+    await expect(bar.getByRole("button", { name: "Remove from favorites", exact: true })).toHaveCount(0);
     await card.click();
     await card.press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(0);

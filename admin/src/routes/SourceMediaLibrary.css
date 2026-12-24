@@ -394,7 +394,7 @@
   top: auto;
   right: clamp(0px, var(--mini-x, 24px), calc(100vw - var(--mini-width, 22rem)));
   bottom: clamp(0px, var(--mini-y, 24px), calc(100dvh - var(--mini-height, 16rem)));
-  z-index: 60;
+  z-index: calc(var(--cms-z-sheet) - 1);
   width: min(22rem, 40vw);
   padding: var(--cms-space-2);
   border: var(--cms-border-width) solid var(--cms-line-strong);
@@ -610,26 +610,6 @@ section.video-transcript-settings > h3 {
 .video-transcript-settings > summary {
   cursor: pointer;
   font-weight: 600;
-}
-.viewer-tabs {
-  display: flex;
-  flex: none;
-  border-block-end: var(--cms-border-width) solid var(--cms-line);
-  background: var(--cms-surface-chrome);
-}
-.viewer-tabs > [role="tab"] {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  white-space: normal;
-  border: 0;
-  border-block-end: 2px solid transparent;
-}
-/* Retain selection through the shared ghost button's hover and pressed styles. */
-.viewer-tabs > .button[role="tab"][aria-selected="true"]:not(:disabled) {
-  border-block-end-color: var(--cms-brand);
-  color: var(--cms-brand);
-  background: var(--cms-surface);
 }
 /* iPad landscape and other narrow desktops (#1490, F-46): the transcript pane keeps a readable
    27.5rem (440px) and the player takes the rest, about 520px at 1024. Narrower side-by-side

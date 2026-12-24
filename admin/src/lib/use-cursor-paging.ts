@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { focusIsLost } from "./focus-lost";
 
 export interface CursorPage {
   key: string;
@@ -80,8 +81,7 @@ export function useFocusAfterReload(inert: boolean): (move: () => void) => void 
 
 /** True when focus is nowhere or on a card, so moving it does not take it from a person's work. */
 export function focusIsFree(): boolean {
-  const active = document.activeElement;
-  return !active || active === document.body || Boolean(active.closest("[data-media-item]"));
+  return focusIsLost() || Boolean(document.activeElement?.closest("[data-media-item]"));
 }
 
 /** Focuses the item, else the next item, else the previous item, else the last item of an earlier page. */

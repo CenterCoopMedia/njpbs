@@ -158,23 +158,6 @@ export function MediaSurfaceToolbarSpecimen({ surface, popover }: { surface: Sur
         onChange: () => {},
       },
       {
-        kind: "select",
-        id: "sort",
-        label: "Sort by",
-        value: sort.value,
-        options: [
-          { value: "name_asc", label: "Name A–Z" },
-          { value: "updated_desc", label: "Recently updated" },
-          { value: "updated_asc", label: "Oldest update" },
-          { value: "size_desc", label: "File size, largest first" },
-          { value: "size_asc", label: "File size, smallest first" },
-        ],
-        disabled: surface === "video" && Boolean(search),
-        note: surface === "video" && search ? "Clear search to change sort" : undefined,
-        noteBelow: surface === "video" && Boolean(search),
-        onChange: (value) => setSort({ value, direction: value.endsWith("_desc") ? "desc" : "asc" }),
-      },
-      {
         kind: "fields",
         id: "fields",
         label: "Show on cards and in list columns",

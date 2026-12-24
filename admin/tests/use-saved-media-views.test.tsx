@@ -30,7 +30,6 @@ function configuration(
     display: DEFAULT_MEDIA_DISPLAY,
     onApply: vi.fn(),
     onMissing: vi.fn(),
-    onResetFilters: vi.fn(),
     ...overrides,
   };
 }

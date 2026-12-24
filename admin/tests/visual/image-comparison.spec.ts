@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { freezeClock, waitForFonts } from "./capture";
 
 for (const width of [390, 1280]) {

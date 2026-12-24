@@ -35,6 +35,19 @@ existing release source. Every source in this repository declares status
 schema 2; a generator change must keep that schema or the Admin client refuses
 the manifest.
 
+## Files of earlier builds
+
+A Pages deploy replaces every file, and a tab from before it still asks for the old names. So the `admin-deploy`
+step adds the files of the builds of the last seven days to its upload (`scripts/lib/admin-earlier-files.mjs`).
+`/admin-files.json` lists each file with its checksum, and the next deploy reads that list from the live Admin.
+If the list cannot be read, the step prints one `Warning:` line and goes on without the old files. The log line
+`Admin files: N of this build and M of earlier builds` shows the size; Pages takes at most 20,000 files.
+
+In the first seconds after a deploy a new file can answer 404. The inline script in `admin/index.html` waits for
+it and then loads the page again, but only while Boardwalk has not started. After the start,
+`admin/src/lib/page-file-load.ts` waits for a lazy part without a reload. A tab older than seven days keeps the
+earlier recovery: a screen reloads once, and an editor with unsaved work asks the person first.
+
 ## Verification and recovery
 
 After an authorized release, read both Pages deployment profiles and verify

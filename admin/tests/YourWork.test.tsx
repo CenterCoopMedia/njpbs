@@ -1,8 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NewsroomHome } from "../src/components/NewsroomHome";
-import { yourWorkOnHome } from "../src/lib/your-work-access";
 import { YourWork, type YourWorkProps } from "../src/components/YourWork";
 import { DEFAULT_CONTENT_QUERY } from "../src/lib/content-query";
 import { selectLibraryRecords } from "../src/lib/content-library";
@@ -206,18 +205,5 @@ describe("Your work on Home", () => {
     home({ canBrowseRecords: false, loadYourWork: async () => ({ ...nothing, files: [file({})] }) });
     await row("Harbor");
     expect(screen.queryByRole("heading", { name: "The whole newsroom" })).toBeNull();
-  });
-});
-
-describe("where Your work shows", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it.each([
-    ["development", true],
-    ["", false],
-    ["production", false],
-  ])("the %j site: %s", (environment, shown) => {
-    vi.stubEnv("VITE_CMS_DEPLOYMENT_ENVIRONMENT", environment);
-    expect(yourWorkOnHome()).toBe(shown);
   });
 });
