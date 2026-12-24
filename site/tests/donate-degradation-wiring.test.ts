@@ -575,6 +575,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   // Fixed links for the player skip target, PBS app, livestream and TV schedule.
   "live-player-render.ts": 4,
   "nj-decides-render.ts": 1,
+  // Only the addresses of the pages of a list, which the code makes.
+  "page-links.ts": 3,
   "post-media-player.ts": 2,
   // Section links point only to generated fragment IDs in the current document.
   "reading-sections.ts": 1,
