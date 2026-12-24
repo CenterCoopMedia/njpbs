@@ -63,6 +63,7 @@ import { resetMediaCategoryRegistry, useMediaCategories } from "../lib/use-media
 import { fetchAdminStatus, type AdminMilestoneStatus, type AdminStatusManifest } from "../lib/admin-status";
 import {
   cmsGetSettings,
+  cmsListPublishedSettingsVersions,
   cmsPublishedVocabulary,
   cmsGetContent,
   cmsListContent,
@@ -79,6 +80,7 @@ import {
 } from "../lib/functions";
 import { RequireCapability } from "./RequireCapability";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
+import { SettingsVersionsContext } from "../components/SettingsVersions";
 
 const MAX_BANNER_HEADING_BYTES = 160;
 
@@ -812,79 +814,91 @@ export function PublicWebsiteSettingsSection({ children }: { children: ReactNode
 }
 
 export function AdminSettingsRoute() {
+  const { getIdToken } = useAuth();
+  const loadVersions = useCallback(
+    async (settingsId: string) => (await cmsListPublishedSettingsVersions(await getIdToken(), settingsId)).versions,
+    [getIdToken],
+  );
   const studioDevicesEnabled = import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT !== "development";
   return (
     <RequireCapability allowed={canManageSettings} notice="Admin settings aren't available for your account.">
       <AdminSettingsFrame>
-        <SettingsWorkspace
-          sections={[
-            {
-              id: "public-homepage-banner",
-              label: "Homepage banner",
-              group: "Public website",
-              content: <ConnectedPublicHomepageBannerSettings />,
-            },
-            {
-              id: "nj-decides-brand",
-              label: "NJ Decides brand",
-              headingId: "nj-decides-settings-heading",
-              group: "Public website",
-              content: <ConnectedNjDecidesSettings />,
-            },
-            {
-              id: "public-underwriting",
-              label: "Underwriting",
-              group: "Public website",
-              content: <ConnectedUnderwritingSettings />,
-            },
-            {
-              id: "coverage-labels",
-              label: "Coverage labels",
-              group: "Public website",
-              content: <ConnectedCoverageLabelsSettings />,
-            },
-            { id: "story-ctas", label: "Story CTAs", group: "Public website", content: <ConnectedStoryCtaSettings /> },
-            {
-              id: "site-navigation",
-              label: "Site navigation",
-              group: "Public website",
-              content: <ConnectedSiteNavigationSettings />,
-            },
-            {
-              id: "public-site-chrome",
-              label: "Header newsletter",
-              group: "Public website",
-              content: <ConnectedPublicSiteChromeSettings />,
-            },
-            {
-              id: "media-categories",
-              label: "Media categories",
-              group: "Workspace",
-              content: <ConnectedMediaCategorySettings />,
-            },
-            ...(studioDevicesEnabled
-              ? [
-                  {
-                    id: "studio-devices",
-                    label: "Studio devices",
-                    group: "Workspace" as const,
-                    content: <ConnectedLiveProductionDevices />,
-                  },
-                ]
-              : []),
-            {
-              id: "newsroom-defaults",
-              label: "Newsroom defaults",
-              group: "Workspace",
-              content: (
-                <div className="admin-settings-internal-grid">
-                  <ConnectedAdminSettingsForm />
-                  <ConnectedMilestoneSettingsForm />
-                </div>
-              ),
-            },
-          ]}
-        />
+        <SettingsVersionsContext.Provider value={loadVersions}>
+          <SettingsWorkspace
+            sections={[
+              {
+                id: "public-homepage-banner",
+                label: "Homepage banner",
+                group: "Public website",
+                content: <ConnectedPublicHomepageBannerSettings />,
+              },
+              {
+                id: "nj-decides-brand",
+                label: "NJ Decides brand",
+                headingId: "nj-decides-settings-heading",
+                group: "Public website",
+                content: <ConnectedNjDecidesSettings />,
+              },
+              {
+                id: "public-underwriting",
+                label: "Underwriting",
+                group: "Public website",
+                content: <ConnectedUnderwritingSettings />,
+              },
+              {
+                id: "coverage-labels",
+                label: "Coverage labels",
+                group: "Public website",
+                content: <ConnectedCoverageLabelsSettings />,
+              },
+              {
+                id: "story-ctas",
+                label: "Story CTAs",
+                group: "Public website",
+                content: <ConnectedStoryCtaSettings />,
+              },
+              {
+                id: "site-navigation",
+                label: "Site navigation",
+                group: "Public website",
+                content: <ConnectedSiteNavigationSettings />,
+              },
+              {
+                id: "public-site-chrome",
+                label: "Header newsletter",
+                group: "Public website",
+                content: <ConnectedPublicSiteChromeSettings />,
+              },
+              {
+                id: "media-categories",
+                label: "Media categories",
+                group: "Workspace",
+                content: <ConnectedMediaCategorySettings />,
+              },
+              ...(studioDevicesEnabled
+                ? [
+                    {
+                      id: "studio-devices",
+                      label: "Studio devices",
+                      group: "Workspace" as const,
+                      content: <ConnectedLiveProductionDevices />,
+                    },
+                  ]
+                : []),
+              {
+                id: "newsroom-defaults",
+                label: "Newsroom defaults",
+                group: "Workspace",
+                content: (
+                  <div className="admin-settings-internal-grid">
+                    <ConnectedAdminSettingsForm />
+                    <ConnectedMilestoneSettingsForm />
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </SettingsVersionsContext.Provider>
       </AdminSettingsFrame>
     </RequireCapability>
   );

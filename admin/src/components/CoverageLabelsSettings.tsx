@@ -21,6 +21,7 @@ import {
   type SaveSettingsRequest,
 } from "../lib/functions";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { ActionControl } from "./ui/ActionControl";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
@@ -333,6 +334,20 @@ export function CoverageLabelsSettings({ load, save, publish }: CoverageLabelsSe
             Labels use the standard eyebrow text style. A fine border keeps the bar visible on light and dark
             backgrounds.
           </p>
+          <SettingsVersions
+            settingsId={COVERAGE_LABELS_SETTINGS_ID}
+            savedVersion={ready.version}
+            draft={draft}
+            saved={ready.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={(values) => values}
+            onReplace={(next) => {
+              setDraft(next);
+              setSelectedId(next.labels[0]?.id);
+              setMessage(undefined);
+            }}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}

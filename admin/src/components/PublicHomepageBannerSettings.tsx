@@ -5,6 +5,7 @@ import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { useResolvedMediaAssets } from "./useResolvedMediaAsset";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { type ContextType, type FormEvent, useEffect, useState } from "react";
 import { ContentShelfSources } from "./ContentShelfPicker";
 import { BannerPageExclusions } from "./BannerPageExclusions";
@@ -1160,6 +1161,19 @@ export function PublicHomepageBannerSettings({
               {actionState.message ?? "The homepage banner could not be published. Try again."}
             </InlineMessage>
           ) : null}
+          <SettingsVersions
+            settingsId={PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty || !isValid(dateDraftErrors)}
+            disabled={pending !== null}
+            toDraft={(values) => draftFromValues(separateHomepageBannerContent(values))}
+            onReplace={(next) => {
+              setDateDraftErrors({});
+              edit(() => next);
+            }}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}

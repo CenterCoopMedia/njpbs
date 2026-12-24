@@ -17,6 +17,7 @@ import {
 } from "../lib/site-navigation-presentation";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_SITE_NAVIGATION,
@@ -1399,6 +1400,16 @@ export function SiteNavigationSettings({
               {actionState.message ?? "The site navigation could not be published. Try again."}
             </InlineMessage>
           ) : null}
+          <SettingsVersions
+            settingsId={SITE_NAVIGATION_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={draftFromValues}
+            onReplace={(next) => update(() => next)}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}

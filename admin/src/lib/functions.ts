@@ -2361,6 +2361,20 @@ export function cmsGetSettings<TValues = unknown>(
   return postFunction<GetSettingsResponse<TValues>>("cmsGetSettings", idToken, body);
 }
 
+export interface PublishedSettingsVersion<TValues = unknown> {
+  version: number;
+  publishedAt: string;
+  publishedBy: string | null;
+  values: TValues;
+}
+
+export function cmsListPublishedSettingsVersions(
+  idToken: string,
+  id: string,
+): Promise<{ success: true; id: string; versions: PublishedSettingsVersion[] }> {
+  return postFunction("cmsGetSettings", idToken, { id, publishedVersions: true });
+}
+
 export function cmsSaveSettings<TValues = unknown>(
   idToken: string,
   body: SaveSettingsRequest<TValues>,

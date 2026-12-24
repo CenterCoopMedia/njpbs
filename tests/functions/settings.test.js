@@ -204,6 +204,8 @@ describe("CMS settings request contracts", () => {
     expect(validateGetSettingsRequest({ id: "site-brand", extra: true }))
       .toMatch(/unknown request field/i);
     expect(validateGetSettingsRequest({ id: "bad/path" })).toMatch(/bounded/i);
+    expect(validateGetSettingsRequest({ id: "site-brand", publishedVersions: true })).toBeNull();
+    expect(validateGetSettingsRequest({ id: "site-brand", publishedVersions: "yes" })).toMatch(/must be true/);
     expect(validateGetPublishedSettingsRequest({ id: "site-brand" })).toBeNull();
     expect(validateGetPublishedSettingsRequest({ id: "site-brand", version: 1 }))
       .toMatch(/unknown request field/i);
@@ -448,6 +450,79 @@ describe("cmsGetNewsroomBanner", () => {
       heading: "Publishing work",
       milestoneNumber: 6,
     });
+  });
+});
+
+describe("cmsGetSettings published versions", () => {
+  const publishedAt = (minute) => `2026-08-14T15:${String(minute).padStart(2, "0")}:00.000Z`;
+  const row = (sourceVersion, headline, overrides = {}) => ({
+    collection: "cmsSettings",
+    documentId: "site-brand",
+    action: "publish",
+    userEmail: "admin@example.org",
+    at: publishedAt(sourceVersion),
+    before: null,
+    after: {
+      schemaVersion: 2,
+      values: { headline: "Draft", gallery: [] },
+      version: sourceVersion + 1,
+      published: {
+        schemaVersion: 2, values: { headline, gallery: [] }, sourceVersion, publishedAt: publishedAt(sourceVersion),
+      },
+    },
+    ...overrides,
+  });
+
+  it("lists each published version once, newest first, and leaves out what cannot be saved again", async () => {
+    const rows = [
+      row(1, "First"),
+      row(3, "Second"),
+      row(3, "Second", { at: publishedAt(4) }),
+      row(5, "Draft save", { action: "update" }),
+      row(6, "Another setting", { documentId: "other" }),
+      row(7, "A page", { collection: "cmsPages" }),
+      row(8, "Old fields", {
+        after: { published: {
+          schemaVersion: 1, values: { headline: "Old fields" }, sourceVersion: 8, publishedAt: publishedAt(8),
+        } },
+      }),
+    ];
+    await Promise.all(rows.map((data) => db.collection("cmsVersionHistory").add(data)));
+
+    const res = await call(createCmsGetSettingsHandler(handlerDeps()), { id: "site-brand", publishedVersions: true });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({
+      success: true,
+      id: "site-brand",
+      versions: [
+        { version: 3, publishedAt: publishedAt(3), publishedBy: "admin@example.org",
+          values: { headline: "Second", gallery: [] } },
+        { version: 1, publishedAt: publishedAt(1), publishedBy: "admin@example.org",
+          values: { headline: "First", gallery: [] } },
+      ],
+    });
+  });
+
+  it("returns at most ten versions", async () => {
+    await Promise.all(Array.from({ length: 12 }, (_, index) =>
+      db.collection("cmsVersionHistory").add(row(index + 1, `Version ${index + 1}`))));
+
+    const res = await call(createCmsGetSettingsHandler(handlerDeps()), { id: "site-brand", publishedVersions: true });
+
+    expect(res.body.versions.map(({ version }) => version)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
+  });
+
+  it("refuses a person who does not manage settings", async () => {
+    await db.collection("cmsVersionHistory").add(row(1, "First"));
+
+    const res = await call(
+      createCmsGetSettingsHandler(handlerDeps({ requirePrincipalFn: async () => actor([{ role: "editor" }]) })),
+      { id: "site-brand", publishedVersions: true },
+    );
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).not.toHaveProperty("versions");
   });
 });
 

@@ -29,6 +29,7 @@ import {
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { FieldRenderer } from "./FieldRenderer";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
@@ -859,6 +860,16 @@ export function NjDecidesSettings({
             <InlineMessage tone="error">{actionState.message}</InlineMessage>
           ) : null}
 
+          <SettingsVersions
+            settingsId={NJ_DECIDES_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={draftFromValues}
+            onReplace={edit}
+          />
           <SettingsPublicationStatus
             disabled={pending !== null}
             needsRefresh={needsRefresh}

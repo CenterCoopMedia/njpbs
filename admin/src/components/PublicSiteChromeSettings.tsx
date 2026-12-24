@@ -2,6 +2,7 @@ import { SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { type FormEvent, useEffect, useState } from "react";
 import {
   DEFAULT_PUBLIC_SITE_CHROME_SETTINGS,
@@ -468,6 +469,19 @@ export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChro
               {actionState.message ?? "The public header could not be published. Try again."}
             </InlineMessage>
           ) : null}
+          <SettingsVersions
+            settingsId={PUBLIC_SITE_CHROME_SETTINGS_ID}
+            savedVersion={loadState.version}
+            draft={draft}
+            saved={loadState.values}
+            dirty={dirty}
+            disabled={pending !== null}
+            toDraft={(values) => values}
+            onReplace={(next) => {
+              setDraft(next);
+              edit({});
+            }}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}

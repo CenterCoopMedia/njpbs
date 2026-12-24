@@ -35,6 +35,7 @@ import {
 import { FieldRenderer } from "./FieldRenderer";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
+import { SettingsVersions } from "./SettingsVersions";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon, type IconName } from "./ui/Icon";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
@@ -602,6 +603,21 @@ export function UnderwritingSettings({
           ) : null}
         </div>
         <SettingsInspector label="Underwriting publication">
+          <SettingsVersions
+            settingsId={PUBLIC_UNDERWRITING_SETTINGS_ID}
+            savedVersion={ready.version}
+            draft={draft}
+            saved={ready.values}
+            dirty={dirty || dateDraft}
+            disabled={pending !== null}
+            toDraft={(values) => values}
+            onReplace={(next) => {
+              setDraft(next);
+              setSelectedId(next.items[0]?.id);
+              setDateErrors({});
+              setMessage(undefined);
+            }}
+          />
           <SettingsPublicationStatus
             publication={publication}
             retry={retry}
