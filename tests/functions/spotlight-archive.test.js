@@ -255,7 +255,7 @@ it("finds the stories that the old site published or changed after a time, and l
       apply, report: async row => rows.push(row) });
     return { late, review, names: rows.filter(({ title }) => title).map(({ action, title }) => `${action}: ${title}`) };
   };
-  const none = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, older: 0 };
+  const none = { new: 0, changed: 0, unfinished: 0, inBoardwalk: 0, notOnOldSite: 0, older: 0 };
   // Story 67 has no date, so nobody can say that it is an early one.
   expect(await run(fixture)).toEqual({ late: { ...none, new: 1 }, review: { "invalid-snapshot": 1 }, names: ["new: Evening report"] });
   const hidden = { 67: { sourceStatus: "private" } };
@@ -282,10 +282,28 @@ it("finds the stories that the old site published or changed after a time, and l
   expect((await stories.doc("wp-example-news-64").get()).exists).toBe(true);
 });
 
+it("loads the stories of a load that stopped again", async () => {
+  const usage = firestore.doc(`spotlightArchiveStories/${id}/mediaUsage/published`);
+  const story = firestore.doc(`spotlightArchiveStories/${id}`);
+  // The load wrote the story and stopped before the photo row.
+  await story.set((await story.get()).data());
+  await usage.delete();
+  const file = join(await mkdtemp(join(tmpdir(), "spotlight-stopped-")), "changed.ndjson");
+  const { record } = (await story.get()).data();
+  await writeChanged(file, { 62: { featuredAttachmentId: null, html: "<p>Text</p>" }, 67: { sourceStatus: "private" } });
+  const { revision } = (await readFile(file, "utf8")).split("\n").filter(Boolean).map(line => JSON.parse(line)).find(({ postId }) => postId === "62");
+  await story.update({ "record.sourceRevision": revision });
+  expect(record.sourceRevision).not.toEqual(revision);
+  const late = { firestore, file, since: Date.now(), apply: true };
+  expect(await importSpotlightArchive(late)).toMatchObject({ late: { changed: 0, unfinished: 1 }, archived: 1 });
+  expect((await usage.get()).exists).toBe(true);
+  expect(await importSpotlightArchive(late)).toMatchObject({ late: { unfinished: 0 }, archived: 0 });
+});
+
 it("waits for the photo of a late story, and refuses an export of some days", async () => {
   const late = { firestore, file: fixture, since: 0, apply: true };
   await firestore.doc(`spotlightArchiveStories/${id}`).update({ "record.sourceRevision.sha256": "older" });
-  expect(await importSpotlightArchive(late)).toMatchObject({ late: { changed: 1 }, archived: 0, review: { "photo-not-copied": 1 } });
+  expect(await importSpotlightArchive(late)).toMatchObject({ late: { changed: 1 }, archived: 0, review: { "file-not-copied": 1 } });
   expect(await importSpotlightArchive({ ...late, since: Date.parse("2020-06-01T00:00:00Z") })).toMatchObject({ late: { changed: 0, older: 1 } });
   const other = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
   for (const number of [1, 2, 3]) await firestore.doc(`spotlightArchiveStories/wp-example-news-${number}`).set(other);

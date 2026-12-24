@@ -64,12 +64,13 @@ published Post has. It leaves out stories that are already Posts.
   copy stops at 50 GB. **Edit** adds the files of that story to the library.
 - `--since 2026-12-24T18:00:00Z` loads the stories that the old site published or changed after that time. The
   file must be a new export of all stories. The preview names each story and what happens to it, and
-  `late.new` and `late.changed` are 0 when nothing is missing.
+  `late.new`, `late.changed` and `late.unfinished` are 0 when nothing is missing.
   - A story that staff have in Boardwalk is never written. The report names it when it changed on the old site.
   - The report also names a story that the old site no longer shows. The import does not remove it here.
+  - `late.unfinished` counts stories from a load that stopped. The next load writes them again.
   - `late.older` counts differences from before that time. Use an earlier time when it is not the expected number.
-  - Copy the files first. A story without its photo is not loaded and gets the reason `photo-not-copied`.
-    When the photo cannot be copied, `--post <id>` loads the story without it.
+  - Copy the files first. A story whose photo or file is not here is not loaded and gets the reason
+    `file-not-copied`. When the file cannot be copied, `--post <id>` loads the story without it.
   - After `--apply`, also after a run that stopped, run the author lists and the story database again.
 - Some stories are on the site twice: from NJ Spotlight and as an NJ PBS Post. The `replace` action of
   `cmsSpotlightArchive` (`id` of the story, `post` and its `baseVersion`) saves the NJ Spotlight copy
