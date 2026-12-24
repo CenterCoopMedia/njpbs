@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Episode names on the phone schedule are no longer cut off",
+  "body": "On a phone, the public TV schedule now shows the whole episode line under each 30-minute program. Before, the lower half of that line was hidden. Rows also grow when a reader makes the text larger.",
+  "prs": []
+}

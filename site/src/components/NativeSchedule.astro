@@ -570,10 +570,12 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     --schedule-metadata: var(--color-text-quiet);
     --schedule-rail: 5.5rem;
     --schedule-header-offset: 92px;
-    /* Timeline pixels per minute and the shortest program row. Day panels
-       carry minutes (--start, --length, --gap) so 31 days of slots stay small (#1480). */
-    --schedule-minute: 2.4px;
-    --schedule-row-min: 68px;
+    /* Timeline height per minute and the shortest program row, in rem so that a
+       30-minute row still holds its time, title and episode lines when the
+       reader makes text larger. Day panels carry minutes (--start, --length,
+       --gap) so 31 days of slots stay small (#1480). */
+    --schedule-minute: 0.15rem;
+    --schedule-row-min: 4.25rem;
     min-width: 0;
     overflow-x: clip;
     color: var(--schedule-primary);
@@ -591,11 +593,9 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   .schedule-intro,
   .schedule-toolbar__inner,
   .schedule-content {
-    /* border-box so the inline padding stays inside the 100% arm on phones. */
-    box-sizing: border-box;
-    width: min(100%, 84rem);
+    max-width: var(--wrap);
     margin-inline: auto;
-    padding-inline: clamp(1rem, 3vw, 1.5rem);
+    padding-inline: var(--gutter);
   }
 
   .schedule-intro {
@@ -1060,9 +1060,9 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     background-image: repeating-linear-gradient(
       to bottom,
       transparent 0,
-      transparent 143px,
-      color-mix(in srgb, var(--color-white) 10%, transparent) 143px,
-      color-mix(in srgb, var(--color-white) 10%, transparent) 144px
+      transparent calc(60 * var(--schedule-minute) - 1px),
+      color-mix(in srgb, var(--color-white) 10%, transparent) calc(60 * var(--schedule-minute) - 1px),
+      color-mix(in srgb, var(--color-white) 10%, transparent) calc(60 * var(--schedule-minute))
     );
   }
 
@@ -1634,18 +1634,8 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     [data-native-schedule] {
       --schedule-rail: 3.65rem;
       --schedule-header-offset: 74px;
-      --schedule-minute: 2.3px;
-      --schedule-row-min: 65px;
-    }
-
-    .schedule-lane {
-      background-image: repeating-linear-gradient(
-        to bottom,
-        transparent 0,
-        transparent 137px,
-        color-mix(in srgb, var(--color-white) 10%, transparent) 137px,
-        color-mix(in srgb, var(--color-white) 10%, transparent) 138px
-      );
+      --schedule-minute: 0.162rem;
+      --schedule-row-min: 4.7rem;
     }
 
     .schedule-intro {
@@ -1797,8 +1787,9 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
     .schedule-program {
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.35rem 0.5rem;
-      padding: 0.48rem 0.58rem;
+      align-content: start;
+      gap: 0.15rem 0.5rem;
+      padding: 0.35rem 0.58rem;
     }
 
     .schedule-program > :where(:nth-child(1)) {
