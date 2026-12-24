@@ -18,6 +18,7 @@ import { ShellProvider } from "../src/routes/ShellContext";
 import type { PreviewSessionResult } from "../src/lib/staff-site";
 import { createBlock, type AdminBlock } from "../src/lib/block-factory";
 import { editorWorkRecoveryKey } from "../src/lib/editor-work-recovery";
+import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
 import { homeCompositionDefaults } from "../../packages/content-core/src/home-composition";
 import { createHomeNewsletterBlock } from "../../packages/content-core/src/home-newsletter-section";
 import v1Home from "../../site/tests/fixtures/home-composition-v1.json";
@@ -1651,7 +1652,13 @@ describe("ContentTab", () => {
     expect(request.document.title).toBe(sentTitle);
   });
 
-  it("stores the shown search settings of an untitled page and keeps its stored values", async () => {
+  // The page seed decides the shown setting until the page stores its own.
+  it.each([
+    { stored: "no", seo: {}, noindex: (pageCompositionSeed("contact")?.metadata.seo as { noindex?: boolean }).noindex },
+    { stored: "an open", seo: { noindex: false }, noindex: false },
+    { stored: "a hidden", seo: { noindex: true }, noindex: true },
+  ])("stores the shown search settings of an untitled page that stores $stored setting", async ({ seo, noindex }) => {
+    expect(noindex).toBeTypeOf("boolean");
     const document = {
       id: "contact",
       blocks: [storedHeadline],
@@ -1659,7 +1666,7 @@ describe("ContentTab", () => {
       version: 2,
       status: "draft",
       description: "",
-      seo: { description: "Stored search text" },
+      seo: { description: "Stored search text", ...seo },
     };
     functionsMocks.cmsGetContent.mockResolvedValue({ success: true, found: true, document });
     functionsMocks.cmsSaveContent.mockResolvedValue({
@@ -1681,7 +1688,7 @@ describe("ContentTab", () => {
     await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(1));
     const saved = functionsMocks.cmsSaveContent.mock.calls[0]![1].document;
     expect(saved.title).toBeTruthy();
-    expect(saved.seo).toMatchObject({ description: "Stored search text", noindex: true });
+    expect(saved.seo).toMatchObject({ description: "Stored search text", noindex });
     expect(saved).not.toHaveProperty("description");
   });
 
