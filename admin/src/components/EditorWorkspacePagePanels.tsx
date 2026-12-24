@@ -67,6 +67,7 @@ export type PageBlockEditorControls = Omit<
   | "pageId"
   | "pageTitle"
   | "pageDescription"
+  | "contentFields"
   | "homeCompositionVersion"
   | "section"
 >;
@@ -370,6 +371,7 @@ export function EditorWorkspacePagePanels({
             pageTitle={typeof initialMetadata.title === "string" ? initialMetadata.title : undefined}
             pageDescription={typeof initialMetadata.description === "string" ? initialMetadata.description : undefined}
             homeCompositionVersion={content.homeCompositionVersion}
+            contentFields={initialMetadata}
             section={pageSurface.section}
           />
         </div>

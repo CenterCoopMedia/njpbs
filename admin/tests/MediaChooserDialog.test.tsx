@@ -520,6 +520,21 @@ describe("choosing an image", () => {
     expect(await screen.findByText("Selected: Second")).toBeTruthy();
   });
 
+  it("keeps the one choice and the focus on the same card for every selection key", async () => {
+    stubVideoPages([]);
+    render(imageChooser(loader([image("one", "First"), image("two", "Second"), image("three", "Third")]), vi.fn(), "two"));
+    const second = await card(/^Second, image/);
+    act(() => second.focus());
+    fireEvent.keyDown(second, { key: "a", ctrlKey: true });
+    expect(screen.getByText("Selected: Second")).toBeTruthy();
+    fireEvent.keyDown(second, { key: "ArrowRight", shiftKey: true });
+    expect(screen.getByText("Selected: Third")).toBeTruthy();
+    expect(document.activeElement).toBe(await card(/^Third, image/));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft", shiftKey: true });
+    expect(screen.getByText("Selected: Second")).toBeTruthy();
+    expect(document.activeElement).toBe(await card(/^Second, image/));
+  });
+
   it("names the file behind the choice and when it replaced an earlier one", async () => {
     stubVideoPages([]);
     const replaced = {

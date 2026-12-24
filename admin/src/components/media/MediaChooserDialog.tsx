@@ -567,8 +567,9 @@ function ChoiceGrid<T extends { id: string }>({
           rules={{ cap: many?.cap, accepts: (item) => !unavailable(item) }}
           onSelectionChange={(next) => {
             if (many) return many.onChange(next);
-            const added = next.items.find((item) => item.id !== chosen?.id);
-            onChoose(added ?? (next.items.some((item) => item.id === chosen?.id) ? chosen : null));
+            // One choice: the card the key or click was for. Ctrl+A names no card, so the choice stays.
+            const target = next.items.find((item) => item.id === next.anchor);
+            onChoose(target ?? (next.items.some((item) => item.id === chosen?.id) ? chosen : null));
           }}
           onOpen={choose}
           renderItem={(item, context) =>

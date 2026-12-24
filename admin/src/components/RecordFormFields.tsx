@@ -653,6 +653,7 @@ export function RecordFormFields({
                     emptyDocumentKind="post"
                     canEditCustomHtml={canEditCustomHtml}
                     initialBlocks={postBlocks}
+                    contentFields={record}
                     allowIncomplete={allowIncomplete}
                     newId={newId}
                     canSave={canSave}

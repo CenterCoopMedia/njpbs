@@ -1799,6 +1799,47 @@ describe("BlockEditor component fields", () => {
     ]);
   });
 
+  it("offers a gallery only the files the save still takes in the whole post", async () => {
+    const records = ["first", "second"].map((id) => ({ ...pickerImage, id }));
+    const loadMedia = vi.fn().mockResolvedValue({
+      success: true,
+      records,
+      total: 2,
+      allCount: 2,
+      page: 1,
+      pageCount: 1,
+      categoryCounts: { news: 2 },
+      kindCounts: { image: 2, document: 0 },
+    });
+    const block = (type: string, data: Record<string, unknown>, order: number) =>
+      ({ id: type, type, order, visible: true, data }) as AdminBlock;
+    const documents = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ assetId: `file-${index}`, title: `File ${index}`, itemId: `file-item-${index}` }));
+    const editor = (used: number) => (
+      <BlockEditor
+        key={used}
+        section="post"
+        initialBlocks={[
+          block("image_gallery", { images: [] }, 0),
+          block("document_list", { documents: documents(used) }, 1),
+        ]}
+        contentFields={{ heroImage: "lead-photo", social: { imageAssetId: "social-photo" } }}
+        loadMedia={loadMedia}
+      />
+    );
+    const { rerender } = render(editor(97));
+    editBlock("Edit image gallery 1");
+    fireEvent.click(screen.getAllByRole("button", { name: "Add images" })[0]);
+    for (const tile of await screen.findAllByRole("button", { name: /^News desk, image/ })) fireEvent.click(tile);
+    expect(screen.getByText(/This gallery can take 1 more image\./)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add 1 image" })).toBeEnabled();
+
+    rerender(editor(98));
+    editBlock("Edit image gallery 1");
+    expect(screen.getAllByRole("button", { name: "Add images" })[0]).toBeDisabled();
+    expect(screen.getAllByText(/Remove an image to add another\./)[0]).toBeVisible();
+  });
+
   it("offers the same chooser upload path for a Post gallery image", async () => {
     const loadMedia = vi.fn().mockResolvedValue({
       success: true as const,
