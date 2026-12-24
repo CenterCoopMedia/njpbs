@@ -100,9 +100,8 @@ async function claimWithdrawal({ firestore, assetId, urls, now, scan, queueAlert
     for await (const document of contentRows(firestore, tx)) {
       const current = document.data();
       for (const copy of publicCopies(current)) {
-        if (copy.assetId !== assetId) continue;
         usedUrls.add(copy.url);
-        liveUse = true;
+        if (copy.assetId === assetId) liveUse = true;
       }
       if (scheduledVideoAssetIds(current).includes(assetId)) scheduledUse = true;
     }
