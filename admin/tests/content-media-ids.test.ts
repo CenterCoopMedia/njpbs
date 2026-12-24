@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { AdminBlock } from "../src/lib/block-factory";
-import { contentMediaCount } from "../src/lib/content-media-count";
+import { contentMediaIds } from "../src/lib/content-media-ids";
 
 const block = (type: string, data: Record<string, unknown>) =>
   ({ id: type, type, order: 0, visible: true, data }) as AdminBlock;
 
-describe("contentMediaCount", () => {
-  it("counts each different file once, as the save does", () => {
+describe("contentMediaIds", () => {
+  it("lists each different file once, as the save does", () => {
     expect(
-      contentMediaCount(
+      contentMediaIds(
         [
           block("image", { assetId: "a" }),
           block("image_gallery", { images: [{ assetId: "a" }, { assetId: "b" }, { assetId: "" }] }),
@@ -19,10 +19,10 @@ describe("contentMediaCount", () => {
         ],
         { heroImage: "f", heroBackgroundImage: "g", social: { imageAssetId: "a" } },
       ),
-    ).toBe(7);
+    ).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
   });
 
   it("ignores the older lead image when the post has lead media", () => {
-    expect(contentMediaCount([], { heroImage: "old", leadMedia: null })).toBe(0);
+    expect(contentMediaIds([], { heroImage: "old", leadMedia: null })).toEqual([]);
   });
 });

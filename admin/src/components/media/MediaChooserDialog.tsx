@@ -27,7 +27,7 @@ import {
   emptySelection,
   toggleSelection,
   type MediaSelection,
-  type SelectionCap,
+  type SelectionRules,
 } from "../../lib/media-selection";
 import { DEFAULT_MEDIA_DISPLAY } from "../../lib/media-display";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
@@ -538,7 +538,7 @@ function ChoiceGrid<T extends { id: string }>({
     );
   const choose = (item: T) => {
     if (unavailable(item)) return;
-    if (many) many.onChange(toggleSelection(many.selection, item, { cap: many.cap }));
+    if (many) many.onChange(toggleSelection(many.selection, item, { refuse: many.refuse }));
     else onChoose(item);
   };
   return (
@@ -564,7 +564,7 @@ function ChoiceGrid<T extends { id: string }>({
           label={label}
           items={load.records}
           selection={many?.selection ?? { items: chosen ? [chosen] : [], anchor: chosen?.id ?? null, error: "" }}
-          rules={{ cap: many?.cap, accepts: (item) => !unavailable(item) }}
+          rules={{ refuse: many?.refuse, accepts: (item) => !unavailable(item) }}
           onSelectionChange={(next) => {
             if (many) return many.onChange(next);
             // One choice: the card the key or click was for. Ctrl+A names no card, so the choice stays.
@@ -589,7 +589,7 @@ function ChoiceGrid<T extends { id: string }>({
 
 interface ManyChoice<T extends { id: string }> {
   selection: MediaSelection<T>;
-  cap?: SelectionCap;
+  refuse?: SelectionRules<T>["refuse"];
   onChange: (selection: MediaSelection<T>) => void;
 }
 
@@ -615,7 +615,7 @@ function ChooserSession({
   onClose,
   onChoose,
   onChooseMany,
-  chooseLimit,
+  refuseChoice,
 }: {
   open: boolean;
   title: string;
@@ -633,7 +633,7 @@ function ChooserSession({
   onChoose?: (choice: MediaChoice) => void;
   /** Lets staff choose several images. They come back in the order in which staff chose them. */
   onChooseMany?: (images: readonly MediaAssetSummary[]) => void;
-  chooseLimit?: SelectionCap;
+  refuseChoice?: SelectionRules<MediaAssetSummary>["refuse"];
 }) {
   const shell = useOptionalShell();
   const overlayOwner = useOverlayOwner();
@@ -717,7 +717,7 @@ function ChooserSession({
       caller: {
         scope: kind,
         onUploaded: (assets) => {
-          if (onChooseMany) setPicked((current) => changeSelection(current, assets, true, { cap: chooseLimit }));
+          if (onChooseMany) setPicked((current) => changeSelection(current, assets, true, { refuse: refuseChoice }));
           else if (assets[0]) setChosen({ type: kind, asset: assets[0] });
           library.list.retry();
         },
@@ -846,7 +846,7 @@ function ChooserSession({
                   load={library.list.load}
                   chosen={chosen?.type === kind ? chosen.asset : null}
                   onChoose={(asset) => setChosen(asset ? { type: kind, asset } : null)}
-                  many={onChooseMany ? { selection: picked, cap: chooseLimit, onChange: setPicked } : undefined}
+                  many={onChooseMany ? { selection: picked, refuse: refuseChoice, onChange: setPicked } : undefined}
                   unavailable={() => null}
                   pager={library.pager}
                   hasMore={library.hasMore}

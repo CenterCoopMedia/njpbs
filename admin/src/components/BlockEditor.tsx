@@ -80,7 +80,7 @@ import {
   type SectionId,
 } from "../../../packages/content-core/src/editor-admin";
 import { createBlock, type AdminBlock } from "../lib/block-factory";
-import { contentMediaCount } from "../lib/content-media-count";
+import { contentMediaIds } from "../lib/content-media-ids";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
 import { givingDonationBlock, usesOrderedServiceFrame } from "../../../packages/content-core/src/service-composition";
 import {
@@ -871,7 +871,9 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     blockTotalMax(section, editor.blocks) - Math.max(0, editor.blocks.length - 1),
   );
 
-  const mediaCount = useMemo(() => contentMediaCount(editor.blocks, contentFields), [contentFields, editor.blocks]);
+  const mediaKey = contentMediaIds(editor.blocks, contentFields).join("\n");
+  // The set changes only when a file does, so typing does not hand every block a new one.
+  const usedMediaIds = useMemo(() => new Set(mediaKey ? mediaKey.split("\n") : []), [mediaKey]);
 
   const moveBlock = useCallback(
     (id: string, toIndex: number) => {
@@ -1540,7 +1542,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
             : undefined
         }
         coverageCardCapacity={coverageCardCapacity}
-        contentMediaCount={mediaCount}
+        usedMediaIds={usedMediaIds}
         galleryMax={imageGalleryMax(section)}
         removalPrompt={pendingRemovalId === block.id ? blockRemovalPrompt(block, index + 1) : null}
         onDuplicate={editor.duplicateContent}

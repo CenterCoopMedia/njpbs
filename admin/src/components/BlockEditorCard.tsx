@@ -110,7 +110,7 @@ export const BlockCard = memo(function BlockCard({
   onHomeText,
   onConvertCoverage,
   coverageCardCapacity,
-  contentMediaCount,
+  usedMediaIds,
   galleryMax,
   onRemove,
   onDuplicate,
@@ -155,7 +155,7 @@ export const BlockCard = memo(function BlockCard({
   onHomeText?: (value: string) => void;
   onConvertCoverage?: (id: string, entries: CoverageEntry[]) => void;
   coverageCardCapacity: number;
-  contentMediaCount: number;
+  usedMediaIds: ReadonlySet<string>;
   galleryMax: number;
   onRemove: (id: string, position: number) => void;
   onDuplicate: (id: string) => void;
@@ -667,7 +667,7 @@ export const BlockCard = memo(function BlockCard({
                       onResolvedDataFigureLabel={resolveFigureLabel}
                       onConvertCoverage={onConvertCoverage ? convertCoverage : undefined}
                       coverageCardCapacity={coverageCardCapacity}
-                      contentMediaCount={contentMediaCount}
+                      usedMediaIds={usedMediaIds}
                       galleryMax={galleryMax}
                       hasError={Boolean(errors)}
                       errorId={errorId}

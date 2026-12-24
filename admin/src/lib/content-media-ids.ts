@@ -25,8 +25,8 @@ function addAssetIds(ids: Set<string>, value: unknown): void {
   }
 }
 
-/** The number of different library files one post or page uses, in its blocks and its fields. */
-export function contentMediaCount(blocks: readonly AdminBlock[], fields: Record<string, unknown> = {}): number {
+/** The different library files one post or page uses, in its blocks and its fields, in a stable order. */
+export function contentMediaIds(blocks: readonly AdminBlock[], fields: Record<string, unknown> = {}): string[] {
   const ids = new Set<string>();
   for (const block of blocks) {
     addAssetIds(ids, COUNTED_BLOCKS.has(block.type) ? block.data : { assetId: block.data.backgroundImageAssetId });
@@ -40,5 +40,5 @@ export function contentMediaCount(blocks: readonly AdminBlock[], fields: Record<
       assetId,
     })),
   ]);
-  return ids.size;
+  return [...ids].sort();
 }

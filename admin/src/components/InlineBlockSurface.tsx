@@ -284,7 +284,7 @@ interface BlockSurfaceProps {
   onConvertCoverage?: (entries: CoverageEntry[]) => void;
   coverageCardCapacity?: number;
   /** The different media files the whole post or page uses now. */
-  contentMediaCount?: number;
+  usedMediaIds?: ReadonlySet<string>;
   /** The most images one gallery holds in this post or page. */
   galleryMax?: number;
   showPageSeedAssets?: boolean;
@@ -308,7 +308,7 @@ export function InlineBlockSurface({
   onRemoveImage,
   onConvertCoverage,
   coverageCardCapacity = Number.POSITIVE_INFINITY,
-  contentMediaCount = 0,
+  usedMediaIds = NO_MEDIA_IDS,
   galleryMax = IMAGE_GALLERY_MAX,
   showPageSeedAssets = false,
   textLinkActions = false,
@@ -458,7 +458,7 @@ export function InlineBlockSurface({
       return (
         <InlineImageGallery
           block={block}
-          contentMediaCount={contentMediaCount}
+          usedMediaIds={usedMediaIds}
           galleryMax={galleryMax}
           hasError={hasError}
           errorId={errorId}
@@ -1413,9 +1413,11 @@ function InlineCtaRow({ block, hasError, errorId, onChange, textLinkActions = fa
 // There is no parallel render-only identity layer: the id travels through save, reorder,
 // undo, redo, and reload (#1127).
 
+const NO_MEDIA_IDS: ReadonlySet<string> = new Set();
+
 function InlineImageGallery({
   block,
-  contentMediaCount = 0,
+  usedMediaIds = NO_MEDIA_IDS,
   galleryMax = IMAGE_GALLERY_MAX,
   hasError,
   errorId,
@@ -1431,13 +1433,21 @@ function InlineImageGallery({
   const images = storedImages.map(imageFromValue);
   const noticeRemoval = useRemovalNotice();
   const [chooserOpen, setChooserOpen] = useState(false);
-  // The save also counts the different files used anywhere in the post or page.
-  const fileRoom = IMAGE_GALLERY_MAX - contentMediaCount;
-  const room = Math.max(0, Math.min(galleryMax - images.length, fileRoom));
+  const room = Math.max(0, galleryMax - images.length);
   const limitText =
-    fileRoom < galleryMax - images.length
-      ? `A post or page holds up to ${IMAGE_GALLERY_MAX} different files.`
-      : `This gallery holds up to ${galleryMax} images.`;
+    galleryMax < IMAGE_GALLERY_MAX
+      ? `A gallery on a page holds ${galleryMax} images. A gallery in a post holds ${IMAGE_GALLERY_MAX}.`
+      : `A gallery holds ${galleryMax} images.`;
+
+  function refuseImages(chosen: readonly { id: string }[]): string | null {
+    if (chosen.length > room)
+      return `You can add ${room} more ${room === 1 ? "image" : "images"}. ${limitText} The last images were not selected.`;
+    // The save counts each different file once, wherever the post or page uses it.
+    const newFiles = Math.max(0, IMAGE_GALLERY_MAX - usedMediaIds.size);
+    if (chosen.filter(({ id }) => !usedMediaIds.has(id)).length > newFiles)
+      return `You can add ${newFiles} more new ${newFiles === 1 ? "file" : "files"}. A post or page holds ${IMAGE_GALLERY_MAX} different files. The last images were not selected.`;
+    return null;
+  }
 
   function commit(next: readonly unknown[]) {
     onChange({ ...block.data, images: next });
@@ -1569,10 +1579,7 @@ function InlineImageGallery({
           loadMedia={loadMedia}
           categories={mediaCategories}
           onClose={() => setChooserOpen(false)}
-          chooseLimit={{
-            max: room,
-            message: `You can add ${room} more ${room === 1 ? "image" : "images"}. ${limitText} The last images were not selected.`,
-          }}
+          refuseChoice={refuseImages}
           onChooseMany={(assets) => addImages(assets.map((asset) => asset.id))}
         />
       ) : null}
