@@ -657,7 +657,10 @@ export function UploadDialogBody({
             }),
       };
     }),
-    ...sentVideoRows(video, () => setStarted(true)),
+    ...sentVideoRows(video, () => {
+      // Only a caller's dialog waits for its videos. The general dialog stays ready for other files.
+      if (caller) setStarted(true);
+    }),
     ...videoRows.map((row) => ({
       key: `video-${row.id}`,
       name: row.name,
