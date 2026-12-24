@@ -569,6 +569,21 @@
   margin-top: var(--cms-space-2);
 }
 
+.plugins-first-feed ol {
+  display: grid;
+  gap: var(--cms-space-3);
+  margin: var(--cms-space-2) 0 0;
+  padding-inline-start: var(--cms-space-5);
+}
+
+.plugins-first-feed-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-2) var(--cms-space-3);
+  margin-top: var(--cms-space-2);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .plugins-disclosure summary svg {
     transition: none;

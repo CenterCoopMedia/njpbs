@@ -14,6 +14,7 @@ import { Link, useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
+import { pluginNoticeUrl } from "../lib/functions";
 import {
   awaitsApproval,
   hasNoConnection,
@@ -1470,6 +1471,55 @@ interface DetailProps {
   refreshing: boolean;
 }
 
+/** The steps that bring the first feed, with this environment's address and this repository's pages on GitHub. */
+function FirstFeedSteps({ repository }: { repository: string }) {
+  const [copied, setCopied] = useState("");
+  const address = pluginNoticeUrl();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied("Address copied.");
+    } catch {
+      setCopied("The address was not copied. Select it and copy it.");
+    }
+  }
+  return (
+    <details className="plugins-disclosure">
+      <summary>
+        <Icon name="chevron-down" />
+        Send the first feed
+      </summary>
+      <div className="plugins-first-feed">
+        <p>The plugin's owner does steps 1 and 2 on GitHub.</p>
+        <ol>
+          <li>
+            Open the{" "}
+            <a href={`https://github.com/${repository}/settings/variables/actions`} target="_blank" rel="noreferrer">
+              repository's variables<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            . Add the variable <span className="plugins-code">NUDGE_URL</span> with this address:
+            <span className="plugins-first-feed-address">
+              <span className="plugins-code">{address}</span>
+              <Button aria-label="Copy the NUDGE_URL address" onClick={() => void copy()}>
+                Copy
+              </Button>
+            </span>
+            <span role="status">{copied}</span>
+          </li>
+          <li>
+            Open the{" "}
+            <a href={`https://github.com/${repository}/actions/workflows/data.yml`} target="_blank" rel="noreferrer">
+              data workflow<span className="sr-only"> (opens in a new tab)</span>
+            </a>{" "}
+            and select Run workflow.
+          </li>
+          <li>When the run is done, reload this page. A feed that arrived shows Approve here.</li>
+        </ol>
+      </div>
+    </details>
+  );
+}
+
 function ConnectionRow({
   api,
   status,
@@ -1722,6 +1772,12 @@ function ConnectionRow({
         <InlineMessage tone="warning" title="Last feed failed">
           {connection.feedFailure.reason} It stays until that feed or a newer one passes.
         </InlineMessage>
+      ) : null}
+      {connection && state === "No feed yet" ? (
+        <p className="plugins-muted">No feed has arrived yet. {connection.lastHoldReason}</p>
+      ) : null}
+      {connection && canConnect && !connection.lastGoodAt && ["No feed yet", "Last feed failed"].includes(state) ? (
+        <FirstFeedSteps repository={status.plugin.repository} />
       ) : null}
       {error ? (
         <InlineMessage tone="error" title="Not paused">
