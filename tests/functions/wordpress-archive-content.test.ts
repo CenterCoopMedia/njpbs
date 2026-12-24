@@ -164,6 +164,14 @@ it("reports standalone classic URLs whose providers need manual review", () => {
     + '<p><a href="https://audio.example.org/episode">https://audio.example.org/episode</a></p>');
 });
 
+it("shows a player for an old address with http", () => {
+  const { blocks } = convert("http://www.youtube.com/watch?v=AbC123xYz_0\n\n<iframe src=\"http://player.pbs.org/widget/partnerplayer/3000000001/\"></iframe>");
+  expect(blocks.map(({ type, data }: { type: string; data: { url?: string } }) => [type, data.url])).toEqual([
+    ["embed", "https://www.youtube-nocookie.com/embed/AbC123xYz_0"],
+    ["embed", expect.stringContaining("https://player.pbs.org/")],
+  ]);
+});
+
 it("embeds or reports a provider URL alone on a line inside a multi-line classic paragraph", () => {
   const video = convert("<p>Watch the hearing:\nhttps://www.youtube.com/watch?v=AbC123xYz_0<br>Then read on.\nSource: https://example.org/report</p>");
   expect(video.report).toEqual({ sourceRef, status: "complete", issues: [] });

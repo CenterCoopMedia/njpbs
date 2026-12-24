@@ -352,7 +352,8 @@ function convertWordPressStory({
       const title = attr(node, "title")?.trim();
       return title ? [{ type: "paragraph", content: [textNode(title)] }] : [];
     }
-    const player = canUseUrl && embedPlayer(url, false);
+    // Old stories hold player addresses with "http:". WordPress shows a player there too.
+    const player = canUseUrl && embedPlayer(url.replace(/^http:/, "https:"), false);
     if (player) return [block("embed", { url: player.src }, node)];
     const frame = canUseUrl && mediaFrame(url);
     if (frame) {
