@@ -1087,6 +1087,30 @@ it("leaves the page-consumers proof pending when the wake deadline ends a Page r
     currentCodeRequest: scheduleFixture.request, fetchPublic: read })).toEqual({ confirmed: true });
 });
 
+it("spends no page-consumers attempt when the wake deadline cuts any one step of the proof (#2116)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const proofRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`);
+  const log = { warn: vi.fn(), error: vi.fn() };
+  const now = Date.now(), wakeBudget = 31_000, setTimer = globalThis.setTimeout;
+  let cut = 0, confirmed = false;
+  // Every step of the proof arms one guard with the wake's remaining budget. Cut the first guard, then the second,
+  // and so on, until a run has no further guard to cut.
+  while (!confirmed) {
+    let guards = 0;
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) =>
+      setTimer(callback, delay === wakeBudget && guards++ === cut ? 0 : delay, ...args));
+    try {
+      ({ confirmed } = await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
+        target, headers, log, now: () => now, deadline: now + wakeBudget, currentCodeRequest: scheduleFixture.request,
+        fetchPublic: settingsPublicFetch(home) }));
+    } finally { timers.mockRestore(); }
+    if (!confirmed) expect((await proofRef.get()).data(), `guard ${cut}`).toMatchObject({ status: "waiting", attempts: 0, claim: null });
+    cut++;
+  }
+  expect(cut).toBeGreaterThan(5);
+  expect(log.warn).not.toHaveBeenCalled();
+});
+
 it("still fails the page-consumers attempt when a Page fails beside a read the wake deadline cut (#1208)", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const read = settingsPublicFetch(home);

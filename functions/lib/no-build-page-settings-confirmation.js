@@ -25,7 +25,7 @@ const { projectPublishedCmsSettings } = require("./cms-settings-contract");
 const {
   assertReadbackTarget,
   publicReadbackHeaders,
-  withinDeadline,
+  withinWakeDeadline,
   endedByWake,
   verifyPublicHtml,
   readPublicPostAfterRefresh,
@@ -453,6 +453,11 @@ async function confirmNoBuildPageSettings({
     }
     return result;
   } catch (error) {
+    // A database step that the wake's deadline cuts spends no attempt, like a public read (#1208).
+    if (endedByWake(error)) {
+      wakeEnded = true;
+      return { confirmed: false };
+    }
     log.warn("Page consumer confirmation refused", { operationId, causes: confirmationErrorCauses(error) });
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
@@ -477,6 +482,7 @@ async function provePageConsumers({
   fetchPurge,
   purgeConfig,
 }) {
+  const wakeIsOver = (error) => endedByWake(error) || now() >= deadline;
   // Known missing runtime, packet or roster inputs cannot be repaired by
   // repeatedly reading the full CODE object. Recheck cheap authority each tick.
   const prerequisites = await runReadOnlyTransaction(firestore, (transaction) =>
@@ -509,7 +515,7 @@ async function provePageConsumers({
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   let codeCapture;
   const readPostCoverage = () =>
-    withinDeadline(deadline - now(), () =>
+    withinWakeDeadline(deadline - now(), () =>
       runReadOnlyTransaction(firestore, (transaction) =>
         postSettingsCoverage({
           firestore,
@@ -532,7 +538,8 @@ async function provePageConsumers({
         deadline,
       });
       postCoverage = await readPostCoverage();
-    } catch {
+    } catch (error) {
+      if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
       return { confirmed: false, missingPosts: postCoverage.missingPosts };
     }
   }
@@ -548,7 +555,8 @@ async function provePageConsumers({
       now,
       deadline,
     });
-  } catch {
+  } catch (error) {
+    if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
     return { confirmed: false, missingPages: ["schedule", "live"] };
   }
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
@@ -562,7 +570,8 @@ async function provePageConsumers({
       now,
       deadline,
     });
-  } catch {
+  } catch (error) {
+    if (wakeIsOver(error)) return { confirmed: false, wakeEnded: true };
     return { confirmed: false, missingPages: ["home"] };
   }
   const homeCapture = createHomeProviderCapture({ firestore, target, now, deadline });
@@ -581,9 +590,9 @@ async function provePageConsumers({
   // Capture provider bytes, then repeat all native Page dependencies in a
   // fresh snapshot after IO with no live source fallback.
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
-  await withinDeadline(deadline - now(), () => readCoverage());
+  await withinWakeDeadline(deadline - now(), () => readCoverage());
   homeCapture.seal();
-  const coverage = await withinDeadline(deadline - now(), () => readCoverage());
+  const coverage = await withinWakeDeadline(deadline - now(), () => readCoverage());
   if (coverage.missing.length) return { confirmed: false, missingPages: coverage.missing };
   const proofs = [
     ...coverage.owners.map(({ state }) => ({
@@ -625,8 +634,10 @@ async function provePageConsumers({
     // after Pages so a Post refusal can still report any earlier Page failures.
     posts = await readPostSettingsProof({ coverage: postCoverage, target, headers, fetchPublic, now, deadline, proof });
   } catch (error) {
-    if (endedByWake(error) && failures.every(({ error }) => endedByWake(error))) {
-      return { confirmed: false, wakeEnded: true };
+    if (endedByWake(error)) {
+      return failures.every(({ error }) => endedByWake(error))
+        ? { confirmed: false, wakeEnded: true }
+        : unavailablePageConsumers(failures, log);
     }
     if (failures.length) unavailablePageConsumers(failures, log);
     throw error;
@@ -637,7 +648,7 @@ async function provePageConsumers({
   const contextReceipts = results.filter((result) => result.kind === "context").map((result) => result.receipt);
   const { readSettingsPublication } = require("./settings-publication");
   if (now() >= deadline) return { confirmed: false, wakeEnded: true };
-  return withinDeadline(deadline - now(), () =>
+  return withinWakeDeadline(deadline - now(), () =>
     firestore.runTransaction(async (nativeTransaction) => {
       const transaction = settingsProofTransaction(nativeTransaction);
       let accepted;
