@@ -23,6 +23,7 @@ describe("the first load of Boardwalk", () => {
   it("counts the staff home, which is the first page of most visits", () => {
     expect(
       rulesInFirstLoad({
+        "index.js": { type: "chunk", isEntry: true, imports: [], moduleIds: ["/repo/admin/src/main.tsx"] },
         "home.js": { type: "chunk", imports: ["rules.js"], moduleIds: ["/repo/admin/src/routes/DashboardRoute.tsx"] },
         "rules.js": rules,
       }),
@@ -36,10 +37,19 @@ describe("the first load of Boardwalk", () => {
           type: "chunk",
           isEntry: true,
           imports: [],
-          moduleIds: ["/repo/packages/content-core/src/record-kinds.ts"],
+          moduleIds: ["/repo/admin/src/main.tsx", "/repo/packages/content-core/src/record-kinds.ts"],
         },
         "page.js": { type: "chunk", imports: ["rules.js"], moduleIds: [] },
         "rules.js": rules,
+      }),
+    ).toEqual([]);
+  });
+
+  it("leaves a build without the Boardwalk entry alone, such as the gallery", () => {
+    expect(
+      rulesInFirstLoad({
+        "gallery.js": { ...rules, isEntry: true },
+        "home.js": { ...rules, moduleIds: ["/repo/admin/src/routes/DashboardRoute.tsx", ...rules.moduleIds] },
       }),
     ).toEqual([]);
   });
