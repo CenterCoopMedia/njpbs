@@ -96,7 +96,7 @@ it.each(["blocks", "metadata"] as const)("still reviews %s on an unchanged servi
 it("compares the complete outgoing Home shelf request, preserving locked blocks and their order", async () => {
   const locked = { ...createBlock("headline", "locked"), data: { text: "Locked recovery text", level: 2 } };
   const shelf = { ...createBlock("promotion_playlist", "shelf"), order: 11 };
-  const document = { id: "home", template: "home", status: "draft", blocks: [locked, shelf], version: 3 };
+  const document = { id: "home", title: "Home", template: "home", status: "draft", blocks: [locked, shelf], version: 3 };
   fixture.get.mockResolvedValue({ success: true, found: true, document });
   render(<ContentTab principal={{ id: "editor", grants: [{ role: "editor" }] }} surface={{ kind: "page", pageId: "home", section: "home" }} />);
   await screen.findByText("Save owners ready");
