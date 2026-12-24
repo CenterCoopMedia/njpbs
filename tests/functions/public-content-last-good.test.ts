@@ -562,8 +562,9 @@ it.each(["before", "during"])("keeps a durable Post withdrawal ahead of R2 (%s s
   store.get = async key => { const object = await get(key); marker = postMarker; return object; };
   const { worker } = postWorker(lastGood, { readWithdrawal: async () => marker });
   const result = await worker.fetch(new Request(target.origin + postPath));
-  expect(result!.status).toBe(410);
-  expect(result!.headers.get("x-njpbs-content-source")).toBe("durable-post-withdrawal");
+  expect(result!.status).toBe(503);
+  expect(result!.headers.get("x-njpbs-content-source")).toBeNull();
+  expect(await result!.text()).toBe("Content is being updated.");
 });
 
 it.each(["new artifact", "HEAD", "query", "credential"])("keeps the Post fallback boundary: %s", async mode => {
