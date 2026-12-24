@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Readers can find a program on the Watch programs page",
+  "body": "The Watch programs page has a field that finds a program by the words in its title or description, and a link for each letter. On a phone, each program is a row, so the list is less than half as long. On the coverage map, station names are larger and no longer print over each other. On a phone, the map names the full-power stations, and it names any other station when a reader selects it.",
+  "prs": []
+}
