@@ -42,6 +42,8 @@ const SCHEDULED_STORIES = 25;
 const SCHEDULED_PUBLISH_ACTOR = "system:scheduler";
 const OWN_VIDEOS_PER_SOURCE = 12;
 const OWN_IMAGES = 12;
+// Archived stories and deleted files take places in a page. This many pages is the end of the search.
+const MAX_PAGES = 10;
 const OPEN_UPLOADS = 100;
 const RECENT_TRANSCRIPTS = 50;
 const TRANSCRIPTS_PER_READ = 50;
@@ -122,6 +124,19 @@ function transcriptState(jobs) {
   const failed = pick((job) => ["failed", "needs_reconciliation"].includes(job.phase));
   if (failed) return { state: "transcript_failed", at: isoString(failed.createdAt), fault: true };
   return null;
+}
+
+/** Reads page after page until `wanted` rows are usable, so that rows nobody sees do not empty a list. */
+async function readUsable(query, { pageSize, wanted, usable }) {
+  const rows = [];
+  let after = null;
+  for (let page = 0; page < MAX_PAGES && rows.length < wanted; page += 1) {
+    const { docs } = await (after ? query.startAfter(after) : query).limit(pageSize).get();
+    rows.push(...docs.flatMap((document) => usable(document) ?? []));
+    if (docs.length < pageSize) break;
+    after = docs.at(-1);
+  }
+  return rows;
 }
 
 async function openUploads({ firestore, uid, sources, now }) {
@@ -241,35 +256,30 @@ async function videoRows({ firestore, uid, sources, mayRequestTranscript }) {
 }
 
 async function imageRows({ firestore, user, log }) {
-  let snapshot;
+  const audioReadAdmitted = isAudioReadAdmitted(user);
+  const usable = (document) => {
+    const asset = mediaAssetSummary(document.id, document.data());
+    if (!asset || asset.kind !== "image") return null;
+    if (!mayUseMedia(user.principal, asset.category, asset.kind, audioReadAdmitted)) return null;
+    return {
+      id: asset.id,
+      kind: "image",
+      title: asset.name,
+      state: "uploaded",
+      at: isoString(document.get("createdAt")),
+    };
+  };
   try {
-    snapshot = await firestore
-      .collection("media_assets")
-      .where("createdBy", "==", user.uid)
-      .orderBy("createdAt", "desc")
-      .limit(OWN_IMAGES)
-      .get();
+    return await readUsable(
+      firestore.collection("media_assets").where("createdBy", "==", user.uid).orderBy("createdAt", "desc"),
+      { pageSize: OWN_IMAGES, wanted: ROWS_PER_GROUP, usable },
+    );
   } catch (error) {
     // A new index needs time to build on each site. Until then the list has no images.
     if (error?.code !== FIRESTORE_FAILED_PRECONDITION && error?.code !== "failed-precondition") throw error;
     log.warn("Your work has no images: the index is not ready");
     return [];
   }
-  const audioReadAdmitted = isAudioReadAdmitted(user);
-  return snapshot.docs.flatMap((document) => {
-    const asset = mediaAssetSummary(document.id, document.data());
-    if (!asset || asset.kind !== "image") return [];
-    if (!mayUseMedia(user.principal, asset.category, asset.kind, audioReadAdmitted)) return [];
-    return [
-      {
-        id: asset.id,
-        kind: "image",
-        title: asset.name,
-        state: "uploaded",
-        at: isoString(document.get("createdAt")),
-      },
-    ];
-  });
 }
 
 async function readableSources({ firestore, user, registry, isApprovedActiveAccountFn }) {
@@ -385,21 +395,24 @@ async function readStories({ firestore, user, hiddenPostId, now, limit }) {
   if (!mayReachContentRead(user.principal) || !mayReadSomeContentRecord(user.principal)) {
     return { drafts: [], published: [] };
   }
-  const lastEditedBy = (uid, limit) =>
+  const lastEditedBy = (uid) =>
     firestore
       .collection("cmsPosts")
       .where("updatedBy", "==", uid)
       .orderBy("updatedAt", "desc")
-      .limit(limit)
-      .select(...STORY_FIELDS)
-      .get();
+      .select(...STORY_FIELDS);
+  const usable = (document) => {
+    const story = storyFromDocument(document, user.principal, hiddenPostId);
+    return story && story.summary.status !== "archived" ? story : null;
+  };
   const [own, scheduled] = await Promise.all([
-    lastEditedBy(user.uid, OWN_STORIES),
-    lastEditedBy(SCHEDULED_PUBLISH_ACTOR, SCHEDULED_STORIES),
+    readUsable(lastEditedBy(user.uid), { pageSize: OWN_STORIES, wanted: OWN_STORIES, usable }),
+    lastEditedBy(SCHEDULED_PUBLISH_ACTOR).limit(SCHEDULED_STORIES).get(),
   ]);
-  const stories = [...own.docs, ...scheduled.docs.filter((row) => row.get("createdBy") === user.uid)].flatMap(
-    (document) => storyFromDocument(document, user.principal, hiddenPostId) ?? [],
-  );
+  const stories = [
+    ...own,
+    ...scheduled.docs.filter((row) => row.get("createdBy") === user.uid).flatMap((row) => usable(row) ?? []),
+  ];
 
   // Order by the last edit, so a date in the future does not hold the first place.
   const drafts = stories
@@ -433,7 +446,6 @@ async function readStories({ firestore, user, hiddenPostId, now, limit }) {
       ({ summary, stored }) =>
         summary.publishedSourceVersion !== undefined &&
         isoString(stored.published.publishedAt) &&
-        summary.status !== "archived" &&
         (stored.publiclyVisible === true || (stored.publiclyVisible === undefined && summary.status === "published")),
     )
     .sort((left, right) => time(right.stored.published.publishedAt) - time(left.stored.published.publishedAt));
