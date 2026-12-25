@@ -8,7 +8,7 @@ settings and triggers in place.
 | Service | Source | Retained deployment |
 | --- | --- | --- |
 | Media mail forwarding | `site/worker-media-fanout/` | Worker version 1, one Email Routing rule |
-| Station subdomain redirects | `site/worker-subdomain-redirects/` | Worker version 2, nine routes |
+| Station subdomain redirects | `site/worker-subdomain-redirects/` | Worker version 2, seven routes |
 | Former domain redirect | `site/worker-newnjpbs-redirect/` | Worker version 1, apex and www routes |
 | Billing budget control | `infrastructure/billing-kill-switch/` | Function revision `billingkillswitch-00008-juv`, existing Pub/Sub trigger |
 

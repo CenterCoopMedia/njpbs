@@ -10,8 +10,6 @@
     { "pattern": "schedule.njpbs.org/*", "zone_name": "njpbs.org" },
     { "pattern": "support.njpbs.org/*", "zone_name": "njpbs.org" },
     { "pattern": "donate.njpbs.org/*", "zone_name": "njpbs.org" },
-    { "pattern": "video.njpbs.org/*", "zone_name": "njpbs.org" },
-    { "pattern": "watch.njpbs.org/*", "zone_name": "njpbs.org" },
     { "pattern": "give.njpbs.org/*", "zone_name": "njpbs.org" },
     { "pattern": "kids.njpbs.org/*", "zone_name": "njpbs.org" },
     { "pattern": "live.njpbs.org/*", "zone_name": "njpbs.org" }
