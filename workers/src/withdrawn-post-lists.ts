@@ -1,6 +1,6 @@
 import { postRoutePaths, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import { PUBLIC_SITE_ORIGIN } from "../../packages/content-core/src/public-pages";
-import type { PublicFeedItem } from "../../packages/content-core/src/rss-feed-packet";
+import type { PublicFeedItem, RssFeed } from "../../packages/content-core/src/rss-feed-packet";
 import type { ReadAbsence } from "./public-absence";
 import type { WithdrawnSlugs } from "./durable-post-withdrawals";
 
@@ -67,7 +67,8 @@ function namesPage(text: string, { address, copies }: Format, pages: ReadonlySet
     })
   );
 }
-/** Drops each item of a top-level JSON list that belongs to a withdrawal. */
+/** Drops each item of a top-level JSON list that belongs to a withdrawal. The feeds of the RSS catalog name their
+ * stories by position in `entries`, so the positions follow the entries that stay. */
 function withoutJsonEntries(text: string, withdrawn: (item: unknown) => boolean): string | null {
   let value: unknown;
   try {
@@ -76,14 +77,22 @@ function withoutJsonEntries(text: string, withdrawn: (item: unknown) => boolean)
     return null;
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  return JSON.stringify(
-    Object.fromEntries(
-      Object.entries(value).map(([key, field]) => [
-        key,
-        Array.isArray(field) ? field.filter((item) => !withdrawn(item)) : field,
-      ]),
-    ),
+  const positions = new Map<number, number>();
+  if ("entries" in value && Array.isArray(value.entries))
+    value.entries.forEach((item, position) => {
+      if (!withdrawn(item)) positions.set(position, positions.size);
+    });
+  const kept = Object.fromEntries(
+    Object.entries(value).map(([key, field]) => [
+      key,
+      Array.isArray(field) ? field.filter((item) => !withdrawn(item)) : field,
+    ]),
   );
+  if (Array.isArray(kept.feeds))
+    kept.feeds = kept.feeds.map((feed: Partial<RssFeed>) =>
+      feed.entries ? { ...feed, entries: feed.entries.flatMap((position) => positions.get(position) ?? []) } : feed,
+    );
+  return JSON.stringify(kept);
 }
 function feedItemId(entry: unknown): string {
   const item = entry && typeof entry === "object" && "item" in entry ? entry.item : entry;
