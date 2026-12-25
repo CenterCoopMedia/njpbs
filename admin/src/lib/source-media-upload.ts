@@ -1,5 +1,5 @@
 import { measureUsage, VIDEO_START_ACTIONS, VIDEO_TRANSFER_ACTIONS } from "./boardwalk-usage";
-import { postFunction } from "./functions";
+import { HttpError, postFunction } from "./functions";
 import { recordReportRequest } from "./report-diagnostics";
 import type { SourceMediaAssetSummary, SourceMediaMarker } from "./source-media";
 import { delay, whenItsTurn } from "./wait-for-turn";
@@ -275,22 +275,33 @@ function requestVideoUploadStart(...[token, sourceId, file, metadata, options = 
   }, options.signal);
 }
 
-export function cancelVideoUpload(
+/**
+ * A lost answer to a signing request leaves an old session version here. The server refuses it and
+ * answers with the current one, so the cancel is sent once more.
+ */
+export async function cancelVideoUpload(
   token: string | null | (() => Promise<string>),
   sourceId: string,
   session: VideoUploadSession,
 ) {
-  return controlRequest(async (signal) => {
-    const idToken = typeof token === "function" ? await token() : token;
-    signal.throwIfAborted();
-    return postFunction<{ success: true; canceled: true }>(
-      "cmsCancelSourceMediaUpload",
-      idToken,
-      { sourceId, sessionId: session.sessionId, version: session.version },
-      {},
-      { appCheck: true, signal },
-    );
-  });
+  const cancel = (version: number) =>
+    controlRequest(async (signal) => {
+      const idToken = typeof token === "function" ? await token() : token;
+      signal.throwIfAborted();
+      return postFunction<{ success: true; canceled: true }>(
+        "cmsCancelSourceMediaUpload",
+        idToken,
+        { sourceId, sessionId: session.sessionId, version },
+        {},
+        { appCheck: true, signal },
+      );
+    });
+  try {
+    return await cancel(session.version);
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 409 || typeof error.data.version !== "number") throw error;
+    return cancel(error.data.version);
+  }
 }
 
 type TransferVideoRequest = Parameters<typeof transferVideoOnce>[0];

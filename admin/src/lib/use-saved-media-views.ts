@@ -9,6 +9,7 @@ import {
   type SavedMediaViewSurface,
 } from "./saved-media-views";
 import { loadMediaLibraryViews, mutateMediaLibraryViews } from "./saved-media-view-store";
+import { failureMessage } from "./upload-failure";
 
 export interface SavedMediaViewsConfiguration {
   userId: string;
@@ -62,9 +63,9 @@ function stateFor(session: AccountSession | null): ControllerState {
 }
 
 function message(error: unknown): string {
-  return error instanceof SavedMediaViewValidationError || error instanceof Error
+  return error instanceof SavedMediaViewValidationError
     ? error.message
-    : "Your saved views could not be stored.";
+    : failureMessage(error, "Your saved views could not be stored. Try again.");
 }
 
 /** One lazy, account-scoped controller shared by Filter and Display. */

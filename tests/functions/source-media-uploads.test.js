@@ -102,6 +102,9 @@ it("resumes a pinned render copy across requests and recovers the winning condit
   send.mockClear();
   expect(await uploader.copyClip(mediaSource, request, output, { claimUpload, clearUpload })).toEqual(saved);
   expect(send).toHaveBeenCalledTimes(2);
+  send.mockResolvedValueOnce({ VersionId: "another-version", ContentLength: 1 });
+  await expect(uploader.copyClip(mediaSource, request, output, { claimUpload, clearUpload })).rejects.toMatchObject({
+    status: 409, message: expect.stringMatching(/^The exported clip file is not available\. Save a new export/) });
 });
 
 function fakeFirestore(initial = {}, { createErrorAfterCommit = false } = {}) {

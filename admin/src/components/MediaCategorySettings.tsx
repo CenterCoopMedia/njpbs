@@ -9,6 +9,7 @@ import type {
 import { AsyncActionButton, Button, InlineMessage, Panel, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { focusIsLost } from "../lib/focus-lost";
+import { failureMessage } from "../lib/upload-failure";
 
 export interface MediaCategorySettingsTransport {
   load: () => Promise<ListMediaCategoriesResponse>;
@@ -126,9 +127,7 @@ export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTra
       setError(
         status === 412
           ? "This category changed. Reload the registry before saving."
-          : mutationError instanceof Error
-            ? mutationError.message
-            : "The media category could not be saved.",
+          : failureMessage(mutationError, "The media category could not be saved. Try again."),
       );
       return false;
     } finally {

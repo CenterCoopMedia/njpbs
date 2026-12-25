@@ -722,7 +722,8 @@ Open **Transcript** or **Create a clip** to see the last confirmed status:
 | Finalizing | The service is checking and saving the result. |
 | Ready | The saved result is available. |
 | Failed | Processing stopped. Follow the help shown with the status. |
-| Needs attention | The result needs an administrator's check before another run. |
+| Needs attention | The transcript result needs an administrator's check before another run. |
+| Checking the result | Boardwalk could not confirm yet how a clip export ended. It checks again every 15 minutes. |
 | Expired | The clip is no longer available. Export the range again if needed. |
 
 Boardwalk shows only stages reported by the service. Some jobs do not report
@@ -1057,8 +1058,9 @@ You can request several exports, one after another. Boardwalk starts up to five
 of yours at a time. The others stay queued and start by themselves, the oldest
 first. The daily limits for web MP4 clips are 300 per person and 1,200 across
 the library. They reset at midnight UTC: 8 p.m. EDT or 7 p.m. EST. Only confirmed
-failures offer **Retry clip**. If the job's result is uncertain, report its
-reference so an administrator can check it before another conversion starts.
+failures offer **Retry clip**. If the result is uncertain, the clip shows
+**Checking the result**. Boardwalk checks it again every 15 minutes, and you do
+not need to do anything. Then the clip is ready, or you can retry it.
 **Retry clip** uses that failed export's saved range, resolution and quality,
 even if you changed the current selection. To use different settings, select
 **Export clip** for a new export.

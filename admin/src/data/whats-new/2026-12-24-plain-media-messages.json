@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Clearer messages when a video or media request fails",
+  "body": "A failed cancel, a replacement that did not start, and a clip that could not be saved now say what happened and what to do next. These messages no longer show error text from the browser.",
+  "prs": []
+}
