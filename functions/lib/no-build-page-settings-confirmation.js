@@ -892,12 +892,17 @@ async function provePageConsumers({
         "consumerReceipts.pages": consumer,
         "consumerReceipts.home": consumer,
         "consumerReceipts.posts": consumer,
-        consumerConfirmationPendingAt: FieldValue.delete(),
+        ...(cardFilesOpen(accepted.queue) ? {} : { consumerConfirmationPendingAt: FieldValue.delete() }),
       });
       return { confirmed: true };
     }),
   );
 }
+
+/** The lists and files of a card update are not complete, so a newer site update can still interrupt it. Its row stays
+ * on the scan until then, also when its Page, Home and Post proof passed first. */
+const cardFilesOpen = (queue) =>
+  Boolean(queue.libraryCardPublication) && ["pending", "publishing"].includes(queue.status);
 
 // A settings or library card publication can settle before its consumers confirm, and it leaves the aggregate
 // alias list when the shared context moves on. Its marker keeps it on this bounded scan until its receipts are
@@ -1003,7 +1008,7 @@ async function confirmPendingContextConsumers({
           (queue.status === "cancelled" ||
             ended ||
             replaced ||
-            receipted ||
+            (receipted && !cardFilesOpen(queue)) ||
             publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha);
         transaction.update(row.ref, {
           consumerConfirmationPendingAt: done ? FieldValue.delete() : FieldValue.serverTimestamp(),

@@ -126,6 +126,32 @@ describe("build-free approved library publication", () => {
     expect((await db.doc("system/publicDeployment/contexts/public").get()).data()?.revision).toBe(10);
   }, 60_000);
 
+  it("continues an interrupted card whose page proof passed before its files were built", async () => {
+    const first = (await invoke("sponsor")).body.publication.queueId;
+    const { rendererSha, contextRevision, contextDigest } = (await cardRow(first)).libraryCardPublication;
+    const receipt = { rendererSha, contextRevision, contextDigest, verifiedAt: Date.now() };
+    await db.doc(`cmsPublishQueue/${first}`).update({ consumerReceipts: { pages: receipt, home: receipt, posts: receipt } });
+    await scan();
+    expect(await cardRow(first)).toMatchObject({ status: "pending", consumerConfirmationPendingAt: expect.anything() });
+    await invoke("newsletter");
+    await completeContext();
+    await scan();
+    const { successorOperationId } = await cardRow(first);
+    expect(await cardRow(successorOperationId)).toMatchObject({ status: "pending", libraryCardPublication: { originalOperationId: first } });
+  }, 60_000);
+
+  it("lets a card with complete files finish its own page proof after a newer site update", async () => {
+    const first = (await invoke("sponsor")).body.publication.queueId;
+    await completeContext();
+    await invoke("newsletter");
+    await completeContext();
+    expect(cards.libraryCardReceipt(await cardRow(first)).status).toBe("pending");
+    await scan();
+    expect((await cardRow(first)).successorOperationId).toBeUndefined();
+    expect(await cardRow(first)).toMatchObject({ status: "success", consumerConfirmationPendingAt: expect.anything() });
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
+  }, 60_000);
+
   it("keeps an interrupted card on the scan while publishing is paused", async () => {
     const first = (await invoke("sponsor")).body.publication.queueId;
     await invoke("newsletter");

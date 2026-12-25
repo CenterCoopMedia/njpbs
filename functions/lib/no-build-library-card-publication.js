@@ -270,7 +270,11 @@ async function resumeInterruptedLibraryCard({ firestore, operationId }) {
     const revision = context.data()?.revision;
     const release = deployment.data()?.activeCommitSha;
     const identity = accepted.queue.libraryCardPublication;
-    if (identity.contextRevision === revision && identity.rendererSha === release) return { waiting: false };
+    // An update that a newer one did not cancel finishes its own proof, unless a release replaced its renderer.
+    const interrupted = contextSuperseded(accepted.queue)
+      ? revision > identity.contextRevision
+      : identity.rendererSha !== release;
+    if (!interrupted) return { waiting: false };
     const runtime = { owner: "cloudflare", release };
     const complete = await completedContextInTransaction({
       firestore,
