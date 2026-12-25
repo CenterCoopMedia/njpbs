@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { afterAll, beforeAll, expect, it } from "vitest";
-import { buildSearchIndex, writeSearchFiles } from "../scripts/build-with-production-sync.mjs";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { buildSearchIndex, searchThatNeedsItsFiles, writeSearchFiles } from "../scripts/build-with-production-sync.mjs";
 import { decodePagefindFragment } from "../src/lib/pagefind-index";
 
 // Written in neither address order nor its reverse.
@@ -61,6 +62,31 @@ it("gives equal search files for equal pages, whatever order the disk holds them
     .sort((one, other) => one.position - other.position);
   expect(numbered.every(({ position }) => position > 0)).toBe(true);
   expect(numbered.map(({ url }) => url)).toEqual([...slugs].sort().map((slug) => `/posts/${slug}/`));
+});
+
+it("reports a search that misses an index file, so the page does not say that a word has no results", async () => {
+  const files = await build("missing", pages);
+  let missing = false;
+  vi.stubGlobal("fetch", async (input: string) => {
+    const name = String(input).split("?")[0].split("/pagefind/")[1];
+    return new Response(missing && name.startsWith("index/") ? "Not found" : new Uint8Array(files.get(name)!));
+  });
+  const report = vi.spyOn(console, "error").mockImplementation(() => {});
+  const pagefind = await import(pathToFileURL(path.join(root, "missing/pagefind/pagefind.js")).href);
+  await pagefind.options({ basePath: "https://example.org/pagefind/" });
+  expect((await pagefind.search("budget")).results.length).toBeGreaterThan(0);
+  missing = true;
+  await pagefind.destroy();
+  await pagefind.options({ basePath: "https://example.org/pagefind/" });
+  await expect(pagefind.search("budget")).rejects.toThrow();
+  expect(report).toHaveBeenCalledWith(expect.stringContaining("Failed to load the index chunk"));
+  vi.unstubAllGlobals();
+  report.mockRestore();
+});
+
+it("stops the build at a changed Pagefind script", () => {
+  const script = (text: string) => [{ path: "pagefind-worker.js", content: Buffer.from(text) }];
+  expect(() => searchThatNeedsItsFiles(script("const other = 1;"))).toThrow("pagefind-worker.js no longer reports");
 });
 
 it("stops the build at a search file that is empty or not whole, and names it", async () => {

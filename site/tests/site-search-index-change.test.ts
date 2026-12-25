@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 // Pagefind keeps the index that it loaded first. A publish removes the files of that index.
-const site = vi.hoisted(() => ({ entry: "first", loaded: "", restarts: 0 }));
+// The site can name the old index until a read of a file that is gone.
+const site = vi.hoisted(() => ({ entry: "first", files: "first", stays: false, loaded: "", restarts: 0, searches: 0 }));
 vi.mock("/pagefind/pagefind.js", () => ({
   destroy: async () => {
     site.restarts += 1;
@@ -15,8 +16,12 @@ vi.mock("/pagefind/pagefind.js", () => ({
     site.loaded ||= site.entry;
     const name = site.loaded;
     const data = async () => ({ url: `/${name}/`, meta: { title: name }, excerpt: "Text" });
-    // With an old index, Pagefind reports no error and finds nothing.
-    return { results: name === site.entry ? [{ id: "en_1", data }] : [] };
+    site.searches += 1;
+    if (name !== site.files) {
+      if (!site.stays) site.entry = site.files;
+      throw new Error("invalid gzip data");
+    }
+    return { results: [{ id: "en_1", data }] };
   },
 }));
 vi.mock("../src/lib/analytics-consent", () => ({ recordSiteSearch: vi.fn() }));
@@ -47,7 +52,7 @@ it("searches in the present index when a publish replaced the one that the page 
   await finds("first");
   await finds("first");
   expect(site.restarts).toBe(0);
-  site.entry = "second";
+  site.entry = site.files = "second";
   await finds("second");
   await finds("second");
   expect(site.restarts).toBe(1);
@@ -55,4 +60,20 @@ it("searches in the present index when a publish replaced the one that the page 
   entryFails = true;
   await finds("second");
   expect(site.restarts).toBe(1);
+  entryFails = false;
+  // The site still names the second index, and its files are gone.
+  site.files = "third";
+  site.searches = 0;
+  await finds("third");
+  expect(site).toMatchObject({ restarts: 2, searches: 2 });
+  // A second failure ends the search. The page must not say that the word has no results.
+  site.files = "fourth";
+  site.stays = true;
+  site.searches = 0;
+  root.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+  await vi.waitFor(() => expect(root.querySelector(".search-status")!.textContent).toContain("Search could not load."));
+  expect(site.searches).toBe(2);
+  expect(root.querySelector<HTMLElement>("[data-search-recovery]")!.hidden).toBe(false);
+  site.stays = false;
+  await finds("fourth");
 });

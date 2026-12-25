@@ -40,17 +40,20 @@ function loadIndex(): Promise<SearchIndex> {
 }
 
 let indexEntry: string | undefined;
+/** Counts the starts of Pagefind, so two searches that fail together start it again only once. */
+let indexStarts = 0;
 /**
  * A publish replaces the search index and removes the files of the one before. Pagefind reads the entry
- * file only once, and it shows fewer results without an error when an old file is gone. So a page that
- * stays open starts Pagefind again when the entry file changed.
+ * file only once, so a page that stays open starts Pagefind again when the entry file changed. A search
+ * that failed names the start that it used: Pagefind keeps a failed file, so only a new start reads it again.
  */
-async function loadPresentIndex(): Promise<SearchIndex> {
+async function loadPresentIndex(failedStart?: number): Promise<SearchIndex> {
   const entry = await fetch("/pagefind/pagefind-entry.json", { signal: AbortSignal.timeout(ENTRY_LIMIT_MS) })
     .then((response) => (response.ok ? response.text() : undefined))
     .catch(() => undefined);
-  if (entry && entry !== indexEntry) {
-    indexEntry = entry;
+  if ((entry && entry !== indexEntry) || failedStart === indexStarts) {
+    indexEntry = entry ?? indexEntry;
+    indexStarts += 1;
     // The next search waits for this too, so none starts in the index that goes away.
     const loaded = indexPromise;
     indexPromise = loaded
@@ -72,6 +75,18 @@ const ENTRY_LIMIT_MS = 2_000;
 /** Result files stop here, so the page can still show the files that are ready. */
 const RESULT_FILES_LIMIT_MS = 8_000;
 
+async function searchPresentIndex(term: string, filters: Record<string, string>) {
+  let start: number | undefined;
+  const run = async () => {
+    const index = await loadPresentIndex(start);
+    start = indexStarts;
+    return Object.keys(filters).length ? index.search(term || null, { filters }) : index.search(term);
+  };
+  // The site can name the old index for some seconds after its files are gone. The failed read of an old
+  // file ends that, so the second try gets the present index.
+  return run().catch(run);
+}
+
 async function loadResults(term: string, limit: number, filters: Record<string, string>, spanish: boolean) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
@@ -79,10 +94,7 @@ async function loadResults(term: string, limit: number, filters: Record<string, 
   });
   expired.catch(() => {});
   try {
-    const index = await loadPresentIndex();
-    const search = Object.keys(filters).length
-      ? await index.search(term || null, { filters })
-      : await index.search(term);
+    const search = await searchPresentIndex(term, filters);
     const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
     const results: SearchResult[] = [];
     let next = 0;

@@ -49,6 +49,7 @@ import {
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
+const SEARCH_ENTRY_PATH = "/pagefind/pagefind-entry.json";
 const MEANING_INDEX_PATH = "/search/meaning-index.json";
 /** Files that hold text of other pages. This Worker filters them by the source of the text. */
 const isSearchTextPath = (path: string) => path === MEANING_INDEX_PATH || path.startsWith("/pagefind/");
@@ -103,7 +104,7 @@ type Dependencies = {
   rendererReady?: boolean;
   recordRendererReady?: boolean;
   readRecordAuthority?(path: string): Promise<RecordRouteAuthority | null>;
-  cache: Pick<Cache, "match" | "put">;
+  cache: Pick<Cache, "match" | "put" | "delete">;
   /** A proof request's cache namespace must also isolate its in-flight reads. */
   authorityScope?: object;
   getDecision(path: string, method: string, options?: NoBuildPostReadOptions): Promise<NoBuildPostReply>;
@@ -1751,8 +1752,14 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       } catch {
         return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
       }
-      if (!path || !publicRecordFamily(path))
-        return retain(request, await unlessUnpublished(request, path, await readPublic(request, path)));
+      if (!path || !publicRecordFamily(path)) {
+        const response = await unlessUnpublished(request, path, await readPublic(request, path));
+        // The kept entry file can name an index that a newer one replaced (#2466). A search file that is gone
+        // ends that answer, so the next search reads the present entry.
+        if (response?.status === 404 && path?.startsWith("/pagefind/"))
+          await timed(dependencies.cache.delete(keyFor(SEARCH_ENTRY_PATH, "GET")), 100).catch(() => false);
+        return retain(request, response);
+      }
       // No record or index can have this address, so no withdrawal can either.
       if (!/^\/(?:programs|shows|events)\/$/.test(path) && !isRecordPath(path)) return null;
       // Unknown withdrawal state refuses every Record answer, live or static.
