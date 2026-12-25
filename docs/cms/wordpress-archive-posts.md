@@ -104,6 +104,13 @@ published Post has. It leaves out stories that are already Posts.
   one small database for the search, the feed and the sitemap (`cms-api/src/spotlight-stories.ts`). It needs
   `CMS_DEV_API_ORIGIN` and `CMS_EDGE_ORIGIN_SECRET`. Run it after each archive load. Later publishes and
   removals change the database without this script.
+- `scripts/fill-spotlight-files.mjs archive.ndjson --project njpbs-site-dev --apply` tells the same database where each
+  file of the old site is now. It needs the same two variables. A picture counts when a published story shows it.
+  Run it after the files and the stories are loaded. Old file addresses then lead to the media store.
+- `workers/src/old-spotlight-site.ts` is the Worker for the hosts of the old site. It asks the public Worker where
+  an old path leads and sends the reader there in one step. An address without a page leads for the moment to the
+  same path here. `workers/wrangler.old-spotlight.jsonc` has no route: nobody deploys or attaches it before the day
+  of the move is approved.
 - The feed is `/njspotlight/feed/`, and each topic has one at `/njspotlight/topics/<topic>/feed/`. Both hold the ten
   newest stories without videos, with the IDs of the old site. The old feed of a section or tag leads there.
 - `packages/content-core/src/spotlight-old-lists.ts` knows the lists of the old site. A list of a year, a month or a

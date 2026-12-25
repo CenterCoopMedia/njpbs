@@ -31,6 +31,7 @@ import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
 import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
 import {
+  handleSpotlightFiles,
   handleSpotlightPodcast,
   handleSpotlightStories,
   readSpotlightStories,
@@ -674,6 +675,18 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   async getSpotlightStoryAtOldPath(path: string): Promise<string | null> {
     if (!spotlightPages(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     return this.env.SPOTLIGHT_STORIES.getByName("published").storyAtOldPath(path);
+  }
+
+  /** The slug of the story that had this number in WordPress, or null. */
+  async getSpotlightStoryWithOldNumber(number: number): Promise<string | null> {
+    if (!spotlightPages(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").storyWithOldNumber(number);
+  }
+
+  /** The present address of the file that had this path on the old site, or null. */
+  async getSpotlightFileAtOldPath(path: string): Promise<string | null> {
+    if (!spotlightPages(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").fileAtOldPath(path);
   }
 
   /** The address name of the topic page for a tag of the old site, or null. */
@@ -1387,6 +1400,8 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       // The Functions and the fill script save the published NJ Spotlight stories here.
       if (pathname === "/_internal/spotlight-stories" && env.SPOTLIGHT_STORIES)
         return handleSpotlightStories(request, env.CMS_EDGE_ORIGIN_SECRET, env.SPOTLIGHT_STORIES);
+      if (pathname === "/_internal/spotlight-files" && env.SPOTLIGHT_STORIES)
+        return handleSpotlightFiles(request, env.CMS_EDGE_ORIGIN_SECRET, env.SPOTLIGHT_STORIES);
       // The stories are public, so this read needs no sign-in.
       if (
         spotlightPages(pageReaderEnvironment(env)) &&

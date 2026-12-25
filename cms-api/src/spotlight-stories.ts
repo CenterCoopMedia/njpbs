@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { archiveTitleKey } from "../../packages/content-core/src/archive-authors";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
 import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
+import { oldFileKeys } from "../../packages/content-core/src/spotlight-old-files";
 import { podcastShow } from "../../packages/content-core/src/spotlight-podcasts";
 import { hasServerCredential } from "./record-code";
 
@@ -36,6 +37,8 @@ export type SpotlightStoryRow = {
   oldPaths: string[];
   body: string;
 };
+/** The old addresses of files, by the key that `oldFileKeys` makes. The last part of a run removes the rows of other runs. */
+export type SpotlightFileChanges = { run: string; files: { key: string; url: string }[]; last: boolean };
 /** Without a row, readers no longer see the story. */
 export type SpotlightStoryChange = { id: string; row: SpotlightStoryRow | null };
 
@@ -190,6 +193,7 @@ export class SpotlightStories extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS topic_name_letters ON topic_name (${LETTERS});
       CREATE TABLE IF NOT EXISTS old_path (path TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS old_path_story ON old_path (n);
+      CREATE TABLE IF NOT EXISTS old_file (key TEXT PRIMARY KEY, url TEXT NOT NULL, run TEXT NOT NULL) WITHOUT ROWID;
       CREATE VIRTUAL TABLE IF NOT EXISTS story_text USING fts5(
         title, byline, summary, body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2'
       );
@@ -307,6 +311,34 @@ export class SpotlightStories extends DurableObject<Env> {
       path,
     );
     return story?.slug ?? null;
+  }
+
+  /** The story with this number in WordPress, as its short address names it. */
+  storyWithOldNumber(number: number): string | null {
+    const [story] = this.ctx.storage.sql.exec<{ slug: string }>(
+      "SELECT slug FROM story WHERE id = ?",
+      ARCHIVE_ID + number,
+    );
+    return story?.slug ?? null;
+  }
+
+  /** The present address of the file that had this path on the old site. */
+  fileAtOldPath(pathname: string): string | null {
+    for (const key of oldFileKeys(pathname)) {
+      const [file] = this.ctx.storage.sql.exec<{ url: string }>("SELECT url FROM old_file WHERE key = ?", key);
+      if (file) return file.url;
+    }
+    return null;
+  }
+
+  /** Saves one part of the old file addresses, and returns the number of files. */
+  saveFiles({ run, files, last }: SpotlightFileChanges): number {
+    const { sql } = this.ctx.storage;
+    this.ctx.storage.transactionSync(() => {
+      for (const { key, url } of files) sql.exec("INSERT OR REPLACE INTO old_file VALUES (?, ?, ?)", key, url, run);
+      if (last) sql.exec("DELETE FROM old_file WHERE run != ?", run);
+    });
+    return sql.exec<{ total: number }>("SELECT count(*) AS total FROM old_file").one().total;
   }
 
   /**
@@ -620,6 +652,17 @@ export async function handleSpotlightStories(
       { status: 422, headers: { "cache-control": "no-store" } },
     );
   const total = await stories.getByName("published").save(changes);
+  return Response.json({ total }, { headers: { "cache-control": "no-store" } });
+}
+
+/** Saves the old addresses of the files, from scripts/fill-spotlight-files.mjs. */
+export async function handleSpotlightFiles(
+  request: Request,
+  secret: string,
+  stories: DurableObjectNamespace<SpotlightStories>,
+): Promise<Response> {
+  if (request.method !== "POST" || !hasServerCredential(request, secret)) return new Response(null, { status: 403 });
+  const total = await stories.getByName("published").saveFiles((await request.json()) as SpotlightFileChanges);
   return Response.json({ total }, { headers: { "cache-control": "no-store" } });
 }
 

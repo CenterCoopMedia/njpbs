@@ -2,6 +2,7 @@ import { withUnavailableReason } from "./public-unavailable-reason";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { archiveOrganization } from "../../packages/content-core/src/archive-authors";
 import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
+import { oldFileKeys } from "../../packages/content-core/src/spotlight-old-files";
 import { oldListPath, oldPageStandIn } from "../../packages/content-core/src/spotlight-old-lists";
 
 interface OldLinkReaders {
@@ -9,6 +10,8 @@ interface OldLinkReaders {
   boardwalk: string;
   /** The slug of the story that had this path. */
   storyAt(path: string): Promise<string | null>;
+  /** The present address of the file that had this path. */
+  fileAt(path: string): Promise<string | null>;
   /** The address name of the topic page for an old tag. */
   topicOfTag(tag: string): Promise<string | null>;
   /** The author page at this path, or the address that it moved to. */
@@ -34,10 +37,25 @@ const SENT_ON = new Map([
   ["/2020/09/tracking-the-coronavirus-in-new-jersey/", "/2023/06/live-updates-tracking-the-coronavirus-in-new-jersey/"],
 ]);
 
+const SHORT_SPECIAL = /^\/((?:[\w-]+_)?roundtable|ets_symposium|christie_reading-[\w-]+|([\w-]+?)[_-]video\d+)\/?$/;
+
+/** The pages and videos of old roundtables also had an address without the folders before their name. */
+export function specialPaths(pathname: string): string[] {
+  const [, name, series] = SHORT_SPECIAL.exec(pathname) ?? [];
+  if (!name) return [];
+  const folders = series ? ["", `${series}_roundtable/`, `${series}_symposium/`, `${series}/`] : [""];
+  return folders.map((folder) => `/special/${folder}${name}/`);
+}
+
 async function newPath(
   pathname: string,
-  { storyAt, topicOfTag, readAuthor, readPage }: OldLinkReaders,
+  { storyAt, fileAt, topicOfTag, readAuthor, readPage }: OldLinkReaders,
 ): Promise<string | null> {
+  if (oldFileKeys(pathname).length) return fileAt(pathname);
+  for (const path of specialPaths(pathname)) {
+    const slug = await storyAt(path);
+    if (slug) return `/njspotlight/${slug}/`;
+  }
   // Each section and tag of the old site had a feed below its own address.
   const [, section] = /^(.+)\/feed\/?$/.exec(pathname) ?? [];
   const storyPath = oldStoryPath(pathname);

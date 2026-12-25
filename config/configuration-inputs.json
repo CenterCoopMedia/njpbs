@@ -94,7 +94,7 @@
     },
     {
       "suppliers": ["worker-binding"],
-      "names": ["MEDIA_FANOUT_ADDRESS", "MEDIA_FANOUT_RECIPIENTS_JSON"]
+      "names": ["MEDIA_FANOUT_ADDRESS", "MEDIA_FANOUT_RECIPIENTS_JSON", "SITE_ORIGIN"]
     },
     {
       "suppliers": ["process-environment"],

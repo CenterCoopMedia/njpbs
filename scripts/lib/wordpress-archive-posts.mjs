@@ -3,6 +3,7 @@
 
 import { createRequire } from "node:module";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics.ts";
+import { uploadKeys, uploadPath } from "../../packages/content-core/src/spotlight-old-files.ts";
 import { oldListPath } from "../../packages/content-core/src/spotlight-old-lists.ts";
 import { DEV_TARGETS } from "../assert-dev-cms-targets.mjs";
 import { ArchiveInputError, sha256 } from "./wordpress-archive-interchange.mjs";
@@ -227,27 +228,7 @@ export function preferredSlug(story) {
   return isMintablePostSlug(slug) ? slug : mintablePostSlugRoot(termLabel(story.title) || story.slug);
 }
 
-/** The path that identifies an upload, without the host, the site folder or a size suffix. */
-/** A file's place in the WordPress upload folder, or null for an address outside it. */
-export function uploadPath(url) {
-  let path = /\/uploads\/(?:sites\/\d+\/)?([^?#]+)/.exec(url)?.[1];
-  if (!path) return null;
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // A stray percent sign is part of the file name.
-  }
-  path = path.trim();
-  return path.split(/[\\/]/).includes("..") ? null : path;
-}
-
-/** The paths that a file address can stand for: the file itself, then its original. */
-export function uploadKeys(url) {
-  const path = uploadPath(url);
-  if (!path) return [url];
-  const original = path.replace(/-\d+x\d+(?=\.\w+$)/, "");
-  return [...new Set([path, original, original.replace(/(?=\.\w+$)/, "-scaled")])];
-}
+export { uploadKeys, uploadPath };
 
 /**
  * Finds a registered asset by any address WordPress gave its file: resized copies, the

@@ -41,6 +41,8 @@
     "site/worker-subdomain-redirects/wrangler.json",
     "site/worker/wrangler.toml",
     "workers/wrangler.jsonc",
+    "workers/wrangler.old-spotlight.dev.jsonc",
+    "workers/wrangler.old-spotlight.jsonc",
     "workers/wrangler.preview.dev.jsonc",
     "workers/wrangler.preview.jsonc",
     "workers/wrangler.staff-preview.dev.jsonc",

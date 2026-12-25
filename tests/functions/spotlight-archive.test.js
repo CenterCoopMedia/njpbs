@@ -8,10 +8,11 @@ import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copySpotlightArchiveMedia } from "../../scripts/copy-spotlight-archive-media.mjs";
 import { fillSpotlightStories } from "../../scripts/fill-spotlight-stories.mjs";
+import { fillSpotlightFiles } from "../../scripts/fill-spotlight-files.mjs";
 import { importSpotlightArchive } from "../../scripts/import-spotlight-archive.mjs";
 import { indexSpotlightAuthors } from "../../scripts/index-spotlight-authors.mjs";
 import { importArchivePosts } from "../../scripts/import-wordpress-archive-posts.mjs";
-import { uploadPath } from "../../scripts/lib/wordpress-archive-posts.mjs";
+import { archiveMediaAssetId, uploadPath } from "../../scripts/lib/wordpress-archive-posts.mjs";
 import { projectPublishedPostRead } from "../../site/src/lib/published-post-shadow.ts";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 
@@ -485,7 +486,20 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   await firestore.doc("system/publicDeployment").set({ ...initialPublicDeploymentPointer(), activeGeneration: 1,
     lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline",
     activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: "a".repeat(40), mediaLifecycleReady: true });
+  // An old file address leads to the file as soon as a story shows it.
+  expect(await fillSpotlightFiles({ firestore, file: fixture })).toEqual({ addresses: 0, notShown: 1, applied: false });
   await importSpotlightArchive({ firestore, file: fixture, apply: true });
+  const parts = [];
+  const save = async (part) => parts.push(part) && part.files.length;
+  expect(await fillSpotlightFiles({ firestore, file: fixture, save })).toEqual({ addresses: 2, notShown: 0, applied: true });
+  expect(parts).toEqual([{ run: expect.any(String), last: true,
+    files: ["train.jpg", "/assets/20/0501/1200"].map(key =>
+      ({ key, url: expect.stringMatching(/^https:\/\/media\.njpbs\.org\/cms-media\/.+\.jpg$/) })) }]);
+  // Staff took the story to a Post and removed it, so its photo has no readers.
+  const post = firestore.doc(`cmsPosts/${id}`);
+  await post.set({ firstPublishedAt: "2026-12-01T12:00:00.000Z", publiclyVisible: false });
+  expect(await fillSpotlightFiles({ firestore, file: fixture })).toMatchObject({ addresses: 0, notShown: 1 });
+  await post.delete();
   const { assets } = await readArchiveStory(firestore, slug);
   expect(assets).toEqual([expect.objectContaining({ width: 800, url: expect.stringContaining("https://media.njpbs.org/") })]);
   expect((await firestore.collection("media_assets").get()).size).toBe(0);
@@ -524,6 +538,34 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   expect(await again()).toMatchObject({ copied: 0, alreadyStored: 1 });
   expect(await load()).toEqual([]);
   await rm(uploads, { recursive: true });
+});
+
+it("leads the address before an edit to the edited file, unless it fits two files", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-files-"));
+  const file = join(folder, "edited.ndjson");
+  const uploads = "https://example.org/uploads/";
+  await writeChanged(file, { 63: { attachmentUrl: `${uploads}plan-e1579000000001.pdf`, guid: `${uploads}plan.pdf` } });
+  const lines = (await readFile(file, "utf8")).trimEnd().split("\n");
+  const { revision, ...first } = lines.map(line => JSON.parse(line)).find(({ postId }) => postId === "63");
+  const second = { ...first, postId: "65", attachmentUrl: `${uploads}plan-e1579000000002.pdf` };
+  const canonical = JSON.stringify(Object.fromEntries(Object.entries(second).sort(([a], [b]) => (a < b ? -1 : 1))));
+  const other = { ...second, revision: { ...revision, sha256: createHash("sha256").update(canonical).digest("hex") } };
+  const summary = JSON.parse(lines.pop());
+  summary.counts.attachment = 2;
+  const both = join(folder, "both.ndjson");
+  await writeFile(both, `${[...lines, JSON.stringify(other), JSON.stringify(summary)].join("\n")}\n`);
+  for (const row of [{ ...first, revision }, other])
+    await firestore.doc(`spotlightArchiveMedia/${archiveMediaAssetId("example-news", row.postId)}`).set({ record: {
+      archiveImport: { source: "example-news", postId: row.postId, revisionSha256: row.revision.sha256 },
+      lifecycle: "active", kind: "document", mimeType: "application/pdf", url: `https://media.njpbs.org/${row.postId}.pdf` } });
+  const addresses = async (from) => {
+    let found;
+    await fillSpotlightFiles({ firestore, file: from, save: async ({ files }) => (found = files.map(({ key }) => key)).length });
+    return found;
+  };
+  expect(await addresses(file)).toEqual(["plan-e1579000000001.pdf", "plan.pdf"]);
+  expect(await addresses(both)).toEqual(["plan-e1579000000001.pdf", "plan-e1579000000002.pdf"]);
+  await rm(folder, { recursive: true });
 });
 
 const oldUploads = "https://example.org/wp-content/uploads";

@@ -23,9 +23,14 @@ const row = (id: string, title: string, body = "") => ({
   oldPaths: [] as string[],
   body,
 });
-const post = (changes: unknown, headers: HeadersInit = { "x-njpbs-cms-edge": "fixture-edge" }, binding = true) =>
+const post = (
+  changes: unknown,
+  headers: HeadersInit = { "x-njpbs-cms-edge": "fixture-edge" },
+  binding = true,
+  rows = "stories",
+) =>
   createCmsApiHandler().fetch(
-    new Request("https://api.example.org/_internal/spotlight-stories", {
+    new Request(`https://api.example.org/_internal/spotlight-${rows}`, {
       method: "POST",
       headers,
       body: JSON.stringify(changes),
@@ -420,6 +425,39 @@ it("limits the searches of one connection, and has no answer outside development
     ADMIN_ORIGIN: "https://admin.njpbs.org",
   };
   expect(await reader(production).searchSpotlight(all, "192.0.2.4")).toBeNull();
+});
+
+it("knows where the files and the short addresses of the old site are now", async () => {
+  const save = async (body: unknown, headers?: HeadersInit) => {
+    const response = await post(body, headers, true, "files");
+    return response.ok ? ((await response.json()) as { total: number }).total : response.status;
+  };
+  const file = (name: string) => ({ key: `2020/05/${name}`, url: `https://media.example.org/${name}` });
+  expect(await save({ run: "1", files: [file("old.pdf")], last: true })).toBe(1);
+  expect(await save({ run: "2", files: [file("rail.jpg")], last: false })).toBe(2);
+  const legacy = { key: "/assets/12/0614/0121", url: "https://media.example.org/legacy.jpg" };
+  expect(await save({ run: "2", files: [file("bus-scaled.jpg"), legacy], last: true })).toBe(3);
+  expect(await save({ run: "3", files: [], last: true }, {})).toBe(403);
+  const at = (path: string) => reader().getSpotlightFileAtOldPath(path);
+  const uploads = "/wp-content/uploads/sites/123/2020/05";
+  const paths = [
+    `${uploads}/rail-300x200.jpg`,
+    `${uploads}/bus.jpg`,
+    "/assets/12/0614/0121/",
+    `${uploads}/old.pdf`,
+    "/2020/05/rail.jpg",
+  ];
+  expect(await Promise.all(paths.map(at))).toEqual([
+    "https://media.example.org/rail.jpg",
+    "https://media.example.org/bus-scaled.jpg",
+    "https://media.example.org/legacy.jpg",
+    null,
+    null,
+  ]);
+  await post([{ id: "wp-njspotlight-news-62", row: { ...row("wp-njspotlight-news-62", "Short"), slug: "short" } }]);
+  const short = (number: number) => reader().getSpotlightStoryWithOldNumber(number);
+  expect(await Promise.all([62, 63].map(short))).toEqual(["short", null]);
+  await post([{ id: "wp-njspotlight-news-62", row: null }]);
 });
 
 it("replaces the episodes of one show, and lists them with their stories", async () => {

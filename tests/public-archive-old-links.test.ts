@@ -12,6 +12,7 @@ const authors: Record<string, unknown> = {
   "/authors/staff-person/": { moved: "/authors/staff-person/njspotlight/", temporary: true },
 };
 const lists = {
+  fileAt: async (path: string) => (path.endsWith("/rail.jpg") ? "https://media.example.org/cms-media/rail.jpg" : null),
   boardwalk: "https://boardwalk.example.org",
   topicOfTag: async (tag: string) => (tag === "n-j" ? "nj" : null),
   readAuthor: async (path: string) => authors[path] ?? null,
@@ -34,6 +35,28 @@ it("leads an old address that finds nothing to its story", async () => {
   const response = await get("/2012/06/old-slug?a=1", storyAt);
   expect(storyAt).toHaveBeenCalledWith("/2012/06/old-slug/");
   expect([response!.status, response!.headers.get("location")]).toEqual([301, "/njspotlight/new-slug/?a=1"]);
+});
+
+it("finds the page of an old roundtable by its short name", async () => {
+  const full: Record<string, string> = {
+    "/clean_water_roundtable/": "/special/clean_water_roundtable/", "/roundtable/": "/special/roundtable/",
+    "/christie_reading-budget/": "/special/christie_reading-budget/",
+    "/clean_water-video2": "/special/clean_water_roundtable/clean_water-video2/",
+    "/ets_video1/": "/special/ets_symposium/ets_video1/", "/roundtable-video1/": "/special/roundtable/roundtable-video1/",
+    "/early_education-video1/": "/special/early_education-video1/",
+  };
+  for (const [short, path] of Object.entries(full)) {
+    const response = await get(short, async (asked) => (asked === path ? "found" : null));
+    expect([short, response?.headers.get("location")]).toEqual([short, "/njspotlight/found/"]);
+  }
+  expect(await get("/unknown-video1/", async () => null)).toBeNull();
+});
+
+it("leads an old file address to the file", async () => {
+  const storyAt = async () => "new-slug";
+  const paths = ["/wp-content/uploads/sites/123/2020/05/rail.jpg", "/assets/12/0614/rail.jpg", "/wp-content/uploads/2020/05/other.jpg", "/wp-content/themes/rail.jpg"];
+  expect(await Promise.all(paths.map(async (path) => (await get(path, storyAt))?.headers.get("location") ?? null)))
+    .toEqual(["https://media.example.org/cms-media/rail.jpg", "https://media.example.org/cms-media/rail.jpg", null, null]);
 });
 
 it("leaves every other request alone", async () => {
