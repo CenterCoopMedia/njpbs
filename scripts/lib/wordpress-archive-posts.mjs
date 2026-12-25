@@ -394,7 +394,7 @@ export function linkIndex({ stories, archive = stories, slugs, media }) {
       const { hostname, pathname } = URL.canParse(href) ? new URL(href) : {};
       if (OLD_SITE.test(hostname) && oldListPath(pathname)) return pathname;
       // One old link ends with a quotation mark that is not part of the file name.
-      return /\/wp-content\/uploads\//.test(href) ? media.find(href.replace(/"$/, ""))?.publicUrl : undefined;
+      return /\/wp-content\/uploads\//.test(href) ? media.find(href.replace(/%22$/, ""))?.publicUrl : undefined;
     },
   };
 }
