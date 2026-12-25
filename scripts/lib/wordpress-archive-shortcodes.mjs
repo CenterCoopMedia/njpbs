@@ -57,11 +57,33 @@ const blankLineParagraphs = (source) =>
     )
     .join("\n");
 
+// Players in the text that show the same video as the page's own player, which has the PBS number.
+// Neither address tells that number.
+const SAME_VIDEO = new Map([
+  ["Dkl1GdUPcmg", "2315761060"],
+  ["9TkJuzPPAVw", "2341046915"],
+  ["oxTEZ7pYVsdO7nxUp1r9hA", "2365043087"],
+  ["97v24_i2bp3Uhe9y1cHjWA", "2365163695"],
+  ["v1LIcZ2-mdm8vCLI_oa-rw", "2365407926"],
+  ["6zzg2GVaqedRvD9sn-OkMQ", "2365439302"],
+  ["sCiKFhasj6lwW6YAbdUWdg", "2365452675"],
+  ["E6FNeacBR3y00COt1zY_HA", "2365452690"],
+]);
+
 /** Replace `[name ...]body[/name]` when `paired`, else each `[name ...]`. */
 function replaceShortcode(html, name, paired, render) {
   const pattern = new RegExp(paired ? `${opening(name)}([\\s\\S]*?)\\[/(?:${name})\\]` : opening(name), "gi");
   return html.replace(pattern, (match, args = "", body) => render(attributes(args), body, args) ?? match);
 }
+
+/** The players of old YouTube codes, without a player that repeats the page's own video. */
+const textPlayers = (html, meta) =>
+  replaceShortcode(html, "youtube", false, ({ src }) => {
+    const [id] = /^[\w-]{11}(?=#!$|$)/.exec(src ?? "") ?? [];
+    return id ? `<iframe src="https://www.youtube.com/embed/${id}"></iframe>` : null;
+  }).replace(/<iframe\b[^>]*\bsrc=["'][^"']*\/(?:embed|partnerplayer)\/([\w-]+)[^>]*>\s*<\/iframe>/gi, (match, code) =>
+    SAME_VIDEO.has(code) && SAME_VIDEO.get(code) === meta._coveam_cove_player_id ? "" : match,
+  );
 
 export const letters = (text) => (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -532,5 +554,5 @@ export function storyBodyHtml(story, lookup) {
   if (transcript) after.push(`<h2>Transcript</h2>\n\n${transcript}`);
   for (const card of authorCards(story, lookup)) after.push(insert("bio_card", card));
   const parts = [...before, candidateFacts(story), html, ...after, specialContents(story, lookup)];
-  return { html: wordpressTypography(parts.filter(Boolean).join("\n\n")), inserts };
+  return { html: wordpressTypography(textPlayers(parts.filter(Boolean).join("\n\n"), meta)), inserts };
 }

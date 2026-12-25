@@ -133,6 +133,31 @@ it("reads the first row of a table head as its column names", () => {
   expect(blocks[0]).toMatchObject({ type: "data_table", data: { csv: '"Household","Income"\n"1","$1,775"' } });
 });
 
+it("shows the player of an old YouTube code", () => {
+  const { blocks, report } = convert(story("1", {
+    html: '<strong>WATCH VIDEO:</strong>\n\n[youtube src="-AbC123xYz_#!"] \n\n<em>A rehearsal.</em>\n[youtube src="AbC123xYz_0"]',
+  }));
+  expect(report.issues).toEqual([]);
+  expect(blocks.map(({ type, data }) => [type, data.url])).toEqual([
+    ["prose", undefined],
+    ["embed", "https://www.youtube-nocookie.com/embed/-AbC123xYz_"],
+    ["prose", undefined],
+    ["embed", "https://www.youtube-nocookie.com/embed/AbC123xYz_0"],
+  ]);
+});
+
+it("leaves out a player in the text that repeats the page's own video", () => {
+  const html = '<p>Text.</p><iframe src="http://video.pbs.org/partnerplayer/v1LIcZ2-mdm8vCLI_oa-rw%3D%3D/?start=0"></iframe>' +
+    '\n\n[youtube src="Dkl1GdUPcmg"]';
+  const types = (own) => convert(story("1", { postType: "njt_video", html, meta: { _coveam_cove_player_id: own } }))
+    .blocks.map(({ type }) => type);
+  expect(types("2365407926")).toEqual(["prose", "embed"]);
+  expect(types("2315761060")).toEqual(["prose", "embed"]);
+  // Another video, or none, at the top: the text keeps both.
+  expect(types("3000000001")).toEqual(["prose", "embed", "embed"]);
+  expect(types(undefined)).toEqual(["prose", "embed", "embed"]);
+});
+
 it("shows a link in place of a player that publishing refuses", () => {
   const { blocks, report } = convert(story("1", {
     postType: "podcast", html: "<p>Notes.</p>", meta: { podcast_iframe_url: "https://player.example.org/episode/7" },
