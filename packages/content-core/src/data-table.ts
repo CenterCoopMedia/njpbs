@@ -96,7 +96,9 @@ export function parseDataTableForEditing(csv: string): ParsedDataTable {
 /** Every cell of a table that staff still fill in: a header or a row can be empty. */
 export function parseDataTableDraft(csv: string): ParsedDataTable {
   const rows = csvRows(csv.replace(/^\uFEFF/, ""), true);
-  const headers = rows.shift() ?? [];
+  const headers = rows.shift();
+  if (!headers) throw new Error("Give each column a header in the first row.");
+  if (rows.length > 100) throw new Error("Use at most 100 data rows.");
   if (rows.some((row) => row.length !== headers.length))
     throw new Error("Use the same number of columns in every row.");
   return { headers, rows };

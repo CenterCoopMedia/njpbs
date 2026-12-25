@@ -140,6 +140,8 @@ export function outlineSummary(block: AdminBlock, pageId?: PublicPageId): string
     const count = Array.isArray(block.data.steps) ? block.data.steps.length : 0;
     return count ? `${count} ${count === 1 ? "story step" : "story steps"}` : "Add the first story step";
   }
+  if (block.type === "data_table" && typeof block.data.csv === "string" && block.data.csv.trim())
+    return String(block.data.title ?? "").trim() || "Data table without a title";
   if (block.type === "divider") return "Visual separator";
   if (block.type === "record_card") {
     const kind = typeof block.data.recordKind === "string" ? block.data.recordKind : "record";

@@ -871,6 +871,16 @@ describe("BlockEditor placement", () => {
       expect(onChange).toHaveBeenCalled();
     });
 
+    it("stays plain text in a code block", async () => {
+      const split = vi.fn(() => true);
+      const code = { type: "doc" as const, content: [{ type: "codeBlock", content: [{ type: "text", text: "a" }] }] };
+      render(<RichTextEditor value={code} onChange={vi.fn()} ariaLabel="Body" onPasteTables={split} />);
+      fireEvent.paste(screen.getByRole("textbox", { name: "Body" }), {
+        clipboardData: { getData: (type: string) => (type === "text/html" ? table : "Budget\tNewark") },
+      });
+      expect(split).not.toHaveBeenCalled();
+    });
+
     it("stays text when the editor refuses the blocks", async () => {
       const refuse = vi.fn(() => false);
       render(<RichTextEditor value={doc("Our story.")} onChange={vi.fn()} ariaLabel="Body" onPasteTables={refuse} />);

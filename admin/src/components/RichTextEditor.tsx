@@ -241,7 +241,9 @@ export function RichTextEditor({
           marked.parts = splitAtTables(view.state.tr.replaceSelection(slice).doc, marked.tables);
           return true;
         }
-        const found = pasteTables.current && markPastedTables(event.clipboardData?.getData("text/html") ?? "");
+        // A code block takes plain text only.
+        if (!pasteTables.current || view.state.selection.$from.parent.type.spec.code) return false;
+        const found = markPastedTables(event.clipboardData?.getData("text/html") ?? "");
         if (!found) return false;
         // The same paste again, with a mark in the place of each table. It ends in the branch above.
         const paste = (markedPaste.current = { tables: found.tables, parts: null as PastedPart[] | null });

@@ -97,5 +97,8 @@ describe("derived content outline", () => {
     expect(outlineSummary(block)).toBe("A long headline ".repeat(20).trim());
     expect(outlineSummary({ ...createBlock("image", "image"), data: { assetId: "opaque-id", alt: "Statehouse exterior" } })).toBe("Statehouse exterior");
     expect(outlineSummary(createBlock("divider", "line"))).toBe("Visual separator");
+    const table = (title: string) => ({ ...createBlock("data_table", "table"), data: { title, csv: "Town,2027\nNewark,5" } });
+    expect(outlineSummary(table(""))).toBe("Data table without a title");
+    expect(outlineSummary(table("School aid"))).toBe("School aid");
   });
 });

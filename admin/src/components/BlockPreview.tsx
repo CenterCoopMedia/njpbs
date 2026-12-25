@@ -11,7 +11,7 @@ import {
   type RichTextNode,
 } from "../../../packages/content-core/src/content-model";
 import { clampHeadingLevel, renderBlock } from "../../../packages/content-core/src/content-render";
-import { parseDataTable } from "../../../packages/content-core/src/data-table";
+import { parseDataTableDraft } from "../../../packages/content-core/src/data-table";
 import { scrollStoryParagraphs } from "../../../packages/content-core/src/scroll-story";
 import { pageSeedAsset } from "../../../packages/content-core/src/page-composition-seeds";
 import type { AdminBlock } from "../lib/block-factory";
@@ -125,7 +125,7 @@ function firstItems<T>(list: T[], count: number, complete: boolean) {
 function TablePreview({ data, complete }: { data: Record<string, unknown>; complete: boolean }) {
   let table;
   try {
-    table = parseDataTable(text(data.csv));
+    table = parseDataTableDraft(text(data.csv));
   } catch {
     return (
       <>
@@ -138,7 +138,7 @@ function TablePreview({ data, complete }: { data: Record<string, unknown>; compl
     <>
       <strong>{text(data.title) || "Data table"}</strong>
       <p>
-        {table.rows.length} rows · {table.headers.length} columns
+        {table.rows.length} {table.rows.length === 1 ? "row" : "rows"} · {table.headers.length} columns
       </p>
       <table>
         <thead>

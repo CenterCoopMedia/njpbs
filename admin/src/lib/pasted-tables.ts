@@ -3,8 +3,8 @@
 // in the place of each table, so ProseMirror puts the text where it belongs, and the resulting
 // document is cut at the marks.
 import type { Node as DocumentNode, ResolvedPos } from "@tiptap/pm/model";
-import { DATA_TABLE_FIELD_LIMITS } from "../../../packages/content-core/src/data-table";
-import type { RichTextDoc } from "../../../packages/content-core/src/content-model";
+import { DATA_TABLE_FIELD_LIMITS, parseDataTableDraft } from "../../../packages/content-core/src/data-table";
+import type { RichTextDoc, RichTextNode } from "../../../packages/content-core/src/content-model";
 import { serializeDataTable } from "./data-table-grid";
 import { typeWordMarkers } from "./pasted-html";
 
@@ -21,7 +21,10 @@ function cellText(cell: Element): string {
   const texts = copy.ownerDocument.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) texts.currentNode.nodeValue = texts.currentNode.nodeValue!.replace(/\s+/g, " ");
   for (const lineBreak of Array.from(copy.querySelectorAll("br"))) lineBreak.replaceWith("\n");
-  for (const block of Array.from(copy.querySelectorAll("p, div, li, h1, h2, h3, h4, h5, h6"))) block.append("\n");
+  for (const block of Array.from(copy.querySelectorAll("p, div, li, h1, h2, h3, h4, h5, h6"))) {
+    block.prepend("\n");
+    block.append("\n");
+  }
   return (copy.textContent ?? "")
     .split("\n")
     .map((line) => line.trim())
@@ -58,6 +61,12 @@ function readTable(table: HTMLTableElement): PastedTable | null {
   if (columns.length < 2 || !body.length) return null;
   const csv = serializeDataTable({ headers, rows: body });
   if (csv.length > DATA_TABLE_FIELD_LIMITS.csv || title.length > DATA_TABLE_FIELD_LIMITS.title) return null;
+  try {
+    parseDataTableDraft(csv);
+  } catch {
+    // The table has more rows or columns than the grid takes.
+    return null;
+  }
   return { title, csv };
 }
 
@@ -96,7 +105,17 @@ export function splitAtTables(document: DocumentNode, tables: readonly PastedTab
   const parts: PastedPart[] = [];
   const pushText = (from: number, to?: number) => {
     const text = document.cut(from, to);
-    if (text.textContent.trim()) parts.push(text.toJSON() as RichTextDoc);
+    if (!text.textContent.trim()) return;
+    const json = text.toJSON() as RichTextDoc;
+    parts.push(json);
+    // A numbered list that goes on after a table keeps its numbers.
+    const $from = document.resolve(from);
+    let node: RichTextNode = json;
+    for (let depth = 1; depth <= $from.depth; depth += 1) {
+      node = node.content![0];
+      if (node.type === "orderedList")
+        node.attrs = { ...node.attrs, start: Number(node.attrs?.start ?? 1) + $from.index(depth) };
+    }
   };
   let from = 0;
   for (const [index, table] of tables.entries()) {

@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { richTextExtensions } from "../src/lib/rich-text";
 import { cleanPastedHtml } from "../src/lib/pasted-html";
-import { markPastedTables } from "../src/lib/pasted-tables";
+import { markPastedTables, splitAtTables } from "../src/lib/pasted-tables";
 
 // Clipboard HTML in the shape each word processor writes (#5146). The expected documents are the
 // paragraphs of the source document, not the cleaner's output.
@@ -139,14 +139,38 @@ describe("pasting into a rich-text field", () => {
     ]);
   });
 
-  it("leaves tables that arrange a page, one column and one row as text", () => {
+  it("keeps lines of a cell apart", () => {
+    const html = "<table><tr><td>Town<div>County</div></td><td>2027</td></tr><tr><td>12<br>34</td><td>5</td></tr></table>";
+    expect(markPastedTables(html)?.tables[0].csv).toBe('"Town\nCounty",2027\n"12\n34",5');
+  });
+
+  it("goes on counting a list that a table divides", () => {
+    editor = new Editor({
+      extensions: richTextExtensions({}),
+      content: '<ol start="3" type="a"><li><p>One</p></li><li><p>Two</p></li><li><p>Three</p></li></ol>',
+    });
+    editor.commands.setTextSelection(editor.state.doc.textContent.indexOf("Two") + 9);
+    expect(editor.state.selection.$from.parent.textContent).toBe("Two");
+    editor.commands.setTextSelection(editor.state.selection.$from.end());
+    const row = "<tr><td>Town</td><td>Budget</td></tr>";
+    const marked = markPastedTables(`<table>${row + row}</table>`)!;
+    editor.view.pasteHTML(marked.html);
+    const [before, table, after] = splitAtTables(editor.state.doc, marked.tables)!;
+    expect(before).toMatchObject({ content: [{ attrs: { start: 3, type: "a" }, content: [{}, {}] }] });
+    expect(table).toEqual(marked.tables[0]);
+    expect(after).toMatchObject({ content: [{ attrs: { start: 5, type: "a" }, content: [{}] }] });
+  });
+
+  it("leaves tables that arrange a page, one row or column, and more than the grid takes as text", () => {
     const table = (rows: string, attributes = "") => `<table ${attributes}>${rows}</table>`;
     const row = "<tr><td>One</td><td>Two</td></tr>";
     expect(markPastedTables(table(row + row, "role=presentation"))).toBeNull();
     expect(markPastedTables(table(`<tr><td>${table(row + row)}</td><td>Side</td></tr>${row}`))).toBeNull();
     expect(markPastedTables(table(row))).toBeNull();
     expect(markPastedTables(table("<tr><td>One</td></tr><tr><td>Two</td></tr>"))).toBeNull();
-    expect(markPastedTables(`<p>Text</p>${table(row + row)}`)?.tables).toHaveLength(1);
+    expect(markPastedTables(table(row.repeat(102)))).toBeNull();
+    expect(markPastedTables(table(`<tr>${"<td>x</td>".repeat(13)}</tr>`.repeat(2)))).toBeNull();
+    expect(markPastedTables(`<p>Text</p>${table(row.repeat(101))}`)?.tables).toHaveLength(1);
   });
 
   it("keeps typed Word numbers in a field that has no lists", () => {
