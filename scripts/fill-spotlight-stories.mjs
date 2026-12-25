@@ -32,6 +32,9 @@ export async function fillSpotlightStories({ firestore, save }) {
   const ids = [...new Set([...archived.docs.map(({ id }) => id), ...replaced.keys(), ...own])];
   let shown = 0;
   let saved;
+  // The Post had a row of its own when staff published it before the story joined it.
+  const joined = [...replacements].map((id) => ({ id, row: null }));
+  for (let start = 0; save && start < joined.length; start += BATCH) await save(joined.slice(start, start + BATCH));
   for (let start = 0; start < ids.length; start += BATCH) {
     const batch = await saveCurrentStories(firestore, ids.slice(start, start + BATCH), save ?? (() => 0));
     shown += batch.shown;

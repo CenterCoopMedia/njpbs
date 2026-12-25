@@ -24,7 +24,14 @@ import {
 } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
-const { IMPORT_RECORDS, INDEX, STORIES, indexDocuments, indexRow } = require("../functions/lib/spotlight-archive.js");
+const {
+  IMPORT_RECORDS,
+  INDEX,
+  STORIES,
+  claimReplacement,
+  indexDocuments,
+  indexRow,
+} = require("../functions/lib/spotlight-archive.js");
 const { createPublishedSnapshot } = require("../functions/lib/publish-snapshot.js");
 const { blockContentError } = require("../functions/lib/block-content-validation.js");
 const { collectPublishedMediaUsage, mediaUsageDocument } = require("../functions/lib/media-usage.js");
@@ -77,6 +84,30 @@ const contentMark = ({ published, record: { permalink, legacyPath, postType, pos
     }),
   );
 
+/** Writes the search of the archive in Boardwalk again. Stories from earlier runs stay in it. */
+async function saveIndex(firestore) {
+  const all = await firestore.collection(STORIES).select("published.metadata").get();
+  const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
+  const state = firestore.doc(`${INDEX}/state`);
+  const revision = randomUUID();
+  // One write for each part: the whole archive is near the size limit of one request.
+  const parts = indexDocuments(rows);
+  for (const part of parts)
+    await state
+      .collection("parts")
+      .doc(`${revision}-${part.part}`)
+      .set({ ...part, revision });
+  // Remove only the parts that this run replaced, so a run beside it keeps its own.
+  const replaced = await firestore.runTransaction(async (tx) => {
+    const earlier = (await tx.get(state)).data()?.revision;
+    tx.set(state, { revision, parts: parts.length, stories: rows.length });
+    return earlier;
+  });
+  if (replaced)
+    for (const doc of (await state.collection("parts").where("revision", "==", replaced).get()).docs)
+      await doc.ref.delete();
+}
+
 export async function importSpotlightArchive({
   firestore,
   file,
@@ -107,6 +138,7 @@ export async function importSpotlightArchive({
     only,
     linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
+    held: posts,
   });
   const ofSource = async (collection, path, ...fields) => {
     const rows = firestore.collection(collection).where(`${path}sourceRef.source`, "==", context.source);
@@ -133,9 +165,10 @@ export async function importSpotlightArchive({
       throw new ArchiveInputError("The file does not have most of the archive. Use an export of all stories.");
     for (const id of missing) await name("notOnOldSite", id);
   }
-  const counts = { archived: 0, alreadyPosts: 0, review: {}, conversionIssues: {} };
+  const counts = { archived: 0, alreadyPosts: 0, unclearPosts: 0, review: {}, conversionIssues: {} };
   const writes = [];
   const loaded = [];
+  const joined = [];
   const writer = apply ? firestore.bulkWriter() : null;
   for (const story of context.stories) {
     const id = archivePostId(context.source, story.postId);
@@ -163,6 +196,19 @@ export async function importSpotlightArchive({
       await report({ postId: story.postId, action: "review", reason: built.error });
       if (held) await name("notLoaded", id, story);
       continue;
+    }
+    const post = context.inPosts.get(id);
+    if (post) {
+      // Staff published this story here too, and their Post stays. It gets the old addresses of the story.
+      counts.alreadyPosts++;
+      joined.push([id, { ...built.story.record, postId: post }]);
+      await report({ id, action: "joins-post", post, slug: built.story.slug });
+      continue;
+    }
+    // The story loads, and a person decides which Post is the same story.
+    if (context.unclear.has(id)) {
+      counts.unclearPosts++;
+      await report({ id, action: "unclear-post", posts: context.unclear.get(id), slug: built.story.slug });
     }
     const sha = contentMark(built.story);
     if (held) {
@@ -199,6 +245,7 @@ export async function importSpotlightArchive({
     stored.catch(() => {});
     await writer.close();
     await stored;
+    for (const [id, record] of joined) await claimReplacement(firestore, id, record);
     // Staff can take an address or remove a photo between the plan and the write. From here a new
     // Post sees the archive story and a photo in use cannot be removed, so one read of each finds
     // every such change. A rerun plans the story again.
@@ -232,27 +279,7 @@ export async function importSpotlightArchive({
     complete.catch(() => {});
     await marks.close();
     await complete;
-    // Stories from earlier runs stay searchable.
-    const all = await firestore.collection(STORIES).select("published.metadata").get();
-    const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
-    const state = firestore.doc(`${INDEX}/state`);
-    const revision = randomUUID();
-    // One write for each part: the whole archive is near the size limit of one request.
-    const parts = indexDocuments(rows);
-    for (const part of parts)
-      await state
-        .collection("parts")
-        .doc(`${revision}-${part.part}`)
-        .set({ ...part, revision });
-    // Remove only the parts that this run replaced, so a run beside it keeps its own.
-    const replaced = await firestore.runTransaction(async (tx) => {
-      const earlier = (await tx.get(state)).data()?.revision;
-      tx.set(state, { revision, parts: parts.length, stories: rows.length });
-      return earlier;
-    });
-    if (replaced)
-      for (const doc of (await state.collection("parts").where("revision", "==", replaced).get()).docs)
-        await doc.ref.delete();
+    await saveIndex(firestore);
   }
   const summary = {
     phase: apply ? "apply-complete" : "plan-complete",

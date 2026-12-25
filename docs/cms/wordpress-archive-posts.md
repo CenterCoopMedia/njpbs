@@ -90,7 +90,13 @@ published Post has. It leaves out stories that are already Posts.
   - Run the preview again after `--apply`. It names a changed story that staff opened during the load.
   - Repeat `--apply` after a run that stopped, because the search of the archive in Boardwalk comes last. Then run
     the author lists and the story database again.
-- Some stories are on the site twice: from NJ Spotlight and as an NJ PBS Post. The `replace` action of
+- Staff published some stories on this site too, with the NJ Spotlight label. The load finds such a Post by the
+  title and the day (at most one day apart), and does not store the story again. The Post stays as it is, with its
+  text and address. The old addresses of the story lead to it. The report names each pair as `joins-post`.
+  - When a story fits two Posts, or a Post fits two stories, the load stores the story and the report names it with
+    its Posts as `unclear-post`. A person decides about it.
+  - Keep the label on such a Post. Without it, the old addresses of the story lead to no page until the label is back.
+- Other stories are on the site twice: from NJ Spotlight and as an NJ PBS Post without the label. The `replace` action of
   `cmsSpotlightArchive` (`id` of the story, `post` and its `baseVersion`) saves the NJ Spotlight copy
   into the NJ PBS Post as a draft. After staff publish it, the Post keeps its address and version
   history, and `/posts/<slug>/` redirects to `/njspotlight/<slug>/`. The archive copy is not shown again.
