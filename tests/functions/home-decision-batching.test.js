@@ -111,6 +111,31 @@ it("shows Post publication, withdrawal, alias conflict and replacement changes w
   await firestore.doc("system/publicDeployment/contexts/public").update({ revision: FieldValue.increment(1) });
   expect((await call()).body.renderContext.posts).toHaveLength(19);
 });
+it("asks for the replacements in progress once, not once for each image", async () => {
+  const single = [];
+  const queries = [];
+  const run = firestore.runTransaction.bind(firestore);
+  firestore.runTransaction = (work, options) => run(transaction => {
+    const { get, getAll } = transaction;
+    transaction.get = target => {
+      (target.path ? single : queries).push(target.path ?? target._queryOptions.collectionId);
+      return get.call(transaction, target);
+    };
+    transaction.getAll = (...refs) => {
+      single.push(...refs.map(ref => ref.path));
+      return getAll.apply(transaction, refs);
+    };
+    return work(transaction);
+  }, options);
+  try {
+    expect((await call()).statusCode).toBe(200);
+  } finally {
+    delete firestore.runTransaction;
+  }
+  expect(single.filter(path => path?.startsWith("media_assets_public/")).length).toBeGreaterThan(1);
+  expect(single.filter(path => path?.startsWith("system/media/replacements/"))).toEqual([]);
+  expect(queries.filter(name => name === "replacements")).toHaveLength(1);
+});
 it("reads the parts of Home that do not need each other at the same time", async () => {
   await seedOwnedHomeDecisionFixture(firestore);
   const settings = firestore.doc("cmsSettings/site-navigation").path;

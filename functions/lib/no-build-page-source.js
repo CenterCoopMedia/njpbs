@@ -11,7 +11,7 @@ const {
 } = require("./public-content-projection");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { assertMediaPublicationReady } = require("./public-deployment-pointer");
-const { mediaReplacementRef } = require("./media-replacement");
+const { pendingMediaReplacements } = require("./media-replacement");
 const { pagePublicationTarget } = require("./no-build-page-target");
 const { noteRecordClock } = require("./public-page-reuse");
 
@@ -43,24 +43,25 @@ async function readNoBuildPageProjectionInTransaction({ firestore, transaction, 
   const refs = assetIds.flatMap((id) => [
     firestore.doc(`media_assets/${id}`),
     firestore.doc(`media_assets_public/${id}`),
-    mediaReplacementRef(firestore, id),
   ]);
-  const media = refs.length ? await transaction.getAll(...refs) : [];
+  const [media, replacements] = refs.length
+    ? await Promise.all([transaction.getAll(...refs), pendingMediaReplacements(firestore, transaction)])
+    : [[], new Set()];
   let uploadedMediaReady = false;
-  if (assetIds.some((_id, index) => media[index * 3]?.data()?.source === "upload")) {
+  if (assetIds.some((_id, index) => media[index * 2]?.data()?.source === "upload")) {
     assertMediaPublicationReady((await transaction.get(firestore.doc("system/publicDeployment"))).data());
     uploadedMediaReady = true;
   }
   const assets = new Map(
     assetIds.map((assetId, index) => {
-      if (media[index * 3 + 2]?.exists) throw new PublicContentProjectionError("Page media replacement is pending");
+      if (replacements.has(assetId)) throw new PublicContentProjectionError("Page media replacement is pending");
       return [
         assetId,
         assertPublishedAssetProjection({
           assetId,
           owner: "published Page",
-          privateSnapshot: media[index * 3],
-          publicSnapshot: media[index * 3 + 1],
+          privateSnapshot: media[index * 2],
+          publicSnapshot: media[index * 2 + 1],
           uploadedMediaReady,
           requiresPdf: documentAssetIds.includes(assetId),
           requiresImage: imageAssetIds.includes(assetId),

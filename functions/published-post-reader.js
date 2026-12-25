@@ -736,12 +736,7 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
 }
 
 /** The authors and media of the selected Posts, under the same fences as one Post, by Post id. */
-async function readPostCardReplies({
-  firestore,
-  transaction,
-  selected,
-  readRefs = (refs) => transaction.getAll(...refs),
-}) {
+async function readPostCardReplies({ firestore, transaction, selected, reuse = (read) => read() }) {
   const cards = selected
     .filter((result) => result.kind === "snapshot")
     .map((result) => {
@@ -754,17 +749,17 @@ async function readPostCardReplies({
       }
       return { ...result, ...owner.card };
     });
-  const { mediaReplacementRef } = require("./lib/media-replacement");
+  const { pendingMediaReplacements } = require("./lib/media-replacement");
   const refs = cards.flatMap((card) => [
     ...card.authorIds.map((id) => firestore.doc(`cmsAuthorProfilesPublic/${id}`)),
-    ...card.assetIds.flatMap((id) => [
-      firestore.doc(`media_assets/${id}`),
-      firestore.doc(`media_assets_public/${id}`),
-      mediaReplacementRef(firestore, id),
-    ]),
+    ...card.assetIds.flatMap((id) => [firestore.doc(`media_assets/${id}`), firestore.doc(`media_assets_public/${id}`)]),
   ]);
   const uniqueRefs = [...new Map(refs.map((ref) => [ref.path, ref])).values()];
-  const snapshots = uniqueRefs.length ? await readRefs(uniqueRefs) : [];
+  const [snapshots, replacements] = uniqueRefs.length
+    ? await reuse(() =>
+        Promise.all([transaction.getAll(...uniqueRefs), pendingMediaReplacements(firestore, transaction)]),
+      )
+    : [[], new Set()];
   const rows = new Map(snapshots.map((snapshot) => [snapshot.ref.path, snapshot]));
   const uploadedMedia = cards.some((card) =>
     card.assetIds.some((id) => rows.get(`media_assets/${id}`).data()?.source === "upload"),
@@ -790,7 +785,7 @@ async function readPostCardReplies({
         }
       }
       const assets = projectPublishedPostAssets(card.assetIds, media, uploadedMediaReady, card.optional);
-      if (card.assetIds.some((id) => rows.get(mediaReplacementRef(firestore, id).path).exists)) {
+      if (card.assetIds.some((id) => replacements.has(id))) {
         throw Object.assign(new Error("Build-free Page context: Home Post media replacement is pending"), {
           status: 409,
         });
@@ -882,7 +877,7 @@ async function readLivePostIndex({
         firestore,
         transaction,
         selected,
-        readRefs: (refs) => readForPublicRevision(transaction, "post-index-records", () => transaction.getAll(...refs)),
+        reuse: (read) => readForPublicRevision(transaction, "post-index-records", read),
       });
       const chrome = await readPublishedChrome(firestore, transaction, now);
       const unique = (field) => [

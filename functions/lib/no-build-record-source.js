@@ -7,7 +7,7 @@ const { readPublicContextRevisionInTransaction, publicContextDigest } = require(
 const { validateNoBuildRecordSnapshot, recordSnapshotDigest, validRecordId } = require("./no-build-record-contract");
 const { publiclyVisible } = require("./public-video-references");
 const { parsePublishInstant } = require("./publish-instant");
-const { mediaReplacementRef } = require("./media-replacement");
+const { pendingMediaReplacements } = require("./media-replacement");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { selectedAssets } = require("./public-content-projection");
 const { readPublishedChrome, publicRichText } = require("../published-post-reader");
@@ -43,24 +43,21 @@ async function readRecordMediaInTransaction({ firestore, transaction, assetIds, 
     refuse("Invalid media roster.");
   const rows = await getAll(
     transaction,
-    assetIds.flatMap((id) => [
-      firestore.doc(`media_assets/${id}`),
-      firestore.doc(`media_assets_public/${id}`),
-      mediaReplacementRef(firestore, id),
-    ]),
+    assetIds.flatMap((id) => [firestore.doc(`media_assets/${id}`), firestore.doc(`media_assets_public/${id}`)]),
   );
-  const uploadedMediaReady = assetIds.some((_id, index) => rows[index * 3].data()?.source === "upload");
+  const replacements = assetIds.length ? await pendingMediaReplacements(firestore, transaction) : new Set();
+  const uploadedMediaReady = assetIds.some((_id, index) => rows[index * 2].data()?.source === "upload");
   if (uploadedMediaReady) assertMediaPublicationReady(pointer);
   const assets = new Map(
     assetIds.map((assetId, index) => {
-      if (rows[index * 3 + 2].exists) refuse("An image replacement is pending.");
+      if (replacements.has(assetId)) refuse("An image replacement is pending.");
       return [
         assetId,
         assertPublishedAssetProjection({
           assetId,
           owner: "published record",
-          privateSnapshot: rows[index * 3],
-          publicSnapshot: rows[index * 3 + 1],
+          privateSnapshot: rows[index * 2],
+          publicSnapshot: rows[index * 2 + 1],
           uploadedMediaReady,
         }),
       ];
