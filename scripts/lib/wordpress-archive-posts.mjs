@@ -453,15 +453,27 @@ const PLAYER =
   /^<iframe src="?([^"\s>]+)"?[^>]*><\/iframe>(?:\s*<p><a [^>]*>[^<]*<\/a> from <a [^>]*>[^<]*<\/a> on <a [^>]*>Vimeo<\/a>\.<\/p>)?$/;
 const playerUrl = ({ type, data }) => (type === "embed" ? data.url : type === "html" && PLAYER.exec(data.html)?.[1]);
 
+/** The parts of a player's address, one of which is the id of what it plays. */
+const playerIds = (block) => (playerUrl(block) || "").replace(/%[\da-f]{2}/gi, " ").split(/[^\w-]+/);
+
 /** Whether a block is the player of a video, recording or chart that no longer exists. */
-function playsGone(block, gonePlayers) {
-  const ids = playerUrl(block)
-    ? playerUrl(block)
-        .replace(/%[\da-f]{2}/gi, " ")
-        .split(/[^\w-]+/)
-    : [];
-  return ids.some((id) => gonePlayers.has(id));
-}
+const playsGone = (block, gonePlayers) => playerIds(block).some((id) => gonePlayers.has(id));
+
+// Players in the text that show the same video as the page's own player, which has the PBS number.
+// Neither address tells that number.
+const SAME_VIDEO = new Map([
+  ["Dkl1GdUPcmg", "2315761060"],
+  ["9TkJuzPPAVw", "2341046915"],
+  ["oxTEZ7pYVsdO7nxUp1r9hA", "2365043087"],
+  ["97v24_i2bp3Uhe9y1cHjWA", "2365163695"],
+  ["v1LIcZ2-mdm8vCLI_oa-rw", "2365407926"],
+  ["6zzg2GVaqedRvD9sn-OkMQ", "2365439302"],
+  ["sCiKFhasj6lwW6YAbdUWdg", "2365452675"],
+  ["E6FNeacBR3y00COt1zY_HA", "2365452690"],
+]);
+
+/** Whether a player in the text repeats the page's own video. */
+const repeatsLead = (block, own) => Boolean(own) && playerIds(block).some((id) => SAME_VIDEO.get(id) === own);
 
 /** A chart that NJ Spotlight kept on its own site. All of them are gone, and the converter drops their frames. */
 const OLD_CHART =
@@ -517,7 +529,7 @@ function convertWithPhotos(
   const player = converted.find((block) => playsGone(block, gonePlayers));
   const lost = player ? playerUrl(player) : OLD_CHART.exec(story.html)?.[1];
   const shown = converted
-    .filter((block) => !playsGone(block, gonePlayers))
+    .filter((block) => !playsGone(block, gonePlayers) && !repeatsLead(block, story.meta._coveam_cove_player_id))
     .map((block) => vimeoLine(block, linkedVideos) ?? block);
   const text = withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters));
   const blocks = ordered(lost || story.lostVideo ? withLostLine(story, text, lost ?? "") : text);
