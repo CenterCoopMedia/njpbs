@@ -100,23 +100,14 @@ export async function importSpotlightArchive({
     linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
   });
+  const ofSource = async (collection, path, ...fields) => {
+    const rows = firestore.collection(collection).where(`${path}sourceRef.source`, "==", context.source);
+    return new Map((await rows.select(...fields).get()).docs.map((doc) => [doc.id, doc.data()]));
+  };
   // What a load writes shows each change: in the text, a photo, a caption, an author or a link.
-  const held = changed
-    ? new Map(
-        (await firestore.collection(STORIES).select("sha256").get()).docs.map((doc) => [doc.id, doc.data().sha256]),
-      )
-    : null;
-  // The revision on the old site that the Post of each story comes from.
-  const records = changed
-    ? (
-        await firestore
-          .collection(IMPORT_RECORDS)
-          .where("sourceRef.source", "==", context.source)
-          .select("sourceRevision.sha256")
-          .get()
-      ).docs
-    : [];
-  const revisions = new Map(records.map((doc) => [doc.id, doc.data().sourceRevision?.sha256]));
+  const held = changed ? await ofSource(STORIES, "record.", "sha256", "record.sourceRevision") : null;
+  // The import record of a Post has the revision on the old site that the Post comes from.
+  const records = changed ? await ofSource(IMPORT_RECORDS, "", "sourceRevision") : null;
   const late = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, notLoaded: 0 };
   const name = (action, id, { title, permalink } = {}) => {
     late[action]++;
@@ -125,7 +116,7 @@ export async function importSpotlightArchive({
   if (held) {
     const inFile = new Set(context.stories.map(({ postId }) => archivePostId(context.source, postId)));
     // Some Posts are older than the archive, which has no copy of their story.
-    const known = new Set([...held.keys(), ...[...revisions.keys()].filter((id) => posts.has(id))]);
+    const known = new Set([...held.keys(), ...[...records.keys()].filter((id) => posts.has(id))]);
     const missing = [...known].filter((id) => !inFile.has(id));
     // Links and topics come from all stories, so an export of some days would change them.
     if (missing.length > known.size / 2)
@@ -151,7 +142,8 @@ export async function importSpotlightArchive({
     }
     if (posts.has(id)) {
       // Staff have this story in Boardwalk. A person decides about a change on the old site.
-      if (held && revisions.get(id) !== story.revision.sha256) await name("inBoardwalk", id, story);
+      if (held && records.get(id)?.sourceRevision?.sha256 !== story.revision.sha256)
+        await name("inBoardwalk", id, story);
       counts.alreadyPosts++;
       continue;
     }
@@ -164,7 +156,13 @@ export async function importSpotlightArchive({
     }
     const sha = contentMark(built.story);
     if (held) {
-      if (held.get(id) === sha) continue;
+      const { sha256: mark, record } = held.get(id) ?? {};
+      if (mark === sha) {
+        // Readers see no change. A later Edit takes this revision along, so it must be the latest one.
+        if (writer && record.sourceRevision.sha256 !== story.revision.sha256)
+          writes.push(writer.update(firestore.doc(`${STORIES}/${id}`), { "record.sourceRevision": story.revision }));
+        continue;
+      }
       await name(held.has(id) ? "changed" : "new", id, story);
     }
     counts.archived++;

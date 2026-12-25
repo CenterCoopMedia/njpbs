@@ -280,6 +280,21 @@ it("finds and loads only the stories that a new export changes", async () => {
   await writeChanged(file, { 62: { title: "New title" }, 64: planned });
   await run();
 
+  // Only the source of the text changes, so an Edit after this load starts from the new revision.
+  const spaced = { title: "New title", html: "<!-- wp:paragraph --><p>A &amp; B.</p><!-- /wp:paragraph -->\n\n" };
+  await writeChanged(file, { 62: spaced, 64: planned });
+  const revision = async () => (await stories.doc(id).get()).data().record.sourceRevision.sha256;
+  const before = await revision();
+  expect(await run()).toEqual(nothing);
+  const after = await revision();
+  expect(after).not.toBe(before);
+  expect(await readFile(file, "utf8")).toContain(after);
+  // The stories of another old site do not count.
+  await stories.doc("wp-other-1").set({ record: { sourceRef: { source: "other" } } });
+  expect(await run(false)).toEqual(nothing);
+  await stories.doc("wp-other-1").delete();
+  await writeChanged(file, { 62: { title: "New title" }, 64: planned });
+
   // The photo of the first story arrives, and then it gets a new description.
   await writeFile(join(folder, "train.jpg"),
     await sharp({ create: { width: 800, height: 400, channels: 3, background: "#246" } }).jpeg().toBuffer());
@@ -313,7 +328,8 @@ it("finds and loads only the stories that a new export changes", async () => {
   expect(await run()).toMatchObject({ late: { notOnOldSite: 2 }, archived: 0 });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(true);
 
-  for (const number of [1, 2, 3]) await stories.doc(`wp-example-news-${number}`).set({ slug: `story-${number}` });
+  for (const number of [1, 2, 3]) await stories.doc(`wp-example-news-${number}`).set({ slug: `story-${number}`,
+    record: { sourceRef: { source: "example-news" } } });
   await expect(run()).rejects.toThrow("Use an export of all stories");
 });
 
