@@ -40,6 +40,7 @@ import {
   isVerifiedLastGoodResponse,
   readAssetCodeGeneration,
   REPUBLISHED_AFTER_HEADER,
+  copyAfterWithdrawal,
   reportLastGoodRetentionFailure,
   type PublicContentLastGood,
 } from "./public-content-last-good";
@@ -75,6 +76,8 @@ const authorityScope = () => ({
 const sharedAuthority = authorityScope();
 const scopedAuthority = new WeakMap<object, typeof sharedAuthority>();
 
+/** What an answer that did not end said: a list has withdrawn items, or this record itself is not public. */
+type ObservedWithdrawal = "list" | "record";
 type Entry = (
   | {
       schemaVersion: 1;
@@ -90,7 +93,7 @@ type Entry = (
       expiresAt: number;
       catalogId: string;
       state: "unavailable";
-      withdrawalBlocked?: true;
+      withdrawalBlocked?: ObservedWithdrawal;
     }
 ) & { purgeFence?: string };
 type Dependencies = {
@@ -231,12 +234,18 @@ function blocksWithdrawalFallback(reply: NoBuildPostReply): boolean {
     reply.headers?.[UNAVAILABLE_REASON_HEADER] === "background-withdrawal-unverified"
   );
 }
-function observedWithdrawal(entry: Entry): boolean {
-  return entry.state === "unavailable"
-    ? entry.withdrawalBlocked === true
-    : entry.reply.kind === "background" &&
-        (blocksWithdrawalFallback(entry.reply) ||
-          entry.reply.headers?.["x-njpbs-background-withdrawal-revision"] !== undefined);
+/** The CMS said that this Program or Event is not public. */
+function recordAbsent(reply: NoBuildPostReply): boolean {
+  return reply.kind === "background" && reply.headers?.["x-njpbs-record-visible"] === "false";
+}
+function observedWithdrawal(entry: Entry): ObservedWithdrawal | undefined {
+  if (entry.state === "unavailable") return entry.withdrawalBlocked;
+  if (recordAbsent(entry.reply)) return "record";
+  return entry.reply.kind === "background" &&
+    (blocksWithdrawalFallback(entry.reply) ||
+      entry.reply.headers?.["x-njpbs-background-withdrawal-revision"] !== undefined)
+    ? "list"
+    : undefined;
 }
 function catalogPosts(reply: NoBuildPostReply) {
   if (reply.kind === "pass") return [];
@@ -327,8 +336,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     const path = publicPath(new URL(request.url).pathname);
     return path && ["GET", "HEAD"].includes(request.method) && filterableList(path) ? path : null;
   };
-  /** A 410, a 503 for unknown withdrawal state, or null when no withdrawal
-   * applies. Rejects when the route has no last-good authority. */
+  /** A 410, a 503 for unknown withdrawal state, the copy of a republished record, or null
+   * when no withdrawal applies. Rejects when the route has no last-good authority. */
   async function lastGoodWithdrawal(request: Request, path: string): Promise<Response | null> {
     const slug = postSlugForPath(path);
     if (slug) {
@@ -349,9 +358,22 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       return unknownRecord(request, path, "last-good-record-withdrawal-unknown");
     }
     if (!authority) throw new Error("Record withdrawal authority unavailable");
-    if (authority.withdrawal) return recordGone(authority.withdrawal);
+    if (authority.withdrawal) return republishedRecord(request, path);
     if (!authority.owned) throw new Error("Record namespace unavailable");
     return null;
+  }
+  /** The CMS gave no usable answer about a record that was withdrawn once. */
+  async function republishedRecord(request: Request, path: string): Promise<Response> {
+    try {
+      const copy = await copyAfterWithdrawal(
+        await storedCopy(request),
+        async () => (await recordAuthority(path))?.withdrawal,
+      );
+      if (copy) return copy;
+    } catch {
+      /* Unknown withdrawal state or storage never authorizes a copy. */
+    }
+    return unavailable(request, "last-good-record-withdrawal-unknown");
   }
   async function storedCopy(request: Request): Promise<Response | null> {
     if (!lastGoodPath(request) || !dependencies.lastGood) return null;
@@ -434,12 +456,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
   const current = (key: Request, entry: Entry) =>
     entry.purgeFence ? fencePresent(key, entry.purgeFence) : Promise.resolve(true);
-  const unavailableAuthority = (catalogId: string, withdrawal = false): Entry => ({
+  const unavailableAuthority = (catalogId: string, withdrawal?: ObservedWithdrawal): Entry => ({
     schemaVersion: 1,
     expiresAt: now() + FAILURE_TTL_MS,
     catalogId,
     state: "unavailable",
-    ...(withdrawal ? { withdrawalBlocked: true } : {}),
+    ...(withdrawal ? { withdrawalBlocked: withdrawal } : {}),
   });
 
   async function read(key: Request): Promise<Entry | undefined> {
@@ -664,7 +686,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     // A cold colo and a purged route must read current ownership before Assets
     // can answer. New Posts have no full-build detail to fall back to.
-    let withdrawal = false;
+    let withdrawal: ObservedWithdrawal | undefined;
     try {
       return await timed(
         (async () => {
@@ -673,7 +695,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           if ((await current(key, entry)) !== true) entry = await refresh(key, path, method, catalogId);
           return (await current(key, entry)) === true && (entry.state === "ready" || !withdrawal)
             ? entry
-            : unavailableAuthority(catalogId, withdrawal || observedWithdrawal(entry));
+            : unavailableAuthority(catalogId, observedWithdrawal(entry) ?? withdrawal);
         })(),
       );
     } catch {
@@ -761,11 +783,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   function republishedCopy(request: Request, path: string, slug: string, reason: UnavailableReason): Promise<Response> {
     return unlessWithdrawn(path, dependencies.readAbsence, async () => {
       try {
-        const copy = await storedCopy(request);
-        const confirmed = copy?.headers.get(REPUBLISHED_AFTER_HEADER);
-        // Read after the copy, so a withdrawal during the storage read wins.
-        if (copy && confirmed && (await dependencies.readWithdrawal!(slug))?.operationId === confirmed) return copy;
-        void copy?.body?.cancel().catch(() => {});
+        const copy = await copyAfterWithdrawal(await storedCopy(request), () => dependencies.readWithdrawal!(slug));
+        if (copy) return copy;
       } catch {
         /* Unknown withdrawal state or storage never authorizes a copy. */
       }
@@ -1230,20 +1249,26 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       declarations: DeclaredWithdrawal[],
       retryExpired = true,
       withdrawalObserved = false,
+      absenceObserved = false,
     ): Promise<Response | null> {
       let withdrawalKnown = true;
       let staticMiss: Response | undefined;
       // Static copies predate later withdrawals. Unknown durable state never
       // authorizes an Assets or last-good copy; fresh authority may still decide.
       const copy = (pending: boolean, codeRequest?: Request) =>
-        withdrawalObserved
-          ? unavailableWithoutCopy(request, "list-withdrawal-unknown")
-          : withdrawalKnown
-            ? assets(request, pending, codeRequest, staticMiss)
-            : // A fresh catalog without this Post sets codeRequest.
-              codeRequest && slug
-              ? unknownPost(request, slug)
-              : unavailable(request, "post-withdrawal-unknown");
+        absenceObserved
+          ? absent("post-withdrawal-retry")
+          : withdrawalObserved
+            ? unavailableWithoutCopy(request, "list-withdrawal-unknown")
+            : withdrawalKnown
+              ? assets(request, pending, codeRequest, staticMiss)
+              : // A fresh catalog without this Post sets codeRequest.
+                codeRequest && slug
+                ? unknownPost(request, slug)
+                : unavailable(request, "post-withdrawal-unknown");
+      // The CMS said in this request that the content is not public, so no copy can answer.
+      const absent = (reason: UnavailableReason) =>
+        unlessWithdrawn(path!, dependencies.readAbsence, async () => unavailableWithoutCopy(request, reason));
       const url = new URL(request.url);
       if (url.origin !== target.origin) return null;
       let path: string | null;
@@ -1323,6 +1348,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // A Post's own decision does not need the whole-site catalog, which can
       // fail for minutes after a release switch (#1061). Only Assets need it.
       if (catalog.state === "unavailable" && catalog.withdrawalBlocked) {
+        // A list can answer without its withdrawn items. An absent record is itself the withdrawn item.
+        if (catalog.withdrawalBlocked === "record") return absent("post-withdrawal-retry");
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
       if (catalog.state === "unavailable" && !slug) return copy(true);
@@ -1381,8 +1408,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         if (markerUnread) withdrawalKnown = false;
         void retained?.body?.cancel().catch(() => {});
       }
-      const withdrawn = route.reply.kind === "gone";
-      if (withdrawn && route.retryAt !== undefined) return unavailableWithoutCopy(request, "post-withdrawal-retry");
+      const withdrawn = route.reply.kind === "gone" || recordAbsent(route.reply);
+      if (withdrawn && route.retryAt !== undefined) return absent("post-withdrawal-retry");
       if (blocksWithdrawalFallback(route.reply)) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       const withdrawalHeader =
         route.reply.kind === "background" ? route.reply.headers?.["x-njpbs-background-withdrawal-revision"] : undefined;
@@ -1407,7 +1434,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const canReread = retryExpired && (requiredRevision === null || !!declared || !path.startsWith("/pagefind/"));
       const reread = (response: Response | null) => {
         void response?.body?.cancel().catch(() => {});
-        return publicReader.fetch(request, declarations, false, withdrawalObserved || requiredRevision !== null);
+        return publicReader.fetch(
+          request,
+          declarations,
+          false,
+          withdrawalObserved || requiredRevision !== null,
+          withdrawn,
+        );
       };
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
       const bound = catalog.state === "ready" ? catalog : route;
@@ -1518,7 +1551,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         if (requiredRevision !== null || withdrawalObserved)
           return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         if (proofCurrent) return unavailable(request, "post-decision-expired");
-        return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);
+        return withdrawn ? absent("post-retry-purged") : copy(true);
       }
       if (!response || useAssetsForUnavailablePost(response.status)) {
         return withdrawn ? unavailableWithoutCopy(request, "post-withdrawn-unrendered") : copy(false);
@@ -1541,7 +1574,19 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         reason !== "declared-withdrawal-invalid")
     )
       return response;
+    const recover = () => filteredCopy(request, path, response, reason, declarations);
+    // The filter checks what the page names. The content record says whether this Program or Event is itself public.
+    return isRecordPath(path) ? unlessWithdrawn(path, dependencies.readAbsence, recover) : recover();
+  }
 
+  /** The last prepared output, else the Assets copy, without withdrawn items; else the refusal itself. */
+  async function filteredCopy(
+    request: Request,
+    path: string,
+    refusal: Response,
+    reason: UnavailableReason,
+    declarations: DeclaredWithdrawal[],
+  ): Promise<Response> {
     // The retained aggregate may lag a withdrawal. Keep it outside the
     // current-authority cache so the next request can serve a filtered copy.
     const unconditioned = new Request(new URL(path, request.url));
@@ -1616,8 +1661,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     };
     const copy =
       (await qualify(retained, true)) ?? (await qualify(await dependencies.fetchAsset(unconditioned), false));
-    if (!copy) return unfilterable ? unavailable(request, "list-names-withdrawn-post") : response;
-    void response.body?.cancel().catch(() => {});
+    if (!copy) return unfilterable ? unavailable(request, "list-names-withdrawn-post") : refusal;
+    void refusal.body?.cancel().catch(() => {});
     if (copy.status !== 200 && copy.status !== 404) return withUnavailableReason(copy, "post-assets-unavailable");
     const headers = new Headers(copy.headers);
     headers.set("cache-control", "no-store");
@@ -1664,6 +1709,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           revision > marker.revision))
     );
   }
+  /** True when no current CMS answer decided this response: a refusal, or a copy that waits for one. */
+  function unansweredRecord(response: Response | null): boolean {
+    return response?.status === 503 || response?.headers.get("x-njpbs-publication-refresh") === "pending";
+  }
   /** Rejects when durable withdrawal state is unknown. */
   async function recordAuthority(path: string) {
     return await Promise.resolve().then(() => dependencies.readRecordAuthority?.(path) ?? null);
@@ -1691,28 +1740,45 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const marker = before?.withdrawal;
       // A compiled capability is default-off. R2 ownership is the dispatch hint;
       // it grants no content authority and makes unregistered routes cost no RPC.
-      if (dependencies.recordRendererReady !== true) return marker ? recordGone(marker) : null;
+      if (marker && (dependencies.recordRendererReady !== true || dependencies.rendererReady === false))
+        return unlessWithdrawn(path, dependencies.readAbsence, () => republishedRecord(request, path));
+      if (dependencies.recordRendererReady !== true) return null;
       if (before?.owned === false && !marker) return null;
       const response = await readPublic(request, path);
       let after: RecordRouteAuthority | null;
       try {
         after = await recordAuthority(path);
       } catch {
-        // A marker observed before or during the fallback keeps its 410.
-        if (marker) return recordGone(marker);
-        return response?.status === 410 &&
-          response.headers.get("x-njpbs-content-source") === "durable-record-withdrawal"
-          ? response
-          : unknownRecord(request, path, "record-withdrawal-unknown");
+        // Only a newer public answer outranks a marker observed before.
+        if (
+          marker &&
+          !unansweredRecord(response) &&
+          (response?.status === 410 || !outranksRecordWithdrawal(response, marker))
+        )
+          return recordGone(marker);
+        void response?.body?.cancel().catch(() => {});
+        return unknownRecord(request, path, "record-withdrawal-unknown");
       }
       const latest = after?.withdrawal;
       if (marker && !latest) return recordGone(marker);
+      if (latest && unansweredRecord(response)) {
+        // The marker stays after a republish, so it cannot say alone that the record is gone (#2429).
+        if (response!.status === 503 || response!.headers.get(REPUBLISHED_AFTER_HEADER) === latest.operationId)
+          return response;
+        void response!.body?.cancel().catch(() => {});
+        return unavailable(request, "last-good-record-withdrawal-unknown");
+      }
       if (latest && !outranksRecordWithdrawal(response, latest)) return recordGone(latest);
       if (latest && response?.status === 410) {
         const headers = new Headers(response.headers);
         headers.set("x-njpbs-durable-withdrawal-operation", latest.operationId);
         headers.set("x-njpbs-withdrawal-revision", String(latest.revision));
         return new Response(response.body, { status: response.status, headers });
+      }
+      if (latest && response?.status === 200) {
+        const headers = new Headers(response.headers);
+        headers.set(REPUBLISHED_AFTER_HEADER, latest.operationId);
+        return retain(request, new Response(response.body, { status: response.status, headers }));
       }
       return retain(request, response);
     },

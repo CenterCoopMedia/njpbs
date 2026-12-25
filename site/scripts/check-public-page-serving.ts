@@ -333,6 +333,15 @@ try {
   assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status, 200);
   assert.equal(JSON.parse(await (await withdrawalBucket.get(withdrawalKey))!.text()).withdrawals[0].revision, 6);
   await service.fetch("https://fixture.invalid/outage");
+  // The copy saved after the new publication names the newest withdrawal, so an outage can show it.
+  const republished = await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`);
+  assert.equal(republished.status, 200);
+  assert.equal(republished.headers.get("x-njpbs-content-source"), "r2-last-good");
+  assert.equal(republished.headers.get("x-njpbs-republished-after"), removed.receipt.operationId);
+  // A later withdrawal ends that copy, because the copy names the earlier one.
+  const later = JSON.parse(await (await withdrawalBucket.get(withdrawalKey))!.text());
+  Object.assign(later.withdrawals[0], { operationId: "L".repeat(20), revision: 8 });
+  await withdrawalBucket.put(withdrawalKey, encodePageWithdrawalManifest(later, "template-dev-public"));
   assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status, 503);
   console.log(
     JSON.stringify({ event: "public-page-serving-contract", rendererSha, pages: pageIds, network: "denied" }),

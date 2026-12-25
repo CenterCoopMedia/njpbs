@@ -8,7 +8,7 @@ import type { RecordRouteAuthority, RecordWithdrawal } from "../workers/src/dura
 const sha = "a".repeat(40), contextDigest = "b".repeat(64), origin = "https://njpbs.org";
 const marker: RecordWithdrawal = { recordId: "program-one", family: "programs", operationId: "B".repeat(20),
   sourceVersion: 7, revision: 2, ownedPaths: ["/programs/example/", "/programs/former/", "/shows/example/"], verifiedAt: 1234 };
-function harness(ready = true, lists = false) {
+function harness(ready = true, lists = false, readAbsence?: () => Promise<boolean>) {
   const entries = new Map<string, Response>(), responses = new Set<Response>();
   const pending: Promise<unknown>[] = [];
   let authority: RecordRouteAuthority | null = { owned: true, withdrawal: null }, failed = false, unknown = false, calls = 0, authorityReads = 0;
@@ -27,7 +27,7 @@ function harness(ready = true, lists = false) {
     headers: { "content-type": "text/html; charset=utf-8", "x-njpbs-public-context-revision": "4",
       "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-renderer-sha": sha, "x-njpbs-background-purge-tag": "njpbs-post-background" } };
   const body = '<!doctype html><html><main>Frozen Program output</main></html>';
-  const worker = createTransitionalPostReadWorker({ rendererSha: sha, rendererReady: true, recordRendererReady: ready, authorityScope: {},
+  const worker = createTransitionalPostReadWorker({ rendererSha: sha, rendererReady: true, recordRendererReady: ready, readAbsence, authorityScope: {},
     cache: { async match(key) { const value = entries.get(String(key instanceof Request ? key.url : key));
       if (!value) return; const copy = value.clone(); responses.add(copy); return copy; },
     async put(key, value) { entries.set(String(key instanceof Request ? key.url : key), value); responses.add(value); } },
@@ -92,9 +92,9 @@ it.each(marker.ownedPaths)("a durable withdrawal wins over cached bytes and stat
   expect(response!.headers.get("x-njpbs-durable-withdrawal-operation")).toBe(marker.operationId);
   expect(response!.headers.get("x-njpbs-withdrawal-revision")).toBe(String(marker.revision));
 });
-it("keeps withdrawn records absent with a disabled capability and no private RPC", async () => {
+it("shows no copy of a record that was withdrawn once with a disabled capability and no private RPC", async () => {
   const h = harness(false); h.setAuthority({ owned: true, withdrawal: marker });
-  expect((await h.request())?.status).toBe(410); expect(h.calls).toBe(0);
+  expect((await h.request())?.status).toBe(503); expect(h.calls).toBe(0);
 });
 it("observes a first durable withdrawal during an in-flight family read", async () => {
   const h = harness(); h.duringDecision(() => h.setAuthority({ owned: true, withdrawal: marker }));
@@ -421,3 +421,27 @@ it.each([["names no withdrawn Post", "", 200], ["links to the withdrawn Post", '
     expect(response?.status).toBe(status);
     if (status === 200) expect(await response!.text()).not.toContain("withdrawn-story");
   });
+
+it.each([[false, 200], [true, 410]])("recovers a Program whose Post fence was read before the CMS stopped (unpublished: %s)", async (unpublished, status) => {
+  const h = harness(true, true, async () => unpublished);
+  h.setReply({ kind: "background", status: 200, bytes: btoa("<!doctype html><html><main>Program</main></html>"),
+    withdrawn: { revision: 4, posts: [], pages: [] }, headers: {
+      "content-type": "text/html; charset=utf-8", "x-njpbs-public-context-revision": "1", "x-njpbs-background-withdrawal-revision": "4",
+      "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-renderer-sha": sha,
+      "x-njpbs-background-purge-tag": "njpbs-post-background", "x-njpbs-record-id": "program-one", "x-njpbs-record-family": "programs",
+      "x-njpbs-record-generation": "1", "x-njpbs-source-version": "7", "x-njpbs-record-visible": "true" } });
+  h.duringDecision(() => { h.purge(); h.fail(); });
+  const response = await h.request();
+  expect(response?.status).toBe(status);
+  expect((await response!.text()).includes("Retained static Assets")).toBe(!unpublished);
+});
+
+it("keeps the 410 of the CMS when the second read of the withdrawal list fails", async () => {
+  const h = harness(); h.setAuthority({ owned: true, withdrawal: marker });
+  h.setReply({ kind: "background", status: 410, bytes: "", headers: { "cache-control": "no-store", "x-njpbs-public-context-revision": "1",
+    "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-renderer-sha": sha,
+    "x-njpbs-background-purge-tag": "njpbs-post-background", "x-njpbs-record-id": "program-one", "x-njpbs-record-family": "programs",
+    "x-njpbs-record-generation": "2", "x-njpbs-source-version": "7", "x-njpbs-record-visible": "false" } });
+  h.duringDecision(() => h.unknown());
+  expect((await h.request())?.status).toBe(410);
+});

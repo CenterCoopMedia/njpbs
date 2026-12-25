@@ -3,8 +3,20 @@ import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
 import { readsPublicCopy } from "./public-copy-request";
 import { publicationTarget, type PublicationTarget } from "../../functions/lib/publication-target";
 
-/** The withdrawal after which the CMS confirmed this Post public again. */
+/** The withdrawal after which the CMS confirmed this content public again. */
 export const REPUBLISHED_AFTER_HEADER = "x-njpbs-republished-after";
+/** The copy of content that was withdrawn once, or null. A withdrawal entry stays after a republish, so only a copy
+ * that names the newest one is from after it (#114, #2429). Rejects when the entry cannot be read. */
+export async function copyAfterWithdrawal(
+  copy: Response | null,
+  readNewest: () => Promise<{ operationId: string } | null | undefined>,
+): Promise<Response | null> {
+  const confirmed = copy?.headers.get(REPUBLISHED_AFTER_HEADER);
+  // Read after the copy, so a withdrawal during the storage read wins.
+  if (copy && confirmed && (await readNewest())?.operationId === confirmed) return copy;
+  void copy?.body?.cancel().catch(() => {});
+  return null;
+}
 const MAX_HTML_BYTES = 4 * 1024 * 1024;
 const LAST_GOOD_WORKERS = new Set([
   publicationTarget("production").workerName,
