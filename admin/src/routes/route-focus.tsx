@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
+import { focusIsLost } from "../lib/focus-lost";
 
 // The focus and announcement manager for route changes. No router supplies this: React Router
 // leaves route focus and screen-reader announcements to the application, so the accessible
@@ -14,6 +15,8 @@ import { useLocation, useNavigationType } from "react-router";
 //  - A query-only change (same pathname, different search) does not move focus, so re-filtering
 //    a list does not yank a keyboard user back to the heading. The result count is announced
 //    separately by the caller.
+//  - The first save of a new record replaces the address of the open document. The person stays where they work, and
+//    nothing is announced. Only when the focused control is gone does the heading take the focus.
 
 // The heading a route change focuses. The shell renders the page title with this id, and the
 // element is made programmatically focusable without becoming a tab stop.
@@ -100,6 +103,9 @@ export function useRouteFocus(options: { label: string; announce: (text: string)
     // A query-only change re-filters in place; it must not move focus to the heading.
     if (!pathnameChanged) return;
 
+    const stays = (location.state as { committedAddress?: unknown } | null)?.committedAddress === true;
+    if (navigationType === "REPLACE" && stays && !focusIsLost()) return;
+
     let restored = false;
     if (navigationType === "POP") {
       const prior = focusByLocationKey.get(location.key);
@@ -113,5 +119,5 @@ export function useRouteFocus(options: { label: string; announce: (text: string)
     announceRef.current(focusedLabel ?? labelRef.current);
     // location.key changes on every navigation (push, replace, and pop), so this is the single
     // signal that a navigation happened.
-  }, [location.key, location.pathname, navigationType]);
+  }, [location.key, location.pathname, location.state, navigationType]);
 }

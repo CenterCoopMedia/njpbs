@@ -1,7 +1,7 @@
 {
   "date": "2026-12-24",
   "kind": "fixed",
-  "title": "Autosave leaves your cursor where you write",
-  "body": "When autosave finds a field that it cannot save, a notice now says which one, and your cursor stays in the text. Choose \"Review fields\" or \"Review content\" in the notice to go there. If the connection drops while you publish, schedule or unpublish, Boardwalk no longer says that it failed. It says that no answer came and offers to reload the content, so that you see its real status. In the dataset library, the approval button of a correction now shows the right number of figures.",
+  "title": "Autosave leaves you where you work",
+  "body": "The first automatic save of a new Post no longer closes an open window, such as \"Choose a video\", or takes the cursor out of the text. When autosave finds a field that it cannot save, a notice says which one and your cursor stays in the text. Choose \"Review fields\" or \"Review content\" in the notice to go there. If the connection drops while you publish, schedule or unpublish, Boardwalk no longer says that it failed. It says that no answer came and offers to reload the content, so that you see its real status. In the dataset library, the approval button of a correction now shows the right number of figures.",
   "prs": []
 }

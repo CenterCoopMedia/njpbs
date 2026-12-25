@@ -136,7 +136,7 @@ export function ContentLayout() {
       // list and quietly drops the filtered library the person started in (#1037).
       navigate(path, {
         replace: options?.replace,
-        state: options?.committed ? location.state : undefined,
+        state: options?.committed ? { ...(location.state as object | null), committedAddress: true } : undefined,
       });
       // React Router evaluates blockers during this navigation. Clear the escape hatch again at
       // the next microtask as a backstop, so it can never leak into a later unrelated leave.
