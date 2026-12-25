@@ -1,4 +1,4 @@
-import { OFFLINE_MESSAGE, RECONNECTING_MESSAGE } from "./upload-wait";
+import { OFFLINE_MESSAGE, RECONNECTING_MESSAGE, waitUntilOnline } from "./upload-wait";
 import { delay } from "./wait-for-turn";
 
 // A video upload can take hours, so it outlives the connection that it started on (#2432). Two things can interrupt it:
@@ -14,21 +14,6 @@ const UNREACHABLE_SECONDS = [2, 6, 15];
 /** About six minutes, longer than a restart of the server. */
 const FAILED_SECONDS = [2, 6, 15, 30, 60, 60, 60, 60, 60];
 const INTERRUPTED_MESSAGE = "The upload was interrupted. Trying again.";
-
-/** Resolves when the browser reports a connection, or rejects with the signal's reason. */
-export function waitUntilOnline(signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const done = () => {
-      window.removeEventListener("online", done);
-      signal?.removeEventListener("abort", done);
-      if (signal?.aborted) reject(signal.reason);
-      else resolve();
-    };
-    window.addEventListener("online", done);
-    signal?.addEventListener("abort", done);
-    if (signal?.aborted) done();
-  });
-}
 
 /** Runs the work, and runs it again after each interruption. Every other error is the answer. */
 export async function throughInterruptions<T>(

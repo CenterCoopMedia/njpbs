@@ -10,8 +10,7 @@ import {
   type UploadMediaResponse,
 } from "./functions";
 import { uploadUnanswered } from "./upload-failure";
-import { OFFLINE_MESSAGE, RECONNECTING_MESSAGE } from "./upload-wait";
-import { waitUntilOnline } from "./wait-for-connection";
+import { OFFLINE_MESSAGE, RECONNECTING_MESSAGE, waitUntilOnline } from "./upload-wait";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
