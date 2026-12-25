@@ -995,7 +995,11 @@ function ShellLayoutContents({ announcement }: { announcement: string }) {
   );
   return (
     <ExitGuardProvider>
-      <PublicContentStatusProvider key={user.uid} getIdToken={getIdToken} watchChanges={watchPublicChanges}>
+      <PublicContentStatusProvider
+        key={user.uid}
+        getIdToken={getIdToken}
+        watchChanges={getIdToken ? watchPublicChanges : undefined}
+      >
         <SuccessNoticeProvider routeKey={`${user.uid}:${noticeScope}`}>
           <OwnAuthorPhotoProvider value={{ photo: ownPhoto, setPhoto: publishOwnPhoto }}>
             <WorkspaceActionsProvider
