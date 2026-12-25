@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   DATA_TABLE_FIELD_LIMITS,
-  parseDataTableForEditing,
+  parseDataTableDraft,
   type ParsedDataTable,
 } from "../../../packages/content-core/src/data-table";
 import { serializeDataTable } from "../lib/data-table-grid";
@@ -18,7 +18,7 @@ interface DataTableGridProps {
 function gridFromCsv(csv: string): ParsedDataTable | null {
   if (!csv) return { headers: ["", ""], rows: [["", ""]] };
   try {
-    return parseDataTableForEditing(csv);
+    return parseDataTableDraft(csv);
   } catch {
     return null;
   }

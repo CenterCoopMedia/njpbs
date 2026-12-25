@@ -96,9 +96,13 @@ describe("renderRichText", () => {
     expect(renderRichText(content)).not.toContain('target="_blank"');
   });
 
-  it("keeps the first number of an ordered list through publication", () => {
-    const list = (start?: number) => doc([{ type: "orderedList", attrs: { start, type: null }, content: [] }]);
+  it("keeps the first number, letters and Roman numbers of an ordered list through publication", () => {
+    const list = (start?: number, type: unknown = null) =>
+      doc([{ type: "orderedList", attrs: { start, type }, content: [] }]);
     expect(renderRichText(publicRichText(list(3)))).toBe('<ol start="3"></ol>');
+    expect(renderRichText(publicRichText(list(1, "a")))).toBe('<ol type="a"></ol>');
+    expect(renderRichText(publicRichText(list(4, "I")))).toBe('<ol start="4" type="I"></ol>');
+    expect(renderRichText(list(1, '"><script>'))).toBe("<ol></ol>");
     expect(publicRichText(list(1))).toEqual(doc([{ type: "orderedList", content: [] }]));
   });
 

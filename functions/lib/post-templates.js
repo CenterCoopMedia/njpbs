@@ -66,7 +66,7 @@ const DATA_FIELDS = Object.freeze({
 function emptyRichText(node) {
   const result = { type: node.type };
   if (node.type === "heading") result.attrs = pick(node.attrs ?? {}, ["level"]);
-  if (node.type === "orderedList") result.attrs = pick(node.attrs ?? {}, ["start"]);
+  if (node.type === "orderedList") result.attrs = pick(node.attrs ?? {}, ["start", "type"]);
   if (node.content) result.content = node.content.filter((child) => child.type !== "text").map(emptyRichText);
   return result;
 }

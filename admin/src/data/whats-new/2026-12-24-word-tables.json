@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Tables pasted from Word become data tables",
+  "body": "When you paste a story with a table into Story text, the table now becomes a data table block between the text before and after it. Check its title and column headers: the cells hold text without links or bold. A paste from Word also keeps lists with letters and Roman numbers, and words such as \"Step 1:\" and \"Section 2.\" before an item. The public page shows the same letters and numbers as the editor.",
+  "prs": []
+}

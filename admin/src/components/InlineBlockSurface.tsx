@@ -27,6 +27,7 @@ import { RichTextEditor } from "./RichTextEditor";
 import { useResolvedMediaAsset, useResolvedMediaAssets } from "./useResolvedMediaAsset";
 import { Button, Select, TextInput } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
+import type { PastedPart } from "../lib/pasted-tables";
 import { EMPTY_RICH_TEXT_DOC, emptyRichTextDoc, richTextIsEmpty } from "../lib/rich-text";
 import { emptyItem } from "../lib/field-defaults";
 import { useRemovalNotice } from "../context/RemovalNoticeContext";
@@ -282,6 +283,7 @@ interface BlockSurfaceProps {
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
   onRemoveImage?: (trigger: HTMLButtonElement) => void;
   onConvertCoverage?: (entries: CoverageEntry[]) => void;
+  onPasteTables?: (parts: PastedPart[]) => boolean;
   coverageCardCapacity?: number;
   /** The different media files the whole post or page uses now. */
   usedMediaIds?: ReadonlySet<string>;
@@ -307,6 +309,7 @@ export function InlineBlockSurface({
   onChange,
   onRemoveImage,
   onConvertCoverage,
+  onPasteTables,
   coverageCardCapacity = Number.POSITIVE_INFINITY,
   usedMediaIds = NO_MEDIA_IDS,
   galleryMax = IMAGE_GALLERY_MAX,
@@ -359,6 +362,7 @@ export function InlineBlockSurface({
           onChange={onChange}
           onHomeText={onHomeText}
           onConvertCoverage={onConvertCoverage}
+          onPasteTables={onPasteTables}
           coverageCardCapacity={coverageCardCapacity}
         />
       );
@@ -1995,10 +1999,18 @@ function InlineProse({
   onChange,
   onHomeText,
   onConvertCoverage,
+  onPasteTables,
   coverageCardCapacity = Number.POSITIVE_INFINITY,
 }: Pick<
   BlockSurfaceProps,
-  "block" | "hasError" | "errorId" | "onChange" | "onHomeText" | "onConvertCoverage" | "coverageCardCapacity"
+  | "block"
+  | "hasError"
+  | "errorId"
+  | "onChange"
+  | "onHomeText"
+  | "onConvertCoverage"
+  | "onPasteTables"
+  | "coverageCardCapacity"
 >) {
   const content = (block.data.content as RichTextDoc) ?? EMPTY_RICH_TEXT_DOC;
   if (block.section === "home-passport-copy" && isRichTextDoc(content)) {
@@ -2065,6 +2077,7 @@ function InlineProse({
         ariaRequired={PROSE_CONTENT_FIELD.required}
         ariaInvalid={hasError}
         ariaDescribedBy={hasError ? errorId : undefined}
+        onPasteTables={onPasteTables}
       />
       {onConvertCoverage && canConvert ? (
         <div className="inline-coverage-convert">

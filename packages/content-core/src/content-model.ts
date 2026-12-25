@@ -141,10 +141,14 @@ export function isRichTextDoc(value: unknown): value is RichTextDoc {
   return isRichTextNode(value) && value.type === "doc" && Array.isArray(value.content);
 }
 
-/** The first number of an ordered list that does not start at 1. */
-function orderedListStart(node: RichTextNode): number | null {
-  const start = node.type === "orderedList" ? node.attrs?.start : undefined;
-  return Number.isSafeInteger(start) && start !== 1 ? (start as number) : null;
+/** The first number of an ordered list that does not start at 1, and its letters or Roman numbers. */
+function orderedListAttrs(node: RichTextNode): { start?: number; type?: string } {
+  if (node.type !== "orderedList") return {};
+  const { start, type } = node.attrs ?? {};
+  return {
+    ...(Number.isSafeInteger(start) && start !== 1 ? { start: start as number } : {}),
+    ...(typeof type === "string" && /^[aAiI]$/.test(type) ? { type } : {}),
+  };
 }
 
 /** Only attributes consumed by the public renderer leave the trusted boundary. */
@@ -159,7 +163,7 @@ export function publicRichText(node: RichTextNode): RichTextNode {
     type: node.type,
     ...(node.text === undefined ? {} : { text: node.text }),
     ...(node.type === "heading" && node.attrs?.level !== undefined ? { attrs: attrs(node.attrs, ["level"]) } : {}),
-    ...(orderedListStart(node) === null ? {} : { attrs: attrs(node.attrs, ["start"]) }),
+    ...(Object.keys(orderedListAttrs(node)).length ? { attrs: orderedListAttrs(node) } : {}),
     ...(node.content ? { content: node.content.map((child) => publicRichText(child)) } : {}),
     ...(node.marks
       ? {
@@ -281,8 +285,8 @@ function renderNode(node: RichTextNode, options: RenderRichTextOptions): string 
     case "bulletList":
       return `<ul>${renderChildren(node.content, options)}</ul>`;
     case "orderedList": {
-      const start = orderedListStart(node);
-      return `<ol${start === null ? "" : ` start="${start}"`}>${renderChildren(node.content, options)}</ol>`;
+      const attrs = Object.entries(orderedListAttrs(node)).map(([name, value]) => ` ${name}="${value}"`);
+      return `<ol${attrs.join("")}>${renderChildren(node.content, options)}</ol>`;
     }
     case "listItem":
       return `<li>${renderChildren(node.content, options)}</li>`;

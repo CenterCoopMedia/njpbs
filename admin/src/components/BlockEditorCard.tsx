@@ -23,6 +23,7 @@ import { BLOCK_LABELS } from "../../../packages/content-core/src/editor-admin";
 import type { CoverageEntry } from "../../../packages/content-core/src/content-model";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import type { AdminBlock } from "../lib/block-factory";
+import type { PastedPart } from "../lib/pasted-tables";
 import { blockHasSettings } from "../lib/block-settings";
 import type { RemovalPrompt } from "../lib/destructive-actions";
 import type { MediaCategoryDefinition } from "../lib/functions";
@@ -110,6 +111,7 @@ export const BlockCard = memo(function BlockCard({
   onChange,
   onHomeText,
   onConvertCoverage,
+  onPasteTables,
   coverageCardCapacity,
   usedMediaIds,
   galleryMax,
@@ -158,6 +160,7 @@ export const BlockCard = memo(function BlockCard({
   onChange: (id: string, data: Record<string, unknown>, discrete?: boolean) => void;
   onHomeText?: (value: string) => void;
   onConvertCoverage?: (id: string, entries: CoverageEntry[]) => void;
+  onPasteTables?: (id: string, parts: PastedPart[]) => boolean;
   coverageCardCapacity: number;
   usedMediaIds: ReadonlySet<string>;
   galleryMax: number;
@@ -246,6 +249,10 @@ export const BlockCard = memo(function BlockCard({
       onConvertCoverage?.(block.id, entries);
     },
     [block.id, onConvertCoverage],
+  );
+  const pasteTables = useCallback(
+    (parts: PastedPart[]) => onPasteTables?.(block.id, parts) ?? false,
+    [block.id, onPasteTables],
   );
 
   // Only an explicit request opens fields. Selection follows ordinary focus and save receipts.
@@ -676,6 +683,7 @@ export const BlockCard = memo(function BlockCard({
                       }
                       onResolvedDataFigureLabel={resolveFigureLabel}
                       onConvertCoverage={onConvertCoverage ? convertCoverage : undefined}
+                      onPasteTables={onPasteTables ? pasteTables : undefined}
                       coverageCardCapacity={coverageCardCapacity}
                       usedMediaIds={usedMediaIds}
                       galleryMax={galleryMax}

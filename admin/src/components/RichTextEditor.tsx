@@ -23,6 +23,7 @@ import {
   type RenderRichTextOptions,
   type RichTextDoc,
 } from "../../../packages/content-core/src/content-model";
+import { markPastedTables, splitAtTables, type PastedPart, type PastedTable } from "../lib/pasted-tables";
 import { ActionControl } from "./ui/ActionControl";
 import { Button, Select, TextInput } from "./ui/Primitives";
 import type { IconControlId } from "../lib/icon-control-registry";
@@ -39,6 +40,8 @@ interface RichTextEditorProps {
   ariaRequired?: boolean;
   headingLevelOffset?: number;
   minimumHeadingLevel?: number;
+  /** Takes the whole text after a paste with tables. False refuses it, and the tables paste as text. */
+  onPasteTables?: (parts: PastedPart[]) => boolean;
 }
 
 interface ToolbarButton {
@@ -152,6 +155,7 @@ export function RichTextEditor({
   ariaRequired = false,
   headingLevelOffset = 0,
   minimumHeadingLevel = 1,
+  onPasteTables,
 }: RichTextEditorProps) {
   const inlineWriting = useContext(EditorInlineWriting);
   // A read-only boundary's `disabled` does not reach a contenteditable surface.
@@ -206,6 +210,10 @@ export function RichTextEditor({
     [headingOptions, shortTextOnly],
   );
 
+  const pasteTables = useRef(onPasteTables);
+  pasteTables.current = onPasteTables;
+  const markedPaste = useRef<{ tables: PastedTable[]; parts: PastedPart[] | null } | null>(null);
+
   const editor = useEditor({
     shouldRerenderOnTransaction: true,
     editable: !readOnly,
@@ -226,6 +234,23 @@ export function RichTextEditor({
         "aria-required": String(ariaRequired),
         class: "rich-text-surface",
         role: "textbox",
+      },
+      handlePaste: (view, event, slice) => {
+        const marked = markedPaste.current;
+        if (marked) {
+          marked.parts = splitAtTables(view.state.tr.replaceSelection(slice).doc, marked.tables);
+          return true;
+        }
+        const found = pasteTables.current && markPastedTables(event.clipboardData?.getData("text/html") ?? "");
+        if (!found) return false;
+        // The same paste again, with a mark in the place of each table. It ends in the branch above.
+        const paste = (markedPaste.current = { tables: found.tables, parts: null as PastedPart[] | null });
+        try {
+          view.pasteHTML(found.html, event);
+        } finally {
+          markedPaste.current = null;
+        }
+        return Boolean(paste.parts && pasteTables.current?.(paste.parts));
       },
       handleKeyDown: (_view, event) => {
         if (!(event.altKey && event.key === "F10")) return false;
