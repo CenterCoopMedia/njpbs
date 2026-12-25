@@ -700,8 +700,8 @@ export function RevisionHistory({
                                 title={`${versionChangeText(restore.change, collection === "cmsPages" ? "page" : "record")} after you opened it`}
                               >
                                 <p>
-                                  {revisionVersion(entry)} was not restored, and their version is unchanged. Open the
-                                  current version to check it. You can then restore an earlier version again.
+                                  {revisionVersion(entry)} was not restored, and the current version is unchanged. Open
+                                  the current version to check it. You can then restore an earlier version again.
                                 </p>
                                 {onReload ? (
                                   <Button disabled={Boolean(restoreDisabledReason)} onClick={openCurrentVersion}>

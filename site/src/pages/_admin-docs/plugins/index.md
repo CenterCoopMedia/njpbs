@@ -116,6 +116,30 @@ or an admin to archive it.
 An unfinished draft stops a connected plugin from updating the same dataset. The
 plugin shows **Held** until the draft is approved or discarded.
 
+## Fill a table from a file
+
+A **table** is a dataset with one row for each town, school district or other place, and up
+to 10 numbers in each row. Its rows come from a CSV file.
+
+To make a table, open **Datasets** and select **New table**. For the next year, open the table
+and select **Start next reporting release**. The columns stay, and the rows start empty. Then:
+
+1. Open the source file in a spreadsheet. Save the sheet with the rows as CSV UTF-8.
+2. Select **Choose a CSV file**. A new table asks which columns hold the code, the
+   name, the group and the numbers. Choose them, then select **Read the rows**.
+3. If the file has a problem, Boardwalk names the row and the reason, and the table does not
+   change. Correct the file and choose it again.
+4. If the source has figures for each group, such as each county, choose that file too.
+5. Compare the rows that Boardwalk shows with the source. Read the list of the largest
+   changes from the last approved release.
+6. Update the period, the dates and the source, then select **Save draft**.
+
+If a row or a column is new, missing or renamed, Boardwalk lists it. Approval then needs the
+reason in the **Change note**.
+
+A data figure shows one measure, so you cannot choose a table for it. The files of a table
+follow the same rules as those of any dataset.
+
 ## Approve a release
 
 <figure class="admin-docs-video">

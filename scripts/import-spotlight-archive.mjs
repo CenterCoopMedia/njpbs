@@ -86,6 +86,7 @@ export async function importSpotlightArchive({
   keptPhotos = [],
   gonePlayers = new Set(),
   linkedVideos = new Map(),
+  oldFiles = new Map(),
   tables = [],
   only = null,
   changed = false,
@@ -102,29 +103,21 @@ export async function importSpotlightArchive({
     keptPhotos,
     gonePlayers,
     linkedVideos,
+    oldFiles,
     tables,
     only,
     linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
     held: posts,
   });
+  const ofSource = async (collection, path, ...fields) => {
+    const rows = firestore.collection(collection).where(`${path}sourceRef.source`, "==", context.source);
+    return new Map((await rows.select(...fields).get()).docs.map((doc) => [doc.id, doc.data()]));
+  };
   // What a load writes shows each change: in the text, a photo, a caption, an author or a link.
-  const held = changed
-    ? new Map(
-        (await firestore.collection(STORIES).select("sha256").get()).docs.map((doc) => [doc.id, doc.data().sha256]),
-      )
-    : null;
-  // The revision on the old site that the Post of each story comes from.
-  const records = changed
-    ? (
-        await firestore
-          .collection(IMPORT_RECORDS)
-          .where("sourceRef.source", "==", context.source)
-          .select("sourceRevision.sha256")
-          .get()
-      ).docs
-    : [];
-  const revisions = new Map(records.map((doc) => [doc.id, doc.data().sourceRevision?.sha256]));
+  const held = changed ? await ofSource(STORIES, "record.", "sha256", "record.sourceRevision") : null;
+  // The import record of a Post has the revision on the old site that the Post comes from.
+  const records = changed ? await ofSource(IMPORT_RECORDS, "", "sourceRevision") : null;
   const late = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, notLoaded: 0 };
   const name = (action, id, { title, permalink } = {}) => {
     late[action]++;
@@ -133,7 +126,7 @@ export async function importSpotlightArchive({
   if (held) {
     const inFile = new Set(context.stories.map(({ postId }) => archivePostId(context.source, postId)));
     // Some Posts are older than the archive, which has no copy of their story.
-    const known = new Set([...held.keys(), ...[...revisions.keys()].filter((id) => posts.has(id))]);
+    const known = new Set([...held.keys(), ...[...records.keys()].filter((id) => posts.has(id))]);
     const missing = [...known].filter((id) => !inFile.has(id));
     // Links and topics come from all stories, so an export of some days would change them.
     if (missing.length > known.size / 2)
@@ -160,7 +153,8 @@ export async function importSpotlightArchive({
     }
     if (posts.has(id)) {
       // Staff have this story in Boardwalk. A person decides about a change on the old site.
-      if (held && revisions.get(id) !== story.revision.sha256) await name("inBoardwalk", id, story);
+      if (held && records.get(id)?.sourceRevision?.sha256 !== story.revision.sha256)
+        await name("inBoardwalk", id, story);
       counts.alreadyPosts++;
       continue;
     }
@@ -181,7 +175,13 @@ export async function importSpotlightArchive({
     }
     const sha = contentMark(built.story);
     if (held) {
-      if (held.get(id) === sha) continue;
+      const { sha256: mark, record } = held.get(id) ?? {};
+      if (mark === sha) {
+        // Readers see no change. A later Edit takes this revision along, so it must be the latest one.
+        if (writer && record.sourceRevision.sha256 !== story.revision.sha256)
+          writes.push(writer.update(firestore.doc(`${STORIES}/${id}`), { "record.sourceRevision": story.revision }));
+        continue;
+      }
       await name(held.has(id) ? "changed" : "new", id, story);
     }
     counts.archived++;
@@ -285,6 +285,7 @@ async function main() {
         "kept-photos": { type: "string" },
         "gone-players": { type: "string" },
         "linked-videos": { type: "string" },
+        "old-files": { type: "string" },
         tables: { type: "string" },
         post: { type: "string", multiple: true },
         changed: { type: "boolean", default: false },
@@ -293,7 +294,7 @@ async function main() {
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--linked-videos <file.json>] [--tables <file.json>] [--post <id>... | --changed] [--apply]",
+        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--linked-videos <file.json>] [--old-files <file.json>] [--tables <file.json>] [--post <id>... | --changed] [--apply]",
       );
     }
     if (values.changed && values.post) throw new ArchiveInputError("Use --changed without --post.");
@@ -311,6 +312,10 @@ async function main() {
       // The ids and titles of the Vimeo videos that play only on vimeo.com.
       linkedVideos: new Map(
         values["linked-videos"] ? Object.entries(JSON.parse(await readFile(values["linked-videos"], "utf8"))) : [],
+      ),
+      // The files that were lost before WordPress, each with its copy in a web archive or null.
+      oldFiles: new Map(
+        values["old-files"] ? Object.entries(JSON.parse(await readFile(values["old-files"], "utf8"))) : [],
       ),
       // The small tables that a story shows, each with its old name, a title and CSV text.
       tables: values.tables ? JSON.parse(await readFile(values.tables, "utf8")) : [],

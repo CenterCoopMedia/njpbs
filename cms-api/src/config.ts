@@ -1,3 +1,5 @@
+import { MAX_DATASET_REQUEST_BYTES } from "../../packages/content-core/src/datasets.ts";
+
 export type RateClass =
   | "liveProductionConnect"
   | "liveProduction"
@@ -82,7 +84,7 @@ export const ENDPOINTS = Object.freeze({
   cmsRundownParser: { contentType: "json", maxBytes: 2 * KIB, rateClass: "liveProduction" },
   cmsRundownReview: { contentType: "json", maxBytes: 256 * KIB, rateClass: "liveProduction" },
   cmsLiveProductionAgent: { contentType: "json", maxBytes: 256 * KIB, rateClass: "liveProduction" },
-  cmsDatasets: { contentType: "json", maxBytes: 204 * KIB, rateClass: "mutation" },
+  cmsDatasets: { contentType: "json", maxBytes: MAX_DATASET_REQUEST_BYTES, rateClass: "mutation" },
   cmsElectionResultsSources: { contentType: "json", maxBytes: 128 * KIB, rateClass: "mutation" },
   cmsPlugins: { contentType: "json", maxBytes: 16 * KIB, rateClass: "mutation" },
   // A plugin data workflow, signed in with its GitHub Actions OIDC token; the Function verifies it.

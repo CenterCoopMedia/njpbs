@@ -591,6 +591,52 @@ describe("transitional public Post authority", () => {
       await h.drain();
     });
 
+    it.each(["render", "withdrawal-read"])("tries once more when the %s of a public Post fails", async failure => {
+      for (const failures of [1, 2]) {
+        const h = harness();
+        republished(h);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        let renders = 0, markerReads = 0;
+        h.render(async content => {
+          if (failure === "render" && ++renders <= failures) throw new Error("Renderer unavailable");
+          return `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
+        });
+        // The first marker read selects this route. The next ones follow each render.
+        h.withdrawals(async () => {
+          if (failure === "withdrawal-read" && ++markerReads > 1 && markerReads <= failures + 1) throw new Error("R2 unavailable");
+          return { ...receipt, revision: receipt.generation, verifiedAt: 1234 };
+        });
+        const response = await h.request();
+        expect(response!.status).toBe(failures === 1 ? 200 : 503);
+        if (failures === 1) expect(await response!.text()).toContain("New published version");
+        else expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-render-failed");
+        expect(warn.mock.calls.filter(([name]) => name === "republished-post-failed")).toEqual([true, false].slice(0, failures).map(again =>
+          ["republished-post-failed", { path, failure, again }]));
+        expect(h.assetPaths).not.toContain(path);
+        warn.mockRestore();
+        await h.drain();
+      }
+    });
+
+    it("does not show the Post when a newer withdrawal comes between the two tries", async () => {
+      const h = harness();
+      const next = republished(h);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let markerReads = 0;
+      // The first read selects this route, the second one follows the first render, and the third one belongs to the second try.
+      h.withdrawals(async () => {
+        if (++markerReads === 2) throw new Error("R2 unavailable");
+        return { ...receipt, revision: markerReads > 2 ? next.receipt!.generation + 1 : receipt.generation, verifiedAt: 1234 };
+      });
+      const response = await h.request();
+      expect(response!.status).toBe(410);
+      expect(await response!.text()).not.toContain("New published version");
+      expect(warn).toHaveBeenCalledWith("republished-post-failed", { path, failure: "withdrawal-read", again: true });
+      expect(markerReads).toBe(3);
+      warn.mockRestore();
+      await h.drain();
+    });
+
     it("stops after two failed reads", async () => {
       const h = harness();
       republished(h);

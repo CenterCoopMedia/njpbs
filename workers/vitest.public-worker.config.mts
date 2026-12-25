@@ -15,6 +15,7 @@ export default defineConfig({
       "tests/ended-sections.test.ts",
       "tests/public-archive-author.test.ts",
       "tests/public-archive-lists.test.ts",
+      "tests/public-archive-podcast.test.ts",
       "tests/public-archive-search.test.ts",
       "tests/public-archive-topic.test.ts",
       "tests/public-copy-addresses.test.ts",

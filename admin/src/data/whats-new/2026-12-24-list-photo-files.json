@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The Posts list and author pages load small photos",
+  "body": "These pages still loaded the full-size file of each photo, up to 3 MB for one card. They now load the small file that Boardwalk makes for each upload.",
+  "prs": []
+}

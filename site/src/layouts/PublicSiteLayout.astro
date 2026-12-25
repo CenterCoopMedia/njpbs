@@ -628,7 +628,8 @@ const legalLinks: LayoutLink[] = [
 
   <style is:global>
     /* Use PBS Sans when it is ready for first paint. Keep the first painted
-       font for the rest of the visit when a cold connection needs more time. */
+       font for the rest of the page when a cold connection needs more time.
+       FONT_CACHE_SCRIPT makes it ready on the next page. */
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Light.woff2") format("woff2");
@@ -1473,4 +1474,13 @@ const legalLinks: LayoutLink[] = [
   installHtmlFrameControls(window);
   import { setupCoverageListDirectory } from "../lib/coverage-list-directory";
   document.querySelectorAll<HTMLElement>("[data-coverage-list]").forEach(setupCoverageListDirectory);
+  // The start of one audio player pauses the other one. A play event does not bubble.
+  document.addEventListener(
+    "play",
+    ({ target }) => {
+      if (!(target instanceof HTMLAudioElement)) return;
+      for (const audio of document.querySelectorAll("audio")) if (audio !== target) audio.pause();
+    },
+    true,
+  );
 </script>

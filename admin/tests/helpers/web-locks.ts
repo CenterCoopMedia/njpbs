@@ -33,7 +33,7 @@ export function installTestLockManager() {
       });
   }
 
-  const request = vi.fn((name: string, options: LockOptions, callback: (lock: Lock) => unknown) => new Promise<unknown>((resolve, reject) => {
+  const request = vi.fn((name: string, options: LockOptions, callback: (lock: Lock | null) => unknown) => new Promise<unknown>((resolve, reject) => {
     const entry: PendingLock = { callback, canceled: false, reject, resolve, started: false };
     const cancel = () => {
       if (entry.started || entry.canceled) return;
@@ -41,6 +41,10 @@ export function installTestLockManager() {
       reject(new DOMException("Lock request canceled", "AbortError"));
       startNext(name);
     };
+    if (options.ifAvailable && (active.has(name) || waiting.has(name))) {
+      void Promise.resolve().then(() => callback(null)).then(resolve, reject);
+      return;
+    }
     if (options.signal?.aborted) {
       cancel();
       return;

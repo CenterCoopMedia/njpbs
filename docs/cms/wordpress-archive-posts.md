@@ -49,6 +49,9 @@ published Post has. It leaves out stories that are already Posts.
   The election charts at `/static/` on the old site are gone too. They need no id in the list.
 - `--linked-videos linked.json` is a JSON object with the ids and titles of Vimeo videos that play only
   on vimeo.com. The story shows the title and a link "Watch on Vimeo" in place of the player.
+- `--old-files old-files.json` is a JSON object for links to files that were lost before WordPress, such as
+  `/assets/12/0104/1`. The value is the address of a copy in a web archive, and the link goes there. With the
+  value `null` no copy exists: the words stay without the link. A link that the file does not name stays as it is.
 - `--tables tables.json` puts small data tables into their stories. The search tables of the old site
   are not in the WordPress export: a story has only the code `[datatable slug="hospice"]`. The file is a
   JSON list of `{ "slug", "title", "csv" }`, with the old name of the table and CSV text with a header
@@ -71,8 +74,8 @@ published Post has. It leaves out stories that are already Posts.
 - `--changed` loads only the stories that a new export of the old site adds or changes. The file must have all
   stories. The import builds each story and compares it with the archive, so a new caption, author name or photo
   also counts. The preview names each story.
-  - Use the same files for `--byline-map`, `--kept-photos`, `--gone-players`, `--linked-videos` and `--tables` as in
-    the full load.
+  - Use the same files for `--byline-map`, `--kept-photos`, `--gone-players`, `--linked-videos`, `--old-files` and
+    `--tables` as in the full load.
   - A story that staff have in Boardwalk is never written. `late.inBoardwalk` names it when it changed on the old
     site after the import of its Post. The name stays in each later report. A new caption or author name alone does
     not count for these stories.
@@ -103,6 +106,7 @@ published Post has. It leaves out stories that are already Posts.
 - Each section and tag has a page at `/njspotlight/topics/<topic>/`, and `/njspotlight/topics/` lists the sections.
   A section and a tag with the same name share one page. After a change of the topic addresses
   (`archiveTopicSlug`), run `fill-spotlight-stories.mjs` again.
+- The podcasts have pages and feeds of their own: [NJ Spotlight podcasts](spotlight-podcasts.md).
 - The collection, its endpoint, the public read and the Boardwalk screen work on
   development only until management approves the move (#1395).
 

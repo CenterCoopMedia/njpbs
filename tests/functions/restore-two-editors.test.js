@@ -70,7 +70,7 @@ describe("two people on one Page while one restores an earlier version", () => {
     const late = await saveAs("ben", "ben", 2);
     expect(late.statusCode).toBe(409);
     // Ben is told who did what.
-    expect(late.body).toMatchObject({ versionConflict: true, currentChange: { kind: "restored", by: "Ann Reyes", restoredVersion: 1 } });
+    expect(late.body).toMatchObject({ versionConflict: true, currentChange: { kind: "restored", by: "Ann Reyes", byId: "ann", restoredVersion: 1 } });
     expect((await list())[0]).toMatchObject({ action: "restore", actorEmail: "ann@example.com", restoredVersion: 1 });
     await expectNothingLost(["one", "two", "one"]);
     // Ben reads the current version and saves over it on purpose.
