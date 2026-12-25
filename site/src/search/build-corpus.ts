@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { MAX_DOCUMENTS, MODEL_ID, MODEL_REVISION } from "../../../packages/browser-search/contracts";
 import { normalize, packVector } from "../../../packages/browser-search/math";
+import { checkSearchFile } from "./check-search-file";
 import { loadSearchEncoder } from "./model";
 import { lstat, readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -59,12 +60,14 @@ async function htmlFiles(directory: string): Promise<string[]> {
 }
 export function meaningSearchIndex(): AstroIntegration {
   let baseline: Map<string, string> | undefined;
+  let liveFile: string | undefined;
   let baselineReadMs = 0;
   return {
     name: "meaning-search-index",
     hooks: {
       "astro:config:done": async ({ config }) => {
         baseline = undefined;
+        liveFile = undefined;
         baselineReadMs = 0;
         // config-input: CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH
         const { CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH } = process.env;
@@ -76,6 +79,7 @@ export function meaningSearchIndex(): AstroIntegration {
           // Astro empties outDir during the build. Read the previous render first.
           const started = performance.now();
           baseline = await previousVectors(config.outDir);
+          liveFile = await readFile(new URL(searchIndexPath, config.outDir), "utf8").catch(() => undefined);
           baselineReadMs = performance.now() - started;
         }
       },
@@ -175,6 +179,14 @@ export function meaningSearchIndex(): AstroIntegration {
           );
         };
         await write(searchIndexPath, publicPassages);
+        const { fault } = await checkSearchFile(
+          JSON.parse(await readFile(path.join(directory, searchIndexPath), "utf8")),
+        );
+        if (fault) {
+          // Keyword search and the pages do not need this file, so the publication goes on.
+          console.error(`${fault}. ${liveFile ? "The live search file stays." : "There is no earlier search file."}`);
+          if (liveFile) await writeFile(path.join(directory, searchIndexPath), liveFile);
+        }
         if (guidePassages.length) await write("admin/docs/meaning-index.json", guidePassages);
         if (baseline) {
           console.log(

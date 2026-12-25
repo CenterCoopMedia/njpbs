@@ -276,6 +276,17 @@ describe("production-sync build environment", () => {
       expect(JSON.parse(cold).passages.every(({ vector }: { vector: unknown }) => typeof vector === "string")).toBe(
         true,
       );
+      // The live file stays when search cannot use the new one.
+      const afterLiveFile = await configure();
+      encode.mockImplementation(async () => ({ data: [0.25, 0.75] }));
+      await writePages({ edit: "One text", moved: "Another text" });
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(await render(afterLiveFile)).toEqual(cold);
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        "The search file does not load: invalid_documents. The live search file stays.",
+      );
+      error.mockRestore();
+      encode.mockImplementation(async (input) => ({ data: Array(DIMENSIONS).fill(input.length / 100) }));
       // Guide pages from an earlier release still need the numbers.
       await writePages({ "admin/docs/media": "Guide text" });
       await render();
