@@ -81,6 +81,9 @@ published Post has. It leaves out stories that are already Posts.
   removals change the database without this script.
 - The feed is `/njspotlight/feed/`, and each topic has one at `/njspotlight/topics/<topic>/feed/`. Both hold the ten
   newest stories without videos, with the IDs of the old site. The old feed of a section or tag leads there.
+- `packages/content-core/src/spotlight-old-lists.ts` knows the lists of the old site. A list of a year, a month or a
+  day leads to the archive search of that year, and an old search leads to the archive search with the same words. An
+  old author address of an organization leads to the search for its name.
 - The sitemap is `/njspotlight/sitemap.xml`, with one list for each year and one for the authors with more than one
   story and one for the topics with at least ten. `robots.txt` names it on development.
 - Each section and tag has a page at `/njspotlight/topics/<topic>/`, and `/njspotlight/topics/` lists the sections.

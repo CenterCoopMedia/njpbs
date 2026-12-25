@@ -341,7 +341,7 @@ it("points a link to an old address of an imported story at its Post, and only t
   expect(links.get(`${old}/news/video/the-budget/`)).toBeUndefined();
   expect(links.get(`${old}/video/the-budget/`)).toBe("/njspotlight/the-budget/");
   // Our site leads the path of a section, tag or author to its page. It does not know the others.
-  for (const path of ["/nj-decides-2023/", "/category/coronavirus-in-new-jersey/", "/tag/water/", "/author/ann-reed/"])
+  for (const path of ["/nj-decides-2023/", "/category/coronavirus-in-new-jersey/", "/tag/water/", "/author/ann-reed/", "/search-results/?q=clean+water"])
     expect(links.get(`http://www.njspotlight.com${path}#top`)).toBe(path);
   for (const url of [`${old}/`, `${old}/welcome/`, "https://example.org/politics/", "not an address"])
     expect(links.get(url)).toBeUndefined();
