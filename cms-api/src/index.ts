@@ -7,7 +7,7 @@
 
 import { CONTENT_LINK_DIRECTORY_MAX_BYTES } from "../../packages/content-core/src/content-link.ts";
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
-import { spotlightMoved } from "../../packages/content-core/src/spotlight-move";
+import { spotlightPages } from "../../packages/content-core/src/spotlight-move";
 import { wakeAcceptedPreviewPair, type PreviewPairBinding, type PreviewPairWakeEnvironment } from "./preview-pair-wake";
 import { parseSelectorReceipt, type SelectorReceipt } from "../../packages/content-core/src/public-release-routing";
 import { consumeReleaseRate, ReleaseRateRefusal, reportReleaseRateRefusal } from "./public-release-rate-control";
@@ -660,19 +660,25 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
 
   /** The slug that the lists show in place of this story, or null. Each story page asks, so no limit counts it. */
   async getSpotlightMainStory(slug: string): Promise<string | null> {
-    if (!spotlightMoved(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
+    if (!spotlightPages(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     return this.env.SPOTLIGHT_STORIES.getByName("published").mainStory(slug);
+  }
+
+  /** The path of this story on the old site, or null. Each story page asks before the move, so no limit counts it. */
+  async getSpotlightOldPath(slug: string): Promise<string | null> {
+    if (!spotlightPages(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
+    return this.env.SPOTLIGHT_STORIES.getByName("published").oldPath(slug);
   }
 
   /** The slug of the story that had this path on the old site, or null. */
   async getSpotlightStoryAtOldPath(path: string): Promise<string | null> {
-    if (!spotlightMoved(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
+    if (!spotlightPages(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     return this.env.SPOTLIGHT_STORIES.getByName("published").storyAtOldPath(path);
   }
 
   /** The address name of the topic page for a tag of the old site, or null. */
   async getSpotlightTopicOfOldTag(tag: string): Promise<string | null> {
-    if (!spotlightMoved(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
+    if (!spotlightPages(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     return this.env.SPOTLIGHT_STORIES.getByName("published").topicOfOldTag(tag);
   }
 
@@ -680,14 +686,14 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     address: string,
     read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,
   ): Promise<T | { retryAfterSeconds: number } | null> {
-    if (!spotlightMoved(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
+    if (!spotlightPages(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     const limit = await consume(this.env, "ip", "spotlightSearch", address, Date.now());
     if (!limit.allowed) return { retryAfterSeconds: limit.retryAfterSeconds };
     return read(this.env.SPOTLIGHT_STORIES.getByName("published"));
   }
 
   async #readArchive(mode: string, path: string, allowed: RegExp): Promise<unknown> {
-    if (!spotlightMoved(pageReaderEnvironment(this.env))) return null;
+    if (!spotlightPages(pageReaderEnvironment(this.env))) return null;
     if (!this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !allowed.test(path))
       throw new PublicContentRpcError("Archive request was refused");
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
@@ -1383,7 +1389,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         return handleSpotlightStories(request, env.CMS_EDGE_ORIGIN_SECRET, env.SPOTLIGHT_STORIES);
       // The stories are public, so this read needs no sign-in.
       if (
-        spotlightMoved(pageReaderEnvironment(env)) &&
+        spotlightPages(pageReaderEnvironment(env)) &&
         env.SPOTLIGHT_STORIES &&
         request.method === "GET" &&
         pathname.startsWith("/spotlight/")

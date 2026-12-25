@@ -5,9 +5,10 @@
 //
 // The site build loads this file without the packages of Functions.
 
-const { spotlightMoved } = require("./spotlight-move");
+const { spotlightMoved, spotlightPages } = require("./spotlight-move");
 
-const spotlightArchiveEnabled = () => spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
+const spotlightArchiveEnabled = () => spotlightPages(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
+const storiesFromBoardwalk = () => spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
 const API_ORIGIN =
   process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? "https://dev-api.example.org" : "https://api.example.org";
 
@@ -64,4 +65,4 @@ async function readTerms(search, options) {
 /** The newest stories for the home shelf. */
 const readNewest = (options = {}) => read("newest", [], options);
 
-module.exports = { API_ORIGIN, readNewest, readStories, readTerms, spotlightArchiveEnabled };
+module.exports = { API_ORIGIN, readNewest, readStories, readTerms, spotlightArchiveEnabled, storiesFromBoardwalk };

@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { spotlightMoved } from "../../packages/content-core/src/spotlight-move";
+import * as move from "../../packages/content-core/src/spotlight-move";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const compiled = createRequire(import.meta.url)("../../functions/lib/spotlight-move.js");
+const compiled: typeof move = createRequire(import.meta.url)("../../functions/lib/spotlight-move.js");
 
 /** This check keeps development out of the production media bucket. The move does not change it. */
 const OTHER_RULE = "site/scripts/run-cms-publication-cloud.ts";
@@ -42,7 +42,7 @@ it("switches the NJ Spotlight section in one place", () => {
   const found = files.flatMap((file) =>
     ownChecks(readFileSync(path.join(root, file), "utf8")).map((line) => `${file}: ${line.trim()}`),
   );
-  expect(found, "Use spotlightMoved() from spotlight-move.ts for the NJ Spotlight section").toEqual([]);
+  expect(found, "Use spotlight-move.ts for the NJ Spotlight section").toEqual([]);
 });
 
 it("finds a new place that tests the environment name by itself", () => {
@@ -55,10 +55,10 @@ it("finds a new place that tests the environment name by itself", () => {
 
 it("is on in development only, in the shared code and in Functions", () => {
   const environments = ["development", "production", "", undefined, null];
-  for (const moved of [spotlightMoved, compiled.spotlightMoved] as (typeof spotlightMoved)[]) {
-    expect(environments.map((name) => moved(name))).toEqual([true, false, false, false, false]);
-    // On the day of the move. Some sides have no environment name on production.
+  for (const step of [move.spotlightPages, move.spotlightMoved, compiled.spotlightPages, compiled.spotlightMoved]) {
+    expect(environments.map((name) => step(name))).toEqual([true, false, false, false, false]);
+    // On the day of the step. Some sides have no environment name on production.
     const both = ["development", "production"];
-    expect(environments.map((name) => moved(name, both))).toEqual([true, true, true, true, false]);
+    expect(environments.map((name) => step(name, both))).toEqual([true, true, true, true, false]);
   }
 });

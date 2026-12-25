@@ -344,6 +344,10 @@ it("finds a story by each address of the old site", async () => {
   await post([{ id: "moved", row: { ...row("moved", "Moved"), oldPaths } }]);
   const paths = ["/2012/06/12-0614-0121/", "/stories/12/0614/0121/", "/video/caf%C3%A9/", "/", "/about/"];
   expect(await Promise.all(paths.map(at))).toEqual(["moved", "moved", "moved", null, null]);
+  await post([{ id: "both", row: { ...row("both", "Both"), oldPaths: ["/stories/12/0614/0122/", "/2012/06/both/"] } }]);
+  const old = (slug: string) => reader().getSpotlightOldPath(slug);
+  expect(await Promise.all(["both", "none"].map(old))).toEqual(["/2012/06/both/", null]);
+  await post([{ id: "both", row: null }]);
   // The address follows the story to a new slug, and ends with it.
   await post([{ id: "moved", row: { ...row("moved", "Moved"), slug: "new-slug", oldPaths: oldPaths.slice(0, 1) } }]);
   expect(await Promise.all(paths.slice(0, 2).map(at))).toEqual(["new-slug", null]);

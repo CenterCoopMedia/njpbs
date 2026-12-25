@@ -290,6 +290,16 @@ export class SpotlightStories extends DurableObject<Env> {
     return this.#double().main.get(slug) ?? null;
   }
 
+  /** The path of this story on the old site, or null for a story that never was there. */
+  oldPath(slug: string): string | null {
+    // Before 2020 a story had a path under /stories/. That path leads to the later one.
+    const [old] = this.ctx.storage.sql.exec<{ path: string }>(
+      "SELECT path FROM old_path JOIN story USING (n) WHERE slug = ? ORDER BY path GLOB '/stories/*', path LIMIT 1",
+      this.mainStory(slug) ?? slug,
+    );
+    return old?.path ?? null;
+  }
+
   /** The story that had this path on the old site. */
   storyAtOldPath(path: string): string | null {
     const [story] = this.ctx.storage.sql.exec<{ slug: string }>(
