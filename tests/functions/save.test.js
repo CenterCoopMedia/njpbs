@@ -2425,6 +2425,7 @@ describe("cmsSaveContent function", () => {
     expect(res.body.document).toMatchObject({
       status: "scheduled",
       publishAt: "2026-08-14T09:30:00.000Z",
+      scheduledBy: "u1",
       version: 5,
     });
     expect(res.body.document.scheduledPublishFailure).toBeUndefined();

@@ -64,6 +64,7 @@ const SERVER_MANAGED_CONTENT_FIELDS = Object.freeze([
   "contentSaveGroup",
   // The accepted future transport cannot be changed by an editor overlay.
   "scheduledPublicationTransport",
+  "scheduledBy",
   // Exact-attempt receipt for the explicit Home draft conversion. Restore keeps
   // the current receipt; historical editor fields cannot renew an old attempt.
   "homeConversionReceipt",

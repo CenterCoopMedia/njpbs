@@ -1,5 +1,6 @@
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Timestamp } from "firebase-admin/firestore";
 import "../../functions/lib/firebase.js";
 import save from "../../functions/save.js";
 import scheduler from "../../functions/scheduled-publish.js";
@@ -10,6 +11,8 @@ import publication from "../../functions/lib/no-build-post-publication.js";
 import lifecycle from "../../functions/lifecycle-transition.js";
 import buildState from "../../functions/lib/publish-build-state.js";
 import documentSize from "../../functions/lib/document-size.js";
+import signals from "../../functions/lib/staff-notice-signals.js";
+import yourWork from "../../functions/lib/your-work.js";
 // Staff-facing refusal text, copied from what production shows; never import it.
 const POST_REFUSAL = "This Post has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
 const PAGE_REFUSAL = "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
@@ -32,13 +35,13 @@ function run(deps = {}) {
     assertPublishReadyFn: offlineBuild, assertPublishedMediaSafeFn: offlineBuild,
     enqueuePublishFn: offlineBuild, reconcileStaleFn: async () => {}, ...deps })();
 }
-async function schedule(id, { baseVersion = 1, scheduleAt = due, nowAt = "2026-10-11T12:00:00.000Z" } = {}, deps = {}) {
+async function schedule(id, { baseVersion = 1, scheduleAt = due, nowAt = "2026-10-11T12:00:00.000Z", automation } = {}, deps = {}) {
   const handler = save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor,
     now: () => nowAt, enablePublishSnapshot: true, log: quiet,
     assertPublishReadyFn: offlineBuild, ...deps });
   const response = { code: 200, headersSent: false, status(code) { this.code = code; return this; },
     set() { return this; }, json(body) { this.body = body; this.headersSent = true; return this; } };
-  await handler({ method: "POST", body: { collection: "cmsPosts", id, baseVersion, scheduleAt, document: {} }, headers: {}, ip: "127.0.0.1" }, response);
+  await handler({ method: "POST", body: { collection: "cmsPosts", id, baseVersion, scheduleAt, document: {}, ...(automation ? { automation } : {}) }, headers: {}, ip: "127.0.0.1" }, response);
   return response;
 }
 beforeAll(() => {
@@ -131,6 +134,46 @@ describe("build-free scheduled Post acceptance", () => {
     expect(first.scheduledPublishFailure.reason).toContain("The full-site build was retired on October 13, 2026.");
     expect((await db.doc("cmsPosts/second").get()).data()).toMatchObject({ status: "published" });
   });
+  it("tells the person who scheduled a Post or a Page, and not its creator", async () => {
+    await db.doc("cmsPosts/first").update({ createdBy: "writer" });
+    await db.doc("cmsPosts/second").set({ ...post("second"), createdBy: "writer" });
+    for (const id of ["first", "second"]) expect((await schedule(id)).code).toBe(200);
+    // Nobody can publish this Post when its time comes. The other one is published and stays unconfirmed.
+    await legacyHomeCard();
+    // An administrator assigned the Page after it was scheduled.
+    await db.doc("cmsPages/contact").set({ title: "Contact", template: "genericPage", blocks: [], status: "scheduled", version: 1,
+      publishAt: due, createdBy: "writer", updatedBy: "administrator", scheduledBy: actor.uid });
+    expect((await run()).publishedCount, JSON.stringify(failures)).toBe(1);
+
+    const later = new Date(Date.parse(due) + 40 * 60_000);
+    const found = await signals.readSignals({ firestore: db, status: null, now: later, from: new Date(0), seen: {} });
+    expect([...found].map(([uid, kinds]) => [uid, Object.values(kinds).sort()])).toEqual([
+      [actor.uid, ["schedule_failed", "schedule_failed", "story_late"]],
+    ]);
+    const work = (user) => yourWork.readYourWork({ firestore: db, registryFn: () => new Map(), now: later.toISOString(), log: quiet,
+      user: { emailVerified: true, approvedActive: true, ...user } });
+    const own = await work(actor);
+    expect(own.drafts.map((row) => [row.kind, row.id, row.scheduleFailedAt, row.schedulePlannedFor])).toEqual([
+      ["post", "first", due, due], ["page", "contact", due, due]]);
+    expect(own.published.map((row) => [row.id, row.state])).toEqual([["second", "not_live"]]);
+    expect(await work({ uid: "writer", principal: { id: "writer", grants: [{ tier: "contributor" }] } }))
+      .toEqual({ files: [], drafts: [], published: [] });
+  });
+
+  it("leaves a failure with the creator when a script account made the schedule", async () => {
+    await db.doc("cmsPosts/first").update({ createdBy: "writer" });
+    await db.doc(`cmsAutomationAccounts/${actor.uid}`).set({ label: "Script" });
+    const at = Timestamp.now();
+    await db.doc("cmsEditorLocks/cmsPosts:first").set({ surfaceKey: "cmsPosts:first", contentCollection: "cmsPosts", contentId: "first",
+      ownerId: actor.uid, ownerName: "Script", sessionId: "session-0123456789abcdef", acquiredAt: at, heartbeatAt: at });
+    const response = await schedule("first", { automation: { requestReference: "Request 1", planDigest: "a".repeat(64) } });
+    expect(response.code, JSON.stringify(response.body)).toBe(200);
+    await legacyHomeCard();
+    await run();
+    const found = await signals.readSignals({ firestore: db, status: null, now: new Date(due), from: new Date(0), seen: {} });
+    expect([...found.keys()]).toEqual(["writer"]);
+  });
+
   it("refuses a schedule copied into a legacy Home card before any readiness or write", async () => {
     await legacyHomeCard();
     const readiness = reconcilingReadiness("first");

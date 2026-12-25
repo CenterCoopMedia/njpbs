@@ -12,13 +12,7 @@
 
 const { needsPerson } = require("./staff-email-choice");
 const { workNotices } = require("./staff-notices");
-const {
-  STORY_FIELDS,
-  SCHEDULED_PUBLISH_ACTOR,
-  openUploadRows,
-  publicationRow,
-  transcriptState,
-} = require("./your-work");
+const { STORY_FIELDS, openUploadRows, publicationRow, storyOwner, transcriptState } = require("./your-work");
 
 const LOOK_BACK_MS = 6 * 60 * 60 * 1000;
 // Every kind of notice, so that the choice of a person is applied only once, where their work is read.
@@ -34,26 +28,29 @@ function transcriptJob(row) {
   return [job.requestedBy, "jobs", kind && { id: row.id, kind }];
 }
 
-const owner = (row) => (row.get("updatedBy") === SCHEDULED_PUBLISH_ACTOR ? row.get("createdBy") : row.get("updatedBy"));
-
 /** Each source gives rows of [account ID, group of "Your work", row], for the kinds of notice it names. */
 const SOURCES = [
   {
     kinds: ["story_failed", "story_late", "publishing_down"],
     async read({ firestore, posts, since }) {
       const { docs } = await posts.where("published.publishedAt", ">=", since).get();
-      return Promise.all(docs.map(async (row) => [owner(row), "published", await publicationRow(firestore, row)]));
+      return Promise.all(docs.map(async (row) => [storyOwner(row), "published", await publicationRow(firestore, row)]));
     },
   },
   {
     kinds: ["schedule_failed"],
-    async read({ posts, since }) {
-      const { docs } = await posts.where("scheduledPublishFailure.failedAt", ">=", since).get();
-      return docs.map((row) => [
-        owner(row),
-        "drafts",
-        { id: row.id, scheduleFailedAt: row.get("scheduledPublishFailure.failedAt") },
-      ]);
+    async read({ firestore, posts, since }) {
+      const pages = firestore.collection("cmsPages").select(...STORY_FIELDS);
+      const failed = await Promise.all(
+        [posts, pages].map((query) => query.where("scheduledPublishFailure.failedAt", ">=", since).get()),
+      );
+      return failed
+        .flatMap(({ docs }) => docs)
+        .map((row) => [
+          storyOwner(row),
+          "drafts",
+          { id: row.id, scheduleFailedAt: row.get("scheduledPublishFailure.failedAt") },
+        ]);
     },
   },
   {

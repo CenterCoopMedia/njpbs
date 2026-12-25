@@ -669,6 +669,30 @@ describe("the reason", () => {
   });
 });
 
+describe("the next step", () => {
+  const failed = (extra) => ({ id: "contact", kind: "page", title: "Contact", state: "draft", scheduleFailedAt: before(NOON, 5), ...extra });
+
+  it("names a page as a page and opens its editor", async () => {
+    work.drafts = [failed()];
+    await run();
+    const [{ subject, text }] = sendEmail.mock.calls[0];
+    expect(subject).toBe("Your scheduled page did not go live: Contact");
+    expect(text).toContain("Your page");
+    expect(text).toContain("Then publish it or choose a new time.");
+    expect(text).toContain("https://admin.example.org/content/pages/contact/edit");
+  });
+
+  it("does not tell a person without publish access to publish", async () => {
+    work.drafts = [failed({ needsPublisher: true }), failed({ id: "faq", needsPublisher: true, scheduleFailedReason: "A media file is missing." })];
+    work.published = [story({ needsPublisher: true })];
+    await run();
+    const { text } = sendEmail.mock.calls[0][0];
+    expect(text).toContain("Open it to see why. Then ask a person with publish access to publish it or choose a new time.");
+    expect(text).toContain("A media file is missing. It is a draft again. Open it, then ask a person with publish access to publish it or choose a new time.");
+    expect(text).toContain("Open the story to see why, and ask a person with publish access to publish it again.");
+  });
+});
+
 describe("colleague alerts", () => {
   const event = (kind = "mention") =>
     mediaAlerts.emailMediaAlert(
