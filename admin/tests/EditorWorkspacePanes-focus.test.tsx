@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createPortal } from "react-dom";
 import { MemoryRouter } from "react-router";
 import { EditorWorkspacePane } from "../src/components/EditorWorkspacePanes";
 import { EditorWorkspaceViewProvider, useEditorWorkspaceView } from "../src/context/EditorWorkspaceView";
@@ -19,6 +20,7 @@ function Controls() {
     <button onClick={() => view.openPane("details", "selection")}>Edit image 1</button>
     <button onClick={() => view.setHistoryOpen(true)}>Open history</button>
     <output>{String(view.phone)}</output>
+    {view.selectionTarget ? createPortal(<input aria-label="Caption" />, view.selectionTarget) : null}
   </>;
 }
 
@@ -49,7 +51,8 @@ it("keeps the phone dialog open when a press begins inside it and ends beside it
   fireEvent.click(screen.getByRole("button", { name: "Edit image 1" }));
   const pane = document.querySelector<HTMLDialogElement>("#editor-details-pane")!;
   // jsdom has no layout, so any point but 0,0 is beside the dialog.
-  fireEvent.pointerDown(screen.getByRole("heading", { name: "Details" }));
+  // The editor puts its fields into the pane through a portal.
+  fireEvent.pointerDown(screen.getByLabelText("Caption"));
   fireEvent.click(pane, { clientX: 10 });
   expect(pane).toHaveAttribute("open");
   fireEvent.pointerDown(pane, { clientX: 10 });
