@@ -3408,6 +3408,21 @@ describe("video permalinks", () => {
     expect(await screen.findByLabelText("Preview News update")).toBeInTheDocument();
     expect(screen.queryByText("This file could not be opened. Try again.")).toBeNull();
   });
+  it("does not open a failed link over a later search", async () => {
+    let offline = true;
+    vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
+      if (query.assetId && offline) throw new TypeError("Failed to fetch");
+      return { success: true, records: query.assetId ? [asset] : [], nextCursor: null, hasMore: false, total: 0 };
+    });
+    const router = renderLibrary(source, "/media?asset=video-1");
+    await screen.findByText("This file could not be opened. Try again.");
+    offline = false;
+    await act(async () => { await router.navigate("/media?asset=video-1&q=election"); });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ q: "election" })));
+    await act(async () => {});
+    expect(screen.queryByLabelText("Preview News update")).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
   it("renders no player or download for denied linked assets", async () => {
     vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
       if (query.assetId) throw new HttpError(403, "private backend detail");

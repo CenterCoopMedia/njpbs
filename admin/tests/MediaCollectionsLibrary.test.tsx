@@ -678,7 +678,7 @@ describe("MediaCollectionsLibrary", () => {
     await waitFor(() => expect(screen.queryAllByText("Unavailable item")).toHaveLength(0));
   });
 
-  describe("while the person's own uploads land in the open collection", () => {
+  describe("while other files come into the open collection or leave it", () => {
     let ids: string[];
     let version: number;
     beforeEach(() => {
@@ -695,9 +695,10 @@ describe("MediaCollectionsLibrary", () => {
             code: "media_collection_conflict", collection: { ...summary("all_staff"), membershipVersion: version },
           });
         }
+        const changedRefs = request.refs.filter(ref => ids.includes(ref.id));
         ids = ids.filter(id => !request.refs.some(ref => ref.id === id));
-        version += 1;
-        return { success: true, collectionId, changed: true, replayed: false, version: 1, membershipVersion: version, changedRefs: request.refs };
+        if (changedRefs.length) version += 1;
+        return { success: true, collectionId, changed: changedRefs.length > 0, replayed: false, version: 1, membershipVersion: version, changedRefs };
       });
     });
 
@@ -714,6 +715,18 @@ describe("MediaCollectionsLibrary", () => {
       expect(screen.queryByRole("checkbox", { name: "Select Photo one" })).toBeNull();
       expect(screen.queryByText(/Collection items changed/)).toBeNull();
       expect(new Set(mocks.setItems.mock.calls.map(([, request]) => request.requestId)).size).toBe(2);
+    });
+
+    it.each([[["two"]], [["one", "two"]]])("drops the files that a colleague removed in between (%s)", async removed => {
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Select Photo one" }));
+      ids = ids.filter(id => !removed.includes(id));
+      version += 1;
+      fireEvent.click(screen.getByRole("button", { name: "Remove from collection" }));
+
+      await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Select Photo two" })).toBeNull());
+      expect(screen.queryByRole("checkbox", { name: "Select Photo one" })).toBeNull();
+      expect(screen.getByRole("checkbox", { name: "Select Photo three" })).toBeInTheDocument();
     });
 
     it("keeps the ticks when an upload lands", async () => {
