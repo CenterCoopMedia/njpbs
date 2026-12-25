@@ -5495,6 +5495,31 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     }
   });
 
+  it("lets a contributor go on after the first save, because the form takes the owner that the server stored", async () => {
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => ({ ...record, id: "story-1", type: "post", status: "draft",
+      createdBy: siteWideContributor.id, createdAt: "2026-12-24T20:00:00.000Z", version: Number(record.version ?? 0) + 1 }));
+    const unsaved: { current: (() => boolean) | null } = { current: null };
+    function Host() {
+      const [surface, setSurface] = useState<Surface>({ kind: "record", record: "post", id: null });
+      return <EditorWorkspace principal={siteWideContributor} saveRecord={saveRecord} loadRecord={vi.fn()} surface={surface} onNavigateSurface={setSurface} unsavedProbeRef={unsaved} />;
+    }
+    render(<MemoryRouter><Host /></MemoryRouter>);
+    const title = await screen.findByRole("textbox", { name: "Post title" });
+    const store = async (value: string, times: number) => {
+      fireEvent.change(title, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+      await waitFor(() => expect(saveRecord).toHaveBeenCalledTimes(times));
+      await waitFor(() => expect(unsaved.current?.()).toBe(false));
+    };
+    await store("Flood", 1);
+    fireEvent.change(title, { target: { value: "Flood in" } });
+    expect(unsaved.current?.()).toBe(true);
+    fireEvent.change(title, { target: { value: "Flood" } });
+    expect(unsaved.current?.()).toBe(false);
+    await store("Flood in Trenton", 2);
+    expect(saveRecord.mock.calls[1]![1]).toMatchObject({ id: "story-1", version: 1, title: "Flood in Trenton", createdBy: siteWideContributor.id });
+  });
+
   it("reads a new Post again when staff left it while its first save ran", async () => {
     const created = deferred<Record<string, unknown>>();
     const saveRecord = vi.fn(async () => created.promise);

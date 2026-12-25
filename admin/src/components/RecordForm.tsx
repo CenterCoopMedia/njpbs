@@ -46,6 +46,7 @@ import { withFieldDraft, withoutFieldDrafts } from "../lib/field-drafts";
 import { seedRecord } from "../lib/record-seed";
 import { newLiveBlogVideoBlocks } from "../lib/publication-videos";
 import { createReplayConflictRecordId, HttpError, isConflictError } from "../lib/functions";
+import { isEmptyField, storedWhereEmpty } from "../lib/content-save-request";
 import { conflictNoticeOptions } from "../lib/conflict-notice";
 import {
   overwriteLabel,
@@ -1407,7 +1408,11 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           const serverStatus = (persisted as { status?: unknown } | undefined)?.status;
           const serverSection = (persisted as { section?: unknown } | undefined)?.section;
           const serverUnassignedDraft = (persisted as { unassignedDraft?: unknown } | undefined)?.unassignedDraft;
-          const serverFields: Record<string, unknown> = {};
+          const serverFields = Object.fromEntries(
+            Object.entries(persisted ? storedWhereEmpty(sent, persisted) : {}).filter(([name]) =>
+              isEmptyField(recordRef.current[name]),
+            ),
+          );
           if (typeof serverId === "string") serverFields.id = serverId;
           if (typeof serverVersion === "number" && Number.isInteger(serverVersion) && serverVersion >= 1) {
             serverFields.version = serverVersion;
