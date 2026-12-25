@@ -67,7 +67,6 @@ async function optimizedImages(bundle: PublicArtifactBundle): Promise<Map<string
     return { src, srcSet: { attribute: "" } };
   };
   const records = bundle.recordCards ?? [];
-  // Programs come first: their prepared pages accept only copied pictures.
   for (const program of bundle.programs ?? []) {
     place = program.path;
     if (program.keyArt) await resolveCmsResponsiveImage(program.keyArt, "content", observe);
