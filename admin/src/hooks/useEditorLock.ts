@@ -9,6 +9,7 @@ import {
   type EditorLockClient,
   type EditorLockRequest,
 } from "../lib/editor-locks";
+import { holdEditorSession, newEditorSessionId, watchEditorSession } from "../lib/editor-sessions";
 
 type Presence =
   { status: "disabled" } | { status: "checking" } | { status: "ready"; lock: EditorLock | null } | { status: "error" };
@@ -35,7 +36,7 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
   // A session identifies one mounted visit to one persisted surface, not the whole browser tab.
   // Returning to a surface therefore gets a fresh generation token: a delayed release from the
   // earlier visit cannot match and clear the newer reservation in Firestore.
-  const sessionId = useMemo(() => globalThis.crypto.randomUUID(), [actorId, client, restoredVisit, surfaceKey]);
+  const sessionId = useMemo(newEditorSessionId, [actorId, client, restoredVisit, surfaceKey]);
   const actorNameRef = useRef(actor?.name);
   actorNameRef.current = actor?.name;
   // Lease identity is owner id plus this surface visit's session id. Keep the subscription keyed
@@ -54,7 +55,9 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
   const [yielded, setYielded] = useState(false);
   // Set once another session takes a lease this tab was holding. The workspace uses it to keep
   // the displaced draft and offer recovery; it clears only when this tab owns the lease again.
-  const [displacedBy, setDisplacedBy] = useState<string | null>(null);
+  const [displacedBy, setDisplacedBy] = useState<{ name: string; self: boolean } | null>(null);
+  // What this browser knows about another session of the same person that holds the lease.
+  const [ownSession, setOwnSession] = useState<{ sessionId: string; open: boolean } | null>(null);
   const [observationNowMs, setObservationNowMs] = useState(editorLockObservationNow);
   const ownership = useRef<{ surfaceKey: string; actorId: string; sessionId: string } | null>(null);
   const generation = useRef(0);
@@ -99,7 +102,7 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
           // This tab held the lease and a different session now does. Name who displaced it so
           // the editor can say so and keep the unsaved work reachable.
           ownership.current = null;
-          if (lock) setDisplacedBy(lock.ownerName);
+          if (lock) setDisplacedBy({ name: lock.ownerName, self: lock.ownerId === actorId });
         }
         setPresence({ status: "ready", lock });
       },
@@ -134,11 +137,13 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
         .catch(() => {});
     };
     prepare();
+    const closeSession = holdEditorSession(sessionId);
     // getIdToken refreshes expiring tokens while the page is active, never during unload.
     const tokenTimer = globalThis.setInterval(prepare, 60_000);
     const onPageHide = () => {
       if (pageHidden.current) return;
       pageHidden.current = true;
+      closeSession();
       ++generation.current;
       activeLeaseContext.current = null;
       const held = ownership.current;
@@ -158,6 +163,7 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
     window.addEventListener("pageshow", onPageShow);
     return () => {
       disposed = true;
+      closeSession();
       globalThis.clearInterval(tokenTimer);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
@@ -177,7 +183,18 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
     !subscribedOwnsLock &&
     (isEditorLockStale(lock, observationNowMs) ||
       (isEditorLockAbandoned(lock) && refusedAbandonedHeartbeat.current !== lock.heartbeatAtMs));
-  const blockingLock = lock !== null && !subscribedOwnsLock && !stale ? lock : null;
+  // The same person's other session. If its page is gone, nobody is editing there: this visit takes
+  // the lease back at once. If it is open in another tab, the person decides.
+  const otherOwnSession = lock !== null && !subscribedOwnsLock && lock.ownerId === actorId ? lock.sessionId : null;
+  useEffect(() => {
+    if (otherOwnSession === null) return;
+    return watchEditorSession(otherOwnSession, (open) => setOwnSession({ sessionId: otherOwnSession, open }));
+  }, [otherOwnSession]);
+  const ownSessionOpen = ownSession?.sessionId === otherOwnSession ? ownSession.open : undefined;
+  const endedSession = ownSessionOpen === false ? otherOwnSession : null;
+  // A tab that already shows the document keeps it on screen while the answer is on its way.
+  const askingOwnSession = otherOwnSession !== null && ownSessionOpen === undefined && !stale && displacedBy === null;
+  const blockingLock = lock !== null && !subscribedOwnsLock && !stale && endedSession === null ? lock : null;
 
   useEffect(() => {
     if (!lock || subscribedOwnsLock) return;
@@ -186,7 +203,12 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
   }, [lock, subscribedOwnsLock]);
 
   const claim = useCallback(
-    async (force = false, observedStale = false, observedLock?: EditorLock): Promise<boolean> => {
+    async (
+      force = false,
+      observedStale = false,
+      observedLock?: EditorLock,
+      endedSessionId?: string,
+    ): Promise<boolean> => {
       const actorName = actorNameRef.current;
       if (
         pageHidden.current ||
@@ -205,6 +227,7 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
           force,
           ...(observedStale ? { observedStale: true } : {}),
           ...(observedStale && observedLock ? { observedLock } : {}),
+          ...(endedSessionId ? { endedSessionId } : {}),
         });
         const active = activeLeaseContext.current;
         const claimIsStillActive =
@@ -267,6 +290,15 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
     [actorId, claiming, client, sessionId, surfaceKey],
   );
 
+  // A lease that nobody holds, that has expired, or that this person's closed page left behind.
+  const claimFree = useCallback(
+    () =>
+      endedSession !== null
+        ? claim(false, false, undefined, endedSession)
+        : claim(false, stale, stale ? (lock ?? undefined) : undefined),
+    [claim, endedSession, lock, stale],
+  );
+
   useEffect(() => {
     if (!retryingStaleClaim) return;
     const timer = globalThis.setTimeout(() => {
@@ -293,20 +325,8 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
     ) {
       return;
     }
-    void claim(false, stale, stale ? (lock ?? undefined) : undefined);
-  }, [
-    blockingLock,
-    claim,
-    claiming,
-    lock,
-    mutable,
-    ownsLock,
-    presence.status,
-    releasing,
-    retryingStaleClaim,
-    stale,
-    yielded,
-  ]);
+    void claimFree();
+  }, [blockingLock, claimFree, claiming, mutable, ownsLock, presence.status, releasing, retryingStaleClaim, yielded]);
 
   // The lease is renewed for as long as this tab holds it, so a person reading or thinking on an
   // open record keeps it reserved. Losing the renewal — a closed tab, a crash, an offline
@@ -431,14 +451,14 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
     ) {
       return false;
     }
-    return claim(false, stale, stale ? (lock ?? undefined) : undefined);
-  }, [blockingLock, claim, claiming, lock, ownsLock, presence.status, releasing, retryingStaleClaim, stale, yielded]);
+    return claimFree();
+  }, [blockingLock, claimFree, claiming, ownsLock, presence.status, releasing, retryingStaleClaim, yielded]);
 
   return useMemo(
     () => ({
       blockingLock,
       canTakeOver: takeoverAllowed,
-      checking: presence.status === "checking",
+      checking: presence.status === "checking" || askingOwnSession,
       claiming: claiming || retryingStaleClaim,
       // This tab held the lease and another session now does. Its unsaved work is still local.
       displacedBy: blockingLock ? displacedBy : null,
@@ -447,23 +467,25 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
       lockUnavailable: presence.status === "error",
       outgoingRequestPending,
       ownsLock,
-      ready: presence.status === "ready",
+      ready: presence.status === "ready" && !askingOwnSession,
       reclaim,
       requestTakeover,
       requestedByOther,
       reserveForSave,
       retryingStaleClaim,
-      staleLock: stale ? lock : null,
+      staleLock: stale && endedSession === null ? lock : null,
       takeOver: () => claim(true),
       yieldEditor,
       yielded,
     }),
     [
+      askingOwnSession,
       blockingLock,
       claim,
       claiming,
       dismissRequest,
       displacedBy,
+      endedSession,
       incomingRequest,
       lock,
       outgoingRequestPending,

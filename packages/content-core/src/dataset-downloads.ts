@@ -1,5 +1,10 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
-import type { DatasetDownloadFormat, DatasetDownloadRequest, DatasetListEntry } from "./datasets.ts";
+import type {
+  DatasetDownloadFormat,
+  DatasetDownloadRequest,
+  DatasetListEntry,
+  PublicTableRelease,
+} from "./datasets.ts";
 
 /**
  * Public downloads of approved dataset releases (#1179), served by the public Worker under
@@ -50,11 +55,11 @@ export function parseDatasetDownloadUrl(url: URL): DatasetDownloadRequest | null
 }
 
 export type DatasetDownloadReply =
-  { kind: "missing" | "gone" } | { kind: "download"; projection: DatasetPublicProjection };
+  { kind: "missing" | "gone" } | { kind: "download"; projection: DatasetPublicProjection | PublicTableRelease };
 
 /** The immutable file of the revision a figure shows. */
 export function datasetDownloadHref(
-  projection: Pick<DatasetPublicProjection, "datasetId" | "releaseId" | "revision">,
+  projection: Pick<DatasetPublicProjection | PublicTableRelease, "datasetId" | "releaseId" | "revision">,
   format: DatasetDownloadFormat,
 ): string {
   return `${DATASET_DOWNLOAD_PREFIX}${projection.datasetId}/${projection.releaseId}.${format}?revision=${projection.revision}`;
@@ -64,8 +69,14 @@ function license(projection: DatasetPublicProjection): string {
   return projection.release.reuse.license?.trim() ?? "";
 }
 
+/** A table as JSON: its public fields, with the license and the version of the format. */
+function tableDownloadJson(table: PublicTableRelease): string {
+  return `${JSON.stringify({ schemaVersion: 1, license: table.reuse.license?.trim() || null, ...table }, null, 2)}\n`;
+}
+
 /** The release as JSON: the public projection, with its source, dates and license first. */
-export function datasetDownloadJson(projection: DatasetPublicProjection): string {
+export function datasetDownloadJson(projection: DatasetPublicProjection | PublicTableRelease): string {
+  if ("kind" in projection) return tableDownloadJson(projection);
   const { release } = projection;
   return `${JSON.stringify(
     {
@@ -116,10 +127,68 @@ const cell = (value: string | number | null | undefined) =>
   `"${(typeof value === "number" ? String(value) : text(value ?? "")).replace(/"/g, '""')}"`;
 
 /**
+ * One line for each row, then the figures of each group and the total. `row_type` tells them apart. Each line repeats
+ * the period, source, dates and license, so a CSV shared alone keeps them. The method note and the credit can be long, so they stand on the first line only: 3,000 copies would not fit in the memory of the Worker.
+ */
+function tableDownloadCsv(table: PublicTableRelease): string {
+  const shared = [
+    table.period.label,
+    table.datasetId,
+    table.releaseId,
+    table.revision,
+    table.source.publisher,
+    table.source.title,
+    table.source.url,
+    table.releasedOn,
+    table.verifiedOn,
+    table.reuse.license?.trim() ?? "",
+  ];
+  const notes = [table.methodNote, table.reuse.note];
+  const line = (type: string, id: string, name: string, group: string, values: (number | null)[]) => [
+    type,
+    id,
+    name,
+    group,
+    ...values,
+    ...shared,
+  ];
+  const lines: (string | number | null)[][] = [
+    [
+      "row_type",
+      "code",
+      table.rowLabel,
+      table.groupLabel ?? "group",
+      ...table.columns.map((column) => `${column.label} (${column.unit})`),
+      "period",
+      "dataset_id",
+      "release_id",
+      "revision",
+      "source_publisher",
+      "source_title",
+      "source_url",
+      "released_on",
+      "verified_on",
+      "license",
+      "method_note",
+      "credit",
+    ],
+    ...table.rows.map((row) => line("row", row.id, row.name, row.group ?? "", row.values)),
+    ...(table.groups ?? []).map((group) => line("group", "", group.name, group.name, group.values)),
+    ...(table.total ? [line("total", "", table.total.name, "", table.total.values)] : []),
+  ];
+  return (
+    lines
+      .map((row, index) => [...row, ...(index === 0 ? [] : index === 1 ? notes : ["", ""])].map(cell).join(","))
+      .join("\r\n") + "\r\n"
+  );
+}
+
+/**
  * The headline value first ("headline", with the start and end of its coverage), then one row per observation of the
  * release ("release", dated by its period alone), one per category of each list ("breakdown", with the headline's coverage and the title of its list in the last column of that name) and one per reviewed comparison ("comparison", with its coverage). Every row repeats the release, its source, dates, method note, credit and license, so a CSV shared alone keeps them.
  */
-export function datasetDownloadCsv(projection: DatasetPublicProjection): string {
+export function datasetDownloadCsv(projection: DatasetPublicProjection | PublicTableRelease): string {
+  if ("kind" in projection) return tableDownloadCsv(projection);
   const { release } = projection;
   const shared = [projection.datasetId, projection.releaseId, projection.revision];
   const notes = [release.methodNote, release.reuse.note, license(projection)];

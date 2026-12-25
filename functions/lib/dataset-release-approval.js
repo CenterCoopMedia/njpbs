@@ -5,7 +5,7 @@
 // captureDatasetRefresh run for both.
 const { createHash } = require("node:crypto");
 const { captureDatasetRefresh } = require("./dataset-refresh");
-const { DatasetError, validateDatasetRelease } = require("./datasets");
+const { DatasetError, validateAnyDatasetRelease } = require("./datasets");
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 function canonical(value) {
@@ -34,7 +34,7 @@ async function writeApprovedRelease({
   requestId,
   approval,
 }) {
-  validateDatasetRelease(release, { complete: true });
+  validateAnyDatasetRelease(release, { complete: true });
   // /api/v1/datasets/<id>/latest.* names the latest release, so no release takes that ID.
   if (releaseId === "latest") fail("A dataset release cannot use the ID latest.", 400);
   const releaseRef = datasetRef.collection("releases").doc(releaseId);

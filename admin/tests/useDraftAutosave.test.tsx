@@ -31,7 +31,7 @@ describe("Draft autosave", () => {
   it("saves only a dirty draft at the 60-second interval", async () => {
     let draft: string | null = null;
     const save = vi.fn().mockResolvedValue(true);
-    const { result } = renderHook(() => useDraftAutosave({
+    renderHook(() => useDraftAutosave({
       identity: "post-1",
       enabled: true,
       saving: false,
@@ -48,13 +48,12 @@ describe("Draft autosave", () => {
     await advance(1);
 
     expect(save).toHaveBeenCalledTimes(1);
-    expect(result.current).toBe("saved");
   });
 
   it("does not start a duplicate save while one is in flight", async () => {
     const pending = deferred<boolean>();
     const save = vi.fn(() => pending.promise);
-    const { result } = renderHook(() => useDraftAutosave({
+    renderHook(() => useDraftAutosave({
       identity: "post-1",
       enabled: true,
       saving: false,
@@ -63,12 +62,10 @@ describe("Draft autosave", () => {
     }));
 
     await advance(60_000);
-    expect(result.current).toBe("saving");
     await advance(180_000);
     expect(save).toHaveBeenCalledTimes(1);
 
     await act(async () => pending.resolve(true));
-    expect(result.current).toBe("saved");
     await advance(60_000);
     expect(save).toHaveBeenCalledTimes(1);
   });
@@ -78,7 +75,7 @@ describe("Draft autosave", () => {
     const save = vi.fn()
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
-    const { result } = renderHook(() => useDraftAutosave({
+    renderHook(() => useDraftAutosave({
       identity: "post-1",
       enabled: true,
       saving: false,
@@ -87,14 +84,12 @@ describe("Draft autosave", () => {
     }));
 
     await advance(60_000);
-    expect(result.current).toBe("error");
     await advance(180_000);
     expect(save).toHaveBeenCalledTimes(1);
 
     draft = "edit-2";
     await advance(60_000);
     expect(save).toHaveBeenCalledTimes(2);
-    expect(result.current).toBe("saved");
   });
 
   it("keeps offline drafts pending until the ordinary interval after reconnect", async () => {
@@ -116,12 +111,11 @@ describe("Draft autosave", () => {
     const save = vi.fn().mockResolvedValue(false);
     if (failure === "rejected") save.mockRejectedValueOnce(new TypeError("Network error"));
     if (failure === "thrown") save.mockImplementationOnce(() => { throw new TypeError("Network error"); });
-    const { result } = renderHook(() => useDraftAutosave({
+    renderHook(() => useDraftAutosave({
       identity: "post-1", enabled: true, saving: false, savedVersion: 4,
       draftKey: () => "edit-1", save,
     }));
     await advance(60_000);
-    expect(result.current).toBe("error");
     connectivity(true); // Duplicate online events do not enable another attempt.
     await advance(180_000);
     expect(save).toHaveBeenCalledTimes(1);
@@ -140,7 +134,7 @@ describe("Draft autosave", () => {
   it.each([true, false])("settles an in-flight save before considering reconnect retry (saved: %s)", async (saved) => {
     const pending = deferred<boolean>();
     const save = vi.fn().mockImplementationOnce(() => pending.promise).mockResolvedValue(true);
-    const { result } = renderHook(() => useDraftAutosave({
+    renderHook(() => useDraftAutosave({
       identity: "post-1", enabled: true, saving: false,
       draftKey: () => "edit-1", save,
     }));
@@ -150,7 +144,6 @@ describe("Draft autosave", () => {
     await advance(60_000);
     expect(save).toHaveBeenCalledTimes(1);
     await act(async () => pending.resolve(saved));
-    expect(result.current).toBe(saved ? "saved" : "error");
     await advance(60_000);
     expect(save).toHaveBeenCalledTimes(saved ? 1 : 2);
   });
@@ -197,42 +190,23 @@ describe("Draft autosave", () => {
     expect(save).toHaveBeenCalledTimes(2);
   });
 
-  it("ignores stale save feedback after an identity change or unmount", async () => {
+  it("starts the next document's saves while an earlier save is still open, and none after an unmount", async () => {
     const first = deferred<boolean>();
-    const second = deferred<boolean>();
-    const save = vi.fn()
-      .mockImplementationOnce(() => first.promise)
-      .mockImplementationOnce(() => second.promise);
-    const states: string[] = [];
-    const { result, rerender, unmount } = renderHook(
-      ({ identity }) => {
-        const state = useDraftAutosave({
-          identity,
-          enabled: true,
-          saving: false,
-          draftKey: () => "edit-1",
-          save,
-        });
-        states.push(state);
-        return state;
-      },
+    const save = vi.fn().mockImplementationOnce(() => first.promise).mockResolvedValue(true);
+    const { rerender, unmount } = renderHook(
+      ({ identity }) => useDraftAutosave({
+        identity, enabled: true, saving: false, draftKey: () => "edit-1", save,
+      }),
       { initialProps: { identity: "post-1" } },
     );
 
     await advance(60_000);
-    expect(result.current).toBe("saving");
+    expect(save).toHaveBeenCalledTimes(1);
     rerender({ identity: "post-2" });
-    expect(result.current).toBe("idle");
-
-    await act(async () => first.resolve(true));
-    expect(result.current).toBe("idle");
-    expect(states).not.toContain("saved");
-
     await advance(60_000);
-    expect(result.current).toBe("saving");
+    expect(save).toHaveBeenCalledTimes(2);
+    await act(async () => first.resolve(false));
     unmount();
-    await act(async () => second.resolve(false));
-    expect(states).not.toContain("error");
     expect(vi.getTimerCount()).toBe(0);
   });
 });

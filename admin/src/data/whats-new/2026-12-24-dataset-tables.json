@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "title": "Keep a table of towns or districts in a dataset",
+  "body": "A dataset can now be a table with one row for each town, school district or other place, and up to 10 numbers in each row. In Datasets, select New table, then choose a CSV file. Boardwalk checks the whole file and names the row of each problem. The next year, choose the new file: Boardwalk lists the rows that are new, missing or renamed and the largest changes, so you can check them before approval. A page cannot show a table yet.",
+  "prs": []
+}

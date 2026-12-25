@@ -1,6 +1,7 @@
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { EditorActionSlot, useEditorActionsAvailable } from "./EditorActions";
 import { altTextReminder, missingAltTextCount } from "../lib/alt-text-reminder";
+import { tonightReminder } from "../lib/tonight-reminder";
 import { Icon, type IconName } from "./ui/Icon";
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { Tooltip } from "./ui/Tooltip";
@@ -536,8 +537,11 @@ export function LifecycleActionsPanel({
         }
       }
       if (action === "publish" || action === "schedule") {
-        const reminder = altTextReminder(missingAltTextCount(collection, document));
-        if (reminder) successMessage = `${successMessage} ${reminder}`;
+        const reminders = [
+          altTextReminder(missingAltTextCount(collection, document)),
+          tonightReminder(collection, document),
+        ];
+        successMessage = [successMessage, ...reminders.filter(Boolean)].join(" ");
       }
       setPending(null);
       setScheduleAt("");
