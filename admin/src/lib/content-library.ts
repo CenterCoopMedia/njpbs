@@ -91,7 +91,10 @@ export function selectLibraryRecords(
     if (query.assignmentMode !== "any" && (!assigneeId || record.assignee !== assigneeId)) {
       return false;
     }
-    if (query.assignmentMode === "me" && !isAssignableContentStatus(record.status)) return false;
+    // The Recycle bin keeps the assigned records: the status filter below shows them only on request.
+    if (query.assignmentMode === "me" && record.status !== "archived" && !isAssignableContentStatus(record.status)) {
+      return false;
+    }
     if (search !== "" && !`${record.title} ${record.id} ${record.kind}`.toLocaleLowerCase().includes(search)) {
       return false;
     }

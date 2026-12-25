@@ -413,6 +413,16 @@ describe("content-library server domain", () => {
     expect(result.mineCount).toBe(2);
   });
 
+  it("keeps the assigned records of the Recycle bin on request", () => {
+    const records = [...summaries, { ...summaries[2], id: "a-archived", status: "archived" }];
+    const bin = selectContentLibrary(records, parseContentQuery("status=archived&assigned=me&v=1"), "editor-1", 25);
+    const open = selectContentLibrary(records, parseContentQuery("assigned=me&v=1"), "editor-1", 25);
+
+    expect(bin.records.map((record) => record.id)).toEqual(["a-archived"]);
+    expect(open.records.map((record) => record.id)).toEqual(["a-2"]);
+    expect(open).toMatchObject({ assignedCount: 1, statusCounts: { archived: 1 } });
+  });
+
   it("sorts deterministically and clamps an out-of-range page", () => {
     const query = parseContentQuery("sort=title&dir=asc&page=99&v=1");
     const result = selectContentLibrary(summaries, query, "editor-1", 2);

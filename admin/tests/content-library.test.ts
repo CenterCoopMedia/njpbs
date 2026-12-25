@@ -107,6 +107,17 @@ describe("selectLibraryRecords", () => {
     expect(result.mineCount).toBe(2);
   });
 
+  it("keeps the assigned records of the Recycle bin on request", () => {
+    const withArchive = [...records, { ...records[2], id: "a-archived", status: "archived" as const }];
+    const mine = { ...DEFAULT_CONTENT_QUERY, assignmentMode: "me" as const };
+    const bin = selectLibraryRecords(withArchive, { ...mine, statuses: ["archived"] }, "editor-1");
+    const open = selectLibraryRecords(withArchive, mine, "editor-1");
+
+    expect(bin.records.map((record) => record.id)).toEqual(["a-archived"]);
+    expect(open.records.map((record) => record.id)).toEqual(["a-2"]);
+    expect(open.assignedCount).toBe(1);
+  });
+
   it("sorts deterministically and clamps paging to a real page", () => {
     const result = selectLibraryRecords(
       records,
