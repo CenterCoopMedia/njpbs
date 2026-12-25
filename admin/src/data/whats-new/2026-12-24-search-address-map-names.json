@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Links to a search show its results",
+  "body": "A link such as /search/?q=housing now opens the search page with the word in the box and the results below it. Before, the box was empty. On the coverage map, a second tap on the name of a station keeps that station selected.",
+  "prs": []
+}
