@@ -35,11 +35,11 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-/** The fixture with changes to its stories and files, by their WordPress ids. */
+/** The fixture with changes to its stories, files and authors, by their WordPress ids. */
 async function writeChanged(path, changes) {
   const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n").map(line => {
     const { revision, ...row } = JSON.parse(line);
-    if (!["story", "attachment"].includes(row.kind) || !changes[row.postId]) return line;
+    if (!changes[row.postId]) return line;
     const story = { ...row, ...changes[row.postId] };
     const canonical = JSON.stringify(Object.fromEntries(Object.entries(story).sort(([a], [b]) => (a < b ? -1 : 1))));
     return JSON.stringify({ ...story, revision: { ...revision, sha256: createHash("sha256").update(canonical).digest("hex") } });
@@ -244,6 +244,152 @@ it("puts small tables in their stories and names what a person must look at", as
   await writeChanged(file, { 62: { postType: "in-the-seat", taxonomy: [] } });
   await expect(load(1)).resolves.toMatchObject({ archived: 0, review: { "no-district-or-party": 1 } });
   await rm(folder, { recursive: true });
+});
+
+it("finds and loads only the stories that a new export changes", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-changed-"));
+  const file = join(folder, "changed.ndjson");
+  const stories = firestore.collection("spotlightArchiveStories");
+  const run = async (apply = true, from = file) => {
+    const rows = [];
+    const { late, archived } = await importSpotlightArchive({ firestore, file: from, changed: true, apply, report: async row => rows.push(row) });
+    // The import can never build this story of the fixture.
+    expect(rows.filter(({ title }) => title === "Evening report")).toEqual([expect.objectContaining({ action: "notLoaded" })]);
+    late.notLoaded--;
+    const names = rows.filter(({ title }) => title && title !== "Evening report").map(({ action, title }) => `${action}: ${title}`);
+    return { late: Object.fromEntries(Object.entries(late).filter(([, count]) => count)), archived, names };
+  };
+  const nothing = { late: {}, archived: 0, names: [] };
+  expect(await run(true, fixture)).toEqual(nothing);
+
+  const planned = { sourceStatus: "publish", title: "Planned story", html: "<p>Text</p>", authorLogin: "reporter", postDate: "2020-06-01T08:00:00", postDateUtc: "2020-06-01T12:00:00Z" };
+  await writeChanged(file, { 62: { title: "New title" }, 64: planned });
+  const found = { late: { new: 1, changed: 1 }, archived: 2, names: ["changed: New title", "new: Planned story"] };
+  expect(await run(false)).toEqual(found);
+  expect((await stories.doc(id).get()).data().published.metadata.title).not.toBe("New title");
+  expect(await run()).toEqual(found);
+  expect((await stories.doc(id).get()).data()).toMatchObject({ slug, published: { metadata: { title: "New title" } } });
+  expect(await run()).toEqual(nothing);
+
+  // Only the old address changes, and the other story has no exact time.
+  planned.postDateUtc = null;
+  await writeChanged(file, { 62: { title: "New title", permalink: "https://www.example.org/news/2020/05/new-address/" }, 64: planned });
+  expect(await run()).toEqual({ late: { changed: 2 }, archived: 2, names: ["changed: New title", "changed: Planned story"] });
+  expect((await stories.doc(id).get()).data().record.permalink).toContain("/new-address/");
+  expect(await run()).toEqual(nothing);
+  await writeChanged(file, { 62: { title: "New title" }, 64: planned });
+  await run();
+
+  // Only the source of the text changes, so an Edit after this load starts from the new revision.
+  const spaced = { title: "New title", html: "<!-- wp:paragraph --><p>A &amp; B.</p><!-- /wp:paragraph -->\n\n" };
+  await writeChanged(file, { 62: spaced, 64: planned });
+  const revision = async () => (await stories.doc(id).get()).data().record.sourceRevision.sha256;
+  const before = await revision();
+  expect(await run()).toEqual(nothing);
+  const after = await revision();
+  expect(after).not.toBe(before);
+  expect(await readFile(file, "utf8")).toContain(after);
+  // The stories of another old site do not count.
+  await stories.doc("wp-other-1").set({ record: { sourceRef: { source: "other" } } });
+  expect(await run(false)).toEqual(nothing);
+  await stories.doc("wp-other-1").delete();
+  await writeChanged(file, { 62: { title: "New title" }, 64: planned });
+
+  // The photo of the first story arrives, and then it gets a new description.
+  await writeFile(join(folder, "train.jpg"),
+    await sharp({ create: { width: 800, height: 400, channels: 3, background: "#246" } }).jpeg().toBuffer());
+  const storage = { putFinal: async () => ({ created: true }) };
+  const copy = () => copySpotlightArchiveMedia({ firestore, file, originals: folder, apply: true,
+    getStorage: () => storage, publicOrigin: "https://media.njpbs.org" });
+  const again = { late: { changed: 1 }, archived: 1, names: ["changed: New title"] };
+  await copy();
+  expect(await run()).toEqual(again);
+  expect(await run()).toEqual(nothing);
+  await writeChanged(file, { 62: { title: "New title" }, 63: { excerpt: "A new caption" }, 64: planned });
+  await copy();
+  expect(await run()).toEqual(again);
+  expect(await run()).toEqual(nothing);
+
+  // Staff have the story in Boardwalk, and WordPress hides the other one.
+  expect((await call({ action: "edit", id })).code).toBe(200);
+  // A new address from staff is not a change on the old site.
+  await firestore.doc(`cmsPosts/${id}`).update({ slug: "address-from-staff" });
+  expect(await run()).toEqual(nothing);
+  await writeChanged(file, { 62: { title: "Third title" }, 64: { ...planned, sourceStatus: "private" } });
+  expect(await run()).toEqual({ late: { inBoardwalk: 1, notOnOldSite: 1 }, archived: 0,
+    names: ["inBoardwalk: Third title", "notOnOldSite: Planned story"] });
+  expect((await stories.doc("wp-example-news-64").get()).exists).toBe(true);
+
+  // Some Posts are older than the archive, which has no copy of their story.
+  await stories.doc(id).delete();
+  expect(await run()).toMatchObject({ late: { inBoardwalk: 1 }, archived: 0 });
+  // The new file does not have this story. A private story has its place.
+  await writeChanged(file, { 62: { postId: "162", sourceStatus: "private" }, 64: { ...planned, sourceStatus: "private" } });
+  expect(await run()).toMatchObject({ late: { notOnOldSite: 2 }, archived: 0 });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(true);
+
+  for (const number of [1, 2, 3]) await stories.doc(`wp-example-news-${number}`).set({ slug: `story-${number}`,
+    record: { sourceRef: { source: "example-news" } } });
+  await expect(run()).rejects.toThrow("Use an export of all stories");
+});
+
+it("loads the stories of a stopped run again", async () => {
+  // The load writes the stories and stops before the last check.
+  let written = false;
+  const stopping = new Proxy(firestore, { get(target, key) {
+    if (key === "bulkWriter") return () => { written = true; return target.bulkWriter(); };
+    if (key === "collection") return name => {
+      if (written && name === "media_assets") throw new Error("stopped");
+      return target.collection(name);
+    };
+    return typeof target[key] === "function" ? target[key].bind(target) : target[key];
+  } });
+  await expect(importSpotlightArchive({ firestore: stopping, file: fixture, apply: true })).rejects.toThrow("stopped");
+  const usage = firestore.doc(`spotlightArchiveStories/${id}/mediaUsage/published`);
+  await usage.delete();
+  const load = () => importSpotlightArchive({ firestore, file: fixture, changed: true, apply: true });
+  expect(await load()).toMatchObject({ late: { changed: 1 }, archived: 1 });
+  expect((await usage.get()).exists).toBe(true);
+  expect(await load()).toMatchObject({ late: { changed: 0 }, archived: 0 });
+});
+
+it("leaves the mark off a story that another load wrote in between", async () => {
+  const story = firestore.doc(`spotlightArchiveStories/${id}`);
+  let written = false;
+  const beside = new Proxy(firestore, { get(target, key) {
+    if (key === "bulkWriter") return () => { written = true; return target.bulkWriter(); };
+    if (key === "collection") return name => {
+      const collection = target.collection(name);
+      if (!written || name !== "media_assets") return collection;
+      return { where: (...filter) => ({ select: () => ({ get: async () => {
+        await story.update({ "published.metadata.title": "Title of the other load" });
+        return collection.where(...filter).select().get();
+      } }) }) };
+    };
+    return typeof target[key] === "function" ? target[key].bind(target) : target[key];
+  } });
+  await importSpotlightArchive({ firestore: beside, file: fixture, apply: true });
+  expect((await story.get()).data().sha256).toBeUndefined();
+  expect(await importSpotlightArchive({ firestore, file: fixture, changed: true, apply: true })).toMatchObject({ late: { changed: 1 } });
+  expect((await story.get()).data().published.metadata.title).not.toBe("Title of the other load");
+
+  // The same for a load that only has a new source revision.
+  const file = join(await mkdtemp(join(tmpdir(), "spotlight-beside-")), "spaced.ndjson");
+  await writeChanged(file, { 62: { html: "<!-- wp:paragraph --><p>A &amp; B.</p><!-- /wp:paragraph -->\n\n" } });
+  const { sourceRevision } = (await story.get()).data().record;
+  const during = new Proxy(firestore, { get(target, key) {
+    if (key === "collection") return name => {
+      const collection = target.collection(name);
+      if (name !== "wordpressArchivePosts") return collection;
+      return { select: field => collection.select(field), where: (...filter) => ({ select: field => ({ get: async () => {
+        await story.update({ importedAt: "other" });
+        return collection.where(...filter).select(field).get();
+      } }) }) };
+    };
+    return typeof target[key] === "function" ? target[key].bind(target) : target[key];
+  } });
+  expect(await importSpotlightArchive({ firestore: during, file, changed: true, apply: true })).toMatchObject({ late: { changed: 0 } });
+  expect((await story.get()).data()).toMatchObject({ importedAt: "other", record: { sourceRevision } });
 });
 
 it("links to a video that plays only on vimeo.com", async () => {

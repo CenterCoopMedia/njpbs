@@ -71,6 +71,23 @@ published Post has. It leaves out stories that are already Posts.
   The library refuses some files that a story links to: a write-protected PDF, a PDF over 25 MB and an MP3.
   The archive stores these unchanged, up to 50 MB each. The link works before and after **Edit**, and the
   file stays outside the library.
+- `--changed` loads only the stories that a new export of the old site adds or changes. The file must have all
+  stories. The import builds each story and compares it with the archive, so a new caption, author name or photo
+  also counts. The preview names each story.
+  - Use the same files for `--byline-map`, `--kept-photos`, `--gone-players`, `--linked-videos`, `--old-files` and
+    `--tables` as in the full load.
+  - A story that staff have in Boardwalk is never written. `late.inBoardwalk` names it when it changed on the old
+    site after the import of its Post. The name stays in each later report. A new caption or author name alone does
+    not count for these stories.
+  - `late.notLoaded` names a story that the import cannot build. `review` has the reason, such as an unknown author. A new
+    video without a player is only in `review`, so compare `review` with the one of the last load.
+  - `late.notOnOldSite` names a story that the old site no longer shows. The import does not remove it here,
+    in the archive or in Posts.
+  - Copy the files first. A story that loads before its photo is here counts as changed after the photo arrives.
+  - The first use after a load by an older version of the script loads every story again.
+  - Run the preview again after `--apply`. It names a changed story that staff opened during the load.
+  - Repeat `--apply` after a run that stopped, because the search of the archive in Boardwalk comes last. Then run
+    the author lists and the story database again.
 - Some stories are on the site twice: from NJ Spotlight and as an NJ PBS Post. The `replace` action of
   `cmsSpotlightArchive` (`id` of the story, `post` and its `baseVersion`) saves the NJ Spotlight copy
   into the NJ PBS Post as a draft. After staff publish it, the Post keeps its address and version

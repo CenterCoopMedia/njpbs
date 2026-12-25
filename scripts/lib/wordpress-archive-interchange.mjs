@@ -36,7 +36,7 @@ const optional = (value, check) => value === null || check(value);
 const keys = (value, ...required) =>
   object(value) && Object.keys(value).length === required.length && required.every((key) => Object.hasOwn(value, key));
 
-function canonicalJson(value) {
+export function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (!object(value)) return JSON.stringify(value);
   return `{${Object.keys(value)

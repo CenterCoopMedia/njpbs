@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Load NJ Spotlight stories into the archive collection, which readers can open and staff
 // can search without a Post for each story. Preview by default; --apply writes. A rerun
-// replaces the same documents. Stories that are already Posts stay out.
+// replaces the same documents. Stories that are already Posts stay out. With --changed, only the
+// stories that a new export changes are loaded, each with its name.
 
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
@@ -13,7 +14,7 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { archiveContext, loadBylineMap, replacedStories } from "./import-wordpress-archive-posts.mjs";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
-import { ArchiveInputError } from "./lib/wordpress-archive-interchange.mjs";
+import { ArchiveInputError, canonicalJson, sha256 } from "./lib/wordpress-archive-interchange.mjs";
 import {
   IMPORT_ACTOR,
   archiveDraft,
@@ -23,10 +24,18 @@ import {
 } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
-const { INDEX, STORIES, indexDocuments, indexRow } = require("../functions/lib/spotlight-archive.js");
+const { IMPORT_RECORDS, INDEX, STORIES, indexDocuments, indexRow } = require("../functions/lib/spotlight-archive.js");
 const { createPublishedSnapshot } = require("../functions/lib/publish-snapshot.js");
 const { blockContentError } = require("../functions/lib/block-content-validation.js");
 const { collectPublishedMediaUsage, mediaUsageDocument } = require("../functions/lib/media-usage.js");
+
+const FAILED_PRECONDITION = 9;
+
+/** Change a story, unless a load beside this one wrote it after `lastUpdateTime`. Its version then stays. */
+const updateSame = (writer, ref, fields, lastUpdateTime) =>
+  writer.update(ref, fields, { lastUpdateTime }).catch((error) => {
+    if (error.code !== FAILED_PRECONDITION) throw error;
+  });
 
 /** The archive documents for one story, or the reason that it needs review. */
 export function archiveStory(story, context) {
@@ -55,6 +64,19 @@ export function archiveStory(story, context) {
   };
 }
 
+/**
+ * The mark of what readers see of a story: its content, and the old address, kind and time in its record.
+ * A story without a date gets the time of the load, so that time does not count.
+ */
+const contentMark = ({ published, record: { permalink, legacyPath, postType, postDateUtc } }) =>
+  sha256(
+    canonicalJson({
+      ...published,
+      publishedAt: null,
+      record: [permalink, legacyPath, postType, postDateUtc].map((value) => value ?? null),
+    }),
+  );
+
 export async function importSpotlightArchive({
   firestore,
   file,
@@ -66,6 +88,7 @@ export async function importSpotlightArchive({
   oldFiles = new Map(),
   tables = [],
   only = null,
+  changed = false,
   report = async () => {},
 }) {
   const posts = new Set((await firestore.collection("cmsPosts").select().get()).docs.map(({ id }) => id));
@@ -85,6 +108,31 @@ export async function importSpotlightArchive({
     linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
   });
+  const ofSource = async (collection, path, ...fields) => {
+    const rows = firestore.collection(collection).where(`${path}sourceRef.source`, "==", context.source);
+    return new Map(
+      (await rows.select(...fields).get()).docs.map((doc) => [doc.id, { ...doc.data(), updateTime: doc.updateTime }]),
+    );
+  };
+  // What a load writes shows each change: in the text, a photo, a caption, an author or a link.
+  const held = changed ? await ofSource(STORIES, "record.", "sha256", "record.sourceRevision") : null;
+  // The import record of a Post has the revision on the old site that the Post comes from.
+  const records = changed ? await ofSource(IMPORT_RECORDS, "", "sourceRevision") : null;
+  const late = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, notLoaded: 0 };
+  const name = (action, id, { title, permalink } = {}) => {
+    late[action]++;
+    return report({ id, action, title, permalink });
+  };
+  if (held) {
+    const inFile = new Set(context.stories.map(({ postId }) => archivePostId(context.source, postId)));
+    // Some Posts are older than the archive, which has no copy of their story.
+    const known = new Set([...held.keys(), ...[...records.keys()].filter((id) => posts.has(id))]);
+    const missing = [...known].filter((id) => !inFile.has(id));
+    // Links and topics come from all stories, so an export of some days would change them.
+    if (missing.length > known.size / 2)
+      throw new ArchiveInputError("The file does not have most of the archive. Use an export of all stories.");
+    for (const id of missing) await name("notOnOldSite", id);
+  }
   const counts = { archived: 0, alreadyPosts: 0, review: {}, conversionIssues: {} };
   const writes = [];
   const loaded = [];
@@ -93,12 +141,19 @@ export async function importSpotlightArchive({
     const id = archivePostId(context.source, story.postId);
     const exclusion = importExclusion(story, only);
     // The page would have nothing to show, or not the facts of its candidate. A person decides about it.
-    if (["no-player-or-text", "no-district-or-party"].includes(exclusion)) {
+    const unfit = ["no-player-or-text", "no-district-or-party"].includes(exclusion);
+    if (unfit) {
       counts.review[exclusion] = (counts.review[exclusion] ?? 0) + 1;
       await report({ postId: story.postId, action: "review", reason: exclusion });
     }
-    if (exclusion) continue;
+    if (exclusion) {
+      if (held?.has(id) || (held && posts.has(id))) await name(unfit ? "notLoaded" : "notOnOldSite", id, story);
+      continue;
+    }
     if (posts.has(id)) {
+      // Staff have this story in Boardwalk. A person decides about a change on the old site.
+      if (held && records.get(id)?.sourceRevision?.sha256 !== story.revision.sha256)
+        await name("inBoardwalk", id, story);
       counts.alreadyPosts++;
       continue;
     }
@@ -106,7 +161,26 @@ export async function importSpotlightArchive({
     if (built.error) {
       counts.review[built.error] = (counts.review[built.error] ?? 0) + 1;
       await report({ postId: story.postId, action: "review", reason: built.error });
+      if (held) await name("notLoaded", id, story);
       continue;
+    }
+    const sha = contentMark(built.story);
+    if (held) {
+      const { sha256: mark, record, updateTime } = held.get(id) ?? {};
+      if (mark === sha) {
+        // Readers see no change. A later Edit takes this revision along, so it must be the latest one.
+        if (writer && record.sourceRevision.sha256 !== story.revision.sha256)
+          writes.push(
+            updateSame(
+              writer,
+              firestore.doc(`${STORIES}/${id}`),
+              { "record.sourceRevision": story.revision },
+              updateTime,
+            ),
+          );
+        continue;
+      }
+      await name(held.has(id) ? "changed" : "new", id, story);
     }
     counts.archived++;
     // The number of stories with each kind of content that the converter could not keep as it was.
@@ -114,8 +188,9 @@ export async function importSpotlightArchive({
       counts.conversionIssues[code] = (counts.conversionIssues[code] ?? 0) + 1;
     if (writer) {
       const ref = firestore.doc(`${STORIES}/${id}`);
-      loaded.push({ id, slug: built.story.slug, assetIds: built.usage.assetIds });
-      writes.push(writer.set(ref, built.story), writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
+      const written = writer.set(ref, built.story);
+      loaded.push({ id, sha, written, slug: built.story.slug, assetIds: built.usage.assetIds });
+      writes.push(written, writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
     }
   }
   if (writer) {
@@ -135,17 +210,28 @@ export async function importSpotlightArchive({
     for (const doc of posts.docs)
       for (const slug of [doc.data().slug, ...(doc.data().previousSlugs ?? [])]) taken.set(slug, doc.id);
     const removed = new Set(inactive.docs.map((doc) => doc.id));
-    for (const { id, slug, assetIds } of loaded) {
+    const marks = firestore.bulkWriter();
+    const marked = [];
+    for (const { id, sha, written, slug, assetIds } of loaded) {
       const reason =
         taken.has(slug) && taken.get(slug) !== id
           ? "address-taken"
           : assetIds.some((assetId) => removed.has(assetId)) && "media-removed";
-      if (!reason) continue;
+      if (!reason) {
+        // Only a complete story gets its mark, so --changed loads the stories of a stopped run again.
+        const { writeTime } = await written;
+        marked.push(updateSame(marks, firestore.doc(`${STORIES}/${id}`), { sha256: sha }, writeTime));
+        continue;
+      }
       await firestore.recursiveDelete(firestore.doc(`${STORIES}/${id}`));
       counts.archived--;
       counts.review[reason] = (counts.review[reason] ?? 0) + 1;
       await report({ id, action: "review", reason });
     }
+    const complete = Promise.all(marked);
+    complete.catch(() => {});
+    await marks.close();
+    await complete;
     // Stories from earlier runs stay searchable.
     const all = await firestore.collection(STORIES).select("published.metadata").get();
     const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
@@ -170,6 +256,7 @@ export async function importSpotlightArchive({
   }
   const summary = {
     phase: apply ? "apply-complete" : "plan-complete",
+    ...(held && { late }),
     ...counts,
     ...(apply && {
       next: "The author lists and the story database are old. Run index-spotlight-authors.mjs, then fill-spotlight-stories.mjs.",
@@ -193,14 +280,16 @@ async function main() {
         "old-files": { type: "string" },
         tables: { type: "string" },
         post: { type: "string", multiple: true },
+        changed: { type: "boolean", default: false },
         apply: { type: "boolean", default: false },
       },
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--linked-videos <file.json>] [--old-files <file.json>] [--tables <file.json>] [--post <id>]... [--apply]",
+        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--linked-videos <file.json>] [--old-files <file.json>] [--tables <file.json>] [--post <id>... | --changed] [--apply]",
       );
     }
+    if (values.changed && values.post) throw new ArchiveInputError("Use --changed without --post.");
     assertDevArchiveProject(values.project);
     app = initializeApp(await firebaseOptions(values.project), "spotlight-archive");
     await importSpotlightArchive({
@@ -223,6 +312,7 @@ async function main() {
       // The small tables that a story shows, each with its old name, a title and CSV text.
       tables: values.tables ? JSON.parse(await readFile(values.tables, "utf8")) : [],
       only: values.post ? new Set(values.post) : null,
+      changed: values.changed,
       report: writeArchiveReportRow,
     });
   } catch (error) {
