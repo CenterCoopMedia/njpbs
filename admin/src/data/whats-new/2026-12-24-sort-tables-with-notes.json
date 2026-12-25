@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Data tables sort numbers correctly beside notes such as N/A",
+  "body": "When one cell in a number column held a note such as N/A or <10, sorting that column on the public site put the numbers in the wrong order. Now the numbers sort by value, and the notes and empty cells come last in both directions. A column that is mostly different words still sorts as text.",
+  "prs": []
+}

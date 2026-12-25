@@ -37,22 +37,28 @@ export function installDataTableControls(root: ParentNode): () => void {
       const ascending = heading.getAttribute("aria-sort") !== "ascending";
       for (const other of buttons) other.closest("th")?.removeAttribute("aria-sort");
       heading.setAttribute("aria-sort", ascending ? "ascending" : "descending");
-      const cellText = (row: HTMLTableRowElement) => row.cells[column].textContent?.trim() ?? "";
-      const numbers = new Map(rows.map((row) => [row, sortableNumber(cellText(row))]));
-      const filled = rows.filter((row) => cellText(row));
-      const unit = filled[0] && numbers.get(filled[0])?.unit;
-      const numeric = unit !== undefined && filled.every((row) => numbers.get(row)?.unit === unit);
-      const sorted = [...rows].sort((a, b) => {
-        const left = cellText(a),
-          right = cellText(b);
-        // A row with no value comes last in both directions.
-        if (!left || !right) return Number(!left) - Number(!right);
-        const result = numeric
-          ? numbers.get(a)!.value - numbers.get(b)!.value
-          : left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
-        return ascending ? result : -result;
+      const cells = rows.map((row) => {
+        const text = row.cells[column].textContent?.trim() ?? "";
+        return { row, text, number: sortableNumber(text) };
       });
-      body.append(...sorted);
+      const numbers = cells.flatMap(({ number }) => number ?? []);
+      const units = new Set(numbers.map(({ unit }) => unit));
+      const notes = new Set(cells.filter(({ text, number }) => text && !number).map(({ text }) => text));
+      // Notes such as N/A or <10 repeat, and the words of a text column differ. So a column is numeric
+      // when it has one unit and more numbers than different notes, also when most of its cells are notes.
+      // A cell such as 5+ or 10-19 has a place among the numbers, so its column stays text.
+      const isNote = (text: string) => /^(?:\D+|<\s?[\d,]+)$/.test(text);
+      const numeric = units.size === 1 && numbers.length > notes.size && [...notes].every(isNote);
+      // In both directions, the notes of a numeric column follow its numbers, and empty cells come last.
+      const group = ({ text, number }: (typeof cells)[number]) => (!text ? 2 : numeric && !number ? 1 : 0);
+      cells.sort((a, b) => {
+        const result =
+          numeric && a.number && b.number
+            ? a.number.value - b.number.value
+            : a.text.localeCompare(b.text, undefined, { numeric: true, sensitivity: "base" });
+        return group(a) - group(b) || (ascending ? result : -result);
+      });
+      body.append(...cells.map(({ row }) => row));
       filter();
     };
     input.parentElement!.hidden = false;
