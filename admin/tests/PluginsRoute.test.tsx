@@ -38,9 +38,8 @@ const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus
   connections,
 });
 
-/** The same plugin with one chart for pages per id. */
-const withCharts = (item: PluginStatus, ...ids: string[]): PluginStatus => ({ ...item, activeVersion: { ...item.activeVersion,
-  manifest: { ...item.activeVersion.manifest, embeds: ids.map((id) => ({ id, title: id, entry: `${id}/index.html`, datasets: ["electricity"], scripted: false })) } } });
+/** The same plugin with a chart that Boardwalk can show on pages. */
+const withCharts = (item: PluginStatus): PluginStatus => ({ ...item, activeVersion: { ...item.activeVersion, drawsCharts: true } });
 
 const RC = "e".repeat(40);
 const HEAD = "9".repeat(40);
@@ -539,7 +538,7 @@ describe("install preview and staff requests", () => {
   it("tells an admin that charts on pages change when the plugin goes off or away", async () => {
     const sentence = "Charts on pages change to Boardwalk's own chart; the pages stay up.";
     for (const withChart of [true, false]) {
-      serve([withChart ? withCharts(status(true, []), "price") : status(true, [])]);
+      serve([withChart ? withCharts(status(true, [])) : status(true, [])]);
       const { unmount } = renderAt("/plugins?plugin=data-hub");
       const detail = await screen.findByRole("article", { name: "Data Hub" });
       for (const [control, name] of [["switch", "Turn off Data Hub?"], ["button", "Remove Data Hub?"]]) {
@@ -553,9 +552,8 @@ describe("install preview and staff requests", () => {
   });
 
   it("returns to the previous version after a confirmation that names what changes", async () => {
-    const current = withCharts(status(true, []), "price", "trend");
-    const earlier = withCharts(status(true, []), "price").activeVersion.manifest;
-    const previousVersion = { built: true, manifest: { ...earlier, version: "1.1.0", permissions: [...earlier.permissions, "screens" as const] } };
+    const current = withCharts(status(true, []));
+    const previousVersion = { version: "1.1.0", accessIncrease: ["permission screens", "dataset outages"], losesCharts: true };
     serve([current], { ...current, previousVersion });
     renderAt("/plugins?plugin=data-hub");
     const detail = await screen.findByRole("article", { name: "Data Hub" });
@@ -567,6 +565,7 @@ describe("install preview and staff requests", () => {
     expect(dialog).toHaveTextContent("Version 1.1.0 does not have every chart of this version. Charts on pages change to Boardwalk's own chart; the pages stay up.");
     expect(within(dialog).getByText("More access")).toBeInTheDocument();
     expect(within(dialog).getByText("Adds its own staff screens")).toBeInTheDocument();
+    expect(within(dialog).getByText("dataset outages")).toBeInTheDocument();
     expect(calls("rollback")).toHaveLength(0);
     const [reads, checks] = [calls("status").length, calls("checkUpdate").length];
     fireEvent.click(within(dialog).getByRole("button", { name: "Return to version 1.1.0" }));
@@ -576,16 +575,16 @@ describe("install preview and staff requests", () => {
     expect(calls("checkUpdate").length).toBeGreaterThan(checks);
   });
 
-  it("warns about charts when the previous version never went through a build, and not when they all stay", async () => {
-    const current = withCharts(status(true, []), "price");
-    for (const built of [false, true]) {
-      serve([current], { ...current, previousVersion: { built, manifest: { ...current.activeVersion.manifest, version: "1.1.0" } } });
+  it("warns about charts only when a return changes them", async () => {
+    const current = withCharts(status(true, []));
+    for (const losesCharts of [true, false]) {
+      serve([current], { ...current, previousVersion: { version: "1.1.0", accessIncrease: [], losesCharts } });
       const { unmount } = renderAt("/plugins?plugin=data-hub");
       const button = await screen.findByRole("button", { name: "Return to the previous version" });
       await waitFor(() => expect(button).toBeEnabled());
       fireEvent.click(button);
       const dialog = screen.getByRole("dialog", { name: "Return Data Hub to version 1.1.0?" });
-      expect(dialog.textContent?.includes("does not have every chart")).toBe(!built);
+      expect(dialog.textContent?.includes("does not have every chart")).toBe(losesCharts);
       expect(within(dialog).queryByText("More access")).toBeNull();
       unmount();
     }

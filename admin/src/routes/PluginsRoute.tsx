@@ -2180,7 +2180,7 @@ function PluginDetail({
   const { plugin, activeVersion, connections, previousVersion } = status;
   const [about, setAbout] = useState(false);
   const manifest = activeVersion.manifest;
-  const pageCharts = manifest.embeds?.length ? [PAGE_CHARTS_CHANGE] : [];
+  const pageCharts = activeVersion.drawsCharts ? [PAGE_CHARTS_CHANGE] : [];
   const state = overviewState(status);
   const offered = manifest.datasets.filter((dataset) => dataset.kind === "dataset-release");
   const offeredKeys = new Set(offered.map((dataset) => dataset.key));
@@ -2210,28 +2210,24 @@ function PluginDetail({
   }
   function returnToPrevious() {
     if (!previousVersion) return;
-    const previous = previousVersion.manifest;
-    const kept = new Set(previousVersion.built ? previous.embeds?.map(({ id }) => id) : []);
-    const access = previous.permissions.filter((permission) => !manifest.permissions.includes(permission));
+    const { version, accessIncrease, losesCharts } = previousVersion;
     ask({
-      title: `Return ${plugin.name} to version ${previous.version}?`,
+      title: `Return ${plugin.name} to version ${version}?`,
       body: [
-        `Version ${previous.version} was active before version ${manifest.version}. Boardwalk uses it again at once. Its data connections and published data stay.`,
-        ...(manifest.embeds?.some(({ id }) => !kept.has(id))
-          ? [`Version ${previous.version} does not have every chart of this version. ${PAGE_CHARTS_CHANGE}`]
-          : []),
+        `Version ${version} was active before version ${manifest.version}. Boardwalk uses it again at once. Its data connections and published data stay.`,
+        ...(losesCharts ? [`Version ${version} does not have every chart of this version. ${PAGE_CHARTS_CHANGE}`] : []),
       ],
-      content: access.length ? (
+      content: accessIncrease.length ? (
         <InlineMessage tone="warning" title="More access">
-          Version {previous.version} has access that this version does not have.
+          Version {version} has access that this version does not have.
           <ul className="plugins-permissions">
-            {access.map((permission) => (
-              <li key={permission}>{PERMISSION_WORDS[permission]}</li>
+            {accessIncrease.map((item) => (
+              <li key={item}>{accessIncreaseLabel(item)}</li>
             ))}
           </ul>
         </InlineMessage>
       ) : undefined,
-      confirmLabel: `Return to version ${previous.version}`,
+      confirmLabel: `Return to version ${version}`,
       busyLabel: "Returning",
       run: async () => {
         await api.rollback({ pluginId: plugin.id, baseVersion: plugin.version });

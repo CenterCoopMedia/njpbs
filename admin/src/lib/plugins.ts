@@ -53,6 +53,8 @@ export interface PluginActiveVersion {
   iconDigest: string | null;
   /** Whether this version went through the host build, which its screens need. */
   built?: boolean;
+  /** Whether it has a chart that Boardwalk can show on pages. */
+  drawsCharts?: boolean;
   schemaDigests: Record<string, string>;
   manifest: PluginManifest;
 }
@@ -209,7 +211,13 @@ export interface PluginStatus {
   plugin: PluginRecord;
   activeVersion: PluginActiveVersion;
   /** The version that was active before this one. Sent only with one plugin's own status; null when there is none. */
-  previousVersion?: Pick<PluginActiveVersion, "manifest" | "built"> | null;
+  previousVersion?: {
+    version: string;
+    /** Access that a return adds, in the words of an update review. */
+    accessIncrease: string[];
+    /** A chart that pages can show now is not one this version can draw. */
+    losesCharts: boolean;
+  } | null;
   connections: PluginConnection[];
   activity?: Array<{ id: string; label: string; at: string }>;
 }

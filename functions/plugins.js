@@ -15,6 +15,7 @@ const {
   PluginError: ContractError,
   parseGitHubPluginLink,
   validGitRefName,
+  pluginAccessIncrease,
 } = require("./lib/plugins");
 const {
   PluginError: ReviewError,
@@ -464,6 +465,23 @@ async function approvalFigures({ firestore, transaction, connection }) {
   return { pendingRelease: figures(waiting), currentRelease: current ? figures(current) : null };
 }
 
+/** The charts of a version that Boardwalk draws on pages, each with the dataset its address names. */
+const drawnCharts = (version) =>
+  (version.manifest.embeds ?? [])
+    .filter((embed) => !embedProblem(version, embed))
+    .map((embed) => `${embed.id} ${embed.datasets[0]}`);
+
+/** What `rollback` brings back and what it changes, for an admin to read before the return. */
+function previousVersionView(active, previous) {
+  const full = ({ manifest }) => ({ ...manifest, secrets: manifest.secrets ?? [], embeds: manifest.embeds ?? [] });
+  const kept = drawnCharts(previous);
+  return {
+    version: previous.manifest.version,
+    accessIncrease: pluginAccessIncrease(full(active), full(previous)),
+    losesCharts: drawnCharts(active).some((chart) => !kept.includes(chart)),
+  };
+}
+
 async function readStatus({ firestore, transaction, plugin, version, withFigures = false }) {
   const connections = await transaction.get(
     firestore.collection(PLUGIN_CONNECTIONS).where("pluginId", "==", plugin.id).limit(50),
@@ -478,6 +496,7 @@ async function readStatus({ firestore, transaction, plugin, version, withFigures
       iconDigest: version.iconDigest ?? null,
       // Screens open only from a version that went through the host build; a first install has none.
       built: Boolean(version.build?.digest),
+      drawsCharts: drawnCharts(version).length > 0,
       schemaDigests: Object.fromEntries(Object.entries(version.schemas).map(([key, item]) => [key, item.digest])),
     },
     connections: await Promise.all(
@@ -621,8 +640,7 @@ async function status({ firestore, actor, request }) {
       : null;
     return {
       ...details,
-      // What `rollback` brings back, for the page to name before an admin confirms.
-      previousVersion: previous ? { manifest: previous.manifest, built: Boolean(previous.build?.digest) } : null,
+      previousVersion: previous ? previousVersionView(version, previous) : null,
       activity: await readPluginActivity({ firestore, transaction, status: details }),
     };
   });

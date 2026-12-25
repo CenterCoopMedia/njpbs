@@ -357,7 +357,7 @@ describe("plugin host intake", () => {
     expect(activated.body.plugin).toMatchObject({ activeVersionId: `${PLUGIN}-${sha}`, previousVersionId: before.activeVersionId });
     // The plugin page names the version that a rollback brings back.
     const shown = (await call({ action: "status", pluginId: PLUGIN })).body.previousVersion;
-    expect(shown).toEqual({ manifest: (await version(before.activeVersionId.slice(PLUGIN.length + 1))).manifest, built: true });
+    expect(shown).toEqual({ version: "1.0.1", accessIncrease: [], losesCharts: false });
     // The rollback target keeps the record it was reviewed with.
     const rebuilt = await send(before.activeVersionId.slice(PLUGIN.length + 1), archive({ value: 99 }));
     expect(rebuilt.status).toBe(409);
@@ -489,7 +489,7 @@ describe("plugin embeds", () => {
   beforeAll(async () => {
     embedOrigin = await serve(pluginFiles.createPluginFileHandler({ store }));
     stored.set(`plugins/${id}/${digest}.tgz`, bytes);
-    await versionRef.set({ pluginId: id, commit: BASE, manifest: { ...manifest(["datasets:connect", "embeds"]), id, embeds }, build: { digest, passed: true } });
+    await versionRef.set({ pluginId: id, commit: BASE, manifest: { ...manifest(["datasets:connect", "embeds"]), id, embeds }, schemas: {}, build: { digest, passed: true } });
     await pluginRef.set({ id, name: "Embed demo", activeVersionId: `${id}-${BASE}`, enabled: true, version: 1 });
     await connection.set({ pluginId: id, datasetKey: "electricity", config: { datasetId }, configRevision: 2, authorizedConfigRevision: 2 });
     const release = datasetRelease();
@@ -553,12 +553,30 @@ describe("plugin embeds", () => {
     try {
       await changed(pluginRef, { previousVersionId: earlier.id }, async () => {
         expect((await ask()).kind).toBe("page");
+        const shown = async () => {
+          const reply = await call({ action: "status", pluginId: id });
+          expect(reply.status, reply.body.error).toBe(200);
+          return { drawsCharts: reply.body.activeVersion.drawsCharts, previousVersion: reply.body.previousVersion };
+        };
         const back = (baseVersion, who) => call({ action: "rollback", pluginId: id, baseVersion }, who);
         expect((await back(1, contributor)).status).toBe(403);
+        expect(await shown()).toEqual({ drawsCharts: true, previousVersion: { version: "1.0.0", accessIncrease: [], losesCharts: true } });
+        const [price, , ...others] = embeds.filter((embed) => embed.id !== "two");
+        for (const [patch, view] of [
+          [{ "manifest.embeds": [price, ...others] }, { accessIncrease: [], losesCharts: false }],
+          [{ "manifest.embeds": [price, ...others], build: admin.firestore.FieldValue.delete() }, { accessIncrease: [], losesCharts: true }],
+          [{ "manifest.embeds": [{ ...price, scripted: true }, ...others] }, { accessIncrease: ["scripted embed price"], losesCharts: true }],
+          [{ "manifest.embeds": [{ ...price, datasets: ["gas"] }, ...others] }, { accessIncrease: [], losesCharts: true }],
+          [{ "manifest.embeds": [price, ...others], "manifest.secrets": ["FEED_KEY"], "manifest.datasets": [...current.datasets, { ...current.datasets[0], key: "gas" }] },
+            { accessIncrease: ["dataset gas", "secret FEED_KEY"], losesCharts: false }],
+        ]) await changed(earlier, patch, async () => expect((await shown()).previousVersion).toEqual({ version: "1.0.0", ...view }));
         const returned = await back(1);
         expect(returned.status, returned.body.error).toBe(200);
         expect(returned.body.plugin).toMatchObject({ activeVersionId: earlier.id, previousVersionId: versionRef.id, version: 2 });
         expect(await ask()).toMatchObject({ kind: "figure", projection: { datasetId, releaseId: "r1" } });
+        // From here a return would add the scripts of `live`, and no chart is there to lose.
+        expect(await shown()).toEqual({ drawsCharts: false,
+          previousVersion: { version: current.version, accessIncrease: ["scripted embed live"], losesCharts: false } });
         // A second admin whose page still shows the old version changes nothing.
         expect((await back(1)).status).toBe(409);
         expect((await back(2)).status).toBe(200);
