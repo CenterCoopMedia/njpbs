@@ -4,6 +4,7 @@ import Base from "../layouts/Base.astro";
 import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
 import { getCollection, getEntry } from "astro:content";
 import { publicRootRoutesEnabled, cmsRoutedContentEnabled } from "../lib/build-target";
+import { formatEditorialDate } from "../lib/editorial-date-format";
 import { selectNotFoundCards } from "../lib/not-found-content";
 import "../styles/not-found.css";
 import { spotlightFallbackImage } from "../../../packages/content-core/src/spotlight-image.mjs";
@@ -137,7 +138,7 @@ const Content = publicSite ? "div" : "main";
                   <p class="nf-card-source">
                     {card.sourceLabel} · {card.kind}
                   </p>
-                  {card.date && <time datetime={card.date}>{card.date}</time>}
+                  {card.date && <time datetime={card.date}>{formatEditorialDate(card.date)}</time>}
                   <span class="nf-card-action">
                     {card.action}
                     <span aria-hidden="true"> ↗</span>
