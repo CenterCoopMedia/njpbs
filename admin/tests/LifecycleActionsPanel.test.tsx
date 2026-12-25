@@ -312,6 +312,7 @@ describe("LifecycleActionsPanel", () => {
   it.each([
     ["Publish", new TypeError(CONNECTION_FAILED_MESSAGE)],
     ["Publish", new HttpError(504, "The server could not finish this request. Try again.")],
+    ["Publish", new HttpError(502, "CMS service is unavailable", { error: "CMS service is unavailable" })],
     ["Unpublish", new TypeError(CONNECTION_FAILED_MESSAGE)],
   ])("does not say that %s failed when no answer came", async (label, error) => {
     const reload = vi.fn();

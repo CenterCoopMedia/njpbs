@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { expectReadOnlyControl } from "./helpers/read-only";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
@@ -13,6 +13,7 @@ import {
 import { MemoryRouter } from "react-router";
 import {
   EditorWorkspace,
+  type Surface,
   type PageContent,
 } from "../src/components/EditorWorkspace";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
@@ -5417,6 +5418,43 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       await waitFor(() => expect(text).not.toHaveFocus());
       expect(marks()).toBeGreaterThan(before);
       expect(save).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      intervals.mockRestore();
+    }
+  });
+
+  it("keeps the open window, the form and the text when autosave gives a new Post its address", async () => {
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    const created = deferred<Record<string, unknown>>();
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => record.id ? { ...record, version: 2 } : created.promise);
+    const loadRecord = vi.fn();
+    // The lock service has not answered for the new address yet.
+    const locks = { ...fakeEditorLockClient().client, subscribe: vi.fn(() => () => {}) };
+    const loadMedia = vi.fn(async () => ({ success: true as const, records: [], total: 0, allCount: 0, page: 1, pageCount: 1,
+      categoryCounts: {}, kindCounts: { image: 0, document: 0 } }));
+    function Host() {
+      const [surface, setSurface] = useState<Surface>({ kind: "record", record: "post", id: null });
+      return <><p data-testid="address">{surface.kind === "record" ? String(surface.id) : ""}</p>
+        <EditorWorkspace principal={admin} autoSaveEnabled saveRecord={saveRecord} loadRecord={loadRecord} loadMedia={loadMedia}
+          editorLockActor={lockActor} editorLockClient={locks} surface={surface} onNavigateSurface={setSurface} newId={counterIds()} /></>;
+    }
+    try {
+      render(<MemoryRouter><Host /></MemoryRouter>);
+      const title = await screen.findByRole("textbox", { name: "Post title" });
+      fireEvent.change(title, { target: { value: "Flood in Trenton" } });
+      addBlock("image");
+      fireEvent.click(screen.getByRole("button", { name: "Choose image" }));
+      const chooser = await screen.findByRole("dialog", { name: "Choose an image" });
+      const tick = () => act(async () => (intervals.mock.calls.filter(([, delay]) => delay === 60_000).at(-1)![0] as () => void)());
+      await tick();
+      expect(saveRecord).toHaveBeenCalledOnce();
+      await act(async () => created.resolve({ ...saveRecord.mock.calls[0]![1], id: "story-1", version: 1, status: "draft" }));
+      await waitFor(() => expect(screen.getByTestId("address")).toHaveTextContent("story-1"));
+      expect(chooser).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Choose an image" })).toBe(chooser);
+      expect(screen.getByRole("textbox", { name: "Post title", hidden: true })).toBe(title);
+      expect(loadRecord).not.toHaveBeenCalled();
     } finally {
       cleanup();
       intervals.mockRestore();
