@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const CONTENT_LINKS_PER_COLLECTION = 500;
 function publicContentLinksQuery(firestore, collection) {
@@ -38,13 +37,11 @@ async function assertContentLinkCapacityInTransaction({
   ];
   const rows = await transaction.get(publicContentLinksQuery(firestore, collection).select(...fields));
   if (rows.size === CONTENT_LINKS_PER_COLLECTION && !rows.docs.some((row) => row.id === documentId)) {
-    throw operatorRefusal(
-      Object.assign(
-        new Error(
-          `There are already ${CONTENT_LINKS_PER_COLLECTION} public ${collection === "cmsPosts" ? "Posts" : "Pages"} pointing to custom URLs. Switch an existing item to its normal address or unpublish it before publishing another.`,
-        ),
-        { status: 409 },
+    throw Object.assign(
+      new Error(
+        `There are already ${CONTENT_LINKS_PER_COLLECTION} public ${collection === "cmsPosts" ? "Posts" : "Pages"} pointing to custom URLs. Switch an existing item to its normal address or unpublish it before publishing another.`,
       ),
+      { status: 409 },
     );
   }
   const { contentLinkDirectoryEntry: entryFor } = require("./published-chrome-projection");
@@ -70,13 +67,11 @@ async function assertContentLinkCapacityInTransaction({
   ]);
   const entries = [...entryLists.flat(), ...nextEntry];
   if (!require("./content-link").contentLinkDirectoryFits(entries)) {
-    throw operatorRefusal(
-      Object.assign(
-        new Error(
-          "The published link directory has reached its 1 MB size limit. Shorten this custom URL or switch an existing item to its normal address before publishing.",
-        ),
-        { status: 409 },
+    throw Object.assign(
+      new Error(
+        "The published link directory has reached its 1 MB size limit. Shorten this custom URL or switch an existing item to its normal address before publishing.",
       ),
+      { status: 409 },
     );
   }
 }

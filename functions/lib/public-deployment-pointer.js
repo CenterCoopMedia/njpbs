@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 // Pure pointer contracts shared by Node writers and the private Worker. Keep
 // build/static-return dependencies in public-deployment.js, out of this graph.
@@ -139,7 +138,7 @@ function assertPublicDeploymentPointer(value) {
     !validDeploymentReceipt(value.activeGeneration, value.activeDeploymentId, value.activeCommitSha) ||
     (Object.prototype.hasOwnProperty.call(value, "updatedAt") && timestampMillis(value.updatedAt) === null)
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError("The public deployment coordinator is invalid"));
+    throw new PublicDeploymentStateError("The public deployment coordinator is invalid");
   }
 
   if (
@@ -157,7 +156,7 @@ function assertPublicDeploymentPointer(value) {
       value.predecessorDeploymentId !== value.activeDeploymentId ||
       value.predecessorCommitSha !== value.activeCommitSha)
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError("The public deployment coordinator is invalid"));
+    throw new PublicDeploymentStateError("The public deployment coordinator is invalid");
   }
   if (
     value.state === "reconciling" &&
@@ -165,7 +164,7 @@ function assertPublicDeploymentPointer(value) {
       timestampMillis(value.reconcilingAt) < timestampMillis(value.leaseAcquiredAt) ||
       !DIGEST.test(value.cloudflareEvidenceDigest))
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError("The public deployment coordinator is invalid"));
+    throw new PublicDeploymentStateError("The public deployment coordinator is invalid");
   }
   if (value.runtime !== undefined) publicationRuntime(value.runtime);
   return value;

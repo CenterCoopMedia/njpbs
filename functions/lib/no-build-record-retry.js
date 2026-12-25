@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -26,7 +25,7 @@ const successorId = (identity) =>
     .digest("hex")
     .slice(0, 20);
 function refuse(message) {
-  throw operatorRefusal(Object.assign(new Error(message), { status: 409 }));
+  throw Object.assign(new Error(message), { status: 409 });
 }
 
 /** A retry keeps the accepted record/snapshot. Context and code can advance

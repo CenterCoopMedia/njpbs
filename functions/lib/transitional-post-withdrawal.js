@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { FieldValue } = require("firebase-admin/firestore");
 const { reservePublicationRetry } = require("./publication-recovery");
@@ -24,9 +23,7 @@ async function assertPostWithdrawalBuildReady({ firestore }, deps = {}) {
     readiness.transport !== "serializer" &&
     !(process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" && readiness.transport === "github")
   ) {
-    throw operatorRefusal(
-      Object.assign(new Error("The Post removal requires the configured serializer transport."), { status: 409 }),
-    );
+    throw Object.assign(new Error("The Post removal requires the configured serializer transport."), { status: 409 });
   }
   return readiness;
 }
@@ -35,12 +32,10 @@ async function checkedWithdrawalReceipt(firestore, receipt) {
   if (receipt?.transport === "github" && receipt.status === "queued") {
     const queue = (await firestore.doc(`cmsPublishQueue/${receipt.queueId}`).get()).data();
     if (queue?.status === "failed") {
-      throw operatorRefusal(
-        Object.assign(new Error("Post removal could not start. Retry removal."), {
-          status: 502,
-          queueId: receipt.queueId,
-        }),
-      );
+      throw Object.assign(new Error("Post removal could not start. Retry removal."), {
+        status: 502,
+        queueId: receipt.queueId,
+      });
     }
   }
   return receipt;
@@ -169,9 +164,7 @@ async function retryPostWithdrawalBuild(
         stored.publiclyVisible !== false ||
         (stored.publishBuildQueueId && stored.publishBuildQueueId !== receipt.queueId)
       ) {
-        throw operatorRefusal(
-          Object.assign(new Error("The Post removal changed. Reload its status before retrying."), { status: 409 }),
-        );
+        throw Object.assign(new Error("The Post removal changed. Reload its status before retrying."), { status: 409 });
       }
       const previous = (await transaction.get(firestore.doc(`cmsPublishQueue/${receipt.queueId}`))).data();
       if (
@@ -186,9 +179,9 @@ async function retryPostWithdrawalBuild(
         previous.changes[0].collection !== "cmsPosts" ||
         previous.changes[0].operation !== "withdraw"
       ) {
-        throw operatorRefusal(
-          Object.assign(new Error("The Post removal no longer needs this retry. Reload its status."), { status: 409 }),
-        );
+        throw Object.assign(new Error("The Post removal no longer needs this retry. Reload its status."), {
+          status: 409,
+        });
       }
       const detailRetry =
         original.status === "failed"
@@ -196,7 +189,7 @@ async function retryPostWithdrawalBuild(
           : {};
       if (["reserved", "pending", "publishing"].includes(previous.status)) {
         if (stored.publishBuildQueueId !== receipt.queueId)
-          throw operatorRefusal(Object.assign(new Error("The active Post removal needs recovery."), { status: 409 }));
+          throw Object.assign(new Error("The active Post removal needs recovery."), { status: 409 });
         return original.status === "failed" ? () => transaction.update(originalRef, detailRetry) : null;
       }
       const nextReceipt = {
@@ -218,7 +211,7 @@ async function retryPostWithdrawalBuild(
   });
   const receipt = await enqueuePostWithdrawalBuild({ firestore, operationId, authorizeInTransactionFn }, deps);
   if (!receipt?.queueId || ["cancelled", "superseded"].includes(receipt.status)) {
-    throw operatorRefusal(Object.assign(new Error("The Post removal changed. Reload its status."), { status: 409 }));
+    throw Object.assign(new Error("The Post removal changed. Reload its status."), { status: 409 });
   }
   return {
     success: true,

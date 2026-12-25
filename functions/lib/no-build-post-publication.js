@@ -1,6 +1,5 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./read-only-transaction");
-const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -79,7 +78,7 @@ function refusal(message, scheduleDeferred) {
 }
 // Callers pass literal text; a reason built from Post content uses refusal() unmarked.
 function refuse(message = "This Post cannot use instant publication.", scheduleDeferred = false) {
-  throw operatorRefusal(refusal(message, scheduleDeferred));
+  throw refusal(message, scheduleDeferred);
 }
 function noBuildPostStateRef(firestore) {
   return firestore.doc(STATE_PATH);
@@ -1287,12 +1286,10 @@ async function assertNoBuildScheduleInTransaction({
       );
       if (pointer.state !== "idle") {
         // A lease is transient. Retain the due request for the next tick.
-        throw operatorRefusal(
-          Object.assign(new Error("A public code release is in progress. Scheduled publication will retry."), {
-            status: 503,
-            scheduleDeferred: true,
-          }),
-        );
+        throw Object.assign(new Error("A public code release is in progress. Scheduled publication will retry."), {
+          status: 503,
+          scheduleDeferred: true,
+        });
       }
     }
     return;

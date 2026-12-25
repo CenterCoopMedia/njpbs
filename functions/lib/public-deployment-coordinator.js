@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { assertNoBuildCandidateInTransaction } = require("./no-build-post-publication");
 const { assertNoBuildPageCandidateInTransaction } = require("./no-build-page-candidate");
@@ -42,7 +41,7 @@ function publicWorkerCandidateRef(firestore, buildBatchId) {
 function exactRetry(batch, { buildBatchId, commitSha }) {
   const reservation = projectPublicBuildReservation(batch, buildBatchId);
   if (reservation.commitSha !== commitSha) {
-    throw operatorRefusal(new PublicDeploymentStateError("This public build batch belongs to a different commit"));
+    throw new PublicDeploymentStateError("This public build batch belongs to a different commit");
   }
   return reservation;
 }
@@ -50,20 +49,20 @@ function exactRetry(batch, { buildBatchId, commitSha }) {
 function exactLeaseBatch(batch, { buildBatchId, commitSha }) {
   const validated = assertPublicDeploymentLeaseBatch(batch, buildBatchId);
   if (validated.commitSha !== commitSha) {
-    throw operatorRefusal(new PublicDeploymentStateError("This public build batch belongs to a different commit"));
+    throw new PublicDeploymentStateError("This public build batch belongs to a different commit");
   }
   return validated;
 }
 
 async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, staticPostQueueId, runtime, target }) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
-    throw operatorRefusal(new PublicDeploymentStateError("firestore is required"));
+    throw new PublicDeploymentStateError("firestore is required");
   }
   if (!isPublicDeploymentIdentifier(buildBatchId)) {
-    throw operatorRefusal(new PublicDeploymentStateError("buildBatchId is invalid"));
+    throw new PublicDeploymentStateError("buildBatchId is invalid");
   }
   if (!isCommitSha(commitSha)) {
-    throw operatorRefusal(new PublicDeploymentStateError("commitSha is invalid"));
+    throw new PublicDeploymentStateError("commitSha is invalid");
   }
 
   const executor = runtime ?? { owner: "node-compute", release: commitSha };
@@ -87,7 +86,7 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
         commitSha,
       });
       if (pointer.lastReservedGeneration < reservation.generation) {
-        throw operatorRefusal(new PublicDeploymentStateError("The public deployment generation counter regressed"));
+        throw new PublicDeploymentStateError("The public deployment generation counter regressed");
       }
       return true;
     }
@@ -99,11 +98,11 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
     });
     // Static input binds only to the exact queue's own build batch.
     if (staticInput && staticPostQueueId !== undefined && buildBatchId !== `cms-${staticPostQueueId}`) {
-      throw operatorRefusal(new PublicDeploymentStateError("The static Post reservation queue is invalid"));
+      throw new PublicDeploymentStateError("The static Post reservation queue is invalid");
     }
     const generation = pointer.lastReservedGeneration + 1;
     if (!Number.isSafeInteger(generation)) {
-      throw operatorRefusal(new PublicDeploymentStateError("No public deployment generation is available"));
+      throw new PublicDeploymentStateError("No public deployment generation is available");
     }
     const timestamp = FieldValue.serverTimestamp();
     const batch = {
@@ -133,7 +132,7 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
 
   const batchSnapshot = await batchRef.get();
   if (!batchSnapshot.exists) {
-    throw operatorRefusal(new PublicDeploymentStateError("The public deployment reservation was not persisted"));
+    throw new PublicDeploymentStateError("The public deployment reservation was not persisted");
   }
   const batch = exactRetry(batchSnapshot.data(), {
     buildBatchId,
@@ -160,13 +159,13 @@ function supersedeReconcilingLease({ firestore, transaction, reconciling, batch,
 
 async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha, runtime, target }) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
-    throw operatorRefusal(new PublicDeploymentStateError("firestore is required"));
+    throw new PublicDeploymentStateError("firestore is required");
   }
   if (!isPublicDeploymentIdentifier(buildBatchId)) {
-    throw operatorRefusal(new PublicDeploymentStateError("buildBatchId is invalid"));
+    throw new PublicDeploymentStateError("buildBatchId is invalid");
   }
   if (!isCommitSha(commitSha)) {
-    throw operatorRefusal(new PublicDeploymentStateError("commitSha is invalid"));
+    throw new PublicDeploymentStateError("commitSha is invalid");
   }
 
   const executor = runtime ?? { owner: "node-compute", release: commitSha };
@@ -183,7 +182,7 @@ async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha
       transaction.get(candidateRef),
     ]);
     if (!pointerSnapshot.exists || !batchSnapshot.exists) {
-      throw operatorRefusal(new PublicDeploymentStateError("The public deployment reservation does not exist"));
+      throw new PublicDeploymentStateError("The public deployment reservation does not exist");
     }
 
     const pointer = assertPublicDeploymentPointer(pointerSnapshot.data());
@@ -192,7 +191,7 @@ async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha
       commitSha,
     });
     if (!candidateSnapshot.exists) {
-      throw operatorRefusal(new PublicDeploymentStateError("The prepared public Worker candidate does not exist"));
+      throw new PublicDeploymentStateError("The prepared public Worker candidate does not exist");
     }
     assertPublicationOwner(batch, executor);
     const candidate = assertPublicWorkerCandidateMatchesBatch(candidateSnapshot.data(), batch, { target });
@@ -227,7 +226,7 @@ async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha
       const held = await transaction.get(heldRef);
       // The held batch must match the pointer's reconciling lease exactly.
       if (!held.exists || planPublicDeploymentLeaseAcquisition(pointer, held.data()).action !== "retry") {
-        throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
+        throw new PublicDeploymentStateError("The public deployment lease receipt is invalid");
       }
       reconciling = { ref: heldRef, batch: held.data() };
     }
@@ -311,7 +310,7 @@ async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha
 
   const batchSnapshot = await batchRef.get();
   if (!batchSnapshot.exists) {
-    throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease result was not persisted"));
+    throw new PublicDeploymentStateError("The public deployment lease result was not persisted");
   }
   const batch = exactLeaseBatch(batchSnapshot.data(), {
     buildBatchId,
@@ -354,7 +353,7 @@ async function heldDeploymentWrite(firestore, lease, transaction) {
     typeof lease.leaseToken !== "string" ||
     !lease.leaseToken
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError("The deployment write record is invalid"));
+    throw new PublicDeploymentStateError("The deployment write record is invalid");
   }
   const markerRef = publicDeploymentWriteRef(firestore, lease.buildBatchId);
   const [pointerSnapshot, markerSnapshot] = await transaction.getAll(publicDeploymentRef(firestore), markerRef);

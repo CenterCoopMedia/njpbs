@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
@@ -55,13 +54,11 @@ const successorOperationId = (identity) =>
 const queueRef = (firestore, id, version) => firestore.doc(`cmsPublishQueue/${settingsOperationId(id, version)}`);
 const contextSuperseded = (queue) => queue.status === "cancelled" && queue.error === "public_context_superseded";
 function refuse(message, diagnosticCode) {
-  throw operatorRefusal(
-    Object.assign(new Error(message), {
-      status: 409,
-      code: "settings_publication_unavailable",
-      ...(diagnosticCode ? { diagnosticCode } : {}),
-    }),
-  );
+  throw Object.assign(new Error(message), {
+    status: 409,
+    code: "settings_publication_unavailable",
+    ...(diagnosticCode ? { diagnosticCode } : {}),
+  });
 }
 
 /** The consumers that this publication waits for. One without `waitsFor` waits for all of them. */

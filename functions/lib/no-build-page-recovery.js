@@ -1,6 +1,5 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./read-only-transaction");
-const { operatorRefusal } = require("./operator-refusal");
 
 const { randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -947,7 +946,7 @@ async function existingNoBuildPagePublication({
     const allowed = state.visible
       ? canEditContent(currentPrincipal, resource) || can(currentPrincipal, "content.publish", resource)
       : can(currentPrincipal, "content.unpublish", resource) || can(currentPrincipal, "content.delete", resource);
-    if (!allowed) throw operatorRefusal(Object.assign(new Error("Publication access required."), { status: 403 }));
+    if (!allowed) throw Object.assign(new Error("Publication access required."), { status: 403 });
     if (
       changes.length !== 1 ||
       change.id !== state.pageId ||
