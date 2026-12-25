@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { archiveTopicSlug } from "../packages/content-core/src/archive-topics";
 import { withMainStory } from "../workers/src/public-archive-double";
-import { archiveTopicResponse, withTopicLinks, type ArchiveTopicReaders } from "../workers/src/public-archive-topic";
+import { archiveTopicResponse, type ArchiveTopicReaders } from "../workers/src/public-archive-topic";
 
 const shell = '<html><head><title>Not found</title><meta name="robots" content="noindex"><link rel="canonical" href="/404/"></head><body><main id="main">Not found</main></body></html>';
 const asset = async () => new Response(shell, { headers: { "content-type": "text/html" } });
@@ -84,16 +84,6 @@ it("leaves a topic without stories and other addresses to the site, and says whe
   const fail = async () => { throw new Error("unavailable"); };
   const answers = await Promise.all([none, fail, async () => ({ retryAfterSeconds: 9 })].map(failure => get("/njspotlight/topics/water/", { topic: failure })));
   expect(answers.map(answer => [answer!.status, answer!.headers.get("retry-after")])).toEqual([[503, "30"], [503, "30"], [429, "9"]]);
-});
-
-it("opens the topic page from the sections and tags of a story", async () => {
-  // Copied from /njspotlight/the-next-congress-nj-democrats-hopes-and-dreams/ on the development site.
-  const html = '<a href="/posts/?category=Politics">More</a><footer class="post-topics"><p class="post-topics__kicker">Filed under</p><h2>Categories</h2><ul><li><a href="/posts/?category=nj+decides+2026">nj decides 2026</a></li><li><a href="/posts/?category=Politics">Politics</a></li></ul><h2>Tags</h2><ul><li><a href="/posts/?tag=2026+MIDTERMS">2026 MIDTERMS</a></li></ul></footer>';
-  const page = () => new Response(html, { headers: { "content-type": "text/html" } });
-  const hrefs = (text: string) => [...text.matchAll(/href="([^"]*)"/g)].map(match => match[1]);
-  const story = await withTopicLinks(new Request("https://example.org/njspotlight/rail-road/"), page()).text();
-  expect(hrefs(story)).toEqual(["/posts/?category=Politics", "/njspotlight/topics/nj-decides-2026/", "/njspotlight/topics/politics/", "/njspotlight/topics/2026-midterms/"]);
-  expect(await withTopicLinks(new Request("https://example.org/posts/rail-road/"), page()).text()).toBe(html);
 });
 
 it("names the main address on the page of a story that is in the archive two times", async () => {

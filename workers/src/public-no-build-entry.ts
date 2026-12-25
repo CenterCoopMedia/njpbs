@@ -26,7 +26,7 @@ import { oldLinkResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
 import { withMainStory } from "./public-archive-double";
 import { archivePodcastResponse } from "./public-archive-podcast";
-import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
+import { archiveTopicResponse } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { holdLargeFiles } from "./held-large-files";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
@@ -316,5 +316,5 @@ async function serve(
   const mapped = await withArchiveSitemap(request, page);
   // The header of a Post proves its exact bytes, so only a story from the archive can change here.
   if (mapped.headers.has("x-njpbs-html-sha256")) return mapped;
-  return withMainStory(request, withTopicLinks(request, mapped), (slug) => env.CMS_API.getSpotlightMainStory(slug));
+  return withMainStory(request, mapped, (slug) => env.CMS_API.getSpotlightMainStory(slug));
 }
