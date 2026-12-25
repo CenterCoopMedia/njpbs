@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getContainer: vi.fn(),
   readPublicationWork: vi.fn(),
+  readPublicationVersions: vi.fn(),
+  workStillSettled: vi.fn(),
   publishWithdrawalCatalog: vi.fn(),
   publishPageWithdrawalCatalog: vi.fn(),
   publishRecordWithdrawalCatalog: vi.fn(),
@@ -22,6 +24,11 @@ vi.mock("@cloudflare/containers", () => ({
 vi.mock("./wake", () => ({ PublicationWake: class {} }));
 vi.mock("./pending-work", () => ({
   readNoBuildPublicationWork: mocks.readPublicationWork,
+}));
+vi.mock("./publication-marks", () => ({
+  readPublicationVersions: mocks.readPublicationVersions,
+  workStillSettled: mocks.workStillSettled,
+  withdrawalMark: (commitSha: string, versions: Record<string, string>) => `${commitSha} ${versions.context}`,
 }));
 vi.mock("./withdrawal-catalog", () => ({ publishWithdrawalCatalog: mocks.publishWithdrawalCatalog }));
 vi.mock("./page-withdrawal-catalog", () => ({ publishPageWithdrawalCatalog: mocks.publishPageWithdrawalCatalog }));
@@ -54,8 +61,8 @@ const environment = (enabled = "true") => ({
 function runtimeFixture(enabled = "true") {
   const env = environment(enabled);
   const storage = {
-    get: vi.fn(),
-    put: vi.fn(async () => undefined),
+    get: vi.fn<(key: string) => Promise<unknown>>(async () => undefined),
+    put: vi.fn<(key: string, value: unknown) => Promise<void>>(async () => undefined),
   };
   const stop = vi.fn(async () => undefined);
   const containerFetch = vi.fn();
@@ -79,6 +86,8 @@ async function fetchWorker(request: Request, env = environment()) {
 beforeEach(() => {
   mocks.getContainer.mockReset();
   mocks.readPublicationWork.mockReset();
+  mocks.readPublicationVersions.mockReset().mockResolvedValue({ context: "v1" });
+  mocks.workStillSettled.mockReset().mockResolvedValue(false);
   mocks.publishWithdrawalCatalog.mockReset().mockResolvedValue(undefined);
   mocks.publishPageWithdrawalCatalog.mockReset().mockResolvedValue(undefined);
   mocks.publishRecordWithdrawalCatalog.mockReset().mockResolvedValue(undefined);
@@ -101,9 +110,52 @@ describe("cloud publisher runtime health", () => {
       target: publicationTarget("development"),
       account: fixture.env.FIREBASE_SERVICE_ACCOUNT,
       commitSha: COMMIT_SHA,
+      mark: `${COMMIT_SHA} v1`,
     });
     expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: true }));
   });
+  it("skips the full work read while the settled state holds, and still checks the withdrawal lists", async () => {
+    const fixture = runtimeFixture();
+    const settled = { commitSha: COMMIT_SHA, contextDigest: "d", until: NOW, versions: { context: "v1" } };
+    mocks.readPublicationWork.mockResolvedValue({ needsRuntime: false, healthy: true, settled });
+    await fixture.runtime.check();
+    expect(fixture.storage.put).toHaveBeenCalledWith("settled", settled);
+    expect(mocks.readPublicationWork).toHaveBeenCalledOnce();
+
+    fixture.storage.get.mockResolvedValue(settled);
+    mocks.workStillSettled.mockResolvedValue(true);
+    await fixture.runtime.check();
+    expect(mocks.readPublicationVersions).toHaveBeenLastCalledWith(expect.objectContaining({ settled }));
+    expect(mocks.readPublicationWork).toHaveBeenCalledOnce();
+    expect(mocks.publishRecordWithdrawalCatalog).toHaveBeenCalledTimes(2);
+    expect(fixture.containerFetch).not.toHaveBeenCalled();
+    expect(fixture.storage.put).toHaveBeenLastCalledWith(
+      "health",
+      expect.objectContaining({ healthy: true, diagnostics: { reasons: [], oldestDueAt: null } }),
+    );
+
+    mocks.workStillSettled.mockResolvedValue(false);
+    await fixture.runtime.check();
+    expect(mocks.readPublicationWork).toHaveBeenCalledTimes(2);
+  });
+  it.each(["versions", "open work", "stored state"])(
+    "reads everything in full when the %s read fails",
+    async (read) => {
+      const fixture = runtimeFixture();
+      mocks.readPublicationWork.mockResolvedValue({ needsRuntime: false, healthy: true });
+      mocks.workStillSettled.mockResolvedValue(true);
+      if (read === "stored state") fixture.storage.get.mockRejectedValue(new Error("Fixture failure"));
+      else fixture.storage.get.mockResolvedValue({ commitSha: COMMIT_SHA });
+      if (read === "versions") mocks.readPublicationVersions.mockRejectedValue(new Error("Fixture failure"));
+      if (read === "open work") mocks.workStillSettled.mockRejectedValue(new Error("Fixture failure"));
+      await fixture.runtime.check();
+      expect(mocks.readPublicationWork).toHaveBeenCalledOnce();
+      expect(mocks.publishWithdrawalCatalog).toHaveBeenCalledWith(
+        expect.objectContaining({ mark: read === "versions" ? null : `${COMMIT_SHA} v1` }),
+      );
+      expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: true }));
+    },
+  );
   it.each(["Page", "record"] as const)(
     "retains recovery but marks dev health unhealthy when the %s catalog cannot persist",
     async (family) => {
@@ -432,6 +484,7 @@ it("answers a wake while the container is still starting, and finishes that chec
   let started!: (response: Response) => void;
   fixture.containerFetch.mockReturnValue(new Promise<Response>((resolve) => (started = resolve)));
   PublicationRuntime.prototype.startCheck.call(fixture.runtime as never);
+  await vi.waitFor(() => expect(fixture.containerFetch).toHaveBeenCalledOnce());
   expect(mocks.publishWithdrawalCatalog).toHaveBeenCalledOnce();
   expect(fixture.storage.put).not.toHaveBeenCalled();
   started(

@@ -138,6 +138,7 @@ function decodeFields(fields: Record<string, unknown>): Record<string, any> {
 import externalRefresh from "../functions/lib/cloud-external-refresh-state.js";
 import cloudWork from "../functions/lib/no-build-cloud-work.js";
 import { readPublicationHealth, type PublicationHealth } from "./publication-health";
+import { CONTEXT_PATH, type SettledWork, type Versions } from "./publication-marks";
 import targets, { type PublicationTarget } from "../functions/lib/publication-target.js";
 import runtimeControl from "../functions/lib/cms-publication-runtime-control.js";
 const CONTROL_FIELDS = [
@@ -395,6 +396,26 @@ export async function readReservedHomeBuilds(documents: string, headers: Record<
   });
 }
 
+/** Background outputs that are not verified. */
+export async function readUnfinishedOutputs(documents: string, headers: Record<string, string>, request = fetch) {
+  return runDueQuery(
+    documents,
+    headers,
+    {
+      from: [{ collectionId: "cmsBackgroundOutputs" }],
+      select: { fields: [{ fieldPath: "status" }] },
+      where: {
+        fieldFilter: {
+          field: { fieldPath: "status" },
+          op: "IN",
+          value: { arrayValue: { values: ["pending", "building", "failed"].map((stringValue) => ({ stringValue })) } },
+        },
+      },
+    },
+    request,
+  );
+}
+
 export async function readNoBuildPublicationWork(
   options: {
     account: string;
@@ -403,7 +424,12 @@ export async function readNoBuildPublicationWork(
     target?: PublicationTarget;
   },
   request = fetch,
-): Promise<{ needsRuntime: boolean; healthy: boolean; diagnostics: Omit<PublicationHealth, "healthy"> }> {
+): Promise<{
+  needsRuntime: boolean;
+  healthy: boolean;
+  diagnostics: Omit<PublicationHealth, "healthy">;
+  settled?: SettledWork;
+}> {
   if (!/^[a-f0-9]{40}$/.test(options.commitSha) || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(options.serializerId))
     throw new Error("Invalid cloud runtime identity");
   const target = targets.assertPublicationTarget(options.target ?? targets.publicationTarget());
@@ -413,10 +439,14 @@ export async function readNoBuildPublicationWork(
   const headers = { Authorization: `Bearer ${token}` };
   const cache = new Map<string, Promise<Record<string, any> | null>>();
   const listReservedHomeBuilds = () => readReservedHomeBuilds(documents, headers, request);
-  const listDuePreparations = (contextDigest: string) =>
-    readDuePreparations(documents, headers, contextDigest, request);
+  let currentDigest: string | undefined;
+  const listDuePreparations = (contextDigest: string) => {
+    currentDigest = contextDigest;
+    return readDuePreparations(documents, headers, contextDigest, request);
+  };
   const listOwnersForOperations = (operationIds: string[]) =>
     readOwnersForOperations(documents, headers, operationIds, request);
+  const versions: Versions = {};
   const fetchDocument = async (path: string) => {
     const mask = CONTROL_FIELDS.map((field) => `mask.fieldPaths=${field}`).join("&");
     const response = await request(`${documents}/${path}?${mask}`, {
@@ -426,9 +456,12 @@ export async function readNoBuildPublicationWork(
     });
     if (response.status === 404) {
       await response.body?.cancel();
+      versions[path] = null;
       return null;
     }
-    return decodeFields(record(record(await jsonResponse(response)).fields ?? {}));
+    const document = record(await jsonResponse(response));
+    if (typeof document.updateTime === "string") versions[path] = document.updateTime;
+    return decodeFields(record(document.fields ?? {}));
   };
   const read = (path: string) => {
     if (!cache.has(path)) cache.set(path, fetchDocument(path));
@@ -493,9 +526,35 @@ export async function readNoBuildPublicationWork(
   }
   if (control.phase !== "ready") progress.reasons.push("runtime_not_ready");
   const previewDue = control.phase === "ready" && "previewContext" in work && work.previewContext === true;
+  const needsRuntime = control.phase === "starting" || refreshDue || previewDue || work.maintenance || work.reconcile;
+  const healthy = control.phase === "ready" && progress.healthy;
+  const diagnostics = { reasons: [...new Set(progress.reasons)].sort(), oldestDueAt: progress.oldestDueAt };
+  if (needsRuntime || !healthy || diagnostics.reasons.length || diagnostics.oldestDueAt !== null || !currentDigest)
+    return { needsRuntime, healthy, diagnostics };
+  // Nothing is open. Only the next external refresh becomes due by time; all other work starts with a write.
+  const aggregate = await read("system/publicDeployment/aggregateContexts/current");
+  const refresh = await read(externalRefresh.EXTERNAL_REFRESH_PATH);
+  const watched = [
+    CONTEXT_PATH,
+    "system/publicDeployment",
+    "system/cmsPublicationRuntime",
+    "system/billing",
+    "system/publicDeployment/aggregateContexts/current",
+    externalRefresh.EXTERNAL_REFRESH_PATH,
+    ...(aggregate ? [`cmsPublishQueue/${aggregate.operationId}`] : []),
+  ];
+  const until = externalRefresh.externalRefreshHeld(refresh) ? refresh!.hold.until : refresh?.nextAttemptAt;
+  if (!Number.isFinite(until) || watched.some((path) => versions[path] === undefined))
+    return { needsRuntime, healthy, diagnostics };
   return {
-    needsRuntime: control.phase === "starting" || refreshDue || previewDue || work.maintenance || work.reconcile,
-    healthy: control.phase === "ready" && progress.healthy,
-    diagnostics: { reasons: [...new Set(progress.reasons)].sort(), oldestDueAt: progress.oldestDueAt },
+    needsRuntime,
+    healthy,
+    diagnostics,
+    settled: {
+      commitSha: options.commitSha,
+      contextDigest: currentDigest,
+      until,
+      versions: Object.fromEntries(watched.map((path) => [path, versions[path]])),
+    },
   };
 }
