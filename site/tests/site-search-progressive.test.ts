@@ -127,6 +127,32 @@ describe("the large files of the search by meaning", () => {
     expect(mocks.started).toHaveBeenCalledOnce();
   });
 
+  it("keep the results and the focus of a reader who asked for more before the model was ready", async () => {
+    mocks.ready = false;
+    mocks.meaning.mockResolvedValue([]);
+    mocks.keyword.mockResolvedValue({
+      results: Array.from({ length: 25 }, (_, id) => ({
+        data: async () => ({ url: `/story-${id}/`, excerpt: "Result", meta: { title: `Story ${id}` } }),
+      })),
+    });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    root.querySelector<HTMLButtonElement>("[data-search-more]")!.click();
+    await settle();
+    expect(document.activeElement!.textContent).toBe("Story 10");
+    const searches = mocks.keyword.mock.calls.length;
+    mocks.onReady();
+    expect(mocks.keyword).toHaveBeenCalledTimes(searches);
+    mocks.ready = true;
+    mocks.onReady();
+    await settle();
+    expect(mocks.meaning).toHaveBeenCalledWith("budget");
+    expect(root.querySelectorAll("ol li")).toHaveLength(20);
+    expect(document.activeElement!.textContent).toBe("Story 10");
+  });
+
   it.each([{ saveData: true }, { effectiveType: "2g" }, { effectiveType: "3g" }])(
     "never load with %j, and the keyword search still answers",
     async (connection) => {
@@ -154,7 +180,11 @@ describe("search words in the address", () => {
 
   it("are cut to the length that the box takes", () => {
     history.replaceState(null, "", `/search/?q=${"a".repeat(300)}`);
-    expect(mount().input.value).toBe("a".repeat(200));
+    const { input } = mount();
+    expect(input.value).toBe("a".repeat(200));
+    // Cancel this case's pending search before the next case starts.
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 });
 describe("progressive public search", () => {

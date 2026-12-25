@@ -214,8 +214,14 @@ export function mountSiteSearch(root: HTMLElement): void {
         meaningStatus.textContent = message;
       },
       () => {
-        if (input.value.trim() && !Object.keys(selectedFilters()).length && keywordPendingRevision !== revision)
-          void search();
+        // The passages alone add nothing here. A reader who asked for more results keeps them.
+        if (
+          meaning?.ready &&
+          input.value.trim() &&
+          !Object.keys(selectedFilters()).length &&
+          keywordPendingRevision !== revision
+        )
+          void search(Math.max(pageSize, list.children.length));
       },
     );
   }
