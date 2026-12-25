@@ -37,7 +37,7 @@ function runScheduleScript(): void {
     resolveScheduleToolbarSticky: () => false,
     updateScheduleDateGridVisibility: () => false,
     updateScheduleSearch: () => false,
-    updateScheduleNowLine: () => false,
+    updateScheduleNow: () => null,
     createModalDialog,
     millisecondsToNextMinute: () => 60_000,
     resolveNowNextClock: () => ({ fixed: true, at: new Date() }),

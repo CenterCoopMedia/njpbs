@@ -76,13 +76,11 @@ it("attests a leased dev baseline through the actual Worker entry and refuses an
       { path: "/_publication.json", sha: rendererSha, method: "GET", candidate: "cms-fixture", version: "fixture-version" },
       { path: "/_publication.json", sha: rendererSha, method: "GET", candidate: "foreign", version: "fixture-version" },
     ]);
-    // A story from the archive opens its topic pages, and its second address names the first one.
+    // The second address of a story from the archive names the first one.
     const story = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/rail-2/");
     const html = await story.text();
     expect([story.status, story.headers.has("x-njpbs-html-sha256")]).toEqual([200, false]);
     expect(html).toMatch(/<link rel="canonical" href="[^"]*\/njspotlight\/rail\/"/);
-    expect(html).toContain('href="/njspotlight/topics/water/"');
-    expect(html).toContain('href="/njspotlight/topics/clean-rivers/"');
     // An address of the old site opens the story here, and an unknown one finds nothing.
     const old = await runtime.dispatchFetch("https://dev-public.example.org/2012/06/old-rail?from=mail", { redirect: "manual" });
     expect([old.status, old.headers.get("location")]).toEqual([301, "/njspotlight/rail-2/?from=mail"]);

@@ -1,5 +1,5 @@
 import { validPluginSlug } from "./plugin-embed.ts";
-import { validDatasetId, type DatasetRelease } from "./datasets.ts";
+import { validDatasetId, type DatasetRelease, type PublicTableRelease } from "./datasets.ts";
 
 export type DataFigureVersion = { mode: "pinned"; releaseId: string } | { mode: "latestApproved" };
 
@@ -54,6 +54,13 @@ export interface DatasetPublicProjection {
       license?: string;
     };
   };
+}
+
+/** What a figure can show: a measure, or a table with a search. */
+export type PublicFigureRelease = DatasetPublicProjection | PublicTableRelease;
+
+export function isTableFigure(figure: PublicFigureRelease | null | undefined): figure is PublicTableRelease {
+  return Boolean(figure && "kind" in figure);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

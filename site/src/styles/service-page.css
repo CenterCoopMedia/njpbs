@@ -50,7 +50,7 @@
 }
 .public-page--with-player .public-page__hero,
 .public-page--with-schedule .public-page__hero {
-  padding-block: clamp(2.2rem, 5vw, 4.5rem) clamp(0.9rem, 2vw, 1.4rem);
+  padding-block: 2rem 1rem;
 }
 /* A picture behind the title fills the window, and the title keeps the page edge. */
 .public-page__hero.cms-hero-surface {
@@ -278,7 +278,7 @@ h1 {
   gap: 0.5rem 1rem;
   margin-bottom: 0.75rem;
   color: var(--color-text-emphasis);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 800;
   line-height: 1.2;
   text-transform: uppercase;
@@ -292,11 +292,23 @@ h1 {
   margin: 0;
   font: inherit;
 }
-.public-page__player-keyboard-help {
-  margin: 0 0 0.75rem;
-  color: var(--text-dim);
-  font-size: 0.9rem;
+/* Help for keyboard readers. It shows over the top of the card only while its link has focus,
+   so it does not push the player down for everyone. */
+.public-page__player > .public-page__player-keyboard-help {
+  position: absolute;
+  inset: 0.5rem 0.5rem auto;
+  z-index: 2;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 6px;
+  background: var(--color-surface-panel);
+  color: var(--text);
+  font-size: 0.95rem;
   line-height: 1.5;
+}
+.public-page__player-keyboard-help:not(:focus-within) {
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 .public-page__player-frame {
   overflow: visible;
@@ -308,7 +320,12 @@ h1 {
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
     0 20px 42px rgba(0, 0, 0, 0.35);
 }
+/* The whole player fits in the window under the site header and the title. */
 .public-page--with-player .public-page__player-frame {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 12rem;
+  max-height: calc(100svh - 17rem);
   border-radius: 9px;
 }
 .public-page__player-frame iframe {
@@ -597,7 +614,7 @@ html body {
   }
   .public-page--with-player .public-page__player-header {
     margin-bottom: 0.45rem;
-    font-size: 0.68rem;
+    font-size: 0.82rem;
   }
   .public-page--with-player .public-page__player-frame {
     border-radius: 6px;

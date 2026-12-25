@@ -472,6 +472,6 @@ export function mountSiteSearch(root: HTMLElement): void {
         if (archive && revision === 0) updateQuery();
       });
   }
-  // Browser form restoration (back/forward) can supply an existing query.
-  if (!archive || !filterGroup) updateQuery();
+  // The address (public/search-address.js) or browser form restoration (back/forward) can supply a query.
+  if (!archive || !filterGroup) updateQuery(true);
 }

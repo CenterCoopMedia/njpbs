@@ -126,7 +126,6 @@ export function activateExpiredScheduleWindow(root: HTMLElement, at: Date): bool
   const label = formatScheduleDateLabel(date);
   const headingMeta = panel.querySelector<HTMLElement>(".schedule-board-heading p");
   const timeline = panel.querySelector<HTMLElement>("[data-schedule-timeline]");
-  const nowLine = panel.querySelector<HTMLElement>("[data-schedule-now-line]");
   const kidsList = panel.querySelector<HTMLElement>(".schedule-kids__list");
   const kidsEmpty = panel.querySelector<HTMLElement>("[data-kids-empty-state]");
 
@@ -136,7 +135,6 @@ export function activateExpiredScheduleWindow(root: HTMLElement, at: Date): bool
   if (timeline) timeline.hidden = true;
   const grid = panel.querySelector<HTMLElement>("[data-schedule-grid]");
   if (grid) grid.hidden = true;
-  if (nowLine) nowLine.hidden = true;
   if (kidsList) kidsList.hidden = true;
   if (kidsEmpty) {
     setKidsUnavailableCopy(kidsEmpty);
@@ -158,21 +156,24 @@ export function activateExpiredScheduleWindow(root: HTMLElement, at: Date): bool
   return true;
 }
 
-export function updateScheduleNowLine(root: HTMLElement, activeDate: string, at: Date): boolean {
+/**
+ * Marks the program on air in the list and in the grid with aria-current="time".
+ * Returns its list button or, between two programs, the button of the last one
+ * that started. Another day has no mark and returns null.
+ */
+export function updateScheduleNow(root: HTMLElement, activeDate: string, at: Date): HTMLElement | null {
   updateScheduleGridNow(root, activeDate, at);
-  const line = root.querySelector<HTMLElement>("[data-schedule-now-line]");
-  if (!line) return false;
-  line.hidden = true;
-
-  if (scheduleDateKey(at) !== activeDate) return false;
-  const label = line.querySelector<HTMLElement>("[data-schedule-now-label]");
-  const minute = easternStartMinute(at.toISOString());
-  if (!label || !Number.isFinite(minute)) return false;
-
-  line.style.setProperty("--start", minute.toFixed(1));
-  label.textContent = `${formatScheduleTime(at.toISOString())} · Now`;
-  line.hidden = false;
-  return true;
+  const minute = scheduleDateKey(at) === activeDate ? easternStartMinute(at.toISOString()) : Number.NaN;
+  let latest: HTMLElement | null = null;
+  root
+    .querySelectorAll<HTMLElement>("[data-schedule-panel-host] li[data-start] > [data-program-details]")
+    .forEach((button) => {
+      const { start, end } = button.parentElement!.dataset;
+      if (Number(start) <= minute) latest = button;
+      if (Number(start) <= minute && minute < Number(end)) button.setAttribute("aria-current", "time");
+      else button.removeAttribute("aria-current");
+    });
+  return latest;
 }
 
 export type ScheduleView = "list" | "grid";
@@ -372,8 +373,7 @@ export function resolveJumpToNowTarget(
 ): ScheduleScrollTarget | null {
   const date = scheduleDateKey(at);
   if (!dates.includes(date) || !activateScheduleDay(root, date)) return null;
-  if (!updateScheduleNowLine(root, date, at)) return null;
-  const element = root.querySelector<HTMLElement>("[data-schedule-now-line]");
+  const element = updateScheduleNow(root, date, at);
   return element ? { date, element } : null;
 }
 

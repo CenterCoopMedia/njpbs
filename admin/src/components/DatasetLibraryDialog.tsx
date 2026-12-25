@@ -199,12 +199,8 @@ export function DatasetLibraryDialog({
   const exitSaves = useRef<(() => void)[]>([]);
   const exitSave = useRef<() => Promise<boolean>>(async () => false);
   useLayoutEffect(() => {
-    exitSave.current = async () => {
-      if (fileReading !== "unplaced") return save(true);
-      // The person stays once, because the form shows what the file needs. The next exit saves without the file.
-      setFileReading("done");
-      return false;
-    };
+    // A save cannot hold a file that is not in the table, so the person places it or chooses to leave without it.
+    exitSave.current = async () => fileReading !== "unplaced" && save(true);
   });
   useEffect(() => {
     if (!readingFile) for (const resume of exitSaves.current.splice(0)) resume();
@@ -772,7 +768,7 @@ export function DatasetLibraryDialog({
                 </p>
                 {record && can(principal, "content.edit.any", {}) && !record.archived ? (
                   <Button
-                    disabled={busy || dirty}
+                    disabled={busy || unsaved}
                     onClick={() =>
                       void read(
                         () => api.owners(),
@@ -818,7 +814,7 @@ export function DatasetLibraryDialog({
                     </Button>
                   ) : null}
                   <Button
-                    disabled={busy || !ownerChoice || ownerChoice === record.ownerUid}
+                    disabled={busy || unsaved || !ownerChoice || ownerChoice === record.ownerUid}
                     onClick={() =>
                       void run(async () => {
                         const body = { id: record.id, baseVersion: record.version, ownerUid: ownerChoice };

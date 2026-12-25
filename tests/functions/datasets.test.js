@@ -7,6 +7,7 @@ import { withCmsEdge } from "../../functions/lib/cms-edge.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
 import { datasetTable } from "../fixtures/dataset-table.js";
 import reader from "../../functions/lib/dataset-download-reader.js";
+import dependencies from "../../functions/lib/dataset-dependencies.js";
 
 const { db, admin } = firebase;
 let server, origin, owner, contributor, stranger, staff, viewer, editor;
@@ -338,7 +339,7 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect((await read(3)).status).toBe(404);
     expect((await read(0)).status).toBe(400);
   });
-  it("keeps a table private until a figure or a license opens it, and refuses it as a figure", async () => {
+  it("keeps a table private until a figure or a license opens it, and freezes it with a page", async () => {
     const download = (id) => reader.readDatasetDownload({ firestore: db, request: { datasetId: id, releaseId: null, revision: null, format: "json" } });
     let record = await save(datasetTable(), contributor);
     expect(record).toMatchObject({ kind: "table", state: "draft" });
@@ -352,6 +353,16 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect((await reader.readDatasetList({ firestore: db })).datasets.map((item) => item.id)).not.toContain(record.id);
     const figure = await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } }, contributor);
     expect(figure).toMatchObject({ status: 409, body: { error: expect.stringContaining("is a table") } });
+    // A page can hold it as a lookup. A step of a story has no room for a search.
+    const placed = { datasetId: record.id, version: { mode: "latestApproved" }, display: "expanded" };
+    const freeze = (blocks) => db.runTransaction((transaction) =>
+      dependencies.resolveDatasetFiguresInTransaction({ firestore: db, transaction, snapshot: { blocks } }));
+    const block = { id: "tax", type: "data_figure", order: 0, visible: true, data: placed };
+    const [frozen] = (await freeze([block])).datasetFigures.releases;
+    expect(frozen).toMatchObject({ kind: "table", datasetId: record.id, rows: datasetTable().rows });
+    for (const field of ["upload", "changeNote", "release"]) expect(frozen).not.toHaveProperty(field);
+    const step = { text: "Taxes", assetId: "", alt: "", caption: "", figure: placed };
+    await expect(freeze([{ id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [step] } }])).rejects.toThrow("is a table");
     // A license opens the file at approval, so an editor without the publisher right cannot approve it.
     const reuse = { ...datasetTable().reuse, exports: "allowed", license: "Public domain" };
     record = await save({ ...datasetTable(), reuse }, contributor, record);

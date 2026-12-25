@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "title": "Return a plugin to its previous version",
+  "body": "After a plugin update, an admin can select Return to the previous version on the plugin's page. The messages for that button, Turn off and Remove plugin also say when charts on pages change to Boardwalk's own chart.",
+  "prs": []
+}

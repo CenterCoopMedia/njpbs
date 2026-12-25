@@ -801,6 +801,9 @@ export function UploadDialogBody({
   }
   function finish() {
     deliverToCaller();
+    // A video that still runs goes on in the Uploads list. Those that finished go to the caller now.
+    const videos = video.takeUploaded();
+    if (caller?.scope === "video" && videos.length > 0) caller.onUploaded(videos, { reused: [] });
     clearRejectedUploads();
     finishLibraryUpload();
     finishVideoUpload();
@@ -1263,6 +1266,8 @@ function useVideoIntake(
   prepared: readonly Transfer[];
   sent: readonly Transfer[];
   restored: readonly Transfer[];
+  /** The finished videos that nobody has received yet. The next call gives none of them again. */
+  takeUploaded: () => readonly VideoUploadResult[];
 } {
   const queue = sourceId ? videoTransferQueue(userId, sourceId) : null;
   const empty = useRef<VideoTransferSnapshot>({
@@ -1282,6 +1287,7 @@ function useVideoIntake(
   const view = useRef<VideoTransferView>(null!);
   const moreWork = useRef(false);
   const uploaded = useRef<VideoUploadResult[]>([]);
+  const takeUploaded = () => uploaded.current.splice(0);
   view.current = {
     getIdToken,
     presentation: "sheet",
@@ -1294,15 +1300,11 @@ function useVideoIntake(
     onUploaded: (asset) => {
       if (sourceId) setMediaSourceCount(sourceId, null);
       uploaded.current.push(asset);
-      if (moreWork.current || !onBatchDone) return;
-      onBatchDone(uploaded.current);
-      uploaded.current = [];
+      if (!moreWork.current) onBatchDone?.(takeUploaded());
     },
     onTransferStopped: (note) => {
       if (note) onNotice(note);
-      if (moreWork.current || !onBatchDone || uploaded.current.length === 0) return;
-      onBatchDone(uploaded.current);
-      uploaded.current = [];
+      if (!moreWork.current && uploaded.current.length > 0) onBatchDone?.(takeUploaded());
     },
   };
   useEffect(() => queue?.attach(view), [queue]);
@@ -1314,7 +1316,7 @@ function useVideoIntake(
   // Saved transfers whose file this tab no longer has. While the dialog shows the queue, the shell
   // tray does not, so the dialog offers their recovery: choose the file again, or cancel.
   const restored = queue ? snapshot.transfers.filter((row) => !queue.hasFile(row.id)) : [];
-  return { queue, snapshot, prepared, sent, restored };
+  return { queue, snapshot, prepared, sent, restored, takeUploaded };
 }
 
 /**

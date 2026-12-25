@@ -8,6 +8,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import App from "../src/App";
+// The page loads these two files on demand. Loading them here keeps that time out of the waits below.
+import "../src/components/ContentTab";
+import "../src/components/EditorWorkspace";
 import { lockedSurfaceMessage } from "../src/components/EditorWorkspacePresence";
 import { PublishedVersionStatus } from "../src/components/PublishedVersionStatus";
 import { InlineMessage } from "../src/components/ui/Primitives";
@@ -63,7 +66,7 @@ const ACCESS = "scripts/access-browser.mjs";
 
 /**
  * The one control under the name that the tool uses. Playwright refuses a name that two controls share, so
- * a second one fails here as well. The wait allows for a page file that is still loading.
+ * a second one fails here as well.
  */
 async function used(tool: string, role: string, name: string | RegExp): Promise<HTMLElement> {
   try {

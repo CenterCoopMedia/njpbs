@@ -1,0 +1,128 @@
+/* A table dataset with a search. The colors, dates, notes and downloads are those of data-figure.css. */
+.table-lookup {
+  container-type: inline-size;
+}
+.table-lookup__find {
+  display: grid;
+  gap: 1.25rem;
+}
+.table-lookup .lookup-search {
+  align-content: start;
+  max-width: none;
+}
+/* Room for two lines, so a longer answer moves nothing. */
+.cms-data-figure .table-lookup__find .lookup-search p {
+  min-height: 3em;
+}
+.cms-data-figure .table-lookup__card {
+  table-layout: fixed;
+  align-self: start;
+}
+/* The longest name with its county takes two lines on a phone. */
+.cms-data-figure .table-lookup__card caption {
+  position: static;
+  box-sizing: border-box;
+  inline-size: auto;
+  min-height: calc(2lh + 0.85rem);
+  padding: 0 0 0.85rem;
+  font-weight: 700;
+}
+.cms-data-figure .table-lookup__card :is(th, td) {
+  padding: 0.7rem 0 0.7rem 0.6rem;
+  background: none;
+  text-align: right;
+  overflow-wrap: normal;
+}
+.cms-data-figure .table-lookup__card :is(th, td):first-child {
+  width: 34%;
+  padding-inline-start: 0;
+  text-align: left;
+}
+.cms-data-figure .table-lookup__card tbody td {
+  height: 1lh;
+}
+.cms-data-figure .table-lookup__card tbody td:nth-child(2) {
+  font-weight: 700;
+}
+/* On a phone the name of each number takes its own line, so large amounts and long titles fit. */
+@container (max-width: 30rem) {
+  .cms-data-figure .table-lookup__card :is(caption, thead, tbody) {
+    display: block;
+  }
+  .cms-data-figure .table-lookup__card tr {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.6rem;
+    border-top: 1px solid var(--color-border);
+    padding-block: 0.7rem;
+  }
+  .cms-data-figure .table-lookup__card :is(th, td) {
+    flex: 1 1 0;
+    box-sizing: border-box;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .cms-data-figure .table-lookup__card tbody th {
+    flex-basis: 100%;
+  }
+  .cms-data-figure .table-lookup__card thead td {
+    display: none;
+  }
+}
+.table-lookup__list {
+  max-height: 36rem;
+  overflow: auto;
+}
+.cms-data-figure .table-lookup__list table {
+  min-width: 44rem;
+}
+.cms-data-figure .table-lookup__list :is(th, td):not(:first-child) {
+  text-align: right;
+}
+.cms-data-figure .table-lookup__list thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+/* The name stays in view while the numbers move sideways. */
+.cms-data-figure .table-lookup__list tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  max-width: 11rem;
+  box-shadow: inset -1px 0 var(--color-border);
+}
+.cms-data-figure .table-lookup__list tr[data-row] > th {
+  background: var(--color-surface-page);
+}
+.cms-data-figure .table-lookup__list thead th:first-child {
+  z-index: 2;
+}
+.cms-data-figure .table-lookup__list :is(thead th, .table-lookup__group > *) {
+  background: var(--color-surface-panel);
+  font-weight: 700;
+}
+@container (max-width: 30rem) {
+  .cms-data-figure .table-lookup__list :is(th, td) {
+    padding-inline: 0.6rem;
+  }
+  .cms-data-figure .table-lookup__list tr > th:first-child {
+    max-width: 8rem;
+  }
+}
+@container (min-width: 46rem) {
+  .table-lookup__find {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 2.5rem;
+  }
+  .cms-data-figure .table-lookup__card caption {
+    min-height: 0;
+  }
+}
+/* Without JavaScript the search and the card cannot work. The full list has every number. */
+@media (scripting: none) {
+  .table-lookup__find {
+    display: none;
+  }
+}

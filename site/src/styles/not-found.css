@@ -29,7 +29,7 @@ body:has(.nf-page) {
   color: var(--color-text-on-surface);
   font-family: var(--font-sans);
   min-height: 100svh;
-  padding-inline: clamp(1rem, 5vw, 5rem);
+  padding-inline: var(--gutter);
 }
 .nf-page *,
 .nf-page *::before,
@@ -92,9 +92,13 @@ body:has(.nf-page) {
 .nf-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: clamp(1rem, 4vw, 4rem);
   padding-block: clamp(2.5rem, 5vw, 5rem);
+}
+/* The text stands beside the middle of the dial. It does not wait for the dial to load. */
+.nf-copy {
+  padding-top: min(7vw, 6.5rem);
 }
 .nf-copy h1 {
   margin: 0;
@@ -110,7 +114,6 @@ body:has(.nf-page) {
   letter-spacing: 0.045em;
 }
 .nf-description {
-  max-width: 34ch;
   font-size: clamp(1.05rem, 1.4vw, 1.3rem);
   line-height: 1.55;
   color: var(--color-text-muted);
@@ -259,7 +262,8 @@ body:has(.nf-page) {
     transform: rotate(160deg);
   }
 }
-.nf-dial-controls:not([hidden]) {
+.nf-dial-controls:not([hidden]),
+html[data-theme] .nf-dial-controls[hidden] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.7rem;
@@ -292,7 +296,11 @@ body:has(.nf-page) {
   text-align: center;
   color: var(--color-text-muted);
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
+}
+/* The script shows the controls. Their place is free from the start, so nothing moves. */
+html[data-theme] .nf-dial-controls[hidden] {
+  visibility: hidden;
 }
 .nf-discovery {
   padding-block: 2.5rem 4rem;
@@ -446,6 +454,9 @@ body:has(.nf-page) {
 @media (max-width: 48rem) {
   .nf-hero {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .nf-copy {
+    padding-top: 0;
   }
   .nf-copy h1 {
     font-size: clamp(2.6rem, 10vw, 4.5rem);

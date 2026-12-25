@@ -8,6 +8,12 @@
   display: none;
 }
 
+/* The script shows the controls. Their place is free from the start, so the list does not move. */
+html[data-theme] .coverage-list .coverage-list__controls[hidden] {
+  display: grid;
+  visibility: hidden;
+}
+
 :where(.link-card-directory, .coverage-list) .coverage-list__controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(12rem, 0.34fr);
@@ -90,6 +96,12 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Page and Post prose rules also target these elements. The gaps of the grid already space them. */
+.coverage-list .coverage-list__controls > .coverage-list__status,
+.coverage-list .coverage-list__group > :is(h2, h3, h4, h5, h6) {
+  margin: 0;
 }
 
 /* Page and Post prose rules also target ul. Keep directory cards on its own edge. */

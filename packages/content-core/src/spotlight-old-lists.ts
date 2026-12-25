@@ -55,6 +55,7 @@ export const OLD_PAGES: ReadonlyMap<string, string> = new Map([
   ...PODCAST_SHOWS.flatMap(({ slug, oldPaths }) =>
     oldPaths.map((path): [string, string] => [path, `${PODCASTS_PATH}${slug}/`]),
   ),
+  ["search-results", "/search/spotlight-archive/"],
   ["special", "/search/spotlight-archive/"],
   ["special-report", "/search/spotlight-archive/"],
   ["video", "/watch/"],
@@ -68,13 +69,29 @@ export const OLD_PAGES: ReadonlyMap<string, string> = new Map([
 export const oldPageStandIn = (page: string): string =>
   page.startsWith("/njspotlight/") ? "/search/spotlight-archive/" : "/contact/";
 
+/** The addresses of the lists for one year, for one of its months and for one day. */
+const OLD_DATE = /^(20\d\d)(?:\/(?:0[1-9]|1[0-2])(?:\/(?:0[1-9]|[12]\d|3[01]))?)?$/;
+
+/** The page here for a standing page, a list of dates, a search or a past front page of the old site. */
+function pageOf(names: string): string | undefined {
+  const [, year] = OLD_DATE.exec(names) ?? [];
+  if (year) return `/search/spotlight-archive/?year=${year}`;
+  // The words keep the encoding that they have in the path.
+  const [, words] = /^search\/([^/]+)$/.exec(names) ?? [];
+  if (words) return `/search/spotlight-archive/?q=${words.replaceAll("&", "%26")}`;
+  // The old site kept its front page of each day.
+  if (/^homepage\/[\w-]+$/.test(names)) return "/njspotlight/";
+  // Each podcast had two addresses with the same name.
+  return OLD_PAGES.get(names.replace(/^podcast_series\//, "podcasts/"));
+}
+
 /** /politics/, /politics/elections/, /category/politics/, /tag/water/ or /author/name/, also with /page/2/. */
 const OLD_LIST_PATH = /^\/(?:(tag|author|category)\/)?((?:[^/]+\/)*?[^/]+)(?:\/page\/\d+)?\/?$/;
 
 const sectionTopic = (name: string) => (SECTIONS.has(name) ? name : RENAMED_SECTIONS.get(name));
 
 /**
- * What an address of the old site showed: the topic of a section, a tag, an author, or a standing
+ * What an address of the old site showed: the topic of a section, a tag, an author, or another
  * page. The pages of a list hold other stories here, so each page number leads to the first page.
  */
 export function oldListPath(
@@ -91,7 +108,7 @@ export function oldListPath(
       return null;
     }
   }
-  const page = kind ? undefined : OLD_PAGES.get(names);
+  const page = kind ? undefined : pageOf(names);
   if (page) return { page };
   // The candidate profiles of 2019, by district or by party.
   const district = /^district\/(\d{1,2})(?:-senate)?$/.exec(names);

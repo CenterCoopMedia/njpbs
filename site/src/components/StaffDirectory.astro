@@ -17,7 +17,7 @@ interface Props {
 }
 
 const portraitFrames = [
-  { media: "(max-width: 680px)", width: "calc(100vw - 2rem)", height: 440 },
+  { media: "(max-width: 640px)", width: "7rem", height: 160 },
   { width: "23rem", height: 400 },
 ];
 const { staff, title, description, heroBackgroundImage, heroBackgroundPosition } = Astro.props as Props;
@@ -87,8 +87,8 @@ const { staff, title, description, heroBackgroundImage, heroBackgroundPosition }
                   </span>
                 </a>
 
-                {person.photo?.credit && <p class="staff-card__credit">Photo: {person.photo.credit}</p>}
                 {person.bio && <p class="staff-card__bio">{person.bio}</p>}
+                {person.photo?.credit && <p class="staff-card__credit">Photo: {person.photo.credit}</p>}
                 <AuthorSocialLinks displayName={person.displayName} links={person.links} />
               </article>
             </li>
@@ -137,7 +137,7 @@ const { staff, title, description, heroBackgroundImage, heroBackgroundPosition }
   .staff-directory__empty-kicker {
     margin: 0;
     color: var(--color-link);
-    font-size: 0.78rem;
+    font-size: 0.8125rem;
     font-weight: 800;
     letter-spacing: 0.13em;
     text-transform: uppercase;
@@ -162,7 +162,7 @@ const { staff, title, description, heroBackgroundImage, heroBackgroundPosition }
   .staff-directory__body {
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(2.5rem, 6vw, 5rem) var(--gutter) clamp(4rem, 8vw, 7rem);
+    padding: 2rem var(--gutter) clamp(4rem, 8vw, 7rem);
   }
 
   .staff-directory__section-head {
@@ -175,7 +175,7 @@ const { staff, title, description, heroBackgroundImage, heroBackgroundPosition }
   .staff-directory__section-head p {
     margin: 0;
     color: var(--text-quiet);
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
     font-weight: 750;
     letter-spacing: 0.09em;
     text-transform: uppercase;
@@ -299,6 +299,7 @@ const { staff, title, description, heroBackgroundImage, heroBackgroundPosition }
 
   .staff-card__title {
     color: var(--text-dim);
+    min-height: 2lh; /* Titles take one or two lines, and the text below them starts level. */
     font-size: 0.93rem;
     line-height: 1.42;
   }
@@ -317,15 +318,15 @@ const { staff, title, description, heroBackgroundImage, heroBackgroundPosition }
 
   .staff-card__credit {
     margin: 0;
-    padding: 0 1.2rem;
+    padding: 1rem 1.2rem 0;
     color: var(--text-quiet);
-    font-size: 0.72rem;
+    font-size: 0.8125rem;
     line-height: 1.4;
   }
 
   .staff-card__bio {
     margin: 0;
-    padding: 1rem 1.2rem 0;
+    padding: 0.25rem 1.2rem 0;
     color: var(--text-dim);
     font-size: 0.94rem;
     line-height: 1.62;
@@ -361,6 +362,31 @@ const { staff, title, description, heroBackgroundImage, heroBackgroundPosition }
     margin: 1rem 0 0;
     color: var(--text-dim);
     line-height: 1.65;
+  }
+
+  /* A phone shows a small photo beside the name, so the list is much shorter. */
+  @media (max-width: 640px) {
+    .staff-card__profile {
+      grid-template-columns: 7rem minmax(0, 1fr);
+    }
+    .staff-card__portrait {
+      min-height: 7rem;
+      aspect-ratio: auto;
+    }
+    .staff-card__portrait img {
+      position: absolute;
+      inset: 0;
+    }
+    .staff-card__identity {
+      align-content: center;
+      padding: 0.85rem 1rem;
+    }
+    .staff-card__title {
+      min-height: 0;
+    }
+    .staff-card__bio {
+      padding-top: 1rem;
+    }
   }
 
   @media (max-width: 420px) {

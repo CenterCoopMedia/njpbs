@@ -619,7 +619,7 @@ describe("private preview gateway and artifact boundary", () => {
         const result = await serveStaffSite(read(`/p/${queueId}/${path}`, method), deps);
         expect(result.status).toBe(200);
         if (method === "HEAD") expect(await result.text()).toBe("");
-        expect(deps.validatePreviewAccess).toHaveBeenLastCalledWith(token, { schemaVersion: 1, queueId, persistent: false });
+        expect(deps.validatePreviewAccess).toHaveBeenLastCalledWith(token, { schemaVersion: 1, queueId });
       }
     }
     expect(deps.validateAccess).not.toHaveBeenCalled();
@@ -678,7 +678,7 @@ describe("private preview gateway and artifact boundary", () => {
       authorization: "Bearer attacker", "x-njpbs-preview-access": "1", "x-record-owner": "attacker",
       "cf-access-jwt-assertion": "forged", "cf-access-client-secret": "fixture", range: "bytes=0-99",
     }), deps)).status).toBe(200);
-    expect(deps.validatePreviewAccess).toHaveBeenCalledWith(token, { schemaVersion: 1, queueId, persistent: false });
+    expect(deps.validatePreviewAccess).toHaveBeenCalledWith(token, { schemaVersion: 1, queueId });
     expect([...deps.serve.mock.calls[0][0].headers]).toEqual([["range", "bytes=0-99"]]);
   });
   it("refuses expired artifacts after active staff admission", async () => {

@@ -2276,7 +2276,7 @@ const POST_ORGANIZATION_FIELDS: readonly RecordFieldFor<PostRecord>[] = [
   {
     key: "slug",
     label: "URL slug",
-    help: "The part after njpbs.org/posts/. Leave blank for a new draft to use its title. Use lowercase letters, numbers and hyphens. Publish a URL change to redirect old links.",
+    help: "The part after njpbs.org/posts/, or after njpbs.org/njspotlight/ with Spotlight News on. Leave blank for a new draft to use its title. Use lowercase letters, numbers and hyphens. Publish a URL change to redirect old links.",
     kind: "text",
     required: false,
   },

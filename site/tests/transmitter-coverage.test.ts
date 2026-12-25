@@ -57,6 +57,33 @@ describe("transmitter coverage data", () => {
     expect(coverageMapSource).toMatch(/\.coverage-site text \{[\s\S]*?pointer-events:\s*auto;/);
   });
 
+  it("switches between co-located signals from their marker, and keeps a signal selected from its label", () => {
+    const source = readFileSync("src/components/TransmitterCoverageMap.astro", "utf8");
+    const script = source.match(/<script is:inline>([\s\S]*?)<\/script>/)![1]!;
+    const pair = coverageSites
+      .filter(({ id }) => ["coming-princeton", "coming-yardville"].includes(id))
+      .map((site) => ({ ...site, records: [] }));
+    const details = ["calls", "network", "communities", "service", "status", "channel", "radius", "facilities", "tone"];
+    document.body.innerHTML = `<div data-coverage-map>
+      ${details.map((name) => `<p data-selected-${name}></p>`).join("")}
+      <button data-map-fullscreen></button>
+      <svg>${pair.map(({ id }) => `<g data-map-marker data-site-id="${id}"><circle /><text>${id}</text></g>`).join("")}</svg>
+    </div>`;
+    const root = document.querySelector<HTMLElement>("[data-coverage-map]")!;
+    root.dataset.sites = JSON.stringify(pair);
+    root.dataset.categoryLabels = "{}";
+    new Function(script)();
+    const tap = (id: string, part: string) => {
+      root.querySelector(`[data-site-id="${id}"] ${part}`)!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return root.querySelector("[data-selected]")!.getAttribute("data-site-id");
+    };
+
+    for (const { id } of pair) expect([tap(id, "text"), tap(id, "text")]).toEqual([id, id]);
+    expect(tap("coming-yardville", "circle")).toBe("coming-princeton");
+    expect(tap("coming-yardville", "circle")).toBe("coming-yardville");
+    document.body.innerHTML = "";
+  });
+
   it("records the FCC-confirmed shared RF channels explicitly", () => {
     const sharedChannels = Object.fromEntries(
       coverageSites
