@@ -209,7 +209,9 @@ describe("native schedule source wiring", () => {
   });
 
   it("lets the schedule controls scroll away on a phone, where they fill half of the screen", () => {
-    expect(schedule).toMatch(/@media \(max-width: 700px\) \{[\s\S]*?\.schedule-toolbar \{\s*position: static;/);
+    expect(schedule).toMatch(
+      /@media \(max-width: 700px\), \(max-height: 35rem\) \{[^@]*?\.schedule-toolbar \{\s*position: static;/,
+    );
   });
 
   it("keeps the sticky day switcher below the measured public header", () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createModalDialog } from "../src/lib/dialog";
 import * as dom from "../src/lib/native-schedule-dom";
 import type { BakedScheduleData } from "../src/lib/schedule-feed";
@@ -198,6 +198,45 @@ describe("schedule view toggle", () => {
 
     expect(root.dataset.scheduleView).toBe("grid");
     expect(pressed(root)).toEqual(["List:false", "Grid:true"]);
+  });
+});
+
+describe("schedule shortcuts", () => {
+  it("move the focus to the program on air, and to the first one of primetime, in both views", () => {
+    const root = mount();
+    root.querySelector(`li[data-start="${20 * 60}"]`)!.setAttribute("data-schedule-primetime", "");
+    // The shortcuts draw the day again from its template.
+    root.insertAdjacentHTML(
+      "beforeend",
+      `<button type="button" data-schedule-jump-now>Jump to now</button>
+      <button type="button" data-schedule-jump-prime>Primetime</button>
+      <button type="button" data-schedule-day data-schedule-date="2026-11-15">Sunday</button>
+      <strong data-schedule-active-date></strong>
+      <span data-schedule-active-count></span>
+      <p data-schedule-announcer></p>
+      <select data-schedule-day-select><option value="2026-11-15">Sunday</option></select>
+      <template data-schedule-day-template data-schedule-date="2026-11-15" data-schedule-date-label="Sunday"
+        data-schedule-count="${fixtureDay.entries.length} programs">
+        ${root.querySelector("[data-schedule-panel-host]")!.innerHTML}
+      </template>`,
+    );
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    runScheduleScript(DURING_NATURE);
+    const focusAfter = (selector: string) => {
+      const button = root.querySelector<HTMLButtonElement>(selector)!;
+      button.focus();
+      button.click();
+      return document.activeElement as HTMLElement;
+    };
+
+    expect(focusAfter("[data-schedule-jump-now]").dataset.programTime).toBe("2026-11-15T18:00:00-05:00");
+    expect(focusAfter("[data-schedule-jump-prime]").dataset.programTime).toBe("2026-11-15T20:00:00-05:00");
+
+    root.querySelector<HTMLButtonElement>('[data-schedule-view-option="grid"]')!.click();
+    expect(focusAfter("[data-schedule-jump-now]").getAttribute("aria-label")).toBe("Nature, 6:00 p.m. to 7:00 p.m.");
+    expect(focusAfter("[data-schedule-jump-prime]").dataset.scheduleGridStart).toBe(String(20 * 60));
+    expect(scroll).toHaveBeenCalledTimes(4);
+    scroll.mockRestore();
   });
 });
 

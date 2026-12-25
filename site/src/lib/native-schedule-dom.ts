@@ -366,6 +366,15 @@ export function resolveProgramDetailsSource(control: HTMLElement): HTMLElement |
   return panel.querySelectorAll<HTMLElement>("[data-program-details]")[index] ?? null;
 }
 
+/** The reverse: the control of a list row in the view on the page, a list button or a grid block. */
+export function resolveProgramControl(root: HTMLElement, row: HTMLElement): HTMLElement | null {
+  const button = row.closest("li")?.querySelector<HTMLElement>("[data-program-details]");
+  if (!button || root.dataset.scheduleView !== "grid") return button ?? null;
+  const panel = button.closest<HTMLElement>("[data-schedule-day-panel]");
+  const index = Array.from(panel?.querySelectorAll("[data-program-details]") ?? []).indexOf(button);
+  return panel?.querySelector<HTMLElement>(`[data-schedule-grid-program="${index}"]`) ?? null;
+}
+
 export function resolveJumpToNowTarget(
   root: HTMLElement,
   dates: readonly string[],

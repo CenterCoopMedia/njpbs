@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The TV schedule names the next program at midnight and works better with a keyboard",
+  "body": "During the last program before midnight, Up next on the Schedule and Live pages now shows the first program of the next day. Jump to now and Primetime move the keyboard focus to the program, not only the page. On a phone held sideways, the schedule controls scroll away and no longer cover the programs.",
+  "prs": []
+}
