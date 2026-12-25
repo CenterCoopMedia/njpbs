@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { firebaseAdminRuntime } from "../../site/scripts/firebase-admin-runtime";
 import { readPublicArtifactContentFromDatabase } from "../../site/src/lib/cms-loader";
+import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 
 const commitSha = "a".repeat(40);
 const operationId = "11111111111111111111";
@@ -20,7 +21,10 @@ beforeAll(() => {
 });
 afterAll(async () => { if (app) await firebaseAdminRuntime.deleteApp(app); });
 beforeEach(async () => {
-  await firestore.recursiveDelete(firestore.collection("cmsPages"));
+  await clearEmulatorFirestore(
+    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${firestore.projectId}/databases/(default)/documents`,
+    { method: "DELETE" }, firestore,
+  );
   const created = await firestore.doc("cmsPages/home").set({ title: "Retained source", status: "draft", version: 7, blocks: [] });
   cutoffAt = created.writeTime;
   reservation = { schemaVersion: 1, buildBatchId, generation: 279, commitSha, status: "reserved",
@@ -54,11 +58,7 @@ it("reads the small files of a photo from its library record, and nothing else o
       editorialDateSource: "firstPublish", firstPublishedAt: publishedAt, heroImage: "photo", heroImageAlt: "A photo" } } });
   await firestore.doc(`cmsPublishQueue/${operationId}/backgroundPreparation/${contextDigest}`).update({ "reservation.cutoffAt": saved.writeTime,
     "reservation.reservedAt": saved.writeTime });
-  try {
-    expect((await readBackground(60_001)).assets).toEqual([{ id: "photo", ...photo, thumbnails }]);
-  } finally {
-    await Promise.all(["media_assets_public/photo", "media_assets/photo", "cmsPosts/story"].map(path => firestore.doc(path).delete()));
-  }
+  expect((await readBackground(60_001)).assets).toEqual([{ id: "photo", ...photo, thumbnails }]);
 });
 
 it("refuses an expired or future background cutoff", async () => {
