@@ -29,6 +29,10 @@ coordinator, not a code finding.
   removes the image the site serves.
 - Public input: reader forms, public endpoints and uploaded files.
 - Writes to an outside service above its documented limits.
+- Work without a reason: a new timer, polling loop or always-on instance, or a
+  full read of a collection for one changed item. It is a finding unless the
+  pull request names the real event or person that needs it (Dec. 25, 2026).
+  `tests/functions/database-read-counts.json` shows a higher count.
 - A deleted or weakened test with no other coverage.
 
 ## What is not a finding here
@@ -43,9 +47,9 @@ coordinator, not a code finding.
   differently, or write one line for a follow-up issue instead of a finding.
 - Development runs that continue to the end and then list their failures. Dev
   runs are rehearsals (owner rule, Nov. 24, 2026).
-- A new timer, retry cap, stop or check on an unproven process with no observed
-  failure behind it (owner rule, Nov. 24, 2026). New checks belong only at the
-  boundaries listed above.
+- A missing timer, retry cap, stop or check on an unproven process with no
+  observed failure behind it (owner rule, Nov. 24, 2026). New checks belong only
+  at the boundaries listed above.
 - Rollback paths, off switches or a parallel old system for a committed change.
   We fix forward (owner rule, Oct. 10, 2026).
 - Media rules for rights, license, category or duplicates that warn instead of
