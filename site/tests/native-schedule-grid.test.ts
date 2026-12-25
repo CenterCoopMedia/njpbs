@@ -68,14 +68,13 @@ function mount(): HTMLElement {
           <div data-schedule-timeline>
             ${rows
               .map(
-                ({ listing }) => `
-              <button type="button" data-program-details
+                ({ listing, startMinute, durationMinutes }) => `
+              <li data-start="${startMinute}" data-end="${startMinute + durationMinutes}"><button type="button" data-program-details
                 data-program-title="${escapeAttribute(listing.title)}"
                 data-program-time="${listing.startsAt}"
-                data-program-description="${escapeAttribute(listing.description ?? "About")}">${listing.title}</button>`,
+                data-program-description="${escapeAttribute(listing.description ?? "About")}">${listing.title}</button></li>`,
               )
               .join("")}
-            <div data-schedule-now-line hidden><span data-schedule-now-label></span></div>
           </div>
           <div data-schedule-grid role="region" aria-label="NJ PBS schedule grid"></div>
         </section>
@@ -144,7 +143,8 @@ describe("schedule view toggle", () => {
     expect(pressed(root)).toEqual(["List:true", "Grid:false"]);
     expect(root.querySelector<HTMLElement>("[data-schedule-view-toggle]")!.hidden).toBe(false);
     expect(root.querySelector<HTMLElement>("[data-schedule-timeline]")!.hidden).toBe(false);
-    expect(root.querySelector<HTMLElement>("[data-schedule-now-line]")!.hidden).toBe(false);
+    const current = root.querySelectorAll<HTMLElement>('[data-program-details][aria-current="time"]');
+    expect(Array.from(current, ({ dataset }) => dataset.programTitle)).toEqual(["Nature"]);
     expect(window.localStorage.getItem(VIEW_KEY)).toBeNull();
     expect(root.querySelector("[data-schedule-grid]")!.children).toHaveLength(0);
   });
