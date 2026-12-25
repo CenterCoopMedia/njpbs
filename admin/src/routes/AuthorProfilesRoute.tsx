@@ -359,6 +359,8 @@ function AuthorProfilesSurface() {
                   const question = archiveAuthorQuestion(error);
                   if (!question) throw error;
                   setArchiveQuestion({ authorId: selected.authorId, question });
+                  // The question needs an answer, so a held Back does not leave past it.
+                  setLastRequestFailed(true);
                   return null;
                 })
               : await cmsAdminUpdateAuthorProfile(token, {
@@ -574,7 +576,9 @@ function AuthorProfilesSurface() {
             onSubmit={(event) => {
               event.preventDefault();
               // Creating reloads the roster and opens the new profile, which closes this one.
-              heldPhoto.guard(() => void createProfile());
+              // An empty name creates nothing, so its message needs no question first.
+              if (createName.trim()) heldPhoto.guard(() => void createProfile());
+              else void createProfile();
             }}
           >
             <div className="author-profile-field">

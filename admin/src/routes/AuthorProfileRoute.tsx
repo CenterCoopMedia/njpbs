@@ -140,6 +140,7 @@ function EditableAuthorProfileRoute() {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthorProfileFieldName, string>>>({});
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [photoSaving, setPhotoSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<ConflictState>(null);
@@ -196,8 +197,9 @@ function EditableAuthorProfileRoute() {
 
   const dirty = authorProfileFormChanged(values, baseline);
   const heldPhoto = useHeldPhotoGuard(
-    saving || visibilityPending,
-    saveError !== null || conflict !== null || visibilityError !== null,
+    // The photo question already covers the save of a photo, so that save does not replace it with a wait.
+    (saving && !photoSaving) || visibilityPending,
+    saveError !== null || conflict !== null || visibilityError !== null || archiveQuestion !== null,
     // Without the form there is nothing to go back to.
     dirty && loadState === "ready",
   );
@@ -232,11 +234,25 @@ function EditableAuthorProfileRoute() {
     setVisibilityError(null);
     try {
       const token = await getIdToken();
-      const expectedVersion = overwrite ? (await cmsGetAuthorProfile(token)).profile.version : profile.version;
-      const response = await cmsUpdateAuthorProfile(token, {
-        ...validation.value,
-        expectedVersion,
-      });
+      let value = validation.value;
+      let expectedVersion = profile.version;
+      if (overwrite) {
+        // The person chose to keep what they changed. A field that they did not change is not
+        // their version, so another person's correction there stays (#2452).
+        const latest = (await cmsGetAuthorProfile(token)).profile;
+        const merged = mergeSavedAuthorProfile(values, baseline, authorProfileFormFromProfile(latest)).values;
+        const checked = validateAuthorProfileForm(merged);
+        if (!mountedRef.current) return;
+        if (!checked.value) {
+          setValues(merged);
+          setFieldErrors(checked.fieldErrors);
+          setFormErrors(checked.formErrors);
+          return;
+        }
+        value = checked.value;
+        expectedVersion = latest.version;
+      }
+      const response = await cmsUpdateAuthorProfile(token, { ...value, expectedVersion });
       if (!mountedRef.current) return;
       applyProfile(response.profile);
       setSavedMessage("Profile saved.");
@@ -302,6 +318,7 @@ function EditableAuthorProfileRoute() {
   const saveUploadedPhoto = useCallback(
     async (photo: AuthorPhotoFormValue): Promise<void> => {
       setSaving(true);
+      setPhotoSaving(true);
       setSaveError(null);
       setSavedMessage(null);
       try {
@@ -345,10 +362,10 @@ function EditableAuthorProfileRoute() {
         const savedValues = authorProfileFormFromProfile(response.profile);
         const local = { ...form.current.values, photo: savedValues.photo };
         const merged = mergeSavedAuthorProfile(local, form.current.baseline, savedValues);
-        if (merged) {
+        if (!merged.clash) {
           setProfile(response.profile);
           setBaseline(savedValues);
-          setValues(merged);
+          setValues(merged.values);
           setConflict(null);
         } else {
           // Someone else changed a field that this person changed too. The photo is saved. The form keeps
@@ -373,7 +390,10 @@ function EditableAuthorProfileRoute() {
           )}`,
         );
       } finally {
-        if (mountedRef.current) setSaving(false);
+        if (mountedRef.current) {
+          setSaving(false);
+          setPhotoSaving(false);
+        }
       }
     },
     [getIdToken, setOwnPhoto],
@@ -385,8 +405,8 @@ function EditableAuthorProfileRoute() {
   }
 
   // `retry` is the way out of a publish/unpublish conflict: read the stored version,
-  // then make the same visibility change against it. It is only ever offered with a
-  // clean form, so nothing typed can be lost to the reload it does.
+  // then make the same visibility change against it. It is off while the form has
+  // unsaved changes, so nothing typed can be lost to the reload it does.
   async function setVisibility(
     visibility: Visibility,
     retry = false,

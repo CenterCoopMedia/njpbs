@@ -57,11 +57,15 @@ function HeldPhotoRouteGuard({
   // even if the upload finishes meanwhile: the photo may only be in the unsaved
   // form, or its attachment may have failed with a message they need to see.
   const asked = useRef<LeavePrompt | null>(null);
+  // This move waited for a profile action.
+  const waited = useRef(false);
   // A photo pending at any point during the wait also needs the person's answer,
   // so an upload that fails meanwhile keeps its message on screen.
   // Unsaved text waits for the request first: a save that succeeds leaves nothing to ask about.
+  // After a failure the move is dropped instead, so no question covers the message.
+  waited.current = blocked && (waited.current || busy);
   if (!blocked) asked.current = null;
-  else if (held || (dirty && !busy)) asked.current = prompt;
+  else if (held || (dirty && !busy && !(waited.current && failed))) asked.current = prompt;
   // A profile action in flight holds the move until its reply lands in its own
   // editor. With no photo at stake, the move then goes ahead after a success. After
   // a failure it is dropped, so the failure stays on screen (#917).
@@ -105,7 +109,8 @@ export function useHeldPhotoGuard(
   // an exit that leaves the editor open does not unlock later navigation.
   const confirmed = useRef(false);
   const hasUnsavedWork = useCallback(() => true, []);
-  useRegisterExitGuard(held || dirty ? { saving: false, hasUnsavedWork, prompt } : null);
+  // Sign-out waits for a running save of the text, as a link does.
+  useRegisterExitGuard(held || dirty ? { saving: busy && !held, hasUnsavedWork, prompt } : null);
   useBeforeUnload(
     useCallback(
       (event) => {

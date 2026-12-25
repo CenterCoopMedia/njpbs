@@ -750,6 +750,16 @@ describe("staff profiles admin route", () => {
     expect(screen.queryByRole("heading", { name: "Editing the profile for Sam Morgan" })).toBeNull();
   });
 
+  it("asks for the missing name of a new profile without a question about typed text", async () => {
+    await renderWithProfiles();
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Interim director" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    expect(await screen.findByText("Enter the staff member's public name.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText("Job title")).toHaveValue("Interim director");
+  });
+
   it("names a conflict instead of overwriting someone else's change", async () => {
     await renderWithProfiles();
     mocks.cmsAdminUpdateAuthorProfile.mockRejectedValueOnce(
@@ -1141,6 +1151,30 @@ describe("staff profiles admin route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("The CMS is not answering")).not.toBeInTheDocument();
   });
+
+  it("keeps the question about an old author on screen when Back was pressed while the publish ran", async () => {
+    mocks.cmsListAuthorProfiles.mockResolvedValue({
+      apiVersion: 1, success: true, profiles: [adminProfile({ visibility: "private", slug: null, publicPath: null })],
+      linkableUsers: [], nextCursor: null,
+    });
+    const router = createMemoryRouter(
+      [{ path: "/staff-profiles", element: <ShellProvider value={shellFor("admin")}><AuthorProfilesRoute /></ShellProvider> }],
+      { initialEntries: ["/staff-profiles", "/staff-profiles?authorId=au_9"], initialIndex: 1 },
+    );
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Editing the profile for Sam Morgan" });
+    let answer: (error: unknown) => void = () => undefined;
+    mocks.cmsAdminUpdateAuthorProfile.mockImplementationOnce(() => new Promise((_, reject) => { answer = reject; }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish profile in CMS" }));
+    await waitFor(() => expect(mocks.cmsAdminUpdateAuthorProfile).toHaveBeenCalledTimes(1));
+    void router.navigate(-1);
+    await screen.findByText(/Finishing the profile action before leaving/);
+    answer(new HttpError(409, "One old story.", { code: "archive_author" }));
+    expect(await screen.findByRole("button", { name: "Yes, the same person" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Finishing the profile action/)).toBeNull());
+    expect(router.state.location.search).toBe("?authorId=au_9");
+  });
+
   it("holds Back during a create with no profile open and keeps its failure", async () => {
     mocks.cmsListAuthorProfiles.mockResolvedValue({
       apiVersion: 1, success: true, profiles: [adminProfile()], linkableUsers: [], nextCursor: null,
