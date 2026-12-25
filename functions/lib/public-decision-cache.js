@@ -156,6 +156,7 @@ function sendJson(req, res, body, gzip) {
 module.exports = {
   VALIDATOR_PATHS,
   DEFAULT_TTL_MS,
+  POST_CATALOG_TTL_MS,
   readPublicDecisionValidator,
   publicDecisionDigest,
   publicRemovalDigest,

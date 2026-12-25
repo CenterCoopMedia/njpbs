@@ -60,7 +60,7 @@ it("does no producer selection or preparation during a billing pause", async () 
   rows.set("system/billing", { disabled: false });
   rows.set("system/cmsPublicationRuntime", ready);
   await maintain();
-  expect(queries.some((query) => query.path === "system/publicDeployment/noBuildPostOwners")).toBe(true);
+  expect(queries.some((query) => query.path === "cmsPublishQueue")).toBe(true);
 });
 
 it.each(["home", "listings", "programs", "events"])(

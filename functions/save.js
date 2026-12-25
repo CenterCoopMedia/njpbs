@@ -1080,7 +1080,8 @@ function createCmsSaveHandler(deps = {}) {
         return;
       }
       if (atomicSerializerPublish) {
-        await assertPublishedMediaSafeFn({ firestore });
+        // A build-free publication checks the files of the item it accepts. Only the other path reads the whole site.
+        if (!mayUseNoBuild) await assertPublishedMediaSafeFn({ firestore });
         publishQueueRef = firestore.collection("cmsPublishQueue").doc();
         publishQueueAuditRef = firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc();
       }

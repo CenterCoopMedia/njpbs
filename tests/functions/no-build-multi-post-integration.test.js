@@ -1,4 +1,5 @@
-import { Timestamp } from "firebase-admin/firestore";
+import { deleteApp, initializeApp } from "firebase-admin/app";
+import { FieldValue, getFirestore, Timestamp, Transaction } from "firebase-admin/firestore";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
@@ -98,10 +99,85 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 
 describe("multi-Post admission and retained ownership", () => {
+  it("reads only the changed Posts for the next catalog, and answers as a full read does", async () => {
+    let fullReads = 0, clients = 0;
+    const read = Transaction.prototype.get;
+    vi.spyOn(Transaction.prototype, "get").mockImplementation(function (ref, ...args) {
+      if (ref.path === registry.OWNER_COLLECTION) fullReads++;
+      return read.call(this, ref, ...args);
+    });
+    const catalog = (firestore = db) => publication.readNoBuildPostDecision({ firestore, path: "/_publication.json", rendererSha: sha, log: quiet });
+    const expectCatalog = async (full, expected = {}) => {
+      fullReads = 0;
+      const answer = await catalog();
+      expect(fullReads).toBe(full ? 1 : 0);
+      // A new client keeps no catalog, so it reads every Post.
+      const app = initializeApp({ projectId: db.projectId }, `full-read-${++clients}`);
+      expect(answer).toEqual(await catalog(getFirestore(app)));
+      expect(fullReads).toBe(full ? 2 : 1);
+      await deleteApp(app);
+      expect(Object.fromEntries((answer.catalog.posts).map(post => [post.postId, post.visible]))).toMatchObject(expected);
+    };
+    const transition = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
+    const unpublish = async (id, baseVersion) =>
+      expect((await invoke(transition, { collection: "cmsPosts", id, baseVersion, action: "unpublish" })).code).toBe(200);
+    for (const id of ["third", "fourth"]) await db.doc(`cmsPosts/${id}`).set(document(id));
+    expect((await publish("first")).code).toBe(200);
+    expect((await publish("second")).code).toBe(200);
+    await expectCatalog(true);
+    await expectCatalog(false);
+    // A publication, a new address, a withdrawal, and two changes between two reads.
+    expect((await publish("third")).code).toBe(200);
+    await expectCatalog(false, { third: true });
+    expect((await publish("second", 2, { slug: "renamed-second" })).code).toBe(200);
+    await expectCatalog(false, { second: true });
+    await unpublish("first", 2);
+    await expectCatalog(false, { first: false });
+    expect((await publish("fourth")).code).toBe(200);
+    await unpublish("third", 2);
+    await expectCatalog(false, { third: false, fourth: true });
+    // One Post changed twice, or something else changed: the numbers have a gap.
+    await unpublish("fourth", 2);
+    expect((await publish("fourth", 3)).code).toBe(200);
+    await expectCatalog(true, { fourth: true });
+    await db.doc("system/publicDeployment/contexts/public").update({ revision: FieldValue.increment(1) });
+    await expectCatalog(true);
+    // An operator control, Home, and a damaged record behind a new publication.
+    await db.doc("system/noBuildPostAdmission").update({ revision: 2 });
+    await expectCatalog(true);
+    await db.doc("cmsPages/home").set({ status: "published", publiclyVisible: true, published: { metadata: {}, blocks: [] } });
+    await expectCatalog(true);
+    expect((await publish("fourth", 4, { title: "New title" })).code).toBe(200);
+    await db.doc("cmsPosts/fourth").update({ "published.sourceVersion": 99 });
+    await expectCatalog(true);
+    expect((await catalog()).kind).toBe("partial-receipts");
+  });
+  it("publishes a Post without a read of the other owners, and still refuses beside a retained static Post", async () => {
+    const siteCheck = vi.fn(async () => {});
+    const owned = save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor, now: () => "2026-10-11T12:00:00.000Z",
+      enablePublishSnapshot: true, log: quiet, assertPublishedMediaSafeFn: siteCheck });
+    expect((await publish("first", 1, {}, owned)).code).toBe(200);
+    expect(siteCheck).not.toHaveBeenCalled();
+    // The file of the accepted Post is still checked.
+    await db.doc("cmsPosts/second").update({ heroImage: "missing-image", heroImageAlt: "Alt text" });
+    expect((await publish("second", 1, {}, owned)).code).toBe(409);
+    expect((await db.doc("cmsPosts/second").get()).data().published).toBeUndefined();
+    const { state } = await registry.readNoBuildPostOwner({ firestore: db, postId: "first" });
+    await db.doc("cmsPosts/second").update({ heroImage: FieldValue.delete(), heroImageAlt: FieldValue.delete() });
+    await db.doc(`${registry.OWNER_COLLECTION}/first`).set({ ...state, mode: "static", staticProof: { schemaVersion: 1,
+      postId: "first", operationId: state.operationId, sourceVersion: 2, visible: true, slug: "first-story",
+      ownedSlugs: ["first-story"], snapshotDigest: "d".repeat(64), contextDigest: "e".repeat(64),
+      files: ["/posts/first-story/", "/posts/", "/feeds/news.xml", "/api/v1/content.json", "/pagefind/pagefind.js", "/search/meaning-index.json",
+        "/_publication.json", "/_content-status.json", "/sitemap.xml"].map(path => ({ path, bytes: 1, digest: "f".repeat(64) })) } });
+    const blocked = await publish("second", 1, {}, owned);
+    expect(blocked.code, JSON.stringify(blocked.body)).toBe(409);
+    expect(blocked.body.error).toMatch(/retained static Post/);
+  });
   it.each(["unpublish", "archive"])("retains every cloud Post tombstone without a new safety queue on %s", async action => {
     expect((await publish("first")).code).toBe(200);
     expect((await publish("second")).code).toBe(200);

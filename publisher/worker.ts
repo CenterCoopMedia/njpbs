@@ -53,8 +53,27 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
     PUBLIC_SHARE_UPLOAD_ORIGIN: this.env.PUBLIC_SHARE_UPLOAD_ORIGIN,
   };
 
-  /** Resolves to false on failure, which keeps the prior durable catalog. */
+  /** The lists that this object publishes now, and the state that they cover. */
+  private publishing: { mark: string; done: Promise<boolean> } | undefined;
+
+  /** One withdrawal wakes this object more than once. A wake that sees the state of a running publication waits for
+   * it, and publishes the lists itself only when that one fails. */
   private async publishWithdrawals(versions: Versions | null): Promise<boolean> {
+    const mark = versions && withdrawalMark(this.env.PUBLICATION_COMMIT_SHA, versions);
+    if (mark && this.publishing?.mark === mark && (await this.publishing.done)) return true;
+    const done = this.publishWithdrawalLists(mark);
+    if (!mark) return done;
+    const publishing = { mark, done };
+    this.publishing = publishing;
+    try {
+      return await done;
+    } finally {
+      if (this.publishing === publishing) this.publishing = undefined;
+    }
+  }
+
+  /** Resolves to false on failure, which keeps the prior durable catalog. */
+  private async publishWithdrawalLists(mark: string | null): Promise<boolean> {
     try {
       const target = targets.publicationTarget(this.env.CMS_DEPLOYMENT_ENVIRONMENT);
       const options = {
@@ -62,7 +81,7 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
         target,
         account: this.env.FIREBASE_SERVICE_ACCOUNT,
         commitSha: this.env.PUBLICATION_COMMIT_SHA,
-        mark: versions && withdrawalMark(this.env.PUBLICATION_COMMIT_SHA, versions),
+        mark,
       };
       const catalogs = await Promise.allSettled([
         publishWithdrawalCatalog(options),

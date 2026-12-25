@@ -45,7 +45,6 @@ const {
   assertRuntimeSource,
 } = require("../../functions/lib/publication-runtime-owner");
 const {
-  listNoBuildPostOwners,
   readNoBuildPostOwner,
   readNoBuildPostCapability,
   effectiveNoBuildPostState,
@@ -108,6 +107,14 @@ interface PostOwnerState {
   rendererSha: string;
   generation: number;
   visible: boolean;
+}
+interface HomeBuild {
+  queueId: string;
+  postId: string;
+  status: "reserved" | "queued";
+  homeAffected: boolean;
+  visible: boolean;
+  backgroundRuntime: unknown;
 }
 interface BackgroundJob {
   state?: PostOwnerState;
@@ -812,22 +819,27 @@ export function noBuildPostMaintenance({
   return async () => {
     if (await paused()) return;
     const admission = await readNoBuildFamilyAdmission({ firestore, env: buildEnvironment });
-    const owners = await listNoBuildPostOwners({ firestore });
+    // Each step reads only the owners that its due rows name, so a pass does not grow with the number of Posts.
+    const readOwners = async (postIds: string[]) =>
+      (await Promise.all([...new Set(postIds)].map((postId) => readNoBuildPostOwner({ firestore, postId })))).flatMap(
+        ({ state }: { state: PostOwnerState | null }) => (state ? [state] : []),
+      );
     // Accepted normal builds must drain even when fast admission is missing or
     // malformed. Keep the existing owner fence; generation still needs admission.
-    // Read the due ones only: a publish waits for this step before its job starts.
-    const reservedHomeBuilds = new Set<string>(await cloudDueQueries(firestore).listReservedHomeBuilds());
-    for (const { state } of owners) {
+    const homeBuilds = (await cloudDueQueries(firestore).listHomeBuilds()) as HomeBuild[];
+    const homeBuildOwners = await readOwners(homeBuilds.map(({ postId }) => postId));
+    const currentHomeBuilds = homeBuilds.flatMap((build) => {
+      const state = homeBuildOwners.find(({ operationId }) => operationId === build.queueId);
+      return state && samePublicationOwner({ runtime: build.backgroundRuntime }, runtime) ? [{ build, state }] : [];
+    });
+    for (const { build, state } of currentHomeBuilds) {
       if (
-        !state.operationId ||
-        !reservedHomeBuilds.has(state.operationId) ||
+        build.status !== "reserved" ||
         state.mode === "static" ||
         state.visible !== false ||
         !samePublicationOwner(state, runtime)
       )
         continue;
-      const queue = (await firestore.doc(`cmsPublishQueue/${state.operationId}`).get()).data();
-      if (!samePublicationOwner({ runtime: queue?.backgroundRuntime }, runtime)) continue;
       try {
         await recordReservedWithdrawalRefusal({ firestore, operationId: state.operationId });
       } catch {
@@ -1051,26 +1063,18 @@ export function noBuildPostMaintenance({
     }
     if (!admission.valid) return;
     const capability = await readNoBuildPostCapability({ firestore });
+    const homeRemovals = currentHomeBuilds.flatMap(({ build, state }) =>
+      build.homeAffected && !build.visible && eligibleState(state, capability) ? [build.queueId] : [],
+    );
+    const outputs = await firestore.getAll(
+      ...families.map((output) => firestore.doc(`cmsBackgroundOutputs/${output}`)),
+    );
     const states = new Map<string, PostOwnerState>(
-      owners
-        .filter(({ state }: { state: PostOwnerState }) => eligibleState(state, capability))
-        .map(({ state }: { state: PostOwnerState }) => [state.postId, state]),
+      (await readOwners(outputs.flatMap((row) => row.data()?.postId ?? [])))
+        .filter((state) => eligibleState(state, capability))
+        .map((state) => [state.postId, state]),
     );
-    if (!states.size) return;
-    // One read for all Posts. A publish that arrives now waits until this pass ends.
-    const queueRows = await firestore.getAll(
-      ...[...states.values()].map((state) => firestore.doc(`cmsPublishQueue/${state.operationId}`)),
-      { fieldMask: ["backgroundRuntime", "homeFullBuild", "homeAffected", "noBuildPost.visible"] },
-    );
-    const homeRemovals = queueRows.flatMap((row) => {
-      const queue = row.data();
-      return queue?.homeFullBuild &&
-        queue.homeAffected === true &&
-        queue.noBuildPost?.visible === false &&
-        samePublicationOwner({ runtime: queue.backgroundRuntime }, runtime)
-        ? [row.id]
-        : [];
-    });
+    if (!states.size && !homeRemovals.length) return;
     const contextDigest = await runReadOnlyTransaction(firestore, (transaction: unknown) =>
       readPublicContextInTransaction(transaction, firestore),
     );
@@ -1084,9 +1088,6 @@ export function noBuildPostMaintenance({
         admissionFailure.data()?.status === "failed" || priorPreparation.data()?.status === "failed",
       );
     }
-    const outputs = await firestore.getAll(
-      ...families.map((output) => firestore.doc(`cmsBackgroundOutputs/${output}`)),
-    );
     const jobs = new Map<string, BackgroundJob>();
     for (const row of outputs) {
       const output = row.data();

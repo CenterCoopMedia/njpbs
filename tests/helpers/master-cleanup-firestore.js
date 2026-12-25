@@ -18,7 +18,7 @@ export function fakeFirestore() {
     path, filters, cap, cursor, group,
     doc: (id = `auto-${++nextId}`) => doc(`${path}/${id}`),
     where: (key, op, value) => {
-      if (!["==", "<=", "array-contains"].includes(op)) throw new Error(`Unsupported fake operator ${op}`);
+      if (!["==", "<=", "in", "array-contains"].includes(op)) throw new Error(`Unsupported fake operator ${op}`);
       return collection(path, [...filters, [key, op, value]], cap, cursor, group);
     },
     orderBy: () => collection(path, filters, cap, cursor, group),
@@ -37,6 +37,7 @@ export function fakeFirestore() {
       ref.filters.every(([key, op, value]) => {
         const current = field(rows.get(path), key);
         if (op === "array-contains") return current?.includes(value);
+        if (op === "in") return value.includes(current);
         if (op === "<=") return typeof current === typeof value && current <= value;
         return current === value;
       }))
