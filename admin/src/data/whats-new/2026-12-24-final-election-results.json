@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "title": "Mark election results as final",
+  "body": "When every race in an election results section has an AP race call, official results or certified results, you can now select These are the final results. After you publish, readers see the date of the results, and the page stops checking for updates.",
+  "prs": []
+}

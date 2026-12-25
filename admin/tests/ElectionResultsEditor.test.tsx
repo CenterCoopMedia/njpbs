@@ -9,8 +9,12 @@ import type { AdminBlock } from "../src/lib/block-factory";
 afterEach(cleanup);
 function Draft() {
   const [block, setBlock] = useState<AdminBlock>(electionBlock());
-  return <><ElectionResultsEditor block={block} onChange={data => setBlock({ ...block, data })} />
-    <output aria-label="Saved draft">{JSON.stringify(block.data)}</output></>;
+  return (
+    <>
+      <ElectionResultsEditor block={block} onChange={(data) => setBlock({ ...block, data })} />
+      <output aria-label="Saved draft">{JSON.stringify(block.data)}</output>
+    </>
+  );
 }
 describe("manual race editing", () => {
   it("keeps blank votes distinct from zero and makes AP attribution editable before saving", () => {
@@ -27,13 +31,36 @@ describe("manual race editing", () => {
   });
   it("shows the saved approval while changed values still need approval, including when locked", () => {
     const race = electionRace();
-    const approval = { blockId: "results", raceId: race.id, digest: "private", race, revision: 2,
-      status: race.status, approvedAt: "2026-11-04T02:16:00Z", approvedBy: { uid: "editor-a", displayName: "Editor A" },
-      statusHistory: [{ revision: 2, status: race.status, approvedAt: "2026-11-04T02:16:00Z", approvedBy: { uid: "editor-a", displayName: "Editor A" } }] };
+    const approval = {
+      blockId: "results",
+      raceId: race.id,
+      digest: "private",
+      race,
+      revision: 2,
+      status: race.status,
+      approvedAt: "2026-11-04T02:16:00Z",
+      approvedBy: { uid: "editor-a", displayName: "Editor A" },
+      statusHistory: [
+        {
+          revision: 2,
+          status: race.status,
+          approvedAt: "2026-11-04T02:16:00Z",
+          approvedBy: { uid: "editor-a", displayName: "Editor A" },
+        },
+      ],
+    };
     const block = { ...electionBlock(), id: "results" };
-    render(<ElectionResultsReview.Provider value={[approval]}>
-      <ElectionResultsEditor block={{ ...block, data: { races: [{ ...race, office: "Changed office" }] } }} readOnly onChange={() => { throw Error("Locked draft changed"); }} />
-    </ElectionResultsReview.Provider>);
+    render(
+      <ElectionResultsReview.Provider value={[approval]}>
+        <ElectionResultsEditor
+          block={{ ...block, data: { races: [{ ...race, office: "Changed office" }] } }}
+          readOnly
+          onChange={() => {
+            throw Error("Locked draft changed");
+          }}
+        />
+      </ElectionResultsReview.Provider>,
+    );
     expect(screen.getByText("Needs approval")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Office" })).toBeEnabled();
     expect(screen.getByRole("textbox", { name: "Office" })).toHaveAttribute("readonly");
@@ -41,5 +68,22 @@ describe("manual race editing", () => {
     const history = screen.getByText("Race approval history");
     fireEvent.click(history);
     expect(within(history.parentElement!).getByText(/Latest approved revision 2: Editor A/)).toBeVisible();
+  });
+  it("marks settled results as final and ends the final state when a race opens again", () => {
+    render(<Draft />);
+    const draft = () => JSON.parse(screen.getByLabelText("Saved draft").textContent!);
+    const final = screen.getByRole("checkbox", { name: "These are the final results" });
+    const status = screen.getByRole("combobox", { name: "Race status" });
+    expect(final).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(final);
+    expect(draft()).not.toHaveProperty("final");
+    fireEvent.change(status, { target: { value: "certified" } });
+    expect(final).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(final);
+    expect(draft().final).toBe(true);
+    fireEvent.change(screen.getAllByRole("spinbutton", { name: "Votes" })[0], { target: { value: "621" } });
+    expect(draft().final).toBe(true);
+    fireEvent.change(status, { target: { value: "counting" } });
+    expect(draft()).not.toHaveProperty("final");
   });
 });

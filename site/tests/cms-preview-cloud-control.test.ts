@@ -71,7 +71,7 @@ it("turns the exact starting runtime ready in its transaction", async () => {
     phase: "ready",
     dataHubCompositionVersion: 1,
     liveBlogVersion: 1,
-    electionResultsVersion: 2,
+    electionResultsVersion: 3,
     checkedAt: expect.any(String),
     startupTimingsMs: {},
   });
@@ -114,7 +114,7 @@ it("persists only bounded stage totals in the existing ready write", async () =>
     phase: "ready",
     dataHubCompositionVersion: 1,
     liveBlogVersion: 1,
-    electionResultsVersion: 2,
+    electionResultsVersion: 3,
     checkedAt: expect.any(String),
     startupTimingsMs: { "node-startup": 25, "source-check": 12, "runtime-import": 740, "package-check": 86_400_000 },
   });

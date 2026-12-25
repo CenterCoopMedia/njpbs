@@ -5,6 +5,17 @@
 .election-results-editor p {
   margin: 0;
 }
+.election-results-editor__final {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-weight: 700;
+}
+.election-results-editor__final:has([aria-disabled="true"]) {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
 .election-results-editor__race {
   border: 1px solid var(--border, #cbd1da);
   border-radius: 0.4rem;

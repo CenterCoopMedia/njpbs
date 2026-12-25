@@ -15,7 +15,7 @@ export function publicPostRendererRelease(
     schemaVersion: 1,
     rendererSha,
     liveBlogVersion: 1,
-    electionResultsVersion: 2,
+    electionResultsVersion: 3,
     spanishPostVersion: 1,
     // This renderer serves labeled Posts under /njspotlight/ (post-slugs.ts).
     spotlightRouteVersion: RENDERED_POST_ROUTES.spotlightRouteVersion,
