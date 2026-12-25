@@ -92,6 +92,23 @@ it("fills the database with the stories that readers see", async () => {
   await expect(fillSpotlightStories({ firestore, save })).rejects.toThrow("holds 6 stories");
 });
 
+it("fills only the stories of a small load", async () => {
+  await archive(ID, "post", {});
+  await archive("wp-example-news-2", "post", { title: "Joined" });
+  await archive("wp-example-news-3", "post", { title: "Old" });
+  await post("replacement", true, { spotlightNews: true, title: "Replacement" });
+  const { save, titles } = database();
+  await fillSpotlightStories({ firestore, save });
+  await archive(ID, "post", { title: "New title" });
+  await archive("wp-example-news-3", "post", { title: "Not in this load" });
+  await firestore.doc("wordpressArchivePosts/wp-example-news-2").set({ postId: "replacement" });
+  const fill = only => fillSpotlightStories({ firestore, save, only });
+  expect(await fill([ID, "wp-example-news-2"])).toEqual({ stories: 2, notShown: 0, applied: true });
+  // The Post that a story joined has its row at the id of that story.
+  expect(titles()).toEqual({ [ID]: "New title", "wp-example-news-2": "Replacement", "wp-example-news-3": "Old" });
+  await expect(fill(["62"])).rejects.toThrow("Not the id of an archive story: 62");
+});
+
 it("follows each publish and each removal", async () => {
   await archive(ID, "post", {});
   const { save, titles } = database();

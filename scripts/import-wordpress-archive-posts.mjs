@@ -12,9 +12,11 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError, readWordPressArchive } from "./lib/wordpress-archive-interchange.mjs";
 import { letters } from "./lib/wordpress-archive-shortcodes.mjs";
+import { archiveRecords, readArchiveLists, replacedBy } from "./lib/spotlight-archive-reads.mjs";
 import { mapArchiveTaxonomy, storyTermMapper } from "./lib/wordpress-archive-taxonomy.mjs";
 import {
   IMPORT_ACTOR,
+  addressIndex,
   archiveDraft,
   archiveMediaAssetId,
   archivePostId,
@@ -39,10 +41,9 @@ const {
 } = require("../functions/lib/media-usage.js");
 
 const { archiveTitleKey } = require("../functions/lib/archive-authors-contract.js");
-const { STORIES: ARCHIVE_STORIES, STORY_ID } = require("../functions/lib/spotlight-archive.js");
+const { IMPORT_RECORDS, STORY_ID } = require("../functions/lib/spotlight-archive.js");
 const { ARCHIVE_MEDIA } = require("../functions/lib/spotlight-archive-media.js");
 const { dataTableError } = require("../functions/lib/data-table.js");
-const RECORDS = "wordpressArchivePosts";
 const MAX_BYLINE_MAP_BYTES = 1024 * 1024;
 const { postSlugCandidate } = postSlugContract;
 
@@ -75,22 +76,18 @@ export async function loadBylineMap(file) {
 }
 
 /**
- * Active archive files that match the interchange's revisions: the ones in the media library and,
- * for stories in the archive collection, also the ones that only the archive holds.
+ * Active archive files that match the interchange's revisions, from their records in the media library
+ * and, for stories in the archive collection, also from the ones that only the archive holds.
  */
-export async function loadRegisteredArchiveMedia(firestore, source, lookup, { archive = false } = {}) {
-  const [library, archived] = await Promise.all([
-    firestore.collection("media_assets").where("archiveImport.source", "==", source).get(),
-    archive ? firestore.collection(ARCHIVE_MEDIA).where("record.archiveImport.source", "==", source).get() : null,
-  ]);
-  const records = new Map(archived?.docs.map((doc) => [doc.id, doc.data().record]));
+function archiveAssets(source, lookup, { library, copies }) {
+  const records = new Map([...copies.values()].map((doc) => [doc.id, doc.data().record]));
   // A new caption on the old site changes the revision. The archive copy gets it, and the library
   // keeps the words and the revision that it has.
   const copied = new Map([...records].map(([id, { archiveImport }]) => [id, archiveImport.revisionSha256]));
-  for (const doc of library.docs) records.set(doc.id, doc.data());
+  for (const doc of library.values()) records.set(doc.id, doc.data());
   const assets = [];
   for (const [assetId, data] of records) {
-    const row = lookup.attachment(data.archiveImport.postId);
+    const row = lookup.attachment(data.archiveImport?.postId);
     if (
       !row ||
       assetId !== archiveMediaAssetId(source, row.postId) ||
@@ -113,48 +110,50 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup, { ar
   return { ...mediaIndex(assets), size: assets.length };
 }
 
+/** All active archive files that match the interchange's revisions. */
+export async function loadRegisteredArchiveMedia(firestore, source, lookup) {
+  const [library, archived] = await Promise.all([
+    firestore.collection("media_assets").where("archiveImport.source", "==", source).get(),
+    firestore.collection(ARCHIVE_MEDIA).where("record.archiveImport.source", "==", source).get(),
+  ]);
+  return archiveAssets(source, lookup, { library: library.docs, copies: archived.docs });
+}
+
 /** Stories whose text went into an NJ PBS Post of the same story, with the id of that Post. */
 export async function replacedStories(firestore) {
-  const records = await firestore.collection(RECORDS).select("postId").get();
-  return new Map(
-    records.docs.map((doc) => [doc.id, doc.data().postId]).filter(([id, postId]) => postId && postId !== id),
-  );
+  return replacedBy((await firestore.collection(IMPORT_RECORDS).select("postId").get()).docs);
 }
 
 const DAY = 86_400_000;
 
-/**
- * Stories that staff also published here as a Post with the label, with the id of that Post. Both have
- * the same title, on the same day or one day apart. A pair counts only when neither fits another one.
- * The others are in `unclear`: each story with the ids of the Posts that it fits.
- * `held` holds the stories that have a Post already, and `replaced` the Posts that have a story.
- */
-async function storiesInPosts(firestore, source, stories, held, replaced) {
-  const labeled = await firestore
-    .collection("cmsPosts")
-    .where("published.metadata.spotlightNews", "==", true)
-    .select("publiclyVisible", "published.metadata.title", "published.metadata.date")
-    .get();
-  const taken = new Set(replaced.values());
+/** Each pair of a story and a Post with the label that have the same title, on the same day or one day apart. */
+function samePosts(source, stories, labeled) {
   // A story outside `--post` can fit the same Post, so all stories count here.
-  const byTitle = Map.groupBy(
-    stories.filter((story) => !importExclusion(story, null)),
-    (story) => archiveTitleKey(storyTitle(story)),
-  );
-  const fits = labeled.docs
-    .filter((doc) => doc.data().publiclyVisible && !STORY_ID.test(doc.id) && !taken.has(doc.id))
+  const byTitle = Map.groupBy(stories, (story) => archiveTitleKey(storyTitle(story)));
+  return labeled
+    .filter((doc) => doc.data().publiclyVisible && !STORY_ID.test(doc.id))
     .flatMap((doc) => {
       const { title, date } = doc.data().published.metadata;
       return (byTitle.get(archiveTitleKey(title)) ?? [])
         .filter((story) => Math.abs(Date.parse(story.postDate?.slice(0, 10)) - Date.parse(date)) <= DAY)
         .map((story) => [archivePostId(source, story.postId), doc.id]);
     });
+}
+
+/**
+ * Stories that staff also published here as a Post with the label, with the id of that Post. A pair of
+ * `samePosts` counts only when neither fits another one. The others are in `unclear`: each story with
+ * the ids of the Posts that it fits. `held` holds the stories that have a Post already, and `joined`
+ * the Posts that have a story.
+ */
+function storiesInPosts(pairs, held, joined) {
+  const fits = pairs.filter(([, post]) => !joined.has(post));
   const [ofStory, ofPost] = [0, 1].map((side) => Map.groupBy(fits, (pair) => pair[side]));
   const inPosts = new Map();
   const unclear = new Map();
-  for (const [id, pairs] of ofStory) {
+  for (const [id, found] of ofStory) {
     if (held.has(id)) continue;
-    const posts = pairs.map(([, post]) => post);
+    const posts = found.map(([, post]) => post);
     if (posts.length === 1 && ofPost.get(posts[0]).length === 1) inPosts.set(id, posts[0]);
     else unclear.set(id, posts);
   }
@@ -165,50 +164,38 @@ async function storiesInPosts(firestore, source, stories, held, replaced) {
  * Each story's slug: the one its Post or archive story holds, else the first free one. Slugs are settled
  * before any Post is written, so links between stories in one run point to final addresses.
  */
-async function planSlugs(firestore, source, stories, replaced) {
-  const owners = new Map();
-  const current = new Map();
-  const [archived, posts] = await Promise.all(
-    [ARCHIVE_STORIES, "cmsPosts"].map((name) => firestore.collection(name).select("slug", "previousSlugs").get()),
-  );
-  for (const doc of [...archived.docs, ...posts.docs]) {
-    const { slug, previousSlugs = [] } = doc.data();
-    current.set(doc.id, slug);
-    for (const held of [slug, ...previousSlugs]) owners.set(held, doc.id);
-  }
+async function planSlugs(facts, source, stories, replaced) {
+  const current = new Map([...facts.stories.values(), ...facts.posts.values()].map((doc) => [doc.id, doc.data().slug]));
   // A story that an NJ PBS Post holds is at that Post's address.
   for (const [id, postId] of replaced) if (current.has(postId)) current.set(id, current.get(postId));
+  const planned = new Set();
   const slugs = new Map();
   for (const story of stories) {
     if (slugs.has(story.postId)) continue;
-    const id = archivePostId(source, story.postId);
-    let slug = current.get(id);
+    let slug = current.get(archivePostId(source, story.postId));
     for (let attempt = 1; !slug; attempt++) {
       const candidate = postSlugCandidate(preferredSlug(story), attempt);
-      if (!owners.has(candidate)) slug = candidate;
+      if (!planned.has(candidate) && !(await facts.holdsSlug(candidate))) slug = candidate;
     }
-    owners.set(slug, id);
+    planned.add(slug);
     slugs.set(story.postId, slug);
   }
   return slugs;
 }
 
-const documentIds = async (firestore, collection) =>
-  (await firestore.collection(collection).select().get()).docs.map(({ id }) => id);
-
 /**
  * Everything a story's conversion needs, read once for the import and the verifier. Links go to the
- * stories in `only`, or to all, and to the stories whose document ids are in `linked`. With `held`, the ids of
- * the stories that have a Post, it also finds the other stories that are Posts here.
+ * stories in `only`, or to all. With `archive`, for the archive collection, links also go to the stories that
+ * the archive or Posts hold, files can come from the archive, and it finds the stories that are Posts here.
+ * With `only` too, it reads the records of these stories and of the stories and files that they name, and no
+ * whole list.
  */
 export async function archiveContext({
   firestore,
   file,
   extraBylines = null,
   only = null,
-  linked = null,
-  archiveMedia = false,
-  held = null,
+  archive = false,
   keptPhotos = [],
   gonePlayers = new Set(),
   linkedVideos = new Map(),
@@ -229,19 +216,10 @@ export async function archiveContext({
         delete story.meta[key];
         story.lostVideo = true;
       }
-  const eligible = stories.filter(
-    (story) => !importExclusion(story, linked?.has(archivePostId(source, story.postId)) ? null : only),
-  );
   const missing = [...(only ?? [])].filter((id) => !stories.some((story) => story.postId === id));
   if (missing.length) throw new ArchiveInputError(`The interchange file has no story ${missing.join(", ")}.`);
   const lookup = storyLookup(rows);
-  const media = await loadRegisteredArchiveMedia(firestore, source, lookup, { archive: archiveMedia });
-  const replaced = await replacedStories(firestore);
-  const { inPosts, unclear } = held
-    ? await storiesInPosts(firestore, source, stories, held, replaced)
-    : { inPosts: new Map(), unclear: new Map() };
-  const slugs = await planSlugs(firestore, source, eligible, new Map([...replaced, ...inPosts]));
-  const context = {
+  const base = {
     source,
     stories,
     keptPhotos,
@@ -249,29 +227,91 @@ export async function archiveContext({
     linkedVideos,
     tables: new Map(tables.map(({ slug, title, csv }) => [letters(slug), { title, csv }])),
     lookup,
-    media,
-    inPosts,
-    unclear,
-    slugs,
-    links: linkIndex({ stories: eligible, archive: stories, slugs, media, lookup, oldFiles }),
     terms: storyTermMapper(mapArchiveTaxonomy(stories)),
     names: bylineNames(rows, extraBylines),
   };
-  // A link to a story whose draft needs review stays on its WordPress address.
-  const now = new Date(0).toISOString();
-  const publicMedia = new Set(media.size ? await documentIds(firestore, "media_assets_public") : []);
-  if (archiveMedia) for (const id of await documentIds(firestore, ARCHIVE_MEDIA)) publicMedia.add(id);
-  const importable = eligible.filter((story) => {
-    const { error, post } = archiveDraft(story, { ...context, slug: slugs.get(story.postId), now });
-    if (error) return false;
-    try {
-      const { assetIds } = collectWorkingMediaUsage({ collection: "cmsPosts", document: post });
-      return assetIds.every((id) => publicMedia.has(id));
-    } catch {
-      return false;
-    }
+  const named = only && archive ? { stories: new Set(only), linked: new Set(only), files: new Set() } : null;
+  const facts = named ? archiveRecords(firestore, source) : await readArchiveLists(firestore, source, { archive });
+  const shown = stories.filter((story) => !importExclusion(story, null));
+  const pairs = archive ? samePosts(source, shown, await facts.labeled()) : [];
+  const idOf = (story) => archivePostId(source, story.postId);
+
+  /** The context for the stories in `known`. Links go to the ones in `linked` whose drafts are complete. */
+  const plan = async ({ known, linked, watch = { media: (media) => media, links: (links) => links } }) => {
+    const replaced = replacedBy([...facts.records.values()]);
+    const held = new Set([...facts.posts.keys(), ...replaced.keys()]);
+    const inDatabase = (id) => archive && (held.has(id) || facts.stories.has(id));
+    const eligible = known.filter((story) => !importExclusion(story, inDatabase(idOf(story)) ? null : only));
+    const ids = new Set(eligible.map(idOf));
+    const posts = new Set(pairs.filter(([id]) => ids.has(id)).map(([, post]) => post));
+    const { inPosts, unclear } = storiesInPosts(
+      pairs.filter(([, post]) => posts.has(post)),
+      held,
+      await facts.joinedPosts(posts),
+    );
+    const slugs = await planSlugs(facts, source, eligible, new Map([...replaced, ...inPosts]));
+    const media = watch.media(archiveAssets(source, lookup, facts));
+    const linksTo = (some) =>
+      watch.links(linkIndex({ stories: some, archive: stories, slugs, media, lookup, oldFiles }));
+    const { stories: archived, records } = facts;
+    const context = { ...base, archived, records, held, media, inPosts, unclear, slugs, links: linksTo(eligible) };
+    // A link to a story whose draft needs review stays on its WordPress address.
+    const now = new Date(0).toISOString();
+    const importable = eligible.filter((story) => {
+      if (linked && !linked.has(story.postId)) return false;
+      const { error, post } = archiveDraft(story, { ...context, slug: slugs.get(story.postId), now });
+      if (error) return false;
+      try {
+        const { assetIds } = collectWorkingMediaUsage({ collection: "cmsPosts", document: post });
+        return assetIds.every((id) => facts.publicMedia.has(id));
+      } catch {
+        return false;
+      }
+    });
+    return { ...context, links: linksTo(importable) };
+  };
+  if (!named) return plan({ known: stories });
+
+  // What a story names shows only in its conversion. So this converts the stories, reads the records of
+  // what they asked for, and repeats until they ask for nothing new.
+  const address = addressIndex({
+    stories: shown,
+    archive: stories,
+    files: rows.filter((row) => row.kind === "attachment"),
   });
-  return { ...context, links: linkIndex({ stories: importable, archive: stories, slugs, media, lookup, oldFiles }) };
+  const watch = {
+    media: (media) => ({
+      ...media,
+      find(url) {
+        for (const id of address.files(url)) named.files.add(id);
+        return media.find(url);
+      },
+    }),
+    links: (links) => ({
+      get(href) {
+        for (const id of address.stories(href)) named.stories.add(id);
+        return links.get(href);
+      },
+    }),
+  };
+  const size = () => named.stories.size + named.linked.size + named.files.size;
+  const inFile = (ids) => stories.filter(({ postId }) => ids.has(postId));
+  for (;;) {
+    const before = size();
+    await facts.read(named);
+    const context = await plan({ known: inFile(named.stories), linked: named.linked, watch });
+    // The address of a story that these stories link to counts only when that story is complete too.
+    const links = {
+      get(href) {
+        for (const id of address.stories(href)) named.linked.add(id);
+        return context.links.get(href);
+      },
+    };
+    for (const story of inFile(only))
+      if (context.slugs.has(story.postId))
+        archiveDraft(story, { ...context, links, slug: context.slugs.get(story.postId), now: "" });
+    if (size() === before) return context;
+  }
 }
 
 async function slugTaken(tx, firestore, slug, id) {
@@ -296,7 +336,11 @@ function existing(story, post, record) {
 
 const refs = (firestore, source, story) => {
   const id = archivePostId(source, story.postId);
-  return { id, postRef: firestore.collection("cmsPosts").doc(id), recordRef: firestore.collection(RECORDS).doc(id) };
+  return {
+    id,
+    postRef: firestore.collection("cmsPosts").doc(id),
+    recordRef: firestore.collection(IMPORT_RECORDS).doc(id),
+  };
 };
 
 async function commitDraft(firestore, story, context) {

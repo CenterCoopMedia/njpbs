@@ -39,6 +39,7 @@ The whole archive is too large for Posts: Boardwalk and the public build read ev
 Post. `scripts/import-spotlight-archive.mjs` takes the same file and options, and
 writes each story to `spotlightArchiveStories` with the public snapshot that a
 published Post has. It leaves out stories that are already Posts.
+Use one run for one load, never a loop of `--post` batches, and use `--changed` for later loads.
 
 - An article dated before January 1, 2020 shows no photo or illustration, and its captions go too.
   `--kept-photos kept.json`, a JSON list of WordPress attachment ids, names the maps that stay.
@@ -103,7 +104,8 @@ published Post has. It leaves out stories that are already Posts.
 - `scripts/fill-spotlight-stories.mjs --project njpbs-site-dev --apply` puts each story that readers see in
   one small database for the search, the feed and the sitemap (`cms-api/src/spotlight-stories.ts`). It needs
   `CMS_DEV_API_ORIGIN` and `CMS_EDGE_ORIGIN_SECRET`. Run it after each archive load. Later publishes and
-  removals change the database without this script.
+  removals change the database without this script. After a load of a few stories, name each one with
+  `--story wp-<source>-<id>`, and the script reads and writes only these.
 - `scripts/fill-spotlight-files.mjs archive.ndjson --project njpbs-site-dev --apply` tells the same database where each
   file of the old site is now. It needs the same two variables. A picture counts when a published story shows it.
   Run it after the files and the stories are loaded. Old file addresses then lead to the media store.
