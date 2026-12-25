@@ -4,7 +4,8 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { LoadSavedVersion } from "../components/LoadSavedVersion";
-import { AuthorProfileFields, AuthorProfilePreview } from "../components/AuthorProfileFields";
+import { AuthorPagePreview } from "../components/AuthorPagePreview";
+import { AuthorProfileFields } from "../components/AuthorProfileFields";
 import { useHeldPhotoGuard } from "../components/HeldPhotoLeaveGuard";
 import { AuthorPageControls } from "../components/AuthorPageControls";
 import { useAuthorPagePosts } from "../lib/author-page-posts";
@@ -785,8 +786,16 @@ function AuthorProfilesSurface() {
             </form>
 
             <aside aria-label="Profile preview and management" className="author-profile-sidebar">
-              <Panel className="author-profile-preview-panel">
-                <AuthorProfilePreview values={values} />
+              <Panel className="author-page-preview-panel">
+                <AuthorPagePreview
+                  hasMore={authorPagePosts.hasMore}
+                  posts={authorPagePosts.posts}
+                  postsState={authorPagePosts.state}
+                  title={
+                    selected.visibility === "published" ? "How the author page looks" : "How the author page will look"
+                  }
+                  values={values}
+                />
               </Panel>
               <Panel className="author-profile-management-panel">
                 {selected.lifecycle === "active" && selected.uid === null ? (

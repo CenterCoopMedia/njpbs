@@ -12,23 +12,20 @@ export type AuthorPhotoSaveMode = "immediate" | "profile-save";
 export type AuthorPhotoSubject = "self" | "other";
 
 export interface AuthorProfileReleaseCopy {
-  addressHint: string;
   adminOverview: string;
   adminPublishedBadge: string;
   adminPublishedDescription: (publicPath?: string | null) => string;
   adminPublishingDescription: string;
   adminStateColumn: string;
   photoDescription: (who: string) => string;
-  publishedStatus: (publicPath?: string | null) => string;
-  publishingDescription: string;
-  selfProfileDescription: (profileIsPublished: boolean) => string;
+  /** What the author page does now, and who can turn it on or off, for its own author. */
+  selfPage: (state: { canTurnOn: boolean; published: boolean }) => { effect: string; who: string };
 }
 
 /** Select every route-state sentence from the public author-route gate. */
 export function buildAuthorProfileReleaseCopy(pagesLive: boolean): AuthorProfileReleaseCopy {
   if (pagesLive) {
     return {
-      addressHint: "The address stays the same if you unpublish and publish again, even if you change your name.",
       adminOverview:
         "Open a staff member's profile to correct it or take it off the public site. Profile changes are recorded in the activity log and do not change anyone's role or access.",
       adminPublishedBadge: "Published",
@@ -38,19 +35,24 @@ export function buildAuthorProfileReleaseCopy(pagesLive: boolean): AuthorProfile
         "Publishing puts the person's name, job title, bio, photo and links on a public page anyone can read, and links their published work to it. Withdrawing takes that page down. Their work stays published either way.",
       adminStateColumn: "Public profile",
       photoDescription: (who) => `Optional. A square crop of ${who} photo appears beside ${who} published work.`,
-      publishedStatus: (publicPath) => `Your profile is published${publicPath ? ` at ${publicPath}` : ""}.`,
-      publishingDescription:
-        "Publishing puts your name, job title, bio, photo and links on a public page anyone can read, and links your published work to it. Unpublishing takes that page down. Your work stays published either way.",
-      selfProfileDescription: (profileIsPublished) =>
-        profileIsPublished
-          ? "This is what readers see beside your work on njpbs.org. Saving your profile updates the public page."
-          : "This is what readers will see beside your work on njpbs.org. Saving keeps your profile in the CMS. Nothing from this profile appears on the public site until the profile is published.",
+      selfPage: ({ canTurnOn, published }) =>
+        published
+          ? {
+              effect:
+                "Anyone can read it. When you save a change here, the page changes too. If you turn it off, your stories stay online and the address stays the same.",
+              who: canTurnOn
+                ? "You and the admins can turn it off or on."
+                : "You can turn it off. Only an admin can turn it on again.",
+            }
+          : {
+              effect:
+                "Only staff can see this profile. When the page is on, anyone can read your name, job title, bio, photo and links, and your stories link to it.",
+              who: canTurnOn ? "You and the admins can turn it on." : "Ask an admin to turn it on in Staff profiles.",
+            },
     };
   }
 
   return {
-    addressHint:
-      "The reserved address stays the same if you unpublish and publish again, even if you change your name.",
     adminOverview:
       "Open a staff member's profile to correct it or withdraw its published profile data. Self-service profile publication is paused. Profile changes are recorded in the activity log and do not change anyone's role or access.",
     adminPublishedBadge: "Published in CMS",
@@ -61,14 +63,17 @@ export function buildAuthorProfileReleaseCopy(pagesLive: boolean): AuthorProfile
     adminStateColumn: "Profile state",
     photoDescription: (who) =>
       `Optional. Use a square crop of ${who} photo for the public profile. Self-service profile publication is paused.`,
-    publishedStatus: (publicPath) =>
-      `Your profile is marked published in the CMS${publicPath ? ` at ${publicPath}` : ""}. Self-service profile publication is paused.`,
-    publishingDescription:
-      "Self-service profile publication is paused. Administrators can still publish profiles. Publishing puts the person's name, job title, bio, photo and links on a public page anyone can read. Published profiles can still be updated or unpublished.",
-    selfProfileDescription: (profileIsPublished) =>
-      profileIsPublished
-        ? "This profile is marked published in the CMS. Saving updates its public profile data. Check the public page to confirm changes. Self-service profile publication is paused."
-        : "Saving keeps your profile in the CMS. Your private profile is not public. Self-service profile publication is paused.",
+    selfPage: ({ published }) =>
+      published
+        ? {
+            effect:
+              "When you save a change here, its public data changes too. Look at the page to check the change. If you turn it off, your stories stay online.",
+            who: "You can turn it off. It is not possible to turn pages on here at the moment; only an admin can turn it on again.",
+          }
+        : {
+            effect: "Only staff can see this profile. You can prepare it and save it.",
+            who: "It is not possible to turn pages on here at the moment. An admin can do it in Staff profiles.",
+          },
   };
 }
 

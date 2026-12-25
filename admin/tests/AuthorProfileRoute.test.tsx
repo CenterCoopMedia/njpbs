@@ -617,21 +617,12 @@ describe("author profile route", () => {
   it("keeps new publication paused without assuming existing public pages were removed", async () => {
     await renderLoaded();
 
-    const publishing = screen
-      .getByRole("heading", { name: "Publishing" })
-      .closest("section, div") as HTMLElement;
-    expect(publishing).toHaveTextContent(/Self-service profile publication is paused/);
-    expect(
-      screen.getByText(
-        "Your profile is not published. Only staff signed in to the CMS can see it.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Publishing is paused")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your author page is off" })).toBeInTheDocument();
+    expect(screen.getByText(/Only staff can see this profile/)).toBeInTheDocument();
+    expect(screen.getByText(/It is not possible to turn pages on here at the moment/)).toBeInTheDocument();
     expect(screen.queryByText(/pages are not deployed|when those pages launch/)).not.toBeInTheDocument();
 
-    const publish = screen.getByRole("button", { name: "Publish profile" });
-    expect(publish).toBeDisabled();
-    fireEvent.click(publish);
+    expect(screen.queryByRole("button", { name: "Turn on my page" })).not.toBeInTheDocument();
     expect(mocks.cmsSetAuthorProfileVisibility).not.toHaveBeenCalled();
   });
 
@@ -650,8 +641,8 @@ describe("author profile route", () => {
       profile: profile({ slug: "sam-morgan", version: 5 }),
     });
 
-    expect(screen.getByText("Publishing is paused")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish profile" }));
+    expect(screen.getByText(/It is not possible to turn pages on here at the moment/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Turn off my page" }));
 
     await waitFor(() => {
       expect(mocks.cmsSetAuthorProfileVisibility).toHaveBeenCalledWith("id-token", {
@@ -660,7 +651,7 @@ describe("author profile route", () => {
       });
     });
     expect(
-      await screen.findByText("Your profile is no longer published."),
+      await screen.findByText("Your author page is now off."),
     ).toBeInTheDocument();
   });
 
@@ -673,24 +664,12 @@ describe("author profile route", () => {
 
     expect(
       screen.getByText(
-        /Saving updates its public profile data.*Check the public page/s,
+        /its public data changes too.*Look at the page to check/s,
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/Self-service profile publication is paused/).length,
-    ).toBeGreaterThan(0);
     expect(
       screen.queryByText(/live public|updates the public page|profile is live/i),
     ).not.toBeInTheDocument();
-  });
-
-  it("explains the paused route for an unpublished profile", async () => {
-    await renderLoaded();
-    expect(
-      screen.getByText(
-        /Your private profile is not public.*Self-service profile publication is paused/,
-      ),
-    ).toBeInTheDocument();
   });
 
   it("will not unpublish while there are unsaved edits", async () => {
@@ -706,10 +685,10 @@ describe("author profile route", () => {
       target: { value: "Senior director" },
     });
 
-    const unpublish = screen.getByRole("button", { name: "Unpublish profile" });
+    const unpublish = screen.getByRole("button", { name: "Turn off my page" });
     expect(unpublish).toBeDisabled();
     expect(
-      screen.getByText(/doing either now would discard what you have just typed/),
+      screen.getByText(/Save your changes first\. Then you can turn the page off\./),
     ).toBeInTheDocument();
     fireEvent.click(unpublish);
     expect(mocks.cmsSetAuthorProfileVisibility).not.toHaveBeenCalled();
@@ -727,10 +706,10 @@ describe("author profile route", () => {
       new HttpError(409, "Profile was changed by someone else"),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off my page" }));
 
     expect(
-      await screen.findByText(/your profile was not unpublished/),
+      await screen.findByText(/your page was not turned off/),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Save my version anyway" }),
@@ -751,7 +730,7 @@ describe("author profile route", () => {
       success: true,
       profile: profile({ slug: "sam-morgan", version: 12 }),
     });
-    fireEvent.click(screen.getByRole("button", { name: "Try unpublishing again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try to turn it off again" }));
 
     await waitFor(() => {
       expect(mocks.cmsSetAuthorProfileVisibility).toHaveBeenLastCalledWith(
@@ -761,21 +740,8 @@ describe("author profile route", () => {
     });
     expect(mocks.cmsUpdateAuthorProfile).not.toHaveBeenCalled();
     expect(
-      await screen.findByText("Your profile is no longer published."),
+      await screen.findByText("Your author page is now off."),
     ).toBeInTheDocument();
-  });
-
-  it("asks for unsaved work to be saved before publishing", async () => {
-    await renderLoaded();
-
-    fireEvent.change(screen.getByLabelText("Job title"), {
-      target: { value: "Senior director" },
-    });
-
-    expect(
-      screen.getByText(/Save your changes first/),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Publish profile" })).toBeDisabled();
   });
 
   it("shows a deactivated account a plain closed state, not a form", async () => {
@@ -795,7 +761,7 @@ describe("author profile route", () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Public name/)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Publish profile" }),
+      screen.queryByRole("button", { name: "Turn on my page" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Try again" }),

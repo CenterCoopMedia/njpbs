@@ -294,6 +294,7 @@ import { ShellProvider, type ShellData } from "../routes/ShellContext";
 import { ReportsRoute } from "../routes/ReportsRoute";
 import { GALLERY_REPORTS } from "./report-fixtures";
 import { MediaChooserSpecimen } from "./MediaChooserSpecimen";
+import { MySpaceSpecimen } from "./MySpaceSpecimen";
 import type { RouteHandle } from "../routes/buildRoutes";
 import { AuthContext, type AuthContextValue } from "../context/AuthContext";
 import { MediaLibrarySurface, MediaRoute } from "../routes/MediaRoute";
@@ -6011,6 +6012,17 @@ export const SHOTS: Shot[] = [
     title: "Email choice — account settings",
     note: "The account settings, where a person chooses what comes by email. Synthetic profile only; a choice is not stored from this fixture.",
     render: () => <ShellSpecimen initialEntry="/account/settings" />,
+  },
+  {
+    id: "my-space",
+    title: "My space — own photo, bio and author page",
+    note: "The real My space route inside the Boardwalk shell, with a synthetic person and Posts. page=off, tier=contributor and photo=none select the other states; nothing leaves this page.",
+    isolateDocument: true,
+    render: () => (
+      <MySpaceSpecimen
+        handle={{ title: "My space", description: "Your photo, short bio and links, and your public author page." }}
+      />
+    ),
   },
   {
     id: "navigation-preferences-account-custom",

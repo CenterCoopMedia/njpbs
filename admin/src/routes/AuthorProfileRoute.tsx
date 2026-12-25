@@ -2,7 +2,9 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { hasCapability } from "../../../packages/content-core/src/rbac";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { useAuth } from "../context/AuthContext";
-import { AuthorProfileFields, AuthorProfilePreview } from "../components/AuthorProfileFields";
+import { AuthorPagePreview } from "../components/AuthorPagePreview";
+import { AuthorPageStatus } from "../components/AuthorPageStatus";
+import { AuthorProfileFields } from "../components/AuthorProfileFields";
 import { useHeldPhotoGuard } from "../components/HeldPhotoLeaveGuard";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { AuthorPageControls } from "../components/AuthorPageControls";
@@ -22,7 +24,7 @@ import {
 } from "../lib/author-profile-form";
 import { AUTHOR_PHOTO_CATEGORY, uploadAuthorPhoto } from "../lib/author-photo";
 import type { AuthorPhotoRightsBasis } from "../../../packages/content-core/src/author-profiles";
-import { AUTHOR_PAGES_LIVE, AUTHOR_PROFILE_RELEASE_COPY } from "../lib/author-profile-release";
+import { AUTHOR_PAGES_LIVE } from "../lib/author-profile-release";
 import { useOwnAuthorPhoto } from "./OwnAuthorPhotoContext";
 import {
   cmsGetAuthorProfile,
@@ -39,9 +41,9 @@ import {
 // The staff member's own author profile: what readers see beside their work, and the
 // decision to make it public at all.
 //
-// Two rules shape this surface. Editors and above can publish their own profile
-// here rather than in a queue, and the copy has to say plainly what
-// publishing exposes. And the server is the authority: the form checks what it can before
+// Two rules shape this surface. Editors and above can turn on their own author page
+// here rather than in a queue, and the copy has to say plainly what the page shows to
+// readers. And the server is the authority: the form checks what it can before
 // spending a request, but a refusal from the function is the answer that is shown.
 
 // "inactive" is its own state, not a flavour of "error". A deactivated account is refused
@@ -99,7 +101,7 @@ export function AuthorProfileRoute() {
   ) {
     return (
       <Panel>
-        <h1>My profile</h1>
+        <h1>My space</h1>
         <p>{state.user.displayName || "No display name"}</p>
         <p>{state.user.email}</p>
         <InlineMessage tone="info" title="Profile is view only">
@@ -113,7 +115,8 @@ export function AuthorProfileRoute() {
 
 function EditableAuthorProfileRoute() {
   const { getIdToken, state } = useAuth();
-  const canPublish = state?.status === "signed-in" && hasCapability(state.principal, "content.edit.any");
+  const canTurnOn =
+    AUTHOR_PAGES_LIVE && state?.status === "signed-in" && hasCapability(state.principal, "content.edit.any");
   const { setPhoto: setOwnPhoto } = useOwnAuthorPhoto();
   // Load, save, publish and unpublish all cross an await, and this route can unmount mid
   // request -- a fast navigation away, or a test that renders and tears down before the
@@ -386,9 +389,7 @@ function EditableAuthorProfileRoute() {
       });
       if (!mountedRef.current) return;
       applyProfile(response.profile);
-      setVisibilityNotice(
-        visibility === "published" ? "Your profile is published." : "Your profile is no longer published.",
-      );
+      setVisibilityNotice(visibility === "published" ? "Your author page is now on." : "Your author page is now off.");
     } catch (error) {
       if (!mountedRef.current) return;
       const question = archiveAuthorQuestion(error);
@@ -485,6 +486,54 @@ function EditableAuthorProfileRoute() {
 
   return (
     <div className="author-profile author-profile-workspace">
+      <AuthorPageStatus
+        canTurnOn={canTurnOn}
+        dirty={dirty}
+        notice={visibilityNotice}
+        onChange={(visibility) => void setVisibility(visibility)}
+        pending={visibilityPending}
+        publicPath={profile.publicPath}
+        published={published}
+      >
+        {conflict?.kind === "visibility" ? (
+          <InlineMessage tone="warning" title="This profile changed after you opened it">
+            {conflict.visibility === "published"
+              ? "Your copy is out of date, so your page was not turned on."
+              : "Your copy is out of date, so your page was not turned off."}{" "}
+            Load the saved version to see where it stands, or try the same change again against the saved version.
+            <div className="author-profile-conflict-actions">
+              <LoadSavedVersion
+                unsaved={dirty}
+                draft={authorProfileFormText(values)}
+                saved={authorProfileFormText(baseline)}
+                onLoad={() => heldPhoto.guard(() => void load())}
+              >
+                Load the saved version
+              </LoadSavedVersion>
+              <Button
+                disabled={dirty || (conflict.visibility === "published" && !canTurnOn)}
+                onClick={() => void setVisibility(conflict.visibility, true)}
+                variant="secondary"
+              >
+                {conflict.visibility === "published" ? "Try to turn it on again" : "Try to turn it off again"}
+              </Button>
+            </div>
+          </InlineMessage>
+        ) : null}
+
+        {archiveQuestion ? (
+          <ArchiveAuthorQuestion
+            question={archiveQuestion.question}
+            busy={visibilityPending || dirty}
+            onAnswer={(archiveAuthor) =>
+              void setVisibility("published", false, { archiveAuthor, version: archiveQuestion.version })
+            }
+            onCancel={() => setArchiveQuestion(null)}
+          />
+        ) : null}
+        {visibilityError ? <InlineMessage tone="error">{visibilityError}</InlineMessage> : null}
+      </AuthorPageStatus>
+
       <form
         aria-labelledby="author-profile-heading"
         className="panel author-profile-form author-profile-editor-panel"
@@ -515,7 +564,7 @@ function EditableAuthorProfileRoute() {
         ) : null}
 
         <AuthorProfileFields
-          disabled={saving}
+          disabled={saving || visibilityPending}
           errors={fieldErrors}
           idPrefix="self-profile"
           loadPhotoMedia={loadPhotoMedia}
@@ -524,14 +573,14 @@ function EditableAuthorProfileRoute() {
           onPhotoUploaded={saveUploadedPhoto}
           photoLocked={saving || visibilityPending || conflict !== null}
           onPhotoHeldChange={heldPhoto.onPhotoHeldChange}
-          photoProfileIsPublished={profile.visibility === "published"}
+          photoProfileIsPublished={published}
           photoSubject="self"
           values={values}
         />
         {heldPhoto.dialog}
 
         <AuthorPageControls
-          disabled={saving}
+          disabled={saving || visibilityPending}
           hasMore={authorPagePosts.hasMore}
           idPrefix="self-profile"
           loadingMore={authorPagePosts.loadingMore}
@@ -580,120 +629,15 @@ function EditableAuthorProfileRoute() {
         </div>
       </form>
 
-      <div className="author-profile-sidebar">
-        <Panel className="author-profile-preview-panel">
-          <AuthorProfilePreview values={values} />
-        </Panel>
-        <Panel aria-labelledby="author-visibility-heading" className="author-profile-publishing-panel">
-          <div className="panel-heading">
-            <div>
-              <h2 id="author-visibility-heading">Publishing</h2>
-              <p>{AUTHOR_PROFILE_RELEASE_COPY.publishingDescription}</p>
-            </div>
-          </div>
-
-          <p className="field-hint">{AUTHOR_PROFILE_RELEASE_COPY.selfProfileDescription(published)}</p>
-
-          <p className="author-profile-status" role="status">
-            {published
-              ? AUTHOR_PROFILE_RELEASE_COPY.publishedStatus(profile.publicPath)
-              : "Your profile is not published. Only staff signed in to the CMS can see it."}
-          </p>
-
-          {published && profile.publicPath ? (
-            <p className="field-hint">{AUTHOR_PROFILE_RELEASE_COPY.addressHint}</p>
-          ) : null}
-
-          {/*
-            Both buttons act on the saved profile and then replace the form with what
-            came back, so running either with unsaved edits on screen would throw those
-            edits away without saying so. Save or discard first.
-          */}
-          {dirty ? (
-            <InlineMessage tone="warning">
-              Save your changes first. Publishing and unpublishing both act on the saved version of your profile, and
-              doing either now would discard what you have just typed.
-            </InlineMessage>
-          ) : null}
-
-          {!AUTHOR_PAGES_LIVE ? (
-            <InlineMessage tone="info" title="Publishing is paused">
-              You can save your profile while self-service publication is paused. Published profiles can still be
-              updated or unpublished; confirm changes on their public pages.
-            </InlineMessage>
-          ) : null}
-
-          {!canPublish ? (
-            <InlineMessage tone="info" title="Profile publishing access">
-              You can save your profile and unpublish it. Publishing your own profile requires Editor access or higher.
-              Ask an admin to publish it from Staff profiles.
-            </InlineMessage>
-          ) : null}
-
-          {conflict?.kind === "visibility" ? (
-            <InlineMessage tone="warning" title="This profile changed after you opened it">
-              {conflict.visibility === "published"
-                ? "Your copy is out of date, so your profile was not published."
-                : "Your copy is out of date, so your profile was not unpublished."}{" "}
-              Load the saved version to see where it stands, or try the same change again against the saved version.
-              <div className="author-profile-conflict-actions">
-                <LoadSavedVersion
-                  unsaved={dirty}
-                  draft={authorProfileFormText(values)}
-                  saved={authorProfileFormText(baseline)}
-                  onLoad={() => heldPhoto.guard(() => void load())}
-                >
-                  Load the saved version
-                </LoadSavedVersion>
-                <Button
-                  disabled={conflict.visibility === "published" && (!canPublish || !AUTHOR_PAGES_LIVE)}
-                  onClick={() => void setVisibility(conflict.visibility, true)}
-                  variant="secondary"
-                >
-                  {conflict.visibility === "published" ? "Try publishing again" : "Try unpublishing again"}
-                </Button>
-              </div>
-            </InlineMessage>
-          ) : null}
-
-          {archiveQuestion ? (
-            <ArchiveAuthorQuestion
-              question={archiveQuestion.question}
-              busy={visibilityPending || dirty}
-              onAnswer={(archiveAuthor) =>
-                void setVisibility("published", false, { archiveAuthor, version: archiveQuestion.version })
-              }
-              onCancel={() => setArchiveQuestion(null)}
-            />
-          ) : null}
-          {visibilityError ? <InlineMessage tone="error">{visibilityError}</InlineMessage> : null}
-          {visibilityNotice ? <InlineMessage tone="success">{visibilityNotice}</InlineMessage> : null}
-
-          <div className="author-profile-actions">
-            {published ? (
-              <AsyncActionButton
-                disabled={dirty}
-                label="Unpublish profile"
-                pending={visibilityPending}
-                pendingAnnouncement="Unpublishing your profile."
-                pendingLabel="Unpublishing…"
-                onClick={() => void setVisibility("private")}
-                variant="secondary"
-              />
-            ) : (
-              <AsyncActionButton
-                disabled={dirty || !AUTHOR_PAGES_LIVE || !canPublish}
-                label="Publish profile"
-                pending={visibilityPending}
-                pendingAnnouncement="Publishing your profile."
-                pendingLabel="Publishing…"
-                onClick={() => void setVisibility("published")}
-                variant="primary"
-              />
-            )}
-          </div>
-        </Panel>
-      </div>
+      <Panel className="author-page-preview-panel">
+        <AuthorPagePreview
+          hasMore={authorPagePosts.hasMore}
+          posts={authorPagePosts.posts}
+          postsState={authorPagePosts.state}
+          title={published ? "How your author page looks" : "How your author page will look"}
+          values={values}
+        />
+      </Panel>
     </div>
   );
 }

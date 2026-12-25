@@ -10,7 +10,7 @@ vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: bou
 vi.mock("../src/lib/functions", async (original) => ({ ...(await original<typeof import("../src/lib/functions")>()), cmsGetAuthorProfile: boundary.cmsGetAuthorProfile }));
 it("shows the Viewer account without creating an author identity or offering profile writes", () => {
   render(<AuthorProfileRoute />);
-  expect(screen.getByRole("heading", { name: "My profile" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "My space" })).toBeInTheDocument();
   expect(screen.getByText("Staff reader")).toBeInTheDocument();
   expect(screen.getByText("reader@example.test")).toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();

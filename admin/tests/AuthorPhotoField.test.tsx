@@ -196,17 +196,13 @@ describe("profile photo field", () => {
     const live = buildAuthorProfileReleaseCopy(true);
     const pairs = [
       [paused.photoDescription("your"), live.photoDescription("your")],
-      [
-        paused.selfProfileDescription(true),
-        live.selfProfileDescription(true),
-      ],
-      [
-        paused.selfProfileDescription(false),
-        live.selfProfileDescription(false),
-      ],
-      [paused.publishingDescription, live.publishingDescription],
-      [paused.publishedStatus("/authors/name/"), live.publishedStatus("/authors/name/")],
-      [paused.addressHint, live.addressHint],
+      ...[true, false].flatMap((published) => {
+        const page = { canTurnOn: false, published };
+        return [
+          [paused.selfPage(page).effect, live.selfPage(page).effect],
+          [paused.selfPage(page).who, live.selfPage(page).who],
+        ];
+      }),
       [paused.adminOverview, live.adminOverview],
       [paused.adminStateColumn, live.adminStateColumn],
       [paused.adminPublishedBadge, live.adminPublishedBadge],
