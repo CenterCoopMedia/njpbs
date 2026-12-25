@@ -1,6 +1,6 @@
 import type { ComponentProps, Ref } from "react";
 import type { BlockEditor } from "./BlockEditor";
-import { overwriteWarning, versionChangeText, type VersionChange } from "../lib/version-conflict";
+import { overwriteLabel, overwriteWarning, versionChangeText, type VersionChange } from "../lib/version-conflict";
 import { AsyncActionButton, Button, InlineMessage, Toolbar } from "./ui/Primitives";
 
 interface BlockEditorFeedbackProps {
@@ -144,9 +144,9 @@ export function BlockEditorFeedback({
         */}
             {onOverwrite ? (
               <AsyncActionButton
-                aria-label="Save anyway, overwriting their changes"
+                aria-label={overwriteLabel(conflictChange)}
                 disabled={overwriteDisabled}
-                label="Save anyway, overwriting their changes"
+                label={overwriteLabel(conflictChange)}
                 onClick={onOverwrite}
                 pending={saving}
                 pendingLabel="Saving…"

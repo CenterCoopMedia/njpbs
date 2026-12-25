@@ -172,6 +172,24 @@ describe("editor lock Firestore store", () => {
     );
   });
 
+  it("replaces only the closed session of the same person that the claim names", async () => {
+    const claim = (endedSessionId: string) =>
+      editorLockClient.claim("cmsPages:home", { id: "admin", name: "Al Admin" }, "local-session", { endedSessionId });
+    firestore.state = storedLock("admin", "newer-session");
+    await expect(claim("closed-session")).resolves.toMatchObject({ status: "blocked", lock: { sessionId: "newer-session" } });
+    firestore.state = storedLock("fixture-editor", "closed-session");
+    await expect(claim("closed-session")).resolves.toMatchObject({ status: "blocked" });
+    expect(firestore.set).not.toHaveBeenCalled();
+
+    firestore.state = storedLock("admin", "closed-session");
+    await expect(claim("closed-session")).resolves.toMatchObject({ status: "acquired" });
+    // The rule lets a person replace their own live lease only with the takeover mark.
+    expect(firestore.set).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ sessionId: "local-session", takeoverAt: expect.anything() }),
+    );
+  });
+
   it("requires an observed-stale claim before asking the server to replace a lease", async () => {
     firestore.state = storedLock("fixture-editor", "remote-session");
     await expect(

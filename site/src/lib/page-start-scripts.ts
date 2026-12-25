@@ -74,6 +74,47 @@ export const THEME_SCRIPT = `(function () {
   document.documentElement.setAttribute("data-theme", theme);
 })();`;
 
+// PBS Sans has font-display: optional, so a page keeps the fallback font when the files are
+// not there at the first paint. A preload on a first visit would take bandwidth from the
+// styles and delay that paint. This preloads only the files that an earlier page of this
+// browser loaded, which come from its cache. In data saver mode the page uses no web font.
+export const FONT_CACHE_SCRIPT = `(function () {
+  var key = "njpbs-fonts";
+  var seen = [];
+  try {
+    seen = JSON.parse(localStorage.getItem(key)) || [];
+  } catch (e) {
+    /* no storage -> the fallback font can show */
+  }
+  var fonts = ["", "-Light", "-Medium", "-Bold", "-Black"].map(function (face) {
+    return "/brand/fonts/PBSSans" + face + ".woff2";
+  });
+  var saver = document.documentElement.hasAttribute("data-saver");
+  fonts.forEach(function (href) {
+    if (saver || seen.indexOf(href) < 0) return;
+    var link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "font";
+    link.type = "font/woff2";
+    link.crossOrigin = "";
+    link.href = href;
+    document.head.appendChild(link);
+  });
+  addEventListener("load", function () {
+    if (!document.fonts) return;
+    document.fonts.ready.then(function () {
+      var loaded = fonts.filter(function (href) {
+        return seen.indexOf(href) >= 0 || performance.getEntriesByName(new URL(href, location.href).href).length > 0;
+      });
+      try {
+        if (loaded.length) localStorage.setItem(key, JSON.stringify(loaded));
+      } catch (e) {
+        /* no storage -> the next page starts without a preload */
+      }
+    });
+  });
+})();`;
+
 /** Runs on every page. The console capture comes first, so it sees every other script. */
 export const PAGE_START_SCRIPT = [
   EARLY_CONSOLE_CAPTURE_SNIPPET,
@@ -83,5 +124,12 @@ export const PAGE_START_SCRIPT = [
 ].join("\n");
 
 /** Runs on every page that is not child-directed, and first there, so that the violation
- * listener sees the scripts of the head. */
-export const READER_START_SCRIPT = [CSP_VIOLATION_SCRIPT, TEXT_SIZE_SCRIPT, THEME_SCRIPT].join("\n");
+ * listener sees the scripts of the head. The font preload is here because a child-directed
+ * page stores the motion choice and nothing else, and it needs the data saver result. */
+export const READER_START_SCRIPT = [
+  CSP_VIOLATION_SCRIPT,
+  TEXT_SIZE_SCRIPT,
+  THEME_SCRIPT,
+  DATA_SAVER_SCRIPT,
+  FONT_CACHE_SCRIPT,
+].join("\n");

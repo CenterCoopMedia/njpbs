@@ -79,6 +79,7 @@ export async function importSpotlightArchive({
   keptPhotos = [],
   gonePlayers = new Set(),
   linkedVideos = new Map(),
+  oldFiles = new Map(),
   tables = [],
   only = null,
   changed = false,
@@ -95,6 +96,7 @@ export async function importSpotlightArchive({
     keptPhotos,
     gonePlayers,
     linkedVideos,
+    oldFiles,
     tables,
     only,
     linked: only && new Set([...posts, ...earlier]),
@@ -265,6 +267,7 @@ async function main() {
         "kept-photos": { type: "string" },
         "gone-players": { type: "string" },
         "linked-videos": { type: "string" },
+        "old-files": { type: "string" },
         tables: { type: "string" },
         post: { type: "string", multiple: true },
         changed: { type: "boolean", default: false },
@@ -273,7 +276,7 @@ async function main() {
     });
     if (positionals.length !== 1 || !values.project) {
       throw new ArchiveInputError(
-        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--linked-videos <file.json>] [--tables <file.json>] [--post <id>... | --changed] [--apply]",
+        "Usage: node scripts/import-spotlight-archive.mjs <archive.ndjson> --project <project-id> [--byline-map <file.json>] [--kept-photos <file.json>] [--gone-players <file.json>] [--linked-videos <file.json>] [--old-files <file.json>] [--tables <file.json>] [--post <id>... | --changed] [--apply]",
       );
     }
     if (values.changed && values.post) throw new ArchiveInputError("Use --changed without --post.");
@@ -291,6 +294,10 @@ async function main() {
       // The ids and titles of the Vimeo videos that play only on vimeo.com.
       linkedVideos: new Map(
         values["linked-videos"] ? Object.entries(JSON.parse(await readFile(values["linked-videos"], "utf8"))) : [],
+      ),
+      // The files that were lost before WordPress, each with its copy in a web archive or null.
+      oldFiles: new Map(
+        values["old-files"] ? Object.entries(JSON.parse(await readFile(values["old-files"], "utf8"))) : [],
       ),
       // The small tables that a story shows, each with its old name, a title and CSV text.
       tables: values.tables ? JSON.parse(await readFile(values.tables, "utf8")) : [],

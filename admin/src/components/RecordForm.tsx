@@ -34,7 +34,7 @@ import {
 } from "react";
 import { leadImageAltNeedsFix } from "./PostLeadMediaEditor";
 import { revealControl } from "../lib/reveal-control";
-import { isPostLeadMedia, readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
+import { isPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
 import { useSaveFlight } from "../hooks/useSaveFlight";
 import { reconcileBlockId } from "../lib/block-editor-state";
 import { editorSaveReceipt, type SavedEditorReceipt } from "../lib/editor-save-receipt";
@@ -43,10 +43,17 @@ import type { ReadOnlyNotice } from "../lib/editor-save-decisions";
 import { invalidEditorFields } from "../lib/field-validation";
 import { recordsEqual } from "../lib/record-equality";
 import { withFieldDraft, withoutFieldDrafts } from "../lib/field-drafts";
+import { seedRecord } from "../lib/record-seed";
 import { newLiveBlogVideoBlocks } from "../lib/publication-videos";
 import { createReplayConflictRecordId, HttpError, isConflictError } from "../lib/functions";
 import { conflictNoticeOptions } from "../lib/conflict-notice";
-import { overwriteWarning, versionChange, versionChangeText, type VersionChange } from "../lib/version-conflict";
+import {
+  overwriteLabel,
+  overwriteWarning,
+  versionChange,
+  versionChangeText,
+  type VersionChange,
+} from "../lib/version-conflict";
 import {
   contentSectionField,
   editorFieldGroupsFor,
@@ -58,8 +65,8 @@ import { AsyncActionButton, Button, InlineMessage, Toolbar } from "./ui/Primitiv
 import { useWorkspaceActionsAvailable } from "./WorkspaceActions";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import type { BylineAuthorOption, MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
-import { defaultStoryCredits, resolveStoryCredits } from "../../../packages/content-core/src/story-credits";
-import { hasExplicitPostTitle, normalizeBlankPostTitleOverrides } from "../lib/post-title-inheritance";
+import { defaultStoryCredits } from "../../../packages/content-core/src/story-credits";
+import { hasExplicitPostTitle } from "../lib/post-title-inheritance";
 import type { BlockEditorHandle, EditorSaveOutcome, CapturedEditorSave } from "./BlockEditor";
 import type { AdminBlock } from "../lib/block-factory";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
@@ -352,71 +359,6 @@ export interface RecordFormHandle {
   // workspace uses this after assignment changes so the next content save carries the new
   // optimistic version while the assignment confirmation and keyboard focus stay in place.
   adoptServerFields: (fields: Record<string, unknown>) => void;
-}
-
-// The record the form edits, seeded from an existing record when given one. It starts from
-// the whole `initial` record, not an empty object, so a save round-trips the fields the
-// editor never sees -- the immutable id, and model keys like type, slug, status, and locale
-// that are not editor descriptors. Then every descriptor field the record omits is filled
-// with its default. Defaulting per kind (not with "") matters: a required rich-text field
-// must start as a valid empty document, so an untouched form is already in a shape the save
-// boundary can validate.
-function seedRecord(
-  kind: EditorDocumentKind,
-  fields: readonly EditorField[],
-  initial?: Record<string, unknown>,
-  byline?: { selfAuthorId?: string | null },
-  pageId?: string,
-): Record<string, unknown> {
-  let record: Record<string, unknown> = initial ? { ...initial } : {};
-  if (kind === "post") {
-    record = normalizeBlankPostTitleOverrides(record);
-  }
-  // The byline seed (#1040), before the generic per-kind defaults below, because
-  // it is the one field whose starting value depends on the record and the person.
-  // Three cases, in order:
-  //   - the record already carries credits: open on them;
-  //   - it carries only the pre-#1040 free-text `author`: convert that one string
-  //     to one custom credit, deterministically, with no name matching;
-  //   - it is a brand-new post: credit the signed-in author when they have an
-  //     active identity, and otherwise start empty.
-  if (fields.some((field) => field.kind === "storyCredits") && !Array.isArray(record.credits)) {
-    const legacy = resolveStoryCredits(record);
-    const creating = typeof record.id !== "string" || record.id.trim() === "";
-    record = {
-      ...record,
-      credits:
-        legacy.length > 0
-          ? legacy
-          : creating
-            ? defaultStoryCredits(
-                byline?.selfAuthorId
-                  ? {
-                      authorId: byline.selfAuthorId,
-                      displayName: "",
-                      active: true,
-                    }
-                  : null,
-              )
-            : [],
-    };
-  }
-  for (const field of fields) {
-    // Optional nested metadata is an override. Keep it absent until the editor actually
-    // changes the control so “leave blank to use the visible title/summary” remains a true
-    // fallback, not an explicitly stored empty value. Root fields retain the established form
-    // seeding contract, and required nested fields would still receive a validation-ready value.
-    if (field.key !== "coverageLabelId" && !hasFieldValue(record, field) && (!field.path || field.required)) {
-      record = writeFieldValue(record, field, defaultValueForField(field));
-    }
-  }
-  // An unselected default image is an explicit empty lead, never an incomplete image.
-  if (kind === "post" && record.leadMedia === undefined && !readPostLeadMedia(record)) record.leadMedia = null;
-  // Editor-only terms travel with the existing in-memory draft/leave guard.
-  // pageMetadataSaveDocument's explicit allowlist keeps them out of every save.
-  if (kind === "page" && pageId === "data-hub") record._dataHubReportingDrafts ??= {};
-  if (kind === "event" && !record.registrationLabel) record.registrationLabel = "Register";
-  return record;
 }
 
 // The editor form for one record (an article, a staff member, a sponsor, ...). It renders
@@ -1817,7 +1759,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
             ) : null}
             {!advancedCreateRecordId && allowConflictOverwrite && record.liveBlog === undefined ? (
               <Button disabled={!canSave || saving} onClick={() => void save({ force: true })}>
-                Save anyway, overwriting their changes
+                {overwriteLabel(conflictChange)}
               </Button>
             ) : null}
           </Toolbar>

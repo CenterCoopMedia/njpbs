@@ -10,7 +10,7 @@ import {
   MAILCHIMP_CONSENT_SNIPPET,
   WISEPOPS_CONSENT_SNIPPET,
 } from "../src/lib/analytics-consent-head";
-import { PAGE_START_SCRIPT, READER_START_SCRIPT } from "../src/lib/page-start-scripts";
+import { FONT_CACHE_SCRIPT, PAGE_START_SCRIPT, READER_START_SCRIPT } from "../src/lib/page-start-scripts";
 
 const layout = readFileSync(join(process.cwd(), "src/layouts/PublicSiteLayout.astro"), "utf8");
 // Astro emits the text of an is:inline script byte for byte.
@@ -35,5 +35,32 @@ describe("inline scripts and the security policy", () => {
   it("leaves only the header menu inline in the public layout, because it sets the header before the first paint", () => {
     expect(headerMenu).toContain("data-nav-collapsed");
     expect(others).toEqual([]);
+  });
+});
+
+describe("the font preload script", () => {
+  const run = (stored: string | null, saver: boolean) => {
+    const preloads: string[] = [];
+    const document = {
+      documentElement: { hasAttribute: () => saver },
+      createElement: () => ({}),
+      head: { appendChild: (link: { href: string }) => preloads.push(link.href) },
+    };
+    new Function("document", "localStorage", "addEventListener", FONT_CACHE_SCRIPT)(
+      document,
+      { getItem: () => stored },
+      () => undefined,
+    );
+    return preloads;
+  };
+  const bold = "/brand/fonts/PBSSans-Bold.woff2";
+
+  it("preloads only the known fonts that an earlier page loaded", () => {
+    expect(run(null, false)).toEqual([]);
+    expect(run(JSON.stringify([bold, "https://other.example/x.woff2"]), false)).toEqual([bold]);
+  });
+
+  it("preloads nothing in data saver mode", () => {
+    expect(run(JSON.stringify([bold]), true)).toEqual([]);
   });
 });

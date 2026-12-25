@@ -5,6 +5,8 @@ import firebase from "../../functions/lib/firebase.js";
 import datasets from "../../functions/datasets.js";
 import { withCmsEdge } from "../../functions/lib/cms-edge.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
+import { datasetTable } from "../fixtures/dataset-table.js";
+import reader from "../../functions/lib/dataset-download-reader.js";
 
 const { db, admin } = firebase;
 let server, origin, owner, contributor, stranger, staff, viewer, editor;
@@ -336,4 +338,67 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect((await read(3)).status).toBe(404);
     expect((await read(0)).status).toBe(400);
   });
+  it("keeps a table private until a figure or a license opens it, and refuses it as a figure", async () => {
+    const download = (id) => reader.readDatasetDownload({ firestore: db, request: { datasetId: id, releaseId: null, revision: null, format: "json" } });
+    let record = await save(datasetTable(), contributor);
+    expect(record).toMatchObject({ kind: "table", state: "draft" });
+    expect(await download(record.id)).toEqual({ kind: "missing" });
+    record = (await transition(record, "approve", contributor, { expectedUseCount: 0 })).body.dataset;
+    expect(record).toMatchObject({ kind: "table", state: "approved" });
+    // Approved, but on no page and without a license: no reader gets it, and the public list does not name it.
+    expect(await download(record.id)).toEqual({ kind: "gone" });
+    const listed = await call({ action: "list" }, contributor);
+    expect(listed.body.datasets.find((item) => item.id === record.id)).toMatchObject({ kind: "table" });
+    expect((await reader.readDatasetList({ firestore: db })).datasets.map((item) => item.id)).not.toContain(record.id);
+    const figure = await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } }, contributor);
+    expect(figure).toMatchObject({ status: 409, body: { error: expect.stringContaining("is a table") } });
+    // A license opens the file at approval, so an editor without the publisher right cannot approve it.
+    const reuse = { ...datasetTable().reuse, exports: "allowed", license: "Public domain" };
+    record = await save({ ...datasetTable(), reuse }, contributor, record);
+    expect((await transition(record, "approve", contributor, { expectedUseCount: 0 })).status).toBe(403);
+    expect(await download(record.id)).toEqual({ kind: "gone" });
+    expect((await transition(record, "approve", owner, { expectedUseCount: 0 })).status).toBe(200);
+    const open = await download(record.id);
+    expect(open).toMatchObject({ kind: "download", projection: { kind: "table", rows: datasetTable().rows, reuse: { license: "Public domain" } } });
+    for (const field of ["upload", "changeNote", "release"]) expect(open.projection).not.toHaveProperty(field);
+    expect(JSON.stringify(open)).not.toContain("Synthetic rights fixture");
+  });
+  it("needs a change note when the rows of the next table differ", async () => {
+    let record = await save(datasetTable(), contributor);
+    record = (await transition(record, "approve", contributor, { expectedUseCount: 0 })).body.dataset;
+    const next = datasetTable();
+    next.rows.pop();
+    next.groups.pop();
+    record = await save(next, contributor, record);
+    for (const action of ["review", "approve"]) {
+      const refused = await transition(record, action, contributor, action === "approve" ? { expectedUseCount: 0 } : {});
+      expect(refused).toMatchObject({ status: 409, body: { error: expect.stringContaining("changeNote: The rows or columns differ from the last approved release. Missing: Washington Township (Warren), code 2122.") } });
+    }
+    record = await save({ ...next, changeNote: "The town joined its neighbor." }, contributor, record);
+    expect((await transition(record, "approve", contributor, { expectedUseCount: 0 })).status).toBe(200);
+  });
+  it("checks a table again on the server and does not let a table replace a measure", async () => {
+    const forged = datasetTable();
+    forged.rows[0].name = "<script>alert(1)</script>";
+    const refused = await call({ action: "save", title: "Forged", release: forged, requestId: randomUUID() });
+    expect(refused).toMatchObject({ status: 400, body: { error: "rows.0.name: A name cannot contain < or >." } });
+    const measure = await save();
+    expect((await call({ action: "save", title: "Swap", release: datasetTable(), id: measure.id, baseVersion: measure.version, requestId: randomUUID() })).status).toBe(409);
+    // A measure keeps its lower size limit.
+    const large = { ...datasetRelease(), methodNote: "x".repeat(300 * 1024) };
+    expect((await call({ action: "save", title: "Large", release: large, requestId: randomUUID() })).status).toBe(400);
+    expect((await call({ action: "save", title: "Larger", release: { ...large, methodNote: "x".repeat(600 * 1024) }, requestId: randomUUID() })).status).toBe(413);
+  });
+  it("stores the largest table that the format allows", async () => {
+    const wide = datasetTable();
+    const columns = Array.from({ length: 10 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, unit: "number" }));
+    const rows = Array.from({ length: 3000 }, (_, index) => {
+      const id = String(index).padStart(4, "0");
+      const name = `Town ${id} ${"x".repeat(12)}`;
+      return { id, slug: name.toLowerCase().replaceAll(" ", "-"), name, values: columns.map(() => 1) };
+    });
+    const release = { ...wide, columns, rows, groupLabel: undefined, groups: undefined, total: undefined, upload: { id: "a", name: "b", values: columns.map((column) => column.label) } };
+    const record = await save(release, contributor);
+    expect((await transition(record, "approve", contributor, { expectedUseCount: 0 })).status).toBe(200);
+  }, 30_000);
 });

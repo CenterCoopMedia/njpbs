@@ -1,13 +1,15 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { UnsavedChangesPrompt } from "./ui/UnsavedChangesPrompt";
 import { useSearchParams } from "react-router";
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import {
   datasetRightsReminder,
   emptyDatasetRelease,
-  validateDatasetRelease,
+  emptyDatasetTableRelease,
+  isTableRelease,
+  validateAnyDatasetRelease,
+  type AnyDatasetRelease,
   type DatasetRecord,
-  type DatasetRelease,
 } from "../../../packages/content-core/src/datasets";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -28,16 +30,23 @@ import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { DatasetChangedValues } from "./DatasetChangedValues";
 import { DatasetDownloads } from "./DatasetDownloads";
 import { DatasetReleaseFields } from "./DatasetReleaseFields";
+import { DatasetTableChanges, DatasetTableFields, type FileReading } from "./DatasetTableFields";
 import { SkeletonText } from "./ui/Skeleton";
 import { AsyncActionButton, Button, InlineMessage, Select, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { useRegisterContentQuickEditGuard } from "../context/ContentQuickActionsContext";
 import { focusIsLost } from "../lib/focus-lost";
 
-/** A dataset opens even when the approved version of its correction cannot be read. */
-async function readCorrected(api: DatasetApi, dataset: DatasetRecord): Promise<DatasetRelease | null> {
-  if (dataset.state === "approved" || dataset.workingRelease.changeKind !== "correction") return null;
-  return api.release(dataset.id, dataset.workingReleaseId).then(
+/** The approved release that a draft is compared with: the one it corrects, or the last one for a new table. */
+function comparedReleaseId(dataset: DatasetRecord, release: AnyDatasetRelease): string | null {
+  if (release.changeKind === "correction") return dataset.workingReleaseId;
+  return isTableRelease(release) ? dataset.approvedReleaseId : null;
+}
+/** A dataset opens even when the approved version of its draft cannot be read. */
+async function readCorrected(api: DatasetApi, dataset: DatasetRecord): Promise<AnyDatasetRelease | null> {
+  const releaseId = dataset.state === "approved" ? null : comparedReleaseId(dataset, dataset.workingRelease);
+  if (!releaseId) return null;
+  return api.release(dataset.id, releaseId).then(
     (result) => result.release,
     () => null,
   );
@@ -75,9 +84,11 @@ export function DatasetLibraryDialog({
   const [record, setRecord] = useState<DatasetRecord | null>(null);
   const [editing, setEditing] = useState(Boolean(selectedId || loadSample));
   const [sampleReads, setSampleReads] = useState(0);
-  const [release, setRelease] = useState<DatasetRelease>(emptyDatasetRelease);
-  /** The approved version that an open correction changes. */
-  const [corrected, setCorrected] = useState<DatasetRelease | null>(null);
+  const [release, setRelease] = useState<AnyDatasetRelease>(emptyDatasetRelease);
+  /** The approved version that the open draft is compared with. */
+  const [corrected, setCorrected] = useState<AnyDatasetRelease | null>(null);
+  /** Each new release of a table starts without the last file, so its rows cannot come back with a new date. */
+  const [uploadSession, setUploadSession] = useState(0);
   const [title, setTitle] = useState("");
   const [useCount, setUseCount] = useState(0);
   const [totalUseCount, setTotalUseCount] = useState(0);
@@ -86,6 +97,10 @@ export function DatasetLibraryDialog({
   const [dirty, setDirty] = useState(false);
   const [activity, setActivity] = useState<"reading" | "writing" | null>("reading");
   const busy = activity !== null;
+  const [fileReading, setFileReading] = useState<FileReading>("done");
+  const readingFile = fileReading === "reading";
+  // An exit would lose a file that is not in the table yet.
+  const unsaved = dirty || fileReading !== "done";
   // A read holds no work, so a person can leave while it runs.
   const writing = activity === "writing";
   // Each new page and each write starts a new turn. A read that answers after its turn changes nothing.
@@ -138,6 +153,8 @@ export function DatasetLibraryDialog({
   const canCreate = can(principal, "content.create", { ownerId: principal.id, unassignedDraft: true });
   const canEdit = !record || record.canEdit;
   const viewingDiscarded = discardedDrafts === "viewing";
+  const comparedId = record ? comparedReleaseId(record, release) : null;
+  const comparing = Boolean(comparedId && !viewingDiscarded && (draftStarted || record?.state !== "approved"));
   const rightsReminder = datasetRightsReminder(release.reuse);
   // Without an approved release to go back to, a discard archives the dataset. The server names who may do that.
   const discardArchives = Boolean(record && !record.approvedReleaseId);
@@ -178,11 +195,28 @@ export function DatasetLibraryDialog({
           : null;
     if (target?.isConnected && focusIsLost()) target.focus();
   }, [busy, discard]);
+  // A save made to leave waits for the file, then saves the release that holds its rows.
+  const exitSaves = useRef<(() => void)[]>([]);
+  const exitSave = useRef<() => Promise<boolean>>(async () => false);
+  useLayoutEffect(() => {
+    exitSave.current = async () => {
+      if (fileReading !== "unplaced") return save(true);
+      // The person stays once, because the form shows what the file needs. The next exit saves without the file.
+      setFileReading("done");
+      return false;
+    };
+  });
+  useEffect(() => {
+    if (!readingFile) for (const resume of exitSaves.current.splice(0)) resume();
+  }, [readingFile]);
   useRegisterContentQuickEditGuard({
     label: title || "Dataset",
-    dirty,
+    dirty: unsaved,
     saving: writing,
-    save: async () => ({ status: (await save(true)) ? "saved" : "failed" }),
+    save: async () => {
+      if (readingFile) await new Promise<void>((resume) => exitSaves.current.push(resume));
+      return { status: (await exitSave.current()) ? "saved" : "failed" };
+    },
   });
   useEffect(() => {
     for (const input of editorFields.current?.querySelectorAll<HTMLElement>("[data-dataset-invalid]") ?? []) {
@@ -216,6 +250,7 @@ export function DatasetLibraryDialog({
     setTitle(next.title);
     setRelease(next.workingRelease);
     setDirty(false);
+    setFileReading("done");
     setEditing(true);
     setReleases([]);
     setReleaseCursor(null);
@@ -335,14 +370,14 @@ export function DatasetLibraryDialog({
     };
   }, [api, selectedId, loadSample, sampleReads]);
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsaved) return;
     const prevent = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", prevent);
     return () => window.removeEventListener("beforeunload", prevent);
-  }, [dirty]);
+  }, [unsaved]);
   function requestDiscard(destination: "close" | "list") {
     if (discard) return;
     const element = document.activeElement;
@@ -355,7 +390,7 @@ export function DatasetLibraryDialog({
     setDiscard(destination);
   }
   function close() {
-    if (dirty && !guardNavigation) requestDiscard("close");
+    if (unsaved && !guardNavigation) requestDiscard("close");
     else onClose();
   }
   async function list() {
@@ -381,7 +416,7 @@ export function DatasetLibraryDialog({
   function back() {
     returnToRecord.current = record?.id ?? null;
     if (onBack) onBack();
-    else if (dirty) requestDiscard("list");
+    else if (unsaved) requestDiscard("list");
     else void list();
   }
   async function open(id: string) {
@@ -407,7 +442,7 @@ export function DatasetLibraryDialog({
   // A save made to leave keeps the address: a change to it would cancel the exit that waits for the save.
   async function save(leaving = false) {
     return run(async () => {
-      validateDatasetRelease(release);
+      validateAnyDatasetRelease(release);
       const body = {
         title,
         release,
@@ -512,7 +547,34 @@ export function DatasetLibraryDialog({
       );
     }, action);
   }
-  function startCorrection(releaseId: string, approved: DatasetRelease, next: DatasetRelease) {
+  function retryComparison() {
+    if (!record || !comparedId) return;
+    void read(
+      () => api.release(record.id, comparedId),
+      (result) => setCorrected(result.release),
+    );
+  }
+  function startNew(next: AnyDatasetRelease) {
+    setUploadSession((session) => session + 1);
+    setRecord(null);
+    setDiscardedDrafts(null);
+    setTitle("");
+    setRelease(next);
+    setCorrected(null);
+    setUseCount(0);
+    setTotalUseCount(0);
+    setUses([]);
+    setRefresh(null);
+    setReleases([]);
+    setReleaseCursor(null);
+    setOwners(null);
+    setDecision(null);
+    setEditing(true);
+    setDirty(false);
+    setDraftStarted(true);
+  }
+  function startCorrection(releaseId: string, approved: AnyDatasetRelease, next: AnyDatasetRelease) {
+    setUploadSession((session) => session + 1);
     setCorrected(approved);
     setRecord((current) => (current ? { ...current, workingReleaseId: releaseId } : current));
     setRelease(next);
@@ -544,6 +606,10 @@ export function DatasetLibraryDialog({
       "putBack",
     );
   }
+  const tableComparison =
+    comparing && (release.changeKind === "new_release" || corrected)
+      ? { approved: corrected, busy, onRetry: retryComparison }
+      : undefined;
   const discardedDraftsButton = record?.discardedDraftCount ? (
     <Button ref={discardedTrigger} disabled={busy} onClick={() => void listDiscardedDrafts()}>
       Discarded drafts
@@ -566,7 +632,7 @@ export function DatasetLibraryDialog({
             <>
               <AsyncActionButton
                 variant="primary"
-                disabled={busy || !title.trim() || !dirty}
+                disabled={busy || readingFile || !title.trim() || !dirty}
                 pending={busy && operation === "save"}
                 pendingLabel="Saving draft…"
                 label="Save draft"
@@ -574,7 +640,7 @@ export function DatasetLibraryDialog({
               />
               {record?.state === "draft" ? (
                 <AsyncActionButton
-                  disabled={busy || dirty}
+                  disabled={busy || readingFile || dirty}
                   pending={busy && operation === "review"}
                   pendingLabel="Requesting review…"
                   label="Request review"
@@ -583,7 +649,7 @@ export function DatasetLibraryDialog({
               ) : null}
               {record && record.state !== "approved" && record.canApprove ? (
                 <Button
-                  disabled={busy || dirty || Boolean(refresh && refresh.status !== "success")}
+                  disabled={busy || readingFile || dirty || Boolean(refresh && refresh.status !== "success")}
                   onClick={() => void transition("approve")}
                 >
                   {release.changeKind === "correction"
@@ -597,7 +663,7 @@ export function DatasetLibraryDialog({
       >
         {error ? (
           <div id={errorId} ref={errorBox} tabIndex={-1}>
-            <InlineMessage tone="error">{datasetErrorText(error)}</InlineMessage>
+            <InlineMessage tone="error">{datasetErrorText(error, isTableRelease(release))}</InlineMessage>
           </div>
         ) : null}
         {notice ? <InlineMessage tone="success">{notice}</InlineMessage> : null}
@@ -637,28 +703,14 @@ export function DatasetLibraryDialog({
         {!editing ? (
           <div ref={library} className="dataset-library">
             {canCreate ? (
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setRecord(null);
-                  setDiscardedDrafts(null);
-                  setTitle("");
-                  setRelease(emptyDatasetRelease());
-                  setUseCount(0);
-                  setTotalUseCount(0);
-                  setUses([]);
-                  setRefresh(null);
-                  setReleases([]);
-                  setReleaseCursor(null);
-                  setOwners(null);
-                  setDecision(null);
-                  setEditing(true);
-                  setDirty(false);
-                  setDraftStarted(true);
-                }}
-              >
-                New dataset
-              </Button>
+              <div className="button-row">
+                <Button disabled={busy} onClick={() => startNew(emptyDatasetRelease())}>
+                  New dataset
+                </Button>
+                <Button disabled={busy} onClick={() => startNew(emptyDatasetTableRelease())}>
+                  New table
+                </Button>
+              </div>
             ) : null}
             {!busy && records.length === 0 ? <p>No datasets yet. Create a source record, then approve it.</p> : null}
             <ul className="dataset-library-list">
@@ -675,7 +727,7 @@ export function DatasetLibraryDialog({
                   >
                     {item.canEdit ? "Edit dataset" : "View dataset"}
                   </Button>
-                  {onSelect && item.approvedReleaseId && !item.archived ? (
+                  {onSelect && item.approvedReleaseId && !item.archived && item.kind !== "table" ? (
                     <Button disabled={busy} onClick={() => onSelect(item.id)}>
                       Choose
                     </Button>
@@ -707,7 +759,7 @@ export function DatasetLibraryDialog({
                 <Button ref={backTrigger} disabled={busy} onClick={back}>
                   Back to datasets
                 </Button>
-                {onSelect && record?.approvedReleaseId && !record.archived ? (
+                {onSelect && record?.approvedReleaseId && !record.archived && !isTableRelease(release) ? (
                   <Button disabled={busy || dirty} onClick={() => onSelect(record.id)}>
                     Choose this dataset
                   </Button>
@@ -785,7 +837,13 @@ export function DatasetLibraryDialog({
                 This dataset has {totalUseCount} published figures. This approval will update {useCount} uses.
               </p>
             ) : (
-              <p className="dataset-use-summary">No published figures use this record.</p>
+              <p className="dataset-use-summary">
+                {!isTableRelease(release)
+                  ? "No published figures use this record."
+                  : record?.approvedReleaseId
+                    ? "This table is ready for a lookup on a page. No page shows it yet."
+                    : "No page shows this table yet."}
+              </p>
             )}
             {refresh ? (
               <InlineMessage
@@ -892,12 +950,15 @@ export function DatasetLibraryDialog({
                       },
                       (latest) => {
                         // The last release's next date is this release, so the owner sets a new one.
-                        setRelease({
-                          ...latest.release,
-                          nextReleaseOn: undefined,
-                          changeKind: "new_release",
-                          changeNote: "",
-                        });
+                        const next = { nextReleaseOn: undefined, changeKind: "new_release", changeNote: "" } as const;
+                        setCorrected(latest.release);
+                        setUploadSession((session) => session + 1);
+                        // A table keeps its columns, not its rows, so last year's numbers cannot get a new date.
+                        setRelease(
+                          isTableRelease(latest.release)
+                            ? { ...latest.release, ...next, rows: [], groups: undefined, total: undefined }
+                            : { ...latest.release, ...next },
+                        );
                         setReleases([]);
                         setReleaseCursor(null);
                         setDiscardedDrafts(null);
@@ -1054,21 +1115,8 @@ export function DatasetLibraryDialog({
                 ) : null}
               </div>
             ) : null}
-            {record &&
-            !viewingDiscarded &&
-            release.changeKind === "correction" &&
-            (draftStarted || record.state !== "approved") ? (
-              <DatasetChangedValues
-                approved={corrected}
-                release={release}
-                busy={busy}
-                onRetry={() =>
-                  void read(
-                    () => api.release(record.id, record.workingReleaseId),
-                    (result) => setCorrected(result.release),
-                  )
-                }
-              />
+            {comparing && release.changeKind === "correction" ? (
+              <DatasetChangedValues approved={corrected} release={release} busy={busy} onRetry={retryComparison} />
             ) : null}
             <fieldset ref={editorFields} disabled={busy || !canChange} className="dataset-fields">
               <label className="dataset-field" data-dataset-path="title">
@@ -1087,14 +1135,32 @@ export function DatasetLibraryDialog({
                   ? "Correction to the selected reporting release. Explain every change in the change note."
                   : "New release. Figures set to follow the latest approved version will update after this release is approved."}
               </p>
-              <DatasetReleaseFields
-                value={release}
-                onChange={(next) => {
-                  setRelease(next);
-                  setDirty(true);
-                }}
-              />
+              {isTableRelease(release) ? (
+                <DatasetTableFields
+                  // A discarded draft is another release, so a file for the current one ends here.
+                  key={`${uploadSession}-${viewingDiscarded}`}
+                  value={release}
+                  comparison={canChange ? tableComparison : undefined}
+                  onReading={setFileReading}
+                  onChange={(next) => {
+                    setRelease(next);
+                    setDirty(true);
+                  }}
+                />
+              ) : (
+                <DatasetReleaseFields
+                  value={release}
+                  onChange={(next) => {
+                    setRelease(next);
+                    setDirty(true);
+                  }}
+                />
+              )}
             </fieldset>
+            {/* The form is locked for a reader, and a locked form would lock Try again too. */}
+            {!canChange && tableComparison && isTableRelease(release) ? (
+              <DatasetTableChanges {...tableComparison} release={release} />
+            ) : null}
             {record?.canRestore ? (
               <div className="dataset-archive-action">
                 <div className="button-row">

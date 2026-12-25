@@ -46,11 +46,11 @@ test("Home state, reading order and source technical controls use the real loade
 test("Post summaries reveal canonical image controls and preserve independent image roles", async ({ page }) => {
   await open(page, "post");
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Edit post');
-  await expect(page.locator('.editor-document-state')).toContainText('Captured draft');
+  await expect(page.locator('.editor-document-state')).toContainText('Draft saved');
   await expect(page.locator('.editor-document-state')).toContainText('v29 live · Draft v30');
   await expect(page.locator('.editor-outline-writing')).toHaveAttribute('aria-current', 'location');
   await expect(page.locator('.editor-outline-writing')).toHaveCSS('background-color', 'rgb(233, 237, 255)');
-  expect(await page.locator('.block-outline-copy strong').allTextContents()).toEqual(['Headline & summary', 'Uploaded video', 'Row 1', 'Column 1', 'Story text', 'Column 2', 'Story image', 'Continued story']);
+  expect(await page.locator('.block-outline-copy strong').allTextContents()).toEqual(['Headline & summary', 'Uploaded video', 'Row 1', 'Column 1', 'Story text', 'Column 2', 'Story image', 'Story text']);
   const background = page.locator('#record-post-heroBackgroundImage'); const lead = page.getByRole('textbox', { name: 'Lead image', exact: true, includeHidden: true });
   const stored = [await background.inputValue(), await lead.inputValue()];
   await background.evaluate(element => { (window as any).__headerField = element; });
@@ -111,7 +111,7 @@ test("phone Presentation summary closes the modal and reaches its canonical sele
   await expect(page.locator('#editor-details-pane')).not.toHaveAttribute('open');
   const presentation = page.getByRole('combobox', { name: 'Presentation', exact: true });
   await expect(presentation).toBeFocused();
-  await expect(page.locator('.editor-document-save-state')).toHaveText('Captured draft');
+  await expect(page.locator('.editor-document-save-state')).toHaveText('Draft saved');
   await presentation.selectOption('multimedia');
   await expect(page.locator('.editor-document-save-state')).toHaveText('Unsaved changes');
 });
@@ -130,7 +130,7 @@ for (const width of [320]) for (const presentation of ["icons", "text"] as const
     const oldDensity = await page.locator("html").getAttribute("data-density");
     await density.click();
     await expect(page.locator("html")).not.toHaveAttribute("data-density", oldDensity!);
-    await expect(page.locator(".editor-document-save-state")).toHaveText("Captured draft");
+    await expect(page.locator(".editor-document-save-state")).toHaveText("Draft saved");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     const dimensions = await page.locator(".workspace-shell").evaluate(element => ({ measured: Number.parseFloat(getComputedStyle(element).getPropertyValue("--editor-chrome-height")), actual: element.querySelector(".workspace-chrome")!.getBoundingClientRect().height }));
     expect(dimensions.measured).toBeCloseTo(dimensions.actual, 0);

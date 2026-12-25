@@ -230,9 +230,7 @@ export function PageOutline({
                 ? block.type === "video"
                   ? "Uploaded video"
                   : block.type === "prose"
-                    ? block.layout
-                      ? "Story text"
-                      : "Continued story"
+                    ? "Story text"
                     : block.type === "image"
                       ? "Story image"
                       : outlineTypeName(block)

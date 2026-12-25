@@ -278,7 +278,9 @@ function convertWordPressStory({
       flag("closed_service", node.sourceCodeLocation);
       return null;
     }
-    return linkByUrl.get(href) ?? href;
+    // Null marks an address that leads nowhere: the words stay without a link.
+    const address = linkByUrl.get(href);
+    return address === undefined ? href : address;
   }
   function block(blockType, data, node) {
     return { blockType, data, location: node.sourceCodeLocation };

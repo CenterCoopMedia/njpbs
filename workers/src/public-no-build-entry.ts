@@ -25,6 +25,7 @@ import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archiv
 import { oldLinkResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
 import { withMainStory } from "./public-archive-double";
+import { archivePodcastResponse } from "./public-archive-podcast";
 import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { holdLargeFiles } from "./held-large-files";
@@ -88,6 +89,34 @@ export default {
     }
   },
 } satisfies ExportedHandler<PublicEnv>;
+
+/** The pages of the topics and the podcasts of NJ Spotlight. */
+async function archivePages(
+  request: Request,
+  api: PublicEnv["CMS_API"],
+  fetchAsset: (request: Request) => Promise<Response>,
+): Promise<Response | null> {
+  return (
+    (await archiveTopicResponse(
+      request,
+      {
+        news: (page, address) => api.getSpotlightNews(page, address),
+        topic: (slug, page, address) => api.getSpotlightTopic(slug, page, address),
+        sections: (address) => api.getSpotlightTopicSections(address),
+      },
+      fetchAsset,
+    )) ??
+    archivePodcastResponse(
+      request,
+      {
+        totals: (address) => api.getSpotlightPodcastTotals(address),
+        show: (slug, page, address) => api.getSpotlightPodcast(slug, page, address),
+        feed: (slug, address) => api.getSpotlightPodcastFeed(slug, address),
+      },
+      fetchAsset,
+    )
+  );
+}
 
 async function serve(
   request: Request,
@@ -154,16 +183,8 @@ async function serve(
       })
     : assets;
   if (spotlight) {
-    const topic = await archiveTopicResponse(
-      request,
-      {
-        news: (page, address) => env.CMS_API.getSpotlightNews(page, address),
-        topic: (slug, page, address) => env.CMS_API.getSpotlightTopic(slug, page, address),
-        sections: (address) => env.CMS_API.getSpotlightTopicSections(address),
-      },
-      fetchAsset,
-    );
-    if (topic) return topic;
+    const list = await archivePages(request, env.CMS_API, fetchAsset);
+    if (list) return list;
   }
   const hubRequest = () => new Request(new URL("/data-hub/", request.url));
   let hubPage: (() => Promise<Response | null>) | undefined;

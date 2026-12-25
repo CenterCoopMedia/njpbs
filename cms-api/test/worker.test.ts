@@ -3,6 +3,7 @@ import { createRemoteJWKSet, customFetch, exportJWK, generateKeyPair, SignJWT } 
 import { FirebaseTokenError, verifyFirebaseIdToken } from "../src/firebase-auth";
 import { createCmsApiHandler, validateStaffSiteAccess, type CmsApiEnv } from "../src/index";
 import { ENDPOINTS, RATE_POLICIES } from "../src/config";
+import { MAX_DATASET_REQUEST_BYTES, MAX_TABLE_BYTES } from "../../packages/content-core/src/datasets";
 import type { CmsRateLimiter, ConsumeResult } from "../src/rate-limiter";
 
 const ALLOWED: ConsumeResult = {
@@ -786,6 +787,19 @@ describe("CMS API edge", () => {
       fakeEnv(),
     );
     expect(oversized.status).toBe(413);
+    expect(fetchOrigin).not.toHaveBeenCalled();
+  });
+
+  it("forwards the largest table dataset and refuses a larger request", async () => {
+    const fetchOrigin = vi.fn<typeof fetch>(
+      async () => new Response('{"success":true}', { headers: { "content-type": "application/json" } }),
+    );
+    const send = (size: number) =>
+      handler(fetchOrigin).fetch(request("cmsDatasets", { body: JSON.stringify("x".repeat(size - 2)) }), fakeEnv());
+    expect((await send(MAX_DATASET_REQUEST_BYTES)).status).toBe(200);
+    expect(MAX_DATASET_REQUEST_BYTES).toBeGreaterThan(MAX_TABLE_BYTES);
+    fetchOrigin.mockClear();
+    expect((await send(MAX_DATASET_REQUEST_BYTES + 1)).status).toBe(413);
     expect(fetchOrigin).not.toHaveBeenCalled();
   });
 

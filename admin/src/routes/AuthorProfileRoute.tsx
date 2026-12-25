@@ -318,7 +318,7 @@ function EditableAuthorProfileRoute() {
             const refreshed = (await cmsGetAuthorProfile(token)).profile;
             if (!sameStoredPhoto(refreshed.photo, photoBeforeAttachment)) {
               throw new Error(
-                "Someone else changed this profile photo while your upload was in progress. Reload the profile before you try again.",
+                "This profile photo changed while your upload was in progress. Reload the profile before you try again.",
               );
             }
             current = refreshed;
@@ -493,7 +493,7 @@ function EditableAuthorProfileRoute() {
         </h2>
 
         {conflict?.kind === "edit" ? (
-          <InlineMessage tone="warning" title="Someone else changed this profile">
+          <InlineMessage tone="warning" title="This profile changed after you opened it">
             Your copy is out of date, so it was not saved. Load the saved version to see the current text, or keep your
             version and save over it.
             <div className="author-profile-conflict-actions">
@@ -624,7 +624,7 @@ function EditableAuthorProfileRoute() {
           ) : null}
 
           {conflict?.kind === "visibility" ? (
-            <InlineMessage tone="warning" title="Someone else changed this profile">
+            <InlineMessage tone="warning" title="This profile changed after you opened it">
               {conflict.visibility === "published"
                 ? "Your copy is out of date, so your profile was not published."
                 : "Your copy is out of date, so your profile was not unpublished."}{" "}

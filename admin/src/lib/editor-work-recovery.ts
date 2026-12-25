@@ -21,8 +21,10 @@ export interface RecoveredEditorWork {
   surfaceKey: string;
   // The record's human title when the browser kept the draft.
   label: string;
-  // Set when work was held after another editor took the lease.
+  // Set when work was held after another session took the lease.
   displacedBy?: string;
+  // That session was the same person's, in another tab, window or device.
+  displacedBySelf?: boolean;
   savedAtMs: number;
   payload: unknown;
 }
@@ -47,6 +49,7 @@ function isRecoveredEditorWork(value: unknown): value is RecoveredEditorWork {
     work.surfaceKey.length > 0 &&
     typeof work.label === "string" &&
     (work.displacedBy === undefined || typeof work.displacedBy === "string") &&
+    (work.displacedBySelf === undefined || typeof work.displacedBySelf === "boolean") &&
     typeof work.savedAtMs === "number" &&
     Number.isFinite(work.savedAtMs) &&
     "payload" in work &&

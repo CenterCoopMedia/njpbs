@@ -417,3 +417,49 @@ it("limits the searches of one connection, and has no answer outside development
   };
   expect(await reader(production).searchSpotlight(all, "192.0.2.4")).toBeNull();
 });
+
+it("replaces the episodes of one show, and lists them with their stories", async () => {
+  const send = (body: unknown, headers: HeadersInit = { "x-njpbs-cms-edge": "fixture-edge" }) =>
+    createCmsApiHandler().fetch(
+      new Request("https://api.example.org/_internal/spotlight-podcasts", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      }),
+      { ...workerEnv, CMS_EDGE_ORIGIN_SECRET: "fixture-edge", SPOTLIGHT_STORIES } as unknown as CmsApiEnv,
+    );
+  const episode = (n: number) => ({
+    id: `e${n}`,
+    feedItem: n > 1 ? { guid: `old-${n}`, bytes: 430 } : null,
+    title: `Episode ${n}`,
+    date: "2025-05-02",
+    publishedAt: `2025-05-02T04:${String(n).padStart(2, "0")}:00.000Z`,
+    seconds: 1790,
+    audio: `https://audio.example.org/${n}.mp3`,
+    notes: "",
+    storyPath: n === 22 ? "/podcast/rail/" : null,
+  });
+  await post([{ id: "rail", row: { ...row("rail", "Rail"), oldPaths: ["/podcast/rail/"] } }]);
+  const episodes = Array.from({ length: 22 }, (_, index) => episode(index + 1));
+  expect((await send({ show: "hey-nj", episodes }, {})).status).toBe(403);
+  expect(await (await send({ show: "hey-nj", episodes: [episode(30), ...episodes] })).json()).toEqual({ total: 23 });
+  expect(await (await send({ show: "hey-nj", episodes })).json()).toEqual({ total: 22 });
+  // None of these may remove the saved episodes.
+  for (const body of [
+    { show: "hey-nj", episodes: [] },
+    { show: "other", episodes },
+    { show: "hey-nj", episodes: [{ ...episode(1), date: "2025-02-30" }] },
+  ])
+    expect((await send(body)).status).toBe(422);
+  const stories = SPOTLIGHT_STORIES.getByName("published");
+  expect(await stories.podcastTotals()).toEqual([{ show: "hey-nj", total: 22 }]);
+  const first = await stories.podcast("hey-nj", 1);
+  expect(first).toMatchObject({ total: 22, page: 1, pages: 2 });
+  expect(first.episodes.map(({ id, story }) => [id, story]).slice(0, 2)).toEqual([
+    ["e22", "rail"],
+    ["e21", null],
+  ]);
+  expect((await stories.podcast("hey-nj", 2)).episodes.map(({ id }) => id)).toEqual(["e2", "e1"]);
+  const feed = await stories.podcastFeed("hey-nj");
+  expect([feed.length, feed[0].guid, feed.at(-1)?.guid]).toEqual([21, "old-22", "old-2"]);
+});
