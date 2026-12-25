@@ -63,8 +63,16 @@
   inset: 0 var(--gutter);
   z-index: -1;
   background:
-    radial-gradient(42rem 22rem at 78% 10%, rgba(0, 172, 0, 0.18), transparent 68%),
-    radial-gradient(40rem 24rem at 18% 70%, rgba(77, 94, 232, 0.18), transparent 70%);
+    radial-gradient(
+      42rem 22rem at 78% 10%,
+      color-mix(in srgb, var(--color-nj-green) 18%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      40rem 24rem at 18% 70%,
+      color-mix(in srgb, var(--pbs-blue-bright) 18%, transparent),
+      transparent 70%
+    );
 }
 h1 {
   margin: 0;
@@ -91,9 +99,9 @@ h1 {
 }
 .public-page__notice-inner {
   padding: clamp(1.25rem, 3vw, 1.75rem);
-  border: 1px solid rgba(77, 94, 232, 0.4);
+  border: 1px solid color-mix(in srgb, var(--pbs-blue-bright) 40%, transparent);
   border-radius: 12px;
-  background: rgba(77, 94, 232, 0.09);
+  background: color-mix(in srgb, var(--pbs-blue-bright) 9%, transparent);
   color: var(--text-dim);
   font-size: 1rem;
   line-height: 1.6;
@@ -240,15 +248,19 @@ h1 {
   isolation: isolate;
   margin: 0;
   padding: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--color-tint) 14%, transparent);
   border-radius: 12px;
   background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.035)),
-    radial-gradient(92% 84% at 78% 6%, rgba(77, 94, 232, 0.34), transparent 66%),
-    radial-gradient(86% 76% at 3% 100%, rgba(0, 172, 0, 0.15), transparent 62%);
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--color-sheen) 12%, transparent),
+      color-mix(in srgb, var(--color-sheen) 3.5%, transparent)
+    ),
+    radial-gradient(92% 84% at 78% 6%, color-mix(in srgb, var(--pbs-blue-bright) 34%, transparent), transparent 66%),
+    radial-gradient(86% 76% at 3% 100%, color-mix(in srgb, var(--color-nj-green) 15%, transparent), transparent 62%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 18px 48px rgba(0, 0, 0, 0.28);
+    inset 0 1px 0 color-mix(in srgb, var(--color-sheen) 16%, transparent),
+    0 18px 48px color-mix(in srgb, var(--color-shadow) 28%, transparent);
   backdrop-filter: blur(14px) saturate(135%);
   -webkit-backdrop-filter: blur(14px) saturate(135%);
 }
@@ -262,7 +274,12 @@ h1 {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.065) 27%, transparent 54%);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--color-sheen) 22%, transparent),
+    color-mix(in srgb, var(--color-sheen) 6.5%, transparent) 27%,
+    transparent 54%
+  );
   opacity: 0.76;
 }
 .public-page__player > *,
@@ -313,12 +330,18 @@ h1 {
 .public-page__player-frame {
   overflow: visible;
   aspect-ratio: 16 / 9;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--color-tint) 14%, transparent);
   border-radius: 8px;
-  background: linear-gradient(135deg, rgba(5, 6, 18, 0.92), rgba(19, 25, 64, 0.94)), var(--color-player-surface);
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-player-surface) 92%, transparent),
+      color-mix(in srgb, var(--color-dark-elevated) 94%, transparent)
+    ),
+    var(--color-player-surface);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 20px 42px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 color-mix(in srgb, var(--color-sheen) 12%, transparent),
+    0 20px 42px color-mix(in srgb, var(--color-shadow) 35%, transparent);
 }
 /* The whole player fits in the window under the site header and the title. */
 .public-page--with-player .public-page__player-frame {
@@ -401,13 +424,13 @@ html body {
   padding: clamp(0.75rem, 1.5vw, 1.1rem);
   /* dark, low-opacity border: the frame is white (#fff), so a white border
      would be invisible; this reads as a subtle edge against the listings. */
-  border: 1px solid rgba(16, 19, 31, 0.14);
+  border: 1px solid color-mix(in srgb, var(--color-print-ink) 14%, transparent);
   border-radius: 8px;
   background: var(--color-paper);
   color: var(--color-print-ink);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    0 20px 42px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 color-mix(in srgb, var(--color-sheen) 60%, transparent),
+    0 20px 42px color-mix(in srgb, var(--color-shadow) 35%, transparent);
 }
 .public-page__schedule-fallback {
   margin: 0;
@@ -431,7 +454,7 @@ html body {
 .public-page__schedule-status {
   --color-focus-ring: var(--color-focus-ring-on-light);
   margin: 0;
-  border: 1px solid rgba(16, 19, 31, 0.14);
+  border: 1px solid color-mix(in srgb, var(--color-print-ink) 14%, transparent);
   border-radius: 8px;
   background: var(--color-paper);
 }
@@ -479,17 +502,21 @@ html body {
   justify-content: flex-start;
   gap: 0.55rem;
   padding: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border: 1px solid color-mix(in srgb, var(--color-tint) 13%, transparent);
   border-radius: 12px;
   color: inherit;
   text-decoration: none;
   background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.035)),
-    radial-gradient(85% 70% at 75% 12%, rgba(77, 94, 232, 0.35), transparent 64%),
-    radial-gradient(90% 70% at 0% 100%, rgba(0, 172, 0, 0.14), transparent 64%);
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--color-sheen) 13%, transparent),
+      color-mix(in srgb, var(--color-sheen) 3.5%, transparent)
+    ),
+    radial-gradient(85% 70% at 75% 12%, color-mix(in srgb, var(--pbs-blue-bright) 35%, transparent), transparent 64%),
+    radial-gradient(90% 70% at 0% 100%, color-mix(in srgb, var(--color-nj-green) 14%, transparent), transparent 64%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 16px 38px rgba(0, 0, 0, 0.18);
+    inset 0 1px 0 color-mix(in srgb, var(--color-sheen) 14%, transparent),
+    0 16px 38px color-mix(in srgb, var(--color-shadow) 18%, transparent);
   backdrop-filter: blur(14px) saturate(135%);
   -webkit-backdrop-filter: blur(14px) saturate(135%);
   transition:
@@ -503,7 +530,12 @@ html body {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.065) 28%, transparent 52%);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--color-sheen) 20%, transparent),
+    color-mix(in srgb, var(--color-sheen) 6.5%, transparent) 28%,
+    transparent 52%
+  );
   opacity: 0.78;
 }
 .public-page__card > .public-page__card-media,
@@ -516,10 +548,10 @@ html body {
 }
 .public-page__card:hover {
   transform: translateY(-3px);
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: color-mix(in srgb, var(--color-tint) 24%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.17),
-    0 18px 44px rgba(0, 0, 0, 0.32);
+    inset 0 1px 0 color-mix(in srgb, var(--color-sheen) 17%, transparent),
+    0 18px 44px color-mix(in srgb, var(--color-shadow) 32%, transparent);
 }
 .public-page__card:hover .public-page__card-media {
   transform: translateY(-2px);
@@ -535,10 +567,16 @@ html body {
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 8px;
-  background: linear-gradient(135deg, rgba(38, 56, 196, 0.5), rgba(0, 172, 0, 0.12)), rgba(255, 255, 255, 0.04);
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--pbs-blue) 50%, transparent),
+      color-mix(in srgb, var(--color-nj-green) 12%, transparent)
+    ),
+    color-mix(in srgb, var(--color-sheen) 4%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -30px 45px rgba(6, 7, 15, 0.36);
+    inset 0 1px 0 color-mix(in srgb, var(--color-sheen) 18%, transparent),
+    inset 0 -30px 45px color-mix(in srgb, var(--color-dark-page) 36%, transparent);
   transition:
     transform 0.2s ease,
     box-shadow 0.2s ease;
@@ -549,7 +587,12 @@ html body {
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08) 24%, transparent 50%);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-sheen) 26%, transparent),
+    color-mix(in srgb, var(--color-sheen) 8%, transparent) 24%,
+    transparent 50%
+  );
 }
 .public-page__card-media::after {
   content: "";
@@ -557,8 +600,12 @@ html body {
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(180deg, rgba(6, 7, 15, 0.04), rgba(6, 7, 15, 0.38)),
-    radial-gradient(90% 90% at 20% 20%, rgba(255, 255, 255, 0.14), transparent 55%);
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-dark-page) 4%, transparent),
+      color-mix(in srgb, var(--color-dark-page) 38%, transparent)
+    ),
+    radial-gradient(90% 90% at 20% 20%, color-mix(in srgb, var(--color-sheen) 14%, transparent), transparent 55%);
 }
 .public-page__card-image {
   position: relative;

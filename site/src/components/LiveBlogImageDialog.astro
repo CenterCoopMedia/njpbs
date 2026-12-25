@@ -37,7 +37,7 @@ const { fallbackUrl } = Astro.props;
     background: var(--color-surface-elevated);
   }
   .live-blog-image-dialog::backdrop {
-    background: rgb(0 0 0 / 85%);
+    background: color-mix(in srgb, var(--color-black) 85%, transparent);
   }
   .live-blog-image-dialog__controls {
     display: flex;

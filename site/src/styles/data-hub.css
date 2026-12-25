@@ -74,7 +74,7 @@
   left: 1rem;
   top: -5rem;
   z-index: 100;
-  background: white;
+  background: var(--color-paper);
   color: var(--color-data-hub-skip-ink);
   padding: 0.65rem 1rem;
 }
@@ -897,7 +897,7 @@
   box-shadow: 0 14px 55px var(--color-data-hub-shadow);
 }
 .data-hub .figure-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.78);
+  background: color-mix(in srgb, var(--color-black) 78%, transparent);
 }
 .data-hub .figure-dialog__head {
   display: flex;
@@ -1528,10 +1528,10 @@
   border-radius: 0;
   background: var(--page);
   color: var(--text);
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 48px color-mix(in srgb, var(--color-shadow) 55%, transparent);
 }
 .data-hub .v7-focus-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.75);
+  background: color-mix(in srgb, var(--color-black) 75%, transparent);
 }
 
 .data-hub .v7-focus-header {
@@ -2849,7 +2849,7 @@
   box-sizing: border-box;
   border: 2px solid var(--bg-0);
   padding: clamp(0.4rem, 1.2vw, 1rem);
-  color: white;
+  color: var(--color-white);
   display: flex;
   flex-direction: column;
   align-items: flex-start;

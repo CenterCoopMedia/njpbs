@@ -575,7 +575,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
     width: min(30rem, calc(100vw - 2rem));
     max-height: min(85vh, 44rem);
     overflow: auto;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 24px 60px color-mix(in srgb, var(--color-shadow) 50%, transparent);
     /* Theme the scrollbar so a short viewport (where the panel overflows) shows
        a scrollbar that blends with the dark surface instead of a generic UA one.
        scrollbar-color is inherited, so the textarea's scrollbar picks it up too. */
@@ -604,7 +604,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
     background-color: var(--color-scrollbar-thumb-hover);
   }
   .report-dialog::backdrop {
-    background: rgba(6, 8, 18, 0.66);
+    background: color-mix(in srgb, var(--color-dark-page) 66%, transparent);
   }
   .report-dialog__panel {
     display: flex;
@@ -652,7 +652,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
   }
   .report-dialog__close:hover {
     color: var(--text);
-    background: rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--color-tint) 6%, transparent);
   }
   .report-dialog__intro {
     margin: 0;
@@ -698,7 +698,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
   }
   .report-dialog__choice:has(input:checked) {
     border-color: var(--pbs-blue-bright);
-    background: rgba(77, 94, 232, 0.14);
+    background: color-mix(in srgb, var(--pbs-blue-bright) 14%, transparent);
   }
   .report-dialog textarea,
   .report-dialog input[type="email"] {
