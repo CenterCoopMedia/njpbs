@@ -103,6 +103,8 @@ if (!title || description === undefined) {
     max-width: var(--wrap);
     margin-inline: auto;
     padding: clamp(3.5rem, 7vw, 6rem) var(--gutter);
+    /* At large text one word can be wider than a phone. */
+    overflow-wrap: anywhere;
   }
   .public-article__head:not(.public-article__head--faded):has(.cms-hero-background__image) .public-article__head-inner {
     padding-block: clamp(2.5rem, 5vw, 4rem);

@@ -188,7 +188,8 @@ const { measurementId, activeCampaign = false } = Astro.props;
 
   @media (max-width: 48rem) and (min-height: 30.01rem) {
     .analytics-consent {
-      max-block-size: 60dvh;
+      /* Large text needs more than 60% of a phone screen, or the buttons hide the explanation. */
+      max-block-size: max(60dvh, min(25rem, 100dvh - 2 * var(--gutter)));
     }
   }
 
