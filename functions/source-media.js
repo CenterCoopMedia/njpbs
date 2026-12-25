@@ -544,7 +544,7 @@ const functionOptions = {
 };
 const cmsListMediaSources = cmsOnRequest(functionOptions, createCmsListMediaSourcesHandler());
 const cmsListSourceMedia = cmsOnRequest(
-  { ...functionOptions, minInstances: 1, secrets: READ_SECRETS },
+  { ...functionOptions, secrets: READ_SECRETS },
   createCmsListSourceMediaHandler(),
 );
 const cmsCreateSourceMediaRead = cmsOnRequest(

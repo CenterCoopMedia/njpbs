@@ -1,5 +1,6 @@
 "use strict";
 const { runReadOnlyTransaction } = require("./read-only-transaction");
+const { readOnce } = require("./read-once");
 
 const { randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -303,7 +304,8 @@ async function recoverNoBuildHomeCatalog({
   now = Date.now,
   deadline = now() + 45_000,
 }) {
-  const state = await runReadOnlyTransaction(firestore, async (transaction) => {
+  const state = await runReadOnlyTransaction(firestore, async (reads) => {
+    const transaction = readOnce(reads);
     if (!(await require("./no-build-home-ownership").readHomePageAuthorityInTransaction({ firestore, transaction })))
       return null;
     const { state } = await readNoBuildPageOwner({ firestore, transaction, pageId: "home" });

@@ -210,6 +210,20 @@ function validateWords(segment) {
   }
   return segment.words.length;
 }
+/**
+ * True when no transcription is open, so a claim has nothing to find. A job is active from the transaction that creates
+ * it, so these queries find each job that exists. The slot still says that this worker is alive.
+ */
+async function nothingToClaim({ firestore, worker, request, now }) {
+  const active = (name) => firestore.collection(name).where("active", "==", true);
+  const open = await Promise.all([
+    active(JOBS).where("provider", "==", "local").limit(1).get(),
+    active("mediaSourceTranscriptAlignmentJobs").limit(1).get(),
+  ]);
+  if (open.some(({ docs }) => docs.length)) return false;
+  await slotRef(firestore, worker.id).set({ rank: worker.rank, lastSeenAt: now, busy: request.busy }, { merge: true });
+  return true;
+}
 async function claimLocalJob({
   firestore,
   source,
@@ -532,6 +546,7 @@ module.exports = {
   transcriptOnCurrentCopy,
   parseWorkerRequest,
   validateSegments,
+  nothingToClaim,
   claimLocalJob,
   withLocalLease,
   heartbeatLocalJob,

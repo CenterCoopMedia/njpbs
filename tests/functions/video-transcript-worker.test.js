@@ -19,7 +19,7 @@ function store() {
     rendition:{state:'ready',web:input} };
   const rows = new Map([[`${worker.JOBS}/${id}`,job],['mediaSourceAssets/asset',asset]]);
   let tail=Promise.resolve();
-  const ref=(collection,name)=>({path:`${collection}/${name}`,id:name});
+  const ref=(collection,name)=>({path:`${collection}/${name}`,id:name,set:async data=>rows.set(`${collection}/${name}`,{...rows.get(`${collection}/${name}`),...data})});
   const snapshot=r=>({id:r.id,ref:r,exists:rows.has(r.path),data:()=>structuredClone(rows.get(r.path))});
   const collection=(name,filters=[])=>({doc:key=>ref(name,key),where:(key,op,value)=>collection(name,[...filters,[key,value]]),
     orderBy:()=>collection(name,filters),limit:()=>collection(name,filters),get:async()=>({docs:[...rows].filter(([path,value])=>path.startsWith(name+'/')&&filters.every(([key,v])=>value[key]===v)).map(([path])=>snapshot({path,id:path.split('/').at(-1)}))})});
@@ -197,6 +197,27 @@ describe('local transcript worker leases and fallback',()=>{
     expect((await call('c',{busy:'yes'})).code).toBe(400);
     for(const value of ['b','d','e','f','h']) expect((await call(value)).code).toBe(401);
     expect((await call('c',{},{...auth,enabled:false})).code).toBe(401);
+  });
+  it('answers an idle claim from two queries, stays alive, and finds a job from the moment it exists',async()=>{
+    const s=store();const job=s.get();s.rows.delete(s.ref.path);
+    const slot=`${worker.WORKERS}/${worker.WORKER_ID}`;const token='a'.repeat(48);
+    const processor={prepareLocalInputs:vi.fn(),signInput:async()=>({url:'https://example.invalid/x'})};
+    const run=vi.spyOn(s.firestore,'runTransaction');
+    const handler=handlers.createWorkerHandler('claim',{firestore:s.firestore,clock:()=>now,processor,assertBillingEnabledFn:async()=>{},
+      readAuth:async()=>({enabled:true,workerId:worker.WORKER_ID,tokenSha256:createHash('sha256').update(token).digest('hex')}),
+      configFn:()=>({enabled:true,localEnabled:true,source})});
+    const claim=async(body={})=>{const res={set(){},status(code){this.code=code;return this;},json(value){this.body=value;return this;}};
+      await handler({method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body},res);return res.body;};
+    expect(await claim({busy:true})).toEqual({success:true,job:null,retryAfterSeconds:30});
+    expect(s.rows.get(slot)).toEqual({rank:0,lastSeenAt:now,busy:true});
+    await claim();
+    expect(s.rows.get(slot).busy).toBe(false);
+    expect(run).not.toHaveBeenCalled();expect(processor.prepareLocalInputs).not.toHaveBeenCalled();
+    s.rows.set('mediaSourceTranscriptAlignmentJobs/x',{active:true});
+    await claim();
+    expect(processor.prepareLocalInputs).toHaveBeenCalledOnce();
+    s.rows.delete('mediaSourceTranscriptAlignmentJobs/x');s.rows.set(s.ref.path,job);
+    expect((await claim()).job.id).toBe(id);
   });
   it('holds a new-policy local failure for ElevenLabs admission before Amazon',async()=>{
     const s=await claimed();

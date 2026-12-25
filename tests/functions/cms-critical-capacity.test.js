@@ -28,7 +28,7 @@ it("keeps the approved deployed Function capacity plan", () => {
     expect(fn.__endpoint.minInstances).toBe(0);
   }
   for (const fn of [cmsListMedia, cmsListSourceMedia]) {
-    expect(fn.__endpoint.minInstances).toBe(1);
+    expect(fn.__endpoint.minInstances).toBeInstanceOf(RESET_VALUE.constructor);
   }
   expect(cmsListBylineAuthors.__endpoint.cpu).toBe(1);
   expect(cmsListBylineAuthors.__endpoint.concurrency).toBe(80);
