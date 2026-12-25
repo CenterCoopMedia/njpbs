@@ -1473,4 +1473,13 @@ const legalLinks: LayoutLink[] = [
   installHtmlFrameControls(window);
   import { setupCoverageListDirectory } from "../lib/coverage-list-directory";
   document.querySelectorAll<HTMLElement>("[data-coverage-list]").forEach(setupCoverageListDirectory);
+  // The start of one audio player pauses the other one. A play event does not bubble.
+  document.addEventListener(
+    "play",
+    ({ target }) => {
+      if (!(target instanceof HTMLAudioElement)) return;
+      for (const audio of document.querySelectorAll("audio")) if (audio !== target) audio.pause();
+    },
+    true,
+  );
 </script>
