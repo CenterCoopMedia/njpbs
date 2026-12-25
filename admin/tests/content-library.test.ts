@@ -101,8 +101,9 @@ describe("selectLibraryRecords", () => {
       "editor-1",
     );
 
-    expect(result.records.map((record) => record.id)).toEqual(["p-1", "a-2"]);
-    expect(result.assignedCount).toBe(2);
+    // The published program is still assigned, but nobody can change that assignment any more.
+    expect(result.records.map((record) => record.id)).toEqual(["a-2"]);
+    expect(result.assignedCount).toBe(1);
     expect(result.mineCount).toBe(2);
   });
 

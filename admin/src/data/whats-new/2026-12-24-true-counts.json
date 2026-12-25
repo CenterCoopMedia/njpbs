@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Counts and messages that match your work",
+  "body": "\"Assigned to me\" lists and counts only work that is still open, so published items leave it. When you search for a story to add to a story list, Boardwalk tells you the number of all matches and how many of them it shows. When you import a StoryDesk story again and its draft is in the Recycle bin, Boardwalk tells you so. Nothing is imported until you restore the draft.",
+  "prs": []
+}

@@ -23,7 +23,7 @@ const { clipSummary, sameClipOriginal, jobFormat, jobScope } = require("./lib/vi
 const { documentRevision } = require("./lib/cuez-transfer-selection");
 const { createStorydeskClient } = require("./lib/cuez-transfer-storydesk");
 const { createExportFlow } = require("./lib/cuez-transfer-export");
-const { createImportFlow } = require("./lib/cuez-transfer-import");
+const { createImportFlow, draftIdForStory } = require("./lib/cuez-transfer-import");
 const { createTransferOperations, OPERATIONS } = require("./lib/cuez-transfer-operations");
 const { createTransferStorage } = require("./lib/cuez-transfer-storage");
 const { transferError, SAFE_ERROR_CODES, canRetry } = require("./lib/cuez-transfer-contract");
@@ -58,6 +58,8 @@ const MESSAGES = {
   remote_conflict: "The saved versions differ. Review both items before transferring again.",
   outcome_unknown: "The result needs review. Check StoryDesk before taking another action.",
 };
+const DRAFT_IN_RECYCLE_BIN =
+  "This story's draft is in the Recycle bin, so nothing was imported. Restore the draft to work on it.";
 
 function fields(value, allowed) {
   if (
@@ -329,6 +331,11 @@ async function resourceList(context, kind, assetId, cursor) {
   return { items, nextCursor: snapshots.size === 50 ? snapshots.docs.at(-1).id : null };
 }
 
+async function importedDraftIsArchived(firestore, { selectionSnapshot: { workspaceId, storyId } }) {
+  const draft = await firestore.collection("cmsPosts").doc(draftIdForStory(workspaceId, storyId)).get();
+  return draft.data()?.status === "archived";
+}
+
 function createCuezHandler(action, deps = {}) {
   if (!ACTIONS.includes(action)) throw new Error("Unknown transfer action");
   const log = deps.logger ?? logger;
@@ -499,6 +506,8 @@ function createCuezHandler(action, deps = {}) {
             });
             if (action === "reconcile") recovered = await acknowledgeRecovery(firestore, recovered, actor.uid, clock());
             result = { operation: operationView(recovered, label) };
+            if (action === "confirm" && (await importedDraftIsArchived(firestore, operation)))
+              result.operation.message = DRAFT_IN_RECYCLE_BIN;
           }
         }
       }

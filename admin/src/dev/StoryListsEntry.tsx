@@ -44,10 +44,11 @@ const detail = (id: string) => {
 const api: StoryListsApi = {
   list: async () => (await wait(), { lists }),
   get: async (id) => (await wait(), detail(id)),
-  search: async (query) => (
-    await wait(),
-    stories.filter((story) => story.title.toLowerCase().includes(query.toLowerCase()))
-  ),
+  search: async (query) => {
+    await wait();
+    const found = stories.filter((story) => story.title.toLowerCase().includes(query.toLowerCase()));
+    return { stories: found, total: found.length };
+  },
   change: async (body) => {
     await wait();
     const before = lists.find((entry) => entry.id === body.id);

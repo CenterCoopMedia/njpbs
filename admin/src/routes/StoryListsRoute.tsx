@@ -53,7 +53,8 @@ import "../components/story-lists.css";
 export interface StoryListsApi {
   list: () => Promise<{ lists: StoryListSummary[] }>;
   get: (id: string) => Promise<StoryListDetail>;
-  search: (query: string) => Promise<StoryListStory[]>;
+  /** The stories changed last, and the number of all matches. */
+  search: (query: string) => Promise<{ stories: StoryListStory[]; total: number }>;
   change: (body: StoryListChange) => Promise<Partial<StoryListDetail>>;
 }
 
@@ -135,7 +136,7 @@ function StorySearch({
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
-  const [result, setResult] = useState<{ query: string; stories: StoryListStory[] | null } | null>(null);
+  const [result, setResult] = useState<{ query: string; stories: StoryListStory[] | null; total: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const wanted = query.trim();
   useEffect(() => {
@@ -149,8 +150,8 @@ function StorySearch({
         () => api.search(wanted),
         () => current,
       ).then(
-        (stories) => current && setResult({ query: wanted, stories }),
-        () => current && setResult({ query: wanted, stories: null }),
+        (found) => current && setResult({ query: wanted, ...found }),
+        () => current && setResult({ query: wanted, stories: null, total: 0 }),
       );
     }, 250);
     return () => {
@@ -182,7 +183,9 @@ function StorySearch({
             ? "Searching…"
             : settled.stories
               ? settled.stories.length
-                ? `${storyCount(settled.stories.length)} found`
+                ? settled.total > settled.stories.length
+                  ? `${storyCount(settled.total)} found. The ${settled.stories.length} changed last are shown.`
+                  : `${storyCount(settled.total)} found`
                 : "No stories found. Try other words from the title."
               : "The search did not work."}
       </p>
@@ -1010,12 +1013,13 @@ export function StoryListsRoute() {
           statuses: ["draft", "approved", "scheduled", "published"],
           q,
         });
-        const { records } = await cmsListContent(await getIdToken(), query);
-        return records.slice(0, RESULT_LIMIT).map((record) => ({
+        const { records, total } = await cmsListContent(await getIdToken(), query);
+        const stories = records.slice(0, RESULT_LIMIT).map((record) => ({
           id: record.id,
           title: record.title,
           state: (record.liveSourceVersion ?? 0) > 0 ? ("live" as const) : ("not_live" as const),
         }));
+        return { stories, total };
       },
     }),
     [getIdToken],

@@ -363,7 +363,7 @@ describe("content-library server domain", () => {
       total: 1,
       allCount: 3,
       mineCount: 2,
-      assignedCount: 2,
+      assignedCount: 1,
       page: 1,
       pageCount: 1,
       statusCounts: { draft: 0, approved: 1, published: 0 },
@@ -407,8 +407,9 @@ describe("content-library server domain", () => {
     const query = parseContentQuery("assigned=me&v=1");
     const result = selectContentLibrary(summaries, query, "editor-1", 25);
 
-    expect(result.records.map((record) => record.id)).toEqual(["p-1", "a-2"]);
-    expect(result.assignedCount).toBe(2);
+    // The published program is still assigned, but nobody can change that assignment any more.
+    expect(result.records.map((record) => record.id)).toEqual(["a-2"]);
+    expect(result.assignedCount).toBe(1);
     expect(result.mineCount).toBe(2);
   });
 
@@ -778,7 +779,7 @@ describe("cmsListContent handler", () => {
       total: 1,
       allCount: 3,
       mineCount: 2,
-      assignedCount: 2,
+      assignedCount: 1,
       records: [{ id: "a-1", version: 2 }],
     });
     expect(res.body.records[0]).not.toHaveProperty("createdBy");
@@ -1200,7 +1201,7 @@ describe("cmsListContent emulator wiring", () => {
       db.collection("cmsPosts").doc("theirs").set({
         type: "program",
         title: "Their program",
-        status: "published",
+        status: "draft",
         publiclyVisible: true,
         publishBuildPending: true,
         published: { sourceVersion: 8, contentVersion: 4 },

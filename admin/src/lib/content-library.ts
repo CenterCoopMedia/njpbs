@@ -1,4 +1,4 @@
-import { CONTENT_STATUSES, type ContentStatus } from "./content-vocab";
+import { CONTENT_STATUSES, isAssignableContentStatus, type ContentStatus } from "./content-vocab";
 import type { ContentQuery, SortField } from "./content-query";
 import type { ContentRecordSummary } from "./content-records";
 
@@ -91,6 +91,7 @@ export function selectLibraryRecords(
     if (query.assignmentMode !== "any" && (!assigneeId || record.assignee !== assigneeId)) {
       return false;
     }
+    if (query.assignmentMode === "me" && !isAssignableContentStatus(record.status)) return false;
     if (search !== "" && !`${record.title} ${record.id} ${record.kind}`.toLocaleLowerCase().includes(search)) {
       return false;
     }
@@ -131,7 +132,10 @@ export function selectLibraryRecords(
     total: filtered.length,
     allCount: activeRecords.length,
     mineCount: currentUserId ? activeRecords.filter((record) => record.updatedBy === currentUserId).length : 0,
-    assignedCount: currentUserId ? activeRecords.filter((record) => record.assignee === currentUserId).length : 0,
+    // Work that is done leaves this count, because nobody can change its assignment any more.
+    assignedCount: currentUserId
+      ? records.filter((record) => record.assignee === currentUserId && isAssignableContentStatus(record.status)).length
+      : 0,
     page,
     pageCount,
     statusCounts,
