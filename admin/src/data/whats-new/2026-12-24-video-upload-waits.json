@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Video uploads wait for a lost connection",
+  "body": "When the connection drops or your computer sleeps, a video upload now waits and goes on by itself from the part it had reached. The videos behind it wait too. Before, each video stopped after a few seconds and you had to choose Try again. A video also uploads on a slow connection now, however long it takes.",
+  "prs": []
+}

@@ -135,6 +135,6 @@ describe("an upload through an outage", () => {
     const result = uploadThroughOutages(send, controller.signal);
     await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
     controller.abort();
-    await expect(result).rejects.toThrow("The upload was canceled.");
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
   });
 });

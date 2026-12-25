@@ -1,16 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { collectReportDiagnostics } from "../src/lib/report-diagnostics";
 import { createHash, webcrypto } from "node:crypto";
-import { postFunction, RequestNotDispatchedError } from "../src/lib/functions";
+import { CONNECTION_FAILED_MESSAGE, HttpError, postFunction, RequestNotDispatchedError } from "../src/lib/functions";
+import { OFFLINE_MESSAGE, RECONNECTING_MESSAGE } from "../src/lib/upload-wait";
 import { transferVideo, startVideoUpload, MAX_VIDEO_FILE_BYTES, UploadFileMismatchError, VideoUploadCompletedError } from "../src/lib/source-media-upload";
-vi.mock("../src/lib/functions", () => ({
-  postFunction: vi.fn(),
-  RequestNotDispatchedError: class extends Error {
-    constructor(cause: unknown) {
-      super(cause instanceof Error ? cause.message : "The request could not start.");
-    }
-  },
-}));
+vi.mock("../src/lib/firebase", () => ({ auth: { currentUser: null }, firebaseConfig: { projectId: "demo-njpbs" }, getRequiredAppCheckToken: async () => null }));
+vi.mock("../src/lib/functions", async (original) => ({ ...(await original<typeof import("../src/lib/functions")>()), postFunction: vi.fn() }));
 const session = { sessionId: "session-1", assetId: "asset-1", version: 1, partSize: 4, totalParts: 2, expiresAt: "2026-09-15T00:00:00Z" };
 function file(data = "abcdefgh") {
   return { name: "news.mp4", size: data.length, lastModified: 42, slice: (start: number, end: number) => {
@@ -159,7 +154,7 @@ describe("resumable video transfers", () => {
     await expect(transferVideo(callbacks())).rejects.toBeInstanceOf(UploadFileMismatchError);
     expect(postFunction).toHaveBeenCalledTimes(1);
   });
-  it("reports the failed part when another part is aborted", async () => {
+  it("ends the other parts and waits when one part is refused", async () => {
     vi.mocked(postFunction)
       .mockResolvedValueOnce({ success: true, upload: { ...session, originalName: "news.mp4", sizeBytes: 8, lastModified: 42, completedParts: [] } })
       .mockResolvedValueOnce({ success: true, version: 2, parts: [
@@ -181,7 +176,9 @@ describe("resumable video transfers", () => {
       abort() { this.onabort?.(); }
     });
 
-    await expect(transferVideo(callbacks())).rejects.toThrow("Part of this video did not upload. Try again.");
+    const stop = new AbortController();
+    const transfer = transferVideo({ ...callbacks(), signal: stop.signal, onWait: () => stop.abort() });
+    await expect(transfer).rejects.toMatchObject({ name: "AbortError" });
     // The status goes to a problem report, without the signed address.
     expect(collectReportDiagnostics().recentRequests).toContainEqual(expect.objectContaining({ path: "/video-part-upload", status: 403 }));
     expect(sent).toBe(2);
@@ -342,10 +339,11 @@ describe("resumable video transfers", () => {
       abort() { this.onabort?.(); }
     });
 
-    const transfer = transferVideo({ ...callbacks(), file: trackedFile });
+    const stop = new AbortController();
+    const transfer = transferVideo({ ...callbacks(), file: trackedFile, signal: stop.signal, onWait: () => stop.abort() });
     await advanceUntil(() => requests.length === 3 && reads.includes(4));
     requests[0].fail();
-    await expect(transfer).rejects.toThrow("Part of this video did not upload. Try again.");
+    await expect(transfer).rejects.toMatchObject({ name: "AbortError" });
     fourth.resolve();
     await advanceUntil(() => reads.length >= 4);
     await Promise.resolve();
@@ -383,7 +381,7 @@ describe("resumable video transfers", () => {
     await expect(transferVideo(callbacks())).resolves.toEqual(asset);
     expect(sent).toBe(3);
   });
-  it("retries S3 RequestTimeout but stops after two failed retries", async () => {
+  it("sends a part again twice after S3 RequestTimeout, then waits", async () => {
     vi.mocked(postFunction)
       .mockResolvedValueOnce({ success: true, upload: { ...session, originalName: "news.mp4", sizeBytes: 8, lastModified: 42, completedParts: [] } })
       .mockResolvedValueOnce({ success: true, version: 2, parts: [
@@ -408,7 +406,9 @@ describe("resumable video transfers", () => {
       abort() { this.onabort?.(); }
     });
 
-    await expect(transferVideo(callbacks())).rejects.toThrow("Part of this video did not upload. Try again.");
+    const stop = new AbortController();
+    const transfer = transferVideo({ ...callbacks(), signal: stop.signal, onWait: () => stop.abort() });
+    await expect(transfer).rejects.toMatchObject({ name: "AbortError" });
     expect(sent).toBe(3);
   }, 10_000);
   it("does not complete an aborted transfer", async () => {
@@ -417,5 +417,211 @@ describe("resumable video transfers", () => {
     abort.abort();
     await expect(transferVideo({ ...callbacks(), signal: abort.signal })).rejects.toMatchObject({ name: "AbortError" });
     expect(postFunction).not.toHaveBeenCalled();
+  });
+});
+
+const PART = 16 * 1024 ** 2; // DEFAULT_PART_SIZE in functions/lib/source-media-upload-contract.js
+const lost = () => new TypeError(CONNECTION_FAILED_MESSAGE);
+/** An uplink that every request shares, a storage that keeps whole parts, and Boardwalk's answers about them. */
+function newsroom({ parts = 6, bitsPerSecond = 80_000_000 } = {}) {
+  const state = {
+    bitsPerSecond, cut: false, storageBlocked: false, addressSeconds: 900, refuse: undefined as (() => unknown) | undefined,
+    completed: false, version: 1, sentParts: 0, reads: 0, asked: [] as string[], stored: new Map<number, string>(),
+  };
+  const upload = { ...session, partSize: PART, totalParts: parts };
+  const signed = new Map<number, string>();
+  const size = parts * PART;
+  const video = { name: "news.mp4", size, lastModified: 42, slice: (start: number, end: number) => ({
+    size: end - start, arrayBuffer: async () => { state.reads += 1; return new TextEncoder().encode(`${start}`).buffer; } }) } as unknown as File;
+  vi.mocked(postFunction).mockImplementation((async (endpoint: string, _token: string, body: { version?: number; parts?: { partNumber: number; checksumSha256: string }[] }) => {
+    state.asked.push(endpoint);
+    if (state.cut) throw lost();
+    const refusal = state.refuse?.();
+    if (refusal) throw refusal;
+    if (endpoint === "cmsResumeSourceMediaUpload") {
+      return state.completed ? { asset: { id: "asset-1" } } : { upload: { ...upload, version: state.version, originalName: "news.mp4", sizeBytes: size, lastModified: 42,
+        completedParts: [...state.stored].map(([partNumber, checksumSha256]) => ({ partNumber, etag: "etag", checksumSha256 })) } };
+    }
+    if (body.version !== state.version) throw new HttpError(409, "This upload changed.");
+    if (endpoint === "cmsSignSourceMediaUploadParts") {
+      state.version += 1;
+      body.parts!.forEach((part) => signed.set(part.partNumber, part.checksumSha256));
+      return { version: state.version, parts: body.parts!.map(({ partNumber }) => ({ partNumber, url: `https://s3.invalid/${partNumber}?until=${Date.now() + state.addressSeconds * 1000}`, requiredHeaders: {} })) };
+    }
+    expect(state.stored.size).toBe(parts);
+    state.completed = true;
+    return { asset: { id: "asset-1" } };
+  }) as never);
+  const open = new Set<Put>();
+  class Put {
+    upload: { onprogress: ((event: { loaded: number }) => void) | null } = { onprogress: null };
+    status = 0; responseText = ""; url = ""; size = 0; sent = 0; dead = false;
+    onload = () => {}; onerror = () => {}; onabort = () => {};
+    open(_method: string, url: string) { this.url = url; }
+    setRequestHeader() {}
+    send(body: Blob) { this.size = body.size; open.add(this); }
+    abort() { if (open.delete(this)) this.onabort(); }
+  }
+  // The real digest runs outside the simulated clock.
+  vi.spyOn(crypto.subtle, "digest").mockImplementation(async (_algorithm, data) => data as ArrayBuffer);
+  vi.stubGlobal("XMLHttpRequest", Put);
+  setInterval(() => {
+    for (const put of [...open]) {
+      if (!open.has(put)) continue;
+      const until = Number(put.url.split("until=")[1]);
+      if (state.cut || state.storageBlocked) { open.delete(put); put.onerror(); continue; }
+      if (put.sent === 0 && Date.now() > until) { open.delete(put); put.status = 403; put.onload(); continue; }
+      // A request on a dead connection never moves again, also when the connection is back.
+      if (state.bitsPerSecond === 0) put.dead = true;
+      if (put.dead) continue;
+      put.sent += state.bitsPerSecond / 8 / open.size;
+      put.upload.onprogress?.({ loaded: Math.min(put.sent, put.size) });
+      if (put.sent < put.size) continue;
+      open.delete(put);
+      const number = Number(put.url.split("/").at(-1)!.split("?")[0]);
+      state.stored.set(number, signed.get(number)!);
+      state.sentParts += 1;
+      put.status = 200;
+      put.onload();
+    }
+  }, 1000);
+  const waits: string[] = [];
+  const stop = new AbortController();
+  const result: { value?: unknown; error?: Error } = {};
+  const send = (extra = {}) => void transferVideo({ ...callbacks(), file: video, signal: stop.signal, onWait: (message) => waits.push(message), ...extra })
+    .then((value) => { result.value = value; }, (error: Error) => { result.error = error; });
+  return { state, waits, stop, send, result };
+}
+
+// A connection, a sleeping computer or a restarting server can interrupt an upload of hours (#2432).
+describe("an interrupted video upload", () => {
+  const seconds = (count: number) => vi.advanceTimersByTimeAsync(count * 1000);
+  const until = async (condition: () => boolean, limit: number) => {
+    for (let second = 0; second < limit && !condition(); second += 1) await seconds(1);
+    expect(condition()).toBe(true);
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it("waits an hour without a connection, then goes on from the stored parts", async () => {
+    const { state, waits, send, result } = newsroom({ bitsPerSecond: 40_000_000 });
+    send();
+    await until(() => state.sentParts === 3, 60);
+    const reads = state.reads;
+    state.cut = true;
+    await seconds(3600);
+    expect(result).toEqual({});
+    expect(waits.at(-1)).toBe(RECONNECTING_MESSAGE);
+    state.cut = false;
+    const back = Date.now();
+    await until(() => state.asked.at(-1) === "cmsSignSourceMediaUploadParts", 60);
+    expect(Date.now() - back).toBeLessThanOrEqual(16_000);
+    await until(() => result.value !== undefined, 60);
+    expect(result.value).toEqual({ id: "asset-1" });
+    expect(state.sentParts).toBe(6);
+    // Only the parts that were on their way are read again.
+    expect(state.reads - reads).toBeLessThanOrEqual(3);
+  });
+
+  it("goes on when the browser says that it is online again", async () => {
+    const { state, waits, send, result } = newsroom();
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    state.cut = true;
+    send();
+    await seconds(600);
+    expect(waits).toEqual([OFFLINE_MESSAGE]);
+    expect(state.asked).toHaveLength(1);
+    state.cut = false;
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    await until(() => result.value !== undefined, 60);
+    expect(state.sentParts).toBe(6);
+  });
+
+  it("asks for new part addresses after the computer slept", async () => {
+    const { state, send, result } = newsroom();
+    state.addressSeconds = 0;
+    send();
+    await until(() => state.asked.filter((name) => name === "cmsSignSourceMediaUploadParts").length === 2, 30);
+    state.addressSeconds = 900;
+    await until(() => result.value !== undefined, 60);
+    expect(result.value).toEqual({ id: "asset-1" });
+  });
+
+  it("finishes on an uplink that needs more than five minutes for a part", async () => {
+    const { state, waits, send, result } = newsroom({ bitsPerSecond: 600_000 });
+    send();
+    await until(() => result.value !== undefined, 3600);
+    expect(state.sentParts).toBe(6);
+    expect(waits).toEqual([]);
+  });
+
+  it("sends a part again when its bytes stop moving", async () => {
+    const { state, send, result } = newsroom();
+    state.bitsPerSecond = 0;
+    send();
+    await seconds(30);
+    state.bitsPerSecond = 80_000_000;
+    await until(() => result.value !== undefined, 400);
+    expect(state.sentParts).toBe(6);
+  });
+
+  it("gets past a server restart and a lost last answer without sending a part twice", async () => {
+    const { state, send, result } = newsroom();
+    send({ requireActiveSession: true });
+    await until(() => state.sentParts === 3, 60);
+    state.refuse = () => new HttpError(503, "The server could not finish this request. Try again.");
+    await seconds(90);
+    state.refuse = undefined;
+    await until(() => state.sentParts === 6, 120);
+    // The file is finished on the server, and the answer does not arrive.
+    state.completed = true;
+    state.refuse = () => { state.refuse = undefined; return lost(); };
+    await until(() => result.value !== undefined, 60);
+    expect(result.value).toEqual({ id: "asset-1" });
+    expect(state.sentParts).toBe(6);
+  });
+
+  it("asks staff for another network when only the storage cannot be reached", async () => {
+    const { state, send, result } = newsroom();
+    state.storageBlocked = true;
+    send();
+    await until(() => result.error !== undefined, 900);
+    expect(result.error?.message).toBe("Boardwalk answers, but this network does not reach the video storage. Use another network to continue.");
+  });
+
+  it("shows a decision of the server at once", async () => {
+    for (const refusal of [new HttpError(410, "This upload is no longer available. Upload the video again."), new HttpError(503, "Video replacement is not turned on.", { code: "replacement_unavailable" })]) {
+      const { state, waits, send, result } = newsroom();
+      state.refuse = () => refusal;
+      send();
+      await seconds(1);
+      expect(result.error).toBe(refusal);
+      expect(waits).toEqual([]);
+    }
+  });
+
+  it("stops the wait at once for a pause", async () => {
+    const { state, stop, send, result } = newsroom();
+    state.cut = true;
+    send();
+    await seconds(30);
+    stop.abort();
+    await seconds(0);
+    expect(result.error?.name).toBe("AbortError");
+    const asked = state.asked.length;
+    await seconds(60);
+    expect(state.asked).toHaveLength(asked);
+  });
+
+  it("starts with the same request id when the connection returns", async () => {
+    vi.mocked(postFunction).mockRejectedValueOnce(lost()).mockRejectedValueOnce(new RequestNotDispatchedError(Object.assign(new Error("offline"), { code: "appCheck/fetch-network-error" })))
+      .mockResolvedValueOnce({ success: true, upload: session });
+    const onWait = vi.fn();
+    const started = startVideoUpload("token", "video-library", file(), { name: "news" }, { requestId: "row-1", onWait });
+    await seconds(10);
+    await expect(started).resolves.toMatchObject({ upload: session });
+    expect(vi.mocked(postFunction).mock.calls.map(([, , body]) => (body as { requestId: string }).requestId)).toEqual(["row-1", "row-1", "row-1"]);
+    expect(onWait).toHaveBeenCalledTimes(2);
   });
 });

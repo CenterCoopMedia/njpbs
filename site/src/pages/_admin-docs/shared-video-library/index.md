@@ -339,6 +339,10 @@ Use the upload tray to Pause, Resume, try again, or Cancel a transfer. Only the
 tab that owns the video queue can use these controls. If Boardwalk was
 reopened, Resume asks for the same original file.
 
+When the connection drops or the computer sleeps, the transfer waits. The tray
+says so, and the transfer goes on by itself from the part it had reached. Keep
+the tab open. Choose Pause or Cancel to end the wait.
+
 The accepted video file types are MP4, M4V, MOV, WebM, MPEG, MPG, MKV, AVI, WMV, and
 MXF. Each file can be up to 250 GiB. The transfer list holds up to 20 files and
 can run up to two transfers at once.

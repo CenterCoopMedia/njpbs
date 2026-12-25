@@ -437,6 +437,19 @@ describe("upload dialog", () => {
     expect(uploadDialogRequest()).toBeNull();
   });
 
+  it("says why a caller's video waits, and takes no step from staff", async () => {
+    vi.mocked(transferVideo).mockImplementationOnce(({ onWait }) => {
+      onWait!("No internet connection. This upload continues when the connection returns.");
+      return new Promise(() => {});
+    });
+    renderDialog({ videoSourceId: "video-library", caller: { scope: "video", onUploaded: vi.fn() } });
+    act(() => routeChosenFiles([video()]));
+    fireEvent.click(await screen.findByRole("button", { name: "Start upload (1 file)" }));
+    expect(await screen.findByText(/No internet connection\. This upload continues/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try again for clip.mp4" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel clip.mp4" })).toBeEnabled();
+  });
+
   it("says files are preparing and holds Start until their queue lists them", async () => {
     // The video queue is not this tab's yet, so the chosen video waits for it.
     const request = installTestLockManager();

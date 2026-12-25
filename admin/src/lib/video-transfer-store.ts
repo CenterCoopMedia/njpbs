@@ -70,11 +70,14 @@ export interface Transfer {
   startRequested?: boolean;
   session?: VideoUploadSession;
 }
-export type TransferPhase = "checking" | "uploading" | "finishing" | "waiting" | "paused" | "error" | "ready";
+export type TransferPhase =
+  "checking" | "uploading" | "reconnecting" | "finishing" | "waiting" | "paused" | "error" | "ready";
 export interface TransferState {
   phase: TransferPhase;
   bytes: number;
   error?: string;
+  /** While "reconnecting": why the transfer waits. It goes on by itself. */
+  message?: string;
 }
 export interface BatchAssignment {
   name: string;
@@ -476,8 +479,8 @@ export class VideoTransferQueue {
       this.set({ notice: "Browser storage is unavailable. Keep this page open to retain upload progress." });
     }
   }
-  private update(id: string, phase: TransferPhase, transferred = 0, error?: string) {
-    this.set({ states: { ...this.snapshot.states, [id]: { phase, bytes: transferred, error } } });
+  private update(id: string, phase: TransferPhase, transferred = 0, error?: string, message?: string) {
+    this.set({ states: { ...this.snapshot.states, [id]: { phase, bytes: transferred, error, message } } });
   }
   private clearStates(ids: ReadonlySet<string>) {
     const previous = this.snapshot.states;
@@ -573,6 +576,10 @@ export class VideoTransferQueue {
     const collectionId = row.draft?.collection?.id;
     const firstStart = row.startRequested === false;
     this.update(row.id, phase);
+    const onWait = (message: string) => {
+      phase = "reconnecting";
+      this.update(row.id, phase, transferred, undefined, message);
+    };
     try {
       if (!session) {
         if (row.startRequested === false) {
@@ -584,6 +591,7 @@ export class VideoTransferQueue {
           await startVideoUpload(this.getIdToken, this.sourceId, row, metadataFor(row), {
             requestId: row.id,
             signal: controller.signal,
+            onWait,
             ...(collectionId ? { collectionId } : {}),
           })
         ).upload;
@@ -603,6 +611,7 @@ export class VideoTransferQueue {
           phase = value;
           this.update(row.id, value, transferred);
         },
+        onWait,
         onSession: (value) => {
           const clean: VideoUploadSession = {
             sessionId: value.sessionId,

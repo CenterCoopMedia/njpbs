@@ -96,18 +96,20 @@ export function shellVideoRows(
                   : prepared
                     ? "ready"
                     : "waiting",
-          ...(phase === "uploading" || phase === "paused" ? { progress } : {}),
+          ...(["uploading", "reconnecting", "paused"].includes(phase) ? { progress } : {}),
           ...(state?.error
             ? { message: state.error }
             : canceling
               ? { message: "Canceling upload." }
-              : phase === "finishing"
-                ? { message: "Uploaded. Checking the file." }
-                : phase === "waiting"
-                  ? { message: "Waiting for its turn. Keep this tab open." }
-                  : queued
-                    ? { message: "Waiting for another upload to finish." }
-                    : {}),
+              : phase === "reconnecting"
+                ? { message: state?.message }
+                : phase === "finishing"
+                  ? { message: "Uploaded. Checking the file." }
+                  : phase === "waiting"
+                    ? { message: "Waiting for its turn. Keep this tab open." }
+                    : queued
+                      ? { message: "Waiting for another upload to finish." }
+                      : {}),
           ...actions,
         };
       });
