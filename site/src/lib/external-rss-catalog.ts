@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { RSS_ITEM_LIMIT, type RssCatalog, type RssFeed } from "../../../packages/content-core/src/rss-feed-packet";
 import { slugifyPostTitle } from "../../../packages/content-core/src/post-slugs";
 import { HOME_NEWSCAST_PROGRAM_HREF } from "../../../packages/content-core/src/home-newscast-source";
-import { pbsImageAtWidth } from "../../../packages/content-core/src/home-rail-render";
+import { pbsArtAtWidth } from "../../../packages/content-core/src/cms-image-variants";
 import { escapeHtml } from "../../../packages/content-core/src/safe-href";
 import { postIndexFilterHref } from "./post-index-links";
 import { videoEpisodePath, videoProgramPath } from "./public-video-routes";
@@ -112,7 +112,7 @@ export function createExternalRssCatalog(manifest: ExternalContentManifest): Rss
         const summary = episode.description.trim();
         const url = new URL(videoEpisodePath(program.slug, episode.slug), manifest.homeUrl).href;
         const poster = episode.image ?? program.image;
-        const thumbnailUrl = poster ? pbsImageAtWidth(poster, 960) : undefined;
+        const thumbnailUrl = poster ? pbsArtAtWidth(poster, 960) : undefined;
         feed.entries.push(entries.length);
         dates.push(publishedAt ?? "");
         entries.push(

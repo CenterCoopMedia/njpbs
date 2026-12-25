@@ -2,6 +2,7 @@ import { escapeHtml, parseBlocks, type HomeNewscastBlock } from "./content-model
 import { HOME_NEWSCAST_PROGRAM_HREF, newscastTitleDate } from "./home-newscast-source.ts";
 import type { HomeEditorialCatalog } from "./home-source-catalog.ts";
 import { resolvePublishedHomeNewscast } from "./home-newscast-published.ts";
+import { cmsImageSourceAttributes } from "./cms-image-variants.ts";
 import { homeSourceImage } from "./home-source-curation.ts";
 import { formatEditorialDate } from "./editorial-date-format.ts";
 
@@ -25,21 +26,16 @@ export function homeNewscastTitle(title: string, episodeDate: string | null): st
     : title;
 }
 function posterSources(url: string, layout: "feature" | "compact"): string {
-  // Keep the retained URL's strict admission; only these fixed public transforms are added.
+  // Keep the retained URL's strict admission; only the small copies of the same picture are added.
   if (!homeSourceImage({ url, alt: "" }) || new URL(url).origin !== "https://image.pbs.org") {
     throw new Error("Invalid Home newscast poster.");
   }
-  const resized = (width: number) => {
-    const image = new URL(url);
-    image.search = `?format=webp&resize=${width}x${(width * 9) / 16}`;
-    return escapeHtml(image.href);
-  };
   // Match .wrap gutters, the feature's 3:2 grid/gap and the compact card border.
   const sizes =
     layout === "compact"
       ? "min(36rem, 100vw - clamp(2rem, 6vw, 3rem) - 2px)"
       : "(max-width: 760px) calc(100vw - clamp(2rem, 6vw, 3rem)), calc((min(100vw - 3rem, 84rem) - 1.5rem) * 0.6)";
-  return `src="${resized(800)}" srcset="${[400, 800, 1200].map((width) => `${resized(width)} ${width}w`).join(", ")}" sizes="${sizes}"`;
+  return `src="${escapeHtml(url)}"${cmsImageSourceAttributes({ url }, sizes)}`;
 }
 /** Shared public/component preview markup; destinations and episode fields are source-owned. */
 export function renderHomeNewscast(

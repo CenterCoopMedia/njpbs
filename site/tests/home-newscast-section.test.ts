@@ -193,10 +193,8 @@ describe("one staff-arrangeable automatic Newscast section", () => {
       const value = section();
       value.data.layout = layout;
       const html = renderHomeNewscast(value, current);
-      expect(html).toContain(`src="${url}?format=webp&amp;resize=800x450"`);
-      expect(html).toContain(
-        `srcset="${url}?format=webp&amp;resize=400x225 400w, ${url}?format=webp&amp;resize=800x450 800w, ${url}?format=webp&amp;resize=1200x675 1200w"`,
-      );
+      expect(html).toContain(`src="${url}" srcset="${url}?format=webp&amp;resize=320x 320w, `);
+      expect(html).toContain(`${url}?format=webp&amp;resize=1600x 1600w"`);
       expect(html).toContain('width="1280" height="720" loading="lazy"');
       expect(html).toContain(layout === "compact" ? 'sizes="min(36rem,' : 'sizes="(max-width: 760px)');
     }
