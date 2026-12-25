@@ -99,7 +99,7 @@ import {
   writeRecoveredWork,
   type RecoveredEditorWork,
 } from "../lib/editor-work-recovery";
-import { storedWhereEmpty } from "../lib/content-save-request";
+import { storedWhereEmpty } from "../lib/record-seed";
 import { recordDestination } from "../lib/content-nav";
 import {
   EditorBackLink,
