@@ -624,9 +624,10 @@ export function MediaCollectionsLibrary({
   useEffect(() => {
     if (!collectionId || !shownOrder || rereading || removePending) return;
     if (!orderChanged && shownAdditions.current === additions) return;
-    // Only the newest-first order has a known place for new items. Any other one reads every loaded page
-    // again, which waits for an open viewer and for Load more.
-    const readsAll = orderChanged || !isDefaultCollectionItemOrder(shownOrder);
+    // Only the newest-first order has a known place for new items. Any other one, and a list that can still show
+    // items that left (-1), reads every loaded page again, which waits for an open viewer and for Load more.
+    const itemsLeft = shownAdditions.current === -1;
+    const readsAll = orderChanged || itemsLeft || !isDefaultCollectionItemOrder(shownOrder);
     if (readsAll && (viewerOpen || detailLoadingMore)) return;
     shownAdditions.current = additions;
     const order = itemOrder;
@@ -679,7 +680,12 @@ export function MediaCollectionsLibrary({
         if (orderChanged) {
           setOrderChoice({ userId, order: shownOrder });
           setOrderError(collectionFailureMessage(error, "The items could not be sorted. Try again."));
-        } else setDetailMoreError("New uploads are in this collection, but they could not be shown. Reload the page.");
+        } else
+          setDetailMoreError(
+            itemsLeft
+              ? "This collection changed, and the new list could not be loaded. Reload the page."
+              : "New uploads are in this collection, but they could not be shown. Reload the page.",
+          );
       } finally {
         setRereading("");
       }
@@ -1241,6 +1247,8 @@ export function MediaCollectionsLibrary({
       });
       if (accountGeneration.current !== account || viewIdentity.current !== view) return false;
       if (result.collectionId !== collection.id) throw new Error("Collection response identity mismatch");
+      // Other files came in or left since this page read its items.
+      if (result.retried) shownAdditions.current = -1;
       removeOperation.current = undefined;
       const changedRefs = confirmedCollectionChangedRefs(result, refs);
       const hiddenCount =
@@ -1268,8 +1276,6 @@ export function MediaCollectionsLibrary({
               },
             },
       );
-      // Other files came in or left since this page read its items.
-      if (result.retried) refreshDetail();
       if (movedTo) {
         notice.show(`${itemCountLabel(refs.length)} moved to ${movedTo}.`);
       } else if (changedRefs) {
@@ -1284,7 +1290,8 @@ export function MediaCollectionsLibrary({
             refs: changedRefs,
             removedItems,
             view,
-            load: detailStateRef.current.status === "ready" ? detailStateRef.current.load : 0,
+            // After a retry the earlier places are out of date, so Undo reads the items again.
+            load: !result.retried && detailStateRef.current.status === "ready" ? detailStateRef.current.load : 0,
           };
           let used = false;
           const message =
