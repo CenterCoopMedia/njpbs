@@ -421,3 +421,26 @@ it.each([["names no withdrawn Post", "", 200], ["links to the withdrawn Post", '
     expect(response?.status).toBe(status);
     if (status === 200) expect(await response!.text()).not.toContain("withdrawn-story");
   });
+
+it("recovers a public Program whose Post fence was read before the CMS stopped", async () => {
+  const h = harness(true, true);
+  h.setReply({ kind: "background", status: 200, bytes: btoa("<!doctype html><html><main>Program</main></html>"),
+    withdrawn: { revision: 4, posts: [], pages: [] }, headers: {
+      "content-type": "text/html; charset=utf-8", "x-njpbs-public-context-revision": "1", "x-njpbs-background-withdrawal-revision": "4",
+      "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-renderer-sha": sha,
+      "x-njpbs-background-purge-tag": "njpbs-post-background", "x-njpbs-record-id": "program-one", "x-njpbs-record-family": "programs",
+      "x-njpbs-record-generation": "1", "x-njpbs-source-version": "7", "x-njpbs-record-visible": "true" } });
+  h.duringDecision(() => { h.purge(); h.fail(); });
+  const response = await h.request();
+  expect(response?.status).toBe(200); expect(await response!.text()).toContain("Retained static Assets");
+});
+
+it("keeps the 410 of the CMS when the second read of the withdrawal list fails", async () => {
+  const h = harness(); h.setAuthority({ owned: true, withdrawal: marker });
+  h.setReply({ kind: "background", status: 410, bytes: "", headers: { "cache-control": "no-store", "x-njpbs-public-context-revision": "1",
+    "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-renderer-sha": sha,
+    "x-njpbs-background-purge-tag": "njpbs-post-background", "x-njpbs-record-id": "program-one", "x-njpbs-record-family": "programs",
+    "x-njpbs-record-generation": "2", "x-njpbs-source-version": "7", "x-njpbs-record-visible": "false" } });
+  h.duringDecision(() => h.unknown());
+  expect((await h.request())?.status).toBe(410);
+});

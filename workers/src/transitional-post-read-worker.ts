@@ -76,6 +76,8 @@ const authorityScope = () => ({
 const sharedAuthority = authorityScope();
 const scopedAuthority = new WeakMap<object, typeof sharedAuthority>();
 
+/** What an answer that did not end said: a list has withdrawn items, or this record itself is not public. */
+type ObservedWithdrawal = "list" | "record";
 type Entry = (
   | {
       schemaVersion: 1;
@@ -91,7 +93,7 @@ type Entry = (
       expiresAt: number;
       catalogId: string;
       state: "unavailable";
-      withdrawalBlocked?: true;
+      withdrawalBlocked?: ObservedWithdrawal;
     }
 ) & { purgeFence?: string };
 type Dependencies = {
@@ -236,13 +238,14 @@ function blocksWithdrawalFallback(reply: NoBuildPostReply): boolean {
 function recordAbsent(reply: NoBuildPostReply): boolean {
   return reply.kind === "background" && reply.headers?.["x-njpbs-record-visible"] === "false";
 }
-function observedWithdrawal(entry: Entry): boolean {
-  return entry.state === "unavailable"
-    ? entry.withdrawalBlocked === true
-    : entry.reply.kind === "background" &&
-        (blocksWithdrawalFallback(entry.reply) ||
-          recordAbsent(entry.reply) ||
-          entry.reply.headers?.["x-njpbs-background-withdrawal-revision"] !== undefined);
+function observedWithdrawal(entry: Entry): ObservedWithdrawal | undefined {
+  if (entry.state === "unavailable") return entry.withdrawalBlocked;
+  if (recordAbsent(entry.reply)) return "record";
+  return entry.reply.kind === "background" &&
+    (blocksWithdrawalFallback(entry.reply) ||
+      entry.reply.headers?.["x-njpbs-background-withdrawal-revision"] !== undefined)
+    ? "list"
+    : undefined;
 }
 function catalogPosts(reply: NoBuildPostReply) {
   if (reply.kind === "pass") return [];
@@ -453,12 +456,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
   const current = (key: Request, entry: Entry) =>
     entry.purgeFence ? fencePresent(key, entry.purgeFence) : Promise.resolve(true);
-  const unavailableAuthority = (catalogId: string, withdrawal = false): Entry => ({
+  const unavailableAuthority = (catalogId: string, withdrawal?: ObservedWithdrawal): Entry => ({
     schemaVersion: 1,
     expiresAt: now() + FAILURE_TTL_MS,
     catalogId,
     state: "unavailable",
-    ...(withdrawal ? { withdrawalBlocked: true } : {}),
+    ...(withdrawal ? { withdrawalBlocked: withdrawal } : {}),
   });
 
   async function read(key: Request): Promise<Entry | undefined> {
@@ -683,7 +686,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     // A cold colo and a purged route must read current ownership before Assets
     // can answer. New Posts have no full-build detail to fall back to.
-    let withdrawal = false;
+    let withdrawal: ObservedWithdrawal | undefined;
     try {
       return await timed(
         (async () => {
@@ -692,7 +695,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           if ((await current(key, entry)) !== true) entry = await refresh(key, path, method, catalogId);
           return (await current(key, entry)) === true && (entry.state === "ready" || !withdrawal)
             ? entry
-            : unavailableAuthority(catalogId, withdrawal || observedWithdrawal(entry));
+            : unavailableAuthority(catalogId, observedWithdrawal(entry) ?? withdrawal);
         })(),
       );
     } catch {
@@ -1246,20 +1249,26 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       declarations: DeclaredWithdrawal[],
       retryExpired = true,
       withdrawalObserved = false,
+      absenceObserved = false,
     ): Promise<Response | null> {
       let withdrawalKnown = true;
       let staticMiss: Response | undefined;
       // Static copies predate later withdrawals. Unknown durable state never
       // authorizes an Assets or last-good copy; fresh authority may still decide.
       const copy = (pending: boolean, codeRequest?: Request) =>
-        withdrawalObserved
-          ? unavailableWithoutCopy(request, "list-withdrawal-unknown")
-          : withdrawalKnown
-            ? assets(request, pending, codeRequest, staticMiss)
-            : // A fresh catalog without this Post sets codeRequest.
-              codeRequest && slug
-              ? unknownPost(request, slug)
-              : unavailable(request, "post-withdrawal-unknown");
+        absenceObserved
+          ? absent("post-withdrawal-retry")
+          : withdrawalObserved
+            ? unavailableWithoutCopy(request, "list-withdrawal-unknown")
+            : withdrawalKnown
+              ? assets(request, pending, codeRequest, staticMiss)
+              : // A fresh catalog without this Post sets codeRequest.
+                codeRequest && slug
+                ? unknownPost(request, slug)
+                : unavailable(request, "post-withdrawal-unknown");
+      // The CMS said in this request that the content is not public, so no copy can answer.
+      const absent = (reason: UnavailableReason) =>
+        unlessWithdrawn(path!, dependencies.readAbsence, async () => unavailableWithoutCopy(request, reason));
       const url = new URL(request.url);
       if (url.origin !== target.origin) return null;
       let path: string | null;
@@ -1339,11 +1348,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // A Post's own decision does not need the whole-site catalog, which can
       // fail for minutes after a release switch (#1061). Only Assets need it.
       if (catalog.state === "unavailable" && catalog.withdrawalBlocked) {
-        // A list can answer without its withdrawn items. A record is itself the withdrawn item.
-        if (isRecordPath(path))
-          return unlessWithdrawn(path, dependencies.readAbsence, async () =>
-            unavailableWithoutCopy(request, "post-withdrawal-retry"),
-          );
+        // A list can answer without its withdrawn items. An absent record is itself the withdrawn item.
+        if (catalog.withdrawalBlocked === "record") return absent("post-withdrawal-retry");
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
       if (catalog.state === "unavailable" && !slug) return copy(true);
@@ -1403,7 +1409,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         void retained?.body?.cancel().catch(() => {});
       }
       const withdrawn = route.reply.kind === "gone" || recordAbsent(route.reply);
-      if (withdrawn && route.retryAt !== undefined) return unavailableWithoutCopy(request, "post-withdrawal-retry");
+      if (withdrawn && route.retryAt !== undefined) return absent("post-withdrawal-retry");
       if (blocksWithdrawalFallback(route.reply)) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       const withdrawalHeader =
         route.reply.kind === "background" ? route.reply.headers?.["x-njpbs-background-withdrawal-revision"] : undefined;
@@ -1428,7 +1434,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const canReread = retryExpired && (requiredRevision === null || !!declared || !path.startsWith("/pagefind/"));
       const reread = (response: Response | null) => {
         void response?.body?.cancel().catch(() => {});
-        return publicReader.fetch(request, declarations, false, withdrawalObserved || requiredRevision !== null);
+        return publicReader.fetch(
+          request,
+          declarations,
+          false,
+          withdrawalObserved || requiredRevision !== null,
+          withdrawn,
+        );
       };
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
       const bound = catalog.state === "ready" ? catalog : route;
@@ -1539,11 +1551,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         if (requiredRevision !== null || withdrawalObserved)
           return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         if (proofCurrent) return unavailable(request, "post-decision-expired");
-        return withdrawn
-          ? unlessWithdrawn(path, dependencies.readAbsence, async () =>
-              unavailableWithoutCopy(request, "post-retry-purged"),
-            )
-          : copy(true);
+        return withdrawn ? absent("post-retry-purged") : copy(true);
       }
       if (!response || useAssetsForUnavailablePost(response.status)) {
         return withdrawn ? unavailableWithoutCopy(request, "post-withdrawn-unrendered") : copy(false);
@@ -1729,8 +1737,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       try {
         after = await recordAuthority(path);
       } catch {
-        // An answer that does not outrank a marker observed before keeps its 410.
-        if (marker && !unansweredRecord(response) && !outranksRecordWithdrawal(response, marker))
+        // Only a newer public answer outranks a marker observed before.
+        if (
+          marker &&
+          !unansweredRecord(response) &&
+          (response?.status === 410 || !outranksRecordWithdrawal(response, marker))
+        )
           return recordGone(marker);
         void response?.body?.cancel().catch(() => {});
         return unknownRecord(request, path, "record-withdrawal-unknown");

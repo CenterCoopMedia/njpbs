@@ -765,7 +765,7 @@ describe.each(["Page", "Program"])("a %s that was withdrawn once, while the CMS 
     operationId: operation.repeat(20), sourceVersion: 8, revision, ownedPaths: [path], verifiedAt: 1 });
   const first = marker("B", 1000), second = marker("C", 1002);
   const answer = (generation: number, visible = true) => ({ generation, visible });
-  type State = { marker: typeof first | null; reply: ReturnType<typeof answer> | null; text: string; lost?: boolean };
+  type State = { marker: typeof first | null; reply: ReturnType<typeof answer> | null; text: string; lost?: boolean; };
   function harness(readAbsence?: (path: string) => Promise<boolean>) {
     const { lastGood, entries, store } = setup();
     const pending: Promise<unknown>[] = [];
@@ -862,6 +862,62 @@ describe.each(["Page", "Program"])("a %s that was withdrawn once, while the CMS 
     const get = store.get;
     store.get = async key => { const object = await get(key); state.marker = second; return object; };
     expect(await read({ reply: null })).toEqual(refused);
+  });
+});
+
+describe("a Program that the CMS called not public in an earlier read", () => {
+  const path = "/programs/existing-record/", operationId = "B".repeat(20);
+  const page = (text: string) => `<!doctype html><html><body>${text}</body></html>`;
+  const reply = (generation: number, visible: boolean): NoBuildPostReply => ({ kind: "background", status: visible ? 200 : 410,
+    bytes: visible ? btoa(page("Public again")) : "", headers: {
+      ...(visible ? { "content-type": "text/html; charset=utf-8", "x-njpbs-html-sha256": sha(page("Public again")) } : { "cache-control": "no-store" }),
+      "x-njpbs-public-context-revision": "1", "x-njpbs-background-context-sha256": "b".repeat(64),
+      "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-background-state": "current",
+      "x-njpbs-background-purge-tag": "njpbs-post-background", "x-njpbs-record-id": "existing-record", "x-njpbs-record-family": "programs",
+      "x-njpbs-record-generation": String(generation), "x-njpbs-source-version": "9", "x-njpbs-record-visible": String(visible) } });
+  function harness(readAbsence?: () => Promise<boolean>) {
+    const { lastGood } = setup();
+    const pending: Promise<unknown>[] = [], stored = new Map<string, Response>();
+    const state = { reply: reply(1001, true) as NoBuildPostReply | null, clock: now.getTime(), onEdgeRead: () => {} };
+    const fetchAsset = async (asset: Request) => new URL(asset.url).pathname === "/_publication.json"
+      ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 7 }) : new Response("Assets copy");
+    const { worker } = postWorker(lastGood, { fetchAsset, readAbsence, recordRendererReady: true, authorityScope: {}, now: () => state.clock,
+      waitUntil: (task: Promise<unknown>) => { pending.push(task); },
+      cache: { async match(key: Request) { if (key.url.includes("__background=")) state.onEdgeRead(); return stored.get(key.url)?.clone(); },
+        async put(key: Request, value: Response) { stored.set(key.url, value); } },
+      readRecordAuthority: async () => ({ owned: true, withdrawal: { recordId: "existing-record", family: "programs", operationId,
+        sourceVersion: 8, revision: 1000, ownedPaths: [path], verifiedAt: 1 } }),
+      getDecision: async () => { if (!state.reply) throw new Error("CMS unavailable"); return state.reply; } });
+    const read = async () => {
+      const result = (await worker.fetch(new Request(target.origin + path)))!;
+      const text = await result.text();
+      while (pending.length) await Promise.allSettled(pending.splice(0));
+      return { status: result.status, text };
+    };
+    return { read, state, purge: () => stored.clear() };
+  }
+
+  it("shows no copy when another publication ends that read and the CMS stops", async () => {
+    const { read, state, purge } = harness();
+    expect(await read()).toEqual({ status: 200, text: page("Public again") });
+    purge();
+    state.reply = reply(1002, false);
+    let ended = false;
+    state.onEdgeRead = () => { if (state.reply) { ended = true; state.reply = null; purge(); } };
+    expect((await read()).status).toBe(503);
+    expect(ended).toBe(true);
+  });
+
+  it.each([[true, 410], [false, 503]])("answers from the content record while the read waits for its retry (unpublished: %s)", async (unpublished, status) => {
+    const { read, state, purge } = harness(async () => unpublished);
+    await read();
+    purge();
+    state.reply = reply(1002, false);
+    expect((await read()).status).toBe(410);
+    state.reply = null;
+    state.clock += 11_000;
+    await read();
+    expect((await read()).status).toBe(status);
   });
 });
 
