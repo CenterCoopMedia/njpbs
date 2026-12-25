@@ -2,6 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { gzipSync, gunzipSync } = require("node:zlib");
+const { MAX_REUSE_MS } = require("./public-page-reuse");
 const { PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
 const { ADMISSION_PATH } = require("./no-build-post-admission");
 const { PAGE_CAPABILITY_PATH } = require("./no-build-page-ownership");
@@ -23,7 +24,6 @@ const VALIDATOR_PATHS = Object.freeze([
 ]);
 // Bounds dependencies outside these documents, such as the clock.
 const DEFAULT_TTL_MS = 60_000;
-const POST_CATALOG_TTL_MS = 5 * DEFAULT_TTL_MS;
 const DEFAULT_MAX_ENTRIES = 256;
 const DEFAULT_MAX_BYTES = 16 * 1024 * 1024;
 
@@ -74,7 +74,9 @@ const publicRemovalDigest = (validator, { pageId, operationId }) =>
     : null;
 
 /** In-instance reply cache. An entry serves only while every validator
- * document is unchanged and its age is under the TTL. Stores gzip bytes. */
+ * document is unchanged and its age is under the TTL. Stores gzip bytes.
+ * An entry with `endsAt` has no TTL: only a changed document or that instant
+ * ends it, and null means that no clock changes it. */
 function createPublicDecisionCache({
   ttlMs = DEFAULT_TTL_MS,
   maxEntries = DEFAULT_MAX_ENTRIES,
@@ -106,21 +108,30 @@ function createPublicDecisionCache({
       requestKey,
       validatorKey,
       body,
-      gzip = gzipSync(body),
-      postCatalog = false,
-      reuseUntil = undefined,
-      removalDigest = null,
+      { gzip = gzipSync(body), reuseUntil = undefined, removalDigest = null, endsAt = undefined } = {},
     ) {
       remove(requestKey);
       if (gzip.length > maxBytes) return;
       // A decision ends at the Page's next clock change, so a scheduled Post or banner shows on time.
-      const expiresAt = Math.min(clock() + (postCatalog ? POST_CATALOG_TTL_MS : ttlMs), reuseUntil ?? Infinity);
-      const entry = { validatorKey, gzip, expiresAt, reuseUntil, removalDigest };
+      const lasting = endsAt !== undefined;
+      const expiresAt = lasting ? (endsAt ?? Infinity) : Math.min(clock() + ttlMs, reuseUntil ?? Infinity);
+      const entry = { validatorKey, gzip, expiresAt, reuseUntil, removalDigest, lasting };
       entries.set(requestKey, entry);
       bytes += gzip.length;
       while (entries.size > maxEntries || bytes > maxBytes) remove(entries.keys().next().value);
       return entries.get(requestKey);
     },
+    /** How long the Worker may keep this reply. The caller has just read the validator documents, so
+     * a lasting entry gets a new lease each time, up to its own end. */
+    lease(entry) {
+      if (!entry.lasting) return { validUntil: entry.expiresAt, reuseUntil: entry.reuseUntil };
+      const now = clock();
+      return {
+        validUntil: Math.min(now + ttlMs, entry.expiresAt),
+        reuseUntil: entry.reuseUntil && Math.min(now + MAX_REUSE_MS, entry.expiresAt),
+      };
+    },
+    now: () => clock(),
     get size() {
       return entries.size;
     },

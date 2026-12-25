@@ -15,13 +15,15 @@ const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 const reads = new WeakMap();
 const limits = new WeakMap();
+const clockEnds = new WeakMap();
 
 /** Every Page ends at the next station midnight: Schedule and Live open on the current day, and a
  * sponsor card has calendar days. Midnight in New York is always a full hour. */
 function startPageReuse(transaction, startedAt = Date.now()) {
   const nextHour = (Math.floor(startedAt / HOUR_MS) + 1) * HOUR_MS;
-  const midnight = STATION_DAY.format(nextHour) !== STATION_DAY.format(startedAt) ? nextHour : Infinity;
-  reads.set(transaction, { startedAt, until: Math.min(startedAt + MAX_REUSE_MS, midnight) });
+  let midnight = nextHour;
+  while (STATION_DAY.format(midnight) === STATION_DAY.format(startedAt)) midnight += HOUR_MS;
+  reads.set(transaction, { startedAt, until: midnight });
 }
 
 /** Record publication times, before or after the clock check that uses them. */
@@ -46,18 +48,24 @@ function refusePageReuse(transaction) {
 
 /** Adds every time in the reply, except the program times: the browser draws now and next from them. */
 function finishPageReuse(transaction, result) {
-  if (!reads.has(transaction) || !["page", "context-page"].includes(result?.kind)) return result;
+  const page = ["page", "context-page"].includes(result?.kind);
+  if (!reads.has(transaction) || !(page || ["home-sources", "context-home-sources"].includes(result?.kind)))
+    return result;
   const { schedule } = result.published ?? result.renderContext ?? {};
   const visit = (value) => {
     if (typeof value === "string") noteClockChange(transaction, value);
     else if (value && typeof value === "object" && value !== schedule) Object.values(value).forEach(visit);
   };
   visit(result);
-  limits.set(result, reads.get(transaction).until);
+  const { startedAt, until } = reads.get(transaction);
+  clockEnds.set(result, until);
+  if (page) limits.set(result, Math.min(until, startedAt + MAX_REUSE_MS));
   return result;
 }
 
 const pageReuseUntil = (result) => limits.get(result);
+/** The next instant that changes this reply without a write, without the limit above. */
+const pageClockEnd = (result) => clockEnds.get(result);
 function keepPageReuse(result, until) {
   if (until !== undefined) limits.set(result, until);
   return result;
@@ -71,5 +79,6 @@ module.exports = {
   refusePageReuse,
   finishPageReuse,
   pageReuseUntil,
+  pageClockEnd,
   keepPageReuse,
 };

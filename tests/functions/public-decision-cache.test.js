@@ -107,11 +107,15 @@ describe("public Page decisions", () => {
       const until = Number(miss.headers["x-njpbs-public-decision-valid-until"]);
       expect(until).toBeGreaterThan(Date.now());
       expect(until).toBeLessThanOrEqual(Date.now() + 60_000);
-      expect(hit.headers["x-njpbs-public-decision-valid-until"]).toBe(String(until));
+      // A stored Home has just been checked again, so it gets a new lease of the same length.
+      const next = Number(hit.headers["x-njpbs-public-decision-valid-until"]);
+      expect(next).toBeGreaterThanOrEqual(until);
+      expect(next).toBeLessThanOrEqual(Date.now() + 60_000);
       expect(before.headers["x-njpbs-public-decision-valid-until"]).toBeUndefined();
       expect(warm.text).toBe(before.text);
       expect(warm.reads).toBeLessThan(before.reads);
-      expect(miss.reads).toBe(warm.reads + cache.VALIDATOR_PATHS.length);
+      // Home also looks for the shared reply first.
+      expect(miss.reads).toBe(warm.reads + cache.VALIDATOR_PATHS.length + (path === "/" ? 1 : 0));
       expect(hit.reads).toBe(cache.VALIDATOR_PATHS.length);
     });
 
@@ -398,6 +402,70 @@ describe("public Page decisions", () => {
     expect(digestOf(after)).toBe(digestOf(before));
   });
 
+  it("builds Home once for all instances, until a change or a time on the page", async () => {
+    stopClock();
+    const instance = () => handlers().cached;
+    const shared = firestore.doc("system/publicDeployment/sharedDecisions/home");
+    const start = noon + 90 * 60_000;
+    await bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-01"), { publishAt: new Date(start).toISOString() }));
+    const built = await measured(instance(), page("/"));
+    expect(built.reads).toBeGreaterThan(checks + 1);
+    const taken = await measured(instance(), page("/"));
+    expect([taken.reads, taken.text]).toEqual([checks + 1, built.text]);
+    expect([digestOf(taken), reuseUntil(taken)]).toEqual([digestOf(built), noon + TEN_MINUTES]);
+    // An hour without a change costs one read in a new instance, and the leases stay short.
+    vi.setSystemTime(noon + 60 * 60_000);
+    const later = await measured(instance(), page("/"));
+    expect([later.reads, Number(later.headers["x-njpbs-public-decision-valid-until"])]).toEqual([checks + 1, noon + 61 * 60_000]);
+    vi.setSystemTime(start - 1_000);
+    expect(reuseUntil(await measured(instance(), page("/")))).toBe(start);
+    vi.setSystemTime(start);
+    const scheduled = await measured(instance(), page("/"));
+    expect([later.text.includes("fixture-post-01"), scheduled.text.includes("fixture-post-01")]).toEqual([false, true]);
+    // A withdrawal shows on the next request of every instance.
+    const warm = instance();
+    await measured(warm, page("/"));
+    await bump(transaction => transaction.update(firestore.doc("cmsPosts/fixture-post-00"), { publiclyVisible: false }), { withdrawal: true });
+    for (const handler of [warm, instance()])
+      expect((await measured(handler, page("/"))).text).not.toContain("fixture-post-00");
+    expect((await shared.get()).exists).toBe(true);
+  });
+
+  it.each([
+    ["is missing", ref => ref.delete()],
+    ["has another identity", ref => ref.update({ identity: "old" })],
+    ["has no reply", ref => ref.update({ gzip: "text" })],
+  ])("builds Home again when the shared reply %s", async (_name, damage) => {
+    const built = await measured(handlers().cached, page("/"));
+    await damage(firestore.doc("system/publicDeployment/sharedDecisions/home"));
+    const again = await measured(handlers().cached, page("/"));
+    expect(again.reads).toBeGreaterThan(checks + 1);
+    expect(again.text).toBe(built.text);
+    expect((await measured(handlers().cached, page("/"))).reads).toBe(checks + 1);
+  });
+
+  it("answers when the shared reply cannot be read or written", async () => {
+    const original = DocumentReference.prototype;
+    const broken = ["get", "set"].map((method) => {
+      const real = original[method];
+      return vi.spyOn(original, method).mockImplementation(function (...args) {
+        if (this.path.includes("/sharedDecisions/")) return Promise.reject(Object.assign(new Error("down"), { code: 14 }));
+        return real.apply(this, args);
+      });
+    });
+    try {
+      expect((await measured(handlers().cached, page("/"))).statusCode).toBe(200);
+    } finally {
+      broken.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it("does not share Home while a release is in progress", async () => {
+    await firestore.doc("system/publicDeployment").update({ state: "candidate" });
+    await measured(handlers().cached, page("/"));
+    expect((await firestore.doc("system/publicDeployment/sharedDecisions/home").get()).exists).toBe(false);
+  });
+
   it("gives no reuse time to Home when the newsletters cannot be read", async () => {
     const batch = firestore.batch();
     for (let index = 0; index <= 1000; index++) {
@@ -409,6 +477,7 @@ describe("public Page decisions", () => {
     const home = await measured(cached, page("/"));
     expect(home.body.renderContext.homeNewsletters).toEqual({ status: "error" });
     expect([digestOf(home), home.headers["x-njpbs-public-decision-reuse-until"]]).toEqual([undefined, undefined]);
+    expect((await firestore.doc("system/publicDeployment/sharedDecisions/home").get()).exists).toBe(false);
   });
 
   it("gives no reuse time to Staff", async () => {
@@ -515,7 +584,7 @@ describe("public Post decisions", () => {
     expect((await measured(cached, post("/posts/first-story/"))).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
   });
 
-  it("keeps admitted Post catalogs warm for five minutes and invalidates them on withdrawal", async () => {
+  it("keeps an admitted Post catalog until a change, and a withdrawal ends it at once", async () => {
     expect((await invoke(saveHandler(), { collection: "cmsPosts", id: "first", baseVersion: 1, publish: true, document: {} })).code).toBe(200);
     let now = 0;
     const cached = content.createCmsGetPublicPageHandler({ firestore: db, log: quiet,
@@ -527,14 +596,33 @@ describe("public Post decisions", () => {
     now = 60_000;
     expect((await measured(cached, catalog)).reads).toBe(cache.VALIDATOR_PATHS.length);
     expect((await measured(cached, detail)).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
-    now = 300_000;
-    expect((await measured(cached, catalog)).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
+    now = 24 * 60 * 60_000;
+    expect((await measured(cached, catalog)).reads).toBe(cache.VALIDATOR_PATHS.length);
     const removal = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db,
       requirePrincipalFn: async () => actor, log: quiet }), { collection: "cmsPosts", id: "first", baseVersion: 2, action: "unpublish" });
     expect(removal.code, JSON.stringify(removal.body)).toBe(200);
     const changed = await measured(cached, catalog);
     expect(changed.reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
     expect(changed.body).not.toMatchObject({ receipt: { visible: true } });
+  });
+
+  it("builds the story list once for all instances and shows the next publication and withdrawal at once", async () => {
+    const instance = () => content.createCmsGetPublicPageHandler({ firestore: db, log: quiet, decisionCache: cache.createPublicDecisionCache() });
+    const change = async (body) => expect((await invoke(saveHandler(), { collection: "cmsPosts", id: "first", ...body })).code).toBe(200);
+    await change({ baseVersion: 1, publish: true, document: {} });
+    const catalog = post("/_publication.json");
+    const version = (reply) => (reply.body.receipt ?? reply.body.catalog.posts[0]).sourceVersion;
+    const built = await measured(instance(), catalog);
+    const taken = await measured(instance(), post("/_content-status.json"));
+    expect([taken.reads, taken.text]).toEqual([cache.VALIDATOR_PATHS.length + 1, built.text]);
+    await change({ baseVersion: 2, document: { title: "Second published title" } });
+    await change({ baseVersion: 3, publish: true, document: {} });
+    const published = await measured(instance(), catalog);
+    expect(version(published)).toBeGreaterThan(version(built));
+    const removal = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db,
+      requirePrincipalFn: async () => actor, log: quiet }), { collection: "cmsPosts", id: "first", baseVersion: 4, action: "unpublish" });
+    expect(removal.code, JSON.stringify(removal.body)).toBe(200);
+    expect((await measured(instance(), catalog)).body).not.toMatchObject({ receipt: { visible: true } });
   });
 
   it("reads shared media and its deployment fence once per detail or catalog transaction", async () => {

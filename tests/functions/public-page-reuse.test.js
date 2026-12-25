@@ -18,6 +18,21 @@ describe("how long a finished Page may be reused", () => {
     expect(finish()).toBe(start + 10 * minute);
   });
 
+  it("names the real next change without the ten minute limit", () => {
+    const end = (kind, ...times) => {
+      const transaction = {};
+      reuse.startPageReuse(transaction, start);
+      reuse.noteClockChange(transaction, ...times);
+      const result = reuse.finishPageReuse(transaction, { kind });
+      return [reuse.pageClockEnd(result), reuse.pageReuseUntil(result)];
+    };
+    const midnight = Date.parse("2026-12-24T05:00:00.000Z");
+    expect(end("page")).toEqual([midnight, start + 10 * minute]);
+    expect(end("page", at(90 * minute))).toEqual([start + 90 * minute, start + 10 * minute]);
+    expect(end("home-sources", at(90 * minute))).toEqual([start + 90 * minute, undefined]);
+    expect(end("gone")).toEqual([undefined, undefined]);
+  });
+
   it("ends at the first scheduled record, even when the reply leaves that record out", () => {
     const { transaction, finish } = read();
     reuse.noteRecordClock(transaction, { publishAt: at(7 * minute), published: { publishedAt: at(4 * minute) } });

@@ -39,7 +39,8 @@ const {
   sendJson,
 } = require("./lib/public-decision-cache");
 const { LARGE_FILE_BYTES, sendLargeFile } = require("./lib/large-file-reply");
-const { pageReuseUntil, keepPageReuse } = require("./lib/public-page-reuse");
+const { pageReuseUntil, pageClockEnd, keepPageReuse } = require("./lib/public-page-reuse");
+const { sharedDecisionName, readSharedDecision, writeSharedDecision } = require("./lib/public-shared-decision");
 const { timePublicRead, timeStage, noteReadSource } = require("./lib/public-read-timing");
 
 const SHARED_REBUILD_MS = 5_000;
@@ -109,14 +110,15 @@ function createCmsGetPublicPageHandler(deps = {}) {
   };
   // Reads the validator before the decision, so a stored decision is never
   // older than the validator key it is stored under. Errors are not stored.
-  const cachedDecision = async (req, res, requestKey, read, storable, duringSwitch = false) => {
+  const cachedDecision = async (req, res, requestKey, read, storable, { duringSwitch = false, shared = null } = {}) => {
     const validator = decisionCache ? await timeStage("validator", () => readPublicDecisionValidator(firestore)) : null;
     const send = (entry, body, gzip) => {
-      if (entry) res.set("x-njpbs-public-decision-valid-until", String(entry.expiresAt));
-      const digest = entry?.reuseUntil && publicDecisionDigest(validator);
+      const lease = entry && decisionCache.lease(entry);
+      if (lease) res.set("x-njpbs-public-decision-valid-until", String(lease.validUntil));
+      const digest = lease?.reuseUntil && publicDecisionDigest(validator);
       if (digest) {
         res.set("x-njpbs-public-decision-digest", digest);
-        res.set("x-njpbs-public-decision-reuse-until", String(entry.reuseUntil));
+        res.set("x-njpbs-public-decision-reuse-until", String(lease.reuseUntil));
         if (entry.removalDigest) res.set("x-njpbs-public-decision-removal-digest", entry.removalDigest);
       }
       return sendJson(req, res, body, entry?.gzip ?? gzip);
@@ -129,7 +131,31 @@ function createCmsGetPublicPageHandler(deps = {}) {
         return send(hit, null);
       }
     }
+    // A release in progress has no shared reply: its key can change at any moment.
+    const sharedName = validator?.cacheable ? shared : null;
     const rebuild = async () => {
+      if (sharedName) {
+        const stored = await timeStage("shared", () =>
+          readSharedDecision({
+            firestore,
+            name: sharedName,
+            requestKey,
+            validatorKey,
+            now: decisionCache.now(),
+            log,
+          }),
+        );
+        if (stored) {
+          noteReadSource("shared");
+          const { gzip, endsAt, hasReuse } = stored;
+          const entry = decisionCache.set(requestKey, validatorKey, undefined, {
+            gzip,
+            endsAt,
+            reuseUntil: hasReuse ? endsAt : undefined,
+          });
+          return { gzip, entry };
+        }
+      }
       noteReadSource("rebuilt");
       const result = await timeStage("read", read);
       if (!validatorKey || !storable(result)) return { result };
@@ -137,21 +163,37 @@ function createCmsGetPublicPageHandler(deps = {}) {
         const json = JSON.stringify(result);
         return [json, gzipSync(json)];
       });
-      // The admitted Post catalog follows validator documents. Page and Post
-      // projections also depend on publication times and keep the shorter TTL.
-      const postCatalog = validator.cacheable && result.kind === "receipts";
       const reuseUntil = pageReuseUntil(result);
+      // The admitted Post catalog follows only the validator documents. Home also has a clock, which
+      // names its next change. Without one (its newsletters failed) it keeps the TTL and is not shared.
+      const endsAt = result.kind === "receipts" ? null : pageClockEnd(result);
+      if (sharedName && endsAt !== undefined) {
+        const hasReuse = reuseUntil !== undefined;
+        await timeStage("share", () =>
+          writeSharedDecision({
+            firestore,
+            name: sharedName,
+            requestKey,
+            validatorKey,
+            gzip,
+            endsAt,
+            hasReuse,
+            log,
+          }),
+        );
+        return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, { gzip, reuseUntil, endsAt }) };
+      }
       // Home shows a new Post on the next request, so it always waits for its next version.
       const renewable = result.kind === "page" && result.receipt.pageId !== "home";
       const removalDigest = renewable ? publicRemovalDigest(validator, result.receipt) : null;
       return {
         body,
         gzip,
-        entry: decisionCache.set(requestKey, validatorKey, body, gzip, postCatalog, reuseUntil, removalDigest),
+        entry: decisionCache.set(requestKey, validatorKey, body, { gzip, reuseUntil, removalDigest }),
       };
     };
     const answer = (built) =>
-      built.body === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
+      built.gzip === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
     if (!validatorKey) return answer(await rebuild());
     // Equal requests share one rebuild. A request joins only after its own
     // validator read gives the key that the rebuild started under, so a
@@ -162,8 +204,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
     const open = flights.get(flightKey);
     if (open && Date.now() - open.startedAt < SHARED_REBUILD_MS) {
       noteReadSource("joined");
-      const shared = await timeStage("shared", () => open.work);
-      return answer(shared.body === undefined ? await rebuild() : shared);
+      const joined = await timeStage("joined", () => open.work);
+      return answer(joined.gzip === undefined ? await rebuild() : joined);
     }
     const flight = { startedAt: Date.now(), work: rebuild() };
     flights.set(flightKey, flight);
@@ -200,7 +242,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
       ["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId)
     ) {
       const body = JSON.stringify(result);
-      decisionCache.set(requestKey, validator.key, body, undefined, false, pageReuseUntil(result));
+      decisionCache.set(requestKey, validator.key, body, { reuseUntil: pageReuseUntil(result) });
     }
     return result;
   };
@@ -368,7 +410,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           JSON.stringify([pageStatus ? "page-status" : "page", path, rendererSha, method]),
           read,
           (result) => !["schedule-export", "schedule-unavailable"].includes(result.kind),
-          true,
+          { duringSwitch: true, shared: method === "GET" && !pageStatus ? sharedDecisionName(path) : null },
         );
       }
       if (req.body?.mode === "no-build-post-v1") {
@@ -431,7 +473,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
               return result;
             },
             (result) => ["pass", "post", "alias", "gone", "receipts"].includes(result.kind),
-            true,
+            { duringSwitch: true, shared: method === "GET" ? sharedDecisionName(decisionPath) : null },
           );
         }
         const result = await timeStage("authority", () =>
