@@ -41,6 +41,8 @@ jobs:
         run: python3 scripts/check-recovered-service-hashes.py
       - name: Verify private media routing bindings
         run: node --test site/worker-media-fanout/test.mjs
+      - name: Verify station subdomain redirects
+        run: node --test site/worker-subdomain-redirects/test.mjs
       - name: Install billing handler dependencies without scripts
         run: npm --prefix infrastructure/billing-kill-switch ci --ignore-scripts --no-audit --no-fund
       - name: Verify recovered billing contracts without credentials

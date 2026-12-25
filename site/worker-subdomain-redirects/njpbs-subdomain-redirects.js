@@ -4,8 +4,6 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // njpbs-subdomain-redirects.js
 var STATUS_CODE = 302;
 var HOST_REDIRECTS = {
-  "watch.njpbs.org": "/watch/",
-  "video.njpbs.org": "/video/",
   "live.njpbs.org": "/live/",
   "give.njpbs.org": "/give/",
   "donate.njpbs.org": "/give/",
@@ -24,6 +22,9 @@ __name(destinationPath, "destinationPath");
 var njpbs_subdomain_redirects_default = {
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.hostname === "video.njpbs.org") {
+      return Response.redirect(`https://watch.njpbs.org${url.pathname}${url.search}`, STATUS_CODE);
+    }
     const target = new URL(`https://njpbs.org${destinationPath(url.hostname.toLowerCase(), url.pathname)}`);
     target.search = url.search;
     return Response.redirect(target.toString(), STATUS_CODE);
