@@ -439,7 +439,8 @@ export interface EditorialBase {
   scheduledPublicationTransport?: "post-no-build-v1" | "page-no-build-v1";
   /**
    * Server-owned: the person who scheduled the content. It stays when the scheduler publishes or
-   * refuses the content, so that this person can be told. The next save removes it.
+   * refuses the content, so that this person can be told. The next save removes it, unless
+   * `scheduledPublishFailure` is still there.
    */
   scheduledBy?: string;
 }
