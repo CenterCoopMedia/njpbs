@@ -141,3 +141,20 @@ it("offers a column whose values are all missing", async () => {
   const list = await screen.findByLabelText("Add a number column (0 of 10)");
   expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual(["Choose a column", "Code", "Value"]);
 });
+
+it("still waits for a second file when a person reads the rows of the first one again", async () => {
+  render(<Form start={datasetTable()} />);
+  choose("Choose a CSV file", TOWN_CSV);
+  const again = await screen.findByRole("button", { name: "Read the rows" });
+  reading = [];
+  let finish: (text: string) => void = () => {};
+  const second = new File([""], "towns.csv");
+  Object.defineProperty(second, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [second] } });
+  fireEvent.click(again);
+  expect(reading).toEqual(["reading"]);
+  await new Promise((resolve) => setTimeout(resolve));
+  finish(TOWN_CSV.replace("6047.98", "7777"));
+  await waitFor(() => expect(reading).toEqual(["reading", "done"]));
+  expect(latest.rows[0].values[0]).toBe(7777);
+});

@@ -293,7 +293,7 @@ function useFileQueue(onReading: (state: FileReading) => void) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form closes
   }, []);
-  return function readNext(chosen: File, use: (source: TableFile) => boolean, refuse: (problems: string[]) => void) {
+  function readNext(chosen: File, use: (source: TableFile) => boolean, refuse: (problems: string[]) => void) {
     const queue = files.current;
     if (!queue.waiting++) {
       queue.unplaced = false;
@@ -309,7 +309,13 @@ function useFileQueue(onReading: (state: FileReading) => void) {
       }
       if (!--queue.waiting && !queue.closed) onReading(queue.unplaced ? "unplaced" : "done");
     });
-  };
+  }
+  /** The table holds the rows of the last file. A file that is still being read keeps its own turn. */
+  function placed() {
+    files.current.unplaced = false;
+    if (!files.current.waiting) onReading("done");
+  }
+  return { readNext, placed };
 }
 
 /** The form of a table release. Its rows only come from a file, so nobody types 564 towns. */
@@ -342,7 +348,7 @@ export function DatasetTableFields({
     latest.current = next;
     onChange(next);
   };
-  const readNext = useFileQueue(onReading);
+  const { readNext, placed } = useFileQueue(onReading);
   const section = useRef<HTMLFieldSetElement>(null);
   const removed = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -366,7 +372,7 @@ export function DatasetTableFields({
   function fill(source: TableFile) {
     try {
       fillFrom(source);
-      onReading("done");
+      placed();
     } catch (error) {
       setProblems(problemsOf(error));
     }

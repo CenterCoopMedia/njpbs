@@ -203,8 +203,9 @@ Some datasets are tables, such as one row for each town. Their CSV has other col
 - `group` has the source's own figures for a group of rows, such as a county.
 - `total` has the source's own total.
 
-The number columns come next, each with its unit in the title. Every row ends with the period,
-source, dates, method note, credit and license. In the JSON, `kind` is `table`, and `columns`, `rows`, `groups` and
+The number columns come next, each with its unit in the title. Every row has the period, source,
+dates and license after them. The last two columns, `method_note` and `credit`, are filled on the
+first row only. In the JSON, `kind` is `table`, and `columns`, `rows`, `groups` and
 `total` hold the same data.
 
 ### How often the data changes

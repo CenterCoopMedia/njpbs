@@ -1137,7 +1137,8 @@ export function DatasetLibraryDialog({
               </p>
               {isTableRelease(release) ? (
                 <DatasetTableFields
-                  key={uploadSession}
+                  // A discarded draft is another release, so a file for the current one ends here.
+                  key={`${uploadSession}-${viewingDiscarded}`}
                   value={release}
                   comparison={canChange ? tableComparison : undefined}
                   onReading={setFileReading}

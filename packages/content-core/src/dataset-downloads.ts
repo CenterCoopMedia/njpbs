@@ -128,7 +128,7 @@ const cell = (value: string | number | null | undefined) =>
 
 /**
  * One line for each row, then the figures of each group and the total. `row_type` tells them apart. Each line repeats
- * the period, source, dates, method note, credit and license, so a CSV shared alone keeps them.
+ * the period, source, dates and license, so a CSV shared alone keeps them. The method note and the credit can be long, so they stand on the first line only: 3,000 copies would not fit in the memory of the Worker.
  */
 function tableDownloadCsv(table: PublicTableRelease): string {
   const shared = [
@@ -141,10 +141,9 @@ function tableDownloadCsv(table: PublicTableRelease): string {
     table.source.url,
     table.releasedOn,
     table.verifiedOn,
-    table.methodNote,
-    table.reuse.note,
     table.reuse.license?.trim() ?? "",
   ];
+  const notes = [table.methodNote, table.reuse.note];
   const line = (type: string, id: string, name: string, group: string, values: (number | null)[]) => [
     type,
     id,
@@ -169,15 +168,19 @@ function tableDownloadCsv(table: PublicTableRelease): string {
       "source_url",
       "released_on",
       "verified_on",
+      "license",
       "method_note",
       "credit",
-      "license",
     ],
     ...table.rows.map((row) => line("row", row.id, row.name, row.group ?? "", row.values)),
     ...(table.groups ?? []).map((group) => line("group", "", group.name, group.name, group.values)),
     ...(table.total ? [line("total", "", table.total.name, "", table.total.values)] : []),
   ];
-  return lines.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+  return (
+    lines
+      .map((row, index) => [...row, ...(index === 0 ? [] : index === 1 ? notes : ["", ""])].map(cell).join(","))
+      .join("\r\n") + "\r\n"
+  );
 }
 
 /**

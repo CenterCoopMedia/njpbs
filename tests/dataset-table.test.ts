@@ -125,9 +125,12 @@ describe("table release", () => {
     expect(lines[6]).toContain('"total","","New Jersey","","10569.58"');
     const noted = datasetDownloadCsv(approved({ ...table(), methodNote: "Two bills a year.", reuse: { ...table().reuse, note: "Credit the state." } }));
     const { publisher, title, url } = table().source;
-    expect(lines[0]).toContain('"source_publisher","source_title","source_url","released_on","verified_on","method_note","credit","license"');
-    for (const line of noted.trimEnd().split("\r\n").slice(1))
-      expect(line).toContain(`"${publisher}","${title}","${url}","${table().releasedOn}","${table().verifiedOn}","Two bills a year.","Credit the state.",`);
+    expect(lines[0]).toContain('"source_publisher","source_title","source_url","released_on","verified_on","license","method_note","credit"');
+    const [first, ...others] = noted.trimEnd().split("\r\n").slice(1);
+    expect(first).toMatch(/,"Two bills a year\.","Credit the state\."$/);
+    for (const line of others) expect(line).toMatch(/,"",""$/);
+    for (const line of [first, ...others])
+      expect(line).toContain(`"${publisher}","${title}","${url}","${table().releasedOn}","${table().verifiedOn}",`);
     expect(datasetDownloadCsv(approved({ ...table(), columns: [{ ...table().columns[0], label: "=1+1" }, table().columns[1]] }))).toContain("\"'=1+1 (usd)\"");
     const json = JSON.parse(datasetDownloadJson(approved()));
     expect(json).toMatchObject({ schemaVersion: 1, license: null, kind: "table", rows: table().rows });
