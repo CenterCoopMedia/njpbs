@@ -89,19 +89,13 @@ async function savePreview(db, ref, job, changes, rendition) {
       // Ordinary originals can still be converting after a replacement is
       // promoted. Keep polling their exact execution, without publishing its
       // rendition onto the new file, until the provider settles.
-      if (
-        (job.phase === "running" || changes.phase === "running") &&
-        changes.phase !== "needs_reconciliation" &&
-        !terminal
-      ) {
+      if ((job.phase === "running" || changes.phase === "running") && !terminal) {
         tx.update(ref, { ...changes, updatedAt: new Date().toISOString() });
         return true;
       }
       // A failed status/start read is not proof that remote writes stopped.
       // This applies to the original as well as an isolated candidate.
-      const uncertain =
-        changes.phase === "needs_reconciliation" ||
-        (!terminal && (job.phase === "pending" || job.executionArn || current.executionArn));
+      const uncertain = !terminal && (job.phase === "pending" || job.executionArn || current.executionArn);
       tx.update(ref, { ...changes, phase: uncertain ? "needs_reconciliation" : "stale", active: false, leaseUntil: 0 });
       return false;
     }

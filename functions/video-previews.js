@@ -8,6 +8,7 @@ const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require(
 const { objectKeyWithinSource } = require("./lib/media-sources");
 const { PREVIEW_JOBS, claimPreview, savePreview, renditionState } = require("./lib/video-preview-job");
 const { createVideoPreviewProcessor } = require("./lib/video-preview-processor");
+const { SourceObjectError } = require("./lib/s3-media-source");
 const { safeStorageDiagnostic } = require("./lib/source-original-state");
 
 const ENABLED = defineString("CMS_MEDIA_PREVIEW_PROCESSING_ENABLED", { default: "false" });
@@ -32,6 +33,13 @@ function previewProcessorConfig() {
     controlRoleArn: CONTROL_ROLE.value(),
     workflowArn: WORKFLOW.value(),
   };
+}
+
+/** Why a job can never get its viewing copy, or null when the check got no answer about it. */
+function finalErrorCode(error) {
+  if (["original_archived", "original_restoring"].includes(error?.code)) return "original_archived";
+  if (error instanceof SourceObjectError) return "source_unavailable";
+  return error?.conversionEnded ?? null;
 }
 
 async function processPreviewTick({
@@ -76,19 +84,14 @@ async function processPreviewTick({
       }
     } catch (error) {
       // Provider errors may include private URLs. Persist only a fixed diagnostic code.
-      if (["original_archived", "original_restoring"].includes(error?.code)) {
-        await save(
-          { phase: "failed", active: false },
-          renditionState(job, "failed", { errorCode: "original_archived" }),
-        );
+      const errorCode = finalErrorCode(error);
+      if (errorCode) {
+        await save({ phase: "failed", active: false }, renditionState(job, "failed", { errorCode }));
         continue;
       }
+      // Without an answer the conversion can still run or be finished, so the next tick asks again.
       const failures = (job.failures ?? 0) + 1;
-      const terminal = failures >= 5;
-      await save(
-        { failures, ...(terminal ? { phase: "needs_reconciliation", active: false } : {}) },
-        terminal ? renditionState(job, "failed", { errorCode: "processing_failed" }) : undefined,
-      );
+      await save({ failures });
       logger.warn("Video preview step failed", {
         jobId: job.id,
         phase: job.phase,
@@ -96,7 +99,8 @@ async function processPreviewTick({
         status: Number.isInteger(error?.$metadata?.httpStatusCode) ? error.$metadata.httpStatusCode : null,
       });
     } finally {
-      await save({ leaseUntil: 0 });
+      // The query takes the job with the oldest check first.
+      await save({ leaseUntil: now() });
       jobs.push({ jobId: job.id, phase: job.phase });
     }
   }

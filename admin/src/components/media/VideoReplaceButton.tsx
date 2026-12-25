@@ -348,7 +348,8 @@ export function VideoReplaceButton({
       if (!alive.current) return;
       finishDialog();
       setStatus(undefined);
-      setProcessing(true);
+      // A first viewing copy replaces nothing. The video itself shows that it is being made.
+      setProcessing(confirming !== "viewing_copy" || asset.viewingCopy?.state === "ready");
       setPolling(true);
       setMessage("");
     } catch (cause) {
@@ -439,6 +440,7 @@ export function VideoReplaceButton({
   }
   if (!canReplace || asset.sourceId !== "video-library") return null;
   const pending = processing;
+  const copyState = asset.viewingCopy?.state;
   const migrationFailed = (status ? status.errorCode : asset.replacement?.errorCode) === "publication_refresh_failed";
   const errorCode = status ? status.errorCode : asset.replacement?.errorCode;
   const waiting = !pending && (status ? status.state : asset.replacement?.state) === "review";
@@ -518,7 +520,7 @@ export function VideoReplaceButton({
       ) : null}
       <Button
         ref={copyTrigger}
-        disabled={changeDisabled || asset.viewingCopy?.state !== "ready"}
+        disabled={changeDisabled || copyState === "processing"}
         onClick={() => {
           if (originalUnavailable) {
             setError("A new viewing copy needs the original file. Restore the original, then try again.");
@@ -573,8 +575,10 @@ export function VideoReplaceButton({
         </p>
         <p id={descriptionId}>
           {confirming === "viewing_copy" || (confirming === "rollback" && previousIsCopy)
-            ? "The original file, transcript, clips and placements stay the same. The current viewing copy stays in use until the other one is ready. You can then restore the copy it replaced for 14 days." +
-              watchFirst
+            ? copyState === "ready"
+              ? "The original file, transcript, clips and placements stay the same. The current viewing copy stays in use until the other one is ready. You can then restore the copy it replaced for 14 days." +
+                watchFirst
+              : "The original file, transcript, clips and placements stay the same. You can watch the video and make clips from it when the copy is ready."
             : `The video keeps its ID, metadata and placements. The current video stays live while the replacement processes.${watchFirst} One previous file is available for rollback for 14 days; replacing again removes that older rollback option. ${confirming === "rollback" ? "The previous file has its own transcript. Corrections to the current transcript do not move to it." : "If this video has a transcript, the new file gets a new one. Corrections to the current transcript do not move to it."}`}
         </p>
         <div className="media-form-actions">
@@ -661,9 +665,13 @@ export function VideoReplaceButton({
       <div className="video-replace-status">
         <p role="status">
           {statusMessage ||
-            (restoreNote
-              ? `You can restore the previous ${previousName}.`
-              : "Replace the original file, or make a new viewing copy from it.")}
+            (copyState === "processing"
+              ? "The viewing copy is being made."
+              : restoreNote
+                ? `You can restore the previous ${previousName}.`
+                : copyState === "ready"
+                  ? "Replace the original file, or make a new viewing copy from it."
+                  : "This video has no viewing copy. You can make one from the original file.")}
         </p>
         {waiting ? (
           <Button

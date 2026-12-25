@@ -473,9 +473,9 @@ describe("video replacement HTTP contract and processing boundary", () => {
       { phase: "running", executionArn: "fixture-original-workflow", leaseUntil: 0 }, previewJob.renditionState(pending, "processing"))).toBe(true);
     const running = await previewJob.claimPreview(db, jobRef, clock);
     expect(running).not.toBeNull();
-    await previewJob.savePreview(db, jobRef, running, { phase: "needs_reconciliation", active: false },
-      previewJob.renditionState(running, "failed", { errorCode: "processing_failed" }));
-    expect((await jobRef.get()).data()).toMatchObject({ phase: "needs_reconciliation", active: false });
+    await previewJob.savePreview(db, jobRef, running, { phase: "failed", active: false },
+      previewJob.renditionState(running, "failed", { errorCode: "conversion_failed" }));
+    expect((await jobRef.get()).data()).toMatchObject({ phase: "stale", active: false });
     const record = (await replacementRef().get()).data();
     const previousRef = replacementRef().collection("versions").doc(record.previousId);
     const retry = await start();
@@ -1487,7 +1487,7 @@ describe("a new viewing copy of the same original", () => {
     expect(await copies()).toHaveLength(1);
   });
 
-  it("refuses a request without permission, without a ready copy, during a file replacement or at capacity", async () => {
+  it("refuses a request without permission, during a file replacement or at capacity", async () => {
     await expect(request({}, { ...actor, principal: { id: actor.uid, grants: [] } })).rejects.toMatchObject({ status: 403 });
     await start();
     await expect(request()).rejects.toMatchObject({ status: 409 });
@@ -1495,9 +1495,81 @@ describe("a new viewing copy of the same original", () => {
     for (const row of await db.collection("mediaSourcePreviewJobs").listDocuments()) await row.delete();
     await Promise.all(Array.from({ length: 20 }, (_, index) => db.doc(`mediaSourcePreviewJobs/busy-${index}`).set({ active: true, actorUid: "other" })));
     await expect(request()).rejects.toMatchObject({ status: 503 });
-    await assetRef().update({ "rendition.state": "failed", "rendition.web": null, "rendition.poster": null });
-    await expect(request()).rejects.toMatchObject({ status: 409 });
     expect((await replacementRef().get()).exists).toBe(false);
+  });
+
+  describe("of a video without a ready copy", () => {
+    const jobRef = async () => db.doc(`mediaSourcePreviewJobs/${previewJob.previewIdentity((await assetRef().get()).data())}`);
+    /** The video as the last conversion left it, with the job of that conversion. */
+    async function withoutCopy(phase, changes = {}) {
+      const asset = (await assetRef().get()).data();
+      const job = { ...previewJob.pendingPreview(asset, clock), actorUid: "uploader", phase, active: false, failures: 5, ...changes };
+      await db.doc(`mediaSourcePreviewJobs/${job.id}`).set(job);
+      await assetRef().update({ rendition: previewJob.renditionState(job, "failed", { errorCode: "processing_failed" }) });
+      return job;
+    }
+    const workflowArn = "arn:aws:states:us-east-2:123456789012:stateMachine:fixture";
+    /** Runs the minute tick until the conversion has started and ended. Returns the names of the conversions that it started. */
+    async function convert({ alreadyStarted = false } = {}) {
+      const started = [];
+      const processor = previewProcessor.createVideoPreviewProcessor({ source, workflowArn }, {
+        s3: { send: async () => ({ VersionId: "original-v1", ContentLength: video.length }) },
+        client: { async send(command) {
+          if (command.constructor.name === "StartExecutionCommand") {
+            if (alreadyStarted) throw Object.assign(new Error("exists"), { name: "ExecutionAlreadyExists" });
+            started.push(command.input.name);
+            return {};
+          }
+          const job = (await (await jobRef()).get()).data(), prefix = `outputs/${job.id}/${job.attemptId}/`;
+          return { status: "SUCCEEDED", output: JSON.stringify({ id: job.id, attemptId: job.attemptId,
+            web: { objectKey: `${prefix}preview.mp4`, objectVersionId: "web-v2", sizeBytes: video.length, mimeType: "video/mp4", durationSeconds: 2 },
+            poster: { objectKey: `${prefix}preview-poster.0000000.jpg`, objectVersionId: "poster-v2", sizeBytes: 4, mimeType: "image/jpeg" } }) };
+        } },
+      });
+      for (let i = 0; i < 2; i++) await previews.processPreviewTick({ firestore: db, config: { source }, processor, now: () => clock });
+      return started;
+    }
+
+    it("makes one after a conversion that failed, as a new attempt and without a version to restore", async () => {
+      const failed = await withoutCopy("failed");
+      expect(await request()).toMatchObject({ viewingCopy: { state: "processing" } });
+      expect(await convert()).toHaveLength(1);
+      const after = (await assetRef().get()).data();
+      expect(after).toMatchObject({ version: 1, rendition: { state: "ready" } });
+      expect(attempt(after)).not.toBe(failed.attemptId);
+      expect(after).not.toHaveProperty("replacement");
+      expect((await replacementRef().get()).exists).toBe(false);
+      expect((await db.collection("admin_logs").get()).docs.map(row => row.data())).toEqual([expect.objectContaining({
+        actorUid: actor.uid, action: "media.video.viewing_copy.request", before: { state: "failed" }, after: { attemptId: attempt(after) } })]);
+    });
+
+    it("makes one for a video that never had a conversion", async () => {
+      await assetRef().update({ rendition: null });
+      await request(); await convert();
+      expect((await assetRef().get()).data().rendition.state).toBe("ready");
+    });
+
+    it.each(["running", "pending"])("finds a conversion that finished after its %s job gave up, without a second one", async (last) => {
+      const job = await withoutCopy("needs_reconciliation");
+      if (last === "running") await (await jobRef()).update({ executionArn: previewProcessor.executionArn(workflowArn, job) });
+      await request();
+      expect(await convert({ alreadyStarted: true })).toEqual([]);
+      expect((await assetRef().get()).data().rendition).toMatchObject({ state: "ready", attemptId: job.attemptId });
+    });
+
+    it("joins repeated requests, and refuses one at capacity, of an old version or during a file replacement", async () => {
+      await withoutCopy("failed");
+      await expect(request({ expectedVersion: 99 })).rejects.toMatchObject({ status: 409 });
+      await Promise.all([1, 2].map(index => db.doc(`mediaSourcePreviewJobs/busy-${index}`).set({ active: true, actorUid: actor.uid })));
+      await expect(request()).rejects.toMatchObject({ status: 429 });
+      for (const index of [1, 2]) await db.doc(`mediaSourcePreviewJobs/busy-${index}`).delete();
+      await Promise.all(Array.from({ length: 3 }, () => request()));
+      expect(await convert()).toHaveLength(1);
+
+      await withoutCopy("failed");
+      expect((await start()).statusCode).toBe(200);
+      await expect(request()).rejects.toMatchObject({ status: 409 });
+    });
   });
 
   it.each(["transcript", "alignment", "clip"])("waits for a %s that started during the conversion, then switches", async kind => {
