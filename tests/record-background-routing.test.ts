@@ -92,9 +92,9 @@ it.each(marker.ownedPaths)("a durable withdrawal wins over cached bytes and stat
   expect(response!.headers.get("x-njpbs-durable-withdrawal-operation")).toBe(marker.operationId);
   expect(response!.headers.get("x-njpbs-withdrawal-revision")).toBe(String(marker.revision));
 });
-it("keeps withdrawn records absent with a disabled capability and no private RPC", async () => {
+it("shows no copy of a record that was withdrawn once with a disabled capability and no private RPC", async () => {
   const h = harness(false); h.setAuthority({ owned: true, withdrawal: marker });
-  expect((await h.request())?.status).toBe(410); expect(h.calls).toBe(0);
+  expect((await h.request())?.status).toBe(503); expect(h.calls).toBe(0);
 });
 it("observes a first durable withdrawal during an in-flight family read", async () => {
   const h = harness(); h.duringDecision(() => h.setAuthority({ owned: true, withdrawal: marker }));

@@ -5,7 +5,8 @@ import { createPublicContentLastGood, lastGoodObjectKey, reportLastGoodRetention
 import { createNoBuildPageWorker } from "../../workers/src/no-build-page-worker";
 import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
-import type { NoBuildPostReply } from "../../cms-api/src/index";
+import type { NoBuildPageReply, NoBuildPostReply } from "../../cms-api/src/index";
+import { now, publishedPageRead } from "../../site/tests/fixtures/published-pages/fixtures";
 import postFixture from "../../site/tests/fixtures/shadow-posts/post.json";
 import type { Withdrawal } from "../../workers/src/durable-post-withdrawals";
 import type { RecordWithdrawal } from "../../workers/src/durable-record-withdrawals";
@@ -751,11 +752,117 @@ it.each(["known", "unknown"])("does not return an old record when withdrawal arr
     return { owned: true, withdrawal: marker };
   } });
   const result = await worker.fetch(new Request(target.origin + path));
-  expect(result!.status).toBe(410);
-  expect(result!.headers.get("x-njpbs-content-source")).toBe("durable-record-withdrawal");
-  expect(result!.headers.get("x-njpbs-publication-operation")).toBe("B".repeat(20));
-  expect(result!.headers.get("x-njpbs-withdrawal-revision")).toBe("1000");
-  if (final === "unknown") expect(markerReads).toBe(2);
+  // The CMS is silent, so the entry cannot say alone that the record is gone (#2429).
+  expect(result!.status).toBe(503);
+  expect(await result!.text()).not.toContain("Verified");
+  if (final === "unknown") expect(markerReads).toBeGreaterThan(1);
+});
+
+describe.each(["Page", "Program"])("a %s that was withdrawn once, while the CMS is silent", kind => {
+  const page = (text: string) => `<!doctype html><html><body>${text}</body></html>`;
+  const path = kind === "Page" ? "/contact/" : "/programs/existing-record/";
+  const marker = (operation: string, revision: number) => ({ pageId: "contact", recordId: "existing-record", family: "programs" as const,
+    operationId: operation.repeat(20), sourceVersion: 8, revision, ownedPaths: [path], verifiedAt: 1 });
+  const first = marker("B", 1000), second = marker("C", 1002);
+  const answer = (generation: number, visible = true) => ({ generation, visible });
+  type State = { marker: typeof first | null; reply: ReturnType<typeof answer> | null; text: string; lost?: boolean };
+  function harness(readAbsence?: (path: string) => Promise<boolean>) {
+    const { lastGood, entries, store } = setup();
+    const pending: Promise<unknown>[] = [];
+    const state: State = { marker: null, reply: null, text: "" };
+    let reads = 0;
+    const cms = () => { if (!state.reply) throw new Error("CMS unavailable"); return state.reply; };
+    const fetchAsset = async (asset: Request) => new URL(asset.url).pathname === "/_publication.json"
+      ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 7 }) : new Response("Assets copy");
+    const waitUntil = (task: Promise<unknown>) => { pending.push(task); };
+    const create = (ready = true) => kind === "Page"
+      ? createNoBuildPageWorker({ target, rendererSha, rendererReady: ready, lastGood, waitUntil, fetchAsset, readAbsence, now: () => now,
+          cache: { async match() { return undefined; }, async put() {} }, readWithdrawal: async () => state.marker,
+          render: async () => page(state.text),
+          getDecision: async (): Promise<NoBuildPageReply> => {
+            if (state.lost && ++reads % 2 === 0) throw new Error("CMS stopped during the read");
+            const { generation, visible } = cms(), published = publishedPageRead("contact", rendererSha);
+            return { kind: visible ? "page" : "gone", ...(visible ? { published } : {}), receipt: { schemaVersion: 1, pageId: "contact",
+              operationId: "D".repeat(20), rendererSha, sourceVersion: published.page.sourceVersion, snapshotDigest: "b".repeat(64),
+              contextDigest: published.sourceSeal.contextDigest, path, ownedPaths: [path], generation, operationGeneration: generation,
+              codeGeneration: 7, visible, admissionRevision: 1 } };
+          } })
+      : postWorker(lastGood, { waitUntil, fetchAsset, readAbsence, recordRendererReady: ready, authorityScope: {},
+          // With working writes and no reads, every answer loses its fence.
+          ...(state.lost ? { cache: { async match() { return undefined; }, async put() {} } } : {}),
+          readRecordAuthority: async () => ({ owned: true, withdrawal: state.marker }),
+          getDecision: async (): Promise<NoBuildPostReply> => {
+            const { generation, visible } = cms();
+            return { kind: "background", status: visible ? 200 : 410, bytes: visible ? btoa(page(state.text)) : "", headers: {
+              ...(visible ? { "content-type": "text/html; charset=utf-8", "x-njpbs-html-sha256": sha(page(state.text)) } : { "cache-control": "no-store" }),
+              "x-njpbs-public-context-revision": "1", "x-njpbs-background-context-sha256": "b".repeat(64),
+              "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-background-state": "current",
+              "x-njpbs-background-purge-tag": "njpbs-post-background", "x-njpbs-record-id": "existing-record",
+              "x-njpbs-record-family": "programs", "x-njpbs-record-generation": String(generation), "x-njpbs-source-version": "9",
+              "x-njpbs-record-visible": String(visible) } };
+          } }).worker;
+    const read = async (next: Partial<State>, ready = true) => {
+      Object.assign(state, next);
+      // A new Worker each time: no decision from an earlier read counts.
+      const result = (await create(ready).fetch(new Request(target.origin + path)))!;
+      const text = await result.text();
+      await Promise.all(pending.splice(0));
+      return { status: result.status, text: text.replace("Page unavailable", "Content is being updated."),
+        source: result.headers.get("x-njpbs-content-source") };
+    };
+    return { read, state, entries, store };
+  }
+  const refused = { status: 503, text: "Content is being updated.", source: null };
+  const copyOf = (text: string) => ({ status: 200, text: page(text), source: "r2-last-good" });
+
+  it("shows the copy from after the republish, and refuses it after a new withdrawal", async () => {
+    const { read } = harness();
+    expect(await read({ marker: first, reply: answer(1001), text: "Public again" })).toMatchObject({ status: 200, text: page("Public again") });
+    expect(await read({ reply: null })).toEqual(copyOf("Public again"));
+    // A Worker whose renderer does not match its release cannot ask the CMS either.
+    expect(await read({}, false)).toEqual(copyOf("Public again"));
+    expect(await read({ marker: second })).toEqual(refused);
+    expect(await read({}, false)).toEqual(refused);
+  });
+
+  it("refuses a copy from before the withdrawal, and never uses Assets", async () => {
+    const { read } = harness();
+    expect((await read({ reply: answer(999), text: "Before" })).status).toBe(200);
+    expect(await read({ reply: null })).toEqual(copyOf("Before"));
+    expect(await read({ marker: first })).toEqual(refused);
+  });
+
+  it("answers 410 for a withdrawn one when the content record can be read", async () => {
+    let unpublished = false;
+    const { read } = harness(async () => unpublished);
+    await read({ marker: first, reply: answer(1001), text: "Public again" });
+    expect(await read({ reply: null })).toEqual(copyOf("Public again"));
+    unpublished = true;
+    expect(await read({})).toMatchObject({ status: 410, text: "" });
+  });
+
+  it("refuses the copy when the CMS said gone in a read that did not end", async () => {
+    const { read } = harness();
+    await read({ marker: first, reply: answer(1001), text: "Public again" });
+    // A public answer allows the copy; an absence does not.
+    expect(await read({ lost: true })).toEqual(copyOf("Public again"));
+    expect(await read({ reply: answer(1002, false) })).toEqual(refused);
+  });
+
+  it("answers 410 when the CMS says gone, and when its answer is older than the withdrawal", async () => {
+    const { read } = harness();
+    await read({ marker: first, reply: answer(1001), text: "Public again" });
+    expect((await read({ marker: second })).status).toBe(410);
+    expect((await read({ reply: answer(1002, false) })).status).toBe(410);
+  });
+
+  it("refuses the copy when a withdrawal arrives during its read", async () => {
+    const { read, state, store } = harness();
+    await read({ marker: first, reply: answer(1001), text: "Public again" });
+    const get = store.get;
+    store.get = async key => { const object = await get(key); state.marker = second; return object; };
+    expect(await read({ reply: null })).toEqual(refused);
+  });
 });
 
 it.each(["stale", "old renderer", "wrong family", "hidden"])("does not retain a record with %s proof", async mode => {
