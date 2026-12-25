@@ -507,7 +507,8 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
       sending = true;
       refreshSubmitState();
       const submitGen = openGeneration;
-      const sentText = descEl.value;
+      const readDraft = () => JSON.stringify([new FormData(form).get("category"), descEl.value, emailEl.value]);
+      const sentDraft = readDraft();
       submitEl.textContent = "Sending...";
       setStatus("", "");
 
@@ -519,9 +520,9 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
         });
         const data = await res.json().catch(() => ({}));
         const accepted = Boolean(res.ok && data && data.success);
-        // A sent report must not come back on the next open. Text that changed
+        // A sent report must not come back on the next open. A draft that changed
         // after the send began was not sent, and a reopened dialog is a new session.
-        if (accepted && descEl.value === sentText && (submitGen === openGeneration || !modal.isOpen)) {
+        if (accepted && readDraft() === sentDraft && (submitGen === openGeneration || !modal.isOpen)) {
           reportForm.reset();
           showCount();
         }

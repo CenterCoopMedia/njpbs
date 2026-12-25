@@ -516,6 +516,22 @@ describe("report dialog typed text", () => {
     trigger.click();
     expect(description.value).toBe(expected);
   });
+
+  it("keeps a draft whose email address changed during an accepted send", async () => {
+    const sending = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => sending.promise),
+    );
+    const { trigger, dialog, description, email, send } = openWithText();
+    await send();
+    email.value = "other@example.org";
+    sending.resolve(accepted());
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(dialog.open).toBe(false);
+    trigger.click();
+    expect([description.value, email.value]).toEqual([typed, "other@example.org"]);
+  });
 });
 
 describe("report dialog fail-safe defaults", () => {
