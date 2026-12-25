@@ -107,6 +107,16 @@ if (!title || description === undefined) {
   .public-article__head:not(.public-article__head--faded):has(.cms-hero-background__image) .public-article__head-inner {
     padding-block: clamp(2.5rem, 5vw, 4rem);
   }
+  /* A page that is a list shows its first entries in the first window. */
+  .public-article:has(:global(.coverage-list))
+    .public-article__head:not(.public-article__head--faded):has(.cms-hero-background__image) {
+    min-height: clamp(12rem, 18vw, 16rem);
+  }
+  .public-article:has(:global(.coverage-list))
+    .public-article__head:not(.public-article__head--faded):has(.cms-hero-background__image)
+    .public-article__head-inner {
+    padding-block: 2rem;
+  }
   h1 {
     margin: 0;
     color: var(--text);
