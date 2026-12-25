@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaInspector, type MediaInspectorProps } from "../src/components/media/MediaInspector";
@@ -432,4 +433,19 @@ it("puts an earlier file back into use after a question, and lists the files aga
   view.rerender(<MediaInspector {...props} onUseEarlierFile={onUseEarlierFile}
     asset={{ ...replaced, url: "https://media.example.org/old.jpg", etag: "later", fileReplacedAt: "2026-12-05T15:00:00.000Z" }} />);
   expect(await within(list).findByRole("button", { name: "Use another.jpg again" })).toBeEnabled();
+});
+
+it("shows an unsent comment with the changed details before a reload replaces the panel", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(
+    JSON.stringify({ success: true, comments: [], nextCursor: null }), { status: 200, headers: { "Content-Type": "application/json" } })));
+  const onReload = vi.fn();
+  const saveMetadata = vi.fn(async () => { throw new HttpError(412, "Reload before saving."); });
+  render(<MediaInspector {...commonProps} docked getIdToken={async () => "staff-token"} onReload={onReload} saveMetadata={saveMetadata} />);
+  fireEvent.change(await screen.findByRole("textbox", { name: "New comment", hidden: true }), { target: { value: "Crop the left edge" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Control room" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reload asset" }));
+  expect(onReload).not.toHaveBeenCalled();
+  confirmLoadSaved("Control room\nCrop the left edge");
+  expect(onReload).toHaveBeenCalledOnce();
 });

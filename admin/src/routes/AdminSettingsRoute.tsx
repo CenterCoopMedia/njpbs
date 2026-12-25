@@ -10,6 +10,7 @@ import {
   type StoryCtaSettingsTransport,
 } from "../components/StoryCtaSettings";
 import type { StoryCtasSettingsValues } from "../../../packages/content-core/src/story-cta-rules";
+import { LoadSavedVersion } from "../components/LoadSavedVersion";
 import { SettingsWorkspace, useSettingsDirty } from "../components/SettingsWorkspace";
 import { ConnectedLiveProductionDevices } from "../components/LiveProductionDevices";
 import type { LoadedRecord } from "../components/EditorWorkspace";
@@ -279,9 +280,15 @@ export function AdminSettingsForm({ load, save: saveSetting }: BannerSettingsTra
         {saveState === "conflict" ? (
           <InlineMessage tone="error">
             <p>This setting changed after you opened it.</p>
-            <Button type="button" variant="primary" onClick={() => setAttempt((value) => value + 1)}>
+            <LoadSavedVersion
+              variant="primary"
+              unsaved={draft !== loadState.heading}
+              draft={draft}
+              saved={loadState.heading}
+              onLoad={() => setAttempt((value) => value + 1)}
+            >
               Reload saved heading
-            </Button>
+            </LoadSavedVersion>
           </InlineMessage>
         ) : null}
         {saveState === "error" ? (
@@ -454,9 +461,15 @@ export function MilestoneSettingsForm({ loadSettings, loadStatus, save: saveSett
         {saveState === "conflict" ? (
           <InlineMessage tone="error">
             <p>This setting changed after you opened it.</p>
-            <Button type="button" variant="primary" onClick={() => setAttempt((value) => value + 1)}>
+            <LoadSavedVersion
+              variant="primary"
+              unsaved={draft !== loadState.milestoneNumber}
+              draft={draft}
+              saved={loadState.milestoneNumber}
+              onLoad={() => setAttempt((value) => value + 1)}
+            >
               Reload saved milestone
-            </Button>
+            </LoadSavedVersion>
           </InlineMessage>
         ) : null}
         {saveState === "error" ? (

@@ -41,6 +41,7 @@ import { ActionControl } from "./ui/ActionControl";
 import { Icon, type IconName } from "./ui/Icon";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
+import { LoadSavedVersion } from "./LoadSavedVersion";
 import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import "./CoverageLabelsSettings.css";
 import "./UnderwritingSettings.css";
@@ -601,7 +602,14 @@ export function UnderwritingSettings({
           {conflict ? (
             <div>
               <p>Your local changes are still here. Reloading replaces them with the saved bookings.</p>
-              <Button onClick={() => setAttempt((value) => value + 1)}>Reload saved bookings</Button>
+              <LoadSavedVersion
+                unsaved={dirty || dateDraft}
+                draft={draft}
+                saved={ready.values}
+                onLoad={() => setAttempt((value) => value + 1)}
+              >
+                Reload saved bookings
+              </LoadSavedVersion>
             </div>
           ) : null}
         </div>

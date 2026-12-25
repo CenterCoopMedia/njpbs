@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -748,6 +749,7 @@ describe("private video library", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "My title" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     fireEvent.click(await screen.findByRole("button", { name: "Reload details" }));
+    confirmLoadSaved("My title");
     expect(listSourceMedia).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
     await waitFor(() => expect(screen.getByRole("button", { name: card("Updated by a colleague") })).toHaveFocus());
@@ -1551,6 +1553,7 @@ describe("private video library", () => {
     await waitFor(() => expect(reads).toBeGreaterThan(0));
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     fireEvent.click(await screen.findByRole("button", { name: "Reload details" }));
+    confirmLoadSaved("My title");
     const player = await screen.findByLabelText("Preview News update") as HTMLVideoElement;
     Object.defineProperty(player, "duration", { configurable: true, value: 90 });
     fireEvent.loadedMetadata(player);
@@ -1582,6 +1585,7 @@ describe("private video library", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${label}`) }));
     await waitFor(() => expect(createSourceMediaRead).toHaveBeenCalledWith("staff-token", source.id, asset.id, label === "Original video" ? "download" : "download_web"));
     fireEvent.click(reload);
+    confirmLoadSaved("My title");
     await waitFor(() => expect(screen.getByRole("button", { name: "Download" })).toBeEnabled());
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Close" })[0]).toBeEnabled());
     await act(async () => { pending.resolve(mediaRead(label === "Original video" ? "download" : "download_web", asset.id)); });
@@ -1605,6 +1609,7 @@ describe("private video library", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "My title" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     fireEvent.click(await screen.findByRole("button", { name: "Reload details" }));
+    confirmLoadSaved("My title");
     await waitFor(() => expect(screen.getByLabelText("Preview News update")).toHaveAttribute("src", "https://media.example.test/preview-2"));
     expect(reads).toBe(2);
   });
@@ -1634,6 +1639,7 @@ describe("private video library", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     expect(await screen.findByText("This video changed. Reload its current details before saving.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reload details" }));
+    confirmLoadSaved("My newsroom title");
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Current newsroom title");
     expect(screen.getByRole("combobox", { name: "Rights review" })).toHaveValue("complete");
     expect(listSourceMedia).toHaveBeenCalledTimes(1);

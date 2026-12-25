@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ContentQuickEdit, type ContentQuickEditTarget } from "../src/components/ContentQuickEdit";
@@ -206,6 +207,19 @@ describe("ContentQuickEdit", () => {
     rerender(view(6));
     expect(api.loadRecord).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved title");
+  });
+
+  it("asks before a reload replaces unsaved quick edits", async () => {
+    const api = postApi({
+      saveRecordMetadata: vi.fn(async () => { throw Object.assign(new Error("Changed"), { status: 409 }); }),
+    });
+    renderQuickEdit(api, { kind: "post", recordId: "post-1" });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Unsaved title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save quick edits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload quick edit" }));
+    expect(api.loadRecord).toHaveBeenCalledTimes(1);
+    confirmLoadSaved("Unsaved title");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Station update"));
   });
 
   it("registers unsaved fields with the shared content exit guard", async () => {

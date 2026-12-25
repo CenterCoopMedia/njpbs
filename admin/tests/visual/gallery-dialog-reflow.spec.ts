@@ -79,3 +79,21 @@ test("Gallery native tab order reveals every control at 320px and 200% text", as
   expect(names).toContain("Remove image 12 from gallery");
   expect(names).toContain("Done");
 });
+
+for (const [width, height, text] of [[390, 844, 100], [844, 390, 100], [390, 440, 200], [320, 440, 200]]) {
+  test(`The saved-version question keeps the text and each answer reachable at ${width}x${height}, ${text}% text`, async ({ page }) => {
+    await openSpecimen(page, { id: "load-saved-version", title: "Load the saved version", width, presentation: "text" }, { normalizeGeneratedIds: false });
+    await page.setViewportSize({ width, height });
+    await page.addStyleTag({ content: `html { font-size: ${text}%; }` });
+    await page.evaluate(async () => { await document.fonts.ready; await new Promise(requestAnimationFrame); });
+    const dialog = page.getByRole("dialog", { name: "Load the saved version?", exact: true });
+    const edges = await dialog.boundingBox();
+    expect(edges!.y).toBeGreaterThanOrEqual(0);
+    expect(edges!.y + edges!.height).toBeLessThanOrEqual(height);
+    for (const name of ["Copy my text", "Keep editing", "Load the saved version"]) {
+      const control = dialog.getByRole("button", { name, exact: true });
+      await control.focus();
+      await expectFullyVisible(control);
+    }
+  });
+}

@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { useLayoutEffect, type ReactNode } from "react";
 import { LOCKED_MENU_REASON } from "../src/lib/media-tile-actions";
 import { readFileSync } from "node:fs";
@@ -2602,6 +2603,7 @@ describe("MediaRoute", () => {
     const callsBeforeReload = mocks.list.mock.calls.length;
     mocks.list.mockResolvedValue(selection([freshAsset]));
     fireEvent.click(screen.getByRole("button", { name: "Reload asset" }));
+    confirmLoadSaved("Stale local name\nstale-control-room.png");
 
     await waitFor(() =>
       expect(mocks.list.mock.calls.length).toBeGreaterThan(callsBeforeReload),
@@ -3829,6 +3831,7 @@ describe("MediaRoute images grid", () => {
     expect(await within(viewer).findByText("This asset changed. Reload it before saving.")).toBeInTheDocument();
     mocks.list.mockRejectedValueOnce(new Error("Network failed"));
     fireEvent.click(within(viewer).getByRole("button", { name: "Reload asset" }));
+    confirmLoadSaved("Unsaved name");
     expect(await within(viewer).findByText("The media asset could not be reloaded. Try again.")).toBeInTheDocument();
     expect(mocks.list.mock.calls.at(-1)?.[1]).toMatchObject({ categories: [], kinds: [], q: "", assetIds: [asset.id] });
     expect(within(viewer).getByRole("textbox", { name: "Title" })).toHaveValue("Unsaved name");
@@ -3934,6 +3937,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
     expect(await within(viewer).findByText("This asset changed. Reload it before saving.")).toBeInTheDocument();
     fireEvent.click(within(viewer).getByRole("button", { name: "Reload asset" }));
+    confirmLoadSaved("Unsaved name");
     await waitFor(() => expect(within(viewer).getByRole("textbox", { name: "Title" })).toBeDisabled());
     expect(within(viewer).getByRole("button", { name: "Save details" })).toBeDisabled();
     await act(async () => { finishReload(selection([{ ...asset, name: "Fresh name", etag: '"fresh"' }])); });

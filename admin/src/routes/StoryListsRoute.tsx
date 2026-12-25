@@ -1,3 +1,4 @@
+import { LoadSavedVersion } from "../components/LoadSavedVersion";
 import {
   useCallback,
   useEffect,
@@ -647,7 +648,19 @@ function StoryListActions({
         {problem ? (
           <InlineMessage tone="error">
             <p>{problem.text}</p>
-            {problem.conflict ? <Button onClick={draft.reload}>Reload the list</Button> : null}
+            {problem.conflict ? (
+              <LoadSavedVersion
+                unsaved={dirty}
+                draft={{
+                  name: draft.name,
+                  added: stories.filter((story) => !baseline.ids.includes(story.id)).map((story) => story.title),
+                }}
+                saved={{ name: baseline.name }}
+                onLoad={draft.reload}
+              >
+                Reload the list
+              </LoadSavedVersion>
+            ) : null}
           </InlineMessage>
         ) : notice && !dirty ? (
           <InlineMessage tone="success">{notice}</InlineMessage>

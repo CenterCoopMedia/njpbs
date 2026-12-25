@@ -14,6 +14,7 @@ import {
   type VoiceoverTake,
 } from "../lib/voiceovers";
 import type { ExitSaveOutcome } from "../lib/exit-save";
+import { LoadSavedVersion } from "../components/LoadSavedVersion";
 import { Button, EmptyState, InlineMessage, Panel, Textarea } from "../components/ui/Primitives";
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
 import { VoiceoverListenButton, VoiceoverPlayer } from "../components/VoiceoverPlayer";
@@ -1016,9 +1017,15 @@ function VoiceoverLibrarySurface({
                       ) : null}
                       {review.status === "conflict" ? (
                         <div className="voiceover-conflict-actions">
-                          <Button onClick={() => void refreshReview(take.id, false)} variant="ghost">
+                          <LoadSavedVersion
+                            variant="ghost"
+                            unsaved
+                            draft={review.notes}
+                            saved={library?.reviews[take.id]?.notes}
+                            onLoad={() => void refreshReview(take.id, false)}
+                          >
                             Reload saved review
-                          </Button>
+                          </LoadSavedVersion>
                           <Button onClick={() => void refreshReview(take.id, true)} variant="secondary">
                             Retry my choices
                           </Button>

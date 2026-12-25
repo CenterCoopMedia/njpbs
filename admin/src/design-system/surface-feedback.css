@@ -261,6 +261,13 @@
   box-shadow: var(--shadow-auth);
 }
 
+/* A question that holds the person's own text can be taller than a short screen. It then scrolls
+   inside the scrim, so every answer stays reachable. */
+.leave-guard-overlay > .leave-guard-dialog {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
 .leave-guard-dialog h2 {
   margin: 0 0 var(--space-3);
 }

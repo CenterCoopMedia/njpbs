@@ -1,3 +1,4 @@
+import { LoadSavedVersion } from "./LoadSavedVersion";
 import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { EditorFrameHeader } from "./EditorFrameHeader";
 import { useSettingsPublication } from "../hooks/useSettingsPublication";
@@ -456,9 +457,14 @@ export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChro
           {actionState.type === "conflict" ? (
             <InlineMessage tone="error">
               <p>This setting changed after you opened it.</p>
-              <Button type="button" onClick={() => setAttempt((value) => value + 1)}>
+              <LoadSavedVersion
+                unsaved={dirty}
+                draft={values}
+                saved={loadState.values}
+                onLoad={() => setAttempt((value) => value + 1)}
+              >
                 Reload saved header
-              </Button>
+              </LoadSavedVersion>
             </InlineMessage>
           ) : null}
           {actionState.type === "save-error" ? (

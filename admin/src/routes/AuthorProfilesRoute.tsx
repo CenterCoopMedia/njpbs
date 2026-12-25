@@ -3,6 +3,7 @@ import { InfoTooltip } from "../components/ui/InfoTooltip";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
+import { LoadSavedVersion } from "../components/LoadSavedVersion";
 import { AuthorProfileFields, AuthorProfilePreview } from "../components/AuthorProfileFields";
 import { useHeldPhotoGuard } from "../components/HeldPhotoLeaveGuard";
 import { AuthorPageControls } from "../components/AuthorPageControls";
@@ -26,6 +27,7 @@ import type { AuthorPhotoRightsBasis } from "../../../packages/content-core/src/
 import {
   authorProfileFormChanged,
   authorProfileFormFromProfile,
+  authorProfileFormText,
   emptyAuthorProfileForm,
   validateAuthorProfileForm,
   type AuthorProfileFieldName,
@@ -143,6 +145,11 @@ function AuthorProfilesSurface() {
     setLinkedUid("");
   }, []);
 
+  // The saved version of the open profile comes back into the form with the list.
+  function reloadProfile() {
+    void load(selected?.authorId);
+  }
+
   function closeProfile() {
     setSelected(null);
     if (linkedAuthorId)
@@ -153,28 +160,37 @@ function AuthorProfilesSurface() {
       });
   }
 
-  const load = useCallback(async () => {
-    setLoadState("loading");
-    setLoadError(null);
-    try {
-      const token = await getIdToken();
-      const response = linkedAuthorId
-        ? await cmsListAuthorProfiles(token, { authorId: linkedAuthorId })
-        : await cmsListAuthorProfiles(token);
-      if (linkedAuthorId) {
-        const profile = response.profiles.find((entry) => entry.authorId === linkedAuthorId);
-        if (!profile) throw new Error("That author profile could not be found.");
-        open(profile);
+  const load = useCallback(
+    async (reopenAuthorId?: string) => {
+      setLoadState("loading");
+      setLoadError(null);
+      try {
+        const token = await getIdToken();
+        const response = linkedAuthorId
+          ? await cmsListAuthorProfiles(token, { authorId: linkedAuthorId })
+          : await cmsListAuthorProfiles(token);
+        const openId = linkedAuthorId ?? reopenAuthorId;
+        let profile = openId ? response.profiles.find((entry) => entry.authorId === openId) : undefined;
+        // A profile from a later page of the list is not in this answer, so it is read on its own.
+        if (!profile && openId && !linkedAuthorId) {
+          const own = await cmsListAuthorProfiles(token, { authorId: openId });
+          profile = own.profiles.find((entry) => entry.authorId === openId);
+        }
+        if (linkedAuthorId && !profile) throw new Error("That author profile could not be found.");
+        if (profile) open(profile);
+        // A profile that no longer exists must not stay open with its old text.
+        else if (openId) setSelected(null);
+        setProfiles(response.profiles);
+        setLinkableUsers(response.linkableUsers ?? []);
+        setNextCursor(response.nextCursor);
+        setLoadState("ready");
+      } catch (error) {
+        setLoadError(errorMessage(error, "Staff profiles could not be opened. Try again."));
+        setLoadState("error");
       }
-      setProfiles(response.profiles);
-      setLinkableUsers(response.linkableUsers ?? []);
-      setNextCursor(response.nextCursor);
-      setLoadState("ready");
-    } catch (error) {
-      setLoadError(errorMessage(error, "Staff profiles could not be opened. Try again."));
-      setLoadState("error");
-    }
-  }, [getIdToken, linkedAuthorId, open]);
+    },
+    [getIdToken, linkedAuthorId, open],
+  );
 
   useEffect(() => {
     void load();
@@ -675,12 +691,17 @@ function AuthorProfilesSurface() {
 
           {conflict ? (
             <InlineMessage tone="warning" title="This profile changed after you opened it">
-              Your copy is out of date, so nothing was saved. Reload the list and open the profile again to see the
-              current text.
+              Your copy is out of date, so nothing was saved. Reload staff profiles to see the current text.
               <div className="author-profile-conflict-actions">
-                <Button disabled={busy} onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
+                <LoadSavedVersion
+                  disabled={busy}
+                  unsaved={dirty}
+                  draft={authorProfileFormText(values)}
+                  saved={authorProfileFormText(baseline)}
+                  onLoad={() => heldPhoto.guard(reloadProfile)}
+                >
                   Reload staff profiles
-                </Button>
+                </LoadSavedVersion>
               </div>
             </InlineMessage>
           ) : null}

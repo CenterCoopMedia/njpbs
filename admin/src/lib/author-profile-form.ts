@@ -194,6 +194,11 @@ export function authorPhotoChanged(a: AuthorPhotoFormValue | null, b: AuthorPhot
   );
 }
 
+/** The words in the form for a person to copy. Of a photo, only the credit is typed. */
+export function authorProfileFormText(values: AuthorProfileFormValues) {
+  return { ...values, photo: values.photo?.credit };
+}
+
 /** Whether two form states differ, so an unchanged form does not offer a save. */
 export function authorProfileFormChanged(a: AuthorProfileFormValues, b: AuthorProfileFormValues): boolean {
   if (a.displayName !== b.displayName) return true;

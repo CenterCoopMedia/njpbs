@@ -267,7 +267,7 @@ export function MediaFeedbackSections({
   context?: { view: "details" | "comments" | "review"; id: string };
   feedback: MediaFeedback;
   locked?: boolean;
-  onCommentDirtyChange: (dirty: boolean) => void;
+  onCommentDirtyChange: (dirty: boolean, text: readonly string[]) => void;
   reviewSaveMode: "combined" | "separate";
   defaultOpen?: boolean;
   timing?: CommentTiming;
@@ -340,9 +340,9 @@ export function MediaFeedbackSections({
   useEffect(() => () => commentsRoot?.remove(), [commentsRoot]);
 
   useEffect(() => {
-    onCommentDirtyChange(commentDirty);
-    return () => onCommentDirtyChange(false);
-  }, [commentDirty, onCommentDirtyChange]);
+    onCommentDirtyChange(commentDirty, commentDirty ? [newComment, replyDraft, editDraft] : []);
+  }, [commentDirty, editDraft, newComment, onCommentDirtyChange, replyDraft]);
+  useEffect(() => () => onCommentDirtyChange(false, []), [onCommentDirtyChange]);
   useEffect(() => {
     if (deletingId) deleteConfirmation.current?.focus();
   }, [deletingId]);

@@ -36,6 +36,8 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "lead-media-picker": { role: "radio", name: "Videos" },
   "lead-media-picker-videos": { role: "radio", name: "Images" },
   // A quick view loads another set of rows; the heading's buttons come first on the page.
+  // The result of the copy shows beside the button, and the question stays in place.
+  "load-saved-version": { role: "button", name: "Copy my text" },
   "loading-content-library": { role: "button", name: /^Assigned to me/ },
   "loading-posts": { role: "button", name: /^Assigned to me/ },
   "media-collections": { role: "button", name: "New collection" },

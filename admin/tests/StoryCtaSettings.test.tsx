@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SUPPORT_APPEAL_DEFAULTS } from "../../packages/content-core/src/content-model";
@@ -209,6 +210,8 @@ describe("Story CTA settings", () => {
     expect(await screen.findByText("Another editor saved these rules first.")).toBeVisible();
     expect(name).toHaveValue("Keep this newsletter draft");
     expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Reload saved story CTA rules" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Reload saved story CTA rules" }));
+    confirmLoadSaved("Keep this newsletter draft");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Rule name" })).toHaveValue("Weekly newsletter"));
   });
 });
