@@ -1,7 +1,7 @@
 import elections from "../data/nj-town-elections-v1.json" with { type: "json" };
 import boundaries from "../data/nj-town-boundaries-v1.json" with { type: "json" };
 import trends from "../data/nj-town-election-trends.json" with { type: "json" };
-import { renderLookupSearch } from "./lookup-search.ts";
+import { renderLookupSearch } from "./lookup-search-render.ts";
 import { escapeHtml } from "./safe-href.ts";
 import { percent, renderTownTrendFallbackCells, voteShare, type TrendCounts } from "./town-election-trends.ts";
 import type { TownLookupData } from "./town-lookup";

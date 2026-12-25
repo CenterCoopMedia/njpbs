@@ -7,7 +7,7 @@ import {
   type DatasetUnit,
   type PublicTableRelease,
 } from "./datasets.ts";
-import { renderLookupSearch } from "./lookup-search.ts";
+import { renderLookupSearch } from "./lookup-search-render.ts";
 import { escapeHtml } from "./safe-href.ts";
 import { shortTableValue } from "./table-lookup-value.ts";
 
