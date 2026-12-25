@@ -64,7 +64,7 @@
     "happy-dom": "^21.0.4",
     "jsonc-parser": "2.3.1",
     "p-limit": "^7.3.3",
-    "pagefind": "1.5.0",
+    "pagefind": "1.6.0",
     "parse5": "8.1.1",
     "pdfkit": "^0.20.2",
     "react": "18.3.1",
