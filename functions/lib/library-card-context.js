@@ -5,7 +5,7 @@ const { shapeJoinedRecord, joinedAssetIds } = require("./joined-records");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { assertMediaPublicationReady } = require("./public-deployment-pointer");
 const { selectedAssets } = require("./public-content-projection");
-const { mediaReplacementRef } = require("./media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
 
 function refuse(message) {
   throw Object.assign(new Error(message), { status: 409 });
@@ -28,7 +28,7 @@ async function assertLibraryCardMedia({ firestore, transaction, record }) {
   }
   const assets = new Map(
     assetIds.map((id, index) => {
-      if (rows[index * 3 + 2].exists) refuse("A library card image replacement is in progress.");
+      if (mediaReplacementRuns(rows[index * 3 + 2])) refuse("A library card image replacement is in progress.");
       return [
         id,
         assertPublishedAssetProjection({

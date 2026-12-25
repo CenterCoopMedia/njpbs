@@ -754,7 +754,7 @@ async function readPostCardReplies({
       }
       return { ...result, ...owner.card };
     });
-  const { mediaReplacementRef } = require("./lib/media-replacement");
+  const { mediaReplacementRef, mediaReplacementRuns } = require("./lib/media-replacement");
   const refs = cards.flatMap((card) => [
     ...card.authorIds.map((id) => firestore.doc(`cmsAuthorProfilesPublic/${id}`)),
     ...card.assetIds.flatMap((id) => [
@@ -790,7 +790,7 @@ async function readPostCardReplies({
         }
       }
       const assets = projectPublishedPostAssets(card.assetIds, media, uploadedMediaReady, card.optional);
-      if (card.assetIds.some((id) => rows.get(mediaReplacementRef(firestore, id).path).exists)) {
+      if (card.assetIds.some((id) => mediaReplacementRuns(rows.get(mediaReplacementRef(firestore, id).path)))) {
         throw Object.assign(new Error("Build-free Page context: Home Post media replacement is pending"), {
           status: 409,
         });

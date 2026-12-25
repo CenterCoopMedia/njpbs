@@ -16,6 +16,8 @@ import mediaLibrary from "../../functions/lib/media-library.js";
 import replacement from "../../functions/replace-media.js";
 import media from "../../functions/media.js";
 import mediaUsage from "../../functions/list-media-usage.js";
+import mediaUsageWrites from "../../functions/lib/media-usage.js";
+import updateMedia from "../../functions/update-media.js";
 
 const admin = adminPkg;
 const PROJECT = "demo-njpbs";
@@ -28,10 +30,12 @@ const OLD_HASH = "a".repeat(64);
 const NEW_HASH = createHash("sha256").update(PNG).digest("hex");
 const { finalObjectKey, mediaProjection } = mediaContract;
 const { formatMediaEtag } = mediaLibrary;
+const { prepareMediaUsageWrite } = mediaUsageWrites;
 const {
   cmsReplaceMediaBinary,
   createCmsReplaceMediaBinaryHandler,
   commitReplacement,
+  markReplacementObjectReady,
   replacementRecord,
   reserveReplacement,
 } = replacement;
@@ -157,6 +161,9 @@ function memoryStorage({ failFinal = false, failDeleteStaging = false } = {}) {
         contentType: object.mimeType,
         metadata: object.metadata,
       };
+    },
+    async headIfExists(key) {
+      return objects.has(key) ? this.head(key) : null;
     },
     async get(key) {
       const object = objects.get(key);
@@ -472,29 +479,6 @@ describe("cmsReplaceMediaBinary", () => {
     expect(after.master).toMatchObject({ retained: true, mimeType: "image/png", contentHash: createHash("sha256").update(buffer).digest("hex") });
     expect(putIfAbsent).toHaveBeenCalledOnce();
     expect(putIfAbsent.mock.calls[0][0].body).toEqual(buffer);
-  });
-
-  it.each([false, true])("preserves the original retention result through replacement recovery (stored: %s)", async (retained) => {
-    await seedAsset();
-    const buffer = await sharp({ create: { width: 4, height: 3, channels: 3, background: "red" } }).png().toBuffer();
-    const upload = { buffer, mimeType: "image/png", originalName: "new.png", fields: { imageProcessing: "webp" } };
-    const storage = memoryStorage({ failFinal: true });
-    const putIfAbsent = vi.fn(async () => { if (!retained) throw new Error("Private store unavailable"); });
-    expect((await invoke(handler({ upload, storage,
-      masterStorageFactory: () => ({ putIfAbsent }) }).run)).statusCode).toBe(503);
-    const claim = (await db.doc("system/media/replacements/asset-one").get()).data();
-    expect(claim.recordSeed.master).toMatchObject(retained
-      ? { retained: true } : { retained: false, reason: "store-failed" });
-    const owner = (await db.doc(`system/media/hashOwners/${claim.contentHash}`).get()).data();
-    expect(owner.recordSeed.master).toEqual(claim.recordSeed.master);
-    storage.setFailFinal(false);
-    const retryPut = vi.fn();
-    expect((await invoke(handler({ upload, storage,
-      now: () => new Date("2026-08-14T12:16:00.000Z"),
-      masterStorageFactory: () => retained ? null : { putIfAbsent: retryPut },
-    }).run)).statusCode).toBe(200);
-    expect((await db.doc("media_assets/asset-one").get()).data().master.retained).toBe(true);
-    expect(retryPut).toHaveBeenCalledTimes(retained ? 0 : 1);
   });
 
   it("reuses a superseded version and cancels its pending purge without rewriting its object", async () => {
@@ -888,57 +872,139 @@ describe("cmsReplaceMediaBinary", () => {
     expect(storage.writes).toHaveLength(0);
   });
 
-  it("retains a lease-backed receipt when R2 is unclear and resumes the exact attempt after expiry", async () => {
-    await seedAsset();
-    const storage = memoryStorage({ failFinal: true });
-    const first = await invoke(handler({ storage }).run);
-
-    expect(first.statusCode).toBe(503);
-    const ownerRef = db.collection("system").doc("media").collection("hashOwners").doc(NEW_HASH);
-    const claimRef = db.collection("system").doc("media").collection("replacements").doc("asset-one");
-    expect((await ownerRef.get()).data()).toMatchObject({
-      state: "reserved",
-      operation: "replacement",
-      attemptId: "replace-attempt-one",
+  describe("after a replacement that did not finish", () => {
+    const claimRef = () => db.doc("system/media/replacements/asset-one");
+    const asset = async () => (await db.doc("media_assets/asset-one").get()).data();
+    const picture = async (background) => ({
+      originalName: `${background}.png`,
+      mimeType: "image/png",
+      buffer: await sharp({ create: { width: 4, height: 3, channels: 3, background } }).png().toBuffer(),
     });
-    expect((await claimRef.get()).data()).toMatchObject({
-      state: "reserved",
-      attemptId: "replace-attempt-one",
+    /** Staff save a draft with the image, and staff edit its details. */
+    async function otherWork() {
+      await db.runTransaction((transaction) => prepareMediaUsageWrite({
+        firestore: db, transaction, collection: "cmsPosts", documentId: "story-1", state: "working", sourceVersion: 2,
+        usage: { assetIds: ["asset-one"], occurrenceCount: 1 },
+      }));
+      const body = { assetId: "asset-one", metadata: { altText: "A studio" } };
+      const res = makeRes();
+      await updateMedia.createCmsUpdateMediaMetadataHandler({
+        firestore: db, requirePrincipalFn: async () => actor(), now: () => "2026-08-14T12:01:00.000Z", log: { error: vi.fn(), warn: vi.fn() },
+      })({ method: "POST", headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", 2) }, ip: "127.0.0.1", body, rawBody: Buffer.from(JSON.stringify(body)) }, res);
+      return res.statusCode;
+    }
+
+    it("takes the same file again at once and confirms the object that was already stored", async () => {
+      await seedAsset();
+      const storage = memoryStorage();
+      const failed = await invoke(handler({ storage, commitReplacementFn: async () => { throw new Error("Firestore is away"); } }).run);
+      expect(failed.statusCode).toBe(503);
+      expect(failed.body).toEqual({ error: "The file was not replaced. Try again.", retryable: true, attemptId: "replace-attempt-one" });
+      expect((await claimRef().get()).exists).toBe(false);
+
+      expect((await invoke(handler({ storage, mintId: () => "replace-attempt-two" }).run)).statusCode).toBe(200);
+      expect(await asset()).toMatchObject({ contentHash: NEW_HASH, version: 3 });
+      expect((await db.doc(`system/media/hashOwners/${NEW_HASH}`).get()).data())
+        .toMatchObject({ state: "committed", attemptId: "replace-attempt-two", finalObjectAttemptId: "replace-attempt-one" });
     });
 
-    storage.setFailFinal(false);
-    const resumed = await invoke(handler({
-      storage,
-      now: () => new Date("2026-08-14T12:16:00.000Z"),
-    }).run);
+    it("takes the same file again after another image used it and was deleted for good", async () => {
+      await seedAsset();
+      const storage = memoryStorage();
+      expect((await invoke(handler({ storage, commitReplacementFn: async () => { throw new Error("Firestore is away"); } }).run)).statusCode).toBe(503);
+      await db.doc(`system/media/hashOwners/${NEW_HASH}`).set({ state: "purged", assetId: "asset-two", attemptId: "upload-attempt" });
 
-    expect(resumed.statusCode).toBe(200);
-    expect((await ownerRef.get()).data()).toMatchObject({
-      state: "committed",
-      attemptId: "replace-attempt-one",
-      recoveryCount: 1,
+      expect((await invoke(handler({ storage, mintId: () => "replace-attempt-two" }).run)).statusCode).toBe(200);
+      expect((await db.doc(`system/media/hashOwners/${NEW_HASH}`).get()).data())
+        .toMatchObject({ state: "committed", assetId: "asset-one", finalObjectAttemptId: "replace-attempt-one" });
     });
-    expect((await claimRef.get()).exists).toBe(false);
-  });
 
-  it("blocks a retry during the live recovery lease before another R2 write", async () => {
-    await seedAsset();
-    const storage = memoryStorage({ failFinal: true });
-    const first = await invoke(handler({ storage }).run);
-    expect(first.statusCode).toBe(503);
-    const writesBeforeRetry = storage.writes.length;
-
-    const retry = await invoke(handler({
-      storage,
-      mintId: () => "replace-attempt-two",
-    }).run);
-
-    expect(retry.statusCode).toBe(409);
-    expect(retry.body).toMatchObject({
-      retryable: true,
-      attemptId: "replace-attempt-one",
+    it("leaves the receipt of another image to the purge that needs it", async () => {
+      await seedAsset();
+      const owner = { state: "purging", assetId: "asset-two", attemptId: "upload-attempt", purgeEntryId: "asset:asset-two", leaseExpiresAt: "2026-07-01T12:15:00.000Z" };
+      const ownerRef = db.doc(`system/media/hashOwners/${NEW_HASH}`);
+      await ownerRef.set(owner);
+      const res = await invoke(handler().run);
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toMatchObject({ error: "This file is in use somewhere else. Try again in a few minutes.", retryable: true });
+      expect((await ownerRef.get()).data()).toEqual(owner);
+      expect((await claimRef().get()).exists).toBe(false);
     });
-    expect(storage.writes).toHaveLength(writesBeforeRetry);
+
+    it.each(["reserved", "object_ready", "capacity_cleanup"])("takes the file of an upload that stopped as %s", async (state) => {
+      await seedAsset();
+      await db.doc(`system/media/hashOwners/${NEW_HASH}`).set({ state, assetId: "asset-two", attemptId: "upload-attempt", leaseExpiresAt: "2026-08-14T11:59:00.000Z" });
+      expect((await invoke(handler().run)).statusCode).toBe(200);
+      expect(await asset()).toMatchObject({ contentHash: NEW_HASH, version: 3 });
+    });
+
+    it("takes another file, and later the first one", async () => {
+      await seedAsset();
+      const storage = memoryStorage({ failFinal: true });
+      expect((await invoke(handler({ storage }).run)).statusCode).toBe(503);
+      storage.setFailFinal(false);
+      const blue = await picture("blue");
+      expect((await invoke(handler({ storage, upload: blue, mintId: () => "replace-attempt-two" }).run)).statusCode).toBe(200);
+      expect(await asset()).toMatchObject({ originalName: "blue.png", version: 3 });
+      expect((await invoke(handler({ storage, mintId: () => "replace-attempt-three" }).run, makeReq({ etag: formatMediaEtag("asset-one", 3) }))).statusCode).toBe(200);
+      expect(await asset()).toMatchObject({ contentHash: NEW_HASH, version: 4 });
+    });
+
+    it("lets staff save drafts with the image and edit its details", async () => {
+      await seedAsset();
+      expect((await invoke(handler({ storage: memoryStorage({ failFinal: true }) }).run)).statusCode).toBe(503);
+      expect(await otherWork()).toBe(200);
+    });
+
+    it("refuses a second replacement while the first one runs", async () => {
+      await seedAsset();
+      const storage = memoryStorage();
+      const blue = await picture("blue");
+      let second;
+      const first = await invoke(handler({ storage, commitReplacementFn: async (options) => {
+        second = await invoke(handler({ storage, upload: blue, mintId: () => "replace-attempt-two" }).run);
+        await commitReplacement(options);
+      } }).run);
+      expect(second.statusCode).toBe(409);
+      expect(second.body).toEqual({ error: "This image is already being replaced. Try again in a few minutes.", retryable: true, attemptId: "replace-attempt-one" });
+      expect(first.statusCode).toBe(200);
+      expect(await asset()).toMatchObject({ contentHash: NEW_HASH, version: 3 });
+    });
+
+    it("frees the image 15 minutes after a request was stopped, and that request cannot replace the file any more", async () => {
+      await seedAsset();
+      const storage = memoryStorage();
+      const blue = await picture("blue");
+      let minute = 0;
+      const now = () => new Date(Date.parse("2026-08-14T12:00:00.000Z") + minute * 60_000);
+      const stopped = await invoke(handler({ storage, now, commitReplacementFn: async (options) => {
+        minute = 16;
+        // The lease ended long ago for the readers, which use the real time.
+        expect(await otherWork()).toBe(200);
+        expect((await invoke(handler({ storage, now, upload: blue, mintId: () => "replace-attempt-two" }).run, makeReq({ etag: formatMediaEtag("asset-one", 3) }))).statusCode).toBe(200);
+        await commitReplacement(options);
+      } }).run);
+      expect(stopped.statusCode).toBe(503);
+      expect(await asset()).toMatchObject({ originalName: "blue.png", altText: "A studio", version: 4 });
+    });
+
+    it("does not commit after the lease, also when nothing else changed", async () => {
+      await seedAsset();
+      const { claim, stored: before } = await reserveReplacement({
+        firestore: db, assetId: "asset-one", baseVersion: 2, contentHash: NEW_HASH, actor: actor(),
+        upload: { originalName: "studio-new.png", mimeType: "image/png", buffer: PNG, source: null },
+        dimensions: { width: 1, height: 1 }, attemptId: "replace-attempt-one",
+        nowDate: new Date("2026-08-14T12:00:00.000Z"), publicOrigin: "https://media.njpbs.org",
+      });
+      const nextOwnerRef = db.doc(`system/media/hashOwners/${NEW_HASH}`);
+      const commitAt = async (nowIso) => {
+        await markReplacementObjectReady({ firestore: db, claimRef: claimRef(), nextOwnerRef, attemptId: claim.attemptId, finalObjectAttemptId: claim.attemptId, nowIso });
+        await commitReplacement({ firestore: db, claimRef: claimRef(), nextOwnerRef, claim, record: replacementRecord(before, claim, nowIso), actor: actor(), source: null, nowIso });
+      };
+      await expect(commitAt("2026-08-14T12:15:00.000Z")).rejects.toMatchObject({ status: 503 });
+      await commitAt("2026-08-14T12:14:59.000Z");
+      expect(await asset()).toMatchObject({ contentHash: NEW_HASH, version: 3 });
+    });
   });
 
   it.each(["deployed", "published"])("rechecks %s use before committing a replacement", async (state) => {
@@ -1049,13 +1115,13 @@ describe("cmsReplaceMediaBinary", () => {
 
     expect(res.statusCode).toBe(503);
     expect(res.body).toEqual({
-      error: "The media replacement needs recovery before it can be retried",
+      error: "The file was not replaced. Try again.",
       retryable: true,
       attemptId: "replace-attempt-one",
     });
     expect(storage.writes).toHaveLength(0);
-    expect((await db.collection("system").doc("media").collection("replacements").doc("asset-one").get()).data())
-      .toMatchObject({ attemptId: "replace-attempt-one", state: "reserved" });
+    // The claim was written, although its answer was lost.
+    expect((await db.doc("system/media/replacements/asset-one").get()).exists).toBe(false);
   });
 
   it("confirms an ambiguous Firestore commit from exact records instead of writing twice", async () => {
@@ -1093,62 +1159,56 @@ describe("cmsReplaceMediaBinary", () => {
     expect(await documents("admin_logs")).toHaveLength(1);
   });
 
-  it.each(["lost response", "expired lease"])(
-    "binds optimized recovery to the original master after a %s",
-    async (failure) => {
-      await seedAsset();
-      const original = await sharp({
-        create: { width: 4, height: 3, channels: 3, background: "red" },
-      }).png().toBuffer();
-      const different = await sharp(original).withMetadata({ density: 144 }).png().toBuffer();
-      expect(different).not.toEqual(original);
-      const processOriginal = (buffer) => media.processUploadImage(
-        buffer, "image/png", "webp", { width: 4, height: 3 },
-      );
-      const processed = await processOriginal(original);
-      expect((await processOriginal(different)).buffer).toEqual(processed.buffer);
+  it("confirms an optimized file after a lost response only for the same original", async () => {
+    await seedAsset();
+    const original = await sharp({
+      create: { width: 4, height: 3, channels: 3, background: "red" },
+    }).png().toBuffer();
+    const different = await sharp(original).withMetadata({ density: 144 }).png().toBuffer();
+    expect(different).not.toEqual(original);
+    const processOriginal = (buffer) => media.processUploadImage(
+      buffer, "image/png", "webp", { width: 4, height: 3 },
+    );
+    const processed = await processOriginal(original);
+    expect((await processOriginal(different)).buffer).toEqual(processed.buffer);
 
-      const storage = memoryStorage({ failFinal: failure === "expired lease" });
-      const masterStorageFactory = () => ({ putIfAbsent: vi.fn() });
-      const options = (buffer, retry = false) => ({
-        storage,
-        masterStorageFactory,
-        upload: {
-          buffer, mimeType: "image/png", originalName: "new.png",
-          fields: { imageProcessing: "webp" },
-        },
-        ...(retry ? { now: () => new Date("2026-08-14T12:16:00.000Z") } : {}),
-      });
-      const first = await invoke(handler(options(original)).run);
-      expect(first.statusCode).toBe(failure === "lost response" ? 200 : 503);
-      const assetRef = db.doc("media_assets/asset-one");
-      const claimRef = db.doc("system/media/replacements/asset-one");
-      const before = (await assetRef.get()).data();
-      const claimBefore = (await claimRef.get()).data();
-      const master = failure === "lost response" ? before.master : claimBefore.recordSeed.master;
-      expect(master).toMatchObject({
-        retained: true, contentHash: createHash("sha256").update(original).digest("hex"),
-      });
-      const writesBefore = storage.writes.length;
-      storage.setFailFinal(false);
+    const storage = memoryStorage();
+    const masterStorageFactory = () => ({ putIfAbsent: vi.fn() });
+    const options = (buffer, retry = false) => ({
+      storage,
+      masterStorageFactory,
+      upload: {
+        buffer, mimeType: "image/png", originalName: "new.png",
+        fields: { imageProcessing: "webp" },
+      },
+      ...(retry ? { now: () => new Date("2026-08-14T12:16:00.000Z") } : {}),
+    });
+    const first = await invoke(handler(options(original)).run);
+    expect(first.statusCode).toBe(200);
+    const assetRef = db.doc("media_assets/asset-one");
+    const claimRef = db.doc("system/media/replacements/asset-one");
+    const before = (await assetRef.get()).data();
+    const { master } = before;
+    expect(master).toMatchObject({
+      retained: true, contentHash: createHash("sha256").update(original).digest("hex"),
+    });
+    const writesBefore = storage.writes.length;
 
-      const refused = await invoke(handler(options(different, true)).run);
-      expect(refused.statusCode).toBe(failure === "lost response" ? 412 : 503);
-      expect(refused.body.success).toBeUndefined();
-      expect((await assetRef.get()).data()).toEqual(before);
-      expect((await claimRef.get()).data()).toEqual(claimBefore);
-      expect(storage.writes).toHaveLength(writesBefore);
+    const refused = await invoke(handler(options(different, true)).run);
+    expect(refused.statusCode).toBe(412);
+    expect(refused.body.success).toBeUndefined();
+    expect((await assetRef.get()).data()).toEqual(before);
+    expect(storage.writes).toHaveLength(writesBefore);
 
-      const exact = await invoke(handler(options(original, true)).run);
-      expect(exact.statusCode).toBe(200);
-      expect(exact.body).toMatchObject({
-        success: true, changed: failure === "expired lease", asset: { version: 3 },
-      });
-      expect((await assetRef.get()).data().master).toEqual(master);
-      expect((await claimRef.get()).exists).toBe(false);
-      expect(await documents("admin_logs")).toHaveLength(1);
-    },
-  );
+    const exact = await invoke(handler(options(original, true)).run);
+    expect(exact.statusCode).toBe(200);
+    expect(exact.body).toMatchObject({
+      success: true, changed: false, asset: { version: 3 },
+    });
+    expect((await assetRef.get()).data().master).toEqual(master);
+    expect((await claimRef.get()).exists).toBe(false);
+    expect(await documents("admin_logs")).toHaveLength(1);
+  });
 
   it("keeps a committed staging cleanup retryable after a transient deletion failure", async () => {
     await seedAsset();

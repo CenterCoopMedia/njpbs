@@ -1,5 +1,5 @@
 // Functions test group: unit
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import replacement from "../../functions/replace-media.js";
 import mediaContract from "../../functions/lib/media-contract.js";
 import lifecycle from "../../functions/lifecycle-transition.js";
@@ -98,7 +98,7 @@ async function ready(firestore) {
   const reserved = await reserve(firestore);
   const claimRef = firestore.doc(`system/media/replacements/${assetId}`);
   const nextOwnerRef = firestore.doc(`system/media/hashOwners/${newHash}`);
-  await markReplacementObjectReady({ firestore, claimRef, nextOwnerRef, attemptId: reserved.claim.attemptId, nowIso });
+  await markReplacementObjectReady({ firestore, claimRef, nextOwnerRef, attemptId: reserved.claim.attemptId, finalObjectAttemptId: reserved.claim.attemptId, nowIso });
   return {
     firestore, claimRef, nextOwnerRef, claim: reserved.claim,
     record: replacementRecord(reserved.stored, reserved.claim, nowIso), actor, source: null, nowIso,
@@ -150,6 +150,8 @@ describe("image replacement approval integrity", () => {
   });
 
   it("waits to approve an image until its replacement commits", async () => {
+    vi.useFakeTimers({ now: new Date(nowIso), toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     const { firestore, records, use } = database();
     use("spanish-post", "draft");
     records.set("cmsPosts/spanish-post", {
@@ -189,7 +191,7 @@ it("replaces with previously purged bytes using a fresh object attempt and prese
     finalKey: `cms-media/news/old-asset/${newHash}.png`, finalObjectAttemptId: "deleted-object-attempt" };
   fixture.records.set(`system/media/hashOwners/${newHash}`, prior);
   const result = await reserve(fixture.firestore);
-  expect(result.claim.finalObjectAttemptId).toBe("replacement-attempt");
+  expect(result.claim).toMatchObject({ state: "reserved", attemptId: "replacement-attempt" });
   expect(fixture.records.get(`system/media/hashOwners/${newHash}/superseded/old-attempt`)).toEqual(prior);
   expect(fixture.records.get(`system/media/hashOwners/${newHash}`).state).toBe("reserved");
 });

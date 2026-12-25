@@ -19,7 +19,7 @@ const { requestHeader, validateBoundedJsonRequest } = require("./lib/http-json")
 const { finalObjectKey, mediaProjection } = require("./lib/media-contract");
 const { formatMediaEtag, isMediaAssetId, mediaAssetSummary, parseMediaIfMatch } = require("./lib/media-library");
 const { assertMediaLifecycleDeploymentFence } = require("./lib/public-deployment");
-const { mediaReplacementRef } = require("./lib/media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./lib/media-replacement");
 const { ownerRef } = require("./lib/media-hash-owner");
 const {
   readMediaAdmission,
@@ -280,7 +280,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           }
           const stored = assetSnapshot.data();
           assertStoredAsset(stored, assetId, user.principal, baseVersion);
-          if (replacementSnapshot.exists) {
+          if (mediaReplacementRuns(replacementSnapshot)) {
             throw new MediaLifecycleRejection(409, "A file replacement is in progress. Try again after it finishes.");
           }
           if (stored.lifecycle === "tombstoned") {
@@ -314,6 +314,8 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           const updated = withMediaDiscovery(assetId, updatedRecord);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
           transaction.set(assetRef, updated);
+          // The purge keeps the files of an image with a claim, also one that a stopped replacement left behind.
+          transaction.delete(replacementSnapshot.ref);
           // The usage checks prove the recycle does not withdraw aggregate content.
           bumpMediaDiscoveryRevision(transaction, firestore, admission);
           transaction.delete(firestore.collection("media_assets_public").doc(assetId));

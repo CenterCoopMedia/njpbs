@@ -504,7 +504,7 @@ describe("disabled bounded master cleanup consumer", () => {
     expect(f.rows.has(QUEUE)).toBe(true);
   });
 
-  it.each([false, true])("records retained replacement masters on both exact leases (resumed=%s)", async (resumed) => {
+  it("records retained replacement masters on both exact leases", async () => {
     const f = fixture({ queued: false });
     const publicOrigin = "https://media.example.test";
     const stored = media.uploadRecordFromClaim({ contentHash: "b".repeat(64), claim: f.claim,
@@ -519,12 +519,7 @@ describe("disabled bounded master cleanup consumer", () => {
       contentHash: "c".repeat(64), dimensions: { width: 40, height: 20 }, master, sourceMaster: master,
       actor: { uid: "editor", email: null, principal: { id: "editor", grants: [{ role: "editor" }] } },
       attemptId: "replacement-attempt", publicOrigin };
-    let reserved = await replacement.reserveReplacement({ ...args, nowDate: f.state.now });
-    if (resumed) {
-      advance(f, 16 * 60_000);
-      reserved = await replacement.reserveReplacement({ ...args, nowDate: f.state.now });
-      expect(reserved.resumed).toBe(true);
-    }
+    const reserved = await replacement.reserveReplacement({ ...args, nowDate: f.state.now });
     const refs = [f.firestore.doc("system/media/replacements/asset-1"),
       f.firestore.doc(`system/media/hashOwners/${"c".repeat(64)}`)];
     expect(refs.map((ref) => f.rows.get(ref.path).leaseExpiresAt))

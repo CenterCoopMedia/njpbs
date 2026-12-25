@@ -40,7 +40,7 @@ const {
 } = require("./lib/media-discovery");
 const { MAX_STEWARD_LENGTH, STEWARD_LINE_BREAK } = require("./lib/source-media-contract");
 const { shootLocationProblem } = require("./lib/shoot-location");
-const { mediaReplacementRef } = require("./lib/media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./lib/media-replacement");
 const { createImagePurgeEntry, mediaPurgeRef, purgeAfterFor } = require("./lib/media-bin");
 const { setPrivateNoStore } = require("./list-media");
 
@@ -421,7 +421,7 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
             etag: formatMediaEtag(assetId, stored.version),
           });
         }
-        if (replacementSnapshot.exists) {
+        if (mediaReplacementRuns(replacementSnapshot)) {
           throw new UpdateMediaRejection(409, "A file replacement is in progress. Try again after it finishes.");
         }
 
@@ -454,6 +454,8 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           const etag = formatMediaEtag(assetId, updated.version);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
           transaction.set(assetRef, updated);
+          // The purge keeps the files of an image with a claim, also one that a stopped replacement left behind.
+          transaction.delete(replacementSnapshot.ref);
           // The usage checks prove the recycle does not withdraw aggregate content.
           bumpMediaDiscoveryRevision(transaction, firestore, admission);
           if (purgeAfter) {

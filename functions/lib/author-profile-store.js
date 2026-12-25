@@ -30,7 +30,7 @@ const { principalFromStoredUserDoc } = require("./principal");
 const { hasCapability } = require("./rbac");
 const contract = require("./author-profile-contract");
 const { mediaAssetSummary } = require("./media-library");
-const { mediaReplacementRef } = require("./media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
 const {
   CmsPublicationRuntimeControlError,
   assertCmsPublicationAdmissionInTransaction,
@@ -300,7 +300,7 @@ async function resolveAuthorPhoto(
   }
 
   const replacement = await transaction.get(mediaReplacementRef(firestore, request.assetId));
-  if (replacement.exists) {
+  if (mediaReplacementRuns(replacement)) {
     throw new AuthorProfileError(
       409,
       "A file replacement is in progress for this image. Wait for it to finish before using it as a profile photo.",

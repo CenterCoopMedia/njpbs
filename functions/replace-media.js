@@ -34,7 +34,7 @@ const {
 } = require("./lib/media-library");
 const { AUTHOR_PHOTO_CATEGORY, AUTHOR_PROFILE_COLLECTIONS } = require("./lib/author-profile-contract");
 const { createImagePurgeEntry } = require("./lib/media-bin");
-const { mediaReplacementRef } = require("./lib/media-replacement");
+const { mediaClaimRuns, mediaReplacementRef, mediaReservationEnded } = require("./lib/media-replacement");
 const { findEarlierMediaFile } = require("./lib/earlier-media-files");
 const { ownerRef } = require("./lib/media-hash-owner");
 const { bumpMediaDiscoveryRevision, withMediaDiscovery } = require("./lib/media-discovery");
@@ -71,6 +71,8 @@ const MAX_EARLIER_FILE_JSON_BYTES = 4 * 1024;
 const REPLACEMENT_FIELDS = new Set(["assetId", "imageProcessing"]);
 const NOT_FOUND_MESSAGE = "This media asset is not available.";
 const EARLIER_FILE_GONE_MESSAGE = "This earlier file is no longer kept. Reload the image.";
+const FILE_IN_USE_MESSAGE = "This file is in use somewhere else. Try again in a few minutes.";
+const NOT_REPLACED_MESSAGE = "The file was not replaced. Try again.";
 const DEPLOYMENT_REQUIRED_MESSAGE = "This media asset cannot be replaced until coordinated media deployment is active.";
 
 class MediaReplacementRejection extends Error {
@@ -196,63 +198,6 @@ function validUploadedBinary(record, assetId, publicOrigin = null) {
     return (
       record.storageKey === expectedKey &&
       (publicOrigin === null || record.url === publicMediaUrl(publicOrigin, expectedKey))
-    );
-  } catch {
-    return false;
-  }
-}
-
-function validActor(value) {
-  return Boolean(
-    value &&
-    typeof value.uid === "string" &&
-    value.uid.length > 0 &&
-    (value.email === null || typeof value.email === "string"),
-  );
-}
-
-function validReplacementClaim(claim, { assetId, contentHash, stored, publicOrigin }) {
-  if (
-    !claim ||
-    claim.operation !== "replacement" ||
-    claim.assetId !== assetId ||
-    claim.contentHash !== contentHash ||
-    claim.category !== stored.category ||
-    claim.baseVersion !== stored.version ||
-    !isDeepStrictEqual(claim.before, binaryVersion(stored)) ||
-    !["reserved", "object_ready"].includes(claim.state) ||
-    typeof claim.attemptId !== "string" ||
-    !Number.isSafeInteger(claim.sizeBytes) ||
-    claim.sizeBytes < 1 ||
-    !mediaType(claim.mimeType) ||
-    (claim.finalObjectAttemptId !== undefined && !isMediaAssetId(claim.finalObjectAttemptId)) ||
-    !validActor(claim.recordSeed?.actor)
-  ) {
-    return false;
-  }
-  try {
-    const expectedKey = finalObjectKey({
-      category: stored.category,
-      assetId,
-      contentHash,
-      mimeType: claim.mimeType,
-    });
-    const type = mediaType(claim.mimeType);
-    const dimensions = claim.recordSeed.dimensions;
-    const validDimensions =
-      type.kind === "image"
-        ? Number.isSafeInteger(dimensions?.width) &&
-          dimensions.width > 0 &&
-          Number.isSafeInteger(dimensions?.height) &&
-          dimensions.height > 0
-        : dimensions?.width === null && dimensions?.height === null;
-    return (
-      claim.finalKey === expectedKey &&
-      claim.publicUrl === publicMediaUrl(publicOrigin, expectedKey) &&
-      claim.stagingKey === stagingObjectKey(claim.attemptId) &&
-      normalizeOriginalName(claim.recordSeed.originalName) === claim.recordSeed.originalName &&
-      validDimensions &&
-      (claim.recordSeed.source === null || typeof claim.recordSeed.source === "string")
     );
   } catch {
     return false;
@@ -402,14 +347,12 @@ async function reserveReplacement({
       );
     }
 
-    const activeClaim = claimSnapshot.exists ? claimSnapshot.data() : null;
-    let nextOwner = nextOwnerSnapshot.exists ? nextOwnerSnapshot.data() : null;
-    const purgedOwner = nextOwner?.state === "purged" ? nextOwner : null;
-    if (purgedOwner) nextOwner = null;
-    let supersededOwner = null;
+    const nowMs = nowDate.getTime();
+    const runningClaim = mediaClaimRuns(claimSnapshot.data(), nowMs) ? claimSnapshot.data() : null;
+    const nextOwner = nextOwnerSnapshot.exists ? nextOwnerSnapshot.data() : null;
     if (stored.version !== baseVersion) {
       if (
-        !activeClaim &&
+        !runningClaim &&
         contentHash === stored.contentHash &&
         committedOwnerConfirmsRetry(currentOwner, {
           stored,
@@ -432,10 +375,13 @@ async function reserveReplacement({
         { etag: formatMediaEtag(assetId, stored.version) },
       );
     }
+    if (runningClaim) {
+      throw new MediaReplacementRejection(409, "This image is already being replaced. Try again in a few minutes.", {
+        retryable: true,
+        attemptId: runningClaim.attemptId,
+      });
+    }
     if (contentHash === stored.contentHash) {
-      if (activeClaim) {
-        throw new MediaReplacementRejection(503, "This media replacement needs operator recovery.");
-      }
       return {
         changed: false,
         asset: summary,
@@ -450,24 +396,12 @@ async function reserveReplacement({
     if (earlierFile && revivedVersionSnapshot.data()?.state !== "pending") {
       throw new MediaReplacementRejection(409, EARLIER_FILE_GONE_MESSAGE);
     }
-    if (!activeClaim && nextOwner?.state === "committed") {
+    if (nextOwner?.state === "committed") {
       if (
-        /^[a-f0-9]{64}$/.test(nextOwner.supersededByContentHash ?? "") &&
-        typeof nextOwner.assetId === "string" &&
-        nextOwner.attemptId
+        !/^[a-f0-9]{64}$/.test(nextOwner.supersededByContentHash ?? "") ||
+        !nextOwner.assetId ||
+        !nextOwner.attemptId
       ) {
-        const supersedingAsset = await transaction.get(firestore.collection("media_assets").doc(nextOwner.assetId));
-        if (
-          !supersedingAsset.exists ||
-          !/^[a-f0-9]{64}$/.test(supersedingAsset.data().contentHash ?? "") ||
-          supersedingAsset.data().contentHash === contentHash
-        ) {
-          throw new MediaReplacementRejection(503, "This historical media receipt needs operator recovery.");
-        }
-        // Later replacements can move the asset beyond the immediate successor.
-        supersededOwner = nextOwner;
-        nextOwner = null;
-      } else {
         const disclose = await mayDiscloseDuplicate(transaction, firestore, {
           owner: nextOwner,
           principal: actor.principal,
@@ -476,55 +410,17 @@ async function reserveReplacement({
           duplicateAssetId: disclose ? nextOwner.assetId : null,
         });
       }
-    }
-    if (activeClaim || nextOwner) {
+      const supersedingAsset = await transaction.get(firestore.collection("media_assets").doc(nextOwner.assetId));
       if (
-        !activeClaim ||
-        !nextOwner ||
-        !validReplacementClaim(activeClaim, {
-          assetId,
-          contentHash,
-          stored,
-          publicOrigin,
-        }) ||
-        !ownerMirrorsClaim(nextOwner, activeClaim) ||
-        activeClaim.mimeType !== upload.mimeType ||
-        activeClaim.sizeBytes !== upload.buffer.length ||
-        activeClaim.recordSeed.originalName !== upload.originalName ||
-        !isDeepStrictEqual(activeClaim.recordSeed.dimensions, dimensions) ||
-        !masterConfirmsRetry(activeClaim.recordSeed.master, sourceMaster)
+        !supersedingAsset.exists ||
+        !/^[a-f0-9]{64}$/.test(supersedingAsset.data().contentHash ?? "") ||
+        // Later replacements can move the asset beyond the immediate successor.
+        supersedingAsset.data().contentHash === contentHash
       ) {
-        throw new MediaReplacementRejection(503, "This media replacement needs operator recovery.");
+        throw new MediaReplacementRejection(503, "This historical media receipt needs operator recovery.");
       }
-      const leaseExpiresAt = Date.parse(activeClaim.leaseExpiresAt);
-      if (!Number.isFinite(leaseExpiresAt)) {
-        throw new MediaReplacementRejection(503, "This media replacement has an invalid recovery lease.");
-      }
-      if (leaseExpiresAt > nowDate.getTime()) {
-        throw new MediaReplacementRejection(
-          409,
-          "This media replacement is already being recovered. Try again later.",
-          { retryable: true, attemptId: activeClaim.attemptId },
-        );
-      }
-      if ((activeClaim.recordSeed.master?.contentHash ?? null) !== (master?.contentHash ?? null)) {
-        throw new MediaReplacementRejection(409, "The pending replacement uses a different original.");
-      }
-      const renewed = {
-        ...activeClaim,
-        recordSeed: {
-          ...activeClaim.recordSeed,
-          ...(master && activeClaim.recordSeed.master?.retained !== true ? { master } : {}),
-          ...(typeof activeClaim.recordSeed?.animated === "boolean" ? {} : { animated: animated === true }),
-        },
-        updatedAt: nowDate.toISOString(),
-        leaseExpiresAt: new Date(nowDate.getTime() + RESERVATION_LEASE_MS).toISOString(),
-        resumedAt: nowDate.toISOString(),
-        recoveryCount: Number.isInteger(activeClaim.recoveryCount) ? activeClaim.recoveryCount + 1 : 1,
-      };
-      transaction.set(claimRef, renewed);
-      transaction.set(nextOwnerRef, renewed);
-      return { changed: true, claim: renewed, stored, resumed: true };
+    } else if (nextOwner && nextOwner.state !== "purged" && !mediaReservationEnded(nextOwner, nowMs)) {
+      throw new MediaReplacementRejection(409, FILE_IN_USE_MESSAGE, { retryable: true, attemptId: null });
     }
 
     const finalKey = finalObjectKey({
@@ -542,10 +438,6 @@ async function reserveReplacement({
       attemptId,
       contentHash,
       category: stored.category,
-      finalObjectAttemptId:
-        supersededOwner?.assetId === assetId
-          ? (supersededOwner.finalObjectAttemptId ?? supersededOwner.attemptId)
-          : attemptId,
       baseVersion: stored.version,
       before: binaryVersion(stored),
       finalKey,
@@ -565,21 +457,59 @@ async function reserveReplacement({
       updatedAt: nowIso,
       leaseExpiresAt: new Date(nowDate.getTime() + RESERVATION_LEASE_MS).toISOString(),
     };
-    transaction.create(claimRef, claim);
-    if (purgedOwner) {
-      transaction.set(nextOwnerRef.collection("superseded").doc(purgedOwner.attemptId), purgedOwner);
-      transaction.set(nextOwnerRef, claim);
-    } else if (supersededOwner) {
-      transaction.create(nextOwnerRef.collection("superseded").doc(supersededOwner.attemptId), supersededOwner);
-      transaction.set(nextOwnerRef, claim);
-    } else {
-      transaction.create(nextOwnerRef, claim);
+    // An attempt that failed never showed a file, so the new receipt replaces the old one.
+    if (["committed", "purged"].includes(nextOwner?.state)) {
+      transaction.set(nextOwnerRef.collection("superseded").doc(nextOwner.attemptId), nextOwner);
     }
-    return { changed: true, claim, stored, resumed: false };
+    transaction.set(claimRef, claim);
+    transaction.set(nextOwnerRef, claim);
+    return { changed: true, claim, stored };
   });
 }
 
-async function markReplacementObjectReady({ firestore, claimRef, nextOwnerRef, attemptId, nowIso }) {
+/** Frees the image after a failed attempt, and its file for an upload. */
+async function endFailedReplacement({ firestore, assetId, contentHash, attemptId, nowIso }) {
+  const claimRef = replacementRef(firestore, assetId);
+  const nextOwnerRef = ownerRef(firestore, contentHash, assetId);
+  await firestore.runTransaction(async (transaction) => {
+    const [claimSnapshot, ownerSnapshot] = await Promise.all([
+      transaction.get(claimRef),
+      transaction.get(nextOwnerRef),
+    ]);
+    // The commit removes the claim, so a claim that is still here was never committed.
+    if (claimSnapshot.data()?.attemptId !== attemptId) return;
+    transaction.delete(claimRef);
+    if (ownerSnapshot.data()?.attemptId === attemptId) transaction.update(nextOwnerRef, { leaseExpiresAt: nowIso });
+  });
+}
+
+/**
+ * Stores the file, or confirms the object that an earlier attempt for this image stored under the same key. Returns the
+ * attempt that the stored object names.
+ */
+async function storeFinalObject({ storage, claim, body, expected }) {
+  const earlier = await storage.headIfExists(claim.finalKey);
+  const attemptId = earlier?.metadata?.attemptid ?? claim.attemptId;
+  await putOrConfirm({
+    storage,
+    method: "putFinal",
+    key: claim.finalKey,
+    body,
+    mimeType: claim.mimeType,
+    metadata: objectMetadata({ ...expected, attemptId }),
+    expected: { ...expected, attemptId },
+  });
+  return attemptId;
+}
+
+async function markReplacementObjectReady({
+  firestore,
+  claimRef,
+  nextOwnerRef,
+  attemptId,
+  finalObjectAttemptId,
+  nowIso,
+}) {
   await firestore.runTransaction(async (transaction) => {
     const [claimSnapshot, ownerSnapshot] = await Promise.all([
       transaction.get(claimRef),
@@ -600,6 +530,7 @@ async function markReplacementObjectReady({ firestore, claimRef, nextOwnerRef, a
     const ready = {
       ...claim,
       state: "object_ready",
+      finalObjectAttemptId,
       objectReadyAt: nowIso,
       updatedAt: nowIso,
     };
@@ -698,6 +629,8 @@ async function commitReplacement({
       !currentClaim ||
       currentClaim.state !== "object_ready" ||
       currentClaim.attemptId !== claim.attemptId ||
+      // After the lease other work on this image goes on, so a request that was stopped and woke up cannot commit.
+      !mediaClaimRuns(currentClaim, Date.parse(nowIso)) ||
       !ownerMirrorsClaim(owner, currentClaim) ||
       !validUploadedBinary(stored, claim.assetId) ||
       !uploadedOwnerMatches(previousOwner, stored) ||
@@ -1034,8 +967,6 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
       const master = processed ? masterIntent(upload, sourceDimensions) : earlierMaster;
       upload = { ...upload, buffer: storedUpload.buffer, mimeType: storedUpload.mimeType };
       const contentHash = createHash("sha256").update(upload.buffer).digest("hex");
-      const nowDate = now();
-      const nowIso = nowDate.toISOString();
       const resolvedPublicOrigin = typeof publicOrigin === "function" ? publicOrigin() : publicOrigin;
       const proposedAttemptId = mintId();
       context = { assetId, attemptId: proposedAttemptId, contentHash };
@@ -1052,7 +983,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         earlierFile: earlier !== null,
         actor,
         attemptId: proposedAttemptId,
-        nowDate,
+        nowDate: now(),
         publicOrigin: resolvedPublicOrigin,
       });
       if (!reservation.changed) {
@@ -1063,7 +994,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
       const { claim, stored } = reservation;
       const claimRef = replacementRef(firestore, assetId);
       const nextOwnerRef = ownerRef(firestore, contentHash, assetId);
-      if (processed && claim.recordSeed.master?.retained !== true) {
+      if (processed) {
         claim.recordSeed.master = await retainMaster({
           masterStorageFactory,
           upload: sourceUpload,
@@ -1092,7 +1023,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         sizeBytes: claim.sizeBytes,
         mimeType: claim.mimeType,
       };
-      const metadata = objectMetadata(expectedObject);
+      let finalObjectAttemptId;
       try {
         await putOrConfirm({
           storage,
@@ -1100,39 +1031,32 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
           key: claim.stagingKey,
           body: upload.buffer,
           mimeType: claim.mimeType,
-          metadata,
+          metadata: objectMetadata(expectedObject),
           expected: expectedObject,
         });
-        await putOrConfirm({
+        finalObjectAttemptId = await storeFinalObject({
           storage,
-          method: "putFinal",
-          key: claim.finalKey,
+          claim,
           body: upload.buffer,
-          mimeType: claim.mimeType,
-          metadata: objectMetadata({
-            ...expectedObject,
-            attemptId: claim.finalObjectAttemptId ?? claim.attemptId,
-          }),
-          expected: {
-            ...expectedObject,
-            attemptId: claim.finalObjectAttemptId ?? claim.attemptId,
-          },
+          expected: expectedObject,
         });
       } catch (error) {
         log.error("cmsReplaceMediaBinary object needs recovery", {
           error: error?.message || String(error),
           ...context,
         });
-        throw new MediaRequestError("The media replacement needs recovery before it can be retried", 503, {
+        throw new MediaRequestError(NOT_REPLACED_MESSAGE, 503, {
           retryable: true,
           attemptId: claim.attemptId,
         });
       }
+      const nowIso = now().toISOString();
       await markObjectReadyFn({
         firestore,
         claimRef,
         nextOwnerRef,
         attemptId: claim.attemptId,
+        finalObjectAttemptId,
         nowIso,
       });
       const record = replacementRecord(stored, claim, nowIso);
@@ -1154,7 +1078,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
             error: error?.message || String(error),
             ...context,
           });
-          throw new MediaRequestError("The media replacement needs recovery before it can be retried", 503, {
+          throw new MediaRequestError(NOT_REPLACED_MESSAGE, 503, {
             retryable: true,
             attemptId: claim.attemptId,
           });
@@ -1190,6 +1114,17 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         asset: responseAsset,
       });
     } catch (error) {
+      // A refusal comes before the claim.
+      if (context && !(error instanceof MediaReplacementRejection)) {
+        try {
+          await endFailedReplacement({ firestore, ...context, nowIso: now().toISOString() });
+        } catch (cause) {
+          log.error("cmsReplaceMediaBinary could not free the image before its lease ends", {
+            error: cause?.message || String(cause),
+            ...context,
+          });
+        }
+      }
       if (res.headersSent) return;
       const expected =
         error instanceof MediaReplacementRejection ||
@@ -1199,7 +1134,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         error instanceof MediaLibraryValidationError;
       let responseError = error;
       if (!expected && context) {
-        responseError = new MediaRequestError("The media replacement needs recovery before it can be retried", 503, {
+        responseError = new MediaRequestError(NOT_REPLACED_MESSAGE, 503, {
           retryable: true,
           attemptId: context.attemptId,
         });

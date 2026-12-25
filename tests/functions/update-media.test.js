@@ -683,6 +683,24 @@ describe("cmsUpdateMediaMetadata", () => {
     expect(await docsIn("admin_logs")).toHaveLength(0);
   });
 
+  it("deletes an image after a replacement that was stopped, so that its files can be purged", async () => {
+    const claimRef = db.doc("system/media/replacements/asset-one");
+    await Promise.all([
+      db.collection("media_assets").doc("asset-one").set(record()),
+      claimRef.set({ operation: "replacement", state: "reserved", assetId: "asset-one", leaseExpiresAt: "2026-08-14T12:15:00.000Z" }),
+    ]);
+    const handler = createCmsUpdateMediaMetadataHandler({ firestore: db, requirePrincipalFn: async () => actor() });
+    const res = makeRes();
+
+    await handler(makeReq({
+      headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", 2) },
+      body: { assetId: "asset-one", action: "delete" },
+    }), res);
+
+    expect(res.statusCode).toBe(200);
+    expect((await claimRef.get()).exists).toBe(false);
+  });
+
   it("saves, keeps and clears who maintains a file without changing who uploaded it (#381)", async () => {
     const patch = (steward) => validateMediaMetadataPatch({ assetId: "asset-one", metadata: { steward } });
     expect(patch("x".repeat(120))).toBeNull();

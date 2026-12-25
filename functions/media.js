@@ -1,6 +1,7 @@
 "use strict";
 
 const { ownerRef } = require("./lib/media-hash-owner");
+const { mediaReservationEnded } = require("./lib/media-replacement");
 
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
@@ -673,8 +674,15 @@ async function reserveHashOwner({
           duplicateAssetId: disclose ? (owner.assetId ?? null) : null,
         });
       }
-      if (owner.operation === "replacement") {
-        throw new MediaRequestError("A media replacement claim cannot be resumed as an upload", 503);
+      if (owner.operation === "replacement" || owner.state === "purging") {
+        if (!mediaReservationEnded(owner, nowDate.getTime())) {
+          throw new MediaRequestError("This file is in use somewhere else. Try again in a few minutes.", 503, {
+            retryable: true,
+          });
+        }
+        // The replacement failed, so its file is free.
+        transaction.set(ref, claim);
+        return { claim, resumed: false };
       }
       if (owner.state !== "reserved" && owner.state !== "object_ready" && owner.state !== "capacity_cleanup") {
         throw new MediaRequestError("This upload claim needs operator recovery", 503);

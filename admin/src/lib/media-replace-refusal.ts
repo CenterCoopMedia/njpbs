@@ -23,7 +23,7 @@ export function replaceRefusalMessage(error: unknown): string {
     return PUBLISHED_USE_MESSAGE;
   }
   if (error instanceof HttpError && error.status === 503) {
-    return /try again later/i.test(message) ? message : `${message} Try again later.`;
+    return /try again/i.test(message) ? message : `${message} Try again later.`;
   }
   return message;
 }

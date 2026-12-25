@@ -3,7 +3,7 @@
 const { shapeJoinedRecord, joinedAssetIds, pairedAssetPaths, projectPairedAsset } = require("./joined-records");
 const { PublishedMediaSafetyError } = require("./published-media-safety");
 const { assertMediaPublicationReady, PublicDeploymentFenceError } = require("./public-deployment-pointer");
-const { mediaReplacementRef } = require("./media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
 const { selectedAssets } = require("./public-content-projection");
 const { newsletterCardData, projectHomeNewsletterRecord } = require("./home-retained-sources");
 
@@ -115,7 +115,7 @@ async function readRoster({ firestore, transaction, recordIds, pointer, now }) {
     }
   const assets = new Map();
   for (const [index, id] of ids.entries()) {
-    if (locks[index].exists) continue;
+    if (mediaReplacementRuns(locks[index])) continue;
     try {
       assets.set(
         id,
