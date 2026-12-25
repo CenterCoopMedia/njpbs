@@ -564,7 +564,7 @@ function EditableAuthorProfileRoute() {
         ) : null}
 
         <AuthorProfileFields
-          disabled={saving}
+          disabled={saving || visibilityPending}
           errors={fieldErrors}
           idPrefix="self-profile"
           loadPhotoMedia={loadPhotoMedia}
@@ -580,7 +580,7 @@ function EditableAuthorProfileRoute() {
         {heldPhoto.dialog}
 
         <AuthorPageControls
-          disabled={saving}
+          disabled={saving || visibilityPending}
           hasMore={authorPagePosts.hasMore}
           idPrefix="self-profile"
           loadingMore={authorPagePosts.loadingMore}
@@ -631,6 +631,7 @@ function EditableAuthorProfileRoute() {
 
       <Panel className="author-page-preview-panel">
         <AuthorPagePreview
+          hasMore={authorPagePosts.hasMore}
           posts={authorPagePosts.posts}
           postsState={authorPagePosts.state}
           title={published ? "How your author page looks" : "How your author page will look"}

@@ -788,6 +788,7 @@ function AuthorProfilesSurface() {
             <aside aria-label="Profile preview and management" className="author-profile-sidebar">
               <Panel className="author-page-preview-panel">
                 <AuthorPagePreview
+                  hasMore={authorPagePosts.hasMore}
                   posts={authorPagePosts.posts}
                   postsState={authorPagePosts.state}
                   title={

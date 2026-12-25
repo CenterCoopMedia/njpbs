@@ -36,12 +36,11 @@ export function AuthorPageStatus({
   const canChange = published || canTurnOn;
   const waits = canChange && dirty;
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const couldChange = useRef(canChange);
-  // A Contributor who turns the page off loses the button, so the keyboard goes to the new state.
+  // A change can take away the button that made it: Contributors cannot turn a page on, and the buttons of
+  // a conflict or a question go when it is settled. The keyboard then goes to the new state.
   useEffect(() => {
-    if (couldChange.current && !canChange && document.activeElement === document.body) headingRef.current?.focus();
-    couldChange.current = canChange;
-  }, [canChange]);
+    if (notice && document.activeElement === document.body) headingRef.current?.focus();
+  }, [notice]);
   return (
     <Panel aria-labelledby="author-page-status-heading" className="author-page-status">
       <div className="author-page-status__row">

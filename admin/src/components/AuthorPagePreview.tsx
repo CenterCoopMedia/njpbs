@@ -6,17 +6,21 @@ import { AuthorAvatar } from "./ui/AuthorAvatar";
 
 // A small picture of the public author page (site/src/components/AuthorPage.astro) that follows the form
 // as a person types. It keeps the order of that page: portrait, name, job title, bio, links, then the
-// Posts with the pinned one first. A Post that the page leaves out is left out here too.
+// Posts with the pinned one first and the rest newest first. A Post that the page leaves out is left out
+// here too. The Posts arrive in pages without an order by date, so while more pages exist the newest Posts
+// are not known: the picture then shows the pinned Post and says what follows.
 
 const POSTS_SHOWN = 3;
 const PORTRAIT_WIDTH = 320;
 
 export function AuthorPagePreview({
+  hasMore,
   posts,
   postsState,
   title,
   values,
 }: {
+  hasMore: boolean;
   posts: AuthorPagePostsState["posts"];
   postsState: AuthorPagePostsState["state"];
   title: string;
@@ -26,7 +30,10 @@ export function AuthorPagePreview({
   const links = AUTHOR_PLATFORMS.filter((platform) => values.links[platform].url.trim());
   const listed = posts.filter((post) => !post.noindex && !values.hiddenPostIds.includes(post.id));
   const pinned = listed.find((post) => post.id === values.pinnedPostId);
-  const shown = [...(pinned ? [pinned] : []), ...listed.filter((post) => post !== pinned)].slice(0, POSTS_SHOWN);
+  const others = hasMore
+    ? []
+    : listed.filter((post) => post !== pinned).sort((a, b) => b.publishDate.localeCompare(a.publishDate));
+  const shown = [...(pinned ? [pinned] : []), ...others].slice(0, POSTS_SHOWN);
   return (
     <section aria-label={title} className="author-page-preview">
       <h2>{title}</h2>
@@ -84,15 +91,18 @@ export function AuthorPagePreview({
               </li>
             ))}
           </ul>
-        ) : (
+        ) : null}
+        {hasMore || shown.length === 0 ? (
           <p className="field-hint">
             {postsState === "loading"
               ? "Loading Posts…"
               : postsState === "error"
                 ? "The Posts could not be loaded."
-                : "There are no public Posts to show yet."}
+                : hasMore
+                  ? `${pinned ? "The other Posts follow" : values.pinnedPostId ? "The pinned Post comes first, then the others" : "The Posts stand here"}, newest first.`
+                  : "There are no public Posts to show yet."}
           </p>
-        )}
+        ) : null}
       </div>
     </section>
   );
