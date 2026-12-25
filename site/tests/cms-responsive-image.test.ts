@@ -214,6 +214,27 @@ describe("CMS responsive image adapter", () => {
     expect(images.get("content:photo")).toMatchObject({ url: "/_astro/jpeg-1280.image" });
     expect(images.get("grid:old")).toMatchObject({ url: "/_astro/jpeg-640.image" });
     expect(optimizer).toHaveBeenCalledTimes(6);
+
+    // The Home shelves are resolved without the gallery, so the whole page must ask for the same file.
+    const shelf = parseBlocks([
+      ...parsed.blocks,
+      {
+        id: "cards",
+        type: "card_grid",
+        order: 2,
+        visible: true,
+        data: { cards: [{ title: "One", imageAssetId: "photo" }] },
+      },
+    ]);
+    if (!shelf.ok) throw new Error(shelf.error);
+    const assets = { photo: { ...photo, thumbnails }, old: photo };
+    const [page, alone] = await Promise.all(
+      [shelf.blocks, shelf.blocks.filter((block) => block.id === "cards")].map((blocks) =>
+        resolveCmsResponsiveAssets(blocks, assets, optimizer),
+      ),
+    );
+    expect(page.get("grid:photo")).toMatchObject({ url: "/_astro/jpeg-640.image" });
+    expect(alone.get("grid:photo")).toEqual(page.get("grid:photo"));
   });
 
   it("resolves bio portraits at grid size and skips hidden or imageless bios", () => {

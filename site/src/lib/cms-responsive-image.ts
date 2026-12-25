@@ -288,10 +288,11 @@ export async function resolveCmsResponsiveAssets(
   wide: ReadonlySet<string> = new Set(),
 ): Promise<Map<string, ResolvedRenderAsset>> {
   // A gallery shows the small files of the media library, as it does in a Post. To copy and encode up to
-  // 100 large photos can take longer than a build may run.
-  const gallery = new Set(
-    blocks.flatMap((block) =>
-      block.type === "image_gallery" ? block.data.images.map((image) => image.assetId as string) : [],
+  // 100 large photos can take longer than a build may run. A picture that another block also shows is
+  // built, because the Home shelves are resolved without the gallery and need its copy.
+  const built = new Set(
+    cmsResponsiveImageRequests(blocks.filter((block) => block.type !== "image_gallery")).map(({ assetId, placement }) =>
+      responsiveImageKey(assetId, placement),
     ),
   );
   const entries = await Promise.all(
@@ -300,7 +301,7 @@ export async function resolveCmsResponsiveAssets(
       if (!asset) {
         throw new Error(`CMS responsive image asset is missing: ${assetId}`);
       }
-      const recorded = placement === "grid" && gallery.has(assetId) && cmsImageThumbnails(asset).length > 0;
+      const recorded = !built.has(responsiveImageKey(assetId, placement)) && cmsImageThumbnails(asset).length > 0;
       return [
         responsiveImageKey(assetId, placement),
         await resolveCmsResponsiveImage(
