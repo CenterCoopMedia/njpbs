@@ -372,7 +372,7 @@ async function prepareNoBuildPostPublication({
   if (
     publiclyVisible(nextDocument) &&
     require("./data-figure-compatibility").containsVisibleDataFigure(nextDocument.published) &&
-    !require("./data-figure-compatibility").supportsDataFigures(capability)
+    !require("./data-figure-compatibility").supportsDataFigures(capability, nextDocument.published)
   ) {
     refuse("The installed Post renderer does not support data figures yet.");
   }
@@ -570,7 +570,7 @@ async function prepareNoBuildPostPublication({
     postId: documentId,
     sourceVersion: snapshot.sourceVersion,
     slug: snapshot.metadata.slug,
-    ...(capability?.dataFigureVersion === 1
+    ...([1, 2].includes(capability?.dataFigureVersion)
       ? { snapshotDigest: require("./dataset-dependencies").digest(snapshot) }
       : {}),
     ...(snapshot.datasetFigures
@@ -1129,7 +1129,7 @@ async function candidatePostRefusal({ firestore, transaction, candidate, contrac
   }
   if (isSpanishPostSlug(state.slug) && contract.spanishPostVersion !== 1)
     return "The public candidate does not preserve Spanish Post routes.";
-  if (!require("./data-figure-compatibility").candidateSupportsOwnedDataFigures(state, contract)) {
+  if (!require("./data-figure-compatibility").candidateSupportsOwnedDataFigures(state, published, contract)) {
     return "The public candidate does not preserve published data figures.";
   }
   if (!require("./election-results-compatibility").candidateSupportsOwnedElectionResults(state, published, contract)) {
@@ -1219,7 +1219,7 @@ function writeNoBuildCandidateActivation(
     rendererSha: candidate.commitSha,
     servingEnabled: contract.enabled,
     generation: candidate.generation,
-    ...(contract.dataFigureVersion === 1 ? { dataFigureVersion: 1 } : {}),
+    ...([1, 2].includes(contract.dataFigureVersion) ? { dataFigureVersion: contract.dataFigureVersion } : {}),
     ...([1, 2, 3].includes(contract.electionResultsVersion)
       ? { electionResultsVersion: contract.electionResultsVersion }
       : {}),

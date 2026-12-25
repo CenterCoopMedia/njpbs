@@ -302,7 +302,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     setScheduleView,
     updateScheduleDateGridVisibility,
     updateScheduleSearch,
-    updateScheduleNowLine,
+    updateScheduleNow,
   } from "../lib/native-schedule-dom";
   import { createModalDialog } from "../lib/dialog";
   import {
@@ -426,36 +426,38 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     const announcer = root.querySelector<HTMLElement>("[data-schedule-announcer]");
     if (announcer) announcer.textContent = "";
     const currentClock = () => clock.fixed ? clock.at : new Date();
-    const refreshNowLine = () => {
+    const refreshNow = () => {
       const activeDate = root.dataset.scheduleActiveDate;
-      if (activeDate) updateScheduleNowLine(root, activeDate, currentClock());
+      if (activeDate) updateScheduleNow(root, activeDate, currentClock());
     };
     const prefersReducedMotion = () =>
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const scrollTo = (element: HTMLElement) => {
+    const scrollTo = (element: HTMLElement, place: "center" | "top") => {
       const elementBox = element.getBoundingClientRect();
-      const controlsBottom = headerHeight() +
-        (scheduleToolbar?.getBoundingClientRect().height ?? 0);
+      // The controls stay in view only on wide screens. On a phone they scroll away.
+      const controlsHeight = scheduleToolbar && getComputedStyle(scheduleToolbar).position === "sticky"
+        ? scheduleToolbar.getBoundingClientRect().height
+        : 0;
+      const controlsBottom = headerHeight() + controlsHeight;
       const availableHeight = window.innerHeight - controlsBottom;
-      const targetViewportTop = controlsBottom + Math.max(
-        12,
-        (availableHeight - elementBox.height) / 2,
-      );
+      const targetViewportTop = controlsBottom + (place === "top"
+        ? 12
+        : Math.max(12, (availableHeight - elementBox.height) / 2));
       window.scrollTo({
         top: window.scrollY + elementBox.top - targetViewportTop,
         behavior: getScheduleScrollBehavior(root, prefersReducedMotion()),
       });
     };
 
-    refreshNowLine();
+    refreshNow();
     const viewToggle = root.querySelector<HTMLElement>("[data-schedule-view-toggle]");
     if (viewToggle) {
       let savedView: string | null = null;
       try { savedView = window.localStorage.getItem(SCHEDULE_VIEW_KEY); }
       catch { /* Storage is blocked; the list view stays. */ }
-      // The grid is built from the page data on first use; refreshing the now
-      // line builds it and marks the airing program.
-      if (setScheduleView(root, savedView) === "grid") refreshNowLine();
+      // The grid is built from the page data on first use; refreshing the
+      // current program builds it and marks the airing program.
+      if (setScheduleView(root, savedView) === "grid") refreshNow();
       scrollScheduleGrid(root, "now");
       viewToggle.hidden = false;
     }
@@ -466,8 +468,8 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
         : element;
     if (!clock.fixed) {
       window.setTimeout(() => {
-        refreshNowLine();
-        window.setInterval(refreshNowLine, MINUTE_MS);
+        refreshNow();
+        window.setInterval(refreshNow, MINUTE_MS);
       }, millisecondsToNextMinute(Date.now()));
     }
 
@@ -489,7 +491,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       const viewOption = target.closest<HTMLElement>("[data-schedule-view-option]");
       if (viewOption) {
         const view = setScheduleView(root, viewOption.dataset.scheduleViewOption);
-        refreshNowLine();
+        refreshNow();
         try { window.localStorage.setItem(SCHEDULE_VIEW_KEY, view); }
         catch { /* The choice still works for this visit. */ }
         scrollScheduleGrid(root, "now");
@@ -500,7 +502,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       if (dayButton?.dataset.scheduleDate) {
         clearScheduleSearch(root);
         if (activateScheduleDay(root, dayButton.dataset.scheduleDate)) {
-          refreshNowLine();
+          refreshNow();
           scrollScheduleGrid(root, "now");
         }
         forceDatesExpanded = false;
@@ -512,7 +514,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
         clearScheduleSearch(root);
         const result = resolveJumpToNowTarget(root, dates, currentClock());
         if (result) {
-          scrollTo(viewTarget(result.element));
+          scrollTo(viewTarget(result.element), "center");
           scrollScheduleGrid(root, "now");
         }
         return;
@@ -524,8 +526,8 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
         if (!date) return;
         const result = resolvePrimetimeTarget(root, date);
         if (result) {
-          refreshNowLine();
-          scrollTo(viewTarget(result.element));
+          refreshNow();
+          scrollTo(viewTarget(result.element), "top");
           scrollScheduleGrid(root, "primetime");
         }
         return;
@@ -553,7 +555,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
         const select = event.currentTarget;
         if (select instanceof HTMLSelectElement && activateScheduleDay(root, select.value)) {
           clearScheduleSearch(root);
-          refreshNowLine();
+          refreshNow();
           scrollScheduleGrid(root, "now");
         }
       });
@@ -568,14 +570,10 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     --schedule-primary: var(--color-text-on-surface);
     --schedule-secondary: var(--color-text-muted);
     --schedule-metadata: var(--color-text-quiet);
-    --schedule-rail: 5.5rem;
+    --schedule-now-text: var(--color-ink);
     --schedule-header-offset: 92px;
-    /* Timeline height per minute and the shortest program row, in rem so that a
-       30-minute row still holds its time, title and episode lines when the
-       reader makes text larger. Day panels carry minutes (--start, --length,
-       --gap) so 31 days of slots stay small (#1480). */
-    --schedule-minute: 0.15rem;
-    --schedule-row-min: 4.25rem;
+    /* One column for the labels of both fields, so the fields share their edges. */
+    --schedule-field-label: 7.5rem;
     min-width: 0;
     overflow-x: clip;
     color: var(--schedule-primary);
@@ -590,10 +588,24 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     display: none !important;
   }
 
+  /* The script shows the program search and the view switch. The head script sets
+     data-theme before the first paint, so with scripts on both keep their place from
+     the start and the list below them does not move. */
+  html[data-theme] [data-native-schedule]:not([data-schedule-window-expired]) .schedule-search[hidden] {
+    display: grid !important;
+    visibility: hidden;
+  }
+
+  html[data-theme] [data-native-schedule]:not([data-schedule-window-expired]) .schedule-view-toggle[hidden] {
+    display: inline-flex !important;
+    visibility: hidden;
+  }
+
   .schedule-intro,
   .schedule-toolbar__inner,
   .schedule-content {
-    max-width: var(--wrap);
+    box-sizing: border-box;
+    max-width: calc(var(--wrap) + 2 * var(--gutter));
     margin-inline: auto;
     padding-inline: var(--gutter);
   }
@@ -617,7 +629,6 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   }
 
   .schedule-intro__heading > div > p {
-    max-width: 58ch;
     margin: 0;
     color: var(--schedule-secondary);
     font-size: clamp(1.05rem, 1.8vw, 1.25rem);
@@ -643,7 +654,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   }
 
   .schedule-shell {
-    padding-bottom: 4rem;
+    padding-bottom: 2rem;
     overflow-anchor: none;
   }
 
@@ -676,7 +687,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-search {
     display: grid;
-    grid-template-columns: auto minmax(16rem, 1fr);
+    grid-template-columns: var(--schedule-field-label) minmax(0, 1fr);
     align-items: center;
     gap: 0.35rem 0.75rem;
     margin-bottom: 0.65rem;
@@ -688,8 +699,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   }
 
   .schedule-search__field {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
     gap: 0.4rem;
   }
 
@@ -704,6 +714,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   }
 
   .schedule-search input {
+    flex: 1;
     min-width: 0;
     padding: 0.55rem 0.7rem;
   }
@@ -837,7 +848,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-day-tabs span {
     color: var(--schedule-secondary);
-    font-size: 0.78rem;
+    font-size: 0.82rem;
   }
 
   .schedule-day-tabs strong {
@@ -857,9 +868,9 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-day-select-wrap {
     display: none;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: var(--schedule-field-label) minmax(0, 1fr);
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.35rem 0.75rem;
   }
 
   .schedule-day-select-wrap--all-screens {
@@ -1013,107 +1024,28 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     font-size: 0.9rem;
   }
 
-  .schedule-timeline {
-    position: relative;
-    display: grid;
-    grid-template-columns: var(--schedule-rail) minmax(0, 1fr);
-    height: calc(var(--day-length) * var(--schedule-minute));
-    border-block: 1px solid var(--schedule-line-strong);
-    background: var(--color-surface-panel);
-    isolation: isolate;
-  }
-
-  .schedule-time-rail {
-    position: relative;
-    z-index: 2;
-    border-right: 1px solid var(--schedule-line-strong);
-    background: var(--color-schedule-rail-surface);
-  }
-
-  .schedule-hour-mark {
-    position: absolute;
-    top: calc(var(--start) * var(--schedule-minute));
-    right: 0;
-    left: 0;
-    height: 0;
-    border-top: 1px solid var(--schedule-line);
-  }
-
-  .schedule-hour-mark span {
-    position: absolute;
-    top: 0;
-    right: 0.8rem;
-    transform: translateY(-50%);
-    padding: 0.12rem 0.3rem;
-    color: var(--color-schedule-hour-text);
-    background: var(--color-schedule-rail-surface);
-    font-size: 0.78rem;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .schedule-lane {
-    position: relative;
-    min-width: 0;
-    overflow: clip;
-    background-image: repeating-linear-gradient(
-      to bottom,
-      transparent 0,
-      transparent calc(60 * var(--schedule-minute) - 1px),
-      color-mix(in srgb, var(--color-white) 10%, transparent) calc(60 * var(--schedule-minute) - 1px),
-      color-mix(in srgb, var(--color-white) 10%, transparent) calc(60 * var(--schedule-minute))
-    );
-  }
-
-  .schedule-primetime-band {
-    position: absolute;
-    top: calc(var(--start) * var(--schedule-minute));
-    right: 0;
-    left: 0;
-    z-index: 0;
-    height: calc(var(--length) * var(--schedule-minute));
-    border-block: 1px solid color-mix(in srgb, var(--color-focus-ring) 22%, transparent);
-    background: color-mix(in srgb, var(--color-brand-bright) 7.5%, transparent);
-    pointer-events: none;
-    scroll-margin-top: 13rem;
-  }
-
-  .schedule-primetime-band span {
-    position: absolute;
-    top: 0.45rem;
-    right: 0.75rem;
-    color: var(--color-schedule-primetime-text);
-    font-size: 0.78rem;
-    font-weight: 700;
-  }
-
+  /* The list shows each program at the height of its text. The grid view has the time scale. */
   .schedule-program-list {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
+    display: grid;
+    gap: 0.25rem;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .schedule-program-list > li {
-    position: absolute;
-    top: calc(var(--start) * var(--schedule-minute));
-    right: 0.45rem;
-    left: 0.45rem;
-    height: max(
-      0px,
-      min(
-        max(var(--schedule-row-min), calc(var(--length) * var(--schedule-minute) - 2px)),
-        calc(var(--gap, 100000) * var(--schedule-minute) - 2px)
-      )
-    );
+  /* The first program of primetime carries a label for the whole evening. */
+  .schedule-program-list > li:not([data-schedule-primetime]) + li[data-schedule-primetime]::before {
+    content: "Primetime" / "";
+    display: block;
+    margin: 0.75rem 0 0.35rem;
+    color: var(--color-schedule-primetime-text);
+    font-size: 0.9rem;
+    font-weight: 800;
   }
 
   .schedule-program {
     width: 100%;
-    height: 100%;
+    min-height: 3.75rem;
     display: grid;
     grid-template-columns: 6.6rem minmax(0, 1fr) auto;
     align-items: start;
@@ -1136,6 +1068,26 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     background: var(--color-schedule-program-hover-surface);
   }
 
+  .schedule-program[aria-current="time"] {
+    border-color: var(--color-focus-ring);
+    background: var(--color-surface-current);
+    box-shadow: inset 4px 0 0 var(--color-focus-ring);
+  }
+
+  .schedule-program[aria-current="time"] > :where(:nth-child(3))::before {
+    content: "On now" / "";
+    display: inline-flex;
+    min-height: 1.4rem;
+    align-items: center;
+    padding: 0.08rem 0.45rem;
+    border-radius: 3px;
+    color: var(--schedule-now-text);
+    background: var(--color-focus-ring);
+    font-size: 0.82rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+
   .schedule-program > :where(:nth-child(1)) {
     display: flex;
     flex-direction: column;
@@ -1149,7 +1101,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-program > :where(:nth-child(1)) > :where(span) {
     color: var(--schedule-metadata);
-    font-size: 0.75rem;
+    font-size: 0.82rem;
     font-weight: 600;
   }
 
@@ -1159,10 +1111,8 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-program > :where(:nth-child(2)) > :where(strong),
   .schedule-program > :where(:nth-child(2)) > :where(span) {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
+    display: block;
+    overflow-wrap: anywhere;
   }
 
   .schedule-program > :where(:nth-child(2)) > :where(strong) {
@@ -1175,8 +1125,8 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   .schedule-program > :where(:nth-child(2)) > :where(span) {
     margin-top: 0.18rem;
     color: var(--schedule-secondary);
-    font-size: 0.83rem;
-    line-height: 1.2;
+    font-size: 0.88rem;
+    line-height: 1.3;
   }
 
   .schedule-program > :where(:nth-child(3)) {
@@ -1194,36 +1144,9 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     border: 1px solid var(--color-border-strong);
     border-radius: 3px;
     color: var(--color-schedule-time-text);
-    font-size: 0.7rem;
+    font-size: 0.82rem;
     font-weight: 750;
     line-height: 1;
-  }
-
-  .schedule-now-line {
-    position: absolute;
-    top: calc(var(--start) * var(--schedule-minute));
-    right: 0;
-    left: 0;
-    z-index: 8;
-    height: 2px;
-    background: var(--color-focus-ring);
-    pointer-events: none;
-    scroll-margin-top: 13rem;
-  }
-
-  .schedule-now-line span {
-    position: absolute;
-    top: 50%;
-    left: 0.3rem;
-    transform: translateY(-50%);
-    padding: 0.2rem 0.42rem;
-    border-radius: 3px;
-    color: var(--color-ink);
-    background: var(--color-focus-ring);
-    font-size: 0.72rem;
-    font-weight: 850;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
 
   /* Grid view: one NJ PBS row, time running left to right in half hours. */
@@ -1283,7 +1206,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     padding-left: 0.5rem;
     border-left: 1px solid var(--schedule-line);
     color: var(--color-schedule-hour-text);
-    font-size: 0.78rem;
+    font-size: 0.82rem;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -1312,7 +1235,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-grid__channel span {
     color: var(--color-schedule-time-text);
-    font-size: 0.75rem;
+    font-size: 0.82rem;
     font-weight: 700;
   }
 
@@ -1468,7 +1391,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   }
 
   .schedule-kids {
-    padding-top: clamp(3rem, 7vw, 5rem);
+    padding-top: 2rem;
   }
 
   .schedule-kids__head {
@@ -1486,13 +1409,17 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
   }
 
   .schedule-kids__head p {
-    max-width: 62ch;
     margin: 0;
     color: var(--schedule-secondary);
   }
 
+  .native-schedule ~ .cms-page__blocks[data-cms-page-blocks] {
+    padding-top: 0;
+  }
+
   .schedule-kids__live {
     display: inline-flex;
+    box-sizing: border-box;
     min-height: 44px;
     align-items: center;
     justify-content: center;
@@ -1521,13 +1448,14 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-kids__list li {
     display: grid;
-    grid-template-columns: 5.2rem minmax(0, 1fr);
+    grid-template-columns: 6.6rem minmax(0, 1fr);
     gap: 0.8rem;
     padding: 0.78rem 0;
     border-bottom: 1px solid var(--schedule-line);
   }
 
   .schedule-kids__list time {
+    white-space: nowrap;
     color: var(--color-schedule-time-text);
     font-weight: 750;
     font-variant-numeric: tabular-nums;
@@ -1632,14 +1560,17 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   @media (max-width: 700px) {
     [data-native-schedule] {
-      --schedule-rail: 3.65rem;
       --schedule-header-offset: 74px;
-      --schedule-minute: 0.162rem;
-      --schedule-row-min: 4.7rem;
     }
 
     .schedule-intro {
-      padding-block: 0.5rem 1rem;
+      padding-block: 2rem 1rem;
+    }
+
+    /* The controls fill almost half of a phone screen, so they do not stay over the list. */
+    .schedule-toolbar {
+      position: static;
+      box-shadow: none;
     }
 
     .schedule-intro__heading {
@@ -1666,11 +1597,11 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       align-items: center;
     }
 
-    .schedule-toolbar__top:has(.schedule-view-toggle:not([hidden])) {
+    html[data-theme] [data-native-schedule]:not([data-schedule-window-expired]) .schedule-toolbar__top {
       grid-template-columns: minmax(0, 1fr) auto;
     }
 
-    .schedule-toolbar__top:has(.schedule-view-toggle:not([hidden])) .schedule-quick-actions {
+    html[data-theme] [data-native-schedule]:not([data-schedule-window-expired]) .schedule-quick-actions {
       grid-column: 1 / -1;
     }
 
@@ -1760,10 +1691,11 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
     .schedule-day-select-wrap {
       display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
     }
 
     .schedule-board-heading {
-      padding-block: 0.55rem 0.45rem;
+      padding-block: 1.5rem 0.75rem;
     }
 
     .schedule-board-heading h2 {
@@ -1774,22 +1706,12 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       display: none;
     }
 
-    .schedule-hour-mark span {
-      right: 0.25rem;
-      padding-inline: 0.15rem;
-      font-size: 0.69rem;
-    }
-
-    .schedule-program-list > li {
-      right: 0.25rem;
-      left: 0.25rem;
-    }
-
     .schedule-program {
       grid-template-columns: minmax(0, 1fr) auto;
       align-content: start;
       gap: 0.15rem 0.5rem;
-      padding: 0.35rem 0.58rem;
+      min-height: 0;
+      padding: 0.6rem 0.75rem;
     }
 
     .schedule-program > :where(:nth-child(1)) {
@@ -1797,11 +1719,6 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       flex-direction: row;
       align-items: baseline;
       gap: 0.42rem;
-      font-size: 0.78rem;
-    }
-
-    .schedule-program > :where(:nth-child(1)) > :where(span) {
-      font-size: 0.7rem;
     }
 
     .schedule-program > :where(:nth-child(2)) {
@@ -1809,22 +1726,9 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       grid-row: 2;
     }
 
-    .schedule-program > :where(:nth-child(2)) > :where(strong) {
-      font-size: 0.9rem;
-    }
-
-    .schedule-program > :where(:nth-child(2)) > :where(span) {
-      font-size: 0.75rem;
-    }
-
     .schedule-program > :where(:nth-child(3)) {
       grid-column: 2;
       grid-row: 1;
-    }
-
-    .schedule-program > :where(:nth-child(3)) > :where(span) {
-      min-height: 1.25rem;
-      font-size: 0.64rem;
     }
 
     .schedule-kids__head {
@@ -1868,12 +1772,13 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     .schedule-search-results,
     .schedule-kids,
     .schedule-dialog,
-    .schedule-time-rail,
-    .schedule-primetime-band,
-    .schedule-now-line,
     .schedule-view-toggle,
     .schedule-grid {
       display: none !important;
+    }
+
+    .schedule-program[aria-current="time"] > :where(:nth-child(3))::before {
+      content: none;
     }
 
     [data-native-schedule] [data-schedule-panel-host] {
@@ -1884,7 +1789,6 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     .schedule-content,
     .schedule-day-panel,
     .schedule-timeline,
-    .schedule-lane,
     .schedule-program-list,
     .schedule-program-list > li,
     .schedule-program {
@@ -1895,16 +1799,6 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       color: var(--color-print-ink) !important;
       background: var(--color-paper) !important;
       box-shadow: none !important;
-    }
-
-    .schedule-timeline {
-      display: block;
-      border: 0;
-    }
-
-    .schedule-program-list,
-    .schedule-program-list > li {
-      position: static;
     }
 
     .schedule-program-list > li {

@@ -599,7 +599,7 @@ function TableComparison({ approved, release }: { approved: DatasetTableRelease;
                 <tr key={`${change.id} ${change.column}`}>
                   <th scope="row">{change.name}</th>
                   <td>{change.column}</td>
-                  <td>{number(change.before, change.unit)}</td>
+                  <td>{number(change.before, change.unitBefore)}</td>
                   <td>{number(change.after, change.unit)}</td>
                   <td>
                     {change.percent === null ? "None" : `${change.percent > 0 ? "+" : ""}${change.percent.toFixed(1)}%`}

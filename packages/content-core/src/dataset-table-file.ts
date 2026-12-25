@@ -242,10 +242,11 @@ export interface TableNumberChange {
   id: string;
   name: string;
   column: string;
+  unitBefore: DatasetTableRelease["columns"][number]["unit"];
   unit: DatasetTableRelease["columns"][number]["unit"];
   before: number | null;
   after: number | null;
-  /** The change in percent, or null when one side has no number or the first is 0. */
+  /** The change in percent, or null when one side has no number, the first is 0 or the units differ. */
   percent: number | null;
 }
 /** Every line of numbers by a key that is the same in both releases: the rows, the group figures and the total. */
@@ -260,7 +261,7 @@ function tableLines({ rows, groups, total }: DatasetTableRelease): Map<string, D
 }
 export const tableRowName = (row: Pick<DatasetTableRow, "name" | "group">) =>
   row.group ? `${row.name}, ${row.group}` : row.name;
-/** The changed numbers that both releases have. A number that appears, disappears or leaves 0 comes first. */
+/** The changed numbers that both releases have. A number that appears, disappears, leaves 0 or gets another unit comes first. */
 export function tableNumberChanges(from: DatasetTableRelease, to: DatasetTableRelease): TableNumberChange[] {
   const before = tableLines(from);
   const columns = to.columns.map((column) => from.columns.findIndex((item) => item.key === column.key));
@@ -272,11 +273,16 @@ export function tableNumberChanges(from: DatasetTableRelease, to: DatasetTableRe
       if (columns[index] < 0) return;
       const [left, right] = [old.values[columns[index]], line.values[index]];
       if (left === right) return;
-      const percent = left === null || right === null || !left ? null : (100 * (right - left)) / Math.abs(left);
+      const unitBefore = from.columns[columns[index]].unit;
+      const percent =
+        left === null || right === null || !left || unitBefore !== column.unit
+          ? null
+          : (100 * (right - left)) / Math.abs(left);
       changes.push({
         id,
         name: line.name,
         column: column.label,
+        unitBefore,
         unit: column.unit,
         before: left,
         after: right,

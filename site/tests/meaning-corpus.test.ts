@@ -44,6 +44,16 @@ describe("meaning search corpus boundary", () => {
     expect(passages.map((p) => p.text).join(" ")).toContain("word500");
     expect(new Set(passages.map((p) => p.id)).size).toBe(passages.length);
   });
+  it("gives an id of its own to each section with the same words", () => {
+    const section = (heading: string) => `<h2>${heading}</h2><p>Source: AP</p>`;
+    const passages = extractPassages(
+      page(`<h1>Results</h1>${section("U.S. Senate")}${section("House races")}${section("House races")}`),
+      "/results/",
+      "public",
+    );
+    expect(passages.map((p) => p.title)).toEqual(["Results: U.S. Senate", "Results: House races"]);
+    expect(new Set(passages.map((p) => p.id)).size).toBe(2);
+  });
   // The site removes each passage with no source from its stored index while any Post is withdrawn.
   it("names a source only for pages that do not copy the text of a Post", () => {
     const source = (file: string) => readFileSync(new URL(`../src/pages/${file}`, import.meta.url), "utf8");

@@ -241,9 +241,9 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
     ? Number(electionResultsMarker)
     : undefined;
   const dataFigureMarker = variable("DATA_FIGURE_VERSION");
-  if (dataFigureMarker !== undefined && dataFigureMarker !== "1")
+  if (dataFigureMarker !== undefined && !["1", "2"].includes(dataFigureMarker))
     stateError("The candidate data figure metadata is invalid");
-  const dataFigureVersion = dataFigureMarker === "1" ? 1 : undefined;
+  const dataFigureVersion = dataFigureMarker === undefined ? undefined : Number(dataFigureMarker);
   const liveBlogMarker = variable("LIVE_BLOG_VERSION");
   if (liveBlogMarker !== undefined && !["0", "1"].includes(liveBlogMarker))
     stateError("The candidate live blog metadata is invalid");

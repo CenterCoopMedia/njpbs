@@ -182,6 +182,16 @@ it("gives a PBS video with a numeric id the address that plays it", () => {
   expect(src("https://player.pbs.org/partnerplayer/3Kx_token==/?start=5")).toBe("https://player.pbs.org/partnerplayer/3Kx_token==/?start=5");
 });
 
+it("plays the videos that old stories have at the first PBS player host", () => {
+  const src = (address: string) => convert(`<iframe src="${address}"></iframe>`).blocks[0].data.url;
+  expect(src("http://video.pbs.org/viralplayer/3000000001")).toBe("https://player.pbs.org/widget/partnerplayer/3000000001/");
+  const player = "https://player.pbs.org/partnerplayer/3Kx_-token==/";
+  expect(src("http://video.pbs.org/partnerplayer/3Kx_-token==?w=512&amp;h=288")).toBe(player);
+  expect(src("http://video.pbs.org/partnerplayer/3Kx_-token%3D%3D/?chapterbar=false&topbar=false")).toBe(`${player}?topbar=false`);
+  // A page about a video is no player.
+  expect(convert('<p><a href="http://video.pbs.org/video/3000000001">Watch</a></p>').blocks.map(({ type }: { type: string }) => type)).toEqual(["prose"]);
+});
+
 it("embeds or reports a provider URL alone on a line inside a multi-line classic paragraph", () => {
   const video = convert("<p>Watch the hearing:\nhttps://www.youtube.com/watch?v=AbC123xYz_0<br>Then read on.\nSource: https://example.org/report</p>");
   expect(video.report).toEqual({ sourceRef, status: "complete", issues: [] });

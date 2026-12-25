@@ -7,7 +7,10 @@
 // origin, logo, the byline and dates already printed on the page) — no invented
 // socials, founding dates or other claims absent from the public page.
 
+import { archiveAuthorSlug } from "../../../packages/content-core/src/archive-authors";
+import { embedPlayer } from "../../../packages/content-core/src/embed-player";
 import type { PostCorrection } from "../../../packages/content-core/src/post-corrections";
+import { leadMediaTitle, type PostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
 
 export interface JsonLd {
   "@context": "https://schema.org";
@@ -86,6 +89,31 @@ export function organizationJsonLd(site: string | URL): JsonLd {
 }
 
 /**
+ * The video that opens a Post. Search engines list a video only with a name, a picture and a day,
+ * and with the address of its player or its file.
+ */
+function openingVideo(
+  leadMedia: PostLeadMedia | null | undefined,
+  { description, imageUrl, uploadDate }: { description: string; imageUrl?: string | null; uploadDate: string | null },
+) {
+  if (!leadMedia || leadMedia.kind === "image" || !uploadDate) return null;
+  const file = leadMedia.kind === "library-video" ? leadMedia.data.public : undefined;
+  const player = leadMedia.kind === "library-video" ? null : embedPlayer(leadMedia.data.url, false);
+  const thumbnailUrl = imageUrl ?? file?.posterUrl;
+  if (!thumbnailUrl || !(file || player)) return null;
+  const name = leadMediaTitle(leadMedia);
+  return {
+    "@type": "VideoObject",
+    name,
+    description: description || name,
+    thumbnailUrl,
+    uploadDate,
+    ...(file ? { contentUrl: file.url } : { embedUrl: player!.src }),
+    ...(file?.durationSeconds ? { duration: `PT${file.durationSeconds}S` } : {}),
+  };
+}
+
+/**
  * A published Post. `NewsArticle` rather than the looser `Article` because that
  * is what this station publishes and what news surfaces read.
  *
@@ -94,6 +122,8 @@ export function organizationJsonLd(site: string | URL): JsonLd {
  * update. Authors use the same ordered credits and resolved public
  * names as the page. A registered credit with a public profile gains a `url`;
  * a custom credit has only a name, because "NJ PBS staff" has no profile page.
+ * `href` is where the byline leads: an author page counts, a list of Posts does
+ * not. A newsroom in a byline, such as "NJ Spotlight News", is an organization.
  */
 export function newsArticleJsonLd(input: {
   title: string;
@@ -103,15 +133,17 @@ export function newsArticleJsonLd(input: {
   dateModified: string | null;
   corrections?: readonly PostCorrection[];
   imageUrl?: string | null;
-  credits: readonly { name: string; slug?: string }[];
+  leadMedia?: PostLeadMedia | null;
+  credits: readonly { name: string; slug?: string; href?: string | null }[];
   site: string | URL;
 }): JsonLd {
   const abs = (p: string) => new URL(p, input.site).href;
-  const authors = input.credits.map((credit) => ({
-    "@type": "Person",
-    name: credit.name,
-    ...(credit.slug ? { url: abs(`/authors/${credit.slug}/`) } : {}),
+  const authors = input.credits.map(({ name, slug, href = slug && `/authors/${slug}/` }) => ({
+    "@type": slug || archiveAuthorSlug(name) ? "Person" : "Organization",
+    name,
+    ...(href?.startsWith("/authors/") ? { url: abs(href) } : {}),
   }));
+  const video = openingVideo(input.leadMedia, { ...input, uploadDate: input.datePublished });
   return {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
@@ -131,6 +163,7 @@ export function newsArticleJsonLd(input: {
         }
       : {}),
     ...(input.imageUrl ? { image: input.imageUrl } : {}),
+    ...(video ? { video } : {}),
     ...(authors.length > 0 ? { author: authors } : {}),
     publisher: {
       "@type": "Organization",

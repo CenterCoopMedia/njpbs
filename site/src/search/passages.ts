@@ -82,21 +82,28 @@ export function extractPassages(html: string, url: string, scope: "public" | "gu
     for (const child of node.childNodes ?? []) walk(child);
   }
   walk(body);
-  return sections.flatMap((section) => {
+  // The search worker refuses the whole file when two passages share an id. Sections with no
+  // anchor and the same words differ only in their title. Passages that agree in both are listed once.
+  const passages = new Map<string, SearchPassage>();
+  for (const section of sections) {
+    const passageTitle = section.heading === title ? title : `${title}: ${section.heading}`;
     const words = section.parts.join(" ").split(/\s+/).filter(Boolean);
-    const result: SearchPassage[] = [];
     for (let offset = 0; offset < words.length; offset += 150) {
       const content = words.slice(offset, offset + 180).join(" ");
       if (!content) continue;
       const target = url + (section.anchor ? `#${encodeURIComponent(section.anchor)}` : "");
-      result.push({
-        id: createHash("sha256").update(`${target}\n${offset}\n${content}`).digest("hex").slice(0, 24),
+      const id = createHash("sha256")
+        .update(`${target}\n${passageTitle}\n${offset}\n${content}`)
+        .digest("hex")
+        .slice(0, 24);
+      passages.set(id, {
+        id,
         url: target,
-        title: section.heading === title ? title : `${title}: ${section.heading}`,
+        title: passageTitle,
         text: content,
         ...(sourcePath ? { sourcePath } : {}),
       });
     }
-    return result;
-  });
+  }
+  return [...passages.values()];
 }

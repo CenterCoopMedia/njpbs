@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaChooserDialog } from "../src/components/media/MediaChooserDialog";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { connectVideoTransfers, uploadWorkChanged } from "../src/lib/upload-batch-store";
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 
 // Only the network boundary is faked. Video list pages answer in order; any other request
@@ -100,6 +101,34 @@ describe("choosing a video", () => {
     expect(screen.getAllByText(/Web copy still processing/).length).toBeGreaterThan(0);
     expect(screen.getByText("Nothing selected")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Use this video" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("lists a video that finished after staff closed the upload window", async () => {
+    const fetchMock = stubVideoPages([page([]), page([asset({ name: "Late clip" })])]);
+    let landed = 0;
+    connectVideoTransfers({
+      hasUnsavedWork: () => false,
+      hasRunning: () => false,
+      stopAll: () => {},
+      hiddenTransfers: () => "",
+      landedVideos: (sourceId) => (sourceId === "video-library" ? landed : 0),
+      loadShellRows: () => Promise.reject(new Error("The chooser shows no transfer rows.")),
+    });
+    render(chooser());
+    await screen.findByText("No videos match");
+
+    act(() => {
+      landed = 1;
+      uploadWorkChanged();
+    });
+    expect(await card(/^Late clip/)).toBeTruthy();
+    expect(listBodies(fetchMock)).toHaveLength(2);
+    // Staff who dismiss the finished row in the Uploads list ask for nothing new.
+    act(() => {
+      landed = 0;
+      uploadWorkChanged();
+    });
+    expect(listBodies(fetchMock)).toHaveLength(2);
   });
 
   it("makes a video choosable in the open window when its web copy becomes ready", async () => {

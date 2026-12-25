@@ -102,7 +102,8 @@ export function assertDevPublicWorkerBindings(bindings, rendererSha) {
       (!pageRenderer || (pageRenderer.type === "plain_text" && pageRenderer.text === renderer.text)) &&
       (!electionResultsVersion ||
         (electionResultsVersion.type === "plain_text" && ["0", "1", "2", "3"].includes(electionResultsVersion.text))) &&
-      (!dataFigureVersion || (dataFigureVersion.type === "plain_text" && dataFigureVersion.text === "1")) &&
+      (!dataFigureVersion ||
+        (dataFigureVersion.type === "plain_text" && ["1", "2"].includes(dataFigureVersion.text))) &&
       (!spanishPostVersion ||
         (spanishPostVersion.type === "plain_text" && ["0", "1"].includes(spanishPostVersion.text))) &&
       (!spotlightRouteVersion ||
