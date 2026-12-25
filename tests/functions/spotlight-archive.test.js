@@ -495,11 +495,18 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   expect(parts).toEqual([{ run: expect.any(String), last: true,
     files: ["train.jpg", "/assets/20/0501/1200"].map(key =>
       ({ key, url: expect.stringMatching(/^https:\/\/media\.njpbs\.org\/cms-media\/.+\.jpg$/) })) }]);
-  // Staff took the story to a Post and removed it, so its photo has no readers.
-  const post = firestore.doc(`cmsPosts/${id}`);
-  await post.set({ firstPublishedAt: "2026-12-01T12:00:00.000Z", publiclyVisible: false });
-  expect(await fillSpotlightFiles({ firestore, file: fixture })).toMatchObject({ addresses: 0, notShown: 1 });
-  await post.delete();
+  // Staff took another story to a Post and removed it, so its photo has no readers.
+  const taken = isolatedFirestore("spotlight-archive-taken");
+  const takenFile = join(uploads, "taken.ndjson");
+  await writeChanged(takenFile, { 62: { sourceStatus: "private" }, 64: { sourceStatus: "publish", title: "Taken story",
+    html: "<p>Text</p>", authorLogin: "reporter", postDate: "2020-06-01T08:00:00", postDateUtc: "2020-06-01T12:00:00Z",
+    featuredAttachmentId: "63" } });
+  await copySpotlightArchiveMedia({ firestore: taken, file: takenFile, originals: uploads, apply: true,
+    getStorage: () => storage, publicOrigin: "https://media.njpbs.org" });
+  await importSpotlightArchive({ firestore: taken, file: takenFile, apply: true });
+  expect(await fillSpotlightFiles({ firestore: taken, file: takenFile })).toMatchObject({ addresses: 2, notShown: 0 });
+  await taken.doc("cmsPosts/wp-example-news-64").set({ firstPublishedAt: "2026-12-01T12:00:00.000Z", publiclyVisible: false });
+  expect(await fillSpotlightFiles({ firestore: taken, file: takenFile })).toMatchObject({ addresses: 0, notShown: 1 });
   const { assets } = await readArchiveStory(firestore, slug);
   expect(assets).toEqual([expect.objectContaining({ width: 800, url: expect.stringContaining("https://media.njpbs.org/") })]);
   expect((await firestore.collection("media_assets").get()).size).toBe(0);
