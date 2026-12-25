@@ -84,10 +84,12 @@ export const DESIGN_PLAYGROUND_TOKEN_SPECS: readonly DesignPlaygroundTokenSpec[]
 const specByName = new Map(DESIGN_PLAYGROUND_TOKEN_SPECS.map((spec) => [spec.name, spec]));
 
 export function getDesignPlaygroundTokens(source: string): DesignPlaygroundToken[] {
-  const liveValues = new Map(parseDesignTokens(source).map((token) => [token.name, token.value]));
+  const liveValues = new Map<string, string>(parseDesignTokens(source).map((token) => [token.name, token.value]));
 
   return DESIGN_PLAYGROUND_TOKEN_SPECS.map((spec) => {
-    const baseline = liveValues.get(spec.name);
+    // A role names a palette color, and its control starts from the color itself.
+    let baseline = liveValues.get(spec.name);
+    for (let alias; (alias = baseline?.match(/^var\((--[\w-]+)\)$/)?.[1]);) baseline = liveValues.get(alias);
     if (!baseline) throw new Error(`Playground token ${spec.name} is missing from live CSS`);
     return { ...spec, baseline };
   });
