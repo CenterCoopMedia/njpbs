@@ -622,18 +622,17 @@ describe("transitional public Post authority", () => {
       const h = harness();
       const next = republished(h);
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      let failures = 1, revision = receipt.generation;
-      h.withdrawals(async () => ({ ...receipt, revision, verifiedAt: 1234 }));
-      h.render(async content => {
-        if (failures-- > 0) {
-          revision = next.receipt!.generation + 1;
-          throw new Error("Renderer unavailable");
-        }
-        return `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
+      let markerReads = 0;
+      // The first read selects this route, the second one follows the first render, and the third one belongs to the second try.
+      h.withdrawals(async () => {
+        if (++markerReads === 2) throw new Error("R2 unavailable");
+        return { ...receipt, revision: markerReads > 2 ? next.receipt!.generation + 1 : receipt.generation, verifiedAt: 1234 };
       });
       const response = await h.request();
       expect(response!.status).toBe(410);
       expect(await response!.text()).not.toContain("New published version");
+      expect(warn).toHaveBeenCalledWith("republished-post-failed", { path, failure: "withdrawal-read", again: true });
+      expect(markerReads).toBe(3);
       warn.mockRestore();
       await h.drain();
     });
