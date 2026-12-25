@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Check and approve captions in two clicks",
+  "body": "In the video window, a line above the transcript says whether the captions are approved. Choose Check and approve captions: Boardwalk loads the whole transcript and shows the captions on the video. Play it, read them, then choose Approve captions in the same place.",
+  "prs": []
+}

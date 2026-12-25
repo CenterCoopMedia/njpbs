@@ -45,7 +45,8 @@ column. Other sources show the player beside the details.
 | Request a transcript | The Transcript column. With no transcript yet, it shows the settings and **Transcribe video**. | The request and its status stay in that column. At narrow widths, **Transcribe** in the bottom bar moves focus there. |
 | Read or search a transcript | The Transcript column | The search field is at its top. **Follow playback**, the first button beside the heading, keeps the spoken passage in view. |
 | Correct a transcript | **Edit transcript** or **Rename speakers** beside the Transcript heading, or the menu on a passage | The player stays available while staff type. |
-| Finish a transcript | The bar under the passages: **Mark reviewed**, **Review status**, **Timing tools** | These open over the passages, so the text does not move. Caption approval is in **Review status**. |
+| Finish a transcript | The bar under the passages: **Mark reviewed**, **Review status**, **Timing tools** | These open over the passages, so the text does not move. |
+| Check and approve captions | **Check and approve captions**, above the passages | It loads all passages and shows the captions on the video. A saved correction ends the approval. |
 | Get captions | **Captions** beside the Transcript heading | The same files, and more formats, are in **Download** in the header. |
 | Make a clip | **Clip, copies and exports** under the player, then **Create a clip**. Also **Select passages** beside the Transcript heading, or **Use passage as clip** in a passage's menu | All three open the same clip tools. Choosing a range does not start an export. |
 | Make a broadcast copy or an edit file | **Clip, copies and exports**, or **Broadcast & editing exports** in **Download** | Both open the same tools. |

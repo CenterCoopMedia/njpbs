@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -19,6 +20,7 @@ import { VideoProcessingStatus } from "./VideoProcessingStatus";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import { VideoTranscriptVariants } from "./VideoTranscriptVariants";
 import { TranscriptEditor } from "./TranscriptEditor";
+import { usePlayerCaptions } from "../lib/player-captions";
 import { EditorVideoExports } from "./EditorVideoExports";
 import { VideoSubclips } from "./media/VideoSubclips";
 import { RegisterClipButton } from "./media/RegisterClipButton";
@@ -639,8 +641,9 @@ export function useVideoProductionTools({
       if (current()) setTranscriptBusy(false);
     }
   }
+  /** False when the read failed. */
   async function moreTranscript(background = false) {
-    if (!transcript?.nextCursor || transcriptPageLoading || transcriptBusy || transcriptLocked) return;
+    if (!transcript?.nextCursor || transcriptPageLoading || transcriptBusy || transcriptLocked) return true;
     if (background) setTranscriptPageLoading(true);
     else {
       setTranscriptError("");
@@ -651,24 +654,26 @@ export function useVideoProductionTools({
     const revision = transcript.transcript.editRevision;
     try {
       const token = await getIdToken();
-      if (!mounted.current || generation !== transcriptGeneration.current) return;
+      if (!mounted.current || generation !== transcriptGeneration.current) return true;
       const response = await getVideoTranscript(token, identity, loadedTranscriptSettings, transcript.nextCursor);
-      if (!mounted.current || generation !== transcriptGeneration.current) return;
+      if (!mounted.current || generation !== transcriptGeneration.current) return true;
       // A background read cannot replace in-progress corrections or a newer saved revision.
       if (background && editingRef.current) {
         playbackCursorAttempt.current = "";
-        return;
+        return true;
       }
       setTranscript((previous) =>
         previous && previous.transcript.id === transcript.transcript.id && previous.transcript.editRevision === revision
           ? { ...response, segments: [...(previous.segments ?? []), ...(response.segments ?? [])] }
           : previous,
       );
+      return true;
     } catch (error) {
       if (mounted.current && generation === transcriptGeneration.current) {
         const message = videoProductionMessage(error, "More transcript text could not be loaded.");
         setTranscriptError((previous) => (background ? previous || message : message));
       }
+      return false;
     } finally {
       if (mounted.current && context === fileReadContext.current) {
         if (background) setTranscriptPageLoading(false);
@@ -700,6 +705,31 @@ export function useVideoProductionTools({
     playbackCursorAttempt.current = key;
     void moreTranscript(true);
   }, [workspace, transcript, playbackSeconds, disabled, transcriptPageLoading, transcriptBusy, transcriptLocked]);
+  // The check of the captions needs all of them, so it loads the other passages one page after another.
+  const [allPassagesWanted, setAllPassagesWanted] = useState(false);
+  const [passagesFailed, setPassagesFailed] = useState(false);
+  useEffect(() => setAllPassagesWanted(false), [transcript?.transcript.id]);
+  useEffect(() => {
+    if (!allPassagesWanted || passagesFailed || !transcript?.nextCursor) return;
+    if (disabled || transcriptPageLoading || transcriptBusy || transcriptLocked) return;
+    void moreTranscript(true).then((loaded) => {
+      if (mounted.current && !loaded) setPassagesFailed(true);
+    });
+  });
+  const playerCaptions = useMemo(
+    () => (transcript?.segments ?? []).flatMap((segment) => segment.captions ?? []),
+    [transcript?.segments],
+  );
+  const showPlayerCaptions = usePlayerCaptions(
+    player,
+    playerCaptions,
+    transcript?.transcript.languageCode ?? settings.languageCode,
+  );
+  function checkCaptions() {
+    showPlayerCaptions();
+    setPassagesFailed(false);
+    setAllPassagesWanted(true);
+  }
   async function downloadTranscript(format: TranscriptDownloadFormat) {
     const draft = format === "vtt-draft";
     const approved = APPROVED_CAPTION_SUFFIX[format];
@@ -1040,7 +1070,7 @@ export function useVideoProductionTools({
     },
     ...(
       [
-        ["vtt-approved", "VTT", "The caption version approved in Review status."],
+        ["vtt-approved", "VTT", "The approved caption version."],
         ["scc-approved", "SCC", "Broadcast line 21 captions for TV playout."],
         ["ttml-approved", "Timed Text", "IMSC 1.1 Timed Text for streaming and partners."],
       ] as const
@@ -1052,7 +1082,7 @@ export function useVideoProductionTools({
       description,
       disabledReason:
         downloadReason ??
-        (approvedCaptionsAvailable ? undefined : "Approve the current captions in Review status first."),
+        (approvedCaptionsAvailable ? undefined : "First use Check and approve captions, above the transcript."),
       onSelect: () => void downloadTranscript(format),
     })),
     {
@@ -1137,6 +1167,8 @@ export function useVideoProductionTools({
           }
           pane={workspace}
           captionItems={workspace ? captionItems : undefined}
+          onCheckCaptions={workspace ? checkCaptions : undefined}
+          loadFailed={passagesFailed}
           followPause={workspace ? followPause : undefined}
           startFollowPaused={workspace && transcriptSettingsOpen}
           key={transcript.transcript.id}
