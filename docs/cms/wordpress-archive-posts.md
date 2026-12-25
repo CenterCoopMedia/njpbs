@@ -106,6 +106,10 @@ published Post has. It leaves out stories that are already Posts.
 - Each section and tag has a page at `/njspotlight/topics/<topic>/`, and `/njspotlight/topics/` lists the sections.
   A section and a tag with the same name share one page. After a change of the topic addresses
   (`archiveTopicSlug`), run `fill-spotlight-stories.mjs` again.
+- `scripts/scan-old-spotlight-links.mjs --project <project-id>` counts the links to the old site in Posts, pages,
+  settings, menus, story lists, templates, datasets, authors and the archive. It writes one row for each place,
+  with up to five examples, and changes nothing. Links in the source code are not in it. `git grep -c
+njspotlightnews.org` finds those.
 - The podcasts have pages and feeds of their own: [NJ Spotlight podcasts](spotlight-podcasts.md).
 - The collection, its endpoint, the public read and the Boardwalk screen work on
   development only until management approves the move (#1395).
