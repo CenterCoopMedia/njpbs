@@ -70,13 +70,18 @@ describe("public video run time (#1197)", () => {
 describe("approved captions of a public video", () => {
   const vtt = (name = hash) => `https://media.njpbs.org/cms-media/video/abc123/${name}.vtt`;
   const spanish = "f".repeat(64);
-  const captions = [{ url: vtt(), language: "en-US" as const }, { url: vtt(spanish), language: "es-US" as const }];
+  const captions = [
+    { url: vtt(), language: "en-US" as const },
+    { url: vtt(spanish), language: "es-US" as const },
+  ];
   const withCaptions: VideoBlockData = { ...published, public: { ...published.public!, captions } };
 
   it("gives the player one captions track for each language, on the site's own address and not on by itself", () => {
     const html = renderVideoBlock(withCaptions);
-    expect(html).toContain(`type="video/mp4"><track kind="captions" src="/captions/media.njpbs.org/abc123/${hash}.vtt" srclang="en-US" label="English">`
-      + `<track kind="captions" src="/captions/media.njpbs.org/abc123/${spanish}.vtt" srclang="es-US" label="Español"></video>`);
+    expect(html).toContain(
+      `type="video/mp4"><track kind="captions" src="/captions/media.njpbs.org/abc123/${hash}.vtt" srclang="en-US" label="English">` +
+        `<track kind="captions" src="/captions/media.njpbs.org/abc123/${spanish}.vtt" srclang="es-US" label="Español"></video>`,
+    );
     expect(html).not.toMatch(/<track[^>]* default/);
   });
 
@@ -90,10 +95,19 @@ describe("approved captions of a public video", () => {
     expect(valid(captions)).toBe(true);
     const [english] = captions;
     for (const value of [
-      [], {}, null, [null], [{ url: vtt() }], [{ ...english, label: "x" }], [english, { ...english, url: vtt(spanish) }],
-      [{ ...english, language: "fr-FR" }], [{ ...english, language: "toString" }], [{ ...english, url: base("mp4") }],
+      [],
+      {},
+      null,
+      [null],
+      [{ url: vtt() }],
+      [{ ...english, label: "x" }],
+      [english, { ...english, url: vtt(spanish) }],
+      [{ ...english, language: "fr-FR" }],
+      [{ ...english, language: "toString" }],
+      [{ ...english, url: base("mp4") }],
       [{ ...english, url: vtt().replace("media.njpbs.org", "example.com") }],
-    ]) expect(valid(value)).toBe(false);
+    ])
+      expect(valid(value)).toBe(false);
   });
 
   it("names every stored file, for the withdrawal", () => {
