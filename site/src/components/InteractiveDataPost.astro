@@ -23,7 +23,7 @@ import {
 } from "../lib/post-interactive";
 import { postChapters } from "../lib/post-chapters";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
-import { postIndexFilterHref } from "../lib/post-index-links";
+import { storyTopicHref } from "../lib/story-topic-href";
 import { isWordPressStory } from "../lib/post-layout";
 
 type PublicCredit = CollectionEntry<"cmsPosts">["data"]["credits"][number];
@@ -142,7 +142,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
                   <ul data-pagefind-meta="categories" class="interactive-data__topics">
                     {categories.map((category) => (
                       <li>
-                        <a href={postIndexFilterHref("category", category)}>{category}</a>
+                        <a href={storyTopicHref(post, "category", category)}>{category}</a>
                       </li>
                     ))}
                   </ul>
@@ -154,7 +154,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
                   <ul data-pagefind-meta="tags" class="interactive-data__topics">
                     {topics.map((topic) => (
                       <li>
-                        <a href={postIndexFilterHref("tag", topic)}>{topic}</a>
+                        <a href={storyTopicHref(post, "tag", topic)}>{topic}</a>
                       </li>
                     ))}
                   </ul>
