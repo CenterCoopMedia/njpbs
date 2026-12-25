@@ -699,6 +699,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.plugins-feed-table caption {
+  padding-bottom: var(--cms-space-1);
+  font-weight: 600;
+  text-align: left;
+}
+
 .plugins-feed-table th,
 .plugins-feed-table td {
   padding: var(--cms-space-2);

@@ -1,3 +1,4 @@
+import type { PublicMeasure } from "./dataset-changes";
 import { postFunction } from "./functions";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
 import type { DatasetRelease } from "../../../packages/content-core/src/datasets";
@@ -197,15 +198,9 @@ export interface PluginConnection {
   /** The last feed that staff declined. Only a feed the plugin made later can wait or publish. */
   declined: { reason: string; at: string; byName: string } | null;
   /** Sent only with one plugin's own status while a feed waits; currentRelease is null before the first release. */
-  pendingRelease?: PluginFeedFigures;
-  currentRelease?: PluginFeedFigures | null;
+  pendingRelease?: PublicMeasure;
+  currentRelease?: PublicMeasure | null;
 }
-
-/** The parts of a release that a publisher compares before approval. */
-export type PluginFeedFigures = Pick<
-  DatasetRelease,
-  "label" | "unit" | "value" | "period" | "points" | "source" | "releasedOn"
->;
 
 export interface PluginStatus {
   plugin: PluginRecord;

@@ -5,6 +5,8 @@ import { PluginsRoute } from "../src/routes/PluginsRoute";
 import type { PluginConnection, PluginStatus } from "../src/lib/plugins";
 import { ContentQuickActionsBoundary } from "../src/context/ContentQuickActionsContext";
 import templateFeed from "../../tests/fixtures/plugins/electricity-feed.json";
+// @ts-expect-error The shared fixture is plain JavaScript.
+import { datasetRelease } from "../../tests/fixtures/dataset-release.js";
 
 const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false, requestFailures: 0, moreRequests: false,
   /** Replaces the synthetic checkInstall answer, to hold or fail one release's read. */
@@ -260,7 +262,7 @@ describe("plugin library", () => {
 
   it("shows the waiting numbers beside the published ones before approval", async () => {
     mocks.admin = false;
-    const figures = { label: "Residential price", unit: "cents_kwh" as const, value: 17.1, period: { label: "September 2026", start: "2026-08-01", end: "2026-09-30" },
+    const figures = { ...datasetRelease(), label: "Residential price", unit: "cents_kwh" as const, value: 17.1, period: { label: "September 2026", start: "2026-08-01", end: "2026-09-30" },
       releasedOn: "2026-10-15", source: { publisher: "Example agency", title: "Monthly prices", url: "https://example.org/prices" },
       points: [{ period: "2026-08-31", value: 16.4 }, { period: "2026-09-30", value: 17.1 }] };
     const current = { ...figures, value: 16.2, points: [{ period: "2026-07-31", value: 15.9 }, { period: "2026-08-31", value: 16.2 }] };
@@ -271,18 +273,70 @@ describe("plugin library", () => {
     await waitFor(() => expect(within(detail).getByRole("button", { name: "Approve" })).toBeEnabled());
     fireEvent.click(within(detail).getByRole("button", { name: "Approve" }));
     const dialog = screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" });
-    expect(within(dialog).getAllByRole("row").map((row) => row.textContent)).toEqual([
+    expect(within(within(dialog).getByRole("table", { name: "Changes from the published release" })).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "FieldWaiting feedPublished now",
+      "Value17.1 cents per kWh16.2 cents per kWh",
+    ]);
+    expect(within(within(dialog).getByRole("table", { name: "History" })).getAllByRole("row").map((row) => row.textContent)).toEqual([
       "DateWaiting feedPublished now",
       "September 30, 202617.1 cents per kWhNot published",
       "August 31, 202616.4 cents per kWh16.2 cents per kWh",
+      "July 31, 2026Not in this feed15.9 cents per kWh",
     ]);
     expect(within(dialog).getByText("2 numbers in the table differ from the published release. 1 published date is not in this feed.")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /Example agency: Monthly prices/ })).toHaveAttribute("href", "https://example.org/prices");
     expect(calls("approve")).toHaveLength(0);
   });
 
+  it("shows a changed category, comparison and margin of error when the headline and its history stay the same", async () => {
+    const county = (value: number) => [{ title: "County", rows: [{ label: "Essex", value }, { label: "Bergen", value: 3.1 }] }];
+    const comparator = { label: "United States", unit: "percent", value: 5, period: datasetRelease().period, geography: datasetRelease().geography,
+      adjustment: "seasonally_adjusted", source: datasetRelease().source, comparisonNote: "" };
+    const current = { ...datasetRelease(), breakdowns: county(19.4), comparators: [comparator], points: [{ period: "2026-09-30", value: 4.2, marginOfError: 0.1 }] };
+    const open = async (pendingRelease: PluginConnection["pendingRelease"], currentRelease: PluginConnection["currentRelease"]) => {
+      serve([status(true, [connection({})])], status(true, [connection({ pendingRelease, currentRelease })]));
+      const view = renderAt("/plugins?plugin=data-hub");
+      const button = within(await screen.findByRole("article", { name: "Data Hub" })).getByRole("button", { name: "Approve" });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+      const dialog = screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" });
+      const rows = within(dialog).getAllByRole("table").map((table) => within(table).getAllByRole("row").slice(1).map((row) => row.textContent));
+      const text = dialog.textContent;
+      view.unmount();
+      return { rows, text };
+    };
+    const history = ["September 30, 20264.2% ± 0.1 percentage points4.2% ± 0.1 percentage points"];
+    const waiting = { ...current, breakdowns: county(49.4), comparators: [{ ...comparator, value: 6, marginOfError: 0.3 }] };
+    const changed = await open(waiting, current);
+    expect(changed.rows).toEqual([["County: Essex49.4%19.4%", "United States: value6% ± 0.3 percentage points5%"], history]);
+    expect(changed.text).not.toMatch(/No number|same numbers/);
+
+    const margin = await open({ ...current, points: [{ period: "2026-09-30", value: 4.2, marginOfError: 0.9 }] }, current);
+    expect(margin.rows).toEqual([["September 30, 20264.2% ± 0.9 percentage points4.2% ± 0.1 percentage points"]]);
+    expect(margin.text).toContain("1 observation in the history differs from the published release.");
+
+    const same = await open(current, current);
+    expect(same.rows).toEqual([history]);
+    expect(same.text).toContain("This feed has the same numbers and text as the published release.");
+
+    // Nothing is public before the first release, so the dialog lists each value.
+    const first = await open(waiting, null);
+    expect(first.rows[0]).toEqual(expect.arrayContaining(["County: Essex49.4%", "County: Bergen3.1%", "United States: value6% ± 0.3 percentage points"]));
+  });
+
+  it("keeps approval unavailable when the waiting feed cannot be shown", async () => {
+    serve([status(true, [connection({ pendingRelease: undefined })])]);
+    renderAt("/plugins?plugin=data-hub");
+    const approve = await screen.findByRole("button", { name: "Approve", exact: true });
+    expect(await screen.findByText("Refresh the plugin to review the waiting feed before approval.")).toBeVisible();
+    expect(approve).toBeDisabled();
+    fireEvent.click(approve);
+    expect(screen.queryByRole("dialog", { name: /Approve the waiting feed/ })).not.toBeInTheDocument();
+    expect(calls("approve")).toHaveLength(0);
+  });
+
   it("declines a waiting feed only with a reason, and lets a publisher approve each feed", async () => {
-    serve([status(true, [connection({ authorizedConfigRevision: 1, reviewFeeds: true })])]);
+    serve([status(true, [connection({ authorizedConfigRevision: 1, reviewFeeds: true, pendingRelease: datasetRelease() })])]);
     const view = renderAt("/plugins?plugin=data-hub");
     let detail = await screen.findByRole("article", { name: "Data Hub" });
     // The setting stays while a feed waits for a decision.
@@ -323,7 +377,7 @@ describe("plugin library", () => {
     mocks.admin = false;
     mocks.failPause = true;
     const dropped = connection({ datasetKey: "gas", pendingCommit: null, lastHoldReason: "The source is not answering.", holdKind: "source", version: 7 });
-    serve([status(true, [connection({}), dropped])]);
+    serve([status(true, [connection({ pendingRelease: datasetRelease() }), dropped])]);
     renderAt("/plugins?plugin=data-hub");
     const detail = await screen.findByRole("article", { name: "Data Hub" });
     expect(within(detail).queryByRole("switch")).toBeNull();
