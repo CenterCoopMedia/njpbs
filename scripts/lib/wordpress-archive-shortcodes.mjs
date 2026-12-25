@@ -225,6 +225,44 @@ function chartFrames(html) {
     );
 }
 
+/**
+ * The frame of an old Tableau chart. Its code draws the chart with a script. The code names a workbook and
+ * its sheet in "name", or "shared" and an id in "path".
+ */
+const tableauFrames = (html) =>
+  html.replace(
+    /<div class='tableauPlaceholder'(?:(?!<\/object>)[\s\S])*?<param\s+name='(name|path)'\s+value='([^']+)'[\s\S]*?<\/object>\s*<\/div>/g,
+    (code, kind, chart) =>
+      `<iframe src="https://public.tableau.com/${kind === "name" ? "views/" : ""}${chart}"></iframe>`,
+  );
+
+/** The videos and recordings of old Flash codes, which browsers no longer run. */
+const flashPlayers = (html) =>
+  html
+    // The line under a PBS player links to a page that is gone.
+    .replace(
+      /<object\b[^>]*>(?:(?!<\/object>)[\s\S])*?PBSPlayer\.swf[\s\S]*?\bvideo=(\d+)[\s\S]*?<\/object>(?:\s*<p\b[^>]*>Watch <a\b[\s\S]*?<\/p>)?/g,
+      '<iframe src="https://player.pbs.org/widget/partnerplayer/$1/"></iframe>',
+    )
+    .replace(
+      /<object\b[^>]*>(?:(?!<\/object>)[\s\S])*?youtube\.com\/v\/([\w-]{11})[\s\S]*?<\/object>/g,
+      '<iframe src="https://www.youtube.com/embed/$1"></iframe>',
+    )
+    .replace(
+      /<embed\b[^>]*%3Fdownload%3Dhttp%3A(\/\/[^"&]+\.mp3)[^>]*>(?:\s*<\/embed>)?/g,
+      '<audio src="https:$1"></audio>',
+    );
+
+/** WNYC's player finds a recording by its number only in the newer form of its address. */
+const wnycPlayers = (html) =>
+  html.replace(
+    /(wnyc\.org\/widgets\/ondemand_player\/)(?:wnyc\/)?#file=[^"';]*%2Faudio%2Fxspf%2F(\d+)%2F[^"']*/g,
+    "$1wnyc/#file=/audio/json/$2/&amp;share=1",
+  );
+
+/** The old codes of charts and players, each as a frame of what it showed. */
+const oldFrames = (html) => wnycPlayers(flashPlayers(tableauFrames(chartFrames(html))));
+
 const frame = (src, height, title) =>
   `<iframe src="${escape(src)}" height="${height}" title="${escape(title)}"></iframe>`;
 
@@ -396,7 +434,7 @@ export function storyBodyHtml(story, lookup) {
       url: target.permalink,
       photo: !hidesPhotos(target) && target.featuredAttachmentId && lookup.attachment(target.featuredAttachmentId),
     });
-  let html = chartFrames(dataTables(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }), lookup, insert))
+  let html = oldFrames(dataTables(themeBlocks(story.html, { lookup, insert, linkedCard, storyCard }), lookup, insert))
     .replace(/<!--\s*wp:html\b[^>]*-->([\s\S]*?)<!--\s*\/wp:html\s*-->/gi, (match, body) =>
       /^\s*\[[^\]]+\]\s*$/.test(body) ? body : (customHtml(body) ?? match),
     )
@@ -477,7 +515,7 @@ export function storyBodyHtml(story, lookup) {
       .join("\n\n");
   });
   html = replaceShortcode(html, "custom_html", false, ({ id }) =>
-    customHtml(chartFrames(meta[`_custom_html_embed_${Number(id) - 1}_html`] ?? "")),
+    customHtml(oldFrames(meta[`_custom_html_embed_${Number(id) - 1}_html`] ?? "")),
   );
   html = replaceShortcode(html, "wnet-cove|cove", false, ({ id, episodemediaid = id }) => {
     if (!/^\d+$/.test(episodemediaid ?? "")) return null;

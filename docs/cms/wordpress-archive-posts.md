@@ -47,6 +47,8 @@ published Post has. It leaves out stories that are already Posts.
   longer have. The story shows its other player or its text, and no empty box. A story that has
   nothing else says in one line that the video, recording or chart is no longer available.
   The election charts at `/static/` on the old site are gone too. They need no id in the list.
+  The list can also hold the full address of a page that a story links to in place of a player, such as
+  `https://public.tableau.com/views/Turnout/Dashboard1` for an old Tableau chart. The link then goes away.
 - `--linked-videos linked.json` is a JSON object with the ids and titles of Vimeo videos that play only
   on vimeo.com. The story shows the title and a link "Watch on Vimeo" in place of the player.
 - `--old-files old-files.json` is a JSON object for links to files that were lost before WordPress, such as

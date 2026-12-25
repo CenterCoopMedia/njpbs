@@ -16,14 +16,32 @@ const UNTITLED_TABLE = "Table";
 const GROUPS = new Set(["article", "div", "form", "section", "main", "aside", "header", "footer"]);
 const CLASSIC_CONTAINERS = new Set(["p", "blockquote", "li"]);
 const INLINE = new Set(["a", "span", "cite", "strong", "b", "em", "i", "code"]);
-// Services that closed. Each address answered 404 or 410, or its host is gone (December 2026).
+// Services that closed. Each address answered 404 or 410, its host is gone, or it opens an empty page
+// or an unrelated one (December 2026).
 const CLOSED_HOSTS = new Set([
   "a.tiles.mapbox.com",
   "cdn.livestream.com",
+  "colleenod.carto.com",
   "colleenodea.carto.com",
+  "colleenodea.cartodb.com",
+  "elections.ap.org",
   "embed.scribblelive.com",
+  "livestream.com",
+  "new.livestream.com",
+  "newjerseyspotlight.carto.com",
   "newjspotlight.carto.com",
+  "newjspotlight.cartodb.com",
+  "njspotlightnews.carto.com",
+  "njvote.crowdmap.com",
+  "player.theplatform.com",
+  "spotlight.carto.com",
   "storify.com",
+  "up.anv.bz",
+  "v.24liveblog.com",
+  "w3.cdn.anvato.net",
+  "www.byoaudio.com",
+  "www.policedatasystems.com",
+  "www.ustream.tv",
 ]);
 const INTERACTIVE = new Set([
   "script",
@@ -208,6 +226,7 @@ function convertWordPressStory({
   mediaByUrl = new Map(),
   linkByUrl = new Map(),
   hidesPhoto = /** @type {(assetId: string) => boolean} */ (() => false),
+  gonePlayers = /** @type {Set<string>} */ (new Set()),
   inserts = [],
 }) {
   const { source, postId } = sourceRef ?? {};
@@ -272,7 +291,11 @@ function convertWordPressStory({
       return null;
     }
   }
-  const closed = (href) => /^https?:/.test(href ?? "") && CLOSED_HOSTS.has(new URL(href).hostname);
+  const closed = (href) => {
+    if (!/^https?:/.test(href ?? "")) return false;
+    const { hostname, pathname } = new URL(href);
+    return CLOSED_HOSTS.has(hostname) || pathname.startsWith("/fusiontables/") || gonePlayers.has(href);
+  };
   function link(node) {
     const raw = attr(node, "href");
     const href = resolveHref(raw);

@@ -196,6 +196,54 @@ it("shows the chart in place of a Flourish script or thumbnail", () => {
   expect(blocks.map(block => [block.type, block.data.html])).toEqual([["html", chart(12)], ["html", chart(34)]]);
 });
 
+it("links to an old Tableau chart, unless the list of lost players has its address", () => {
+  const code = (param) => `<div class='tableauPlaceholder' id='viz1'><noscript><a href='#'><img alt='Dashboard 1' src='https:&#47;&#47;public.tableau.com&#47;1.png' /></a></noscript>` +
+    `<object class='tableauViz' style='display:none;'><param name='site_root' value='' />${param}<param name='tabs' value='no' /></object></div>`;
+  const script = "<script type='text/javascript' src='https://public.tableau.com/javascripts/api/viz_v1.js'></script>";
+  const lost = script + code("<param name='name' value='Turnout_0&#47;Dashboard2' />");
+  const gonePlayers = new Set(["https://public.tableau.com/views/Turnout_0/Dashboard2"]);
+  const { blocks } = convert(story("1", {
+    html: `[custom_html id="1"] [custom_html id="2"] <!-- wp:html -->${code("<param name='path' value='shared&#47;AB12' />")}${script}<!-- /wp:html -->`,
+    meta: {
+      _custom_html_embed_0_html: `${script}${code("<param name='name' value='Turnout_0&#47;Dashboard1' />")}<div style='height:22px;'></div>`,
+      _custom_html_embed_1_html: lost,
+    },
+  }), [], { gonePlayers });
+  const lines = blocks.flatMap(({ data }) => data.content.content.map(({ content }) => content));
+  expect(lines).toEqual(["views/Turnout_0/Dashboard1", "shared/AB12"].map((chart) => [{
+    type: "text", text: "Embedded content (public.tableau.com)",
+    marks: [{ type: "link", attrs: { href: `https://public.tableau.com/${chart}` } }],
+  }]));
+  // A code without the name of its chart stays out, and the story loads.
+  expect(convert(story("1", { html: `<p>One.</p>${code("")}` })).blocks).toHaveLength(1);
+  const banner = photo("9", "2020/07/banner.jpg");
+  const alone = convert(story("1", {
+    html: `<img src="${banner.attachmentUrl}" alt="">[custom_html id="1"]`, meta: { _custom_html_embed_0_html: lost },
+  }), [banner], { gonePlayers });
+  expect(alone.blocks.map(({ type }) => type)).toEqual(["prose", "image"]);
+  expect(alone.blocks[0].data.content.content[0].content).toEqual([{ type: "text", text: "This content is no longer available." }]);
+});
+
+it("shows the videos and recordings of old Flash codes", () => {
+  const flash = (src, more = "") => `<embed src="${src}"${more} type="application/x-shockwave-flash"></embed>`;
+  const pbs = "http://www-tc.pbs.org/s3/pbs.videoportal-prod.cdn/media/swf/PBSPlayer.swf";
+  const mp3 = "//www.podtrac.com/pts/redirect.mp3/audio.wnyc.org/bl/bl072611bpod.mp3";
+  const { blocks } = convert(story("1", {
+    html: `<p>One.</p><object width="560"><param name="movie" value="http://www.youtube.com/v/UaOJDkk9uxw?version=3"></param>${flash("http://www.youtube.com/v/UaOJDkk9uxw?version=3")}</object>` +
+      `<p>Two.</p><object width = "512" > <param name = "movie" value = "${pbs}" > </param><param name="flashvars" value="video=2235114746&player=viral&end=0" />${flash(pbs, ' flashvars="video=2235114746&player=viral&end=0"')}</object>` +
+      '<p style="font-size:11px;">Watch <a href="http://video.pbs.org/video/2235114746">A debate</a> on PBS.</p>' +
+      `<p>Three.</p>${flash("http://www.wnyc.org/media/audioplayer/player.swf", ` flashvars="file=http://www.wnyc.org/audio/xspf/148357/&popurl=http://www.wnyc.org/audio/xspf/148357/%3Fdownload%3Dhttp%3A${mp3}"`)}` +
+      '<iframe src="http://www.wnyc.org/widgets/ondemand_player/#file=%2Faudio%2Fxspf%2F198465%2F;containerClass=wnyc"></iframe>',
+  }));
+  expect(blocks.flatMap(({ type, data }) => type === "embed" ? [data.url]
+    : data.content.content.map(({ content: [{ text, marks }] }) => marks ? [text, marks[0].attrs.href] : text))).toEqual([
+    "One.", "https://www.youtube-nocookie.com/embed/UaOJDkk9uxw",
+    "Two.", "https://player.pbs.org/widget/partnerplayer/2235114746/",
+    "Three.", ["Listen (www.podtrac.com)", `https:${mp3}`],
+    ["Embedded content (www.wnyc.org)", "http://www.wnyc.org/widgets/ondemand_player/wnyc/#file=/audio/json/198465/&share=1"],
+  ]);
+});
+
 it("shows AP election results as the results block, which names the address of the page to AP", () => {
   const layout = (n) => `https://interactives.apelections.org/election-results/customers/layouts/organization-layouts/published/1/${n}.html`;
   const frame = (n) => `<iframe class="ap-embed" title="Live results" src="${layout(n)}" width="100%" scrolling="no"></iframe>`;
@@ -320,12 +368,13 @@ it("shows a cover's photo once, without the headline it repeats", () => {
 
 it("keeps the text of a link to a closed service and shows no byline on a number of the day", () => {
   const { blocks, report } = convert(story("1", {
-    html: '<p>See <a href="https://storify.com/a/b">the posts</a>.</p><iframe src="https://a.tiles.mapbox.com/v3/x.html"></iframe>',
+    html: '<p>See <a href="https://storify.com/a/b">the posts</a>.</p><iframe src="https://a.tiles.mapbox.com/v3/x.html"></iframe>' +
+      '<iframe src="https://www.google.com/fusiontables/embedviz?viz=MAP"></iframe>',
   }));
   expect(blocks).toHaveLength(1);
   expect(JSON.stringify(blocks)).toContain("the posts");
-  expect(JSON.stringify(blocks)).not.toMatch(/storify|mapbox/);
-  expect(report.issues.map(issue => issue.code)).toEqual(["closed_service", "closed_service"]);
+  expect(JSON.stringify(blocks)).not.toMatch(/storify|mapbox|fusiontables/);
+  expect(report.issues.map(issue => issue.code)).toEqual(["closed_service", "closed_service", "closed_service"]);
   const taxonomy = [
     { taxonomy: "author", slug: "cap-staff", label: "" },
     { taxonomy: "category", slug: "number-of-the-day", label: "" },
