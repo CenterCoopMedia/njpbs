@@ -84,6 +84,30 @@ const contentMark = ({ published, record: { permalink, legacyPath, postType, pos
     }),
   );
 
+/** Writes the search of the archive in Boardwalk again. Stories from earlier runs stay in it. */
+async function saveIndex(firestore) {
+  const all = await firestore.collection(STORIES).select("published.metadata").get();
+  const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
+  const state = firestore.doc(`${INDEX}/state`);
+  const revision = randomUUID();
+  // One write for each part: the whole archive is near the size limit of one request.
+  const parts = indexDocuments(rows);
+  for (const part of parts)
+    await state
+      .collection("parts")
+      .doc(`${revision}-${part.part}`)
+      .set({ ...part, revision });
+  // Remove only the parts that this run replaced, so a run beside it keeps its own.
+  const replaced = await firestore.runTransaction(async (tx) => {
+    const earlier = (await tx.get(state)).data()?.revision;
+    tx.set(state, { revision, parts: parts.length, stories: rows.length });
+    return earlier;
+  });
+  if (replaced)
+    for (const doc of (await state.collection("parts").where("revision", "==", replaced).get()).docs)
+      await doc.ref.delete();
+}
+
 export async function importSpotlightArchive({
   firestore,
   file,
@@ -255,27 +279,7 @@ export async function importSpotlightArchive({
     complete.catch(() => {});
     await marks.close();
     await complete;
-    // Stories from earlier runs stay searchable.
-    const all = await firestore.collection(STORIES).select("published.metadata").get();
-    const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
-    const state = firestore.doc(`${INDEX}/state`);
-    const revision = randomUUID();
-    // One write for each part: the whole archive is near the size limit of one request.
-    const parts = indexDocuments(rows);
-    for (const part of parts)
-      await state
-        .collection("parts")
-        .doc(`${revision}-${part.part}`)
-        .set({ ...part, revision });
-    // Remove only the parts that this run replaced, so a run beside it keeps its own.
-    const replaced = await firestore.runTransaction(async (tx) => {
-      const earlier = (await tx.get(state)).data()?.revision;
-      tx.set(state, { revision, parts: parts.length, stories: rows.length });
-      return earlier;
-    });
-    if (replaced)
-      for (const doc of (await state.collection("parts").where("revision", "==", replaced).get()).docs)
-        await doc.ref.delete();
+    await saveIndex(firestore);
   }
   const summary = {
     phase: apply ? "apply-complete" : "plan-complete",
