@@ -14,7 +14,7 @@ const { markMaskedRefusal } = require("./lib/permission-refusal");
 const { JsonRequestError, requestHeader, validateBoundedJsonRequest } = require("./lib/http-json");
 const { MediaValidationError } = require("./lib/media-contract");
 const { MediaLibraryValidationError, isMediaAssetId } = require("./lib/media-library");
-const { mediaReplacementRef } = require("./lib/media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./lib/media-replacement");
 const { digest, runMetadataBatch } = require("./lib/metadata-batch");
 const { setPrivateNoStore } = require("./list-media");
 const {
@@ -137,7 +137,7 @@ function mediaStore({ firestore, user, adminLogEntryFn, now, source }) {
       }
       if (stored.version !== item.expectedVersion) return { status: "stale" };
       // A replacement ends with a new version, so this item can resume once it finishes.
-      if (replacement.exists) {
+      if (mediaReplacementRuns(replacement)) {
         throw new UpdateMediaRejection(409, "A file replacement is in progress. Try again after it finishes.");
       }
       let update;

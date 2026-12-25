@@ -44,7 +44,7 @@ const { can, canEditContent, hasCapability } = require("./lib/rbac");
 const { contentResource, isUnassignedPostDraft } = require("./lib/content-authorization");
 const { editorTemplateForPage } = require("./lib/public-page-contract");
 const { collectWorkingMediaUsage, mediaUsageDocument } = require("./lib/media-usage");
-const { mediaReplacementRef } = require("./lib/media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./lib/media-replacement");
 const { postPresentationError } = require("./lib/post-formats");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 const { addressedPublishChanges } = require("./lib/publish-build-state");
@@ -477,7 +477,7 @@ function createCmsTransitionContentHandler(deps = {}) {
           const usage = collectWorkingMediaUsage({ collection, documentId: id, document: current });
           for (const assetId of usage.assetIds) {
             const replacement = await tx.get(mediaReplacementRef(firestore, assetId));
-            if (replacement.exists) {
+            if (mediaReplacementRuns(replacement)) {
               throw new LifecycleTransitionRejection(
                 409,
                 "An image replacement is in progress. Wait for it to finish, then review the image before approving.",

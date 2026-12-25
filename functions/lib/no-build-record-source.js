@@ -7,7 +7,7 @@ const { readPublicContextRevisionInTransaction, publicContextDigest } = require(
 const { validateNoBuildRecordSnapshot, recordSnapshotDigest, validRecordId } = require("./no-build-record-contract");
 const { publiclyVisible } = require("./public-video-references");
 const { parsePublishInstant } = require("./publish-instant");
-const { mediaReplacementRef } = require("./media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { selectedAssets } = require("./public-content-projection");
 const { readPublishedChrome, publicRichText } = require("../published-post-reader");
@@ -53,7 +53,7 @@ async function readRecordMediaInTransaction({ firestore, transaction, assetIds, 
   if (uploadedMediaReady) assertMediaPublicationReady(pointer);
   const assets = new Map(
     assetIds.map((assetId, index) => {
-      if (rows[index * 3 + 2].exists) refuse("An image replacement is pending.");
+      if (mediaReplacementRuns(rows[index * 3 + 2])) refuse("An image replacement is pending.");
       return [
         assetId,
         assertPublishedAssetProjection({

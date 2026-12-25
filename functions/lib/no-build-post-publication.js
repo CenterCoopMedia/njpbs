@@ -11,7 +11,7 @@ const {
 } = require("./public-deployment-pointer");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { selectedAssets } = require("./public-content-projection");
-const { mediaReplacementRef } = require("./media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
 const { publiclyVisible } = require("./public-video-references");
 const { readFieldsInTransaction } = require("./transaction-field-read");
 const { visibleLayoutBlocks } = require("./content-layout");
@@ -214,7 +214,7 @@ async function supportsMediaAssetsInTransaction(
     }
     const projections = new Map(
       assets.map(({ id, privateSnapshot, publicSnapshot, replacement }) => {
-        if (replacement?.exists) refuse();
+        if (mediaReplacementRuns(replacement)) refuse();
         return [
           id,
           assertPublishedAssetProjection({

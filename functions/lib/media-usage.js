@@ -15,7 +15,7 @@ const { isDeepStrictEqual } = require("node:util");
 const { parseHomeHero } = require("./home-hero");
 const { mediaProjection } = require("./media-contract");
 const { isMediaAssetId, mediaApprovalVersions } = require("./media-library");
-const { mediaReplacementRef } = require("./media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
 const { assertMediaPublicationReady, PublicDeploymentFenceError } = require("./public-deployment-pointer");
 const {
   CMS_SETTINGS_SCHEMAS,
@@ -380,7 +380,7 @@ async function prepareMediaUsageWrites({ firestore, transaction, collection, doc
     if (publishedAssetIds.has(assetId) && privateRecord.source === "upload") {
       uploadedPublishedAssetId ??= assetId;
     }
-    if (replacementSnapshot?.exists) {
+    if (mediaReplacementRuns(replacementSnapshot)) {
       throw new MediaUsageError(`A file replacement is in progress for media asset ${assetId}. Try again.`, 409);
     }
     const requiresPdf = Object.values(prepared).some((state) => state.requirements?.documentAssetIds.includes(assetId));

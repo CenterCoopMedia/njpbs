@@ -1441,7 +1441,7 @@ describe("cmsUploadMedia", () => {
     expect(await documents("media_assets")).toHaveLength(0);
   });
 
-  it("never resumes an expired replacement owner as an upload", async () => {
+  it("takes the file of a replacement that failed, and waits for one that still runs", async () => {
     const contentHash = createHash("sha256").update(PNG).digest("hex");
     const replacementOwner = {
       operation: "replacement",
@@ -1475,22 +1475,24 @@ describe("cmsUploadMedia", () => {
       .doc(contentHash);
     await ownerRef.set(replacementOwner);
     const storage = memoryStorage();
-    const instance = handler({
+    const uploadAt = (time) => invoke(handler({
       storage,
       mintId: ids("asset-new", "upload-attempt"),
-      now: () => new Date("2026-08-13T12:16:00.000Z"),
-    });
+      now: () => new Date(time),
+    }).run);
 
-    const response = await invoke(instance.run);
-
-    expect(response.statusCode).toBe(503);
-    expect(response.body).toEqual({
-      error: "A media replacement claim cannot be resumed as an upload",
+    const refused = await uploadAt("2026-08-13T12:14:00.000Z");
+    expect(refused.statusCode).toBe(409);
+    expect(refused.body).toMatchObject({
+      error: "This file is being used to replace an image. Try again in a few minutes.",
+      retryable: true,
     });
     expect((await ownerRef.get()).data()).toEqual(replacementOwner);
     expect(storage.objects.size).toBe(0);
-    expect(await documents("media_assets")).toHaveLength(0);
-    expect(await documents("admin_logs")).toHaveLength(0);
+
+    expect((await uploadAt("2026-08-13T12:16:00.000Z")).statusCode).toBe(201);
+    expect((await ownerRef.get()).data()).toMatchObject({ state: "committed", assetId: "asset-new", attemptId: "upload-attempt" });
+    expect(await documents("media_assets")).toHaveLength(1);
   });
 
   it("resumes the exact expired claim instead of permanently blocking the file hash", async () => {

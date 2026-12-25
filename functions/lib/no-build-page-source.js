@@ -11,7 +11,7 @@ const {
 } = require("./public-content-projection");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { assertMediaPublicationReady } = require("./public-deployment-pointer");
-const { mediaReplacementRef } = require("./media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
 const { pagePublicationTarget } = require("./no-build-page-target");
 const { noteRecordClock } = require("./public-page-reuse");
 
@@ -53,7 +53,8 @@ async function readNoBuildPageProjectionInTransaction({ firestore, transaction, 
   }
   const assets = new Map(
     assetIds.map((assetId, index) => {
-      if (media[index * 3 + 2]?.exists) throw new PublicContentProjectionError("Page media replacement is pending");
+      if (mediaReplacementRuns(media[index * 3 + 2]))
+        throw new PublicContentProjectionError("Page media replacement is pending");
       return [
         assetId,
         assertPublishedAssetProjection({

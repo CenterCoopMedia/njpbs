@@ -1,5 +1,5 @@
 // Functions test group: unit
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import replacement from "../../functions/replace-media.js";
 import mediaContract from "../../functions/lib/media-contract.js";
 import lifecycle from "../../functions/lifecycle-transition.js";
@@ -150,6 +150,8 @@ describe("image replacement approval integrity", () => {
   });
 
   it("waits to approve an image until its replacement commits", async () => {
+    vi.useFakeTimers({ now: new Date(nowIso), toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     const { firestore, records, use } = database();
     use("spanish-post", "draft");
     records.set("cmsPosts/spanish-post", {

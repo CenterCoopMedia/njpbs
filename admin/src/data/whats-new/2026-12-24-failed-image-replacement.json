@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A failed Replace file no longer locks an image",
+  "body": "When Boardwalk could not replace the file of an image, the image stayed locked: nobody could choose another file, edit its details or save a draft that uses it. The image is now free again at once, and you can choose the same file or another one.",
+  "prs": []
+}

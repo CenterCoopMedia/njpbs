@@ -14,7 +14,7 @@ const {
 const { getTranscriptJob, assertTranscriptRevision, assertSameTranscriptOutputs } = require("./video-transcript-job");
 const { selectedTranscriptOutputs } = require("./video-transcript-processor");
 const { mediaAssetSummary } = require("./media-library");
-const { mediaReplacementRef } = require("./media-replacement");
+const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
 const { mayUseMedia, isAudioReadAdmitted } = require("./media-access");
 const { registeredPrincipalFromUserDoc } = require("./principal");
 const { authorizeContentWrite, contentResource } = require("./content-authorization");
@@ -190,7 +190,8 @@ async function resolveImage({ firestore, tx, selection: s, actor }) {
   if (!summary || summary.kind !== "image") throw transferError("output_unavailable");
   if (!mayUseMedia(actor.principal, summary.category, "image", isAudioReadAdmitted(actor)))
     throw transferError("not_authorized");
-  if ((await tx.get(mediaReplacementRef(firestore, s.assetId))).exists) throw transferError("selection_changed");
+  if (mediaReplacementRuns(await tx.get(mediaReplacementRef(firestore, s.assetId))))
+    throw transferError("selection_changed");
   return {
     resolved: {
       record: recordIdentity(snapshot, summary.version),
