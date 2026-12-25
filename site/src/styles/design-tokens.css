@@ -261,6 +261,7 @@
 
   /* Existing art roles, centralized to keep authors on tokens. */
   --color-player-surface: #050611;
+  --color-player-surface-end: #131940;
   --color-announcement-surface: #14193a;
   --color-announcement-link: #8a97ff;
   --color-announcement-copy: #c5cbe8;

@@ -334,9 +334,9 @@ h1 {
   border-radius: 8px;
   background:
     linear-gradient(
-      135deg,
+      in srgb 135deg,
       color-mix(in srgb, var(--color-player-surface) 92%, transparent),
-      color-mix(in srgb, var(--color-dark-elevated) 94%, transparent)
+      color-mix(in srgb, var(--color-player-surface-end) 94%, transparent)
     ),
     var(--color-player-surface);
   box-shadow:
@@ -569,7 +569,7 @@ html body {
   border-radius: 8px;
   background:
     linear-gradient(
-      135deg,
+      in srgb 135deg,
       color-mix(in srgb, var(--pbs-blue) 50%, transparent),
       color-mix(in srgb, var(--color-nj-green) 12%, transparent)
     ),
