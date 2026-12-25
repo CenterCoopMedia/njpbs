@@ -276,17 +276,24 @@ describe("production-sync build environment", () => {
       expect(JSON.parse(cold).passages.every(({ vector }: { vector: unknown }) => typeof vector === "string")).toBe(
         true,
       );
-      // The live file stays when search cannot use the new one.
-      const afterLiveFile = await configure();
-      encode.mockImplementation(async () => ({ data: [0.25, 0.75] }));
-      await writePages({ edit: "One text", moved: "Another text" });
+      // Search cannot load more than 10,000 passages. It then keeps what it had, without the withdrawn page.
+      const tooLarge = await configure();
+      await rm(path.join(directory, "edit"), { recursive: true });
+      const links = Array.from({ length: 10_001 }, (_, number) => ({ path: `/l/${number}/`, title: "L", text: "New" }));
+      await writeFile(path.join(directory, "search/content-links.json"), JSON.stringify(links));
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
-      expect(await render(afterLiveFile)).toEqual(cold);
-      expect(error).toHaveBeenCalledExactlyOnceWith(
-        "The search file does not load: invalid_documents. The live search file stays.",
+      const kept = JSON.parse(await render(tooLarge));
+      expect(kept.passages.map((passage: { url: string }) => passage.url)).toEqual(["/moved/"]);
+      expect(error).toHaveBeenLastCalledWith(
+        "The search file does not load: invalid_documents. Search keeps 1 of 10002 passages.",
+      );
+      const nothingBefore = meaningSearchIndex();
+      expect(JSON.parse(await render(nothingBefore)).passages).toHaveLength(10_002);
+      expect(error).toHaveBeenLastCalledWith(
+        "The search file does not load: invalid_documents. Search by meaning is off.",
       );
       error.mockRestore();
-      encode.mockImplementation(async (input) => ({ data: Array(DIMENSIONS).fill(input.length / 100) }));
+      await rm(path.join(directory, "search/content-links.json"));
       // Guide pages from an earlier release still need the numbers.
       await writePages({ "admin/docs/media": "Guide text" });
       await render();

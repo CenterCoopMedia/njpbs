@@ -60,14 +60,12 @@ async function htmlFiles(directory: string): Promise<string[]> {
 }
 export function meaningSearchIndex(): AstroIntegration {
   let baseline: Map<string, string> | undefined;
-  let liveFile: string | undefined;
   let baselineReadMs = 0;
   return {
     name: "meaning-search-index",
     hooks: {
       "astro:config:done": async ({ config }) => {
         baseline = undefined;
-        liveFile = undefined;
         baselineReadMs = 0;
         // config-input: CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH
         const { CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH } = process.env;
@@ -79,7 +77,6 @@ export function meaningSearchIndex(): AstroIntegration {
           // Astro empties outDir during the build. Read the previous render first.
           const started = performance.now();
           baseline = await previousVectors(config.outDir);
-          liveFile = await readFile(new URL(searchIndexPath, config.outDir), "utf8").catch(() => undefined);
           baselineReadMs = performance.now() - started;
         }
       },
@@ -179,13 +176,22 @@ export function meaningSearchIndex(): AstroIntegration {
           );
         };
         await write(searchIndexPath, publicPassages);
-        const { fault } = await checkSearchFile(
-          JSON.parse(await readFile(path.join(directory, searchIndexPath), "utf8")),
-        );
+        const check = async () =>
+          (await checkSearchFile(JSON.parse(await readFile(path.join(directory, searchIndexPath), "utf8")))).fault;
+        const fault = await check();
         if (fault) {
           // Keyword search and the pages do not need this file, so the publication goes on.
-          console.error(`${fault}. ${liveFile ? "The live search file stays." : "There is no earlier search file."}`);
-          if (liveFile) await writeFile(path.join(directory, searchIndexPath), liveFile);
+          // Search keeps the passages of this build that it already had. The old file itself cannot stay,
+          // because it can hold the text of a page that staff withdrew.
+          const kept = publicPassages.flatMap((passage) => {
+            const vector = baseline?.get(encoderInput(passage));
+            return vector ? [{ ...passage, vector }] : [];
+          });
+          if (kept.length) await write(searchIndexPath, kept);
+          const works = kept.length > 0 && !(await check());
+          console.error(
+            `${fault}. ${works ? `Search keeps ${kept.length} of ${publicPassages.length} passages.` : "Search by meaning is off."}`,
+          );
         }
         if (guidePassages.length) await write("admin/docs/meaning-index.json", guidePassages);
         if (baseline) {

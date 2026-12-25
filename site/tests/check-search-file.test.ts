@@ -23,6 +23,7 @@ describe("the check of a search file", () => {
     ["a good file", good, { leftOut: 0 }],
     ["a repeated id", file([...good.passages, passage("about", 0)]), { leftOut: 1 }],
     ["a bad first row", file([{ ...passage("bad", 2), vector: "AAAA" }, ...good.passages]), { leftOut: 1 }],
+    ["a first row without an id", file([{ ...passage("bad", 2), id: "" }, ...good.passages]), { leftOut: 1 }],
     [
       "no usable passage",
       file([{ ...passage("give", 1), vector: "AAAA" }]),
