@@ -42,19 +42,49 @@ function estimatedWords(text, startMs, endMs, confidence = undefined) {
   });
 }
 
+// A speech model often gives a short word, such as "a", a place but no length, or the start of the word after it.
+const SHORT_WORD_MS = 80;
+// More words than this at one place mean that the model did not find the text in the audio.
+const MAX_WORDS_AT_ONE_PLACE = 3;
+
+/** Words with their own start and length keep their times. Only words that share a start divide the time there. */
+function placedWords(words, endMs) {
+  const places = [];
+  for (const word of words) {
+    const place = places.at(-1);
+    if (place && (word.startMs <= place.startMs || word.startMs >= endMs)) {
+      place.words.push(word);
+      place.endMs = Math.max(place.endMs, word.endMs);
+    } else places.push({ startMs: word.startMs, endMs: word.endMs, words: [word] });
+  }
+  if (places.some((place) => place.words.length > MAX_WORDS_AT_ONE_PLACE)) return null;
+  return places.flatMap((place, index) => {
+    const hasLength = place.endMs > place.startMs;
+    if (place.words.length === 1 && hasLength) return place.words;
+    const end = hasLength ? place.endMs : Math.min(places[index + 1]?.startMs ?? endMs, place.startMs + SHORT_WORD_MS);
+    return estimatedWords(place.words.map((word) => word.text).join(" "), place.startMs, end).map((word, at) => ({
+      ...word,
+      confidence: place.words[at].confidence,
+    }));
+  });
+}
+
 function captionWords(segment, startMs, endMs) {
   if (alignedWords(segment)) {
-    const words = segment.words.flatMap((word) =>
-      estimatedWords(
-        word.text,
-        Math.max(startMs, Math.round(word.startSeconds * 1000)),
-        Math.min(endMs, Math.round(word.endSeconds * 1000)),
-        word.confidence,
+    const words = placedWords(
+      segment.words.flatMap((word) =>
+        estimatedWords(
+          word.text,
+          Math.max(startMs, Math.round(word.startSeconds * 1000)),
+          Math.min(endMs, Math.round(word.endSeconds * 1000)),
+          word.confidence,
+        ),
       ),
+      endMs,
     );
     // Identical/rounded word starts cannot support separate non-overlapping cues.
     if (
-      words.every(
+      words?.every(
         (word, index) => word.endMs > word.startMs && (index === 0 || word.startMs > words[index - 1].startMs),
       )
     ) {

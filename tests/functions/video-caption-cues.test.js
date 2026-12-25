@@ -140,6 +140,47 @@ describe('distribution caption cues', () => {
     checkCues(captions.captionCues([zero]), zero);
   });
 
+  describe('a short word without its own time', () => {
+    const vote = [['All', 3.3, 3.5], ['in', 3.5, 3.7], ['favor?', 3.7, 4.1], ['Aye.', 6, 6.3], ['A', 8.2, 8.3], ['vote', 8.3, 8.7]];
+    const segment = (entries, endSeconds = 15) => ({ speaker: 'spk_0', startSeconds: 0, endSeconds,
+      text: entries.map(([text]) => text).join(' '),
+      words: entries.map(([text, startSeconds, end, confidence]) => ({ text, startSeconds, endSeconds: end, ...(confidence === undefined ? {} : { confidence }) })) });
+    const times = (value) => captions.captionCues([value]).map(cue => [cue.text, cue.startSeconds, cue.endSeconds]);
+    const measured = [['All in favor?', 3.3, 4.1], ['Aye.', 6, 6.3], ['A vote', 8.2, 8.7]];
+
+    it.each([
+      ['no length', [8.2, 8.2], [8.3, 8.7]],
+      ['no length, and the start of the next word', [8.2, 8.2], [8.2, 8.7]],
+      ['the length that the worker adds, and the start of the next word', [8.2, 8.21], [8.2, 8.7]],
+    ])('leaves the times of the other words alone: %s', (_, short, next) => {
+      expect(times(segment(vote))).toEqual(measured);
+      const changed = [...vote.slice(0, 4), ['A', ...short], ['vote', ...next]];
+      expect(times(segment(changed))).toEqual(measured);
+      expect(captions.captionCues([segment(changed)], { draft: true }).flatMap(cue => cue.reviewNotes)).toEqual([]);
+    });
+
+    it('joins the word before it at the end of a passage', () => {
+      expect(times(segment([...vote.slice(0, 5), ['vote', 8.3, 8.6], ['now', 8.7, 8.7]], 8.7)).at(-1))
+        .toEqual(['A vote now', 8.2, 8.7]);
+    });
+
+    it('is shown for a moment when it stands alone', () => {
+      expect(times(segment([...vote.slice(0, 3), ['Aye.', 6, 6], ...vote.slice(4)]))[1]).toEqual(['Aye.', 6, 6.08]);
+    });
+
+    it('keeps its own low confidence', () => {
+      const uncertain = segment([...vote.slice(0, 4), ['A', 8.2, 8.2, 0.4], ['vote', 8.2, 8.7, 0.9]]);
+      expect(captions.captionCues([uncertain], { draft: true }).map(cue => cue.reviewNotes))
+        .toEqual([[], [], ['low-confidence wording']]);
+    });
+
+    it('gives estimated times when four words share one place', () => {
+      const lost = segment(vote.map(([text, start, end], index) => index < 4 ? [text, 3.3, 3.3] : [text, start, end]));
+      expect(captions.captionCues([lost])).toEqual(captions.captionCues([{ ...lost, words: undefined }]));
+      expect(captions.captionCues([lost], { draft: true })[0].reviewNotes).toEqual(['estimated timing']);
+    });
+  });
+
   it('rebases timed words before splitting a clip and preserves the source word alignment', () => {
     const clip = { inMs: 10000, outMs: 20000, output: { sourceStartSeconds: 10, sourceFrameDurationSeconds: 0.04 } };
     const selected = clips.clipTranscriptSegments([passage], clip);
