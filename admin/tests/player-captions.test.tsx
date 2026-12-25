@@ -50,6 +50,14 @@ describe("captions on the player of the video window", () => {
     expect(tracks[0].list.map((cue) => cue.text)).toEqual(["Dos", "Tres"]);
   });
 
+  it("shows special characters as the caption file does, not as markup", () => {
+    stubCue();
+    const { video, tracks } = fakePlayer();
+    const player = { current: video }, captions = [caption("Under <5 minutes> & more")];
+    renderHook(() => usePlayerCaptions(player, captions, "en-US"));
+    expect(tracks[0].list[0].text).toBe("Under &lt;5 minutes&gt; &amp; more");
+  });
+
   it("shows the captions on a player that comes later, at the places of the caption file", () => {
     stubCue();
     const { video, tracks } = fakePlayer();

@@ -50,3 +50,30 @@ for (const [width, keyboard] of [[1280, true], [1280, false], [390, false]] as c
   await transcript.getByRole("button", { name: "Edit transcript" }).click();
   await expect(transcript.getByText("Captions approved by Alex Rivera. A saved correction ends the approval.")).toBeVisible();
 });
+
+test("the caption check loads each page once while the video plays past the loaded passages", async ({ page }) => {
+  await openMediaRefinement(page, 1280);
+  const passages = [[0, 5], [6, 10], [11, 13]].map(([startSeconds, endSeconds], index) =>
+    ({ index, startSeconds, endSeconds, speaker: "spk_0", text: `Passage ${index + 1}` }));
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const reads: number[] = [];
+  await page.route("**/cmsGetVideoTranscript", async route => {
+    const index = Number(route.request().postDataJSON()?.cursor ?? 0);
+    if (index) reads.push(index);
+    if (index === 1) await gate;
+    return route.fulfill({ json: { success: true, cached: true, transcript: { id: "caption-pages", state: "ready", totalSegments: 3,
+      captionVersion: "6".repeat(64), captionApproval: null, segments: [passages[index]], nextCursor: index < 2 ? String(index + 1) : null } } });
+  });
+  await page.reload();
+  const transcript = page.getByRole("region", { name: "Saved video transcript", exact: true });
+  await transcript.getByRole("button", { name: "Check and approve captions" }).click();
+  await expect.poll(() => reads).toEqual([1]);
+  await page.locator("video").focus();
+  await page.locator("video").evaluate((video: HTMLVideoElement) => { video.currentTime = 14; });
+  await expect(page.getByRole("slider", { name: "Comments bar, video position", exact: true })).toHaveValue("14");
+  finish();
+  await expect(transcript.getByText(/^To move a caption/)).toBeVisible();
+  expect(reads).toEqual([1, 2]);
+  await expect(transcript.getByRole("button", { name: "Approve captions", exact: true })).not.toHaveAttribute("aria-disabled");
+});

@@ -641,9 +641,14 @@ export function useVideoProductionTools({
       if (current()) setTranscriptBusy(false);
     }
   }
+  // Playback and the caption check can ask for the same page in one render.
+  const pageRead = useRef("");
   /** False when the read failed. */
   async function moreTranscript(background = false) {
     if (!transcript?.nextCursor || transcriptPageLoading || transcriptBusy || transcriptLocked) return true;
+    const page = `${transcript.transcript.id}/${transcript.transcript.editRevision}/${transcript.nextCursor}`;
+    if (pageRead.current === page) return true;
+    pageRead.current = page;
     if (background) setTranscriptPageLoading(true);
     else {
       setTranscriptError("");
@@ -675,6 +680,7 @@ export function useVideoProductionTools({
       }
       return false;
     } finally {
+      if (pageRead.current === page) pageRead.current = "";
       if (mounted.current && context === fileReadContext.current) {
         if (background) setTranscriptPageLoading(false);
         else setTranscriptBusy(false);
@@ -1082,7 +1088,11 @@ export function useVideoProductionTools({
       description,
       disabledReason:
         downloadReason ??
-        (approvedCaptionsAvailable ? undefined : "First use Check and approve captions, above the transcript."),
+        (approvedCaptionsAvailable
+          ? undefined
+          : transcript?.transcript.captionVersion
+            ? "First use Check and approve captions, above the transcript."
+            : "This transcript has no timed text for captions."),
       onSelect: () => void downloadTranscript(format),
     })),
     {

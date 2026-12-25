@@ -1181,71 +1181,72 @@ export function TranscriptEditor({
   ) : null;
   // Above the passages, so staff see it as soon as the transcript opens. The check changes this line in
   // place: nothing may cover the player while staff watch the captions on it.
-  const captionStatus = captionApproved
-    ? `Captions approved${captionApproval?.approvedByName ? ` by ${captionApproval.approvedByName}` : ""}.${editing ? " A saved correction ends the approval." : ""}`
-    : checkingCaptions && !editing
-      ? "Captions show on the video. Play it and check them."
-      : captionApproval
-        ? "Captions changed after the last approval."
-        : "Captions not approved.";
-  const captionBar =
-    pane && response.transcript.captionVersion ? (
-      <div className="transcript-caption-bar">
-        <p ref={captionLine} role="status" tabIndex={-1}>
-          {captionStatus}
-        </p>
-        {!captionApproved && canEdit && !editing ? (
-          <>
-            {/* One button for both steps, and never disabled, so the focus stays on it. */}
-            <Button
-              variant={checkingCaptions ? "primary" : "secondary"}
-              aria-disabled={checkingCaptions && (blocked || conflict || !allLoaded) ? true : undefined}
-              onKeyDown={(event) => {
-                // A held key must not check and approve in one press.
-                if (event.repeat) event.preventDefault();
-              }}
-              onClick={(event) => {
-                if (event.detail > 1) return;
-                if (checkingCaptions) return void approveCaptions();
-                setCheckingCaptions(true);
-                onCheckCaptions?.();
-              }}
-            >
-              {!checkingCaptions ? "Check and approve captions" : saving ? "Saving approval" : "Approve captions"}
+  const captionStatus = !response.transcript.captionVersion
+    ? "This transcript has no timed text for captions."
+    : captionApproved
+      ? `Captions approved${captionApproval?.approvedByName ? ` by ${captionApproval.approvedByName}` : ""}.${editing ? " A saved correction ends the approval." : ""}`
+      : checkingCaptions && !editing
+        ? "Captions show on the video. Play it and check them."
+        : captionApproval
+          ? "Captions changed after the last approval."
+          : "Captions not approved.";
+  const captionBar = pane ? (
+    <div className="transcript-caption-bar">
+      <p ref={captionLine} role="status" tabIndex={-1}>
+        {captionStatus}
+      </p>
+      {response.transcript.captionVersion && !captionApproved && canEdit && !editing ? (
+        <>
+          {/* One button for both steps, and never disabled, so the focus stays on it. */}
+          <Button
+            variant={checkingCaptions ? "primary" : "secondary"}
+            aria-disabled={checkingCaptions && (blocked || conflict || !allLoaded) ? true : undefined}
+            onKeyDown={(event) => {
+              // A held key must not check and approve in one press.
+              if (event.repeat) event.preventDefault();
+            }}
+            onClick={(event) => {
+              if (event.detail > 1) return;
+              if (checkingCaptions) return void approveCaptions();
+              setCheckingCaptions(true);
+              onCheckCaptions?.();
+            }}
+          >
+            {!checkingCaptions ? "Check and approve captions" : saving ? "Saving approval" : "Approve captions"}
+          </Button>
+          {checkingCaptions ? (
+            <p className="transcript-caption-hint">
+              {allLoaded
+                ? "To move a caption, change its time or mark a sound, open the menu of its passage."
+                : loadFailed
+                  ? "The other passages could not be loaded."
+                  : `Loading all captions: ${originals.length} of ${response.transcript.totalSegments ?? "all"} passages.`}
+            </p>
+          ) : null}
+          {checkingCaptions && !allLoaded && loadFailed ? (
+            <Button disabled={blocked} onClick={onCheckCaptions}>
+              Load the other passages
             </Button>
-            {checkingCaptions ? (
-              <p className="transcript-caption-hint">
-                {allLoaded
-                  ? "To move a caption, change its time or mark a sound, open the menu of its passage."
-                  : loadFailed
-                    ? "The other passages could not be loaded."
-                    : `Loading all captions: ${originals.length} of ${response.transcript.totalSegments ?? "all"} passages.`}
-              </p>
-            ) : null}
-            {checkingCaptions && !allLoaded && loadFailed ? (
-              <Button disabled={blocked} onClick={onCheckCaptions}>
-                Load the other passages
-              </Button>
-            ) : null}
-          </>
-        ) : null}
-        {captionError ? (
-          <InlineMessage tone="error" title="The captions are not approved">
-            {captionError}
-            <Button
-              disabled={blocked}
-              onClick={() => {
-                setCaptionError("");
-                setConflict(false);
-                onReload();
-              }}
-            >
-              Reload saved transcript
-            </Button>
-          </InlineMessage>
-        ) : null}
-      </div>
-    ) : null;
+          ) : null}
+        </>
+      ) : null}
+      {captionError ? (
+        <InlineMessage tone="error" title="The captions are not approved">
+          {captionError}
+          <Button
+            disabled={blocked}
+            onClick={() => {
+              setCaptionError("");
+              setConflict(false);
+              onReload();
+            }}
+          >
+            Reload saved transcript
+          </Button>
+        </InlineMessage>
+      ) : null}
+    </div>
+  ) : null;
   const reviewSection = (
     <section className="transcript-review" aria-label="Transcript review">
       <h4>Review status</h4>

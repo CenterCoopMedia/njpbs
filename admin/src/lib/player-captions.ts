@@ -9,9 +9,11 @@ import type { TranscriptCaption } from "./video-production";
 
 const LINES = { top: 10, middle: 42 } as const;
 
-/** The place of a caption, as in the caption file (functions/lib/video-transcript-contract.js). */
+/** The text and place of a caption, as in the caption file (functions/lib/video-transcript-contract.js). */
 function captionCue({ startSeconds, endSeconds, text, position }: TranscriptCaption): VTTCue {
-  const cue = new VTTCue(startSeconds, endSeconds, text);
+  // The browser reads the text of a cue as WebVTT markup.
+  const plain = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const cue = new VTTCue(startSeconds, endSeconds, plain);
   const [height, side] = (position ?? "bottom-center").split("-");
   if (height === "top" || height === "middle") {
     cue.snapToLines = false;

@@ -391,6 +391,12 @@ describe("long transcript workspace", () => {
 });
 
 describe("playback transcript sidebar", () => {
+  it("says that a transcript without timed text has no captions, and offers no check", () => {
+    setup(fixture(4), { pane: true });
+    expect(screen.getByText("This transcript has no timed text for captions.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check and approve captions" })).toBeNull();
+  });
+
   it("labels the pane toolbar and keeps timing and review tools out of the passage flow", () => {
     const captions = vi.fn();
     const { container } = setup(fixture(4), { pane: true, playbackSeconds: 1, captionItems: [
