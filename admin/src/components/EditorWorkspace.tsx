@@ -1080,6 +1080,8 @@ function EditorWorkspaceContent({
     setRenderedSurfaceKey(activeSurfaceKey);
     setPageUpdateState({ key: "", status: "idle" });
     const created = createdRecord.current?.key === activeSurfaceKey ? createdRecord.current : null;
+    // Another surface closed the document, so the saved record is read again when staff open it.
+    if (!created) createdRecord.current = null;
     // A key that was typed while the address changed belongs to the saved record.
     const typed = created && drafts.current.get(renderedSurfaceKey);
     if (typed) {
@@ -3071,7 +3073,12 @@ function EditorWorkspaceContent({
                     const draft = drafts.current.get(key);
                     if (draft?.kind === "record") delete draft.restoredCreate;
                   }
-                  rememberPreviewReceipt(recordSurface, savedDocument.version);
+                  // The first save gives the record its id. Its address shows this save without another read.
+                  const savedSurface =
+                    recordSurface.id === null && typeof savedDocument.id === "string"
+                      ? { ...recordSurface, id: savedDocument.id }
+                      : recordSurface;
+                  rememberPreviewReceipt(savedSurface, savedDocument.version);
                   // RecordForm adopts server identity/version fields and reconciles canonical
                   // block ids. Keep the workspace clean point in that same form shape rather
                   // than replacing editor-owned fields with the full server echo.
@@ -3107,7 +3114,7 @@ function EditorWorkspaceContent({
                     setRecordHistoryRevision((revision) => revision + 1);
                   } else if (typeof savedDocument.id === "string") {
                     createdRecord.current = {
-                      key: surfaceKey({ ...recordSurface, id: savedDocument.id }),
+                      key: surfaceKey(savedSurface),
                       record: { ...record, ...savedDocument },
                     };
                   }
