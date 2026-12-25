@@ -59,6 +59,7 @@
     "test:functions": "npm run test:functions:unit && npm run test:functions:emulator && npm run test:functions:served",
     "test:functions:unit": "npm run functions:build && node scripts/run-functions-tests.mjs --unit",
     "test:functions:emulator": "npm run functions:build && node scripts/run-firebase-emulators.mjs exec auth,firestore \"node scripts/run-functions-tests.mjs --emulator\"",
+    "test:read-counts:write": "npm run functions:build && WRITE_READ_COUNTS=true node scripts/run-firebase-emulators.mjs exec firestore \"node scripts/run-functions-tests.mjs tests/functions/database-reads.test.ts\"",
     "test:functions:served": "npm run functions:build && node scripts/run-firebase-emulators.mjs exec auth,firestore,functions \"node scripts/run-functions-tests.mjs --functions\"",
     "test:loader": "node scripts/run-firebase-emulators.mjs exec firestore \"npm --prefix site run test:cms-loader\"",
     "test": "npm run test:rules && npm run test:functions",

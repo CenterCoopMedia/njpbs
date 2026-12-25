@@ -1,0 +1,80 @@
+{
+  "story page, first view": {
+    "cmsGetPublicPage": 92
+  },
+  "story page, repeat view": {},
+  "homepage, first view": {
+    "cmsGetPublicPage": 40
+  },
+  "homepage, repeat view": {
+    "cmsGetPublicPage": 6
+  },
+  "publisher check, idle": {
+    "publisher check": 11
+  },
+  "publish": {
+    "cmsGetPublicPage": 41,
+    "cmsSave": 75,
+    "onNoBuildCloudState": 2,
+    "onNoBuildPostConfirmation": 88,
+    "publisher check": 69,
+    "publisher container": 279
+  },
+  "unpublish": {
+    "cmsGetPublicPage": 17,
+    "cmsTransitionContent": 26,
+    "onNoBuildCloudState": 2,
+    "onNoBuildPostConfirmation": 28,
+    "publisher check": 101,
+    "publisher container": 277
+  },
+  "onBugReportDelivery, idle": {
+    "onBugReportDelivery": 4
+  },
+  "onBugReportGithubSync, idle": {
+    "onBugReportGithubSync": 3
+  },
+  "onCmsSaveWarmup, idle": {},
+  "onElectionResultsSourcePoll, idle": {
+    "onElectionResultsSourcePoll": 1
+  },
+  "onMediaThumbnailTick, idle": {
+    "onMediaThumbnailTick": 1
+  },
+  "onNoBuildPostConfirmationRecovery, idle": {
+    "onNoBuildPostConfirmationRecovery": 30
+  },
+  "onPluginFeedSweep, idle": {
+    "onPluginFeedSweep": 2
+  },
+  "onPrivateVideoCopyTick, idle": {
+    "onPrivateVideoCopyTick": 2
+  },
+  "onPublicVideoWithdrawalRecovery, idle": {
+    "onPublicVideoWithdrawalRecovery": 1
+  },
+  "onScheduledPublish, idle": {
+    "onScheduledPublish": 5
+  },
+  "onSourceMediaUploadSweep, idle": {
+    "onSourceMediaUploadSweep": 2
+  },
+  "onSourceVideoReplacementTick, idle": {
+    "onSourceVideoReplacementTick": 5
+  },
+  "onStaffAccessEmailRetry, idle": {
+    "onStaffAccessEmailRetry": 2
+  },
+  "onStaffNoticeTick, idle": {
+    "onStaffNoticeTick": 9
+  },
+  "onVideoClipTick, idle": {
+    "onVideoClipTick": 3
+  },
+  "onVideoPreviewTick, idle": {
+    "onVideoPreviewTick": 2
+  },
+  "onVideoTranscriptTick, idle": {
+    "onVideoTranscriptTick": 1
+  }
+}
