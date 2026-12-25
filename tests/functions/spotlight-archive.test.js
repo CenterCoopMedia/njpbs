@@ -349,17 +349,16 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   await rm(uploads, { recursive: true });
 });
 
+const oldUploads = "https://example.org/wp-content/uploads";
 it.each([
-  ["report.pdf", "application/pdf", "%PDF-1.5 write-protected"],
-  ["bird.mp3", "audio/mpeg", "ID3 a bird"],
-  ["old.pdf", "application/pdf", "%PDF-1.4 write-protected", "/assets/18/0906/2259"],
-])("stores %s, which the library refuses, unchanged for the story that links to it", async (name, type, text, guid) => {
+  ["report.pdf", "application/pdf", "%PDF-1.5 write-protected", `<p>Read <a href="${oldUploads}/report.pdf">it</a>.</p>`],
+  ["bird.mp3", "audio/mpeg", "ID3 a bird", `<figure class="wp-block-audio"><audio src="${oldUploads}/bird.mp3"></audio></figure>`],
+  ["old.pdf", "application/pdf", "%PDF-1.4 write-protected", '<p>Read [spotlight-asset asset="/assets/18/0906/2259" title="it"].</p>'],
+])("stores %s, which the library refuses, unchanged for the story that links to it", async (name, type, text, html) => {
   const uploads = await mkdtemp(join(tmpdir(), "archive-linked-"));
-  const address = `https://example.org/wp-content/uploads/${name}`;
   const file = join(uploads, "linked.ndjson");
-  const link = { html: guid ? `<p>Read [spotlight-asset asset="${guid}" title="the file"].</p>`
-    : `<p>Read <a href="${address}">the file</a>.</p>` };
-  const attachment = { attachmentUrl: address, ...(guid ? { guid } : {}) };
+  const link = { html };
+  const attachment = { attachmentUrl: `${oldUploads}/${name}`, guid: "/assets/18/0906/2259" };
   await writeChanged(file, { 62: link, 63: attachment });
   await writeFile(join(uploads, name), text);
   const objects = new Map();

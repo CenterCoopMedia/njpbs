@@ -139,11 +139,15 @@ export async function copySpotlightArchiveMedia({
   // An older story can carry `wp-image` numbers of other files, so only the address counts there.
   const shownPaths = new Set(
     published.flatMap(({ html }) =>
-      [...html.matchAll(/\/uploads\/(?:sites\/\d+\/)?[^\s"'<>)\\]+/g)].flatMap(([address]) => uploadKeys(address)),
+      [...html.matchAll(/\/uploads\/(?:sites\/\d+\/)?(?:(?!&quot;)[^\s"'<>)\\])+/g)].flatMap(([address]) =>
+        uploadKeys(address),
+      ),
     ),
   );
   // Before 2020 a story named a file by a short address, which WordPress kept as the guid of the file.
-  const shownGuids = new Set(published.flatMap(({ html }) => html.match(/\/assets\/\d+\/\d+\/\d+/g) ?? []));
+  const shownGuids = new Set(
+    published.flatMap(({ html, meta }) => JSON.stringify([html, meta]).match(/\/assets\/\d+\/\d+\/\d+/g) ?? []),
+  );
   const statuses = new Map(rows.filter(({ kind }) => kind === "story").map((row) => [row.postId, row.sourceStatus]));
   const isPublic = ({ postId, attachmentUrl, sourceStatus, parentPostId }) =>
     sourceStatus === "publish" ||
