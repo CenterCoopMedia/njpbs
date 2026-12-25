@@ -113,6 +113,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
     const validator = decisionCache ? await timeStage("validator", () => readPublicDecisionValidator(firestore)) : null;
     const send = (entry, body, gzip) => {
       if (entry) res.set("x-njpbs-public-decision-valid-until", String(entry.expiresAt));
+      // Outside a release only a publication changes the Post catalog, and each one purges the edge.
+      if (entry?.postCatalog) res.set("x-njpbs-public-catalog-lasts", "1");
       const digest = entry?.reuseUntil && publicDecisionDigest(validator);
       if (digest) {
         res.set("x-njpbs-public-decision-digest", digest);

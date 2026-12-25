@@ -10,9 +10,11 @@ const CONTACT_PATH = "/contact/";
 const DONATION_STATION = new URL(donateUrl).searchParams.get("station_id");
 const NOTICE_ID = "njpbs-donation-form-notice";
 const DONATE_LABEL = /^(\s*)(?:Donate(?: through PBS)?|PBS donation (?:form|portal))(\s*)$/i;
-const SUCCESS_MS = 15_000;
 const FAILURE_MS = 5_000;
-const MAX_OBSERVATION_AGE_MS = 30_000;
+/** The longest time that the health function keeps its own answer. */
+const MAX_VALID_MS = 60_000;
+/** An ended observation still answers while the next one is read. */
+const REFRESH_MS = 15_000;
 const DOCUMENT_VALIDATORS = ["if-none-match", "if-modified-since", "range", "if-range"];
 const HTML_DIGEST = "x-njpbs-html-sha256";
 type HealthContext = Pick<ExecutionContext, "waitUntil">;
@@ -26,34 +28,69 @@ function donationDocumentRequest(request: Request): Request {
   return documentRequest;
 }
 
-export function createDonationHealthReader(projectId: string): ReadDonationHealth {
+function signalFor(status: unknown): DonatePortalSignal | null {
+  if (status === "reachable") return { kind: "reachable" };
+  if (status === "timeout" || status === "forbidden" || status === "rateLimited" || status === "error")
+    return { kind: "outage", status };
+  return null;
+}
+
+/** All Worker copies in one data center share the answer of the health function for as long as it is valid there. */
+export function createDonationHealthReader(
+  projectId: string,
+  origin: string,
+  sharedCache: () => Pick<Cache, "match" | "put"> = () => caches.default,
+): ReadDonationHealth {
   const endpoint = `https://us-central1-${projectId}.cloudfunctions.net/donationHealth`;
-  let cached: { signal: DonatePortalSignal | null; observedAt: number } | undefined;
+  const key = `${origin}/__donation-health/v1`;
+  let cached: { signal: DonatePortalSignal | null; validUntil: number } | undefined;
   let pending: Promise<void> | undefined;
 
+  async function readShared(): Promise<typeof cached> {
+    try {
+      const value = (await (await sharedCache().match(key))?.json()) as { status?: unknown; validUntil?: unknown };
+      const signal = signalFor(value?.status);
+      const validUntil = Number(value?.validUntil);
+      if (signal && validUntil > Date.now() && validUntil <= Date.now() + MAX_VALID_MS) return { signal, validUntil };
+    } catch {
+      // The health function still answers without the shared copy.
+    }
+    return undefined;
+  }
+
   async function refresh(): Promise<void> {
+    cached = (await readShared()) ?? cached;
+    if (cached && cached.validUntil > Date.now()) return;
     let signal: DonatePortalSignal | null = null;
+    let validUntil = Date.now() + FAILURE_MS;
     try {
       const response = await fetch(endpoint, {
         headers: { Accept: "application/json" },
         redirect: "manual",
         signal: AbortSignal.timeout(2_000),
       });
-      const status = response.ok ? ((await response.json()) as { status?: unknown })?.status : undefined;
-      if (status === "reachable") signal = { kind: "reachable" };
-      if (status === "timeout" || status === "forbidden" || status === "rateLimited" || status === "error") {
-        signal = { kind: "outage", status };
+      const answer = response.ok ? ((await response.json()) as { status?: unknown; validMs?: unknown }) : undefined;
+      signal = signalFor(answer?.status);
+      const validMs = Number(answer?.validMs);
+      if (signal && validMs > 0) {
+        validUntil = Date.now() + Math.min(validMs, MAX_VALID_MS);
+        await sharedCache().put(
+          key,
+          Response.json(
+            { status: answer!.status, validUntil },
+            { headers: { "cache-control": `public, max-age=${Math.ceil((validUntil - Date.now()) / 1000)}` } },
+          ),
+        );
       }
     } catch {
       // An unavailable health service supplies no observation of the PBS form.
     }
-    cached = { signal, observedAt: Date.now() };
+    cached = { signal, validUntil };
   }
 
   return (ctx) => {
-    const age = cached ? Date.now() - cached.observedAt : Infinity;
-    const ttl = cached?.signal?.kind === "reachable" ? SUCCESS_MS : FAILURE_MS;
-    if (age >= ttl && !pending) {
+    const validUntil = cached?.validUntil ?? 0;
+    if (validUntil <= Date.now() && !pending) {
       pending = refresh().finally(() => {
         pending = undefined;
       });
@@ -61,7 +98,7 @@ export function createDonationHealthReader(projectId: string): ReadDonationHealt
     }
     // Refresh in the request that owns the fetch. Other requests use only its
     // completed observation, so a cold Functions instance never holds page HTML.
-    return age < MAX_OBSERVATION_AGE_MS ? (cached?.signal ?? null) : null;
+    return Date.now() < validUntil + REFRESH_MS ? (cached?.signal ?? null) : null;
   };
 }
 

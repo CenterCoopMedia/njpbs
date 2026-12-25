@@ -194,4 +194,15 @@ describe("dev Post reader RPC boundary", () => {
       receipt: withdrawn,
     });
   });
+
+  it.each([
+    ["the origin's own mark", { "x-njpbs-public-catalog-lasts": "1" }, true],
+    ["a mark in the body only", {}, undefined],
+  ])("says that a catalog lasts only with %s", async (_name, headers, lasts) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ kind: "receipts", catalog, catalogLasts: true }, { headers })),
+    );
+    expect((await entrypoint().getNoBuildPost("/_publication.json", rendererSha)).catalogLasts).toBe(lasts);
+  });
 });

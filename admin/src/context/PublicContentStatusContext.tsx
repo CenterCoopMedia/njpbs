@@ -40,6 +40,8 @@ interface WatchedRecord {
   count: number;
   loading: boolean;
   poll: boolean;
+  /** The server said that a publication of this record is not complete. */
+  publishing?: boolean;
   pageRetried?: boolean;
   pageCheckedAt?: number;
   probing?: boolean;
@@ -62,15 +64,19 @@ function startInterval(callback: () => void, intervalMs = 5_000) {
 export function PublicContentStatusProvider({
   children,
   getIdToken,
+  watchChanges,
 }: {
   children: ReactNode;
   getIdToken?: () => Promise<string>;
+  /** Calls back with the time of the newest public change, now and after each publication. */
+  watchChanges?: (onChange: (changedAt: number) => void) => () => void;
 }) {
   const [status, setStatus] = useState<PublicStatus>({ state: "checking", routes: [] });
   const [records, setRecords] = useState<Record<string, MetadataResult>>({});
   const [publicWatchers, setPublicWatchers] = useState(0);
   const watched = useRef(new Map<string, WatchedRecord>());
   const inventory = useRef<PublicContentInventory | null>(null);
+  const repeatInventory = useRef(() => {});
   const subscribe = useCallback(() => {
     setPublicWatchers((count) => count + 1);
     return () => {
@@ -103,10 +109,12 @@ export function PublicContentStatusProvider({
             ? publication.pagePublicPath
             : undefined;
         if (!pagePath) record.pageCheckedAt = undefined;
-        record.poll =
+        record.publishing =
           response.publication.postProofPending === true ||
           response.publication.recordPublication?.status === "pending" ||
           ["reserved", "pending", "publishing", "unavailable"].includes(response.publication.queueStatus ?? "");
+        record.poll = record.publishing;
+        if (record.publishing) repeatInventory.current();
         if (watched.current.get(identity) === record) {
           setRecords((previous) => {
             const old = previous[identity];
@@ -273,8 +281,23 @@ export function PublicContentStatusProvider({
     setStatus((previous) => (previous.state === "checking" ? previous : { ...previous, state: "checking" }));
     let stopped = false;
     let active: AbortController | null = null;
+    let changedAt = 0;
+    let retry = 0;
+    // A read repeats only after a failure, behind a known change, or while a publication on this screen runs.
+    // Otherwise the next public change starts the next read.
+    const repeat = () => {
+      retry ||= startInterval(() => {
+        void refresh();
+      }, 10_000);
+    };
+    const endRetry = () => {
+      window.clearInterval(retry);
+      retry = 0;
+    };
     async function refresh() {
       if (active || document.visibilityState === "hidden") return;
+      const asked = changedAt;
+      let behind = false;
       const controller = new AbortController();
       active = controller;
       let onAbort!: () => void;
@@ -286,8 +309,15 @@ export function PublicContentStatusProvider({
       try {
         const previous = inventory.current;
         // Release the refresh slot on abort even if the network/body read has not settled.
-        const result = await Promise.race([loadPublicContentStatus(controller.signal, previous ?? undefined), aborted]);
+        const result = await Promise.race([
+          loadPublicContentStatus(controller.signal, previous ?? undefined, asked, () => {
+            behind = true;
+          }),
+          aborted,
+        ]);
         if (!stopped) {
+          if (behind || [...watched.current.values()].some((record) => record.publishing)) repeat();
+          else endRetry();
           inventory.current = result;
           setStatus((current) => ({ ...current, state: "current", routes: result.routes }));
           if (previous !== null && previous !== result) {
@@ -295,46 +325,51 @@ export function PublicContentStatusProvider({
           }
         }
       } catch {
-        if (!stopped) setStatus((previous) => ({ ...previous, state: "unavailable" }));
+        if (!stopped) {
+          setStatus((previous) => ({ ...previous, state: "unavailable" }));
+          repeat();
+        }
       } finally {
         window.clearTimeout(timeout);
         controller.signal.removeEventListener("abort", onAbort);
         controller.abort();
         active = null;
       }
+      // A change that came during this read can be missing from its answer.
+      if (!stopped && changedAt !== asked) void refresh();
     }
-    let interval = startInterval(() => {
-      void refresh();
-    }, 10_000);
     const onFocus = () => {
       void refresh();
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
-        window.clearInterval(interval);
-        interval = 0;
+        endRetry();
         active?.abort();
         return;
       }
       void refresh();
-      if (!interval)
-        interval = startInterval(() => {
-          void refresh();
-        }, 10_000);
     };
+    repeatInventory.current = repeat;
     void refresh();
+    const endChanges = watchChanges?.((value) => {
+      if (value <= changedAt) return;
+      changedAt = value;
+      void refresh();
+    });
     window.addEventListener("focus", onFocus);
     window.addEventListener("online", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
+      endChanges?.();
+      repeatInventory.current = () => {};
       active?.abort();
-      window.clearInterval(interval);
+      endRetry();
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [watchingPublicReceipts, readMetadata]);
+  }, [watchingPublicReceipts, readMetadata, watchChanges]);
   return (
     <PublicContentStatusContext.Provider value={status}>
       <PublicContentStatusControlContext.Provider value={control}>

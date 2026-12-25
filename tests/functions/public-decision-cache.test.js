@@ -521,10 +521,14 @@ describe("public Post decisions", () => {
       decisionCache: cache.createPublicDecisionCache({ clock: () => now }) });
     const catalog = post("/_publication.json");
     const detail = post("/posts/first-story/");
-    expect((await measured(cached, catalog)).body.kind).toBe("receipts");
-    expect((await measured(cached, detail)).body.kind).toBe("post");
+    const lasts = result => result.headers["x-njpbs-public-catalog-lasts"];
+    const first = await measured(cached, catalog);
+    expect([first.body.kind, lasts(first)]).toEqual(["receipts", "1"]);
+    const story = await measured(cached, detail);
+    expect([story.body.kind, lasts(story)]).toEqual(["post", undefined]);
     now = 60_000;
-    expect((await measured(cached, catalog)).reads).toBe(cache.VALIDATOR_PATHS.length);
+    const kept = await measured(cached, catalog);
+    expect([kept.reads, lasts(kept)]).toEqual([cache.VALIDATOR_PATHS.length, "1"]);
     expect((await measured(cached, detail)).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
     now = 300_000;
     expect((await measured(cached, catalog)).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
