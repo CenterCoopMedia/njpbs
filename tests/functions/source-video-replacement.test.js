@@ -1660,6 +1660,22 @@ describe("the public copy that a replacement leaves behind", () => {
     const audit = (await db.collection("admin_logs").where("action", "==", "media.video.public_copy.expire").get()).docs;
     expect(audit.map(row => row.data().target)).toEqual([`mediaSourceAssets/${assetId}`]);
   });
+  it("keeps the captions of a replaced copy for the same 14 days, and the new file starts without them", async () => {
+    const url = `https://media.njpbs.org/cms-media/video/${assetId}/${"d".repeat(64)}.vtt`;
+    const stored = () => providers.publicObjects.has(new URL(url).pathname.slice(1));
+    providers.publicObjects.set(new URL(url).pathname.slice(1), Buffer.from("WEBVTT"));
+    await db.doc(`cmsPublicVideos/${assetId}`).update({ "media.captions": [{ url, language: "en-US" }] });
+    await postRef().set(post(await media()));
+    const { from, to } = await swap();
+    expect(to.captions).toBeUndefined();
+    const [{ urls, expiresAt }] = await retiredCopies();
+    expect(urls).toEqual([from.url, from.posterUrl, url]);
+    clock = expiresAt - 1; await expire();
+    expect([stored(), ...served(from)]).toEqual([true, true, true]);
+    clock = expiresAt; await expire();
+    expect([stored(), ...served(from), ...served(to)]).toEqual([false, false, false, true, true]);
+  });
+
   it("gives each swap its own 14 days, also when the previous file comes back", async () => {
     const first = await swap(); clock += 86_400_000;
     const response = await call("rollback", { sourceId: source.id, assetId, expectedVersion: 2, confirmed: true });

@@ -1263,6 +1263,42 @@ describe("withdrawn public video HTTP reachability", () => {
     expect(stores.get(next.url).status).toBe(200);
   });
 
+  it("withdraws approved captions with their video, and an earlier caption file on its own", async () => {
+    const stores = providers();
+    const captionUrl = (letter) => media.url.replace(`${"a".repeat(64)}.mp4`, `${letter.repeat(64)}.vtt`);
+    const [first, corrected] = [captionUrl("d"), captionUrl("e")];
+    for (const url of [first, corrected]) stores.objects.set(new URL(url).pathname, "WEBVTT");
+    const captioned = (url) => ({ ...media, captions: [{ url, language: "en-US" }] });
+    const publish = (copy) => record({ published: { sourceVersion: 1, blocks: [block(copy)] } });
+    const publicRef = firestore.collection("cmsPublicVideos").doc(assetId);
+    await firestore.collection("cmsPosts").doc("one").set(publish(captioned(first)));
+    await publicRef.update({ media: captioned(corrected) });
+
+    // A correction: the story has the new file, and the video itself stays public.
+    await consumer(stores)(await change("cmsPosts", "one", publish(captioned(corrected))));
+    expect(stores.get(first).status).toBe(404);
+    for (const url of [media.url, media.posterUrl, corrected]) expect(stores.get(url).status).toBe(200);
+    expect((await publicRef.get()).data().revoked).toBe(false);
+
+    await consumer(stores)(await change("cmsPosts", "one", record({ publiclyVisible: false })));
+    for (const url of [media.url, media.posterUrl, corrected]) expect(stores.get(url).status).toBe(404);
+    expect((await publicRef.get()).data().revoked).toBe(true);
+  });
+
+  it("keeps the captions of a video that a scheduled Post will show", async () => {
+    const stores = providers();
+    const captions = [{ url: media.url.replace(`${"a".repeat(64)}.mp4`, `${"d".repeat(64)}.vtt`), language: "es-US" }];
+    stores.objects.set(new URL(captions[0].url).pathname, "WEBVTT");
+    const copy = { ...media, captions };
+    await firestore.collection("cmsPublicVideos").doc(assetId).update({ media: copy });
+    await firestore.collection("cmsPosts").doc("one").set(record({ published: { sourceVersion: 1, blocks: [block(copy)] } }));
+    const working = block();
+    delete working.data.public;
+    await firestore.collection("cmsPosts").doc("due").set(scheduledRecord([working], { publiclyVisible: false }));
+    await consumer(stores)(await change("cmsPosts", "one", record({ publiclyVisible: false })));
+    for (const url of [media.url, media.posterUrl, captions[0].url]) expect(stores.get(url).status).toBe(200);
+  });
+
   it("ignores working drafts and hidden-row videos when retaining public copies", async () => {
     const stores = providers();
     await firestore

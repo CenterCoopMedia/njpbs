@@ -48,6 +48,7 @@ export type UnavailableReason =
   | "live-blog-feed-failed"
   | "author-profile-pending"
   | "spotlight-archive-unavailable"
+  | "captions-read-failed"
   | "dataset-download-failed"
   | "plugin-embed-failed";
 

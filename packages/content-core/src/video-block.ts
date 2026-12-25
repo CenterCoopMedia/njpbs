@@ -1,11 +1,15 @@
 import { escapeHtml } from "./safe-href.ts";
-import { CMS_MEDIA_ORIGIN, isCmsMediaUrl } from "./media-origin.ts";
+import { CMS_MEDIA_ORIGIN, cmsMediaOrigin, isCmsMediaUrl } from "./media-origin.ts";
 
 // The video block (#2751) plays the 1080p web copy of a video-library item. Staff pick
 // the item; the server owns `public`. Publishing copies the exact web MP4 and poster
 // versions to R2 under cms-media/video/ and stamps their URLs into the published
 // snapshot only. A working draft never carries `public`, so a video is public only
 // while published content uses it.
+//
+// Approved captions are a WebVTT file beside the MP4. A browser refuses a caption file of another
+// site, and the media host allows no other site, so readers get the file at /captions/ on this
+// site (workers/src/public-captions.ts). `public` keeps the stored address, which withdrawal deletes.
 
 export const VIDEO_BLOCK_SOURCE_ID = "video-library";
 export const VIDEO_PUBLIC_PREFIX = `${CMS_MEDIA_ORIGIN}/cms-media/video/`;
@@ -16,6 +20,15 @@ export const VIDEO_BLOCK_LIMITS = Object.freeze({
   url: 2000,
 });
 
+/** The languages a transcript can have, each with its own name for the captions menu. */
+const CAPTION_LANGUAGES = { "en-US": "English", "es-US": "Español" } as const;
+
+export interface PublicVideoCaptions {
+  /** The stored WebVTT file, named by the hash of its approved text. */
+  url: string;
+  language: keyof typeof CAPTION_LANGUAGES;
+}
+
 export interface PublicVideoData {
   url: string;
   posterUrl: string;
@@ -24,6 +37,8 @@ export interface PublicVideoData {
   mimeType: "video/mp4";
   /** Whole seconds. Absent when the viewing copy states no run time, and in older snapshots (#1197). */
   durationSeconds?: number;
+  /** Approved captions, one file for each language. Absent when there are none. */
+  captions?: PublicVideoCaptions[];
 }
 
 export interface VideoBlockData {
@@ -36,7 +51,15 @@ export interface VideoBlockData {
 }
 
 const DATA_FIELDS = new Set(["sourceId", "assetId", "title", "caption", "public"]);
-export const PUBLIC_VIDEO_FIELDS = ["url", "posterUrl", "width", "height", "mimeType", "durationSeconds"] as const;
+export const PUBLIC_VIDEO_FIELDS = [
+  "url",
+  "posterUrl",
+  "width",
+  "height",
+  "mimeType",
+  "durationSeconds",
+  "captions",
+] as const;
 const PUBLIC_FIELDS: ReadonlySet<string> = new Set(PUBLIC_VIDEO_FIELDS);
 
 function plainObject(value: unknown): value is Record<string, unknown> {
@@ -48,7 +71,7 @@ function boundedString(value: unknown, max: number): value is string {
 }
 
 /** An exact object URL on a media origin admitted by this build. */
-export function isPublicVideoUrl(value: unknown, extension: "mp4" | "jpg"): value is string {
+export function isPublicVideoUrl(value: unknown, extension: "mp4" | "jpg" | "vtt"): value is string {
   if (!boundedString(value, VIDEO_BLOCK_LIMITS.url)) return false;
   let url: URL;
   try {
@@ -59,9 +82,47 @@ export function isPublicVideoUrl(value: unknown, extension: "mp4" | "jpg"): valu
   return (
     url.href === value &&
     isCmsMediaUrl(url) &&
-    /^\/cms-media\/video\/[A-Za-z0-9_-]+\/[a-f0-9]{64}\.(mp4|jpg)$/.test(url.pathname) &&
+    /^\/cms-media\/video\/[A-Za-z0-9_-]+\/[a-f0-9]{64}\.(mp4|jpg|vtt)$/.test(url.pathname) &&
     url.pathname.endsWith(`.${extension}`)
   );
+}
+
+const CAPTIONS_FILE = /^\/captions\/([a-z0-9.-]+)\/([A-Za-z0-9_-]{1,128}\/[a-f0-9]{64}\.vtt)$/;
+
+/** The address where a reader's player gets a stored caption file. It names the media host, because the
+ * development site also shows videos from the production host. */
+function captionsPath(stored: string): string {
+  const url = new URL(stored);
+  return `/captions/${url.host}/${url.pathname.slice("/cms-media/video/".length)}`;
+}
+
+/** The stored file of a captions address on the site of this environment, or null for any other address. */
+export function captionsSource(pathname: string, environment: string | undefined): string | null {
+  const [, host, file] = CAPTIONS_FILE.exec(pathname) ?? [];
+  const origin = `https://${host}`;
+  return file && [cmsMediaOrigin(environment), cmsMediaOrigin("production")].includes(origin)
+    ? `${origin}/cms-media/video/${file}`
+    : null;
+}
+
+function isPublicCaptions(value: unknown): value is PublicVideoCaptions[] {
+  if (!Array.isArray(value) || !value.length) return false;
+  return (
+    new Set(value.map((item) => plainObject(item) && item.language)).size === value.length &&
+    value.every(
+      (item) =>
+        plainObject(item) &&
+        Object.keys(item).length === 2 &&
+        isPublicVideoUrl(item.url, "vtt") &&
+        typeof item.language === "string" &&
+        Object.hasOwn(CAPTION_LANGUAGES, item.language),
+    )
+  );
+}
+
+/** Every stored file of a public video. A withdrawal deletes all of them. */
+export function publicVideoUrls(media: PublicVideoData): string[] {
+  return [media.url, media.posterUrl, ...(media.captions ?? []).map(({ url }) => url)];
 }
 
 export function isPublicVideoData(value: unknown): value is PublicVideoData {
@@ -75,7 +136,8 @@ export function isPublicVideoData(value: unknown): value is PublicVideoData {
     (value.height as number) > 0 &&
     value.mimeType === "video/mp4" &&
     (value.durationSeconds === undefined ||
-      (Number.isSafeInteger(value.durationSeconds) && (value.durationSeconds as number) > 0))
+      (Number.isSafeInteger(value.durationSeconds) && (value.durationSeconds as number) > 0)) &&
+    (value.captions === undefined || isPublicCaptions(value.captions))
   );
 }
 
@@ -173,12 +235,21 @@ export function renderVideoBlock(data: VideoBlockData, options: RenderVideoBlock
       `</div>${caption}</figure>`
     );
   }
+  // The reader turns captions on in the player. A preview is on another address, which has no caption files.
+  const tracks = options.placeholder
+    ? ""
+    : (media.captions ?? [])
+        .map(
+          ({ url, language }) =>
+            `<track kind="captions" src="${escapeHtml(captionsPath(url))}" srclang="${language}" label="${CAPTION_LANGUAGES[language]}">`,
+        )
+        .join("");
   return (
     `<figure class="cms-video">` +
     `<video class="cms-video__player" controls preload="none" playsinline` +
     ` poster="${escapeHtml(media.posterUrl)}" width="${media.width}" height="${media.height}"` +
     ` title="${title}" aria-label="${title}">` +
-    `<source src="${escapeHtml(media.url)}" type="video/mp4">` +
+    `<source src="${escapeHtml(media.url)}" type="video/mp4">${tracks}` +
     `</video>${caption}</figure>`
   );
 }
