@@ -4,6 +4,7 @@ import type {
   AnalyticsDays,
   AnalyticsEmail,
   AnalyticsEdge,
+  AnalyticsList,
   AnalyticsReport,
   AnalyticsUnderwriting,
   AnalyticsUnderwritingRow,
@@ -25,6 +26,7 @@ import {
   reportTime,
   pageLabel,
   filterPages,
+  listLimit,
   publicPageUrl,
   barWidth,
   niceMaximum,
@@ -264,6 +266,10 @@ function RowsTable({
   ) : (
     <Empty>{empty}</Empty>
   );
+}
+function ListLimit({ audience, list }: { audience: AnalyticsAudience; list: AnalyticsList }) {
+  const text = listLimit(audience, list);
+  return text && <p className="bw-footnote">{text}</p>;
 }
 export function RankedBars({
   rows,
@@ -791,9 +797,10 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
     const rows = compact
       ? filterPages(audience.pages, "", "all", "views", false).slice(0, 5)
       : all.slice(activePage * PAGE_SIZE, (activePage + 1) * PAGE_SIZE);
+    const limit = listLimit(audience, "pages");
     const start = all.length === 0 ? 0 : activePage * PAGE_SIZE + 1;
     const end = Math.min(all.length, (activePage + 1) * PAGE_SIZE);
-    const pageStatus = `${count(all.length)} matching rows. ${all.length === 0 ? "No rows on this page." : `Showing rows ${start} through ${end}.`} Page ${activePage + 1} of ${last + 1}. Post filter uses /posts/<slug>, /njspotlight/<slug> and /es/posts/<slug> paths.`;
+    const pageStatus = `${count(all.length)} matching rows${limit ? ` among the ${count(audience.pages.length)} pages with the most views` : ""}. ${all.length === 0 ? "No rows on this page." : `Showing rows ${start} through ${end}.`} Page ${activePage + 1} of ${last + 1}. Post filter uses /posts/<slug>, /njspotlight/<slug> and /es/posts/<slug> paths.`;
     const columns: [PageSort, string][] = [
       ["name", "Page"],
       ["views", "Views"],
@@ -803,12 +810,12 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
     return (
       <Card
         title="Story and page performance"
-        subtitle="Reported page rows · GA4"
+        subtitle={(!compact && limit) || "Reported page rows · GA4"}
         className={compact ? "bw-overview-pages" : ""}
         action={
           compact ? (
             <button className="bw-text-button" onClick={() => this.go("content")}>
-              View all pages <Glyph name="arrow" />
+              View pages <Glyph name="arrow" />
             </button>
           ) : (
             <button
@@ -892,7 +899,11 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
             </table>
           </div>
         ) : (
-          <Empty>No reported pages match these filters.</Empty>
+          <Empty>
+            {limit
+              ? `No page in this report matches these filters. A page that is not in the report can still have views.${this.props.report.days > 7 ? " Choose a shorter reporting period to see more of those pages." : ""}`
+              : "No reported pages match these filters."}
+          </Empty>
         )}
         {!compact && (
           <footer className="bw-pagination">
@@ -971,15 +982,18 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
           <Card title="Regional audience" subtitle="Approximate location · counts, not broadcast reach">
             <RegionalAudienceMap features={this.props.regionGeometry ?? []} rows={audience.regions} />
             <RankedBars rows={audience.regions.map((r) => ({ name: r.name, value: r.activeUsers }))} unit="users" />
+            <ListLimit audience={audience} list="regions" />
           </Card>
           <Card title="Device mix" subtitle="Active users by device; categories need not deduplicate people">
             <RankedBars rows={audience.devices.map((r) => ({ name: r.name, value: r.activeUsers }))} unit="users" />
+            <ListLimit audience={audience} list="devices" />
           </Card>
           <Card title="Channel engagement" subtitle="Reported channel groups">
             <RankedBars
               rows={audience.channels.map((r) => ({ name: r.name, value: r.sessions, secondary: r.engagedSessions }))}
               engaged
             />
+            <ListLimit audience={audience} list="channels" />
           </Card>
         </div>
         <div className="bw-grid bw-two">
@@ -989,12 +1003,14 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
               headings={["Country", "Active users"]}
               rows={audience.countries.map((r) => [r.name, count(r.activeUsers)])}
             />
+            <ListLimit audience={audience} list="countries" />
           </Card>
           <Card title="Referral sources" subtitle="Source / medium">
             <RankedBars
               rows={audience.sources.map((r) => ({ name: r.name, value: r.sessions, secondary: r.engagedSessions }))}
               engaged
             />
+            <ListLimit audience={audience} list="sources" />
           </Card>
         </div>
         <Notes notes={audience.notes}>
@@ -1019,6 +1035,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
               headings={["Page", "Visits", "Engaged visits"]}
               rows={audience.landingPages.map((r) => [pageLabel(r.name), count(r.sessions), count(r.engagedSessions)])}
             />
+            <ListLimit audience={audience} list="landingPages" />
           </Card>
           <Card title="Recorded actions" subtitle="Event counts, not a conversion funnel">
             <RowsTable
@@ -1026,6 +1043,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
               headings={["Event", "Count"]}
               rows={audience.events.map((r) => [r.name, count(r.count)])}
             />
+            <ListLimit audience={audience} list="events" />
             <p className="bw-footnote">
               Do not combine these rows into a sequential journey or label donation clicks as donations.
             </p>

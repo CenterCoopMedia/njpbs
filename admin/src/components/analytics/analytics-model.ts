@@ -1,5 +1,6 @@
 import type {
   AnalyticsAudience,
+  AnalyticsList,
   AnalyticsPeriod,
   AnalyticsReport,
   AnalyticsSource,
@@ -216,6 +217,23 @@ export function insights(report: AnalyticsReport, compare: boolean): Insight[] {
   }
   return output.slice(0, 3);
 }
+const LIST_WORDS: Record<AnalyticsList, [items: string, order: string]> = {
+  pages: ["pages", "most views"],
+  channels: ["channel groups", "most visits"],
+  sources: ["sources", "most visits"],
+  landingPages: ["entry pages", "most visits"],
+  regions: ["regions", "most active users"],
+  countries: ["countries", "most active users"],
+  devices: ["device types", "most active users"],
+  events: ["events", "highest counts"],
+};
+/** Says where a list stops, or null when the list holds every row that Google reported. */
+export function listLimit(audience: AnalyticsAudience, list: AnalyticsList): string | null {
+  const total = audience.limitedLists?.[list];
+  if (total === undefined) return null;
+  const [items, order] = LIST_WORDS[list];
+  return `This report has only the ${count(audience[list].length)} ${items} with the ${order}. Google Analytics counted ${count(total)} ${items}.`;
+}
 export type PageRow = AnalyticsAudience["pages"][number];
 export function engagementPerUser(row: PageRow): number | null {
   return valid(row.engagementSeconds) && valid(row.activeUsers) && row.activeUsers > 0
@@ -349,8 +367,16 @@ export function exportRows(report: AnalyticsReport): CsvValue[][] {
       source.status + (source.message ? `: ${source.message}` : ""),
     );
   if (ga) {
-    const put = (group: string, item: string, metric: string, value: CsvValue) =>
-      add("GA4", ga.period, `${hosts}; tagged browser activity; not broadcast audience`, group, item, metric, value);
+    const put = (group: string, item: string, metric: string, value: CsvValue, limit: string | null = null) =>
+      add(
+        "GA4",
+        ga.period,
+        `${hosts}; tagged browser activity; not broadcast audience${limit ? `; ${limit}` : ""}`,
+        group,
+        item,
+        metric,
+        value,
+      );
     Object.entries(ga.totals).forEach(([key, value]) => put("Totals", "", key, value));
     if (ga.hasPreviousBaseline)
       Object.entries(ga.previousTotals).forEach(([key, value]) =>
@@ -366,12 +392,14 @@ export function exportRows(report: AnalyticsReport): CsvValue[][] {
       "devices",
       "events",
       "daily",
-    ] as const)
+    ] as const) {
+      const limit = group === "daily" ? null : listLimit(ga, group);
       ga[group].forEach((row) =>
         Object.entries(row).forEach(([key, value]) => {
-          if (key !== "name" && key !== "date") put(group, "name" in row ? row.name : row.date, key, value);
+          if (key !== "name" && key !== "date") put(group, "name" in row ? row.name : row.date, key, value, limit);
         }),
       );
+    }
     ga.notes.forEach((note) => put("Notes", "", "note", note));
     if (ga.underwriting) {
       const uwScope = underwritingExportScope(report, ga, ga.underwriting.rows);
@@ -447,7 +475,8 @@ export function exportFilteredPages(report: AnalyticsReport, pages: PageRow[]): 
   const audience = ready(report.ga4);
   if (!audience) return [];
   const { start, end, timezone } = audience.period;
-  const scope = `Public hosts: ${report.hosts.join(", ")}; filtered returned page paths, not all site pages`;
+  const limit = listLimit(audience, "pages");
+  const scope = `Public hosts: ${report.hosts.join(", ")}; filtered returned page paths, not all site pages${limit ? `; ${limit}` : ""}`;
   return [
     [
       "Source",

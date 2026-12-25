@@ -196,7 +196,8 @@ describe("provider reports", () => {
       const isUnderwriting = request.metrics.some(
         (m) => m.name === "itemsViewedInPromotion",
       );
-      expect(request.limit).toBeLessThanOrEqual(isUnderwriting ? 500 : 90);
+      const isPages = request.dimensions?.[0].name === "pagePath";
+      expect(request.limit).toBeLessThanOrEqual(isUnderwriting ? 500 : isPages ? 1000 : 90);
     }
     expect(report.totals.activeUsers).toBe(0);
     expect(report.daily).toHaveLength(7);
@@ -206,6 +207,31 @@ describe("provider reports", () => {
       sessions: 0,
       views: 0,
     });
+  });
+  it("returns every page with views, and the full count of each list that stops early", async () => {
+    const property = (sizes) => async (_url, options) => {
+      const reports = JSON.parse(options.body).requests.map((request) => {
+        const size = sizes[request.dimensions?.[0].name] ?? 0;
+        return {
+          metricHeaders: request.metrics,
+          metadata: { timeZone: "America/New_York" },
+          rowCount: size,
+          rows: Array.from({ length: Math.min(size, request.limit) }, (_, index) => ({
+            dimensionValues: [{ value: `/posts/${"long-story-address-".repeat(5)}${index + 1}/` }],
+            metricValues: request.metrics.map(() => ({ value: String(1000000 - index) })),
+          })),
+        };
+      });
+      // Google indents its answers, and the reader refuses an answer over 1 MiB.
+      return new Response(JSON.stringify({ reports }, null, 2));
+    };
+    const complete = await fetchGa4(30, now, config.ga4, property({ pagePath: 900, country: 20 }));
+    expect(complete.pages).toHaveLength(900);
+    expect(complete.limitedLists).toEqual({});
+    const limited = await fetchGa4(30, now, config.ga4, property({ pagePath: 2431, landingPage: 143, region: 51 }));
+    expect(limited.pages).toHaveLength(1000);
+    expect(limited.landingPages).toHaveLength(20);
+    expect(limited.limitedLists).toEqual({ pages: 2431, landingPages: 143, regions: 51 });
   });
   it("parses monthly GA4 underwriting impressions and clicks with advertiser enrichment", async () => {
     expect(underwritingStartDate(Date.parse("2026-09-16T03:00:00Z"))).toBe("2025-09-01");

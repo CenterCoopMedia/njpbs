@@ -26,6 +26,9 @@ const CF_ZONE = defineString("CMS_ANALYTICS_CF_ZONE_ID", {
 const HOSTS = ["njpbs.org", "www.njpbs.org"];
 const CACHE_MS = 10 * 60 * 1000;
 const DAY_MS = 86400000;
+// A page row from Google takes about 360 bytes plus its address, and a batch over the 1 MiB cap in analytics-http.js
+// loses every Google report. This limit leaves half of that space free for long addresses and the other reports.
+const PAGE_ROW_LIMIT = 1000;
 const UNDERWRITING_ROW_LIMIT = 500;
 const UNDERWRITING_LOOKBACK_MONTHS = 12;
 const UNDERWRITING_HISTORY_LIMIT = 200;
@@ -276,7 +279,7 @@ async function fetchGa4(days, now, config, fetchFn = fetch, advertisers = new Ma
     report(METRICS),
     report(METRICS, null, true),
     report(["activeUsers", "sessions", "screenPageViews"], "date", false, 90),
-    report(["screenPageViews", "activeUsers", "userEngagementDuration"], "pagePath"),
+    report(["screenPageViews", "activeUsers", "userEngagementDuration"], "pagePath", false, PAGE_ROW_LIMIT),
     report(["sessions", "engagedSessions", "engagementRate"], "sessionDefaultChannelGroup"),
     report(["activeUsers"], "country"),
     report(["activeUsers"], "deviceCategory"),
@@ -370,6 +373,13 @@ async function fetchGa4(days, now, config, fetchFn = fetch, advertisers = new Ma
   const firstActive = daily.find((row) => row.activeUsers > 0 || row.sessions > 0 || row.views > 0);
   if (firstActive && firstActive.date > dates.start)
     notes.push(`No traffic was reported before ${firstActive.date} in this range; those days are shown as zero.`);
+  const limitedLists = {};
+  const list = (name, entry, keys) => {
+    const rows = gaRows(entry, keys);
+    // Google's rowCount is the size of the complete result, whatever limit the request had.
+    if (entry.rowCount > rows.length) limitedLists[name] = entry.rowCount;
+    return rows;
+  };
   const underwritingParsed = underwritingRows(reports[11], advertisers);
   const underwritingNotes = [
     "Google Analytics counts these views and clicks on njpbs.org and www.njpbs.org (view_promotion and select_promotion events).",
@@ -390,14 +400,15 @@ async function fetchGa4(days, now, config, fetchFn = fetch, advertisers = new Ma
     previousTotals: previous.totals,
     hasPreviousBaseline: previous.available,
     daily,
-    pages: gaRows(reports[3], ["views", "activeUsers", "engagementSeconds"]),
-    channels: gaRows(reports[4], ["sessions", "engagedSessions", "engagementRate"]),
-    countries: gaRows(reports[5], ["activeUsers"]),
-    devices: gaRows(reports[6], ["activeUsers"]),
-    events: gaRows(reports[7], ["count"]),
-    sources: gaRows(reports[8], ["sessions", "engagedSessions"]),
-    landingPages: gaRows(reports[9], ["sessions", "engagedSessions"]),
-    regions: gaRows(reports[10], ["activeUsers"]),
+    pages: list("pages", reports[3], ["views", "activeUsers", "engagementSeconds"]),
+    channels: list("channels", reports[4], ["sessions", "engagedSessions", "engagementRate"]),
+    countries: list("countries", reports[5], ["activeUsers"]),
+    devices: list("devices", reports[6], ["activeUsers"]),
+    events: list("events", reports[7], ["count"]),
+    sources: list("sources", reports[8], ["sessions", "engagedSessions"]),
+    landingPages: list("landingPages", reports[9], ["sessions", "engagedSessions"]),
+    regions: list("regions", reports[10], ["activeUsers"]),
+    limitedLists,
     underwriting: {
       period: { start: underwritingStart, end: dates.end, timezone },
       rows: underwritingParsed.rows,
