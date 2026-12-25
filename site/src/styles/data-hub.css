@@ -2397,6 +2397,7 @@
 }
 .data-hub .measure-group > .measure {
   border-top: 1px solid var(--soft-line);
+  padding-bottom: 2rem;
 }
 .data-hub .measure-group > .measure:first-of-type {
   border-top: 0;
@@ -2653,12 +2654,12 @@
   padding-top: 0.75rem;
 }
 @media (min-width: 64rem) {
-  .data-hub .measure > .related-reporting ul {
+  .data-hub .measure:not(.cms-row__column *) > .related-reporting ul {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.75rem 2rem;
   }
-  .data-hub .measure > .related-reporting li + li {
+  .data-hub .measure:not(.cms-row__column *) > .related-reporting li + li {
     border-top: 0;
     margin-top: 0;
     padding-top: 0;
