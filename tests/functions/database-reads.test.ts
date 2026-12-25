@@ -57,7 +57,7 @@ afterAll(async () => {
   await world.close();
 });
 
-it("reads the database no more than the committed counts", async () => {
+it("reads the database exactly as often as the committed counts", async () => {
   await count("story page, first view", () => world.visit("/posts/story-0-slug/"));
   await count("story page, repeat view", () => world.visit("/posts/story-0-slug/"));
   await count("homepage, first view", () => world.home());
@@ -137,6 +137,10 @@ async function scheduled() {
     onVideoClipTick: () => require("../../functions/video-clips.js").processClipTick({ firestore, config: {} }),
     onSourceVideoReplacementTick: () =>
       require("../../functions/source-video-replacement.js").processReplacements({ firestore, source }),
+    onVideoPreviewTick: async () => {
+      await functions.onVideoPreviewTick.run({ scheduleTime: new Date().toISOString() });
+      await require("../../functions/video-previews.js").processPreviewTick({ firestore, config: {} });
+    },
     onVideoTranscriptTick: () =>
       require("../../functions/video-transcripts.js").processTranscriptTick({
         firestore,

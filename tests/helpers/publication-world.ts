@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isolatedFirestore } from "./emulator-firestore.js";
-import { countedRest, onCommits, readsAs, uncounted } from "./database-reads.js";
+import { countedRest, countRead, onCommits, readsAs, uncounted } from "./database-reads.js";
 import { backgroundStorageFixture } from "../functions/background-storage-fixture";
 import save from "../../functions/save.js";
 import lifecycle from "../../functions/lifecycle-transition.js";
@@ -152,7 +152,7 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
   const events: Event[] = [];
   let triggers = false;
   const triggered = /^(cmsPublishQueue|cmsPosts|cmsPages)\/[^/]+$|^system\/publicDeployment\/[^/]+\/[^/]+$/;
-  onCommits(async (_client: unknown, paths: string[], commit: () => Promise<unknown>) => {
+  onCommits(async (client: unknown, paths: string[], commit: () => Promise<unknown>) => {
     const watched = triggers ? [...new Set(paths)].filter((name) => triggered.test(name)) : [];
     const read = () =>
       uncounted(() => (watched.length ? db.getAll(...watched.map((name) => db.doc(name))) : Promise.resolve([])));
@@ -160,8 +160,44 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
     const result = await commit();
     const after = await read();
     watched.forEach((name, index) => events.push({ path: name, before: before[index], after: after[index] }));
+    for (const listener of [...listeners])
+      for (const name of new Set(paths))
+        if (listener.matches(name)) {
+          countRead("publisher container", name);
+          if (client === containerDb) listener.wake();
+          else held.add(listener);
+        }
     return result;
   });
+
+  // Real listeners deliver at a time that differs in each run, and join writes that come close together. These give
+  // the same reads, one for each record at the start and one for each later write, in a fixed order.
+  type Listener = { matches: (name: string) => boolean; wake: () => void };
+  const listeners = new Set<Listener>();
+  const held = new Set<Listener>();
+  const listen = (matches: Listener["matches"], records: () => Promise<string[]>) => ({
+    onSnapshot(wake: () => void, stop: (error: unknown) => void) {
+      const listener = { matches, wake };
+      listeners.add(listener);
+      records().then((names) => {
+        for (const name of names) countRead("publisher container", name);
+        if (listeners.has(listener)) wake();
+      }, stop);
+      return () => void (listeners.delete(listener), held.delete(listener));
+    },
+  });
+  const listening = {
+    doc: (name: string) =>
+      listen(
+        (written) => written === name,
+        async () => [name],
+      ),
+    collection: (name: string) =>
+      listen(
+        (written) => written.slice(0, written.lastIndexOf("/")) === name,
+        async () => (await uncounted(() => containerDb.collection(name).get())).docs.map((row) => row.ref.path),
+      ),
+  };
 
   const failures: unknown[] = [];
   // The container holds its listeners while it runs, and starts them again after it slept.
@@ -204,7 +240,7 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
     readsAs("publisher container", async () => {
       if (service) return service.wake();
       service = startNoBuildPostMaintenanceService({
-        firestore: containerDb,
+        firestore: listening as never,
         maintain: async () => {
           const found = await work.readNoBuildCloudWork({
             runtime,
@@ -215,13 +251,16 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
         },
       });
     });
-  const settled = async () => {
-    // The listeners deliver a change a moment after its commit.
-    for (let quietTurns = 0; quietTurns < 4;) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      quietTurns = service?.isRunning() ? 0 : quietTurns + 1;
-    }
-  };
+  let containerAsked = false;
+  /** Gives the container the wakes of a finished check or a write, and waits until it has no work. */
+  async function runContainer() {
+    const waiting = [...held];
+    held.clear();
+    if (containerAsked) await wakeContainer();
+    containerAsked = false;
+    readsAs("publisher container", () => waiting.forEach((listener) => listener.wake()));
+    while (service?.isRunning()) await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 
   const storage = new Map<string, unknown>();
   const publisher = Object.create(PublicationRuntime.prototype);
@@ -243,7 +282,7 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
     },
     stop: async () => {},
     containerFetch: async () => {
-      await wakeContainer().catch((error) => (failures.push(error), Promise.reject(error)));
+      containerAsked = true;
       return Response.json({ status: "ready", commitSha: release, serializerId: "cloudflare-publisher" });
     },
   });
@@ -327,16 +366,20 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
       );
     return readsAs("onPublicVideoPostWithdrawal", () => withdrawVideo(event));
   }
-  /** Delivers events until nothing is left. Events of one round run together, as they do in production. */
+  /** Delivers events until nothing is left. Production runs them together. Here one step ends before the next one
+   * starts, because the reads of a wait or a second try depend on the speed of the machine. */
   async function drain() {
-    for (let round = 0; round < 60; round += 1) {
-      const batch = events.splice(0);
-      const running = checks.splice(0);
-      const outcomes = await Promise.allSettled([...batch.map(deliver), ...running]);
-      failures.push(...outcomes.flatMap((row) => (row.status === "rejected" ? [row.reason] : [])));
-      await settled();
+    const step = (work: Promise<unknown>) => work.catch((error) => void failures.push(error));
+    for (let round = 0; round < 200; round += 1) {
+      const publisherFirst = Math.max(
+        events.findIndex((event) => event.path.startsWith("system/")),
+        0,
+      );
+      for (const event of events.splice(publisherFirst, 1)) await step(deliver(event));
+      for (const check of checks.splice(0)) await step(check);
+      await step(runContainer());
       await Promise.all(tasks.splice(0));
-      if (!events.length && !checks.length) return;
+      if (!events.length && !checks.length && !held.size && !containerAsked) return;
     }
     throw new Error("The publication did not settle");
   }

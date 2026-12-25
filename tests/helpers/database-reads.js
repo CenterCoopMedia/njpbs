@@ -18,6 +18,9 @@ function add(name, collection) {
   counts.set(name, row);
 }
 
+/** One read of the record at `path`, for a listener that a test delivers itself. */
+export const countRead = (name, path) => add(name, collectionOf(`/documents/${path}`));
+
 /** A found or missing record is one read. A query that finds nothing is one read. */
 function counter(name, method, body) {
   let documents = 0;
