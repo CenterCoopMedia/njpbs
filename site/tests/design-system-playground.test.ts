@@ -66,6 +66,8 @@ describe("design-system playground", () => {
 
     expect(css).toContain("NJ PBS Design and Asset Lab draft");
     expect(css).toContain("Status: experimental; not approved for production");
+    // A plain :root would lose to the theme maps for the text and surface colors.
+    expect(css).toContain("\nhtml:root {\n");
     expect(css.indexOf("--pbs-blue")).toBeLessThan(css.indexOf("--space-4"));
     expect(json).toEqual({
       schema: "njpbs-design-token-draft",

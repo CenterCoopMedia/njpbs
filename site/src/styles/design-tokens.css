@@ -3,6 +3,12 @@
 
   Palette values live only here. Components consume the role-based aliases so
   contrast, focus, target size, motion, and type decisions stay consistent.
+
+  Light and dark are each built from their own palette. The file has three
+  parts: the palettes on :root, one map per theme that sets every role from
+  that theme's palette, and the names that read a role. A new color that
+  differs between the themes gets a dark and a light value and a line in both
+  maps.
 */
 
 :root {
@@ -149,26 +155,48 @@
   /* Brand palette. */
   --pbs-blue: #2638c4;
   --pbs-blue-bright: #4d5ee8;
-  --focus: #aeb7ff;
-  --color-dark-page: #06070f;
-  --color-dark-panel: #0b0e1d;
-  --bg-0: var(--color-dark-page);
-  --bg-1: var(--color-dark-panel);
-  --bg-2: #131736;
-  --bg-now: #1b2352;
-  --color-dark-text: #f3f4fb;
-  --text: #f3f4fb;
-  --text-dim: #c0c5dc;
-  --color-dark-text-quiet: #aeb4d0;
-  --color-dark-link: #aeb7ff;
-  --color-dark-emphasis: #e7eaff;
-  --text-quiet: #aeb4d0;
-  --line: rgba(255, 255, 255, 0.13);
-  --line-strong: rgba(255, 255, 255, 0.24);
   --ink: #10131f;
   --action-red: #b3261e;
   --status-green: #55d98b;
   --progress-track: #183126;
+
+  /* Dark palette: the night page and its text. */
+  --color-dark-page: #06070f;
+  --color-dark-panel: #0b0e1d;
+  --color-dark-elevated: #131736;
+  --color-dark-current: #1b2352;
+  --color-dark-text: #f3f4fb;
+  --color-dark-text-soft: #d7daf0;
+  --color-dark-text-muted: #c0c5dc;
+  --color-dark-text-quiet: #aeb4d0;
+  --color-dark-emphasis: #e7eaff;
+  --color-dark-link: #aeb7ff;
+  --color-dark-line: rgba(255, 255, 255, 0.13);
+  --color-dark-line-strong: rgba(255, 255, 255, 0.24);
+  /* Field edges: 3:1 on every surface a field sits on, per theme. */
+  --color-dark-field-edge: #737ba0;
+
+  /* Light palette: the "Paper" option, a white page with ink text. */
+  --color-light-text: #1d1f2b;
+  --color-light-text-muted: #515a72;
+  --color-light-field-edge: #767f99;
+  --color-light-link: #2230a8;
+  --color-light-link-strong: #1f2a6b;
+  --color-light-status: #006b35;
+  --color-light-heading: #10143f;
+  --color-light-copy: #3a4152;
+  --color-light-line: #e2e6f0;
+  --color-light-line-strong: #b9c2e6;
+  --color-light-surface-soft: #f4f6fb;
+  --color-light-surface-blue: #eef2fb;
+  --color-light-surface-blue-strong: #e9ecfb;
+  --color-light-surface-muted: #eaecf7;
+  --color-light-line-soft: #eef0f6;
+  --color-light-code: #f1f3f9;
+  --color-light-note: #f6f8fd;
+  --color-light-note-text: #3a3f55;
+  --color-light-body: #25283a;
+  --color-light-blue-copy: #2a3350;
 
   /* Shared primitives used by role aliases and print/light surfaces. */
   --color-white: #fff;
@@ -210,86 +238,39 @@
   /* Static editorial Home. The copy scrim is legible over white source art. */
   --color-home-lead-scrim: rgba(6, 7, 15, 0.82);
   --color-home-story-scrim: rgba(6, 7, 15, 0.75);
-  --home-lead-art-fade: linear-gradient(180deg, transparent 40%, var(--color-surface-page) 100%);
 
-  /* Semantic color roles. */
+  /* Semantic color roles that are the same in both themes. */
   --color-brand: var(--pbs-blue);
   --color-brand-bright: var(--pbs-blue-bright);
-  --color-focus-ring: var(--focus);
   --color-focus-ring-on-light: var(--pbs-blue);
-  --color-surface-page: var(--bg-0);
-  --color-surface-panel: var(--bg-1);
-  --color-surface-elevated: var(--bg-2);
-  --color-surface-current: var(--bg-now);
   /* Cards, images, embeds and FAQ blocks sit flat on the page. */
   --surface-raised: transparent;
-  --color-text-on-surface: var(--text);
-  --color-text-muted: var(--text-dim);
-  --color-text-quiet: var(--text-quiet);
   --color-text-on-brand: var(--color-white);
   --color-text-on-action: var(--color-white);
-  --color-link: var(--focus);
-  --color-border: var(--line);
-  --color-border-strong: var(--line-strong);
-  /* Edge for a control sitting on the frosted header. That header is
-     translucent, so its effective backdrop is whatever scrolls beneath it,
-     anywhere from the page background to a white content card. Clearing WCAG
-     1.4.11's 3:1 across that whole range takes a luminance of roughly 0.32 or
-     above, which rules out every brand blue and the translucent --line tokens.
-     --text sits well past that floor, and is used here so the edge tracks the
-     theme rather than pinning a raw hex. */
-  --color-control-edge-on-glass: var(--text);
-  --color-icon-button: var(--text-dim);
   --color-action: var(--action-red);
-  --color-status: var(--status-green);
-  --color-progress-track: var(--progress-track);
   --color-ink: var(--ink);
 
-  /* Existing art and light-document roles, centralized to keep authors on tokens. */
-  --color-text-soft: #d7daf0;
-  --color-text-emphasis: #e7eaff;
+  /* Existing art roles, centralized to keep authors on tokens. */
   --color-player-surface: #050611;
-  --color-light-text: #1d1f2b;
-  --color-light-text-muted: #515a72;
-  /* Field edges: 3:1 on every surface a field sits on, per theme. */
-  --color-light-field-edge: #767f99;
-  --color-dark-field-edge: #737ba0;
-  --color-light-link: #2230a8;
-  --color-light-link-strong: #1f2a6b;
-  --color-light-status: #006b35;
-  --color-light-heading: #10143f;
-  --color-light-copy: #3a4152;
-  --color-light-line: #e2e6f0;
-  --color-light-line-strong: #b9c2e6;
-  --color-light-surface-soft: #f4f6fb;
-  --color-light-surface-blue: #eef2fb;
-  --color-light-surface-blue-strong: #e9ecfb;
-  --color-light-surface-muted: #eaecf7;
-  --color-light-line-soft: #eef0f6;
-  --color-light-code: #f1f3f9;
-  --color-light-note: #f6f8fd;
-  --color-light-note-text: #3a3f55;
-  --color-light-body: #25283a;
-  --color-light-blue-copy: #2a3350;
   --color-announcement-surface: #14193a;
   --color-announcement-link: #8a97ff;
   --color-announcement-copy: #c5cbe8;
   --color-danger-text: #ff9ba1;
   --color-success-text: #8fe0b8;
   --color-footer-quiet: #7f86ad;
-  --color-schedule-live: #e5484d;
+  --color-schedule-dark-live: #e5484d;
   /* The live red for white text on the light theme: 6.04:1, where #e5484d is 3.91:1. */
   --color-live-on-light: #c4161c;
   --color-schedule-on-demand: #6a5ae0;
   --color-schedule-grid: #1fb6b0;
   --color-schedule-kids: #2fb457;
   --color-schedule-current-date-text: #e6e9ff;
-  --color-schedule-rail-surface: #090b18;
-  --color-schedule-hour-text: #d8dbee;
-  --color-schedule-primetime-text: #cbd0ec;
-  --color-schedule-program-hover-surface: #19204a;
-  --color-schedule-time-text: #e5e7f4;
-  --color-schedule-link: #dfe3ff;
+  --color-schedule-dark-rail-surface: #090b18;
+  --color-schedule-dark-hour-text: #d8dbee;
+  --color-schedule-dark-primetime-text: #cbd0ec;
+  --color-schedule-dark-program-hover-surface: #19204a;
+  --color-schedule-dark-time-text: #e5e7f4;
+  --color-schedule-dark-link: #dfe3ff;
   --color-schedule-dialog-backdrop: rgba(3, 4, 10, 0.78);
   --color-schedule-summary-shadow: rgba(1, 9, 18, 0.26);
   --color-schedule-print-border: #727784;
@@ -304,7 +285,6 @@
   --color-map-place: #cbd2ff;
   --color-map-nj-full: #7184ff;
   --color-map-nj-low: #5ae093;
-  --color-map-text-accent: var(--color-map-nj-low);
   --color-map-text-accent-light: #17653d;
   --color-map-nj-coming: #ffa85c;
   --color-map-whyy: #ffc65a;
@@ -313,7 +293,7 @@
   --color-map-marker-center: #ffffff;
   --color-map-label-shadow: #070a16;
   --color-map-shadow: rgba(0, 0, 0, 0.36);
-  --color-map-control-active: #1d2b70;
+  --color-map-control-active-dark: #1d2b70;
   --color-map-detail-glow: rgba(77, 94, 232, 0.16);
   --color-map-dot-ring: rgba(255, 255, 255, 0.08);
   --color-kids-surface: #0a0d12;
@@ -390,7 +370,6 @@
   --radius-pill: 999px;
 
   /* Focus and motion. */
-  --focus-outline: 3px solid var(--color-focus-ring);
   --focus-offset: 3px;
   /* Edge-to-edge links inside clipped frames retain a visible focus ring. */
   --focus-offset-inset: -6px;
@@ -403,8 +382,51 @@
 
 /* Theme maps: each role is set once per theme from that theme's palette. Pages
    without the theme bootstrap (Boardwalk previews, no-script visits) take
-   the dark map. */
-html:not([data-theme="light"]) {
+   the dark map.
+
+   The navy frames take the dark map in light mode too: the site header and
+   footer, the mastheads and story cards drawn over artwork, and the black
+   multimedia feature. */
+html:not([data-theme="light"]),
+html[data-theme="light"]
+  :is(
+    .site-head,
+    .site-foot,
+    .home-hero,
+    .home-editorial__lead-link,
+    .home-editorial__headline--image,
+    .cms-hero-surface,
+    .multimedia-feature
+  ) {
+  /* Page, text, line and focus. */
+  --bg-0: var(--color-dark-page);
+  --bg-1: var(--color-dark-panel);
+  --bg-2: var(--color-dark-elevated);
+  --bg-now: var(--color-dark-current);
+  --text: var(--color-dark-text);
+  --text-dim: var(--color-dark-text-muted);
+  --text-quiet: var(--color-dark-text-quiet);
+  --line: var(--color-dark-line);
+  --line-strong: var(--color-dark-line-strong);
+  --focus: var(--color-dark-link);
+  --color-text-soft: var(--color-dark-text-soft);
+  --color-text-emphasis: var(--color-dark-emphasis);
+  --color-status: var(--status-green);
+  --color-progress-track: var(--progress-track);
+  /* Schedule and coverage map. */
+  --color-schedule-live: var(--color-schedule-dark-live);
+  --color-schedule-rail-surface: var(--color-schedule-dark-rail-surface);
+  --color-schedule-hour-text: var(--color-schedule-dark-hour-text);
+  --color-schedule-primetime-text: var(--color-schedule-dark-primetime-text);
+  --color-schedule-program-hover-surface: var(--color-schedule-dark-program-hover-surface);
+  --color-schedule-time-text: var(--color-schedule-dark-time-text);
+  --color-schedule-link: var(--color-schedule-dark-link);
+  --color-map-text-accent: var(--color-map-nj-low);
+  --color-map-control-active: var(--color-map-control-active-dark);
+  /* Unset, so a network name takes its own map color. */
+  --color-map-network-text: initial;
+  --color-map-caption: var(--color-dark-text-quiet);
+  /* Data Hub. */
   --color-data-hub-muted: var(--color-data-hub-dark-muted);
   --color-data-hub-link: var(--color-data-hub-dark-link);
   --color-data-hub-button-hover: var(--color-data-hub-dark-button-hover);
@@ -482,6 +504,34 @@ html:not([data-theme="light"]) {
   --color-copy-confirm-text: var(--color-print-ink);
 }
 html[data-theme="light"] {
+  /* Page, text, line and focus. */
+  --bg-0: var(--color-paper);
+  --bg-1: var(--color-light-surface-soft);
+  --bg-2: var(--color-light-surface-blue);
+  --bg-now: var(--color-light-surface-blue-strong);
+  --text: var(--color-print-ink);
+  --text-dim: var(--color-light-copy);
+  --text-quiet: var(--color-light-text-muted);
+  --line: var(--color-light-line);
+  --line-strong: var(--color-light-line-strong);
+  --focus: var(--color-light-link);
+  --color-text-soft: var(--color-light-copy);
+  --color-text-emphasis: var(--color-light-heading);
+  --color-status: var(--color-light-status);
+  --color-progress-track: var(--color-light-line);
+  /* Schedule and coverage map. */
+  --color-schedule-live: var(--color-live-on-light);
+  --color-schedule-rail-surface: var(--color-light-surface-soft);
+  --color-schedule-hour-text: var(--color-light-copy);
+  --color-schedule-primetime-text: var(--color-light-copy);
+  --color-schedule-program-hover-surface: var(--color-light-line);
+  --color-schedule-time-text: var(--color-light-copy);
+  --color-schedule-link: var(--color-light-link);
+  --color-map-text-accent: var(--color-map-text-accent-light);
+  --color-map-control-active: var(--color-light-surface-blue-strong);
+  --color-map-network-text: var(--color-print-ink);
+  --color-map-caption: var(--color-map-label-quiet);
+  /* Data Hub. */
   --color-data-hub-muted: var(--color-data-hub-light-muted);
   --color-data-hub-link: var(--color-data-hub-light-link);
   --color-data-hub-button-hover: var(--color-data-hub-light-button-hover);
@@ -557,6 +607,59 @@ html[data-theme="light"] {
   --color-search-highlight-text: var(--color-paper);
   --color-copy-confirm-fill: var(--color-light-heading);
   --color-copy-confirm-text: var(--color-paper);
+}
+
+/* In light mode the frames sit on navy, not on the night page. */
+html[data-theme="light"]
+  :is(
+    .site-head,
+    .site-foot,
+    .home-hero,
+    .home-editorial__lead-link,
+    .home-editorial__headline--image,
+    .cms-hero-surface,
+    .multimedia-feature
+  ) {
+  color-scheme: dark;
+  --bg-0: var(--color-theme-navy);
+  --bg-1: var(--color-theme-navy);
+}
+
+/* Names that read a themed role. A custom property is inherited with the value
+   it had on its own element, so the frames set these names again. */
+:root,
+html[data-theme="light"]
+  :is(
+    .site-head,
+    .site-foot,
+    .home-hero,
+    .home-editorial__lead-link,
+    .home-editorial__headline--image,
+    .cms-hero-surface,
+    .multimedia-feature
+  ) {
+  --color-focus-ring: var(--focus);
+  --color-surface-page: var(--bg-0);
+  --color-surface-panel: var(--bg-1);
+  --color-surface-elevated: var(--bg-2);
+  --color-surface-current: var(--bg-now);
+  --color-text-on-surface: var(--text);
+  --color-text-muted: var(--text-dim);
+  --color-text-quiet: var(--text-quiet);
+  --color-link: var(--focus);
+  --color-border: var(--line);
+  --color-border-strong: var(--line-strong);
+  /* Edge for a control sitting on the frosted header. That header is
+     translucent, so its effective backdrop is whatever scrolls beneath it,
+     anywhere from the page background to a white content card. Clearing WCAG
+     1.4.11's 3:1 across that whole range takes a luminance of roughly 0.32 or
+     above, which rules out every brand blue and the translucent --line tokens.
+     --text sits well past that floor, and is used here so the edge tracks the
+     theme rather than pinning a raw hex. */
+  --color-control-edge-on-glass: var(--text);
+  --color-icon-button: var(--text-dim);
+  --focus-outline: 3px solid var(--color-focus-ring);
+  --home-lead-art-fade: linear-gradient(180deg, transparent 40%, var(--color-surface-page) 100%);
 }
 
 :where(h1, h2, h3) {
