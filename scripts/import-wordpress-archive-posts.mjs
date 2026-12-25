@@ -166,6 +166,7 @@ export async function archiveContext({
   keptPhotos = [],
   gonePlayers = new Set(),
   linkedVideos = new Map(),
+  oldFiles = new Map(),
   tables = [],
 }) {
   for (const { slug, title, csv } of tables) {
@@ -200,7 +201,7 @@ export async function archiveContext({
     lookup,
     media,
     slugs,
-    links: linkIndex({ stories: eligible, archive: stories, slugs, media }),
+    links: linkIndex({ stories: eligible, archive: stories, slugs, media, lookup, oldFiles }),
     terms: storyTermMapper(mapArchiveTaxonomy(stories)),
     names: bylineNames(rows, extraBylines),
   };
@@ -218,7 +219,7 @@ export async function archiveContext({
       return false;
     }
   });
-  return { ...context, links: linkIndex({ stories: importable, archive: stories, slugs, media }) };
+  return { ...context, links: linkIndex({ stories: importable, archive: stories, slugs, media, lookup, oldFiles }) };
 }
 
 async function slugTaken(tx, firestore, slug, id) {
