@@ -624,6 +624,15 @@ once:
   `summary` block.
 - Switching on does not replay missed feeds. The next valid feed publishes.
 
+### Return to the previous version
+
+An admin (`settings.manage`) selects **Return to the previous version** in the Software card of a plugin's page. The
+message names the version, any access it has that the active version does not, and whether charts on pages change to
+Boardwalk's own chart. The page then sends `rollback`, which moves the active pointer in one transaction. The version
+that was active becomes the previous one, so the same button brings it back. Data connections and published data stay.
+Readers see the change within a minute, as with the off switch. The plugin's own `status` names the previous version
+(`previousVersion` in `functions/plugins.js`); the list does not.
+
 ### Remove a plugin
 
 An admin (`settings.manage`) removes a plugin from its detail view with **Remove plugin**, after a

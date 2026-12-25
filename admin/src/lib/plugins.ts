@@ -208,6 +208,8 @@ export type PluginFeedFigures = Pick<
 export interface PluginStatus {
   plugin: PluginRecord;
   activeVersion: PluginActiveVersion;
+  /** The version that was active before this one. Sent only with one plugin's own status; null when there is none. */
+  previousVersion?: Pick<PluginActiveVersion, "manifest" | "built"> | null;
   connections: PluginConnection[];
   activity?: Array<{ id: string; label: string; at: string }>;
 }
@@ -280,6 +282,8 @@ export interface PluginApi {
   requests(): Promise<PluginRequestList>;
   dismissRequest(request: { requestId: string; requestedAt: string }): Promise<void>;
   setEnabled(input: { pluginId: string; enabled: boolean; baseVersion: number }): Promise<PluginRecord>;
+  /** Makes the version that was active before the current one active again. */
+  rollback(input: { pluginId: string; baseVersion: number }): Promise<PluginRecord>;
   remove(input: { pluginId: string; baseVersion: number }): Promise<void>;
   connect(input: {
     pluginId: string;
@@ -342,6 +346,8 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
       request<{ plugin: PluginRecord }>({ action: enabled ? "enable" : "disable", pluginId, baseVersion }, true).then(
         (result) => result.plugin,
       ),
+    rollback: (input) =>
+      request<{ plugin: PluginRecord }>({ action: "rollback", ...input }, true).then((result) => result.plugin),
     remove: (input) => request<{ removed: unknown }>({ action: "remove", ...input }, true).then(() => undefined),
     connect: (input) =>
       request<{ connection: PluginConnection }>({ action: "connect", ...input }, true).then(

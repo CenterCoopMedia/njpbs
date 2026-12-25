@@ -182,6 +182,20 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await expect(detail.getByText("Up to date.", { exact: true })).toBeVisible();
     shifts.applyUpdate = await measureShift(page);
 
+    const goBack = detail.getByRole("button", { name: "Return to the previous version" });
+    await expect(goBack).toBeEnabled();
+    await goBack.click();
+    const confirmReturn = page.getByRole("dialog", { name: /^Return NJ electricity to version / });
+    await expect(confirmReturn).toBeVisible();
+    shifts.returnDialog = await measureShift(page);
+    await page.screenshot({ path: testInfo.outputPath(`plugins-return-${width}.png`) });
+    await confirmReturn.getByRole("button", { name: /^Return to version / }).click();
+    await expect(confirmReturn).toBeHidden();
+    await expect(detail.getByText("Version 1.5.0", { exact: true })).toHaveCount(0);
+    await expect(detail.getByText("Update available", { exact: true })).toBeVisible();
+    await expect(goBack).toBeFocused();
+    shifts.returnVersion = await measureShift(page);
+
     response.updateUnavailable = true;
     await detail.getByRole("button", { name: "Check for updates" }).click();
     await expect(detail.getByText("This repository is not the one staff approved for the plugin.", { exact: true })).toBeVisible();

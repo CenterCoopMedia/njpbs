@@ -60,6 +60,7 @@ export async function answerPlugins(page: Page, delay = 0) {
   const state = { sourceOnly: false, updateUnavailable: false, emptyDatasets: false, intake: "none" as "none" | "requested" | "notFound" | "running" | "reviewing" | "failed" | "stopped" };
   const jobUrl = "https://github.com/example-org/boardwalk-host/actions/runs/123";
   const plugins = PLUGINS.map((item) => ({ ...item }));
+  const previous: Record<string, { manifest: (typeof plugins)[number]["activeVersion"]["manifest"]; built: boolean }> = {};
   const iconData = { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") };
   const preview = { pluginId: "coastal-figures", repository: REPOSITORY, repositoryId: 77, commit: COMMIT, installed: false,
     manifestDigest: "9b".repeat(32), schemaDigests: { figures: "e7".repeat(32) }, icon: iconData,
@@ -139,9 +140,19 @@ export async function answerPlugins(page: Page, delay = 0) {
       if (!installed || body.versionId !== `electricity-${UPDATE_COMMIT}` || body.digest !== "d4".repeat(32)) {
         throw new Error("The update must use the reviewed build.");
       }
+      previous[installed.plugin.id] = { manifest: installed.activeVersion.manifest, built: true };
       installed.plugin = { ...installed.plugin, activeVersionId: body.versionId, version: installed.plugin.version + 1 };
       installed.activeVersion = { ...installed.activeVersion, id: body.versionId, commit: UPDATE_COMMIT,
         manifest: { ...installed.activeVersion.manifest, version: "1.5.0" } };
+      return route.fulfill({ json: { success: true, plugin: installed.plugin } });
+    }
+    if (body.action === "rollback") {
+      const installed = plugins.find(({ plugin }) => plugin.id === body.pluginId);
+      const back = previous[body.pluginId ?? ""];
+      if (!installed || !back) throw new Error("There must be a version to return to.");
+      previous[installed.plugin.id] = { manifest: installed.activeVersion.manifest, built: true };
+      installed.plugin = { ...installed.plugin, activeVersionId: `electricity-${COMMIT}`, version: installed.plugin.version + 1 };
+      installed.activeVersion = { ...installed.activeVersion, id: `electricity-${COMMIT}`, commit: COMMIT, manifest: back.manifest };
       return route.fulfill({ json: { success: true, plugin: installed.plugin } });
     }
     if (body.action === "install") {
@@ -167,7 +178,8 @@ export async function answerPlugins(page: Page, delay = 0) {
     if (body.action === "dismissRequest") return route.fulfill({ json: { success: true, dismissed: "data-hub:staff-1" } });
     if (body.action === "request") return route.fulfill({ json: { success: true, request: { id: "+new:staff", subject: null, pluginName: null,
       note: "A tide plugin.", requestedByName: null, requestedAt: "2026-12-03T15:00:00Z" } } });
-    if (body.action === "status") return route.fulfill({ json: { success: true, ...plugins.find((item) => item.plugin.id === body.pluginId) } });
+    if (body.action === "status") return route.fulfill({ json: { success: true, ...plugins.find((item) => item.plugin.id === body.pluginId),
+      previousVersion: previous[body.pluginId ?? ""] ?? null } });
     return route.fulfill({ json: { success: true, plugins, nextCursor: null } });
   });
   await page.route("**/cmsDatasets", async (route) => { await wait(delay); return route.fulfill({ json: { success: true, nextCursor: null,

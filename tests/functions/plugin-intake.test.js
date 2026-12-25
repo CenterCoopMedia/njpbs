@@ -355,6 +355,9 @@ describe("plugin host intake", () => {
     const activated = await call(request);
     expect(activated.status, activated.body.error).toBe(200);
     expect(activated.body.plugin).toMatchObject({ activeVersionId: `${PLUGIN}-${sha}`, previousVersionId: before.activeVersionId });
+    // The plugin page names the version that a rollback brings back.
+    const shown = (await call({ action: "status", pluginId: PLUGIN })).body.previousVersion;
+    expect(shown).toEqual({ manifest: (await version(before.activeVersionId.slice(PLUGIN.length + 1))).manifest, built: true });
     // The rollback target keeps the record it was reviewed with.
     const rebuilt = await send(before.activeVersionId.slice(PLUGIN.length + 1), archive({ value: 99 }));
     expect(rebuilt.status).toBe(409);
@@ -542,6 +545,26 @@ describe("plugin embeds", () => {
     await changed(connection, { "config.datasetId": "another" }, figure);
     for (const embed of ["live", "two", "large", "grows", "removed"]) await figure({ embed });
     await figure({ plugin: "never-installed" });
+  });
+  it("follows a return to the previous version and back, with the approved data in place throughout", async () => {
+    const earlier = db.doc(`cmsPluginVersions/${id}-${"e".repeat(40)}`);
+    const { manifest: current, ...rest } = (await versionRef.get()).data();
+    await earlier.set({ ...rest, commit: "e".repeat(40), manifest: { ...current, version: "1.0.0", embeds: [] } });
+    try {
+      await changed(pluginRef, { previousVersionId: earlier.id }, async () => {
+        expect((await ask()).kind).toBe("page");
+        const back = (baseVersion, who) => call({ action: "rollback", pluginId: id, baseVersion }, who);
+        expect((await back(1, contributor)).status).toBe(403);
+        const returned = await back(1);
+        expect(returned.status, returned.body.error).toBe(200);
+        expect(returned.body.plugin).toMatchObject({ activeVersionId: earlier.id, previousVersionId: versionRef.id, version: 2 });
+        expect(await ask()).toMatchObject({ kind: "figure", projection: { datasetId, releaseId: "r1" } });
+        // A second admin whose page still shows the old version changes nothing.
+        expect((await back(1)).status).toBe(409);
+        expect((await back(2)).status).toBe(200);
+        expect((await ask()).kind).toBe("page");
+      });
+    } finally { await earlier.delete(); }
   });
   it("shows nothing of a dataset that readers may not see", async () => {
     await changed(revision, { shownPublicly: false }, async () => expect(await ask()).toEqual({ status: 200, kind: "missing" }));

@@ -616,7 +616,15 @@ async function status({ firestore, actor, request }) {
     const { plugin, version } = await readInstall({ firestore, transaction, pluginId: request.pluginId });
     if (!plugin) fail("This plugin is not installed.", 404);
     const details = await readStatus({ firestore, transaction, plugin, version, withFigures: true });
-    return { ...details, activity: await readPluginActivity({ firestore, transaction, status: details }) };
+    const previous = plugin.previousVersionId
+      ? (await transaction.get(firestore.doc(`${PLUGIN_VERSIONS}/${plugin.previousVersionId}`))).data()
+      : null;
+    return {
+      ...details,
+      // What `rollback` brings back, for the page to name before an admin confirms.
+      previousVersion: previous ? { manifest: previous.manifest, built: Boolean(previous.build?.digest) } : null,
+      activity: await readPluginActivity({ firestore, transaction, status: details }),
+    };
   });
 }
 
