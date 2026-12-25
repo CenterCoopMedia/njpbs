@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Data Hub figures use the full width of the page",
+  "body": "On the Data Hub page, some figures left half of the page empty. Now the name and the text of each figure stand on the left, its number stands on the right, and the chart and the tables use the full width below. Headings inside a figure are smaller than the name of the figure, so readers can see where the next one starts. On laptops, the related stories of a figure stand side by side.",
+  "prs": []
+}

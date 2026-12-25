@@ -374,9 +374,9 @@
   scroll-margin-top: 2rem;
   border-top: 1px solid var(--color-border-strong);
   display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
-  gap: 0 clamp(2.5rem, 5vw, 5rem);
-  padding: clamp(2rem, 3.5vw, 3.5rem) 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  padding: 2rem 0 0;
 }
 .data-hub .measure h3 {
   margin: 0;
@@ -391,7 +391,6 @@
   margin: 0.75rem 0 0;
 }
 .data-hub .measure__description {
-  max-width: 44rem;
   color: var(--muted);
   margin: 0.8rem 0 0;
   font-size: 1rem;
@@ -402,8 +401,49 @@
   font-weight: 760;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  margin: 1.4rem 0 0.1rem;
+  margin: 0.85rem 0 0.1rem;
   overflow-wrap: anywhere;
+}
+/* On a wide page the name and the text of a figure stand on the left and its
+   number on the right. A figure inside a column of a row stays in one column. */
+@media (min-width: 64rem) {
+  .data-hub .measure__summary {
+    display: grid;
+    grid-template-areas: "title value" "text period" "text context";
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto 1fr;
+    column-gap: 2rem;
+  }
+  .data-hub .cms-row__column .measure__summary {
+    display: block;
+  }
+  /* The grade chart is half as wide as the page, so its comparisons stand beside it. */
+  .data-hub #metric-schoolabsence:not(.cms-row__column *) .v10-benchmarks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+    column-gap: 2rem;
+  }
+  .data-hub #metric-schoolabsence .absence-grade {
+    grid-row: 1 / span 2;
+  }
+  .data-hub .measure__summary > :is(h2, h3, h4) {
+    grid-area: title;
+    align-self: center;
+  }
+  .data-hub .measure__description {
+    grid-area: text;
+  }
+  .data-hub .measure__value {
+    grid-area: value;
+    margin-top: 0;
+  }
+  .data-hub .measure__period {
+    grid-area: period;
+  }
+  .data-hub .measure__context {
+    grid-area: context;
+  }
 }
 .data-hub .measure__period {
   margin: 0;
@@ -415,13 +455,17 @@
   color: var(--text);
   font-size: 1.125rem;
   line-height: 1.5;
-  max-width: 40rem;
 }
 .data-hub .measure__context strong {
   font-weight: 750;
 }
 .data-hub .measure__comparison {
   min-width: 0;
+}
+/* A heading inside a figure is clearly smaller than the name of the figure. */
+.data-hub .measure .measure__comparison :is(h3, h4) {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
 }
 .data-hub .data-card__chart {
   margin-top: 0;
@@ -495,13 +539,11 @@
   background: var(--panel);
 }
 .data-hub .measure__footer {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.65rem 2rem;
   border-top: 1px solid var(--soft-line);
-  margin-top: 2.15rem;
   padding-top: 1rem;
 }
 .data-hub .measure__footer p {
@@ -518,7 +560,6 @@
 }
 .data-hub .measure__footer .measure__license {
   flex-basis: 100%;
-  max-width: 76ch;
   overflow-wrap: anywhere;
 }
 .data-hub .measure__details {
@@ -534,7 +575,6 @@
   text-underline-offset: 0.2em;
 }
 .data-hub .measure__details p {
-  max-width: 76ch;
   line-height: 1.65;
   padding-top: 0.65rem;
 }
@@ -636,9 +676,6 @@
   .data-hub .quick-stat:nth-child(4) {
     border-top: 1px solid var(--soft-line);
   }
-  .data-hub .measure {
-    gap: 0 2rem;
-  }
   .data-hub .release-item {
     grid-template-columns: 9rem minmax(0, 1fr);
   }
@@ -697,16 +734,6 @@
   }
   .data-hub .topic-tabs {
     gap: 0.1rem 1.1rem;
-  }
-  .data-hub .measure {
-    grid-template-columns: 1fr;
-    gap: 1.65rem;
-  }
-  .data-hub .measure__footer {
-    margin-top: 0.5rem;
-  }
-  .data-hub .measure__comparison {
-    grid-row: 2;
   }
   .data-hub .chart-row {
     grid-template-columns: minmax(5.25rem, 6.5rem) minmax(0, 1fr) minmax(4.4rem, auto);
@@ -1073,19 +1100,6 @@
 }
 
 /* Source-backed trends and comparisons use the same plain editorial treatment in every data figure. */
-.data-hub .measure--history {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
-}
-.data-hub .measure--history .measure__summary {
-  max-width: 53rem;
-}
-.data-hub .measure--history .measure__value {
-  margin-top: 0.85rem;
-}
-.data-hub .measure--history .measure__comparison {
-  min-width: 0;
-}
 .data-hub .history-block {
   width: 100%;
 }
@@ -1470,7 +1484,6 @@
   font-family: "PBS Sans", "Avenir Next", Avenir, "Segoe UI", sans-serif;
 }
 .data-hub .v7-reading {
-  max-width: 78ch;
   margin: 0.65rem 0 0.5rem;
   font-size: 1rem;
   line-height: 1.55;
@@ -1661,7 +1674,6 @@
   line-height: 1.55;
   color: var(--muted);
   margin: 0.45rem 0 1rem;
-  max-width: 75ch;
 }
 .data-hub .v9-period-note strong {
   color: var(--text);
@@ -1923,9 +1935,6 @@
     text-align: left;
     font-size: 1.15rem;
   }
-  .data-hub .measure {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .data-hub .v10-county .county-explorer__table {
     min-width: 0;
     table-layout: auto;
@@ -2097,12 +2106,6 @@
 }
 
 /* V15: signed, zero-centered industry job changes with readable values; no zero-truncated magnitude axes. */
-@media (min-width: 1080px) {
-  .data-hub .measure#metric-industryjobs {
-    grid-template-columns: minmax(0, 0.64fr) minmax(0, 1.36fr);
-    gap: 0 clamp(2.5rem, 4vw, 4rem);
-  }
-}
 .data-hub .nj-industry-table {
   width: 100%;
   table-layout: auto;
@@ -2631,9 +2634,6 @@
   margin-top: 1.1rem;
   min-width: 0;
 }
-.data-hub .measure > .related-reporting {
-  grid-column: 1 / -1;
-}
 .data-hub .related-reporting h3,
 .data-hub .related-reporting h5 {
   font-size: 1rem;
@@ -2652,8 +2652,20 @@
   margin-top: 0.75rem;
   padding-top: 0.75rem;
 }
+@media (min-width: 64rem) {
+  .data-hub .measure > .related-reporting ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem 2rem;
+  }
+  .data-hub .measure > .related-reporting li + li {
+    border-top: 0;
+    margin-top: 0;
+    padding-top: 0;
+  }
+}
 .data-hub .related-reporting__meta {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--muted);
   margin: 0 0 0.2rem;
@@ -2724,6 +2736,15 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-surface);
   background: var(--color-surface-panel);
+}
+/* One step of space stands between two parts of the page, and the parts share
+   one page edge. */
+.data-hub--composed .cms-page__blocks[data-cms-page-blocks] {
+  gap: 2rem;
+  padding-block: 0 2rem;
+}
+.data-hub--composed :is(.summary, .explore) {
+  padding: 0;
 }
 .data-hub--composed .cms-page__blocks > .cms-block {
   width: min(calc(100% - 2 * var(--gutter)), var(--page-width));
