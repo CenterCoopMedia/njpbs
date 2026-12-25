@@ -126,7 +126,7 @@ export async function copySpotlightArchiveMedia({
     (await firestore.collection(ARCHIVE_MEDIA).get()).docs.map((doc) => [doc.id, doc.data().record]),
   );
   const library = await firestore.collection("media_assets").where("archiveImport.source", "==", source).get();
-  const inLibrary = new Set(library.docs.map((doc) => doc.id));
+  const inLibrary = new Map(library.docs.map((doc) => [doc.id, doc.data()]));
   // WordPress shows the files of a published story, the files that its text names, and files that
   // were uploaded without a story.
   const published = rows.filter(({ kind, sourceStatus }) => kind === "story" && sourceStatus === "publish");
@@ -169,9 +169,11 @@ export async function copySpotlightArchiveMedia({
       return report({ postId: row.postId, action: "review", reason });
     };
     if (!isPublic(row)) return review("not-public");
-    const held = stored.get(assetId);
+    const own = inLibrary.get(assetId);
+    const held = stored.get(assetId) ?? own;
     if (
-      inLibrary.has(assetId) ||
+      // Staff removed this file, or the library has this version of it.
+      (own && (own.lifecycle !== "active" || own.archiveImport.revisionSha256 === row.revision.sha256)) ||
       (held && held.sizeBytes === size && held.archiveImport.revisionSha256 === row.revision.sha256)
     ) {
       counts.alreadyStored++;
@@ -192,19 +194,22 @@ export async function copySpotlightArchiveMedia({
     if (counts.bytes + added > maxTotalBytes) throw new ArchiveInputError("The copy would pass the storage limit.");
     counts.bytes += added;
     if (apply) {
-      await assertBillingEnabled(firestore);
       const { contentHash, finalKey, mimeType } = claim;
-      await media.putOrConfirm({
-        storage,
-        method: "putFinal",
-        key: finalKey,
-        body: bytes,
-        mimeType,
-        metadata: media.objectMetadata(claim),
-        expected: claim,
-      });
-      if (file.linked && digest(await storage.get(finalKey)) !== contentHash)
-        throw new Error(`The stored copy of file ${row.postId} differs from its source.`);
+      // The store already has a file of the library, so only its record here changes.
+      if (!own) {
+        await assertBillingEnabled(firestore);
+        await media.putOrConfirm({
+          storage,
+          method: "putFinal",
+          key: finalKey,
+          body: bytes,
+          mimeType,
+          metadata: media.objectMetadata(claim),
+          expected: claim,
+        });
+        if (file.linked && digest(await storage.get(finalKey)) !== contentHash)
+          throw new Error(`The stored copy of file ${row.postId} differs from its source.`);
+      }
       await firestore.doc(`${ARCHIVE_MEDIA}/${assetId}`).set(archiveEntry(file, publicOrigin, now.toISOString()));
     }
     counts.copied++;

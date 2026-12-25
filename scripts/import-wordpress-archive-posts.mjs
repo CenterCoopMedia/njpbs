@@ -82,6 +82,9 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup, { ar
     archive ? firestore.collection(ARCHIVE_MEDIA).where("record.archiveImport.source", "==", source).get() : null,
   ]);
   const records = new Map(archived?.docs.map((doc) => [doc.id, doc.data().record]));
+  // A new caption on the old site changes the revision. The archive copy gets it, and the library
+  // keeps the words and the revision that it has.
+  const copied = new Map([...records].map(([id, { archiveImport }]) => [id, archiveImport.revisionSha256]));
   for (const doc of library.docs) records.set(doc.id, doc.data());
   const assets = [];
   for (const [assetId, data] of records) {
@@ -90,7 +93,7 @@ export async function loadRegisteredArchiveMedia(firestore, source, lookup, { ar
       !row ||
       assetId !== archiveMediaAssetId(source, row.postId) ||
       data.lifecycle !== "active" ||
-      data.archiveImport.revisionSha256 !== row.revision.sha256
+      ![data.archiveImport.revisionSha256, copied.get(assetId)].includes(row.revision.sha256)
     )
       continue;
     const isImage = data.kind === "image" && data.mimeType?.startsWith("image/");
