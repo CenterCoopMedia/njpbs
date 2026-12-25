@@ -224,7 +224,7 @@ async function prepareNoBuildPagePublication({
   if (
     visible &&
     require("./data-figure-compatibility").containsVisibleDataFigure(snapshot) &&
-    !require("./data-figure-compatibility").supportsDataFigures(capability)
+    !require("./data-figure-compatibility").supportsDataFigures(capability, snapshot)
   ) {
     refuse("The installed Page renderer does not support data figures yet.");
   }

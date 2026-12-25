@@ -67,7 +67,7 @@ async function assertNoBuildPageCandidateInTransaction({ firestore, transaction,
 async function candidatePageRefusal({ firestore, transaction, candidate, contract, state, published }) {
   if (state.pageId === "data-hub" && contract?.dataHubReportingVersion !== 1)
     return "The candidate must preserve the Data Hub publication gate.";
-  if (!require("./data-figure-compatibility").candidateSupportsOwnedDataFigures(state, contract)) {
+  if (!require("./data-figure-compatibility").candidateSupportsOwnedDataFigures(state, published, contract)) {
     return "The public candidate does not preserve published data figures.";
   }
   if (!require("./election-results-compatibility").candidateSupportsOwnedElectionResults(state, published, contract)) {

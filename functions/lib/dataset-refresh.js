@@ -329,6 +329,7 @@ async function reserveOwner({ firestore, jobRef, taskRef }) {
         transaction,
         datasetId: job.datasetId,
         version: { mode: "pinned", releaseId: job.releaseId },
+        tables: true,
       });
       if (projection.revision !== job.revision || projection.digest !== job.approvedDigest)
         fail("The approved dataset target changed.");

@@ -1,6 +1,7 @@
 import elections from "../data/nj-town-elections-v1.json" with { type: "json" };
 import boundaries from "../data/nj-town-boundaries-v1.json" with { type: "json" };
 import trends from "../data/nj-town-election-trends.json" with { type: "json" };
+import { renderLookupSearch } from "./lookup-search-render.ts";
 import { escapeHtml } from "./safe-href.ts";
 import { percent, renderTownTrendFallbackCells, voteShare, type TrendCounts } from "./town-election-trends.ts";
 import type { TownLookupData } from "./town-lookup";
@@ -50,7 +51,17 @@ export function renderTownLookup(id: string, data: TownLookupData, level = 2): s
     .join("");
   return `<section class="town-lookup" aria-labelledby="${escapeHtml(prefix)}-heading" data-trend-sources="${escapeHtml(JSON.stringify(trends.sources))}">
     <header><h${heading} id="${escapeHtml(prefix)}-heading">${escapeHtml(data.heading)}</h${heading}>${data.introduction.trim() ? `<p>${escapeHtml(data.introduction)}</p>` : ""}</header>
-    <form class="town-lookup__search" hidden role="search" aria-label="Find past town election results"><label for="${escapeHtml(prefix)}-search">Find your municipality</label><div class="town-lookup__search-row"><input id="${escapeHtml(prefix)}-search" type="search" list="${escapeHtml(prefix)}-towns" autocomplete="off" placeholder="Start typing a town or county" aria-describedby="${escapeHtml(prefix)}-help" /><button type="submit">Show results</button></div><datalist id="${escapeHtml(prefix)}-towns"></datalist><p id="${escapeHtml(prefix)}-help">Choose a town and county from the suggestions, then select Show results. All 564 municipalities are included.</p></form>
+    ${renderLookupSearch(
+      prefix,
+      {
+        name: "Find past town election results",
+        label: "Find your municipality",
+        button: "Show results",
+        placeholder: "Start typing a town or county",
+        help: "Choose a town and county from the suggestions, then select Show results. All 564 municipalities are included.",
+      },
+      " hidden",
+    )}
     <p class="town-lookup__status" role="status" hidden></p>
     <div class="town-lookup__selected" hidden><div class="town-lookup__results"></div><figure class="town-lookup__map"><svg viewBox="${boundaries.viewBox.join(" ")}" role="img" aria-label="Selected town in New Jersey"><g class="town-lookup__counties">${boundaries.counties.map((county) => `<path d="${escapeHtml(county.path)}" />`).join("")}</g><path class="town-lookup__highlight" fill-rule="evenodd" /><circle class="town-lookup__marker" r="9" /></svg><figcaption></figcaption><a href="${escapeHtml(boundaries.source.url)}">Map: NJ Office of GIS</a></figure>
       <section class="town-trends" aria-labelledby="${escapeHtml(prefix)}-trends"><h${trendHeading} id="${escapeHtml(prefix)}-trends">Election trends, 2016–2025</h${trendHeading}><div class="town-trends__content"></div></section>

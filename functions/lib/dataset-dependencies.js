@@ -8,7 +8,7 @@ const {
   DatasetError,
 } = require("./datasets");
 const { isDataFigureData } = require("./data-figure");
-const { isDatasetFigures, createDatasetFigureResolver, renderDataFigure } = require("./dataset-figures");
+const { isDatasetFigures, createDatasetFigureResolver, renderDatasetFigure } = require("./dataset-figures");
 const { visibleLayoutBlocks } = require("./content-layout");
 const { figureSelections } = require("./scroll-story");
 const { hubReleaseFigure, hubReleaseProblem, hubReleaseRepeated } = require("./data-hub-releases");
@@ -64,12 +64,14 @@ function validateFrozenDatasetFigures(snapshot, { complete = true, measure = tru
     if (!binding || (!binding.withdrawn && !resolve(block.id, block.data)))
       fail("The frozen data figure does not match its block.");
     if (!measure) continue;
-    htmlBytes += Buffer.byteLength(renderDataFigure(block.id, block.data, resolve(block.id, block.data)));
+    htmlBytes += Buffer.byteLength(renderDatasetFigure(block.id, block.data, resolve(block.id, block.data)));
     if (htmlBytes > 256 * 1024)
-      fail("The rendered data figures exceed 256 KiB. Use fewer figures or shorter source notes.");
+      fail(
+        "The rendered data figures exceed 256 KiB. Use fewer figures, shorter source notes or a table with fewer columns.",
+      );
   }
 }
-/** A figure shows one measure, so only a reader that asks for `tables` gets a table. */
+/** Most readers show one measure, so only a reader that asks for `tables` gets a table. */
 async function readApprovedDatasetRelease({
   firestore,
   transaction,
@@ -94,7 +96,7 @@ async function readApprovedDatasetRelease({
   ).data();
   if (approved?.digest !== head.approvedDigest) fail("This approved dataset release needs repair.");
   const checked = approvedRevision(approved, { datasetId, releaseId, revision: head.approvedRevision });
-  if (!tables && isTableRelease(checked.release)) fail("This dataset is a table. A data figure shows one measure.");
+  if (!tables && isTableRelease(checked.release)) fail("This dataset is a table. Choose a dataset with one measure.");
   return checked;
 }
 /** One stored approved revision, checked against its ids and digest. */
@@ -151,7 +153,8 @@ async function resolveDatasetFiguresInTransaction({ firestore, transaction, snap
   const figures = [];
   for (const block of blocks) {
     if (!isDataFigureData(block.data, true)) fail("Select an approved dataset for each data figure.");
-    const lookup = `${block.data.datasetId}:${JSON.stringify(block.data.version)}`;
+    const step = !snapshot.blocks.some(({ id }) => id === block.id);
+    const lookup = `${step}:${block.data.datasetId}:${JSON.stringify(block.data.version)}`;
     if (!resolved.has(lookup))
       resolved.set(
         lookup,
@@ -160,6 +163,8 @@ async function resolveDatasetFiguresInTransaction({ firestore, transaction, snap
           transaction,
           datasetId: block.data.datasetId,
           version: block.data.version,
+          // A data figure can be a table with a search. A step of a story has no room for one.
+          tables: !step,
         }),
       );
     const projection = resolved.get(lookup);

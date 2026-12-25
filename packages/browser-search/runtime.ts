@@ -16,7 +16,6 @@ type Query = Extract<MeaningRequest, { type: "search" }>;
 const MAX_CACHED_QUERIES = 32;
 const ERROR_CODES = new Set([
   "invalid_documents",
-  "empty_document",
   "invalid_vector",
   "invalid_search_options",
   "superseded",
@@ -24,22 +23,27 @@ const ERROR_CODES = new Set([
   "model_unavailable",
 ]);
 
-function documentIds(documents: MeaningDocument[]): Set<string> {
+type Entry = { id: string; text: string; vector?: Float32Array };
+
+/** The rows that search can use. A bad or repeated row is left out and does not stop the others. */
+function usableDocuments(documents: MeaningDocument[]): Entry[] {
   if (!Array.isArray(documents) || documents.length > MAX_DOCUMENTS) throw new Error("invalid_documents");
-  const ids = new Set<string>();
+  const entries = new Map<string, Entry>();
   for (const document of documents) {
-    if (
-      !document ||
-      typeof document.id !== "string" ||
-      !document.id ||
-      document.id.length > 300 ||
-      ids.has(document.id) ||
-      typeof document.text !== "string"
-    )
-      throw new Error("invalid_documents");
-    ids.add(document.id);
+    const id = document?.id;
+    if (typeof id !== "string" || !id || id.length > 300 || entries.has(id)) continue;
+    if (typeof document.text !== "string") continue;
+    const text = document.text.trim().slice(0, MAX_DOCUMENT_CHARS);
+    if (!text) continue;
+    try {
+      entries.set(id, { id, text, vector: document.vector ? normalize(document.vector) : undefined });
+    } catch {
+      // The numbers of this row are unusable.
+    }
   }
-  return ids;
+  // An empty list is a valid empty index. A list with no usable row is not an index.
+  if (documents.length && !entries.size) throw new Error("invalid_documents");
+  return [...entries.values()];
 }
 
 /** No persistence: private documents and vectors exist only in this worker. */
@@ -104,21 +108,20 @@ export function createMeaningRuntime(
     }
   }
 
-  async function prepare(documents: MeaningDocument[], version: number) {
+  async function prepare(documents: Entry[], version: number) {
     const next = new Map<string, Row>();
     let completed = 0;
     let newlyEncoded = 0;
     progress({ phase: "index", completed, count: documents.length });
     for (const document of documents) {
       current(version);
-      const text = document.text.trim().slice(0, MAX_DOCUMENT_CHARS);
+      const { text } = document;
       const old = rows.get(document.id) ?? encoded.get(document.id);
       let vector: Float32Array;
-      if (document.vector) vector = normalize(document.vector);
+      if (document.vector) vector = document.vector;
       else if (old?.text === text) vector = old.vector;
       else {
         const chunks = chunkText(text);
-        if (!chunks.length) throw new Error("empty_document");
         const encode = await encoder();
         const vectors: Float32Array[] = [];
         for (const chunk of chunks) {
@@ -145,17 +148,17 @@ export function createMeaningRuntime(
   }
 
   return (request: MeaningRequest) => {
+    let documents: Entry[] = [];
     if (request.type === "prepare") {
       try {
-        documentIds(request.documents);
+        documents = usableDocuments(request.documents);
         // Changed text or supplied vectors cannot reuse an old score while a
         // replacement encodes. Build first so invalid requests change nothing.
         const retained = new Map<string, Row>();
-        for (const document of request.documents) {
+        for (const document of documents) {
           const old = rows.get(document.id);
-          if (!old || old.text !== document.text.trim().slice(0, MAX_DOCUMENT_CHARS)) continue;
-          const supplied = document.vector ? normalize(document.vector) : undefined;
-          if (supplied && supplied.some((value, index) => value !== old.vector[index])) continue;
+          if (!old || old.text !== document.text) continue;
+          if (document.vector?.some((value, index) => value !== old.vector[index])) continue;
           retained.set(document.id, old);
         }
         rows = retained;
@@ -183,7 +186,7 @@ export function createMeaningRuntime(
           send({ id: request.id, type: "result", value: undefined });
         } else {
           current(version);
-          send({ id: request.id, type: "result", value: await prepare(request.documents, version) });
+          send({ id: request.id, type: "result", value: await prepare(documents, version) });
         }
       } catch (error) {
         fail(request.id, error);

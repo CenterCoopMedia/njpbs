@@ -123,6 +123,14 @@ export function meaningSearchIndex(): AstroIntegration {
             contentLinkUrl: record.contentLinkUrl,
             contentLinkNewTab: record.contentLinkNewTab !== false,
           });
+        for (const passages of [publicPassages, guidePassages]) {
+          const single = new Map<string, SearchPassage>();
+          for (const passage of passages) {
+            if (single.has(passage.id)) console.warn(`Left out a repeated search passage of ${passage.url}`);
+            else single.set(passage.id, passage);
+          }
+          passages.splice(0, passages.length, ...single.values());
+        }
         // The rendered HTML and current links supply the complete passage roster.
         // Only the numeric vector can come from an exact prior encoder input.
         let encoder: Awaited<ReturnType<typeof loadSearchEncoder>> | undefined;

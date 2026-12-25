@@ -110,16 +110,16 @@ export function createMeaningSearch({ onProgress, workerFactory, timeoutMs = 120
   return {
     start: () => post<void>({ type: "start" }),
     prepare: (documents: MeaningDocument[]) => {
-      if (
-        !Array.isArray(documents) ||
-        documents.length > MAX_DOCUMENTS ||
-        documents.some((document) => !document || typeof document.text !== "string")
-      )
+      if (!Array.isArray(documents) || documents.length > MAX_DOCUMENTS)
         return Promise.reject(new Error("invalid_documents"));
       cancel(["prepare"]);
       // Bound the copy before crossing the worker boundary. Do not retain a
       // second corpus on the main thread for transparent timeout retries.
-      const bounded = documents.map((document) => ({ ...document, text: document.text.slice(0, MAX_DOCUMENT_CHARS) }));
+      // The worker leaves out a row with no text.
+      const bounded = documents.map((document) => ({
+        ...document,
+        text: String(document?.text ?? "").slice(0, MAX_DOCUMENT_CHARS),
+      }));
       return post<{ count: number; encoded: number }>({ type: "prepare", documents: bounded });
     },
     search: (query: string, options: SearchOptions = {}) => {

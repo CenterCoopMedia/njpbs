@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Search by meaning works again",
+  "body": "The search page on the public site can find pages by meaning again, not only by exact words. One page with repeated text had turned this off for all visitors. A repeated or damaged entry is now left out, and the rest of the search keeps working.",
+  "prs": []
+}
