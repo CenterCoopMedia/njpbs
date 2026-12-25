@@ -81,6 +81,7 @@ import {
   type SectionId,
 } from "../../../packages/content-core/src/editor-admin";
 import { createBlock, type AdminBlock } from "../lib/block-factory";
+import type { PastedPart } from "../lib/pasted-tables";
 import { contentMediaIds } from "../lib/content-media-ids";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
 import { givingDonationBlock, usesOrderedServiceFrame } from "../../../packages/content-core/src/service-composition";
@@ -867,6 +868,27 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     },
     [editor.editRows, mintBlockId, palette, readOnly],
   );
+  const pasteTables = useCallback(
+    (id: string, parts: PastedPart[]) => {
+      const text = blocksRef.current.find((block) => block.id === id);
+      if (readOnly || !text) return false;
+      const blocks = parts.map((part) =>
+        "csv" in part
+          ? { ...createBlock("data_table", mintBlockId()), data: { ...part, source: "", sourceHref: "" } }
+          : { ...createBlock("prose", mintBlockId()), data: { ...text.data, content: part } },
+      );
+      if (editor.editRows({ kind: "replaceMany", id, blocks }).error) return false;
+      const tables = blocks.filter((block) => block.type === "data_table");
+      goToBlock(tables[0].id);
+      successNotice.show(
+        tables.length === 1
+          ? "The pasted table is now a data table. Check its title and column headers. The cells hold text without links or bold."
+          : "The pasted tables are now data tables. Check their titles and column headers. The cells hold text without links or bold.",
+      );
+      return true;
+    },
+    [editor.editRows, goToBlock, mintBlockId, readOnly, successNotice],
+  );
   const coverageCardCapacity = Math.max(
     0,
     blockTotalMax(section, editor.blocks) - Math.max(0, editor.blocks.length - 1),
@@ -1555,6 +1577,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
             ? convertCoverageProse
             : undefined
         }
+        onPasteTables={block.section === undefined && palette.includes("data_table") ? pasteTables : undefined}
         coverageCardCapacity={coverageCardCapacity}
         usedMediaIds={usedMediaIds}
         galleryMax={imageGalleryMax(section)}

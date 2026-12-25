@@ -26,6 +26,12 @@ describe("Data table grid", () => {
     expect(parseDataTable(save.mock.lastCall![0]).rows).toEqual([["Mercer", "10"], ["Essex", ""]]);
   });
 
+  it("opens a saved draft that has an empty header and an empty row", () => {
+    render(<Editor initial={'"",Total\nMercer,10\n"",""'} />);
+    expect(screen.getByRole("textbox", { name: "Column 1 header" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Row 2, column 1" })).toHaveValue("");
+  });
+
   it("preserves spaces during typing and serializes multiline quoted cell data", () => {
     const save = vi.fn();
     render(<Editor save={save} />);

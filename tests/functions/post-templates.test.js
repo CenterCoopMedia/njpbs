@@ -67,6 +67,14 @@ describe("Post template field contract", () => {
     expect(source.blocks[0].data.columns).toEqual([4, 8]);
   });
 
+  it("keeps how a list counts in a layout template", () => {
+    const list = { type: "orderedList", attrs: { start: 3, type: "a" }, content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Step" }] }] }] };
+    const source = { ...fixture(), blocks: [{ id: "list", type: "prose", order: 0, visible: true, data: { content: { type: "doc", content: [list] } } }] };
+    expect(capturePost(source, "layout").blocks[0].data.content.content).toEqual([
+      { type: "orderedList", attrs: { start: 3, type: "a" }, content: [{ type: "listItem", content: [{ type: "paragraph", content: [] }] }] },
+    ]);
+  });
+
   it("clears type-specific story slots without flattening rows, collections or rich text", () => {
     const snapshot = capturePost(fixture(), "layout");
     expect(parseBlocks(snapshot.blocks, { complete: false }).ok).toBe(true);

@@ -90,8 +90,18 @@ export function parseDataTable(csv: string): ParsedDataTable {
 /** Validate with the public contract, but retain original cell text for editing. */
 export function parseDataTableForEditing(csv: string): ParsedDataTable {
   parseDataTable(csv);
+  return parseDataTableDraft(csv);
+}
+
+/** Every cell of a table that staff still fill in: a header or a row can be empty. */
+export function parseDataTableDraft(csv: string): ParsedDataTable {
   const rows = csvRows(csv.replace(/^\uFEFF/, ""), true);
-  return { headers: rows.shift() ?? [], rows };
+  const headers = rows.shift();
+  if (!headers) throw new Error("Give each column a header in the first row.");
+  if (rows.length > 100) throw new Error("Use at most 100 data rows.");
+  if (rows.some((row) => row.length !== headers.length))
+    throw new Error("Use the same number of columns in every row.");
+  return { headers, rows };
 }
 
 export function dataTableError(data: DataTableData): string | null {

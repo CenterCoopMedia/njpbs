@@ -14,6 +14,8 @@ import {
   within,
 } from "@testing-library/react";
 import { BlockEditor } from "../src/components/BlockEditor";
+import { RichTextEditor } from "../src/components/RichTextEditor";
+import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
@@ -816,6 +818,78 @@ describe("BlockEditor placement", () => {
     const enter = createEvent.keyDown(input, { key: "Enter" });
     fireEvent(input, enter);
     expect(enter.defaultPrevented).toBe(true);
+  });
+
+  describe("a pasted table", () => {
+    const table = "<table><tr><td></td><td>Budget</td></tr><tr><td>Newark</td><td>898</td></tr></table>";
+    const doc = (...lines: string[]) => ({
+      type: "doc" as const,
+      content: lines.map((line) => ({ type: "paragraph", content: [{ type: "text", text: line }] })),
+    });
+    const story = (content: unknown = doc("Our story.")) => ({ ...createBlock("prose", "story"), data: { content } });
+    const pasteInto = async (html: string, before: AdminBlock[] = [story()]) => {
+      const onDraftChange = vi.fn();
+      render(
+        <SuccessNoticeProvider routeKey="/content">
+          <BlockEditor section="post" newId={counterIds()} initialBlocks={before} onDraftChange={onDraftChange} />
+        </SuccessNoticeProvider>,
+      );
+      editBlock("Edit text 1");
+      const surface = await screen.findByRole("textbox", { name: "Body" });
+      fireEvent.focus(surface);
+      fireEvent.paste(surface, { clipboardData: { getData: (type: string) => (type === "text/html" ? html : "") } });
+      return () => (onDraftChange.mock.lastCall?.[0] as AdminBlock[]).map(({ type, data }) => [type, data]);
+    };
+
+    it("becomes a data table between the texts, and one Undo brings the story back", async () => {
+      const draft = await pasteInto(`<p>Three cities.</p>${table}<p>The vote is in June.</p><p>Then:</p>`);
+      expect(draft()).toEqual([
+        ["prose", { content: doc("Three cities.") }],
+        ["data_table", { title: "", csv: '"",Budget\nNewark,898', source: "", sourceHref: "" }],
+        ["prose", { content: doc("The vote is in June.", "Then:Our story.") }],
+      ]);
+      // The grid opens although the first header is empty.
+      expect(await screen.findByRole("textbox", { name: "Column 1 header" })).toHaveValue("");
+      expect(screen.getAllByText(/^The pasted table is now a data table/)[0]).toBeInTheDocument();
+      doneEditing();
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(draft()).toEqual([["prose", { content: doc("Our story.") }]]);
+    });
+
+    it("leaves no empty text block around a table on its own", async () => {
+      const draft = await pasteInto(table, [story({ type: "doc", content: [{ type: "paragraph" }] })]);
+      expect(draft().map(([type]) => type)).toEqual(["data_table"]);
+    });
+
+    it("stays text in a field that holds no blocks", async () => {
+      const onChange = vi.fn();
+      render(<RichTextEditor value={doc("Our story.")} onChange={onChange} ariaLabel="Card text" />);
+      const surface = screen.getByRole("textbox", { name: "Card text" });
+      fireEvent.paste(surface, { clipboardData: { getData: (type: string) => (type === "text/html" ? table : "") } });
+      expect(surface).toHaveTextContent("Budget");
+      expect(surface).toHaveTextContent("Newark");
+      expect(onChange).toHaveBeenCalled();
+    });
+
+    it("stays plain text in a code block", async () => {
+      const split = vi.fn(() => true);
+      const code = { type: "doc" as const, content: [{ type: "codeBlock", content: [{ type: "text", text: "a" }] }] };
+      render(<RichTextEditor value={code} onChange={vi.fn()} ariaLabel="Body" onPasteTables={split} />);
+      fireEvent.paste(screen.getByRole("textbox", { name: "Body" }), {
+        clipboardData: { getData: (type: string) => (type === "text/html" ? table : "Budget\tNewark") },
+      });
+      expect(split).not.toHaveBeenCalled();
+    });
+
+    it("stays text when the editor refuses the blocks", async () => {
+      const refuse = vi.fn(() => false);
+      render(<RichTextEditor value={doc("Our story.")} onChange={vi.fn()} ariaLabel="Body" onPasteTables={refuse} />);
+      const surface = screen.getByRole("textbox", { name: "Body" });
+      fireEvent.paste(surface, { clipboardData: { getData: (type: string) => (type === "text/html" ? table : "") } });
+      expect(refuse).toHaveBeenCalledOnce();
+      expect(surface).toHaveTextContent("Newark");
+      expect(surface.textContent).not.toMatch(/[\uE000\uE001]/);
+    });
   });
 
   it("normalizes pasted newlines so the saved headline matches what publishes", () => {

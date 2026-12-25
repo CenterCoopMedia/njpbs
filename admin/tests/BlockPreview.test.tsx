@@ -82,6 +82,14 @@ describe("block preview", () => {
     expect(screen.getAllByRole("row")).toHaveLength(4);
   });
 
+  it("shows a data table that still has an empty header, and asks for data only when it has none", () => {
+    const table = (csv: string): AdminBlock => ({ id: "table", type: "data_table", order: 0, visible: true, data: { title: "", csv } });
+    const view = render(<BlockPreview block={table(",2027\nNewark,5")} complete />);
+    expect(screen.getByText("1 row · 2 columns")).toBeInTheDocument();
+    view.rerender(<BlockPreview block={table("")} complete />);
+    expect(screen.getByText("Add table data")).toBeInTheDocument();
+  });
+
   it("reads gallery image descriptions beside their captions", async () => {
     const request = deferred();
     const loader = vi.fn<MediaChooserLoader>(() => request.promise);
