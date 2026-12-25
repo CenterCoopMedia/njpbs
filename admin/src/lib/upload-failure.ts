@@ -49,8 +49,9 @@ export function requestUnanswered(error: unknown): boolean {
     String((error as { code?: unknown } | null)?.code).startsWith("auth/")
   )
     return false;
-  // The server's own words are an answer, also with a 5xx status. A gateway page has none.
-  if (error instanceof HttpError && typeof error.data.error === "string") return false;
+  // The server's own words are an answer, also with a 5xx status. A 502 comes from the service in front of it, which
+  // lost the server and does not know the result.
+  if (error instanceof HttpError && error.status !== 502 && typeof error.data.error === "string") return false;
   return uploadUnanswered(error);
 }
 
