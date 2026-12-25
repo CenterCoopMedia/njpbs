@@ -296,6 +296,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     populateProgramDialog,
     resolveJumpToNowTarget,
     resolvePrimetimeTarget,
+    resolveProgramControl,
     resolveProgramDetailsSource,
     resolveScheduleToolbarSticky,
     scrollScheduleGrid,
@@ -337,8 +338,11 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       return siteHeader?.getBoundingClientRect().height ??
         (Number.isFinite(configuredOffset) ? configuredOffset : 0);
     };
+    // The controls stay in view only where the window has space for programs below them.
+    const controlsStay = () =>
+      Boolean(scheduleToolbar && getComputedStyle(scheduleToolbar).position === "sticky");
     const toolbarIsSticky = () =>
-      Boolean(toolbarSentinel && resolveScheduleToolbarSticky({
+      Boolean(toolbarSentinel && controlsStay() && resolveScheduleToolbarSticky({
         sentinelTop: toolbarSentinel.getBoundingClientRect().top,
         headerHeight: headerHeight(),
         datesCollapsed: root.dataset.scheduleDatesCollapsed === "true",
@@ -434,11 +438,8 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const scrollTo = (element: HTMLElement, place: "center" | "top") => {
       const elementBox = element.getBoundingClientRect();
-      // The controls stay in view only on wide screens. On a phone they scroll away.
-      const controlsHeight = scheduleToolbar && getComputedStyle(scheduleToolbar).position === "sticky"
-        ? scheduleToolbar.getBoundingClientRect().height
-        : 0;
-      const controlsBottom = headerHeight() + controlsHeight;
+      const controlsBottom = headerHeight() +
+        (controlsStay() ? scheduleToolbar?.getBoundingClientRect().height ?? 0 : 0);
       const availableHeight = window.innerHeight - controlsBottom;
       const targetViewportTop = controlsBottom + (place === "top"
         ? 12
@@ -516,6 +517,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
         if (result) {
           scrollTo(viewTarget(result.element), "center");
           scrollScheduleGrid(root, "now");
+          resolveProgramControl(root, result.element)?.focus({ preventScroll: true });
         }
         return;
       }
@@ -529,6 +531,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
           refreshNow();
           scrollTo(viewTarget(result.element), "top");
           scrollScheduleGrid(root, "primetime");
+          resolveProgramControl(root, result.element)?.focus({ preventScroll: true });
         }
         return;
       }
@@ -574,6 +577,8 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     --schedule-header-offset: 92px;
     /* One column for the labels of both fields, so the fields share their edges. */
     --schedule-field-label: 7.5rem;
+    /* Space above a program that takes the focus, for the page header and the controls. */
+    --schedule-focus-space: 21rem;
     min-width: 0;
     overflow-x: clip;
     color: var(--schedule-primary);
@@ -1059,7 +1064,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     font: inherit;
     text-align: left;
     cursor: pointer;
-    scroll-margin-top: 13rem;
+    scroll-margin-top: var(--schedule-focus-space);
     transition: border-color 140ms ease, background 140ms ease;
   }
 
@@ -1558,6 +1563,19 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     cursor: pointer;
   }
 
+  /* The controls fill almost half of a phone screen, and more of a low window such as a
+     phone on its side, so there they do not stay over the list. */
+  @media (max-width: 700px), (max-height: 35rem) {
+    [data-native-schedule] {
+      --schedule-focus-space: 7rem;
+    }
+
+    .schedule-toolbar {
+      position: static;
+      box-shadow: none;
+    }
+  }
+
   @media (max-width: 700px) {
     [data-native-schedule] {
       --schedule-header-offset: 74px;
@@ -1565,12 +1583,6 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
     .schedule-intro {
       padding-block: 2rem 1rem;
-    }
-
-    /* The controls fill almost half of a phone screen, so they do not stay over the list. */
-    .schedule-toolbar {
-      position: static;
-      box-shadow: none;
     }
 
     .schedule-intro__heading {

@@ -2,6 +2,7 @@ import { deriveNowNext, type ScheduleDay, type ScheduleEntry } from "./schedule-
 import { STATION_TIME_ZONE } from "./station-time.ts";
 
 export const SCHEDULE_TIME_ZONE = STATION_TIME_ZONE;
+const DAY_MS = 86_400_000;
 
 const ABSOLUTE_ISO_TIMESTAMP =
   /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
@@ -61,9 +62,11 @@ export function getScheduleClockState(days: readonly ScheduleDay[], at: Date): S
   const day = days.find((candidate) => candidate.date === date);
   if (!day) return null;
 
-  const nowNext = deriveNowNext(day, at);
-  const onNow = day.entries.find((entry) => entry === nowNext.onNow) ?? null;
-  const upNext = day.entries.find((entry) => entry === nowNext.upNext) ?? null;
+  // The program after the last one of a day is in the next day's list. A day
+  // without listings stays empty: tomorrow's first program is not up next then.
+  const nextDate = scheduleDateKey(new Date(Date.parse(`${date}T12:00:00Z`) + DAY_MS));
+  const following = day.entries.length > 0 ? days.find((candidate) => candidate.date === nextDate) : undefined;
+  const { onNow, upNext } = deriveNowNext({ ...day, entries: [...day.entries, ...(following?.entries ?? [])] }, at);
 
   if (!onNow) {
     return {

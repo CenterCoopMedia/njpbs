@@ -244,6 +244,23 @@ describe("getScheduleClockState", () => {
     });
   });
 
+  it("takes the program after the last one of the day from the next calendar day", () => {
+    const lastProgram = new Date("2026-07-10T21:45:00-04:00");
+    const following = (date: string) =>
+      day(date, [
+        listing(`First on ${date}`, `${date}T00:00:00-04:00`, `${date}T00:30:00-04:00`),
+        listing(`Second on ${date}`, `${date}T00:30:00-04:00`, `${date}T01:00:00-04:00`),
+      ]);
+    const upNext = (days: readonly ScheduleFeedDay[]) =>
+      getScheduleClockState(days, lastProgram)?.upNext?.title ?? null;
+
+    expect(upNext([broadcastDay, following("2026-07-11")])).toBe("First on 2026-07-11");
+    // July 11 is missing, so nobody knows what follows.
+    expect(upNext([broadcastDay, following("2026-07-12")])).toBeNull();
+    // Without listings for today, tomorrow's first program is not up next.
+    expect(upNext([day("2026-07-10", []), following("2026-07-11")])).toBeNull();
+  });
+
   it("returns null when the Eastern date is outside the baked days", () => {
     expect(getScheduleClockState([broadcastDay], new Date("2026-07-11T04:00:00Z"))).toBeNull();
   });
