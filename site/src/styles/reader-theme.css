@@ -113,7 +113,6 @@ html[data-theme="light"] .site-head,
 html[data-theme="light"] .site-foot,
 html[data-theme="light"] .home-hero,
 html[data-theme="light"] .home-editorial__lead-link,
-html[data-theme="light"] .home-editorial__headline--image,
 html[data-theme="light"] .cms-hero-surface,
 html[data-theme="light"] .multimedia-feature {
   color-scheme: dark;
@@ -165,8 +164,7 @@ html[data-theme="light"] .multimedia-feature {
 html[data-theme="light"] .site-head,
 html[data-theme="light"] .home-hero,
 html[data-theme="light"] .cms-hero-surface,
-html[data-theme="light"] .home-editorial__lead-link,
-html[data-theme="light"] .home-editorial__headline--image {
+html[data-theme="light"] .home-editorial__lead-link {
   color: var(--color-text-on-surface);
 }
 

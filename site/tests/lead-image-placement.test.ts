@@ -105,7 +105,6 @@ describe("Home editorial top story", () => {
     expect(html).toContain('class="home-editorial__lead-link home-editorial__lead-link--fit"');
     expect(imageTag(html, "data-home-hero-image")).toContain("object-fit: contain;");
     expect(imageTag(html, "data-home-story-image")).toContain("background-color: var(--color-paper);");
-    expect(html).toContain("home-editorial__headline--image home-editorial__headline--fit");
   });
 });
 

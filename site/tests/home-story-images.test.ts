@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { projectCmsPost } from "../src/lib/cms-posts-projection";
 import { homeHeroCatalog } from "../src/lib/home-hero-items";
@@ -84,6 +85,14 @@ describe("Home supporting story artwork", () => {
     }
   });
 
+  it("keeps the words of a story beside its photo, never on it", () => {
+    const css = readFileSync("src/styles/home-editorial.css", "utf8");
+    const rules = [...css.matchAll(/([^{}]*home-editorial__headline[^{}]*)\{([^}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(8);
+    for (const [, selector, body] of rules)
+      expect(body, selector).not.toMatch(/position:\s*(absolute|relative)|z-index/);
+  });
+
   it("uses existing public photos only in Latest stories, with no placeholder", () => {
     const [card] = homeHeroCatalog(undefined, [publishedStory()]);
     const missing = { ...card, id: "missing", title: "No photograph", href: "/posts/missing/", image: undefined };
@@ -99,6 +108,8 @@ describe("Home supporting story artwork", () => {
     expect(image.decoding).toBe("async");
     expect(image.getAttribute("srcset")).toBeNull();
     expect(support.querySelectorAll("img")).toHaveLength(1);
+    expect(image.closest("a")!.children).toHaveLength(2);
+    expect(image.parentElement!.nextElementSibling!.querySelector("h3")?.textContent).toBe(card.title);
     expect(root.querySelector(".home-editorial__overflow img")).toBeNull();
     for (const url of ["/brand/spotlight/education.jpg", "javascript:alert(1)"]) {
       root.innerHTML = renderHomeEditorialHero([card, { ...card, image: { url } }]);

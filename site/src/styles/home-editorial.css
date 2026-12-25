@@ -22,20 +22,23 @@
    their own styles; the same bytes are imported by the Boardwalk preview frame. */
 .home-editorial {
   max-width: var(--wrap);
-  margin-inline: auto;
-  padding: 0 var(--gutter) var(--home-section-gap);
+  margin: 0 auto var(--home-section-gap);
+  padding-inline: var(--gutter);
   color: var(--color-text-on-surface);
 }
 .home-editorial__opening {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--home-content-gap);
+  gap: var(--home-section-gap) var(--home-content-gap);
 }
 .home-editorial__lead,
 .home-editorial__support,
 .home-editorial__overflow,
 .home-editorial__headlines li {
   min-width: 0;
+}
+.home-editorial__lead {
+  display: grid;
 }
 .home-editorial__lead-link {
   position: relative;
@@ -134,10 +137,6 @@
   font-size: 0.95rem;
   font-weight: 700;
 }
-.home-editorial__support {
-  align-self: start;
-  padding-block: var(--space-4);
-}
 .home-editorial__label,
 .home-editorial__support h2,
 .home-editorial__overflow h2 {
@@ -151,7 +150,7 @@
    supporting heading does above its stories. */
 .home-editorial__label {
   padding-top: var(--space-6);
-  margin-bottom: calc(var(--space-2) - var(--home-content-gap));
+  margin-bottom: calc(var(--space-2) - var(--home-section-gap));
 }
 .home-editorial__headlines {
   list-style: none;
@@ -162,60 +161,45 @@
   border-top: 1px solid var(--color-border);
 }
 .home-editorial__headline {
-  display: block;
-  min-height: var(--target-comfortable);
+  display: grid;
+  gap: var(--space-4);
   padding-block: var(--space-4);
   color: inherit;
   text-decoration: none;
 }
-.home-editorial__support .home-editorial__headlines {
-  display: grid;
-  gap: var(--space-2);
-}
-.home-editorial__support .home-editorial__headlines li + li {
-  border-top: 0;
-}
 .home-editorial__support .home-editorial__headline {
-  padding-inline: var(--space-4);
-  border-radius: var(--home-art-radius);
+  padding-block: 0;
 }
+.home-editorial__support li + li {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+}
+/* The picture stands beside the text and keeps the shape of a video frame, so
+   it shows most photos whole and no word lies on it. */
 .home-editorial__headline--image {
-  position: relative;
-  isolation: isolate;
-  background: var(--color-surface-page);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
 .home-editorial__headline-media {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
+  align-self: start;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
+  border-radius: var(--home-art-radius);
+  background: var(--color-surface-panel);
 }
 .home-editorial__headline-media img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center;
 }
-.home-editorial__headline-media::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--color-home-story-scrim);
+.home-editorial__headline-copy {
+  min-width: 0;
 }
-/* A fitted graphic sits above the headline, unscrimmed, as on the fitted lead. */
-.home-editorial__headline--fit .home-editorial__headline-media {
-  position: relative;
-  inset: auto;
-  z-index: auto;
-  display: block;
-  aspect-ratio: 16 / 9;
-  margin-bottom: var(--space-3);
+.home-editorial__headline .home-editorial__date {
+  margin-bottom: var(--space-1);
 }
-.home-editorial__headline--fit .home-editorial__headline-media::after {
-  content: none;
+.home-editorial__headline .home-editorial__byline {
+  margin-block: var(--space-1) 0;
 }
 .home-editorial__headline h3 {
   margin: 0;
@@ -226,6 +210,7 @@
 }
 .home-editorial__headline .home-editorial__action {
   margin-top: var(--space-1);
+  min-height: 0;
 }
 .home-editorial__lead-link:hover h1,
 .home-editorial__headline:hover h3 {
@@ -239,7 +224,7 @@
   outline-offset: var(--focus-offset);
 }
 .home-editorial__overflow {
-  margin-top: var(--home-content-gap);
+  margin-block: var(--home-section-gap) calc(-1 * var(--space-4));
 }
 .home-editorial__headlines--overflow {
   display: grid;
@@ -249,9 +234,19 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* Margins of neighbors merge, so one step of space stands between two sections. */
+.home-shelf,
+.home-newscast,
+.cms-page__blocks[data-cms-page-blocks="home"] {
+  margin-block: var(--home-section-gap);
+  padding-block: 0;
+}
 .home-shelf {
-  padding-block: var(--home-section-gap);
   color: var(--color-text-on-surface);
+}
+/* The track of a rail ends with space of its own. */
+.home-shelf .rail__track {
+  margin-bottom: -1.15rem;
 }
 .home-shelf__head {
   flex-wrap: wrap;
@@ -359,13 +354,10 @@
 }
 @media (min-width: 64rem) {
   .home-editorial__opening {
-    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
   }
   .home-editorial--solo .home-editorial__opening {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .home-editorial__support {
-    padding-block: var(--space-8);
   }
   /* The lead and supporting headings share the first row, so the lead art and
      the first supporting story start on one line below them. */
@@ -390,7 +382,9 @@
     grid-row: 1 / span 2;
     grid-column: 2;
     grid-template-rows: subgrid;
-    padding-top: 0;
+  }
+  .home-editorial__support .home-editorial__headlines {
+    display: grid;
   }
   .home-editorial__headlines--overflow {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -405,9 +399,6 @@
   }
   .home-editorial__media {
     opacity: 0.35;
-  }
-  .home-editorial__headline-media {
-    display: none;
   }
 }
 
@@ -548,7 +539,6 @@
 }
 
 .home-newscast {
-  padding-block: var(--space-8);
   overflow-wrap: anywhere;
 }
 .home-newscast h2 {

@@ -46,14 +46,15 @@ function headline(card: HomeHeroCard, supporting = false, coverageLabels?: Cover
     supporting && card.image && homeHeroHref(card.image.url) && !spotlightFallbackImage(card.image.url)
       ? card.image
       : undefined;
-  const fit = image?.placement?.mode === "fit" ? " home-editorial__headline--fit" : "";
-  return `<li><a class="home-editorial__headline${image ? " home-editorial__headline--image" : ""}${fit}"${homeLinkAttributes(card.href, outside, contentLink(card, card.href).rel)}>
-    ${image ? `<span class="home-editorial__headline-media" aria-hidden="true"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, "(max-width: 1023px) calc(100vw - 48px), 30vw")} alt="" width="${dimension(image.width, 640)}" height="${dimension(image.height, 360)}" loading="lazy" decoding="async" fetchpriority="low" draggable="false" data-home-story-image${image.placement ? ` style="${leadImagePlacementStyle(image.placement)}"` : ""} /></span>` : ""}
-    ${renderPostBranding(card.spotlightNews, "card", resolveCoverageLabel(card.coverageLabelId, coverageLabels), false)}
-    ${date ? `<time class="home-editorial__date" datetime="${escapeHtml(card.displayDate!)}">${escapeHtml(date)}</time>` : ""}
-    <h3>${escapeHtml(card.title)}</h3>
-    ${card.byline ? `<span class="home-editorial__byline">By ${escapeHtml(card.byline)}</span>` : ""}
-    <span class="home-editorial__action">${escapeHtml(card.actionLabel?.trim() || HOME_HERO_READ_ACTION)} <span aria-hidden="true">→</span></span>${outside ? externalNotice : ""}
+  return `<li><a class="home-editorial__headline${image ? " home-editorial__headline--image" : ""}"${homeLinkAttributes(card.href, outside, contentLink(card, card.href).rel)}>
+    ${image ? `<span class="home-editorial__headline-media" aria-hidden="true"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, "(max-width: 1023px) 31vw, 12vw")} alt="" width="${dimension(image.width, 640)}" height="${dimension(image.height, 360)}" loading="lazy" decoding="async" fetchpriority="low" draggable="false" data-home-story-image${image.placement ? ` style="${leadImagePlacementStyle(image.placement)}"` : ""} /></span>` : ""}
+    <div class="home-editorial__headline-copy">
+      ${renderPostBranding(card.spotlightNews, "card", resolveCoverageLabel(card.coverageLabelId, coverageLabels), false)}
+      ${date ? `<time class="home-editorial__date" datetime="${escapeHtml(card.displayDate!)}">${escapeHtml(date)}</time>` : ""}
+      <h3>${escapeHtml(card.title)}</h3>
+      ${card.byline ? `<span class="home-editorial__byline">By ${escapeHtml(card.byline)}</span>` : ""}
+      <span class="home-editorial__action">${escapeHtml(card.actionLabel?.trim() || HOME_HERO_READ_ACTION)} <span aria-hidden="true">→</span></span>${outside ? externalNotice : ""}
+    </div>
   </a></li>`;
 }
 

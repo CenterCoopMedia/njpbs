@@ -209,7 +209,6 @@
 
   /* Static editorial Home. The copy scrim is legible over white source art. */
   --color-home-lead-scrim: rgba(6, 7, 15, 0.82);
-  --color-home-story-scrim: rgba(6, 7, 15, 0.75);
   --home-lead-art-fade: linear-gradient(180deg, transparent 40%, var(--color-surface-page) 100%);
 
   /* Semantic color roles. */
@@ -369,7 +368,7 @@
   --target-comfortable: 2.75rem;
 
   /* Optional Home presentations share these values with the staff preview. */
-  --home-section-gap: clamp(2rem, 4vw, 3.5rem);
+  --home-section-gap: 2rem;
   --home-content-gap: clamp(1.5rem, 3vw, 3rem);
   --home-lead-min-height: clamp(25rem, 42vw, 38rem);
   --home-lead-headroom: clamp(12rem, 24vw, 22rem);

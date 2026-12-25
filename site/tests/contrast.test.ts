@@ -362,30 +362,6 @@ describe("the static Home lead remains readable over source photography", () => 
   });
 });
 
-describe("Latest stories remain readable over source photography", () => {
-  it("keeps every copy role above 4.5:1 over black and white source pixels", () => {
-    const rgba = tokenSource.match(
-      /--color-home-story-scrim:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/,
-    );
-    expect(rgba).not.toBeNull();
-    const hex = `#${rgba!
-      .slice(1, 4)
-      .map((value) => Number(value).toString(16).padStart(2, "0"))
-      .join("")}`;
-    for (const background of ["#000000", "#ffffff"]) {
-      const painted = compositeOver(hex, Number(rgba![4]), background);
-      for (const foreground of ["color-text-on-surface", "color-text-muted", "color-link"]) {
-        expect(contrastRatio(token(foreground), painted), `${foreground} over ${background}`).toBeGreaterThanOrEqual(
-          4.5,
-        );
-      }
-    }
-    expect(cssRule(readSource("../src/styles/home-editorial.css"), ".home-editorial__headline-media::after")).toContain(
-      "background: var(--color-home-story-scrim);",
-    );
-  });
-});
-
 describe("the donate button keeps a 3:1 boundary on the translucent header", () => {
   it("finds every translucent .site-head variant in the layout", () => {
     // Both the frosted default and the opaque-leaning data-saver override, so a

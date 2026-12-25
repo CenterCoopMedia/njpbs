@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Clear pictures in Latest stories on the home page",
+  "body": "In the Latest stories list, each picture now stands beside its headline. Before, the headline lay on top of a darkened picture. Pictures keep the shape of a video frame, so faces and signs stay in view. The Top story and the list end on the same line, and the space between the sections of the home page is the same everywhere.",
+  "prs": []
+}
