@@ -537,11 +537,13 @@ describe("theme maps set every role for both themes", () => {
     expect(contrastRatio(color("--color-status"), color("--color-progress-track"))).toBeGreaterThanOrEqual(3);
   });
 
-  it("maps Data Hub roles to the palette of the same theme", () => {
-    for (const [role, value] of dark) {
-      if (!role.startsWith("--color-data-hub-")) continue;
-      expect(value).toBe(`var(${role.replace("--color-data-hub-", "--color-data-hub-dark-")})`);
-      expect(light.get(role)).toBe(`var(${role.replace("--color-data-hub-", "--color-data-hub-light-")})`);
+  it.each(["data-hub", "underwriting"])("maps %s roles to the palette of the same theme", (family) => {
+    const prefix = `--color-${family}-`;
+    const roles = [...dark.keys()].filter((role) => role.startsWith(prefix));
+    expect(roles).not.toHaveLength(0);
+    for (const role of roles) {
+      expect(dark.get(role)).toBe(`var(${role.replace(prefix, `${prefix}dark-`)})`);
+      expect(light.get(role)).toBe(`var(${role.replace(prefix, `${prefix}light-`)})`);
     }
   });
 
