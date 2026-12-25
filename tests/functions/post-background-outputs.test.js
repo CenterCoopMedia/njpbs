@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -188,6 +188,36 @@ describe("Post background publication at the database, artifact and HTTP boundar
       send: async message => { messages.push(message); } });
     return { messages, statuses, check };
   }
+
+  it("reads each record once while nothing is open, and alerts in the first pass after a failure", async () => {
+    const { check, messages } = await delayedAlertFixture();
+    await recoverAll();
+    await check();
+    const run = vi.spyOn(db, "runTransaction");
+    const passes = () => run.mock.calls.map(([, options]) => options?.readOnly === true);
+    try {
+      await check();
+      expect(passes()).toEqual([true]);
+      expect(messages).toEqual([]);
+
+      const task = db.doc("cmsPublishQueue/publish-1/backgroundOutputs/listings");
+      await task.update({ status: "failed", attempts: 4, nextAttemptAt: null, slowRetryAt: null, claim: null });
+      await db.doc("cmsBackgroundOutputs/listings").update({ status: "failed" });
+      run.mockClear();
+      await check();
+      expect(passes()).toContain(false);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain("listings");
+
+      // A pass that cannot read runs every check in full.
+      run.mockClear();
+      run.mockRejectedValueOnce(new Error("Fixture failure"));
+      await check();
+      expect(passes()).toEqual([true, false, false, false]);
+    } finally {
+      run.mockRestore();
+    }
+  });
 
   it.each(["verified", "failed", "exhausted", "pending", "building"])(
     "keeps the withdrawal serving fence and alerts only actionable replacement work: %s", async outcome => {

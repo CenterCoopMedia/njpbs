@@ -27,9 +27,9 @@ function automaticRecoveryActive(task, time) {
 
 // Fixed family reads also cover Post-selected outputs. Keep notification text
 // limited to identities and allowlisted outcomes, never content/provider text.
-async function checkPublicContextAlerts({ firestore, send, now = Date.now, log = logger }) {
+async function checkPublicContextAlerts({ firestore, send, now = Date.now, log = logger, view }) {
   const ref = firestore.doc(ALERT_PATH);
-  const acquired = await firestore.runTransaction(async (transaction) => {
+  const decide = async (transaction) => {
     const time = now();
     const [priorRow, deployment, anchorRow, ...states] = await transaction.getAll(
       ref,
@@ -154,7 +154,9 @@ async function checkPublicContextAlerts({ firestore, send, now = Date.now, log =
         )
         .join("\n"),
     };
-  });
+  };
+  if (view) return void (await decide(view));
+  const acquired = await firestore.runTransaction(decide);
   if (!acquired) return;
   try {
     if (acquired.message) await send(acquired.message);

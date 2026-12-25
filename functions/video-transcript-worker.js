@@ -111,6 +111,8 @@ function createWorkerHandler(operation, dependencies = {}) {
         await (dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore })).cleanupAudio?.();
         return res.status(200).json({ success: true, ...result });
       }
+      if (operation === "claim" && (await worker.nothingToClaim(args)))
+        return res.status(200).json({ success: true, job: null, retryAfterSeconds: 30 });
       const processor = dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore });
       if (operation === "complete") {
         const result = await worker.completeLocalJob({

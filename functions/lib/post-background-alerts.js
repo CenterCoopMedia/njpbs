@@ -14,7 +14,9 @@ const { isNoBuildPostId, readNoBuildPostOwner } = require("./no-build-post-owner
 const { POST_PROOF_EXHAUSTED_WARNING } = require("./no-build-post-proof-state");
 const { outputLimits } = require("./no-build-record-namespace");
 const { publicContextProgressAt } = require("./no-build-cloud-work");
-const { automaticRecoveryActive } = require("./public-context-alerts");
+const { automaticRecoveryActive, checkPublicContextAlerts } = require("./public-context-alerts");
+const { runReadOnlyTransaction } = require("./read-only-transaction");
+const { readOnce } = require("./read-once");
 const { BUDGET_END_ALERT, proofKey, readOpenPosts } = require("./page-consumer-proof");
 const { ownsPublication } = require("./publication-runtime-owner");
 const {
@@ -277,11 +279,11 @@ async function readFamilyHealthInTransaction({ firestore, transaction, time }) {
 
 // The existing minute scheduler hands these fixed, public-only messages to the
 // fleet coordinator (staff-access-notification.js). A durable lease bounds duplicates and retries per outage.
-async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger, capacity = false }) {
+async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger, capacity = false, view }) {
   // Capacity persists across context regenerations. Give it its own instance
   // of the existing alert lease so outages can recover independently.
   const alertRef = firestore.doc(capacity ? "system/cmsSearchCapacityAlerts" : "system/cmsBackgroundAlerts");
-  const acquired = await firestore.runTransaction(async (transaction) => {
+  const decide = async (transaction) => {
     const time = now();
     const statusRef = firestore.doc(PUBLISHING_STATUS_PATH);
     const [runtimeRow, alertRow, statusRow] = await transaction.getAll(
@@ -366,7 +368,9 @@ async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger
           ),
       observations: pending.map(({ output, health }) => ({ output, reason: health.reason })),
     };
-  });
+  };
+  if (view) return void (await decide(view));
+  const acquired = await firestore.runTransaction(decide);
   if (!acquired) return;
   try {
     if (acquired.message) await send(acquired.message);
@@ -478,15 +482,40 @@ async function checkConsumerProofAlerts({ firestore, send, now = Date.now, log =
   }
 }
 
+const checkCapacityAlerts = (options) => checkFamilyAlerts({ ...options, capacity: true });
+
+/**
+ * The checks that have something to write. The three checks need the same records, so one read-only pass reads each
+ * record once and only then runs a check in its own transaction. A check that cannot be judged runs in full.
+ */
+async function checksWithWork(options, checks) {
+  try {
+    return await runReadOnlyTransaction(options.firestore, async (transaction) => {
+      const shared = readOnce(transaction);
+      const due = [];
+      for (const check of checks) {
+        shared.wrote = false;
+        await check({ ...options, view: shared });
+        if (shared.wrote) due.push(check);
+      }
+      return due;
+    });
+  } catch {
+    return checks;
+  }
+}
+
 async function checkPostBackgroundAlerts(options) {
   try {
     await Promise.all([checkPostProofAlerts(options), checkConsumerProofAlerts(options)]);
   } finally {
+    const due = await checksWithWork(options, [checkPublicContextAlerts, checkFamilyAlerts, checkCapacityAlerts]);
+    const run = async (check) => (due.includes(check) ? check(options) : undefined);
     try {
-      await require("./public-context-alerts").checkPublicContextAlerts(options);
+      await run(checkPublicContextAlerts);
     } finally {
-      await checkFamilyAlerts(options);
-      await checkFamilyAlerts({ ...options, capacity: true });
+      await run(checkFamilyAlerts);
+      await run(checkCapacityAlerts);
     }
   }
 }
