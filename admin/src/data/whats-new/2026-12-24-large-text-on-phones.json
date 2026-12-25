@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Large text fits on phones",
+  "body": "With large text on a phone, a long word in the title of a public page now moves to the next line instead of running off the screen. The privacy choice now shows its explanation above the buttons.",
+  "prs": []
+}
