@@ -1413,7 +1413,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     color: var(--schedule-secondary);
   }
 
-  .native-schedule + .cms-page__blocks[data-cms-page-blocks] {
+  .native-schedule ~ .cms-page__blocks[data-cms-page-blocks] {
     padding-top: 0;
   }
 
@@ -1775,6 +1775,10 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     .schedule-view-toggle,
     .schedule-grid {
       display: none !important;
+    }
+
+    .schedule-program[aria-current="time"] > :where(:nth-child(3))::before {
+      content: none;
     }
 
     [data-native-schedule] [data-schedule-panel-host] {
