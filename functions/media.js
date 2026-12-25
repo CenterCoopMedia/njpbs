@@ -1,7 +1,7 @@
 "use strict";
 
 const { ownerRef } = require("./lib/media-hash-owner");
-const { mediaClaimRuns } = require("./lib/media-replacement");
+const { mediaReservationEnded } = require("./lib/media-replacement");
 
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
@@ -674,9 +674,9 @@ async function reserveHashOwner({
           duplicateAssetId: disclose ? (owner.assetId ?? null) : null,
         });
       }
-      if (owner.operation === "replacement") {
-        if (mediaClaimRuns(owner, nowDate.getTime())) {
-          throw new MediaRequestError("This file is being used to replace an image. Try again in a few minutes.", 409, {
+      if (owner.operation === "replacement" || owner.state === "purging") {
+        if (!mediaReservationEnded(owner, nowDate.getTime())) {
+          throw new MediaRequestError("This file is in use somewhere else. Try again in a few minutes.", 409, {
             retryable: true,
           });
         }

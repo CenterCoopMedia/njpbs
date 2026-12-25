@@ -34,7 +34,7 @@ const {
 } = require("./lib/media-library");
 const { AUTHOR_PHOTO_CATEGORY, AUTHOR_PROFILE_COLLECTIONS } = require("./lib/author-profile-contract");
 const { createImagePurgeEntry } = require("./lib/media-bin");
-const { mediaClaimRuns, mediaReplacementRef } = require("./lib/media-replacement");
+const { mediaClaimRuns, mediaReplacementRef, mediaReservationEnded } = require("./lib/media-replacement");
 const { findEarlierMediaFile } = require("./lib/earlier-media-files");
 const { ownerRef } = require("./lib/media-hash-owner");
 const { bumpMediaDiscoveryRevision, withMediaDiscovery } = require("./lib/media-discovery");
@@ -71,7 +71,7 @@ const MAX_EARLIER_FILE_JSON_BYTES = 4 * 1024;
 const REPLACEMENT_FIELDS = new Set(["assetId", "imageProcessing"]);
 const NOT_FOUND_MESSAGE = "This media asset is not available.";
 const EARLIER_FILE_GONE_MESSAGE = "This earlier file is no longer kept. Reload the image.";
-const FILE_IN_USE_MESSAGE = "This file is being uploaded somewhere else. Try again in a few minutes.";
+const FILE_IN_USE_MESSAGE = "This file is in use somewhere else. Try again in a few minutes.";
 const NOT_REPLACED_MESSAGE = "The file was not replaced. Try again.";
 const DEPLOYMENT_REQUIRED_MESSAGE = "This media asset cannot be replaced until coordinated media deployment is active.";
 
@@ -419,7 +419,7 @@ async function reserveReplacement({
       ) {
         throw new MediaReplacementRejection(503, "This historical media receipt needs operator recovery.");
       }
-    } else if (nextOwner && nextOwner.state !== "purged" && mediaClaimRuns(nextOwner, nowMs)) {
+    } else if (nextOwner && nextOwner.state !== "purged" && !mediaReservationEnded(nextOwner, nowMs)) {
       throw new MediaReplacementRejection(409, FILE_IN_USE_MESSAGE, { retryable: true, attemptId: null });
     }
 

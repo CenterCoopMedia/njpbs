@@ -919,6 +919,18 @@ describe("cmsReplaceMediaBinary", () => {
         .toMatchObject({ state: "committed", assetId: "asset-one", finalObjectAttemptId: "replace-attempt-one" });
     });
 
+    it("leaves the receipt of another image to the purge that needs it", async () => {
+      await seedAsset();
+      const owner = { state: "purging", assetId: "asset-two", attemptId: "upload-attempt", purgeEntryId: "asset:asset-two", leaseExpiresAt: "2026-07-01T12:15:00.000Z" };
+      const ownerRef = db.doc(`system/media/hashOwners/${NEW_HASH}`);
+      await ownerRef.set(owner);
+      const res = await invoke(handler().run);
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toMatchObject({ error: "This file is in use somewhere else. Try again in a few minutes.", retryable: true });
+      expect((await ownerRef.get()).data()).toEqual(owner);
+      expect((await claimRef().get()).exists).toBe(false);
+    });
+
     it("takes another file, and later the first one", async () => {
       await seedAsset();
       const storage = memoryStorage({ failFinal: true });

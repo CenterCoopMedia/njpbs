@@ -12,6 +12,11 @@ function mediaClaimRuns(claim, now = Date.now()) {
   return Boolean(claim) && !(Date.parse(claim.leaseExpiresAt) <= now);
 }
 
+/** True when the attempt that reserved a file ended without a result. A purge never ends this way: it needs its receipt. */
+function mediaReservationEnded(owner, now) {
+  return ["reserved", "object_ready"].includes(owner.state) && !mediaClaimRuns(owner, now);
+}
+
 /**
  * True while a request replaces the file. A request that fails removes its claim. One that was stopped, for example at
  * its time limit, leaves the claim behind: it can never commit after its lease, so the image is free again.
@@ -20,4 +25,4 @@ function mediaReplacementRuns(snapshot) {
   return mediaClaimRuns(snapshot?.data());
 }
 
-module.exports = { mediaClaimRuns, mediaReplacementRef, mediaReplacementRuns };
+module.exports = { mediaClaimRuns, mediaReplacementRef, mediaReplacementRuns, mediaReservationEnded };
