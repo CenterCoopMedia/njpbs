@@ -1652,6 +1652,24 @@ describe("a catalog that only a publication changes", () => {
     expect(await status(h.clock - 1_000)).toEqual([null, null]);
   });
 
+  it("reads again for the proof of a release, which can build the same commit", async () => {
+    const { h, worker, status } = site();
+    await status();
+    h.advance(60 * 60_000);
+    const proof = await h.request(worker, "/_publication.json?cms-code=new-version");
+    expect([proof!.status, proof!.headers.get("x-njpbs-publication-refresh")]).toEqual([200, null]);
+    expect(catalogReads(h)).toBe(2);
+  });
+
+  it.each([["static", null], ["receipts", "pending"]] as const)("marks a failed render of a %s reply: %s", async (kind, mark) => {
+    const { h, worker, current } = site();
+    current.reply = kind === "static" ? { ...lasting, kind, catalog: undefined, catalogLasts: undefined, receipt,
+        staticFile: { path: "/_publication.json", bytes: 1, digest: "a".repeat(64) } } as unknown as NoBuildPostReply
+      : { ...lasting, catalog: { ...catalog.catalog!, contextDigest: "bad" } } as NoBuildPostReply;
+    const answer = await h.request(worker, "/_publication.json");
+    expect([answer!.status, answer!.headers.get("x-njpbs-publication-refresh")]).toEqual([200, mark]);
+  });
+
   it("shows Boardwalk the mark on a built copy when there is no kept answer", async () => {
     const { h, worker, current } = site();
     current.reply = { kind: "broken" } as unknown as NoBuildPostReply;

@@ -1389,8 +1389,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         catalog = await refresh(catalogKey, "/_publication.json", "GET");
       }
       // Boardwalk names the newest change that it knows. An older catalog is read again, and stays marked when
-      // that read fails.
-      const change = slug || independent ? 0 : Math.min(namedChange(url), now());
+      // that read fails. A release proof always reads again: its release can build the commit of the kept catalog.
+      const change =
+        slug || independent ? 0 : url.searchParams.has("cms-code") ? now() : Math.min(namedChange(url), now());
       const older = () => catalog.state === "ready" && (catalog.readAt ?? 0) < change;
       if (older()) catalog = await refresh(catalogKey, "/_publication.json", "GET", "", undefined, true, false, change);
       if (catalog.state === "ready") clearTimeout(budgetTimer);
@@ -1609,8 +1610,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (!response || useAssetsForUnavailablePost(response.status)) {
         return withdrawn
           ? unavailableWithoutCopy(request, "post-withdrawn-unrendered")
-          : // A failed render leaves an old status file, so its reader must ask again.
-            copy(fromCatalog && response !== null);
+          : // A failed render leaves an old status file, so its reader must ask again. A static release proof must refuse.
+            copy(fromCatalog && response !== null && route.reply.kind !== "static");
       }
       if (older()) {
         response = new Response(response.body, response);
