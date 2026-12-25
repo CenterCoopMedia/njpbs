@@ -414,34 +414,34 @@ function requestView(body) {
 async function readPublishActivitySummary(firestore, includePostProofRecovery = false) {
   // One snapshot, then local buckets, so a status change cannot land in two
   // aggregations or in none while those queries race. The queue keeps every request,
-  // so the query names each row that can count: open or failed requests, failed
-  // Post checks and, for Publish activity only, the setting and card updates.
+  // so the query names each row that can count: open or failed requests, and failed
+  // Post checks (#2446).
   const { currentContextCheck } = require("./lib/context-publication-check-state");
   const recheckFields = includePostProofRecovery
     ? ["triggeredAt", "createdAt", "settingsPublication", "libraryCardPublication", "consumerReceipts"]
     : [];
-  const snapshot = await firestore
-    .collection("cmsPublishQueue")
+  const fields = [
+    "status",
+    "transport",
+    "postProof.status",
+    "postProof.attempts",
+    "postProof.nextAttemptAt",
+    "noBuildPost.postId",
+    "alertEpoch",
+    "lastPublicCheck.outcome",
+    "lastPublicCheck.queueStatus",
+    "lastPublicCheck.alertEpoch",
+    ...recheckFields,
+  ];
+  const queues = firestore.collection("cmsPublishQueue");
+  const snapshot = await queues
     .where(
       Filter.or(
         Filter.where("status", "in", ["reserved", "pending", "publishing", "failed", "public_unconfirmed"]),
         Filter.where("postProof.status", "==", "failed"),
-        ...(includePostProofRecovery ? [Filter.where("transport", "==", "public-context-no-build-v1")] : []),
       ),
     )
-    .select(
-      "status",
-      "transport",
-      "postProof.status",
-      "postProof.attempts",
-      "postProof.nextAttemptAt",
-      "noBuildPost.postId",
-      "alertEpoch",
-      "lastPublicCheck.outcome",
-      "lastPublicCheck.queueStatus",
-      "lastPublicCheck.alertEpoch",
-      ...recheckFields,
-    )
+    .select(...fields)
     .get();
   let activeCount = 0;
   let recoveryCount = 0;
@@ -466,9 +466,23 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
     : null;
   // The activity list sorts by triggeredAt. This adds the updates that it can miss: each counted update without that
   // date, so the count never names a row that staff cannot find (#2263), then setting and card updates with an open or
-  // finished check.
+  // finished check. Each setting or card update has a context revision, and no other request has one.
+  const identityRows = includePostProofRecovery
+    ? await Promise.all(
+        ["settingsPublication", "libraryCardPublication"].map((identity) =>
+          queues
+            .orderBy(`${identity}.contextRevision`)
+            .select(...fields)
+            .get(),
+        ),
+      )
+    : [];
   const contextRechecks = includePostProofRecovery
-    ? snapshot.docs
+    ? [
+        ...new Map(
+          [...identityRows.flatMap((rows) => rows.docs), ...snapshot.docs].map((row) => [row.id, row]),
+        ).values(),
+      ]
         .flatMap((row) => {
           const queue = row.data();
           const time = queue.createdAt?.toMillis?.() ?? 0;

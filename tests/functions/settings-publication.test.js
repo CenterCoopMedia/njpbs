@@ -695,7 +695,10 @@ it("lists each counted update that has no date, before the settings updates with
 it("reads only the requests that can count, not every publish request ever made", async () => {
   const batch = db.batch(), row = (id, data) => batch.set(db.doc(`cmsPublishQueue/${id}`), data);
   for (let index = 0; index < 50; index += 1)
-    row(`done${index}`, { status: "success", transport: "post-no-build-v1", postProof: { status: "verified" } });
+    row(`done${index}`, index % 2 ? { status: "success", transport: "public-context-no-build-v1" }
+      : { status: "success", transport: "post-no-build-v1", postProof: { status: "verified" } });
+  row("setting", { status: "success", transport: "public-context-no-build-v1", settingsPublication: { contextRevision: 2 }, createdAt: Timestamp.fromMillis(2) });
+  row("card", { status: "success", transport: "public-context-no-build-v1", libraryCardPublication: { contextRevision: 1 }, createdAt: Timestamp.fromMillis(1) });
   row("reserved", { status: "reserved" });
   row("unconfirmed", { status: "public_unconfirmed" });
   const id = "P".repeat(20);
@@ -713,10 +716,16 @@ it("reads only the requests that can count, not every publish request ever made"
     documentsRead += rows.size;
     return rows;
   });
-  const response = await call(listContent.createCmsListContentHandler(deps()), { view: "publish_activity" });
-  spy.mockRestore();
-  expect(response.body).toEqual({ success: true, activeCount: 1, recoveryCount: 2 });
+  const handler = listContent.createCmsListContentHandler(deps());
+  const home = await call(handler, { view: "publish_activity" });
+  expect(home.body).toEqual({ success: true, activeCount: 1, recoveryCount: 2 });
   expect(documentsRead).toBe(3);
+  documentsRead = 0;
+  // Publish activity also reads the setting and card updates, here one of each.
+  const activity = await call(handler, { view: "publish_activity", includePostProofRecovery: true });
+  spy.mockRestore();
+  expect(activity.body).toMatchObject({ activeCount: 1, recoveryCount: 2, postProofRecoveryIds: [id], contextRecheckIds: ["setting", "card"] });
+  expect(documentsRead).toBe(5);
 });
 
 it("accepts public settings and a lost-response retry", async () => {
