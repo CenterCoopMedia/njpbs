@@ -7,6 +7,7 @@ import { getCollection, type CollectionEntry } from "astro:content";
 import { getImage } from "astro:assets";
 import { renderContentGroups, type RenderedContentGroup } from "../../../packages/content-core/src/content-row-render";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout";
+import { timedSectionIds } from "../../../packages/content-core/src/section-hide";
 import { createReadingSections } from "../../../packages/content-core/src/reading-sections";
 import { generatedHeadingLevelAt, renderBlock } from "../../../packages/content-core/src/content-render";
 import { resolveCmsResponsiveAssets, responsiveImageKey } from "../lib/cms-responsive-image";
@@ -65,11 +66,14 @@ const privacyChoicesHeadingId = (text: string): string | undefined => {
 const sectionHeadingId =
   readingSections &&
   ((text: string, level: number) => readingSections.addHeading(text, level, privacyChoicesHeadingId(text)));
+const timedIds = timedSectionIds(blocks);
 const leaves: RenderedContentGroup[] = [];
 let groups = renderContentGroups(blocks, (block, index) => {
+  // "On this page" and the footer's privacy link never lead to a section that can disappear.
+  const timed = timedIds.has(block.layout?.rowId ?? block.id);
   const leaf = {
     block,
-    id: block.type === "headline" && !sectionHeadingId ? privacyChoicesHeadingId(block.data.text) : undefined,
+    id: block.type === "headline" && !sectionHeadingId && !timed ? privacyChoicesHeadingId(block.data.text) : undefined,
     generatedHeadingLevel: generatedHeadingLevelAt(headingContext, precedingBlocks.length + index),
     html: renderBlock(block, {
       sponsors,
@@ -81,8 +85,8 @@ let groups = renderContentGroups(blocks, (block, index) => {
         (entry.data.assets[assetId]?.mimeType === "application/pdf" ? entry.data.assets[assetId] : null),
       resolveNewsletter: (id) => newsletters.cards.get(id) ?? null,
       generatedHeadingLevel: generatedHeadingLevelAt(headingContext, precedingBlocks.length + index),
-      richTextHeadingId: privacyChoicesHeadingId,
-      sectionHeadingId,
+      richTextHeadingId: timed ? undefined : privacyChoicesHeadingId,
+      sectionHeadingId: timed ? undefined : sectionHeadingId,
       // Composed service pages keep the public page frame's rule: external links open in a new tab.
       externalLinksNewTab: usesServiceComposition(entry.data),
       videoPlaceholder: entry.data.contentMode === "draft",
@@ -117,6 +121,7 @@ const hasTownLookup = visibleBlocks.some((block) => block.type === "town_lookup"
   ]}
   data-cms-page-blocks={entry.data.pageId}
   data-cms-content-mode={entry.data.contentMode}
+  data-timed-sections={blocks.some((block) => block.hideAfter !== undefined) ? "" : undefined}
 >
   <Fragment set:html={readingSections?.renderIndex() ?? ""} />
   {publicGroups.map((item) =>

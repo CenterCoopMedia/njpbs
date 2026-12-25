@@ -12,6 +12,33 @@ function isSorted(values: readonly string[]): boolean {
   return values.every((value, index) => index === 0 || values[index - 1].localeCompare(value) <= 0);
 }
 
+/** After a checked projection lost ended sections: keep only what the remaining figures use. */
+export function datasetFiguresFor(
+  value: DatasetFigures | undefined,
+  blocks: readonly PageBlock[],
+): DatasetFigures | undefined {
+  if (!value) return undefined;
+  const ids = new Set(
+    visibleLayoutBlocks(blocks)
+      .flatMap(figureSelections)
+      .map((figure) => figure.id),
+  );
+  const figures = value.figures.filter((binding) => ids.has(binding.blockId));
+  if (figures.length === value.figures.length) return value;
+  if (figures.length === 0) return undefined;
+  const releases = value.releases.filter((release) =>
+    figures.some(
+      (binding) =>
+        !("withdrawn" in binding) &&
+        binding.datasetId === release.datasetId &&
+        binding.releaseId === release.releaseId &&
+        binding.revision === release.revision &&
+        binding.digest === release.digest,
+    ),
+  );
+  return { figures, releases };
+}
+
 /** Admit one exact, public-only dependency projection for the rendered blocks. */
 export function projectDatasetFigures(
   value: unknown,

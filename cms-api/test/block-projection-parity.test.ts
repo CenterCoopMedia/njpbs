@@ -253,6 +253,12 @@ describe("public block registry parity", () => {
     expect(result.state === "live" && result.page.blocks).toEqual([candidate]);
   });
 
+  it("keeps the hide time of a section through the published Page RPC", async () => {
+    const candidate = { ...block("divider"), hideAfter: "2027-01-01T04:59:00.000Z" };
+    const result = await read("contact", [candidate]);
+    expect(result.state === "live" && result.page.blocks).toEqual([candidate]);
+  });
+
   it.each(["home", "watch", "contact"] as const)("keeps Post-only bio cards out of %s", async (pageId) => {
     await expect(read(pageId, [block("bio_card")])).rejects.toThrow("Invalid projection");
   });
