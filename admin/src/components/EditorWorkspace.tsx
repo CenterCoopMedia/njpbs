@@ -502,6 +502,7 @@ interface EditorWorkspaceProps {
     videos?: PublicationVideoOptions,
   ) => Promise<{
     document: Record<string, unknown>;
+    videosWithoutCaptions?: string[];
     publicReceipt?: PublicRuntimeReceipt | null;
     buildQueued?: boolean;
     transport?: PublishBuildResponse["transport"];
@@ -519,7 +520,7 @@ interface EditorWorkspaceProps {
     baseVersion: number,
     scheduleAt: string,
     videos?: PublicationVideoOptions,
-  ) => Promise<{ document: Record<string, unknown> }>;
+  ) => Promise<{ document: Record<string, unknown>; videosWithoutCaptions?: string[] }>;
   // A block id generator forwarded to the page editor, injected in tests for deterministic
   // ids. Production leaves it unset and the editor uses crypto.randomUUID.
   newId?: () => string;

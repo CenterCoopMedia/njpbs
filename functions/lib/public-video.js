@@ -204,6 +204,9 @@ async function publishSourceVideo({
   actorUid,
   pendingWithdrawalUrls = [],
   publicGeneration = 0,
+  // The captions of the present public copy that stay valid (public-video-captions.js).
+  captions,
+  captionSources,
   now = () => new Date().toISOString(),
   multipart = MULTIPART,
   beforeCopy = async () => {},
@@ -223,6 +226,7 @@ async function publishSourceVideo({
     ...(rendition.web.durationSeconds
       ? { durationSeconds: Math.max(1, Math.round(rendition.web.durationSeconds)) }
       : {}),
+    ...(captions ? { captions } : {}),
   };
   if (!isPublicVideoData(media)) {
     throw new PublicVideoError("The public media origin is not configured for video.", 503);
@@ -245,6 +249,7 @@ async function publishSourceVideo({
     publishedAt: now(),
     publishedBy: actorUid,
     ...(publicGeneration > 0 ? { publicGeneration } : {}),
+    ...(captions ? { captionSources } : {}),
     // Keep deferred withdrawal ownership even on an idempotent scheduled copy.
     // The reference transaction decides when those exact URLs can be removed.
     ...(pendingWithdrawalUrls.length ? { pendingWithdrawalUrls } : {}),
@@ -521,6 +526,7 @@ async function previewVideosCurrent({ tx, firestore, state }) {
 }
 
 module.exports = {
+  IMMUTABLE_CACHE,
   PUBLIC_VIDEO_COLLECTION,
   PUBLIC_VIDEO_OPERATION_MS,
   PublicVideoError,
@@ -528,6 +534,7 @@ module.exports = {
   publicVideoKeys,
   previewVideoState,
   previewVideosCurrent,
+  publicUrl,
   publishSourceVideo,
   samePublicVideoSource,
   withPreviewVideos,

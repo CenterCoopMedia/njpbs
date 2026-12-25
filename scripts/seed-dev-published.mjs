@@ -56,7 +56,16 @@ const DEV_ORIGIN = "https://dev-media.example.org";
 const PAGE_SEED_IDS = new Set(PAGE_SEED_MEDIA.map((seed) => seed.id));
 const MAX_OBJECT_BYTES = 25 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
-const COPY_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "application/pdf", "video/mp4"];
+const COPY_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "application/pdf",
+  "video/mp4",
+  "text/vtt",
+];
 const MAX_TOTAL_BYTES = 5 * 1024 * 1024 * 1024;
 const OMITTED = [
   "Auth users",

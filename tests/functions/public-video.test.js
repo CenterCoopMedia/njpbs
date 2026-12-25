@@ -128,7 +128,15 @@ function memoryFirestore(initial = {}) {
     },
   });
   const firestore = {
-    collection: (collection) => ({ doc: (id) => ref(collection, id) }),
+    collection: (collection) => ({
+      doc: (id) => ref(collection, id),
+      where: (field, _operator, value) => ({
+        get: async () => ({
+          docs: [...docs].filter(([path, data]) => path.startsWith(`${collection}/`) && data[field] === value)
+            .map(([path, data]) => ({ id: path.slice(collection.length + 1), data: () => structuredClone(data) })),
+        }),
+      }),
+    }),
   };
   const tx = {
     get: (docRef) => docRef.get(),
@@ -792,9 +800,62 @@ describe("cmsPublishSourceVideo handler", () => {
     const res = response();
     await handler(request(body), res);
     expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({ success: true, media: storedMedia() });
+    expect(res.body).toEqual({ success: true, media: storedMedia(), approvedCaptions: false });
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(s3ClientFn).toHaveBeenCalledWith(expect.objectContaining({ id: "video-library" }), expect.anything());
     expect(memory.docs.get(`cmsPublicVideos/${ASSET_ID}`)).toMatchObject({ media: storedMedia(), publishedBy: "editor-1" });
+  });
+
+  describe("with approved captions", () => {
+    const MARK = `cmsPublicVideoCaptions/${ASSET_ID}`;
+    const captions = [{ url: `${ORIGIN}/cms-media/video/${ASSET_ID}/${"d".repeat(64)}.vtt`, language: "en-US" }];
+    const captionSources = originalVersionId => ({ originalVersionId, languages: { "en-US": { approvedAt: "2026-09-14T17:00:00.000Z" } } });
+    const transcript = (approvedAt, extra) => {
+      const { sourceId, objectKey, objectVersionId, sizeBytes } = storedAsset();
+      return { assetId: ASSET_ID, sourceId, sourceObjectKey: objectKey, sourceObjectVersionId: objectVersionId, sourceSizeBytes: sizeBytes,
+        languageCode: "en-US", phase: "ready", captionApproval: { contentHash: "a".repeat(64), approvedAt }, ...extra };
+    };
+    async function publish({ record, job }) {
+      const { handler, memory } = setup();
+      if (record) memory.docs.set(`cmsPublicVideos/${ASSET_ID}`, record);
+      if (job) memory.docs.set("mediaSourceTranscriptJobs/one", job);
+      const res = response();
+      await handler(request(body), res);
+      expect(res.statusCode).toBe(200);
+      return { media: res.body.media, approvedCaptions: res.body.approvedCaptions, record: memory.docs.get(`cmsPublicVideos/${ASSET_ID}`), mark: memory.docs.get(MARK),
+        withdrawals: memory.docs.get(`cmsPublicVideoWithdrawals/${ASSET_ID}`) };
+    }
+
+    it("asks for the captions at the first publication, and does not wait for them", async () => {
+      const { media, mark, approvedCaptions } = await publish({ job: transcript("2026-09-14T17:00:00.000Z") });
+      expect(approvedCaptions).toBe(true);
+      expect(media).toEqual(storedMedia());
+      expect(mark).toMatchObject({ compare: true });
+    });
+
+    it("asks for nothing without an approval of this file", async () => {
+      expect((await publish({})).mark).toBeUndefined();
+      expect((await publish({ job: transcript("2026-09-14T17:00:00.000Z", { captionApproval: null }) })).mark).toBeUndefined();
+      expect((await publish({ job: transcript("2026-09-14T17:00:00.000Z", { sourceObjectVersionId: "older" }) })).mark).toBeUndefined();
+    });
+
+    it("keeps the public captions at a new publication, also while a correction waits", async () => {
+      const previous = { media: storedMedia({ captions }), captionSources: captionSources("original-version-id") };
+      const published = await publish({ record: previous, job: transcript("", { captionApproval: null }) });
+      expect(published.media).toEqual(storedMedia({ captions }));
+      expect(published.approvedCaptions).toBe(true);
+      expect(published.record).toMatchObject(previous);
+      expect(published.mark).toBeUndefined();
+      expect(published.withdrawals).toBeUndefined();
+    });
+
+    it.each([
+      ["another original file", { captionSources: captionSources("older-version-id") }],
+      ["a video that was withdrawn", { captionSources: captionSources("original-version-id"), revoked: true }],
+    ])("does not keep the captions of %s", async (_label, extra) => {
+      const published = await publish({ record: { media: storedMedia({ captions }), ...extra } });
+      expect(published.media.captions).toBeUndefined();
+      expect(published.record.captionSources).toBeUndefined();
+    });
   });
 });

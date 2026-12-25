@@ -21,10 +21,10 @@ export const VIDEO_BLOCK_LIMITS = Object.freeze({
 });
 
 /** The languages a transcript can have, each with its own name for the captions menu. */
-const CAPTION_LANGUAGES = { "en-US": "English", "es-US": "Español" } as const;
+export const CAPTION_LANGUAGES = { "en-US": "English", "es-US": "Español" } as const;
 
 export interface PublicVideoCaptions {
-  /** The stored WebVTT file, named by the hash of its approved text. */
+  /** The stored WebVTT file. Each approval has its own address. */
   url: string;
   language: keyof typeof CAPTION_LANGUAGES;
 }

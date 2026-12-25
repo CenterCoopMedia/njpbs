@@ -71,6 +71,29 @@ describe("publishing content that holds a video block (#2751)", () => {
     expect(progress[0]).toBe("Copying video to the public site…");
   });
 
+  it.each([[true, 0], [false, 1]])("names a video without approved captions after the publish (approved: %s)", async (approvedCaptions, missing) => {
+    const fetchMock = stubEndpoints({
+      cmsPublishSourceVideo: { status: 200, body: { success: true, media, approvedCaptions } },
+      cmsSaveContent: saved,
+    });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(<SuccessNoticeProvider routeKey="post-1">
+      <LifecycleActionsPanel baseVersion={7} collection="cmsPosts" documentId="post-1" status="approved"
+        canPublish canArchive canRestore canUnpublish publicationSupported
+        onPublish={(baseVersion, onProgress) => saveContentWithPublicVideos("id-token", {
+          collection: "cmsPosts", id: "post-1", baseVersion, publish: true, document: {},
+        }, { blocks, onProgress })} />
+    </SuccessNoticeProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(screen.getAllByText(/Publication requested/).length).toBeGreaterThan(0));
+    expect(endpointsCalled(fetchMock)).toEqual(["cmsPublishSourceVideo", "cmsSaveContent"]);
+    expect(screen.queryAllByText(/This video has no approved captions\./).length > 0).toBe(missing === 1);
+    const link = screen.queryByRole("button", { name: "Open the video in a new tab" });
+    expect(Boolean(link)).toBe(missing === 1);
+    if (link) fireEvent.click(link);
+    expect(open.mock.calls.map(([url]) => url)).toEqual(missing ? ["/media/videos/video-library?asset=clip-1"] : []);
+  });
+
   it("copies a scroll story video before a schedule save too", async () => {
     const fetchMock = stubEndpoints({
       cmsPublishSourceVideo: { status: 200, body: { success: true, media } },

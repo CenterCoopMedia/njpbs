@@ -1,5 +1,4 @@
 "use strict";
-const { randomUUID } = require("node:crypto");
 const { liveBlogVideoBlocks } = require("./lib/live-blog");
 
 // cmsPublishSourceVideo (#2751): copy one video-library viewing copy and its poster to
@@ -33,13 +32,15 @@ const {
 } = require("./lib/public-video");
 const {
   REQUEST_COLLECTION,
+  releaseWithdrawalOwnership,
   withdrawalRequest,
   createPublicVideoWithdrawalHandler: withdrawalHandler,
   createPublicVideoWithdrawalRecoveryHandler: recoveryHandler,
 } = require("./lib/public-video-withdrawal");
 const { registeredPrincipalFromUserDoc } = require("./lib/principal");
 const { leadVideoBlocks } = require("./lib/post-lead-media");
-const { blockVideoSelections, VIDEO_BLOCK_SOURCE_ID } = require("./lib/video-block");
+const { blockVideoSelections, publicVideoUrls, VIDEO_BLOCK_SOURCE_ID } = require("./lib/video-block");
+const { currentApprovals, keptCaptions, markCaptions, newApprovals } = require("./lib/public-video-captions");
 const { FUNCTION_SERVICE_ACCOUNT, respondWithError } = require("./source-media");
 
 const R2_ACCESS_KEY_ID = defineSecret("CMS_MEDIA_R2_ACCESS_KEY_ID");
@@ -138,29 +139,6 @@ async function currentPublicationPrincipal({ firestore, transaction, actor }) {
   return registeredPrincipalFromUserDoc(firestore, actor.uid, profile, transaction);
 }
 
-// Release only the URLs this copy queued in beforeCopy. A content withdrawal
-// queues only URLs that were already public, which beforeCopy never owns.
-function releaseWithdrawalOwnership(transaction, requestRef, snapshot, protectedUrls) {
-  if (!protectedUrls.length) return true;
-  const request = snapshot.data();
-  if (!Array.isArray(request?.urls) || !protectedUrls.every((url) => request.urls.includes(url))) {
-    // Restore durable intent in a committed transaction before the caller
-    // reports failure; throwing here would roll the repair back too.
-    transaction.set(
-      requestRef,
-      withdrawalRequest(Array.isArray(request?.urls) ? request : null, protectedUrls, Date.now()),
-    );
-    return false;
-  }
-  const remaining = request.urls.filter((url) => !protectedUrls.includes(url));
-  if (remaining.length) {
-    transaction.set(requestRef, { ...request, revision: randomUUID(), urls: remaining });
-  } else {
-    transaction.delete(requestRef);
-  }
-  return true;
-}
-
 function createCmsPublishSourceVideoHandler(deps = {}) {
   const firestore = deps.firestore ?? db;
   const requirePrincipalFn = deps.requirePrincipalFn ?? requirePrincipal;
@@ -217,8 +195,10 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       const r2 = r2Fn();
       const copy = await acquirePublicVideoCopy({ firestore, assetId: asset.id, asset });
       let result;
+      let approvals;
       let ownedUrls = [];
       try {
+        approvals = await currentApprovals(firestore, asset);
         result = await publishSourceVideo({
           firestore,
           asset,
@@ -231,6 +211,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
           actorUid: actor.uid,
           pendingWithdrawalUrls: copy.pendingWithdrawalUrls,
           publicGeneration: copy.publicGeneration,
+          ...keptCaptions(copy.previous, asset),
           beforeCopy: (media) =>
             firestore.runTransaction(async (tx) => {
               const copyRef = firestore.collection("cmsPublicVideos").doc(asset.id);
@@ -243,11 +224,8 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
               // leaves these exact URLs for scheduled withdrawal and cache purge.
               // A same-generation re-publish reuses the live record's URLs. This copy
               // neither exposes them nor may release a content withdrawal queued for them.
-              const live =
-                copy.previous && copy.previous.revoked !== true
-                  ? [copy.previous.media?.url, copy.previous.media?.posterUrl]
-                  : [];
-              ownedUrls = [media.url, media.posterUrl].filter((url) => !live.includes(url));
+              const live = copy.previous?.media && copy.previous.revoked !== true ? copy.previous.media : null;
+              ownedUrls = publicVideoUrls(media).filter((url) => !live || !publicVideoUrls(live).includes(url));
               if (ownedUrls.length) {
                 tx.set(requestRef, withdrawalRequest(currentRequest.data(), ownedUrls, Date.now()));
               }
@@ -278,6 +256,8 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
               );
               if (!releaseWithdrawalOwnership(tx, requestRef, currentRequest, ownedUrls)) return false;
               tx.set(copyRef, record);
+              if (newApprovals(record, asset, approvals).length)
+                markCaptions({ firestore, transaction: tx, assetId: asset.id });
               return true;
             });
             if (!recorded) {
@@ -293,7 +273,11 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
         throw error;
       }
       log.info("published source video", { assetId: asset.id, copied: result.copied, uid: actor.uid });
-      res.status(200).json({ success: true, media: result.media });
+      res.status(200).json({
+        success: true,
+        media: result.media,
+        approvedCaptions: approvals.size > 0 || Boolean(result.media.captions),
+      });
     } catch (error) {
       respondWithError(res, log, "publish source video", error);
     }
