@@ -36,13 +36,16 @@ const test = base.extend({
   }, { scope: "worker" }],
 });
 
-for (const theme of ["public kit", "shared fallback"]) {
-  test.describe(`rendered election results: ${theme}`, () => {
+// A Post colors the headings of its blocks with the text color of the page.
+const post = ".cms-page__blocks .cms-block :is(h2, h3, h4) { color: var(--text); }";
+
+for (const theme of ["dark", "light"]) {
+  test.describe(`rendered election results on a ${theme} page`, () => {
     for (const [state, race] of Object.entries(states)) {
       for (const width of [390, 1280, 1920]) {
         test(`${state} at ${width} px`, async ({ page }) => {
           await page.setViewportSize({ width, height: 1000 });
-          await page.setContent(`<style>${theme === "public kit" ? tokens : ""}\n${css}\n${prose}</style><div class="cms-page__blocks"><div class="cms-block cms-block--election_results">${renderElectionResults(state, { races: [race] })}</div></div>`);
+          await page.setContent(`<html data-theme="${theme}"><style>${tokens}\n${css}\n${prose}\n${post}</style><div class="cms-page__blocks"><div class="cms-block cms-block--election_results">${renderElectionResults(state, { races: [race] })}</div></div>`);
           await page.locator(".election-results__explainer summary").click();
           await page.locator(".election-results__details summary").click();
           expect(await page.locator(".election-results__candidates").evaluate(element => getComputedStyle(element).paddingLeft)).toBe("0px");

@@ -522,7 +522,8 @@ describe("theme maps set every role for both themes", () => {
   // The blocks printed on white read the light map in dark mode: a heading that a
   // Post colors with --text stays dark on the paper.
   it("keeps the paper frame light in each rule that sets theme colors", () => {
-    const paper = rules.filter((rule) => rule.selector.includes(":where(.election-results:not(.election-map))"));
+    const frame = ":where(.election-results:not(.election-map))";
+    const paper = rules.filter((rule) => rule.selector.includes(frame));
     expect(paper).toHaveLength(3);
   });
 
