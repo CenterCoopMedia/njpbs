@@ -22,13 +22,6 @@
   font-family: var(--results-font);
   container-type: inline-size;
 }
-/* The block is printed on white in both themes, so the text, line and focus
-   colors that a Post gives its content take their light values here. */
-.election-results:not(.election-map) {
-  --text: var(--color-print-ink);
-  --line: var(--color-light-line);
-  --focus-outline: 3px solid var(--color-light-link);
-}
 .election-results [data-election-results-content] {
   display: grid;
   gap: 1.5rem;

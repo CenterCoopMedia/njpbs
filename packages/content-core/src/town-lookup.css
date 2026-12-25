@@ -1,7 +1,7 @@
 .town-lookup {
   min-width: 0;
   max-width: 100%;
-  color: var(--color-text-on-surface, #172033);
+  color: var(--color-text-on-surface);
   container-type: inline-size;
 }
 .town-lookup [hidden] {
@@ -52,13 +52,13 @@
 }
 .town-lookup :is(th, td) {
   padding: 0.75rem;
-  border-bottom: 1px solid var(--color-border, #d6deea);
+  border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
 }
 .town-lookup thead {
-  background: var(--color-surface-panel, #f1f4f8);
+  background: var(--color-surface-panel);
 }
 .town-lookup th {
   font-weight: 700;
@@ -75,7 +75,7 @@
 .town-lookup__map {
   margin: 0;
   padding: 0.75rem;
-  background: var(--color-surface-panel, #f1f4f8);
+  background: var(--color-surface-panel);
   text-align: center;
 }
 .town-lookup__map svg {
@@ -84,18 +84,18 @@
   display: block;
 }
 .town-lookup__counties {
-  fill: var(--color-surface-page, #fff);
-  stroke: var(--color-text-on-surface, #172033);
+  fill: var(--color-surface-page);
+  stroke: var(--color-text-on-surface);
   stroke-width: 1;
 }
 .town-lookup__highlight {
-  fill: var(--color-link, #284bff);
-  stroke: var(--color-text-on-surface, #172033);
+  fill: var(--color-link);
+  stroke: var(--color-text-on-surface);
   stroke-width: 2;
 }
 .town-lookup__marker {
   fill: none;
-  stroke: var(--color-text-on-surface, #172033);
+  stroke: var(--color-text-on-surface);
   stroke-width: 2;
 }
 .town-lookup__map figcaption {
@@ -107,7 +107,7 @@
   font-size: 0.8rem;
 }
 .town-lookup a {
-  color: var(--color-link, #2047c7);
+  color: var(--color-link);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
@@ -125,7 +125,7 @@
   max-width: 100%;
   overflow: auto;
   max-height: 36rem;
-  border: 1px solid var(--color-border-strong, #bac4d4);
+  border: 1px solid var(--color-border-strong);
 }
 .town-lookup__all table {
   min-width: 80rem;
@@ -136,19 +136,19 @@
 }
 .town-lookup footer {
   margin-top: 1rem;
-  border-top: 1px solid var(--color-border, #d6deea);
+  border-top: 1px solid var(--color-border);
   overflow-wrap: anywhere;
 }
 .town-lookup :is(a, summary, [tabindex]):focus-visible {
-  outline: var(--focus-outline, 3px solid #284bff);
+  outline: var(--focus-outline);
   outline-offset: 3px;
 }
 .town-trends {
-  --trend-democratic: var(--color-data-hub-series, #9db1ff);
-  --trend-republican: var(--color-data-hub-negative-text, #ffbfbd);
+  --trend-democratic: var(--color-data-hub-series);
+  --trend-republican: var(--color-data-hub-negative-text);
   grid-column: 1 / -1;
   min-width: 0;
-  border-top: 1px solid var(--color-border, #d6deea);
+  border-top: 1px solid var(--color-border);
   padding-top: 1.25rem;
 }
 .town-lookup .town-trends :is(h3, h4, h5, h6) {
@@ -178,8 +178,8 @@
 .town-trends__charts figure {
   margin: 0;
   padding: 0.75rem 0.5rem 0.15rem;
-  background: var(--color-data-hub-chart-panel, #0e1223);
-  color: var(--color-data-hub-strong-text, #f7f8ff);
+  background: var(--color-data-hub-chart-panel);
+  color: var(--color-data-hub-strong-text);
 }
 .town-trends__charts figcaption {
   text-align: center;
@@ -191,7 +191,7 @@
   height: auto;
 }
 .town-trends__charts line {
-  stroke: var(--color-data-hub-chart-edge, #606579);
+  stroke: var(--color-data-hub-chart-edge);
 }
 .town-trends__charts text {
   fill: currentColor;
@@ -204,7 +204,7 @@
 }
 .town-trends__charts :is(circle, rect) {
   fill: currentColor;
-  stroke: var(--color-data-hub-chart-panel, #0e1223);
+  stroke: var(--color-data-hub-chart-panel);
 }
 .town-trends__charts .town-trends__democratic {
   color: var(--trend-democratic);
