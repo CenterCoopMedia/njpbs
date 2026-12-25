@@ -102,8 +102,8 @@ function markerNumbers(text: string): MarkerNumbers {
   const letters = LETTER_MARKER.exec(text)?.[1].toLowerCase();
   if (!letters) return {};
   const numbers: MarkerNumbers = {};
-  // Word counts "z" and then "aa", "bb", "cc".
-  if (/^(.)\1*$/.test(letters)) numbers.a = (letters.length - 1) * 26 + letters.charCodeAt(0) - 96;
+  // After "z", Word counts "aa", "bb", "cc" and a web list counts "aa", "ab", "ac", so those markers stay in the text.
+  if (letters.length === 1) numbers.a = letters.charCodeAt(0) - 96;
   if (ROMAN.test(letters)) {
     const values = Array.from(letters, (letter) => ROMAN_VALUES[letter]);
     numbers.i = values.reduce((sum, value, index) => sum + (value < (values[index + 1] ?? 0) ? -value : value), 0);

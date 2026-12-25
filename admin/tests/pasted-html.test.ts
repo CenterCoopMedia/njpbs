@@ -118,7 +118,8 @@ describe("pasting into a rich-text field", () => {
     ["v)", "w)", '<ol start="22" type="a">'],
     ["v)", "vi)", '<ol start="5" type="i">'],
     ["C.", "D.", '<ol start="3" type="A">'],
-    ["(aa)", "(bb)", '<ol start="27" type="a">'],
+    ["z)", "aa)", '<ol start="26" type="a"><li><p>First</p></li></ol><p>aa) Next</p>'],
+    ["(bb)", "(cc)", "<p>(bb) First</p><p>(cc) Next</p>"],
     ["XIV.", "", '<ol start="14" type="I">'],
     ["2.3.", "2.4.", "<p>2.3. First</p>"],
     ["First", "Second", "<p>First First</p>"],
@@ -142,6 +143,26 @@ describe("pasting into a rich-text field", () => {
   it("keeps lines of a cell apart", () => {
     const html = "<table><tr><td>Town<div>County</div></td><td>2027</td></tr><tr><td>12<br>34</td><td>5</td></tr></table>";
     expect(markPastedTables(html)?.tables[0].csv).toBe('"Town\nCounty",2027\n"12\n34",5');
+  });
+
+  it("keeps an empty header row for staff to fill in, and drops empty data rows", () => {
+    const table = (...rows: string[]) => markPastedTables(`<table>${rows.join("")}</table>`)?.tables[0];
+    const row = (a: string, b: string) => `<tr><td>${a}</td><td>${b}</td></tr>`;
+    expect(table(row("", ""), row("Newark", "898"), row("", ""), row("Trenton", "240"))?.csv).toBe('"",""\nNewark,898\nTrenton,240');
+    expect(table("<tr><td colspan=2>Aid</td></tr>", row("", ""), row("Newark", "898"), row("Trenton", "240")))
+      .toEqual({ title: "Aid", csv: '"",""\nNewark,898\nTrenton,240' });
+  });
+
+  it("keeps a horizontal rule beside a pasted table", () => {
+    editor = new Editor({ extensions: richTextExtensions({}), content: "<hr><p></p>" });
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    const row = "<tr><td>Town</td><td>Budget</td></tr>";
+    const marked = markPastedTables(`<table>${row + row}</table>`)!;
+    editor.view.pasteHTML(marked.html);
+    expect(splitAtTables(editor.state.doc, marked.tables)).toEqual([
+      { type: "doc", content: [{ type: "horizontalRule" }] },
+      marked.tables[0],
+    ]);
   });
 
   it("goes on counting a list that a table divides", () => {

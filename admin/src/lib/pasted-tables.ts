@@ -4,7 +4,11 @@
 // document is cut at the marks.
 import type { Node as DocumentNode, ResolvedPos } from "@tiptap/pm/model";
 import { DATA_TABLE_FIELD_LIMITS, parseDataTableDraft } from "../../../packages/content-core/src/data-table";
-import type { RichTextDoc, RichTextNode } from "../../../packages/content-core/src/content-model";
+import {
+  richTextRendersEmpty,
+  type RichTextDoc,
+  type RichTextNode,
+} from "../../../packages/content-core/src/content-model";
 import { serializeDataTable } from "./data-table-grid";
 import { typeWordMarkers } from "./pasted-html";
 
@@ -49,11 +53,14 @@ function readTable(table: HTMLTableElement): PastedTable | null {
       grid[rowIndex][column] = cellText(cell);
     }
   }
-  const rows = grid.filter((row) => row.some(Boolean));
+  const filled = (row: string[]) => row.some(Boolean);
   // A first row that is one cell over all columns names the table.
   const over = table.rows[0]?.cells;
-  const named = over?.length === 1 && over[0].colSpan > 1 && rows.length > 2 && rows[0] === grid[0];
-  const title = table.caption ? cellText(table.caption) : named ? rows.shift()![0] : "";
+  const named = over?.length === 1 && over[0].colSpan > 1 && grid.slice(1).filter(filled).length > 1;
+  const name = named ? grid.shift()![0] : "";
+  const title = table.caption ? cellText(table.caption) : name;
+  // Empty data rows go. An empty header row stays for staff to fill in, so the first data row does not become the header.
+  const rows = grid.filter((row, index) => index === 0 || filled(row));
   const columns = Array.from({ length: Math.max(0, ...rows.map((row) => row.length)) }, (_, index) => index).filter(
     (column) => rows.some((row) => row[column]),
   );
@@ -105,8 +112,9 @@ export function splitAtTables(document: DocumentNode, tables: readonly PastedTab
   const parts: PastedPart[] = [];
   const pushText = (from: number, to?: number) => {
     const text = document.cut(from, to);
-    if (!text.textContent.trim()) return;
+    if (!text.childCount) return;
     const json = text.toJSON() as RichTextDoc;
+    if (richTextRendersEmpty(json)) return;
     parts.push(json);
     // A numbered list that goes on after a table keeps its numbers.
     const $from = document.resolve(from);
