@@ -78,7 +78,7 @@ export async function copySpotlightArchiveMedia({
     (await firestore.collection(ARCHIVE_MEDIA).get()).docs.map((doc) => [doc.id, doc.data().record]),
   );
   const library = await firestore.collection("media_assets").where("archiveImport.source", "==", source).get();
-  const inLibrary = new Set(library.docs.map((doc) => doc.id));
+  const inLibrary = new Map(library.docs.map((doc) => [doc.id, doc.data()]));
   // WordPress shows the files of a published story, the files that its text names, and files that
   // were uploaded without a story.
   const published = rows.filter(({ kind, sourceStatus }) => kind === "story" && sourceStatus === "publish");
@@ -115,9 +115,9 @@ export async function copySpotlightArchiveMedia({
       return report({ postId: row.postId, action: "review", reason });
     };
     if (!isPublic(row)) return review("not-public");
-    const held = stored.get(assetId);
+    const held = stored.get(assetId) ?? inLibrary.get(assetId);
     if (
-      inLibrary.has(assetId) ||
+      inLibrary.get(assetId)?.archiveImport.revisionSha256 === row.revision.sha256 ||
       (held && held.sizeBytes === size && held.archiveImport.revisionSha256 === row.revision.sha256)
     ) {
       counts.alreadyStored++;
@@ -131,7 +131,7 @@ export async function copySpotlightArchiveMedia({
     if (reason) return review(reason);
     // The stored original cannot be replaced, and a second one would not count toward the limit.
     if (held && held.contentHash !== claim.contentHash) return review("original-changed");
-    const added = held ? 0 : size;
+    const added = stored.has(assetId) ? 0 : size;
     if (counts.bytes + added > maxTotalBytes) throw new ArchiveInputError("The copy would pass the storage limit.");
     counts.bytes += added;
     if (apply) {

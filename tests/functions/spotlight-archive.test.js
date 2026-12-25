@@ -35,11 +35,11 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-/** The fixture with changes to its stories, by their WordPress ids. */
+/** The fixture with changes to its stories, files and authors, by their WordPress ids. */
 async function writeChanged(path, changes) {
   const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n").map(line => {
     const { revision, ...row } = JSON.parse(line);
-    if (row.kind !== "story" || !changes[row.postId]) return line;
+    if (!changes[row.postId]) return line;
     const story = { ...row, ...changes[row.postId] };
     const canonical = JSON.stringify(Object.fromEntries(Object.entries(story).sort(([a], [b]) => (a < b ? -1 : 1))));
     return JSON.stringify({ ...story, revision: { ...revision, sha256: createHash("sha256").update(canonical).digest("hex") } });
@@ -346,6 +346,29 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   expect(await call({ action: "edit", id })).toEqual({ code: 200, value: { id, created: true } });
   const [asset] = (await firestore.collection("media_assets").get()).docs;
   expect(asset.data()).toMatchObject({ id: assets[0].id, lifecycle: "active", thumbnailStatus: "retryable" });
+
+  // The caption changes on the old site. Another story keeps the photo, and the library keeps its words.
+  const file = join(uploads, "caption.ndjson");
+  await writeChanged(file, { 63: { excerpt: "A new caption" }, 64: { sourceStatus: "publish", title: "Next story",
+    html: "<p>Text</p>", authorLogin: "reporter", postDate: "2020-06-01T08:00:00", postDateUtc: "2020-06-01T12:00:00Z",
+    featuredAttachmentId: "63" } });
+  const again = () => copySpotlightArchiveMedia({ firestore, file, originals: uploads, apply: true,
+    getStorage: () => storage, publicOrigin: "https://media.njpbs.org" });
+  const load = async () => {
+    await importSpotlightArchive({ firestore, file, apply: true });
+    return (await firestore.doc("spotlightArchiveStories/wp-example-news-64/mediaUsage/published").get()).data().assetIds;
+  };
+  expect(await again()).toMatchObject({ copied: 1, review: {} });
+  expect(await again()).toMatchObject({ copied: 0, alreadyStored: 1 });
+  expect(await load()).toEqual([asset.id]);
+  expect((await asset.ref.get()).data()).toEqual(asset.data());
+  // The library also has files from before the archive copy.
+  await firestore.doc(`spotlightArchiveMedia/${asset.id}`).delete();
+  expect(await again()).toMatchObject({ copied: 1, review: {} });
+  expect(await load()).toEqual([asset.id]);
+  // A photo that staff removed stays removed.
+  await asset.ref.update({ lifecycle: "trashed" });
+  expect(await load()).toEqual([]);
   await rm(uploads, { recursive: true });
 });
 
