@@ -23,12 +23,10 @@ const suppliers = {
 
 test("development deployment inputs come from named repository variables without literal fallbacks", () => {
   const seen = new Set();
-  for (const name of ["cms-dev-deploy.yml", "cms-dev-publish.yml"]) {
-    for (const [, key, expression] of read(name).matchAll(/^\s+([A-Z][A-Z0-9_]+): (.+)$/gm)) {
-      if (!Object.hasOwn(suppliers, key)) continue;
-      assert.ok(expression.trim() === `\${{ vars.${suppliers[key]} }}`, `${name} supplies ${key} from its configured variable`);
-      seen.add(key);
-    }
+  for (const [, key, expression] of read("cms-dev-deploy.yml").matchAll(/^\s+([A-Z][A-Z0-9_]+): (.+)$/gm)) {
+    if (!Object.hasOwn(suppliers, key)) continue;
+    assert.ok(expression.trim() === `\${{ vars.${suppliers[key]} }}`, `cms-dev-deploy.yml supplies ${key} from its configured variable`);
+    seen.add(key);
   }
   assert.deepEqual([...seen].sort(), Object.keys(suppliers).sort());
 });

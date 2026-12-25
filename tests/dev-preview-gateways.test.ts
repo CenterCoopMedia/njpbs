@@ -21,7 +21,7 @@ const previousVersion = '33333333-3333-4333-8333-333333333333';
 const environment = () => ({ CANONICAL_GITHUB_REPOSITORY: "CenterCoopMedia/njpbs", CANONICAL_GITHUB_REPOSITORY_ID: "1442374012", GITHUB_REF: 'refs/heads/main', GITHUB_REPOSITORY: 'CenterCoopMedia/njpbs', GITHUB_REPOSITORY_ID: '1442374012',
   GITHUB_WORKFLOW_REF: 'CenterCoopMedia/njpbs/.github/workflows/cms-dev-deploy.yml@refs/heads/main',
   DEPLOY_SHA: sha, GITHUB_WORKFLOW_SHA: sha, GITHUB_SHA: sha, GITHUB_ACTOR: 'fixture-owner', GITHUB_TRIGGERING_ACTOR: 'fixture-owner', RUNNER_ENVIRONMENT: 'github-hosted',
-  CMS_DEV_PUBLISH_ENABLED: 'false', CMS_DEV_ACCESS_ORIGIN: 'https://fixture.cloudflareaccess.com', CLOUDFLARE_ACCOUNT_ID: account, DEV_PREVIEW_ACCESS_AUDIENCE: audience,
+  CMS_DEV_ACCESS_ORIGIN: 'https://fixture.cloudflareaccess.com', CLOUDFLARE_ACCOUNT_ID: account, DEV_PREVIEW_ACCESS_AUDIENCE: audience,
   CMS_DEPLOY_OWNER: 'fixture-owner',
   CLOUDFLARE_API_TOKEN: 'fixture-token', PATH: process.env.PATH, HOME: process.env.HOME });
 
@@ -292,10 +292,10 @@ describe('isolated dev exact-preview gateway release', () => {
     const boundary = provider('anonymous-content');
     await expect(deployDevPreviewGateways({ ...boundary, env: environment(), log: () => undefined })).rejects.toThrow();
   });
-  it('refreshes only existing owned gateways during a routine deploy with publication active', async () => {
+  it('refreshes only existing owned gateways during a routine deploy', async () => {
     const boundary = provider();
     const receipt = await deployDevPreviewGateways({ ...boundary,
-      env: { ...environment(), CMS_DEV_PUBLISH_ENABLED: 'true' }, log: () => undefined });
+      env: environment(), log: () => undefined });
     expect(receipt.signedOutRefusalVerified).toBe(true);
     expect(boundary.writes).toEqual([]);
     expect(boundary.staged()).toBe(2);
@@ -303,7 +303,7 @@ describe('isolated dev exact-preview gateway release', () => {
   it('refuses hostname creation', async () => {
     const boundary = provider('unowned');
     await expect(deployDevPreviewGateways({ ...boundary,
-      env: { ...environment(), CMS_DEV_PUBLISH_ENABLED: 'true' }, log: () => undefined })).rejects.toThrow();
+      env: environment(), log: () => undefined })).rejects.toThrow();
     expect(boundary.staged()).toBe(0);
     expect(boundary.writes).toEqual([]);
   });

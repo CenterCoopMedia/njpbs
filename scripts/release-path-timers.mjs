@@ -21,7 +21,6 @@ const TRACKED = new Set(
 // recovery functions, and the dev and production deploy workflows.
 const RELEASE_ENTRIES = [
   ".github/workflows/cms-dev-deploy.yml",
-  ".github/workflows/cms-dev-publish.yml",
   ".github/workflows/cms-deploy.yml",
   ".github/workflows/promote.yml",
   ".github/workflows/publisher-image.yml",

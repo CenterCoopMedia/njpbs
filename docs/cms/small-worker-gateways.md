@@ -8,11 +8,9 @@ Use the [CMS release](deploy.md#releases) for source handling.
 
 The development public Worker is reachable through `DEV_PUBLIC` after the staff
 gateway's admission. It has no public route, workers.dev URL or preview URL.
-`cms-dev-publish.yml` owns the existing development publication queue, frozen
-inputs and non-cancelling writer concurrency. Its exact paths/events are in
-the [workflow](../../.github/workflows/cms-dev-publish.yml). Wiki-only changes do
-not publish because that artifact omits the wiki. Internal guide/design previews
-remain CI artifacts; development publication excludes them and analytics.
+The [release command](deploy.md#releases) is its only writer. Internal
+guide/design previews remain CI artifacts; the development site excludes them
+and analytics.
 
 Development Admin is a separate Pages artifact. Its public-site origin must
 match the configured staff gateway. Credentialed Home-source/receipt CORS admits

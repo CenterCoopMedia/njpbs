@@ -113,7 +113,6 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   // Lock that guarantee here per workflow: a future reorder or rebuild that
   // defeats it would otherwise stay green in every other test.
   const ci = readWorkflow("ci.yml");
-  const devPublish = readWorkflow("cms-dev-publish.yml");
   const adminCi = readWorkflow("admin-ci.yml");
   const firebaseCi = readWorkflow("firebase-ci.yml");
   const packageJsonSource = read("../package.json");
@@ -148,18 +147,6 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     expectOrdered(steps, scan, runs(/^\s*npm --prefix \S+ ci\b/m));
     expectOrdered(steps, scan, runs("node --test candidate/.github/scripts/report-code-health.test.mjs"));
     expectOrdered(steps, scan, runs("node candidate/.github/scripts/report-code-health.mjs"));
-  });
-
-  it("scans each dev publication job before executing repository code", () => {
-    for (const name of ["prepare", "build", "finalize"]) {
-      const steps = stepsOf(devPublish, name);
-      const beforeScan = steps.slice(0, stepIndex(steps, runs("node .github/scripts/metered-api-scan.mjs")));
-      for (const step of beforeScan) {
-        expect(step.run ?? "", name).not.toContain("site/scripts/");
-        expect(step.run ?? "", name).not.toContain("node <<");
-      }
-      expectInstallHooksDisabled(steps);
-    }
   });
 
   it("runs source-policy guards before either package consumer", () => {

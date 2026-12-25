@@ -305,8 +305,8 @@ export async function run({ env = process.env, fetchImpl = fetch, spawn = spawnS
     "This operator requires the main-only workflow dispatch context",
   );
   requireState(
-    env.GATEWAY_PREREQUISITES_VERIFIED === "true" && ["", "false"].includes(env.CMS_DEV_PUBLISH_ENABLED ?? ""),
-    "Hold dev writers, drain old runs, verify runbook prerequisites, and keep dev publication disabled",
+    env.GATEWAY_PREREQUISITES_VERIFIED === "true",
+    "Hold dev writers, drain old runs and verify runbook prerequisites",
   );
   const mode = env.GATEWAY_MODE;
   // Route transfers now require the bounded restore guard, including callers

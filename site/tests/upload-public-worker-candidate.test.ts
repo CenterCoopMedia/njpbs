@@ -2,11 +2,7 @@
 
 import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  main,
-  retryWorkerVersionReceipt,
-  uploadCloudflareReleaseCandidate,
-} from "../scripts/upload-public-worker-candidate";
+import { retryWorkerVersionReceipt, uploadCloudflareReleaseCandidate } from "../scripts/upload-public-worker-candidate";
 import { findExactRecentWorkerVersion } from "../src/lib/public-worker-version-recovery";
 import {
   publicPostRendererRelease,
@@ -107,15 +103,6 @@ it("refuses a runner upload whose Firebase account belongs to another project be
 });
 
 describe("public Worker candidate recovery", () => {
-  it("validates the CLI pilot environment before credentials or upload", async () => {
-    vi.stubEnv("NO_BUILD_POST_ID", "pilot-post");
-    vi.stubEnv("NO_BUILD_POST_ENABLED", "true");
-    vi.stubEnv("NO_BUILD_POST_BACKGROUND_BUCKET", undefined);
-    await expect(main(["/unused/artifact.json", "/unused/prepared.json"])).rejects.toThrow(
-      "The instant publication configuration is invalid",
-    );
-  });
-
   it("retries a delayed Cloudflare version receipt without another upload", async () => {
     let attempts = 0;
     const delays: number[] = [];

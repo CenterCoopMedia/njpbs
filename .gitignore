@@ -153,8 +153,6 @@ site/.public-post-renderer/
 site/.public-page-static-fixtures/
 site/.public-page-renderer/
 
-# Private frozen inputs and retained artifacts for the dev publisher.
-/dev-publication/
 /site/.public-page-fixture-cache/
 /site/.public-post-fixture-cache/
 

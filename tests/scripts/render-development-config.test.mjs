@@ -46,8 +46,8 @@ test("validates every named supplier before rendering, with value-free diagnosti
   assert.throws(() => developmentValues({ ...inputs, CMS_LOCAL_PUBLICATION_OWNER: "cloudflare" }));
 });
 
-test("deploy and publish map identical repository variables and render before target-dependent commands", () => {
-  for (const filename of ["cms-dev-deploy.yml", "cms-dev-publish.yml"]) {
+test("deploy maps the repository variables and renders before target-dependent commands", () => {
+  for (const filename of ["cms-dev-deploy.yml"]) {
     const workflow = parse(readFileSync(join(root, ".github/workflows", filename), "utf8"));
     const supplied = {};
     for (const name of Object.keys(inputs)) {
@@ -58,7 +58,7 @@ test("deploy and publish map identical repository variables and render before ta
       const steps = job.steps ?? [], render = steps.findIndex(step => step.run?.includes("render-development-config.mjs"));
       assert.ok(render >= 0, `${filename} job lacks render`);
       // Recovery provenance admission does not read deployment target pins.
-      const target = steps.findIndex(step => /assert-dev-cms-targets|cms-dev-publication/.test(step.run ?? ""));
+      const target = steps.findIndex(step => /assert-dev-cms-targets/.test(step.run ?? ""));
       if (target >= 0) assert.ok(render < target);
       const selectedSource = steps.findIndex(step => step.id === "source");
       if (selectedSource >= 0) assert.ok(steps.slice(selectedSource + 1).some(step => step.run?.includes("render-development-config.mjs")));

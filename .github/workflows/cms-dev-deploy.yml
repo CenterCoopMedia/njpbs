@@ -114,10 +114,6 @@ jobs:
           node "$RUNNER_TEMP/configuration-render-gate/scripts/render-development-config.mjs" --root "$GITHUB_WORKSPACE"
       - name: Check exact dev targets and configs
         run: node scripts/assert-dev-cms-targets.mjs
-      - name: Require the dev publication hold before mutation
-        env:
-          CMS_DEV_PUBLISH_ENABLED: ${{ vars.CMS_DEV_PUBLISH_ENABLED }}
-        run: test "$CMS_DEV_PUBLISH_ENABLED" = false
       - name: Require the signed-in preview smoke inputs before deployment
         env:
           CMS_PREVIEW_SMOKE_CREDENTIAL: ${{ secrets.CMS_PREVIEW_SMOKE_CREDENTIAL }}
@@ -143,7 +139,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEV_WORKER_TOKEN }}
           DEV_PREVIEW_ACCESS_AUDIENCE: ${{ vars.DEV_PREVIEW_ACCESS_AUDIENCE }}
-          CMS_DEV_PUBLISH_ENABLED: ${{ vars.CMS_DEV_PUBLISH_ENABLED }}
         run: node scripts/deploy-dev-preview-gateways.mjs "$RUNNER_TEMP/dev-preview-gateway-receipt.json"
       - name: Retain safe dev preview gateway receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -22,17 +22,3 @@ export async function settleRefusedDeployment<T>(
   }
   return settle();
 }
-
-/** The error for a development lease that this run did not get: what holds it, and how to check it again. */
-export function devLeaseError(acquisition: {
-  outcome: string;
-  reconcilingWrite?: string;
-  reconcilingBuildBatchId?: string;
-}): string {
-  const { outcome, reconcilingWrite, reconcilingBuildBatchId } = acquisition;
-  const holder = reconcilingBuildBatchId
-    ? `. Batch ${reconcilingBuildBatchId} holds it, and its deployment write is ${reconcilingWrite ?? "unknown"}`
-    : "";
-  const check = outcome === "busy" ? ". Check it again with: node scripts/check-release-drift.mjs development" : "";
-  return `The generic dev deployment lease is ${outcome}${holder}${check}`;
-}

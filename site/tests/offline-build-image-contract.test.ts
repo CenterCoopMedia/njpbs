@@ -19,7 +19,7 @@ it("requires the shared offline signal on every sandbox builder entry point", ()
   const builders = [...sources(path.join(site, "scripts")), ...sources(path.join(site, "../scripts"))].filter((file) =>
     /bwrap|--unshare-(?:all|net)|privatePreviewSandbox\(/.test(readFileSync(file, "utf8")),
   );
-  expect(builders.length).toBeGreaterThanOrEqual(4);
+  expect(builders.length).toBeGreaterThanOrEqual(3);
   for (const file of builders) {
     const source = readFileSync(file, "utf8");
     if (file.endsWith("cms-preview-operator-checks.ts")) {

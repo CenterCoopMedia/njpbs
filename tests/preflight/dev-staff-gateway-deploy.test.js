@@ -92,7 +92,7 @@ function fixture(options = {}) {
     GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch',
     GITHUB_REPOSITORY: 'CenterCoopMedia/njpbs', GITHUB_SHA: sha,
     GATEWAY_MODE: 'stage', GATEWAY_VERSION_ID: versionId,
-    GATEWAY_PREREQUISITES_VERIFIED: 'true', CMS_DEV_PUBLISH_ENABLED: 'false',
+    GATEWAY_PREREQUISITES_VERIFIED: 'true',
     CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: 'fixture-token-not-a-secret',
     DEV_ACCESS_AUDIENCE: audience, CMS_DEV_ACCESS_ORIGIN: 'https://fixture.cloudflareaccess.com', ...options.env,
   };
@@ -334,7 +334,7 @@ describe('isolated dev gateway deployment boundary', () => {
     { GITHUB_REF: 'refs/heads/feature' }, { GITHUB_EVENT_NAME: 'push' },
     { GITHUB_REPOSITORY: 'other/repo' }, { GATEWAY_MODE: 'anything' },
     { GATEWAY_MODE: 'transfer' }, { GATEWAY_PREREQUISITES_VERIFIED: 'false' },
-    { CMS_DEV_PUBLISH_ENABLED: 'true' }, { DEV_ACCESS_AUDIENCE: '' },
+    { DEV_ACCESS_AUDIENCE: '' },
     { CLOUDFLARE_ACCOUNT_ID: 'f'.repeat(32) }, { CLOUDFLARE_API_TOKEN: '' },
   ])('refuses an unsafe dispatch context before any network call: %j', async env => {
     const f = fixture({ env });
