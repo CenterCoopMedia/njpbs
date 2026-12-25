@@ -70,7 +70,13 @@ export function programImagePath(value: unknown): value is string {
     !/%(?:2f|5c|00)/i.test(value)
   );
 }
+/** A file that the media library keeps for this original: the original itself or a recorded small file. */
+export function isLibraryFile(url: unknown, original: { url: string }): boolean {
+  return typeof url === "string" && url.startsWith(original.url.slice(0, original.url.lastIndexOf("/") + 1));
+}
+/** The built files of one image, or its own address when the media library serves it. */
 export function programImageReferences(image: PreparedProgramImage): string[] {
+  if (!programImagePath(image.url)) return [image.url];
   const paths = [image.url];
   for (const srcset of [image.srcset, ...(image.sources ?? []).map((source) => source.srcset)]) {
     if (!srcset) continue;
@@ -100,6 +106,21 @@ function descriptor(
       value.srcset !== undefined ||
       value.sizes !== undefined ||
       value.sources !== undefined
+    )
+      refuse();
+    return;
+  }
+  // The build had no copy of this picture. The page shows the files of the media library.
+  if (isLibraryFile(value.url, original)) {
+    const { srcset, sizes } = value;
+    if (
+      value.sources !== undefined ||
+      (srcset === undefined) !== (sizes === undefined) ||
+      (srcset !== undefined &&
+        (typeof srcset !== "string" ||
+          srcset.length > 16_384 ||
+          !srcset.split(", ").every((file) => isLibraryFile(file, original)))) ||
+      (sizes !== undefined && (typeof sizes !== "string" || sizes.length > 1_000))
     )
       refuse();
     return;
@@ -230,7 +251,7 @@ export function assertProgramImageCatalog(
       const paths = programImageReferences(entry[role]);
       let size = 0;
       for (const path of paths) {
-        if (path === program.keyArt.url && program.keyArt.mimeType === "image/gif") continue;
+        if (isLibraryFile(path, program.keyArt)) continue;
         const file = fileMap.get(path);
         if (!file) refuse("program_image_integrity");
         references.add(path);

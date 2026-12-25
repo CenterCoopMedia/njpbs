@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { resolveCmsResponsiveImage, setUncopiedImages } from "../src/lib/cms-responsive-image";
 import {
   assertProgramImageCatalog,
   verifyProgramImageCatalog,
@@ -109,5 +110,42 @@ describe("private prepared Program image catalog", () => {
     value.programs[0].grid.url = "/_astro/a.jpg";
     value.programs[0].grid.srcset = "/_astro/a.jpg 960w";
     await verifyProgramImageCatalog(validate(value));
+  });
+  it("accepts a picture that the build did not copy, with its media library files", async () => {
+    const address = `https://media.njpbs.org/cms-media/general/asset/${"c".repeat(64)}`;
+    const keyArt = { ...original, url: `${address}.jpg`, mimeType: "image/jpeg", width: 4000, height: 3000 };
+    const thumbnails = [480, 960, 1600].map((width) => ({
+      url: `${address.replace("asset/", "asset/thumbs/")}-w${width}.webp`,
+      width,
+      height: (width * 3) / 4,
+    }));
+    setUncopiedImages(new Set([keyArt.url]));
+    const [content, grid] = await Promise.all(
+      (["content", "grid"] as const).map((placement) =>
+        resolveCmsResponsiveImage({ ...keyArt, thumbnails }, placement, () => Promise.reject(new Error("not copied"))),
+      ),
+    ).finally(() => setUncopiedImages());
+    const describeImage = ({ url, mimeType, width, height, credit, srcset, sizes }: typeof content) => ({
+      url,
+      mimeType,
+      width,
+      height,
+      ...(credit === undefined ? {} : { credit }),
+      srcset,
+      sizes,
+    });
+    expect(content.srcset).toContain("-w1600.webp 1600w");
+    const value = {
+      ...fixture(),
+      files: [],
+      programs: [
+        { ...fixture().programs[0], original: keyArt, content: describeImage(content), grid: describeImage(grid) },
+      ],
+    };
+    const check = (input: unknown) => assertProgramImageCatalog(input, [{ ...program, keyArt }], { rendererSha });
+    expect(() => check(value)).not.toThrow();
+    const other = structuredClone(value);
+    other.programs[0].content.srcset = "https://example.org/a.webp 480w";
+    expect(() => check(other)).toThrow("program_image_contract");
   });
 });
