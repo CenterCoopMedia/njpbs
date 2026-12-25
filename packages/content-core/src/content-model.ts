@@ -433,6 +433,11 @@ export interface EditorialBase {
   scheduledPublishFailure?: ScheduledPublishFailure;
   /** Server-owned future transport; admission changes cannot select a build at fire. */
   scheduledPublicationTransport?: "post-no-build-v1" | "page-no-build-v1";
+  /**
+   * Server-owned: the person who scheduled the content. It stays when the scheduler publishes or
+   * refuses the content, so that this person can be told. The next save removes it.
+   */
+  scheduledBy?: string;
 }
 
 /**

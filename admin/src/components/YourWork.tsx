@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
+import { isPublicPageId } from "../../../packages/content-core/src/public-pages";
 import { isRetiredRecordKind } from "../../../packages/content-core/src/record-kinds";
 import { usageActionCollector } from "../lib/boardwalk-usage";
 import { DEFAULT_CONTENT_QUERY } from "../lib/content-query";
@@ -9,6 +10,7 @@ import type { FileWorkRow, StoryWorkRow, YourWorkResponse } from "../lib/functio
 import { mediaPermalink } from "../lib/media-permalink";
 import {
   contentLibraryPath,
+  editPagePath,
   editRecordPath,
   mediaImagesPath,
   mediaLibraryPath,
@@ -143,8 +145,13 @@ function fileView(row: FileWorkRow, now: Date): RowView {
   }
 }
 
+function editorPath({ kind, id }: StoryWorkRow): string | undefined {
+  if (kind === "page") return isPublicPageId(id) ? editPagePath(id) : undefined;
+  return isRetiredRecordKind(kind) ? undefined : editRecordPath(kind, id);
+}
+
 function storyView(row: StoryWorkRow, now: Date, canViewPublishActivity: boolean): RowView {
-  const to = isRetiredRecordKind(row.kind) ? undefined : editRecordPath(row.kind, row.id);
+  const to = editorPath(row);
   const base = { id: row.id, title: row.title, to };
   switch (row.state) {
     case "scheduled": {

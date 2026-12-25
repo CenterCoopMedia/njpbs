@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Know when your scheduled story or page does not go live",
+  "body": "When a scheduled story does not go live, Boardwalk now tells the person who scheduled it, by email and in Your work on Home. Before, it told only the person who created the story. A scheduled page that does not go live now gives the same message. This works for everything that you schedule from now on.",
+  "prs": []
+}

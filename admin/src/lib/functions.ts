@@ -1564,7 +1564,8 @@ export type FileWorkRow = WorkRow &
     | { kind: "image"; sourceId?: never; state: "uploaded"; canRequestTranscript?: never }
   );
 export type StoryWorkRow = WorkRow & {
-  kind: import("./content-records").ContentRecordSummary["kind"];
+  /** A page has a row only when the scheduler could not publish it. */
+  kind: import("./content-records").ContentRecordSummary["kind"] | "page";
   state: "draft" | "approved" | "scheduled" | "not_live" | "live" | "published";
   /** An earlier version is on the site while this one waits. */
   update?: boolean;

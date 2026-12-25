@@ -91,6 +91,11 @@ describe("Your work rows", () => {
     }
   });
 
+  it("opens the page editor for a page that did not go live", async () => {
+    show({ drafts: [story({ id: "contact", title: "Contact", kind: "page", scheduleFailedAt: at(23) })] });
+    expect(await screen.findByRole("link", { name: "See why: Contact" })).toHaveAttribute("href", "/content/pages/contact/edit");
+  });
+
   it("sends the person who may see publish activity there, and everybody else to the story", async () => {
     const work = { published: [story({ state: "not_live", fault: true })] };
     const first = show(work);

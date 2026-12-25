@@ -29,6 +29,8 @@ const {
 const { postRouteContracts } = require("./no-build-post-ownership");
 const { postProofMetadata } = require("./no-build-post-proof-state");
 const { postPathFor } = require("./post-slug-contract");
+const { publicPageDefinition } = require("./public-page-contract");
+const { can } = require("./rbac");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { sourceMediaQuery } = require("./source-media-query");
 const { sameOriginal } = require("./video-preview-job");
@@ -39,6 +41,8 @@ const OWN_STORIES = 30;
 // The scheduler becomes the last editor of a story it publishes, so a person's scheduled story
 // would leave their list at the moment it goes out. A second bounded read keeps it.
 const SCHEDULED_STORIES = 25;
+// A page has a row only when its schedule failed. This many of the latest failures are read.
+const FAILED_PAGES = 25;
 const SCHEDULED_PUBLISH_ACTOR = "system:scheduler";
 const OWN_VIDEOS_PER_SOURCE = 12;
 const OWN_IMAGES = 12;
@@ -65,6 +69,7 @@ const STORY_FIELDS = [
   "updatedAt",
   "updatedBy",
   "createdBy",
+  "scheduledBy",
   "section",
   "unassignedDraft",
   "deleted",
@@ -99,6 +104,12 @@ const TRANSCRIPT_FIELDS = [
   "phase",
   "active",
 ];
+
+/** The person whose story or page this is now. After the scheduler, that is the person who chose the time. */
+const storyOwner = (row) =>
+  row.get("updatedBy") === SCHEDULED_PUBLISH_ACTOR
+    ? (row.get("scheduledBy") ?? row.get("createdBy"))
+    : row.get("updatedBy");
 
 const isoString = (value) => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null);
 const time = (value) => (value ? Date.parse(value) : 0);
@@ -337,18 +348,32 @@ async function readFiles({ firestore, user, registryFn, isApprovedActiveAccountF
   return shownRows(groups.flat(), Date.parse(now), { firstForMs: FAULT_FIRST_MS, limit });
 }
 
+function readableStory(principal, resource, story) {
+  if (!authorizeContentRead(principal, { exists: true, resource }).allowed) return null;
+  // The email tells a person without publish access whom to ask.
+  return { ...story, needsPublisher: !can(principal, "content.publish", resource) };
+}
+
 function storyFromDocument(document, principal, hiddenPostId) {
   const stored = document.data();
   const summary = contentRecordSummary(document.id, stored);
   if (!summary || document.id === hiddenPostId) return null;
-  const decision = authorizeContentRead(principal, {
-    exists: true,
-    resource: contentResource({ collection: "cmsPosts", stored }),
-  });
-  return decision.allowed ? { summary, stored } : null;
+  return readableStory(principal, contentResource({ collection: "cmsPosts", stored }), { summary, stored });
 }
 
-async function publishedRow({ summary, stored }, { queues, contractFor }) {
+function pageFromDocument(document, principal) {
+  const { id } = document;
+  const stored = document.data();
+  if (stored.deleted || !publicPageDefinition(id)) return null;
+  const title = typeof stored.title === "string" && stored.title.trim() ? stored.title.trim() : id;
+  const summary = { id, kind: "page", title, status: stored.status, updatedAt: stored.updatedAt };
+  return readableStory(principal, contentResource({ collection: "cmsPages", documentId: id, stored }), {
+    summary,
+    stored,
+  });
+}
+
+async function publishedRow({ summary, stored, needsPublisher }, { queues, contractFor }) {
   const row = {
     id: summary.id,
     kind: summary.kind,
@@ -379,7 +404,7 @@ async function publishedRow({ summary, stored }, { queues, contractFor }) {
         ? { pageFailed: true }
         : {}),
       ...(update ? { update } : {}),
-      ...(failed ? { fault: true } : {}),
+      ...(failed ? { fault: true, ...(needsPublisher ? { needsPublisher } : {}) } : {}),
     };
   }
   // contentRecordSummary also infers a live version for old records. Only a stored one is proof.
@@ -410,7 +435,7 @@ async function publicationRow(firestore, document) {
   const queueId = summary.publicUpdatePending && summary.publicBuildQueueId;
   const queue = queueId ? await firestore.collection("cmsPublishQueue").doc(queueId).get() : null;
   const queues = new Map(queue?.exists ? [[queueId, queue.data()]] : []);
-  return publishedRow({ summary, stored }, { queues, contractFor: null });
+  return publishedRow({ summary, stored, needsPublisher: false }, { queues, contractFor: null });
 }
 
 async function readStories({ firestore, user, hiddenPostId, now, limit }) {
@@ -427,21 +452,26 @@ async function readStories({ firestore, user, hiddenPostId, now, limit }) {
     const story = storyFromDocument(document, user.principal, hiddenPostId);
     return story && story.summary.status !== "archived" ? story : null;
   };
-  const [own, scheduled] = await Promise.all([
+  const [own, scheduled, failedPages] = await Promise.all([
     readUsable(lastEditedBy(user.uid), { pageSize: OWN_STORIES, wanted: OWN_STORIES, usable }),
     lastEditedBy(SCHEDULED_PUBLISH_ACTOR).limit(SCHEDULED_STORIES).get(),
+    firestore
+      .collection("cmsPages")
+      .orderBy("scheduledPublishFailure.failedAt", "desc")
+      .select(...STORY_FIELDS)
+      .limit(FAILED_PAGES)
+      .get(),
   ]);
-  const stories = [
-    ...own,
-    ...scheduled.docs.filter((row) => row.get("createdBy") === user.uid).flatMap((row) => usable(row) ?? []),
-  ];
+  const mine = (row) => storyOwner(row) === user.uid;
+  const stories = [...own, ...scheduled.docs.filter(mine).flatMap((row) => usable(row) ?? [])];
+  const pages = failedPages.docs.filter(mine).flatMap((row) => pageFromDocument(row, user.principal) ?? []);
 
   // Order by the last edit, so a date in the future does not hold the first place.
-  const drafts = stories
+  const drafts = [...stories, ...pages]
     .filter(({ summary }) => ["draft", "approved", "scheduled"].includes(summary.status))
     .sort(({ summary: left }, { summary: right }) => time(right.updatedAt) - time(left.updatedAt))
     .slice(0, limit)
-    .map(({ summary, stored }) => {
+    .map(({ summary, stored, needsPublisher }) => {
       const isScheduled = summary.status === "scheduled" && summary.publishAt;
       return {
         id: summary.id,
@@ -458,6 +488,7 @@ async function readStories({ firestore, user, hiddenPostId, now, limit }) {
                 : {}),
               // A sentence for the editor, which the editor screen shows too.
               scheduleFailedReason: plainReason(stored.scheduledPublishFailure.reason),
+              ...(needsPublisher ? { needsPublisher } : {}),
             }
           : {}),
       };
@@ -522,9 +553,9 @@ async function readYourWork({
 module.exports = {
   readYourWork,
   ROWS_PER_GROUP,
-  SCHEDULED_PUBLISH_ACTOR,
   STORY_FIELDS,
   openUploadRows,
   publicationRow,
+  storyOwner,
   transcriptState,
 };
