@@ -43,10 +43,9 @@ import type { ReadOnlyNotice } from "../lib/editor-save-decisions";
 import { invalidEditorFields } from "../lib/field-validation";
 import { recordsEqual } from "../lib/record-equality";
 import { withFieldDraft, withoutFieldDrafts } from "../lib/field-drafts";
-import { seedRecord } from "../lib/record-seed";
+import { isEmptyField, seedRecord, storedWhereEmpty } from "../lib/record-seed";
 import { newLiveBlogVideoBlocks } from "../lib/publication-videos";
 import { createReplayConflictRecordId, HttpError, isConflictError } from "../lib/functions";
-import { isEmptyField, storedWhereEmpty } from "../lib/content-save-request";
 import { conflictNoticeOptions } from "../lib/conflict-notice";
 import {
   overwriteLabel,

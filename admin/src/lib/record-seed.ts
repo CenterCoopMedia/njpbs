@@ -83,3 +83,22 @@ export function openedRecord(
   const fields = editorFieldGroupsFor(kind, pageId).flatMap((group) => group.fields);
   return seedRecord(kind, fields, kind === "post" ? { blocks: [], ...stored } : stored, undefined, pageId);
 }
+
+export function isEmptyField(value: unknown): boolean {
+  return value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+}
+
+/**
+ * The fields that the server filled in on the first save of a record, such as its owner. The form
+ * stays open after that save, so the form and its clean point take these fields as a read gives them.
+ * A field that the server also left empty is not in the answer: an edit of it can still wait in the queue.
+ */
+export function storedWhereEmpty(
+  sent: Record<string, unknown>,
+  stored: Record<string, unknown>,
+): Record<string, unknown> {
+  if (typeof sent.id === "string") return {};
+  return Object.fromEntries(
+    Object.entries(stored).filter(([name, value]) => isEmptyField(sent[name]) && !isEmptyField(value)),
+  );
+}
