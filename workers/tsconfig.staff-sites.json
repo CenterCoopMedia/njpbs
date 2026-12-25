@@ -20,6 +20,7 @@
     ]
   },
   "include": [
+    "src/old-spotlight-site.ts",
     "src/staff-site-worker.ts",
     "src/staff-site-dev-worker.ts",
     "src/dev-preview-staff-worker.ts",

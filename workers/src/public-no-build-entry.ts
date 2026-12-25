@@ -327,6 +327,7 @@ async function serve(
   if (!spotlight) return page;
   const oldLink = await oldLinkResponse(request, page, {
     storyAt: (path) => env.CMS_API.getSpotlightStoryAtOldPath(path),
+    fileAt: (path) => env.CMS_API.getSpotlightFileAtOldPath(path),
     topicOfTag: (tag) => env.CMS_API.getSpotlightTopicOfOldTag(tag),
     readAuthor: (path) => env.CMS_API.getArchiveAuthor(path),
     readPage: (path) => serve(pageCheck(request, path), env, ctx, target, false),

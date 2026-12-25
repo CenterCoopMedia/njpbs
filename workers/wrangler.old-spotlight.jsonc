@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Forwards the addresses of the old NJ Spotlight site (#1406). It has no route until the day of the move.
+  "name": "njpbs-old-spotlight",
+  "main": "src/old-spotlight-site.ts",
+  "compatibility_date": "2026-09-08",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "SITE_ORIGIN": "https://njpbs.org" },
+  "services": [
+    { "binding": "SITE", "service": "njpbs-production" },
+    { "binding": "CMS_API", "service": "njpbs-cms-api", "entrypoint": "PublicContentEntrypoint" }
+  ],
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}

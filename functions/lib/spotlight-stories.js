@@ -132,14 +132,14 @@ async function storyChanges(firestore, ids) {
   });
 }
 
-/** Saves the changes and returns the number of stories in the database. */
-async function saveStories(changes, { secret, origin = API_ORIGIN, fetchImpl = fetch }) {
-  const response = await fetchImpl(`${origin}/_internal/spotlight-stories`, {
+/** Sends rows to the story database and returns the number of rows that it holds then. */
+async function saveRows(name, rows, { secret, origin = API_ORIGIN, fetchImpl = fetch }) {
+  const response = await fetchImpl(`${origin}/_internal/${name}`, {
     method: "POST",
     redirect: "error",
     signal: AbortSignal.timeout(20_000),
     headers: { "content-type": "application/json", [CMS_EDGE_HEADER]: secret },
-    body: JSON.stringify(changes),
+    body: JSON.stringify(rows),
   });
   if (!response.ok) {
     const { error } = response.status === 422 ? await response.json() : {};
@@ -147,6 +147,9 @@ async function saveStories(changes, { secret, origin = API_ORIGIN, fetchImpl = f
   }
   return (await response.json()).total;
 }
+const saveStories = (changes, target) => saveRows("spotlight-stories", changes, target);
+/** The old addresses of files. */
+const saveFiles = (changes, target) => saveRows("spotlight-files", changes, target);
 
 /**
  * Saves the present state of these stories. A publish or a removal can come between the read and
@@ -171,4 +174,4 @@ async function followStoryRow(firestore, postId, save) {
   await saveCurrentStories(firestore, [record?.id ?? postId], save);
 }
 
-module.exports = { followStoryRow, saveCurrentStories, saveStories };
+module.exports = { followStoryRow, saveCurrentStories, saveFiles, saveStories };

@@ -53,7 +53,8 @@
         "tests/scripts/dev-access-guards.test.mjs",
         "tests/staff-site-worker.test.ts",
         "tests/transitional-post-read-worker.test.ts",
-        "workers/wrangler.staff-sites.dev.jsonc"
+        "workers/wrangler.staff-sites.dev.jsonc",
+        "workers/wrangler.old-spotlight.dev.jsonc"
       ]
     },
     "CMS_DEV_ADMIN_ORIGIN": {
@@ -151,7 +152,8 @@
         "tests/staff-site-worker.test.ts",
         "workers/wrangler.staff-preview.dev.jsonc",
         "workers/wrangler.staff-sites.dev.jsonc",
-        "workers/wrangler.staff-sites.jsonc"
+        "workers/wrangler.staff-sites.jsonc",
+        "workers/wrangler.old-spotlight.dev.jsonc"
       ]
     },
     "CMS_DEV_MEDIA_BUCKET": {
@@ -338,7 +340,8 @@
         "tests/staff-site-worker.test.ts",
         "tests/transitional-post-read-worker.test.ts",
         "workers/wrangler.staff-sites.dev.jsonc",
-        "workers/wrangler.staff-sites.jsonc"
+        "workers/wrangler.staff-sites.jsonc",
+        "workers/wrangler.old-spotlight.dev.jsonc"
       ]
     },
     "CMS_DEV_SITE_PAGES": {

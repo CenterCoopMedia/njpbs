@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // The same Worker in front of the development site. A test address needs its own approval.
+  "name": "njpbs-dev-old-spotlight",
+  "main": "src/old-spotlight-site.ts",
+  "compatibility_date": "2026-09-08",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "SITE_ORIGIN": "https://dev-public.example.org" },
+  "services": [
+    { "binding": "SITE", "service": "template-dev-public" },
+    { "binding": "CMS_API", "service": "template-dev-cms-api", "entrypoint": "PublicContentEntrypoint" }
+  ],
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}
