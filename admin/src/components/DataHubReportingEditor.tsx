@@ -15,6 +15,7 @@ import {
   type ReportingTerm,
   type SelectedReportingStory,
 } from "../../../packages/content-core/src/data-hub-reporting";
+import { newJerseyDate } from "../../../packages/content-core/src/data-hub-schedule";
 import { TokenInput } from "./ui/TokenInput";
 import { ActionControl } from "./ui/ActionControl";
 import { Button, InlineMessage, Select, TextInput } from "./ui/Primitives";
@@ -499,7 +500,7 @@ export function DataHubReportingEditor({
                         <p>
                           {story.source === "posts" ? "NJ PBS" : "NJ Spotlight News"}
                           {story.byline ? ` · ${story.byline}` : ""} ·{" "}
-                          <time dateTime={story.publishedAt}>{story.publishedAt.slice(0, 10)}</time>
+                          <time dateTime={story.publishedAt}>{newJerseyDate(Date.parse(story.publishedAt))}</time>
                         </p>
                         <Button
                           type="button"

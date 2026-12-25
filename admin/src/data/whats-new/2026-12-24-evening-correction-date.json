@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A data correction shows the day you approved it",
+  "body": "When you approved a correction of a dataset in the evening, the public figure said that it was corrected on the next day. It now shows the New Jersey day of the approval. The story dates in the Data Hub reporting preview and the dates in the names of downloaded analytics files now use the New Jersey day too.",
+  "prs": []
+}

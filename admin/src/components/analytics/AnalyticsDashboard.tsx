@@ -9,6 +9,7 @@ import type {
   AnalyticsUnderwriting,
   AnalyticsUnderwritingRow,
 } from "../../../../packages/content-core/src/analytics";
+import { newJerseyDate } from "../../../../packages/content-core/src/data-hub-schedule";
 import {
   VIEWS,
   VIEW_LABELS,
@@ -1173,7 +1174,7 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
     // The booking ID appears only where one sponsor has more than one booking in the table.
     const sharedName = (row: AnalyticsUnderwritingRow) =>
       filtered.some((other) => other.advertiser === row.advertiser && other.bookingId !== row.bookingId);
-    const exportName = `njpbs-sponsor-views-and-clicks-${activeMonth || "all"}-${this.props.report.generatedAt.slice(0, 10)}.csv`;
+    const exportName = `njpbs-sponsor-views-and-clicks-${activeMonth || "all"}-${newJerseyDate(Date.parse(this.props.report.generatedAt))}.csv`;
     return (
       <>
         {data && (

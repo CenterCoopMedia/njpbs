@@ -83,6 +83,8 @@ describe("Data Hub reporting in the Page control", () => {
     const { calls } = fixture(); expect(calls.preview).toBe(0); expect(calls.vocabulary).toBe(0);
     await open(); await screen.findByText("Published story a");
     expect(within(screen.getByRole("region", {name:"Stories that would show"})).getAllByRole("link")).toHaveLength(3);
+    // Midnight UTC is 8 p.m. on October 19 in New Jersey.
+    expect(screen.getAllByText("2026-10-19")).toHaveLength(3);
     expect(screen.getByRole("link", {name:"View current reporting"})).toHaveAttribute("href","https://njpbs.org/data-hub/");
     expect(screen.queryByText("Published story d")).not.toBeInTheDocument();
     expect(screen.getByText(/Last Spotlight check:/)).toBeInTheDocument();

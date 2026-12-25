@@ -6,7 +6,7 @@ import {
   type DataFigureOptions,
   type DatasetPublicProjection,
 } from "../packages/content-core/src/data-figure";
-import { formatDatasetMargin, formatDatasetValue, renderDataFigure } from "../packages/content-core/src/data-figure-render";
+import { formatDatasetMargin, formatDatasetValue, renderDataFigure, renderDatasetChart } from "../packages/content-core/src/data-figure-render";
 import type { DatasetBreakdown, DatasetUnit } from "../packages/content-core/src/datasets";
 
 const data: DataFigureData = {
@@ -618,5 +618,17 @@ describe("a data figure with margins of error", () => {
     expect(html).toContain(`<p class="cms-data-figure__context"><span>${label}</span><span>${period.label}</span>`);
     // Spaces alone change nothing.
     expect(renderDataFigure("figure-a", { ...data, options: { heading: " ", introduction: " " } }, projection())).toBe(renderDataFigure("figure-a", data, projection()));
+  });
+
+  it("gives an approval its New Jersey day and keeps a plain date as it is", () => {
+    // 8:30 p.m. on the day before, in winter and in summer time.
+    for (const [approvedAt, day] of [["2026-12-24T01:30:00.000Z", "December 23, 2026"], ["2026-07-01T00:30:00.000Z", "June 30, 2026"]]) {
+      const evening = { ...projection(), approvedAt };
+      Object.assign(evening.release, { changeKind: "correction", changeNote: "August is new.", nextReleaseOn: "2026-12-24" });
+      const html = renderDataFigure("figure-a", data, evening);
+      expect(html).toContain(`Corrected ${day}: August is new.`);
+      expect(html).toContain("Next release expected December 24, 2026");
+      expect(renderDatasetChart(evening)).toContain(`Approved ${day}.`);
+    }
   });
 });

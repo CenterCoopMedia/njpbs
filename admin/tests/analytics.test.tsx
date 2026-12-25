@@ -329,6 +329,24 @@ it("opens the sponsor report on the newest complete month, filters it, and expor
   expect(analyticsCsv(csvRows)).toContain('"\'=HYPERLINK(1)"');
 });
 
+it("names a report file by its New Jersey day", async () => {
+  const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:report");
+  const names: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+  try {
+    // 8:30 p.m. on December 23 in New Jersey.
+    render(<AnalyticsSurface load={vi.fn().mockResolvedValue({ ...report(), generatedAt: "2026-12-24T01:30:00Z" })} initialDays={30} />);
+    await screen.findByRole("heading", { name: "Your audience at a glance" });
+    fireEvent.click(screen.getByRole("button", { name: "Export report" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    expect(names).toEqual(["njpbs-analytics-2026-12-23.csv", "njpbs-sponsor-views-and-clicks-2026-08-2026-12-23.csv"]);
+  } finally {
+    createObjectURL.mockRestore();
+    click.mockRestore();
+  }
+});
+
 it("shows a source notice only on the tabs that use the source, and a booking ID only when a sponsor has two", async () => {
   const mixed = structuredClone(report());
   mixed.cloudflare = { status: "not_configured", data: null, message: "" };
