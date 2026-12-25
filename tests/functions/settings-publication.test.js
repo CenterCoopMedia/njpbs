@@ -3,7 +3,7 @@ import listContent from "../../functions/list-content.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Query, Timestamp } from "firebase-admin/firestore";
 import "../../functions/lib/firebase.js";
 import settings from "../../functions/settings.js";
 import legacyPublish from "../../functions/publish.js";
@@ -690,6 +690,33 @@ it("lists each counted update that has no date, before the settings updates with
   await db.doc(`cmsPublishQueue/${done}`).set({ ...automatic, status: "success" });
   const response = await call(listContent.createCmsListContentHandler(deps()), { view: "publish_activity", includePostProofRecovery: true });
   expect(response.body).toMatchObject({ recoveryCount: 1, contextRecheckIds: [failed, queueId] });
+});
+
+it("reads only the requests that can count, not every publish request ever made", async () => {
+  const batch = db.batch(), row = (id, data) => batch.set(db.doc(`cmsPublishQueue/${id}`), data);
+  for (let index = 0; index < 50; index += 1)
+    row(`done${index}`, { status: "success", transport: "post-no-build-v1", postProof: { status: "verified" } });
+  row("reserved", { status: "reserved" });
+  row("unconfirmed", { status: "public_unconfirmed" });
+  const id = "P".repeat(20);
+  row(id, { status: "success", transport: "post-no-build-v1", noBuildPost: { postId: "story" },
+    postProof: { status: "failed", nextAttemptAt: null, attempts: 4 } });
+  batch.set(db.doc("system/publicDeployment/noBuildPostOwners/story"), { postId: "story", operationId: id });
+  batch.set(db.doc("cmsPosts/story"), { publiclyVisible: true, publicSourceVersion: 1, published: { sourceVersion: 1 },
+    publicPostProof: { operationId: id, sourceVersion: 1, status: "failed", retryPending: false },
+    publishBuildSettlement: { status: "success", sourceVersion: 1, operation: "publish" } });
+  await batch.commit();
+  let documentsRead = 0;
+  const get = Query.prototype.get;
+  const spy = vi.spyOn(Query.prototype, "get").mockImplementation(async function () {
+    const rows = await get.call(this);
+    documentsRead += rows.size;
+    return rows;
+  });
+  const response = await call(listContent.createCmsListContentHandler(deps()), { view: "publish_activity" });
+  spy.mockRestore();
+  expect(response.body).toEqual({ success: true, activeCount: 1, recoveryCount: 2 });
+  expect(documentsRead).toBe(3);
 });
 
 it("accepts public settings and a lost-response retry", async () => {

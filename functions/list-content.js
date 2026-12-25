@@ -9,7 +9,7 @@
 const { cmsOnRequest } = require("./lib/cms-edge");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const { FieldPath } = require("firebase-admin/firestore");
+const { FieldPath, Filter } = require("firebase-admin/firestore");
 const { readPublishedVocabulary } = require("./lib/read-published-vocabulary");
 const { requirePrincipal } = require("./lib/auth");
 const { publicPageDefinition, publicPagePath } = require("./lib/public-page-contract");
@@ -413,13 +413,22 @@ function requestView(body) {
 // success without its consumer receipts is not counted (#790).
 async function readPublishActivitySummary(firestore, includePostProofRecovery = false) {
   // One snapshot, then local buckets, so a status change cannot land in two
-  // aggregations or in none while those queries race.
+  // aggregations or in none while those queries race. The queue keeps every request,
+  // so the query names each row that can count: open or failed requests, failed
+  // Post checks and, for Publish activity only, the setting and card updates.
   const { currentContextCheck } = require("./lib/context-publication-check-state");
   const recheckFields = includePostProofRecovery
     ? ["triggeredAt", "createdAt", "settingsPublication", "libraryCardPublication", "consumerReceipts"]
     : [];
   const snapshot = await firestore
     .collection("cmsPublishQueue")
+    .where(
+      Filter.or(
+        Filter.where("status", "in", ["reserved", "pending", "publishing", "failed", "public_unconfirmed"]),
+        Filter.where("postProof.status", "==", "failed"),
+        ...(includePostProofRecovery ? [Filter.where("transport", "==", "public-context-no-build-v1")] : []),
+      ),
+    )
     .select(
       "status",
       "transport",
