@@ -38,6 +38,9 @@ const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus
   connections,
 });
 
+/** The same plugin with a chart that Boardwalk can show on pages. */
+const withCharts = (item: PluginStatus): PluginStatus => ({ ...item, activeVersion: { ...item.activeVersion, drawsCharts: true } });
+
 const RC = "e".repeat(40);
 const HEAD = "9".repeat(40);
 const RELEASES = [
@@ -111,6 +114,8 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
     if (body.action === "request") return { request: { id: "+new:staff", subject: null, pluginName: null, note: "x", requestedByName: null,
       requestedAt: "2026-12-03T09:00:00Z" } };
     if (body.action === "enable") return { plugin: { ...status(true, []).plugin } };
+    if (body.action === "rollback") return { plugin: { ...status(true, []).plugin, version: 5 } };
+    if (body.action === "embeds") return { embeds: [] };
     if (body.action === "remove") {
       plugins.splice(0);
       return { removed: { pluginId: "data-hub", removalId: "removal-1" } };
@@ -528,6 +533,72 @@ describe("install preview and staff requests", () => {
     await waitFor(() => expect(screen.queryByRole("article", { name: "Data Hub" })).toBeNull());
     await waitFor(() => expect(calls("list").length).toBeGreaterThan(1));
     expect(document.querySelector('[data-plugin-id="data-hub"]')).toBeNull();
+  });
+
+  it("tells an admin that charts on pages change when the plugin goes off or away", async () => {
+    const sentence = "Charts on pages change to Boardwalk's own chart; the pages stay up.";
+    for (const withChart of [true, false]) {
+      serve([withChart ? withCharts(status(true, [])) : status(true, [])]);
+      const { unmount } = renderAt("/plugins?plugin=data-hub");
+      const detail = await screen.findByRole("article", { name: "Data Hub" });
+      for (const [control, name] of [["switch", "Turn off Data Hub?"], ["button", "Remove Data Hub?"]]) {
+        fireEvent.click(within(detail).getByRole(control, { name: control === "switch" ? "Plugin enabled" : "Remove plugin" }));
+        const dialog = screen.getByRole("dialog", { name });
+        expect(dialog.textContent?.includes(sentence)).toBe(withChart);
+        fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      }
+      unmount();
+    }
+  });
+
+  it("returns to the previous version after a confirmation that names what changes", async () => {
+    const current = withCharts(status(true, []));
+    const previousVersion = { version: "1.1.0", accessIncrease: ["permission screens", "dataset outages"], losesCharts: true };
+    serve([current], { ...current, previousVersion });
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    const button = within(detail).getByRole("button", { name: "Return to the previous version" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog", { name: "Return Data Hub to version 1.1.0?" });
+    expect(dialog).toHaveTextContent("Version 1.1.0 was active before version 1.2.0.");
+    expect(dialog).toHaveTextContent("Version 1.1.0 does not have every chart of this version. Charts on pages change to Boardwalk's own chart; the pages stay up.");
+    expect(within(dialog).getByText("More access")).toBeInTheDocument();
+    expect(within(dialog).getByText("Adds its own staff screens")).toBeInTheDocument();
+    expect(within(dialog).getByText("dataset outages")).toBeInTheDocument();
+    expect(calls("rollback")).toHaveLength(0);
+    const [reads, checks] = [calls("status").length, calls("checkUpdate").length];
+    fireEvent.click(within(dialog).getByRole("button", { name: "Return to version 1.1.0" }));
+    await waitFor(() => expect(calls("rollback")).toHaveLength(1));
+    expect(calls("rollback")[0][2]).toEqual({ action: "rollback", pluginId: "data-hub", baseVersion: 4 });
+    await waitFor(() => expect(calls("status").length).toBeGreaterThan(reads));
+    expect(calls("checkUpdate").length).toBeGreaterThan(checks);
+  });
+
+  it("warns about charts only when a return changes them", async () => {
+    const current = withCharts(status(true, []));
+    for (const losesCharts of [true, false]) {
+      serve([current], { ...current, previousVersion: { version: "1.1.0", accessIncrease: [], losesCharts } });
+      const { unmount } = renderAt("/plugins?plugin=data-hub");
+      const button = await screen.findByRole("button", { name: "Return to the previous version" });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+      const dialog = screen.getByRole("dialog", { name: "Return Data Hub to version 1.1.0?" });
+      expect(dialog.textContent?.includes("does not have every chart")).toBe(losesCharts);
+      expect(within(dialog).queryByText("More access")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("offers no return without a previous version, and none to a publisher", async () => {
+    serve([status(true, [])], { ...status(true, []), previousVersion: null });
+    const { unmount } = renderAt("/plugins?plugin=data-hub");
+    expect(await screen.findByRole("button", { name: "Return to the previous version" })).toBeDisabled();
+    unmount();
+    mocks.admin = false;
+    renderAt("/plugins?plugin=data-hub");
+    await screen.findByRole("article", { name: "Data Hub" });
+    expect(screen.queryByRole("button", { name: "Return to the previous version" })).toBeNull();
   });
 
   it("lets a publisher ask an admin for a new plugin or to turn one on", async () => {

@@ -383,7 +383,8 @@ describe("plugin host data path", () => {
     expect(listed.body.nextCursor).toBeNull();
     expect(listed.body.plugins[0].activeVersion.iconDigest).toMatch(/^[a-f0-9]{64}$/);
     expect((await call({ action: "list", cursor: "data-hub" })).body).toMatchObject({ plugins: [], nextCursor: null });
-    const { activity, ...summary } = status.body;
+    const { activity, previousVersion, ...summary } = status.body;
+    expect(previousVersion).toBeNull();
     expect({ success: true, ...listed.body.plugins[0] }).toEqual(summary);
     expect(activity).toHaveLength(6);
     // This version was installed from GitHub and never went through the host build.

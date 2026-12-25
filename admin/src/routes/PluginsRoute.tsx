@@ -1104,7 +1104,8 @@ function UpdateDialog({
               ) : null}
               {ready ? (
                 <p>
-                  Installing makes this the active version now. The current version stays available to roll back to.
+                  Installing makes this the active version now. You can return to the current version from the
+                  plugin&apos;s page.
                 </p>
               ) : null}
             </>
@@ -2148,6 +2149,8 @@ function PluginEmbeds({ api, status, canPlace }: { api: PluginApi; status: Plugi
   );
 }
 
+const PAGE_CHARTS_CHANGE = "Charts on pages change to Boardwalk's own chart; the pages stay up.";
+
 function PluginDetail({
   api,
   askAdmin,
@@ -2174,9 +2177,10 @@ function PluginDetail({
   /** Returns to the library after an admin removes the plugin. */
   onRemoved: (pluginId: string) => void;
 }) {
-  const { plugin, activeVersion, connections } = status;
+  const { plugin, activeVersion, connections, previousVersion } = status;
   const [about, setAbout] = useState(false);
   const manifest = activeVersion.manifest;
+  const pageCharts = activeVersion.drawsCharts ? [PAGE_CHARTS_CHANGE] : [];
   const state = overviewState(status);
   const offered = manifest.datasets.filter((dataset) => dataset.kind === "dataset-release");
   const offeredKeys = new Set(offered.map((dataset) => dataset.key));
@@ -2193,6 +2197,7 @@ function PluginDetail({
           ]
         : [
             "Boardwalk stops taking its feeds at once. Its published data stays on the site.",
+            ...pageCharts,
             "Turning it on again does not replay feeds sent while it was off.",
           ],
       confirmLabel: action,
@@ -2203,11 +2208,39 @@ function PluginDetail({
       },
     });
   }
+  function returnToPrevious() {
+    if (!previousVersion) return;
+    const { version, accessIncrease, losesCharts } = previousVersion;
+    ask({
+      title: `Return ${plugin.name} to version ${version}?`,
+      body: [
+        `Version ${version} was active before version ${manifest.version}. Boardwalk uses it again at once. Its data connections and published data stay.`,
+        ...(losesCharts ? [`Version ${version} does not have every chart of this version. ${PAGE_CHARTS_CHANGE}`] : []),
+      ],
+      content: accessIncrease.length ? (
+        <InlineMessage tone="warning" title="More access">
+          Version {version} has access that this version does not have.
+          <ul className="plugins-permissions">
+            {accessIncrease.map((item) => (
+              <li key={item}>{accessIncreaseLabel(item)}</li>
+            ))}
+          </ul>
+        </InlineMessage>
+      ) : undefined,
+      confirmLabel: `Return to version ${version}`,
+      busyLabel: "Returning",
+      run: async () => {
+        await api.rollback({ pluginId: plugin.id, baseVersion: plugin.version });
+        checkForUpdates();
+      },
+    });
+  }
   function removePlugin() {
     ask({
       title: `Remove ${plugin.name}?`,
       body: [
         "Boardwalk stops taking its feeds at once and removes its data connections. Its published data stays on the site.",
+        ...pageCharts,
         "Boardwalk keeps a record of the install and its connections. The plugin id becomes free, so an admin can install it again, from this repository or another one.",
       ],
       confirmLabel: "Remove plugin",
@@ -2391,6 +2424,15 @@ function PluginDetail({
               <Icon name="refresh" />
               {admin ? "Check for updates" : "Refresh status"}
             </Button>
+            {/* Always here, so nothing moves when an update brings a version to return to. */}
+            {admin ? (
+              <>
+                <p className="plugins-muted">Boardwalk keeps the version that was active before the last change.</p>
+                <Button disabled={!previousVersion} onClick={returnToPrevious}>
+                  Return to the previous version
+                </Button>
+              </>
+            ) : null}
             <details className="plugins-disclosure">
               <summary>
                 <Icon name="chevron-down" />
