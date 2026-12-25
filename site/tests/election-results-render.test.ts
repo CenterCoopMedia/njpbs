@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderElectionResults } from "../../packages/content-core/src/election-results-render";
 import { parseBlocks } from "../../packages/content-core/src/content-model";
 import { renderBlock } from "../../packages/content-core/src/content-render";
-import type { ElectionResultsData } from "../../packages/content-core/src/election-results";
+import type { ElectionRace, ElectionResultsData } from "../../packages/content-core/src/election-results";
 import hub from "./fixtures/election-results-hub.json";
 import { finalResults } from "./fixtures/final-election-results";
 
@@ -12,6 +12,48 @@ export function renderHub(data = hub.data as ElectionResultsData, publicResults 
   document.body.innerHTML = renderBlock(parsed.blocks[0], { publicElectionResults: publicResults })!;
   return document.querySelector<HTMLElement>(".election-results")!;
 }
+
+describe("order of the candidates", () => {
+  const three = finalResults().races[0].candidates.slice(0, 3);
+  const race = (counts: number[], change: Partial<ElectionRace> = {}): ElectionRace => ({
+    ...finalResults().races[0],
+    ...change,
+    candidates: three.map((item, i) => ({ ...item, votes: counts[i], share: counts[i] })),
+  });
+  /** The same names in the rows, the table and the CSV file. */
+  const order = (data: ElectionResultsData) => {
+    const root = renderHub(data);
+    const names = new Map(data.races[0].candidates.map((item) => [item.name, item.id]));
+    const read = (selector: string) =>
+      Array.from(root.querySelectorAll(selector), (item) =>
+        Array.from(names.keys()).find((name) => item.textContent!.startsWith(name)),
+      );
+    const rows = read(".election-results__name");
+    expect(read("tbody th")).toEqual(rows);
+    const csv = root.querySelector<HTMLTemplateElement>("[data-election-csv]")!.content.textContent!;
+    expect([...rows].sort((a, b) => csv.indexOf(`"${a}"`) - csv.indexOf(`"${b}"`))).toEqual(rows);
+    return rows.map((name) => names.get(name!));
+  };
+  const [a, b, c] = three.map((candidate) => candidate.id);
+
+  it("lists the winner of a finished race first, then the others by votes", () => {
+    expect(order({ final: true, races: [race([10, 30, 50], { calledCandidateId: c })] })).toEqual([c, b, a]);
+    const official = { status: "official", sourceKind: "official", calledCandidateId: undefined } as const;
+    const listed = race([10, 30, 50], { ...official, apCallUrl: undefined, asOf: "2026-12-02T12:00:00-05:00" });
+    // The state's list names the first candidate as the winner, so a wrong count cannot put another one first.
+    expect(order({ races: [listed] })).toEqual([a, c, b]);
+    expect(order({ races: [{ ...listed, status: "certified" }] })).toEqual([c, b, a]);
+  });
+  it("keeps the staff order until the race is final", () => {
+    expect(order({ races: [race([10, 30, 50], { calledCandidateId: c })] })).toEqual([a, b, c]);
+    const counting = { status: "counting", calledCandidateId: undefined, apCallUrl: undefined } as const;
+    expect(order({ races: [race([10, 30, 50], counting)] })).toEqual([a, b, c]);
+  });
+  it("keeps the staff order for a tie, after a called winner", () => {
+    expect(order({ final: true, races: [race([20, 40, 40], { calledCandidateId: c })] })).toEqual([c, b, a]);
+    expect(order({ final: true, races: [race([10, 40, 40], { calledCandidateId: a })] })).toEqual([a, b, c]);
+  });
+});
 
 describe("Published hub election results contract", () => {
   it("withholds live reader controls and CSV from unqualified or private block renders", () => {

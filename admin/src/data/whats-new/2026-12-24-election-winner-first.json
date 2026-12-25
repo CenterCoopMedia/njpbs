@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Final election results put the winner first",
+  "body": "When a race is final, readers now see the winner first and then the other candidates by votes. This also applies to the results table and the CSV file. Before that, the candidates keep the order that you set in the Boardwalk. On the election page, the status and the source of a race are now in one box beside the candidates. In the county table, the county names stay in view when readers scroll sideways on a phone, and the map stays beside the table on a laptop.",
+  "prs": []
+}

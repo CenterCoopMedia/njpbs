@@ -25,6 +25,7 @@
 .election-results [data-election-results-content] {
   display: grid;
   gap: 1.5rem;
+  padding-bottom: 1.5rem;
 }
 .election-results [hidden] {
   display: none !important;
@@ -281,16 +282,18 @@
   font-weight: 700;
   text-align: right;
 }
+/* The status and the source share the side column, so it is not empty beside the candidates. */
 .election-results__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.34fr);
-  gap: 1.5rem;
+  grid-template-rows: auto 1fr;
+  column-gap: 1.5rem;
   padding: 0 1.5rem;
 }
 .election-results__standings {
   min-width: 0;
   grid-column: 1;
-  grid-row: 1;
+  grid-row: 1 / span 2;
 }
 .election-results__columns {
   display: grid;
@@ -489,8 +492,8 @@
   display: none;
 }
 .election-results__footer {
-  margin-top: 1.25rem;
-  padding: 1rem 1.5rem;
+  align-self: start;
+  padding: 0 1.25rem 1.25rem;
   display: grid;
   gap: 0.4rem;
   background: var(--results-paper);
@@ -511,7 +514,7 @@
   font-size: 0.8rem;
 }
 .election-results__details {
-  margin: 1.25rem 1.5rem 0;
+  margin-top: 1.25rem;
 }
 .election-results__details > summary {
   box-sizing: border-box;
@@ -595,11 +598,15 @@
 }
 @container (max-width: 780px) {
   .election-results__body {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template: none / minmax(0, 1fr);
+    row-gap: 1rem;
   }
   .election-results__standings {
     grid-column: 1;
     grid-row: 2;
+  }
+  .election-results__footer {
+    padding: 1rem;
   }
   .election-results__panel {
     grid-column: 1;
@@ -656,7 +663,6 @@
   }
   .election-results__body {
     padding: 0 1rem;
-    gap: 0.5rem;
   }
   .election-results__columns {
     display: none;
@@ -693,15 +699,11 @@
     font-size: 0.85rem;
   }
   .election-results__details {
-    margin: 1rem 1rem 0;
+    margin-top: 1rem;
   }
   .election-results__details > summary {
     display: flex;
     width: 100%;
-  }
-  .election-results__footer {
-    margin-top: 1rem;
-    padding: 1rem;
   }
 }
 @media (forced-colors: active) {

@@ -7,7 +7,8 @@
   grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr);
   align-items: center;
   gap: 1.5rem;
-  padding: 1rem 9% 1rem 1.5rem;
+  /* The logo starts at the page edge; the flag has the last 9%. */
+  padding: 1rem 9% 1rem max(var(--gutter, 1.5rem), calc((100% - var(--wrap, 84rem)) / 2));
   color: var(--color-nj-decides-ink);
   background: var(--color-nj-decides-field);
   border-top: 2px solid var(--color-nj-decides-rule);
@@ -97,11 +98,10 @@
   .nj-decides-band {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
-    padding: 1rem 3.5rem 1rem 1rem;
+    padding-inline-end: 3.5rem;
   }
   .nj-decides-band__identity {
     max-width: 20rem;
-    justify-self: center;
   }
   .nj-decides-band__copy {
     padding: 0.5rem;

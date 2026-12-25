@@ -39,6 +39,15 @@ function isWinner(race: ElectionRace, candidate: ElectionCandidate): boolean {
     : race.status === "called" && race.calledCandidateId === candidate.id;
 }
 
+/** A finished race lists its winner first, then the others by votes. Equal counts keep the staff order. */
+function inFinalOrder(race: ElectionRace, final: boolean): ElectionRace {
+  if (!final && !isOfficial(race)) return race;
+  const candidates = [...race.candidates].sort(
+    (a, b) => Number(isWinner(race, b)) - Number(isWinner(race, a)) || b.votes! - a.votes!,
+  );
+  return { ...race, candidates };
+}
+
 function leadingCandidate(race: ElectionRace): string | undefined {
   if (race.status !== "counting" || race.candidates.some((candidate) => candidate.votes === null)) return;
   const highest = Math.max(...race.candidates.map((candidate) => candidate.votes!));
@@ -210,13 +219,14 @@ function resultsCsv(data: ElectionResultsData): string {
 /** Static HTML works in full builds, fast publication and private saved previews. */
 export function renderElectionResults(
   blockId: string,
-  data: ElectionResultsData,
+  saved: ElectionResultsData,
   heading = 2,
   resolvePhoto?: (candidate: ElectionCandidate) => string,
   publicResults = false,
 ): string {
-  if (electionResultsError(data, true))
+  if (electionResultsError(saved, true))
     return '<p class="election-results__unavailable">Election results are not available.</p>';
+  const data = { ...saved, races: saved.races.map((race) => inFinalOrder(race, saved.final === true)) };
   const level = Math.min(6, Math.max(2, heading));
   const raceLevel = Math.min(6, level + 1);
   const panelLevel = Math.min(6, raceLevel + 1);
@@ -280,10 +290,8 @@ export function renderElectionResults(
       ].join(" ");
       return `<article class="election-results__race" data-election-race="${escapeHtml(race.id)}" data-election-status="${race.status}" data-election-search="${escapeHtml(search)}" aria-labelledby="${titleId}">
       <header class="election-results__header"><div><p class="election-results__eyebrow">New Jersey</p><h${raceLevel} id="${titleId}" tabindex="-1">${escapeHtml(race.office)} · ${escapeHtml(race.district)}</h${raceLevel}></div><p class="election-results__status">${ELECTION_RACE_STATUSES[race.status]}</p></header>
-      <div class="election-results__body"><aside class="election-results__panel" aria-label="${escapeHtml(race.office)} ${escapeHtml(race.district)} results status"><h${panelLevel}>Results status</h${panelLevel}><div class="election-results__total"><p class="election-results__total-value">${totalVotes(race)}</p><p>Total votes counted</p></div><div class="election-results__updates">${race.status === "awaiting" || !counted ? "" : `<p class="election-results__reporting">${escapeHtml(counted)}</p>`}<p class="election-results__as-of"><span class="election-results__updated-wide">Last updated</span><span class="election-results__updated-compact">Updated </span><time datetime="${escapeHtml(sourceDate(race))}">${escapeHtml(date.format(instant))}${fromOfficialList(race) ? "" : ` · ${escapeHtml(time.format(instant))} ET`}</time></p></div></aside><div class="election-results__standings"><div class="election-results__columns" aria-hidden="true"><span>Candidate</span><span>Votes</span><span>Share</span></div><ul class="election-results__candidates" role="list">${race.candidates.map((candidate) => candidateCard(candidate, race, leading, resolvePhoto)).join("")}</ul></div>
-</div>
-      ${table(race, leading)}
-      <footer class="election-results__footer"><p>Source: <a data-election-focus="${escapeHtml(race.id)}-source" href="${escapeHtml(race.sourceUrl)}" rel="noopener noreferrer">${escapeHtml(race.sourceLabel)}</a></p>${attribution}<p class="election-results__note">${note}</p>${credits ? `<p class="election-results__photo-credits">Photo credits: ${escapeHtml(credits)}</p>` : ""}</footer>
+      <div class="election-results__body"><aside class="election-results__panel" aria-label="${escapeHtml(race.office)} ${escapeHtml(race.district)} results status"><h${panelLevel}>Results status</h${panelLevel}><div class="election-results__total"><p class="election-results__total-value">${totalVotes(race)}</p><p>Total votes counted</p></div><div class="election-results__updates">${race.status === "awaiting" || !counted ? "" : `<p class="election-results__reporting">${escapeHtml(counted)}</p>`}<p class="election-results__as-of"><span class="election-results__updated-wide">Last updated</span><span class="election-results__updated-compact">Updated </span><time datetime="${escapeHtml(sourceDate(race))}">${escapeHtml(date.format(instant))}${fromOfficialList(race) ? "" : ` · ${escapeHtml(time.format(instant))} ET`}</time></p></div></aside><div class="election-results__standings"><div class="election-results__columns" aria-hidden="true"><span>Candidate</span><span>Votes</span><span>Share</span></div><ul class="election-results__candidates" role="list">${race.candidates.map((candidate) => candidateCard(candidate, race, leading, resolvePhoto)).join("")}</ul>${table(race, leading)}</div>
+      <footer class="election-results__footer"><p>Source: <a data-election-focus="${escapeHtml(race.id)}-source" href="${escapeHtml(race.sourceUrl)}" rel="noopener noreferrer">${escapeHtml(race.sourceLabel)}</a></p>${attribution}<p class="election-results__note">${note}</p>${credits ? `<p class="election-results__photo-credits">Photo credits: ${escapeHtml(credits)}</p>` : ""}</footer></div>
     </article>`;
     })
     .join("")}</div></section>`;

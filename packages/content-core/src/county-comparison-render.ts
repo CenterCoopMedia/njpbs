@@ -87,7 +87,7 @@ function table(office: Office, prefix: string): string {
         `<th scope="col"${index === 0 ? ' aria-sort="ascending"' : ""}><span>${label}</span><button type="button" hidden data-county-sort="${index}" aria-label="${index === 1 || index === 2 ? `${label}, sort by Democratic minus Republican margin` : `Sort by ${label.toLowerCase()}`}">${label}<span aria-hidden="true"> ↕</span></button></th>`,
     )
     .join("");
-  return `<div class="county-comparison__scroll" tabindex="0" role="region" aria-label="${title}; scroll to see all columns"><table><caption>${title}</caption><thead><tr>${headings}</tr></thead><tbody>${counties.map((county) => row(county, office, prefix)).join("")}</tbody><tfoot>${row(countyStatewide(), office, prefix)}</tfoot></table></div>`;
+  return `<div class="county-comparison__table"><p class="county-comparison__scroll-cue">Scroll sideways to see all columns.</p><div class="county-comparison__scroll" tabindex="0" role="region" aria-label="${title}; scroll to see all columns"><table><caption>${title}</caption><thead><tr>${headings}</tr></thead><tbody>${counties.map((county) => row(county, office, prefix)).join("")}</tbody><tfoot>${row(countyStatewide(), office, prefix)}</tfoot></table></div></div>`;
 }
 
 function map(prefix: string): string {
