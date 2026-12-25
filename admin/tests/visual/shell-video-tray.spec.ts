@@ -190,7 +190,7 @@ for (const width of [1440, 1000]) {
   test(`one failed upload keeps every tray button in view at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await fakeVideoUploads(page);
-    await page.route("https://storage.example.org/**", (route) => route.fulfill({ status: 403 }));
+    await page.route("**/cmsSignSourceMediaUploadParts", (route) => route.fulfill({ status: 403, json: { error: "You cannot upload videos." } }));
     await page.goto("/gallery.html?embed=shell-home");
     await page.getByRole("main").getByRole("heading").first().waitFor();
     await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);

@@ -7,10 +7,15 @@ import { CONNECTION_FAILED_MESSAGE, HttpError, RequestNotDispatchedError } from 
 // messages are plain Errors or the server's answer, so any other error, also one nobody has seen yet,
 // gets the caller's plain sentence.
 
-function connectionFailed(error: unknown): boolean {
+export function connectionFailed(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   const { code, message, name } = error as { code?: unknown; message?: unknown; name?: unknown };
-  return message === CONNECTION_FAILED_MESSAGE || code === "auth/network-request-failed" || name === "NetworkError";
+  return (
+    message === CONNECTION_FAILED_MESSAGE ||
+    code === "auth/network-request-failed" ||
+    code === "appCheck/fetch-network-error" ||
+    name === "NetworkError"
+  );
 }
 
 export function failureMessage(error: unknown, fallback: string): string {

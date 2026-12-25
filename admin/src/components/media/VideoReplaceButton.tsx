@@ -287,6 +287,9 @@ export function VideoReplaceButton({
         if (alive.current) callbacks.current.onUpdated(result.asset);
       } else if (file) {
         const requireActiveSession = Boolean(transfer.current);
+        const showWait = (reason: string) => {
+          if (alive.current) setMessage(reason);
+        };
         const saved = transfer.current ?? { requestId: crypto.randomUUID(), expectedVersion };
         store(saved);
         let session = saved.session;
@@ -299,6 +302,7 @@ export function VideoReplaceButton({
             {
               requestId: saved.requestId,
               signal: controller.current.signal,
+              onWait: showWait,
               replacement: { assetId: asset.id, expectedVersion: saved.expectedVersion, confirmed: true },
             },
           );
@@ -312,6 +316,7 @@ export function VideoReplaceButton({
           getIdToken,
           signal: controller.current.signal,
           requireActiveSession,
+          onWait: showWait,
           onProgress: (bytes) => {
             if (alive.current) setProgress(Math.floor((bytes / file.size) * 100));
           },

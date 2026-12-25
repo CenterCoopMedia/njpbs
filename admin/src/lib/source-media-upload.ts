@@ -1,9 +1,13 @@
 import { measureUsage, VIDEO_START_ACTIONS, VIDEO_TRANSFER_ACTIONS } from "./boardwalk-usage";
-import { HttpError, postFunction } from "./functions";
+import { HttpError, postFunction, RequestNotDispatchedError } from "./functions";
 import { recordReportRequest } from "./report-diagnostics";
 import type { SourceMediaAssetSummary, SourceMediaMarker } from "./source-media";
+import { connectionFailed } from "./upload-failure";
+import { throughInterruptions, type Interruption } from "./wait-for-connection";
 import { delay, whenItsTurn } from "./wait-for-turn";
 
+const STORAGE_UNREACHABLE_MESSAGE =
+  "Boardwalk answers, but this network does not reach the video storage. Use another network to continue.";
 export const DIFFERENT_FILE_MESSAGE = "This is a different file. Choose the original file to continue the upload.";
 export class UploadFileMismatchError extends Error {}
 export class VideoUploadValidationError extends Error {}
@@ -19,14 +23,47 @@ export const MAX_VIDEO_FILE_BYTES = 250 * 1024 ** 3;
 const MAX_VIDEO_PART_BYTES = 64 * 1024 ** 2;
 const CONTROL_REQUEST_TIMEOUT_MS = 75_000;
 const MAX_PART_RETRIES = 2;
+// Ends one request whose bytes stopped moving, as on a dead Wi-Fi connection; the part is then sent again. A part has
+// no time limit while its bytes move: with one, a connection slower than 1.3 Mbit/s never finished a video (#2432).
+const PART_STALLED_MS = 300_000;
 
 export class VideoPartRequestError extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
+    /** No answer came back. */
+    readonly unanswered = false,
   ) {
     super(message);
   }
+}
+
+/** Boardwalk itself did not answer in time. */
+class ControlRequestTimeoutError extends VideoPartRequestError {
+  constructor() {
+    super("The server did not answer in time. Try again.", false, true);
+  }
+}
+
+/**
+ * What stopped a request, or null when the answer is final. After an earlier request of the same work left this
+ * browser, a security check that cannot finish is a connection that is not back yet.
+ */
+function interruptionOf(error: unknown, sentBefore: boolean): Interruption | null {
+  if (error instanceof RequestNotDispatchedError) {
+    if (connectionFailed(error.cause)) return "unreachable";
+    return sentBefore ? "failed" : null;
+  }
+  if (error instanceof ControlRequestTimeoutError || connectionFailed(error)) return "unreachable";
+  // The parts go to the video storage, and Boardwalk answered just before that. The next try asks Boardwalk again and
+  // gets new addresses for the parts: an address ends after 15 minutes, for example while the computer sleeps.
+  if (error instanceof VideoPartRequestError) return "failed";
+  if (!(error instanceof HttpError)) return null;
+  // The sign-in was renewed while the request was on its way.
+  if (error.sessionContinues) return "failed";
+  // With a code or a saved upload the server decided something, also when the status is a 503.
+  if (error.data.code !== undefined || error.data.upload !== undefined) return null;
+  return [408, 429].includes(error.status) || error.status >= 500 ? "failed" : null;
 }
 
 async function controlRequest<T>(request: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -43,7 +80,7 @@ async function controlRequest<T>(request: (signal: AbortSignal) => Promise<T>, s
     return await Promise.race([request(bounded), aborted]);
   } catch (error) {
     if (bounded.aborted && !signal?.aborted) {
-      throw new VideoPartRequestError("The server did not answer in time. Try again.", false);
+      throw new ControlRequestTimeoutError();
     }
     throw error;
   } finally {
@@ -139,7 +176,17 @@ function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (b
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     const abort = () => request.abort();
+    let stalled = false;
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const bytesMoved = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        stalled = true;
+        abort();
+      }, PART_STALLED_MS);
+    };
     const finish = (error?: Error) => {
+      clearTimeout(stallTimer);
       signal.removeEventListener("abort", abort);
       if (error) reject(error);
       else resolve();
@@ -149,7 +196,10 @@ function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (b
     const record = (status: number) => recordReportRequest(PART_UPLOAD, status, performance.now() - startedAt);
     request.open("PUT", part.url);
     for (const [key, value] of Object.entries(part.requiredHeaders)) request.setRequestHeader(key, value);
-    request.upload.onprogress = (event) => progress(event.loaded);
+    request.upload.onprogress = (event) => {
+      bytesMoved();
+      progress(event.loaded);
+    };
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) {
         finish();
@@ -165,19 +215,22 @@ function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (b
     };
     request.onerror = () => {
       record(0);
-      finish(new VideoPartRequestError("The connection was interrupted. Try again.", true));
+      finish(new VideoPartRequestError("The connection was interrupted. Try again.", true, true));
     };
-    request.onabort = () => finish(new DOMException("Upload paused", "AbortError"));
-    request.timeout = 300_000;
-    request.ontimeout = () => {
+    request.onabort = () => {
+      if (!stalled) {
+        finish(new DOMException("Upload paused", "AbortError"));
+        return;
+      }
       record(0);
-      finish(new VideoPartRequestError("The connection timed out. Try again.", true));
+      finish(new VideoPartRequestError("The connection was interrupted. Try again.", true, true));
     };
     if (signal.aborted) {
       finish(new DOMException("Upload paused", "AbortError"));
       return;
     }
     signal.addEventListener("abort", abort, { once: true });
+    bytesMoved();
     request.send(body);
   });
 }
@@ -228,15 +281,29 @@ type StartVideoUploadArgs = [
   options?: {
     requestId?: string;
     signal?: AbortSignal;
+    /** Says why the upload waits before it starts, and which error stopped the last try. */
+    onWait?: (message: string, error: unknown) => void;
     collectionId?: string;
     replacement?: { assetId: string; expectedVersion: number; confirmed: true };
   },
 ];
 
-/** Starts a person's video upload and records it in Boardwalk usage. */
+/**
+ * Starts a person's video upload and records it in Boardwalk usage. With a request id the server gives the same upload
+ * to each try, so only such a start waits for the connection.
+ */
 export function startVideoUpload(...args: StartVideoUploadArgs) {
   checkVideoSize(args[2]);
-  return measureUsage(VIDEO_START_ACTIONS, args[4]?.signal, () => requestVideoUploadStart(...args));
+  const { requestId, signal, onWait } = args[4] ?? {};
+  const start = () => requestVideoUploadStart(...args);
+  let sent = false;
+  const interruption = (error: unknown) => {
+    sent ||= !(error instanceof RequestNotDispatchedError);
+    return interruptionOf(error, sent);
+  };
+  return measureUsage(VIDEO_START_ACTIONS, signal, () =>
+    requestId === undefined ? start() : throughInterruptions(start, { signal, interruption, onWait }),
+  );
 }
 
 /** Finds the session of an upload whose start response was lost, so it can be canceled. Records no usage. */
@@ -304,7 +371,19 @@ export async function cancelVideoUpload(
   }
 }
 
-type TransferVideoRequest = Parameters<typeof transferVideoOnce>[0];
+interface TransferVideoRequest {
+  file: File;
+  sourceId: string;
+  session: VideoUploadSession;
+  getIdToken: () => Promise<string>;
+  signal: AbortSignal;
+  onProgress: (bytes: number) => void;
+  onSession: (session: VideoUploadSession) => void;
+  onPhase: (phase: "checking" | "uploading" | "finishing" | "waiting") => void;
+  /** Says why a transfer that still runs waits. The next phase ends the wait. */
+  onWait?: (message: string) => void;
+  requireActiveSession?: boolean;
+}
 
 /**
  * Tells the server that a transfer failed, so Home can say that it stopped (#2010). It is best
@@ -330,32 +409,55 @@ export async function reportVideoUploadStopped(
   }
 }
 
+/**
+ * Sends the video and stays with it through interruptions. Each try asks Boardwalk which parts are stored and goes on
+ * from there, so nothing is sent twice after a lost answer.
+ */
 export function transferVideo(request: TransferVideoRequest): Promise<VideoUploadResult> {
-  return measureUsage(VIDEO_TRANSFER_ACTIONS, request.signal, () => transferVideoOnce(request));
+  const { signal, onWait } = request;
+  const run: TransferRun = { checksums: new Map(), answered: false, partsSent: 0 };
+  let partsBefore = 0;
+  return measureUsage(VIDEO_TRANSFER_ACTIONS, signal, () =>
+    throughInterruptions(() => transferVideoOnce(request, run), {
+      signal,
+      interruption: (error) => interruptionOf(error, run.answered),
+      gotFurther: () => {
+        const further = run.partsSent > partsBefore;
+        partsBefore = run.partsSent;
+        return further;
+      },
+      onWait,
+    }).catch((error: unknown) => {
+      if (error instanceof VideoPartRequestError && error.unanswered)
+        throw new VideoPartRequestError(STORAGE_UNREACHABLE_MESSAGE, false);
+      throw error;
+    }),
+  );
 }
 
-async function transferVideoOnce({
-  file,
-  sourceId,
-  session,
-  getIdToken,
-  signal,
-  onProgress,
-  onSession,
-  onPhase,
-  requireActiveSession = false,
-}: {
-  file: File;
-  sourceId: string;
-  session: VideoUploadSession;
-  getIdToken: () => Promise<string>;
-  signal: AbortSignal;
-  onProgress: (bytes: number) => void;
-  onSession: (session: VideoUploadSession) => void;
-  onPhase: (phase: "checking" | "uploading" | "finishing" | "waiting") => void;
-  requireActiveSession?: boolean;
-}): Promise<VideoUploadResult> {
-  onPhase("checking");
+/** What the tries of one transfer know from each other. */
+interface TransferRun {
+  /** The checksum of each part that this run read from the file, so a new try does not read a long video again. */
+  checksums: Map<number, string>;
+  /** Boardwalk knew this upload and accepted the file. */
+  answered: boolean;
+  partsSent: number;
+}
+
+async function transferVideoOnce(
+  {
+    file,
+    sourceId,
+    session,
+    getIdToken,
+    signal,
+    onProgress,
+    onSession,
+    onPhase,
+    requireActiveSession = false,
+  }: TransferVideoRequest,
+  run: TransferRun,
+): Promise<VideoUploadResult> {
   const resumed = await controlRequest(async (requestSignal) => {
     const token = await getIdToken();
     requestSignal.throwIfAborted();
@@ -368,7 +470,8 @@ async function transferVideoOnce({
     );
   }, signal);
   if ("asset" in resumed) {
-    if (requireActiveSession) throw new VideoUploadCompletedError(resumed.asset);
+    // After this run's own last step, a finished upload is the result and not an earlier one.
+    if (requireActiveSession && !run.answered) throw new VideoUploadCompletedError(resumed.asset);
     return resumed.asset;
   }
   const state = resumed.upload;
@@ -378,6 +481,8 @@ async function transferVideoOnce({
   if (state.originalName !== file.name || state.sizeBytes !== file.size || state.lastModified !== file.lastModified) {
     throw new UploadFileMismatchError(DIFFERENT_FILE_MESSAGE);
   }
+  run.answered = true;
+  onPhase("checking");
   onSession(state);
   let version = state.version;
   const completed = new Map(state.completedParts.map((part) => [part.partNumber, part]));
@@ -392,14 +497,20 @@ async function transferVideoOnce({
       pending.push(number);
       continue;
     }
+    if (run.checksums.get(number) === old.checksumSha256) {
+      uploadedBytes += slice.size;
+      continue;
+    }
     if ((await checksum(slice)) !== old.checksumSha256)
       throw new UploadFileMismatchError(
         "This file differs from the original upload. Select the original file or cancel this transfer.",
       );
+    run.checksums.set(number, old.checksumSha256);
     uploadedBytes += slice.size;
     onProgress(uploadedBytes);
   }
   onPhase("uploading");
+  onProgress(uploadedBytes);
   const concurrency = Math.max(1, Math.min(3, Math.floor((48 * 1024 ** 2) / state.partSize)));
   const initialNumbers = pending.slice(0, concurrency);
   const initialSlices = initialNumbers.map((number) =>
@@ -414,6 +525,7 @@ async function transferVideoOnce({
   for (let offset = 0; offset < pending.length; offset += concurrency) {
     signal.throwIfAborted();
     const { numbers, slices, checksums } = prepared;
+    numbers.forEach((number, index) => run.checksums.set(number, checksums[index]));
     const signed = await controlRequest(async (requestSignal) => {
       const token = await getIdToken();
       requestSignal.throwIfAborted();
@@ -464,6 +576,7 @@ async function transferVideoOnce({
               progress.set(number, bytes);
               onProgress(uploadedBytes + [...progress.values()].reduce((sum, value) => sum + value, 0));
             });
+            run.partsSent += 1;
           } catch (error) {
             batch.abort();
             throw error;

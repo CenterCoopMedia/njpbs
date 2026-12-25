@@ -289,6 +289,37 @@ describe("video transfers in the shell upload tray", () => {
 });
 
 describe("video transfer queue lifetime", () => {
+  it("says that a video waits for the connection, and keeps the videos behind it in line", async () => {
+    let back = () => {};
+    vi.mocked(transferVideo).mockImplementation(({ onPhase, onProgress, onWait }) => {
+      onPhase("uploading");
+      onProgress(3);
+      onWait!("The connection failed. Trying again.");
+      back = () => onPhase("uploading");
+      return new Promise(() => {});
+    });
+    renderShell();
+    const queue = videoTransferQueue("staff", "video-library");
+    const close = queue.attach({ current: view });
+    await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
+    act(() => {
+      queue.addFiles(["a", "b", "c"].map((name) => new File(["data"], `${name}.mp4`, { type: "video/mp4", lastModified: 42 })));
+      queue.startPreparedBatch();
+    });
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledTimes(2));
+    act(close);
+
+    expect((await screen.findAllByText("Waiting for the connection, 0 of 3 done")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("The connection failed. Trying again.")).toHaveLength(2);
+    expect(screen.getByText("Waiting for another upload to finish.")).toBeInTheDocument();
+    // The progress stays where it was.
+    expect(screen.getByRole("progressbar", { name: "a.mp4 upload progress" })).toHaveAttribute("value", "75");
+    expect(screen.getByRole("button", { name: "Pause a.mp4" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cancel a.mp4" })).toBeEnabled();
+    act(() => back());
+    expect(await screen.findByText("Uploading 75%")).toBeInTheDocument();
+  });
+
   it("ends a closed panel's queue that has no work and frees the lock", async () => {
     const queue = videoTransferQueue("staff", "video-library");
     const close = queue.attach({ current: view });

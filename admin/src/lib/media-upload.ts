@@ -10,7 +10,7 @@ import {
   type UploadMediaResponse,
 } from "./functions";
 import { uploadUnanswered } from "./upload-failure";
-import { OFFLINE_MESSAGE, RECONNECTING_MESSAGE } from "./upload-wait";
+import { OFFLINE_MESSAGE, RECONNECTING_MESSAGE, waitUntilOnline } from "./upload-wait";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -272,20 +272,6 @@ export async function uploadPacedByRateLimit<T>(
       await waitSeconds(seconds, signal);
     }
   }
-}
-
-function waitUntilOnline(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const done = () => {
-      window.removeEventListener("online", done);
-      signal.removeEventListener("abort", done);
-      if (signal.aborted) reject(new Error("The upload was canceled."));
-      else resolve();
-    };
-    window.addEventListener("online", done);
-    signal.addEventListener("abort", done);
-    if (signal.aborted) done();
-  });
 }
 
 /** A file from before a reload may have reached the server, and nobody saw the answer. */

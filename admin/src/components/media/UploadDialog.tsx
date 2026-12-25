@@ -1226,15 +1226,17 @@ function sentVideoRows(video: ReturnType<typeof useVideoIntake>, onResumed: () =
       icon: "video",
       meta: canceling
         ? "Canceling upload."
-        : state?.phase === "finishing"
-          ? "Uploaded. Checking the file."
-          : state?.phase === "uploading"
-            ? `Uploading ${Math.min(100, Math.floor((state.bytes / row.size) * 100))}%`
-            : state?.phase === "waiting"
-              ? "Uploaded. Waiting for its turn."
-              : running
-                ? "Waiting to upload."
-                : "Upload paused.",
+        : state?.phase === "reconnecting"
+          ? state.message!
+          : state?.phase === "finishing"
+            ? "Uploaded. Checking the file."
+            : state?.phase === "uploading"
+              ? `Uploading ${Math.min(100, Math.floor((state.bytes / row.size) * 100))}%`
+              : state?.phase === "waiting"
+                ? "Uploaded. Waiting for its turn."
+                : running
+                  ? "Waiting to upload."
+                  : "Upload paused.",
       error: state?.error,
       selection: null,
       onRemove: disabled ? undefined : () => queue!.startCancel(row),

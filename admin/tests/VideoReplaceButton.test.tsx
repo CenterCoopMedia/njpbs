@@ -104,7 +104,7 @@ describe("video Replace file", () => {
     expect(requests.some(row => row.endpoint === "cmsStartSourceMediaUpload")).toBe(false);
   });
 
-  it("names the Resume replacement button when the connection stops a saved upload", async () => {
+  it("waits for the connection during a saved upload, and staff can pause it", async () => {
     const key = `boardwalk-video-replacement:editor:${asset.id}`;
     localStorage.setItem(key, JSON.stringify({ requestId: "stopped-request", expectedVersion: 2,
       session: { sessionId: "stopped-session", assetId: asset.id, partSize: 16 * 1024 * 1024,
@@ -114,8 +114,10 @@ describe("video Replace file", () => {
       return Response.json(status({ state: "none", history: [] }));
     };
     show(); choose(); fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The new video did not finish uploading. Choose Resume replacement, then select the same file.");
+    expect((await screen.findAllByText("The connection failed. Trying again.")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pause upload" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Upload paused. Choose the same file to resume");
     expect(screen.getByRole("button", { name: "Resume replacement" })).toBeEnabled();
   });
 
