@@ -2,6 +2,7 @@ import { liveBlogVideoBlocks } from "../../../packages/content-core/src/live-blo
 import { videosForPublication } from "./publication-video-set";
 import { cmsSaveContent, type SaveContentRequest } from "./functions";
 import { publishSourceVideo } from "./source-media";
+import { failureMessage } from "./upload-failure";
 
 export { videosForPublication, type PublicationVideo } from "./publication-video-set";
 
@@ -49,7 +50,7 @@ export async function saveContentWithPublicVideos(
       try {
         await publishSourceVideo(idToken, assetId, { collection, id });
       } catch (error) {
-        const reason = error instanceof Error && error.message ? error.message : "The request failed.";
+        const reason = failureMessage(error, "The request failed. Try again.");
         throw new Error(`The video could not be copied to the public site: ${reason}`);
       }
     }

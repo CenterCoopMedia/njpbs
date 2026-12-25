@@ -150,3 +150,20 @@ describe("custom HTML hidden-row controls", () => {
     expect(savedHtml?.layout).toEqual(expectedLayout);
   });
 });
+
+describe("custom HTML with a hide time", () => {
+  it.each([[false, "", false], [true, "", true]] as const)(
+    "gates moving HTML out of a row that hides, with publish=%s to %s", (publisher, destination, allowed) => {
+      const blocks = fixture(true, true);
+      blocks[0].hideAfter = "2026-12-31T04:59:00.000Z";
+      render(<BlockEditor section="genericPage" initialBlocks={blocks} canEditCustomHtml={publisher} onSave={vi.fn()} />);
+      const column = screen.getByRole("group", { name: "Row 1, column 1" });
+      fireEvent.click(within(column).getByRole("button", { name: /^Move to…: custom HTML/ }));
+      const dialog = screen.getByRole("dialog", { name: "Move custom HTML" });
+      fireEvent.change(within(dialog).getByRole("combobox", { name: "Destination" }), { target: { value: destination } });
+      const move = within(dialog).getByRole("button", { name: "Move content" });
+      if (allowed) expect(move).toBeEnabled();
+      else expect(move).toBeDisabled();
+    },
+  );
+});

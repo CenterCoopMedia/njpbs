@@ -292,3 +292,26 @@
 .block-card[data-editor-frame="post"][data-selected] > .editor-frame-header {
   background: var(--cms-post-selected-header);
 }
+
+/* The note never wraps: a long title gives way to it, and a phone puts it on its own line. */
+.editor-frame-note {
+  display: flex;
+  white-space: nowrap;
+}
+.editor-frame-header[data-note],
+[data-editor-frame] > .editor-frame-header[data-note] {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) minmax(max-content, 1fr) auto;
+}
+@media (max-width: 619px) {
+  .editor-frame-header[data-note],
+  [data-editor-frame] > .editor-frame-header[data-note] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .editor-frame-header[data-note] .editor-frame-note {
+    grid-area: 2 / 2 / 3 / -1;
+  }
+  .editor-frame-header[data-note] .editor-frame-actions {
+    grid-area: 1 / 3;
+  }
+}

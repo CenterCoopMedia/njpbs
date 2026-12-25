@@ -7,6 +7,7 @@ import {
   MAX_BREAKDOWN_LABEL,
   MAX_BREAKDOWN_ROWS,
   MAX_BREAKDOWNS,
+  MAX_ROW_LABEL,
   type DatasetBreakdown,
   type DatasetComparator,
   type DatasetGeography,
@@ -26,6 +27,9 @@ const UNIT_LABELS: Record<string, string> = {
   usd_billion: "Billions of US dollars",
   cents_kwh: "Cents per kilowatt-hour",
   fahrenheit: "Degrees Fahrenheit",
+  highest: "Highest value first",
+  listed: "As listed, for months or grades",
+  marked: "Value of this release",
 };
 const label = (value: string) => {
   const words = value.replaceAll("_", " ");
@@ -276,7 +280,9 @@ function CategoryFields({
       <p>
         For a measure that the source also reports by category, such as jobs by industry. Add one list for each way to
         split the measure. Categories use the unit, period and source of this release. Boardwalk does not check that
-        they add up to its value. Readers see each list in a table and in the CSV and JSON files.
+        they add up to its value. Readers see each list as bars, in a table and in the CSV and JSON files. The chart can
+        mark the value of this release with a line, such as the state average among the counties. Leave the line out
+        when that value is the total of the categories.
       </p>
       <div ref={fields} className="dataset-categories" data-dataset-path="breakdowns">
         {lists.map((list, listIndex) => {
@@ -295,6 +301,29 @@ function CategoryFields({
                 value={list.title}
                 onChange={(title) => edit(listIndex, { title })}
               />
+              <div className="dataset-field-grid dataset-field-grid--thirds">
+                <TextField
+                  name="Column title, such as County (optional)"
+                  path={`${path}.rowLabel`}
+                  maxLength={MAX_ROW_LABEL}
+                  value={list.rowLabel ?? ""}
+                  onChange={(rowLabel) => edit(listIndex, { rowLabel: rowLabel || undefined })}
+                />
+                <Options
+                  name="Order of the bars"
+                  path={`${path}.order`}
+                  value={list.order ?? "listed"}
+                  options={["highest", "listed"]}
+                  onChange={(order) => edit(listIndex, { order: order === "highest" ? order : undefined })}
+                />
+                <Options
+                  name="Line on the chart"
+                  path={`${path}.markValue`}
+                  value={list.markValue ? "marked" : "none"}
+                  options={["none", "marked"]}
+                  onChange={(line) => edit(listIndex, { markValue: line === "marked" || undefined })}
+                />
+              </div>
               {rows.map((row, index) => (
                 <div key={index} className="dataset-category" data-dataset-path={`${path}.rows.${index}`}>
                   <TextField
@@ -355,7 +384,7 @@ function CategoryFields({
         variant="secondary"
         label="Add category list"
         disabled={lists.length >= MAX_BREAKDOWNS}
-        onClick={() => change([...lists, { title: "", rows: [{ label: "", value: NaN }] }])}
+        onClick={() => change([...lists, { title: "", order: "highest", rows: [{ label: "", value: NaN }] }])}
       />
     </details>
   );

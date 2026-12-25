@@ -102,7 +102,7 @@ function validateNoBuildPageSnapshot({ pageId, snapshot }) {
   }
   if (!Array.isArray(snapshot.blocks) || snapshot.blocks.length > MAX_PAGE_BLOCKS) fail("blocks exceed the Page limit");
   for (const block of snapshot.blocks)
-    fields(block, ["id", "type", "section", "layout", "order", "visible", "data"], "block");
+    fields(block, ["id", "type", "section", "layout", "order", "visible", "hideAfter", "data"], "block");
   if (pageId === "home" && ![1, 2].includes(snapshot.metadata.homeCompositionVersion))
     fail("Home requires a complete versioned composition");
   if (pageId !== "home" && snapshot.metadata.homeHero !== undefined) fail("Home hero belongs only to Home");

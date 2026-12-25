@@ -15,7 +15,7 @@ import {
 } from "./source-media-upload";
 import { HttpError, RequestNotDispatchedError } from "./functions";
 import { videoUploadCompletionMessage } from "./upload-destination";
-import { failureMessage } from "./upload-failure";
+import { cancelFailureMessage, failureMessage } from "./upload-failure";
 import { invalidateVideoSearchCorpus } from "./video-search-session-cache";
 import { setMediaSourceCount } from "./media-session-cache";
 import {
@@ -848,7 +848,7 @@ export class VideoTransferQueue {
       if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(message);
       return true;
     } catch (error) {
-      this.update(row.id, "error", 0, failureMessage(error, "Cancellation failed. Try again."));
+      this.update(row.id, "error", 0, cancelFailureMessage(error));
       return false;
     } finally {
       this.busy.delete(row.id);

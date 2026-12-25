@@ -603,6 +603,9 @@
   border-radius: 0;
 }
 .settings-workspace .settings-section-fields.settings-card {
+  /* As high as its fields: a taller box would only hold empty space. */
+  align-self: start;
+  max-height: calc(100% - 2 * var(--cms-editor-content-padding));
   margin: var(--cms-editor-content-padding);
 }
 @container settings-section (max-width: 800px) {
@@ -620,6 +623,10 @@
   }
   .settings-workspace .settings-section-fields {
     overflow: visible;
+  }
+  /* The form scrolls here, so the card is as high as its fields. */
+  .settings-workspace .settings-section-fields.settings-card {
+    max-height: none;
   }
   /* Below the form the panel is a part of the page. Its preview keeps its own box, so the panel has none. */
   .settings-workspace .settings-section-inspector {

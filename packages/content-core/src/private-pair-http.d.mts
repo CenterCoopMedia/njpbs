@@ -18,10 +18,10 @@ export const PAIR_OPERATOR_CAPTURE_PATH: "/private-pair-operator/v1/capture-reco
 export function privatePairReaderCapabilities(commitSha: string): Readonly<{
   schemaVersion: 1;
   rendererSha: string;
-  post: Readonly<{ dataFigureVersion: 1; electionResultsVersion: 2; liveBlogVersion: 1; spanishPostVersion: 1 }>;
+  post: Readonly<{ dataFigureVersion: 1; electionResultsVersion: 3; liveBlogVersion: 1; spanishPostVersion: 1 }>;
   page: Readonly<{
     dataFigureVersion: 1;
-    electionResultsVersion: 2;
+    electionResultsVersion: 3;
     dataHubReportingVersion: 1;
     dataHubCompositionVersion: 1;
   }>;

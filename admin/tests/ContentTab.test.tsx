@@ -18,6 +18,7 @@ import { ShellProvider } from "../src/routes/ShellContext";
 import type { PreviewSessionResult } from "../src/lib/staff-site";
 import { createBlock, type AdminBlock } from "../src/lib/block-factory";
 import { editorWorkRecoveryKey } from "../src/lib/editor-work-recovery";
+import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
 import { homeCompositionDefaults } from "../../packages/content-core/src/home-composition";
 import { createHomeNewsletterBlock } from "../../packages/content-core/src/home-newsletter-section";
 import v1Home from "../../site/tests/fixtures/home-composition-v1.json";
@@ -1594,6 +1595,101 @@ describe("ContentTab", () => {
       createOnly: true,
       seedFromLegacyPage: undefined,
     });
+  });
+
+  it("stores the shown page title with the first save of a built-in page", async () => {
+    functionsMocks.cmsGetContent.mockResolvedValue({ success: true, found: false, document: null });
+    functionsMocks.cmsSaveContent.mockResolvedValue({
+      success: true,
+      collection: "cmsPages",
+      id: "watch",
+      created: true,
+      document: { id: "watch", blocks: [], template: "programLanding", version: 1 },
+    });
+    render(
+      <ContentTab
+        principal={siteWideContributor}
+        surface={{ kind: "page", pageId: "watch", section: "programLanding" }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Save page" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(1));
+    expect(functionsMocks.cmsSaveContent.mock.calls[0]![1]).toMatchObject({
+      createOnly: true,
+      document: { title: "Watch NJ PBS", template: "programLanding" },
+    });
+  });
+
+  it.each([
+    ["adds the shown title to a page stored without one", undefined, "Watch NJ PBS"],
+    ["leaves a stored title out of a block save", "Our programs", undefined],
+  ])("%s", async (_name, storedTitle, sentTitle) => {
+    const document = {
+      id: "watch",
+      blocks: [storedHeadline],
+      template: "programLanding",
+      version: 2,
+      status: "draft",
+      ...(storedTitle ? { title: storedTitle } : {}),
+    };
+    functionsMocks.cmsGetContent.mockResolvedValue({ success: true, found: true, document });
+    functionsMocks.cmsSaveContent.mockResolvedValue({
+      success: true,
+      collection: "cmsPages",
+      id: "watch",
+      created: false,
+      document: { ...document, version: 3 },
+    });
+    render(
+      <ContentTab principal={editor} surface={{ kind: "page", pageId: "watch", section: "programLanding" }} />,
+    );
+    const headline = await screen.findByDisplayValue("Existing headline");
+    fireEvent.change(headline, { target: { value: "New headline" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save page" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(1));
+    const request = functionsMocks.cmsSaveContent.mock.calls[0]![1];
+    expect(request.baseVersion).toBe(2);
+    expect(request.document.title).toBe(sentTitle);
+  });
+
+  // The page seed decides the shown setting until the page stores its own.
+  it.each([
+    { stored: "no", seo: {}, noindex: (pageCompositionSeed("contact")?.metadata.seo as { noindex?: boolean }).noindex },
+    { stored: "an open", seo: { noindex: false }, noindex: false },
+    { stored: "a hidden", seo: { noindex: true }, noindex: true },
+  ])("stores the shown search settings of an untitled page that stores $stored setting", async ({ seo, noindex }) => {
+    expect(noindex).toBeTypeOf("boolean");
+    const document = {
+      id: "contact",
+      blocks: [storedHeadline],
+      template: "genericPage",
+      version: 2,
+      status: "draft",
+      description: "",
+      seo: { description: "Stored search text", ...seo },
+    };
+    functionsMocks.cmsGetContent.mockResolvedValue({ success: true, found: true, document });
+    functionsMocks.cmsSaveContent.mockResolvedValue({
+      success: true,
+      collection: "cmsPages",
+      id: "contact",
+      created: false,
+      document: { ...document, title: "Contact", version: 3 },
+    });
+    render(
+      <ContentTab
+        principal={editor}
+        surface={{ kind: "page", pageId: "contact", section: "genericPage" }}
+      />,
+    );
+    const headline = await screen.findByDisplayValue("Existing headline");
+    fireEvent.change(headline, { target: { value: "New headline" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save page" }));
+    await waitFor(() => expect(functionsMocks.cmsSaveContent).toHaveBeenCalledTimes(1));
+    const saved = functionsMocks.cmsSaveContent.mock.calls[0]![1].document;
+    expect(saved.title).toBeTruthy();
+    expect(saved.seo).toMatchObject({ description: "Stored search text", noindex });
+    expect(saved).not.toHaveProperty("description");
   });
 
   it("keeps transient optional legacy-seed failures retryable", async () => {

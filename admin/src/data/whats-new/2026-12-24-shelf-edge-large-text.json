@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Home shelves line up with their headings",
+  "body": "On a wide screen, the first card of a Home shelf now starts under the shelf heading. It started a little to the right before. With large text, the Clear button on the search page stays on the screen, and a long word in a Post title on the Posts page moves to the next line instead of being cut.",
+  "prs": []
+}

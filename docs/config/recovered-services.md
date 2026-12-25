@@ -8,7 +8,7 @@ settings and triggers in place.
 | Service | Source | Retained deployment |
 | --- | --- | --- |
 | Media mail forwarding | `site/worker-media-fanout/` | Worker version 1, one Email Routing rule |
-| Station subdomain redirects | `site/worker-subdomain-redirects/` | Worker version 2, nine routes |
+| Station subdomain redirects | `site/worker-subdomain-redirects/` | Eight routes, changed in #809 |
 | Former domain redirect | `site/worker-newnjpbs-redirect/` | Worker version 1, apex and www routes |
 | Billing budget control | `infrastructure/billing-kill-switch/` | Function revision `billingkillswitch-00008-juv`, existing Pub/Sub trigger |
 
@@ -20,8 +20,10 @@ before and after each download. The billing ZIP was fetched using its immutable
 GCS object generation. Its generation and ZIP hash are in the same manifest;
 private bucket and account identifiers stay in the operator report.
 
-Both redirect modules and the billing handler, package manifest and original
-tests retain their deployed bytes. The billing test project ID is already
+The former domain redirect and the billing handler, package manifest and original
+tests retain their deployed bytes. The station subdomain redirect has a reviewed
+change (#809): `video.njpbs.org` leads to the same path on `watch.njpbs.org`, and
+`watch.njpbs.org` has no route, because it is the PBS video portal. The billing test project ID is already
 public in the repository. Two privacy changes are explicit:
 
 - Media mail addresses now come from `MEDIA_FANOUT_ADDRESS` and

@@ -611,7 +611,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-intro h1 {
     margin: 0 0 0.85rem;
-    font-size: clamp(2.6rem, 7vw, 5.5rem);
+    font-size: var(--page-title-size);
     font-weight: 900;
     letter-spacing: -0.035em;
   }

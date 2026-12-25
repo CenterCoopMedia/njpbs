@@ -28,6 +28,7 @@ export const OWNED_ROOT_TESTS = {
   "tests/public-archive-lists.test.ts": "workers/vitest.public-worker.config.mts",
   "tests/public-archive-search.test.ts": "workers/vitest.public-worker.config.mts",
   "tests/public-archive-topic.test.ts": "workers/vitest.public-worker.config.mts",
+  "tests/ended-sections.test.ts": "workers/vitest.public-worker.config.mts",
   "tests/public-copy-addresses.test.ts": "workers/vitest.public-worker.config.mts",
   "tests/preview-worker.test.ts": "workers/vitest.preview-worker.config.mts",
   // test:staff-sites

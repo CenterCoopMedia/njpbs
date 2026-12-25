@@ -3,6 +3,7 @@ import { continuationRestartRequired } from "./media-continuation";
 import { HttpError, type ListMediaResponse, type MediaListQuery } from "./functions";
 import { mediaFavoriteWriteEpoch } from "./media-favorites";
 import { cacheMediaList, cachedMediaList, invalidateMediaLists, mediaListRevision } from "./media-session-cache";
+import { failureMessage } from "./upload-failure";
 
 export type MediaLibraryListState =
   | { status: "loading" }
@@ -123,7 +124,7 @@ export function useMediaLibraryList({
           awaitingFavoriteSeed.current = false;
           setFavoriteSeed({});
           onFailed();
-          const message = loadError instanceof Error ? loadError.message : "The media library could not be loaded.";
+          const message = failureMessage(loadError, "The media library could not be loaded.");
           setCursorRestartRequired(continuationRestartRequired(requestQuery.cursor, loadError));
           onCountChange(null, mediaListRevision());
           if (loadError instanceof HttpError && (loadError.status === 401 || loadError.status === 403)) {

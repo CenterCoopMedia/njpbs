@@ -6,14 +6,14 @@ import { datasetChanges, putBackRelease } from "../src/lib/dataset-changes";
 it("names each public field that differs and nothing else", () => {
   const from = datasetRelease();
   expect(datasetChanges(from, { ...datasetRelease(), changeKind: "correction", changeNote: "Note", nextReviewOn: "2030-01-01" })).toEqual([]);
-  const to = { ...datasetRelease(), marginOfError: 0.2, breakdowns: [{ title: "Age", rows: [{ label: "Under 18", value: 2 }] }], points: from.points.slice(1) };
+  const to = { ...datasetRelease(), marginOfError: 0.2, breakdowns: [{ title: "Age", rowLabel: "Age group", order: "highest" as const, markValue: true as const, rows: [{ label: "Under 18", value: 2 }] }], points: from.points.slice(1) };
   const changes = datasetChanges(from, to);
-  expect(changes.map((change) => change.field)).toEqual(["Value", "Age: Under 18", `Observation ${from.points[0].period}`]);
+  expect(changes.map((change) => change.field)).toEqual(["Value", "Age: column title", "Age: order of the bars", "Age: line on the chart", "Age: Under 18", `Observation ${from.points[0].period}`]);
   expect(changes[0].after).toMatch(/ ± /);
   const percent = { ...datasetRelease(), unit: "percent" as const };
   expect(datasetChanges(percent, { ...percent, marginOfError: 0.2 })[0].after).toMatch(/% ± 0\.2 percentage points$/);
   expect(changes[1].before).toBe("");
-  expect(changes[2].after).toBe("");
+  expect(changes[5].after).toBe("");
   expect(datasetChanges(from, { ...datasetRelease(), value: Number.NaN })[0]).toMatchObject({ field: "Value", after: "" });
 });
 

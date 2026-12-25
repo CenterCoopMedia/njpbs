@@ -159,17 +159,27 @@ it("saves the categories staff add, and no categories after they remove the last
   fireEvent.change(screen.getByLabelText("Category 1 name"), { target: { value: "Homes" } });
   fireEvent.change(screen.getByLabelText("Category 1 value"), { target: { value: "24.5" } });
   fireEvent.change(screen.getByLabelText("Category 2 name"), { target: { value: "Shops" } });
+  // A new list starts with the highest value. Staff can keep the listed order, name the column and mark the release value.
+  expect(screen.getByLabelText("Order of the bars")).toHaveValue("highest");
+  fireEvent.change(screen.getByLabelText("Column title, such as County (optional)"), { target: { value: "Use" } });
+  fireEvent.change(screen.getByLabelText("Line on the chart"), { target: { value: "marked" } });
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(saved()).toHaveLength(1));
-  expect(saved()[0]).toEqual({ ...templateFeed.data, breakdowns: [{ title: "By use", rows: [{ label: "Homes", value: 24.5 }, { label: "Shops", value: null }] }] });
+  expect(saved()[0]).toEqual({ ...templateFeed.data, breakdowns: [{ title: "By use", rowLabel: "Use", order: "highest", markValue: true, rows: [{ label: "Homes", value: 24.5 }, { label: "Shops", value: null }] }] });
+  fireEvent.change(await screen.findByLabelText("Order of the bars"), { target: { value: "listed" } });
+  fireEvent.change(screen.getByLabelText("Line on the chart"), { target: { value: "none" } });
+  fireEvent.change(screen.getByLabelText("Column title, such as County (optional)"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(saved()).toHaveLength(2));
+  expect(Object.keys(saved()[1].breakdowns[0]).sort()).toEqual(["rows", "title"]);
   fireEvent.click(await screen.findByRole("button", { name: "Remove category 1" }));
   expect(screen.getByRole("button", { name: "Remove category 1" })).toHaveFocus();
   expect(screen.getByLabelText("Category 1 name")).toHaveValue("Shops");
   fireEvent.click(screen.getByRole("button", { name: "Remove category 1" }));
   expect(screen.getByRole("button", { name: "Add category list" })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  await waitFor(() => expect(saved()).toHaveLength(2));
-  expect(saved()[1]).toEqual(templateFeed.data);
+  await waitFor(() => expect(saved()).toHaveLength(3));
+  expect(saved()[2]).toEqual(templateFeed.data);
 });
 
 it("edits each category list by itself, up to 4 lists", async () => {

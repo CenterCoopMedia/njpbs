@@ -1,8 +1,6 @@
 /* Shared public/preview update presentation; geometry uses the site tokens. */
 .live-blog {
   min-inline-size: 0;
-  max-inline-size: var(--reading-width);
-  margin-inline: auto;
   color: var(--color-text-on-surface);
   overflow-wrap: anywhere;
 }

@@ -116,6 +116,22 @@ test("missing or uncertain alignment cannot create a timing candidate", () => {
   }
 });
 
+test("a word with a place but no length keeps the times of its passage", () => {
+  const snapshot = fixture(); const result = completion(snapshot);
+  result.passages[0].words[1].endSeconds = result.passages[0].words[1].startSeconds;
+  assert.deepEqual(validateAlignmentCompletion(snapshot, result).passages[0].words.map((word) => word.endSeconds), [1.5, 2, 3.5]);
+});
+
+test("an uncertain passage is left out and the others keep their times", () => {
+  const snapshot = fixture();
+  snapshot.passages.push({ ...snapshot.passages[0], index: 5, startSeconds: 9, endSeconds: 16 });
+  const result = completion(snapshot);
+  result.passages[0].words[0].aligned = false;
+  assert.deepEqual(validateAlignmentCompletion(snapshot, result).passages.map((passage) => passage.index), [5]);
+  result.passages[1].words[0].aligned = false;
+  invalid(() => validateAlignmentCompletion(snapshot, result), "alignment_unavailable");
+});
+
 test("overlapping speech is unavailable rather than silently exportable", () => {
   const snapshot = fixture(); snapshot.passages[0].overlappingSpeech = true;
   invalid(() => validateAlignmentCompletion(snapshot, completion(snapshot)), "alignment_unavailable");
@@ -123,7 +139,7 @@ test("overlapping speech is unavailable rather than silently exportable", () => 
 
 test("nonfinite, negative, reversed, overlapping and out-of-passage word times fail", () => {
   for (const [index, field, value] of [[0, "startSeconds", NaN], [0, "endSeconds", Infinity],
-    [0, "startSeconds", -1], [0, "endSeconds", 1], [0, "endSeconds", 9],
+    [0, "startSeconds", -1], [0, "endSeconds", 0.9], [0, "endSeconds", 9],
     [1, "startSeconds", 1.25], [0, "startSeconds", "1"], [0, "endSeconds", true]]) {
     const snapshot = fixture(); const result = completion(snapshot);
     result.passages[0].words[index][field] = value;

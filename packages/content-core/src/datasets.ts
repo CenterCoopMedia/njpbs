@@ -8,6 +8,7 @@ export const MAX_DATASET_BYTES = 200 * 1024;
 export const MAX_BREAKDOWNS = 4;
 export const MAX_BREAKDOWN_ROWS = 24;
 export const MAX_BREAKDOWN_LABEL = 160;
+export const MAX_ROW_LABEL = 60;
 export const DATASET_UNITS = [
   "percent",
   "percent_change",
@@ -66,6 +67,14 @@ export interface DatasetComparator extends DatasetMargin {
 /** Category values with the unit, period and source of their release. They need not add up to its value. */
 export interface DatasetBreakdown {
   title: string;
+  /** What one row is, such as "County": the title of the column. */
+  rowLabel?: string;
+  /** The chart starts with the highest value. Without this field it keeps the order of the rows, which months and
+   * school grades need. The table always keeps that order. */
+  order?: "highest";
+  /** The value of the release is the same measure for the whole place, so the chart marks it with a line. A total of the
+   * rows is not. */
+  markValue?: true;
   rows: ({ label: string; value: number } & DatasetMargin)[];
 }
 export interface DatasetRelease extends DatasetMargin {
@@ -302,8 +311,12 @@ function source(value: unknown, path: string, complete: boolean) {
   if (value.seriesId !== undefined) text(value.seriesId, 120, `${path}.seriesId`, false);
 }
 function breakdown(value: unknown, unit: unknown, list: string, complete: boolean) {
-  fields(value, ["title", "rows"], list);
+  fields(value, ["title", "rowLabel", "order", "markValue", "rows"], list);
   text(value.title, 300, `${list}.title`, complete);
+  if (value.rowLabel !== undefined) text(value.rowLabel, MAX_ROW_LABEL, `${list}.rowLabel`);
+  if (value.order !== undefined) choice(value.order, ["highest"], `${list}.order`);
+  if (value.markValue !== undefined && value.markValue !== true)
+    fail(`${list}.markValue`, "Use true, or leave this field out.");
   if (!Array.isArray(value.rows) || !value.rows.length || value.rows.length > MAX_BREAKDOWN_ROWS)
     fail(list, `Use 1 to ${MAX_BREAKDOWN_ROWS} categories.`);
   const labels = new Set<string>();

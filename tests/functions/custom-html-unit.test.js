@@ -33,3 +33,24 @@ it("keeps hidden HTML visibility, row moves and safe removal controls gated", ()
   expect(changesCustomHtml([hiddenRow, hiddenChild], [{ ...hiddenRow, visible: true }, hiddenChild])).toBe(false);
   expect(changesCustomHtml([hiddenRow, hiddenChild], [hiddenRow, child])).toBe(true);
 });
+
+it("treats a later or removed hide time as showing the HTML again", () => {
+  const early = "2026-12-31T04:59:00.000Z";
+  const late = "2027-01-31T04:59:00.000Z";
+  const at = (hideAfter) => (hideAfter ? { ...html, hideAfter } : html);
+  expect(changesCustomHtml([at(early)], [at()])).toBe(true);
+  expect(changesCustomHtml([at(early)], [at(late)])).toBe(true);
+  expect(changesCustomHtml([at(early)], [at(early)])).toBe(false);
+  expect(changesCustomHtml([at(late)], [at(early)])).toBe(false);
+  expect(changesCustomHtml([at()], [at(early)])).toBe(false);
+  expect(changesCustomHtml([at(early)], [{ ...html, visible: false }])).toBe(false);
+
+  const untimed = { id: "row-timed", type: "row", order: 0, visible: true, data: { columns: [12] } };
+  const row = { ...untimed, hideAfter: early };
+  const child = { ...html, order: 1, layout: { rowId: row.id, column: 0 } };
+  expect(changesCustomHtml([row, child], [untimed, child])).toBe(true);
+  expect(changesCustomHtml([row, child], [{ ...row, hideAfter: late }, child])).toBe(true);
+  expect(changesCustomHtml([row, child], [row, { ...child, layout: undefined }])).toBe(true);
+  expect(changesCustomHtml([row, child], [row, child])).toBe(false);
+  expect(changesCustomHtml([untimed, child], [row, child])).toBe(false);
+});

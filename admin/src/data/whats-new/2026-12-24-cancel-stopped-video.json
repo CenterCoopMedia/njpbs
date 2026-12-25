@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Cancel a video upload that stopped at the end",
+  "body": "When a video upload stopped in its last step, Cancel did not work, and the upload could hold up your next videos. Now Cancel works. If you leave the upload alone, Boardwalk finishes it for you within about an hour. If the video was already saved when you cancel, it stays in the library and Boardwalk tells you.",
+  "prs": []
+}

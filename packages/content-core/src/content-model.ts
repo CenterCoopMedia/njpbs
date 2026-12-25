@@ -179,6 +179,7 @@ export function publicRichText(node: RichTextNode): RichTextNode {
 export { escapeHtml, isSafeHref, safeHref } from "./safe-href.ts";
 
 import { escapeHtml, safeHref } from "./safe-href.ts";
+import { hideAfterError, type TimedBlock } from "./section-hide.ts";
 
 // Inline marks, applied outermost-last so a link wraps the outside and its escaped
 // href is never split by a formatting tag.
@@ -885,6 +886,8 @@ export interface BlockEnvelope<T extends BlockType, D> {
   layout?: BlockLayout;
   order: number;
   visible: boolean;
+  /** Page sections only: readers stop seeing the section at this UTC instant (#2305). */
+  hideAfter?: string;
   data: D;
 }
 
@@ -1766,6 +1769,8 @@ export function parseBlocks(
     if (block.section !== undefined && typeof block.section !== "string") {
       return { ok: false, error: `blocks[${i}] has a non-string section` };
     }
+    const hideError = hideAfterError(block as unknown as TimedBlock);
+    if (hideError) return { ok: false, error: `blocks[${i}]: ${hideError}` };
     if (!isRecord(block.data)) {
       return { ok: false, error: `blocks[${i}] is missing a data object` };
     }

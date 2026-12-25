@@ -461,6 +461,52 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   await rm(uploads, { recursive: true });
 });
 
+const oldUploads = "https://example.org/wp-content/uploads";
+it.each([
+  ["report.pdf", "application/pdf", "%PDF-1.5 write-protected", `<p>Read <a href="${oldUploads}/report.pdf">it</a>.</p>`],
+  ["bird.mp3", "audio/mpeg", "ID3 a bird", `<figure class="wp-block-audio"><audio src="${oldUploads}/bird.mp3"></audio></figure>`],
+  ["old.pdf", "application/pdf", "%PDF-1.4 write-protected", '<p>Read [spotlight-asset asset="/assets/18/0906/2259" title="it"].</p>'],
+])("stores %s, which the library refuses, unchanged for the story that links to it", async (name, type, text, html) => {
+  const uploads = await mkdtemp(join(tmpdir(), "archive-linked-"));
+  const file = join(uploads, "linked.ndjson");
+  const link = { html };
+  const attachment = { attachmentUrl: `${oldUploads}/${name}`, guid: "/assets/18/0906/2259" };
+  await writeChanged(file, { 62: link, 63: attachment });
+  await writeFile(join(uploads, name), text);
+  const objects = new Map();
+  let body = (key) => objects.get(key).body;
+  const storage = {
+    putFinal: async (object) => ({ created: Boolean(objects.set(object.key, object)) }),
+    get: async (key) => body(key),
+  };
+  const copy = (options) => copySpotlightArchiveMedia({ firestore, file, originals: uploads, apply: true,
+    getStorage: () => storage, publicOrigin: "https://media.njpbs.org", ...options });
+
+  body = () => Buffer.from("other");
+  await expect(copy()).rejects.toThrow("differs from its source");
+  expect((await firestore.collection("spotlightArchiveMedia").get()).size).toBe(0);
+  body = (key) => objects.get(key).body;
+  expect(await copy()).toMatchObject({ copied: 1, review: {} });
+  expect(await copy()).toMatchObject({ copied: 0, alreadyStored: 1 });
+  const [[key, stored]] = objects;
+  expect([stored.mimeType, String(stored.body)]).toEqual([type, text]);
+
+  await importSpotlightArchive({ firestore, file, apply: true });
+  expect(await call({ action: "edit", id })).toEqual({ code: 200, value: { id, created: true } });
+  const { blocks } = (await firestore.doc(`cmsPosts/${id}`).get()).data();
+  expect(JSON.stringify(blocks)).toContain(`"https://media.njpbs.org/${key}"`);
+  expect((await firestore.collection("media_assets").get()).size).toBe(0);
+
+  // A file that no story links to, or that is not what its name says, is not stored.
+  const other = { firestore: isolatedFirestore("spotlight-archive-linked"), apply: false };
+  await writeChanged(file, { 63: attachment });
+  expect(await copy(other)).toMatchObject({ copied: 0 });
+  await writeChanged(file, { 62: link, 63: attachment });
+  await writeFile(join(uploads, name), "<html>");
+  expect(await copy(other)).toMatchObject({ copied: 0, review: { "invalid-media-content": 1 } });
+  await rm(uploads, { recursive: true });
+});
+
 it("puts a story into the NJ PBS Post of the same story, which keeps its address and history", async () => {
   const post = "njpbs-copy";
   await firestore.doc(`cmsPosts/${post}`).set({ id: post, type: "post", status: "draft", version: 3, contentVersion: 1,

@@ -114,7 +114,7 @@ function hasAlignedWords(segment) {
       Number.isFinite(word.endSeconds) &&
       word.startSeconds >= previous &&
       word.startSeconds >= segment.startSeconds &&
-      word.endSeconds > word.startSeconds &&
+      word.endSeconds >= word.startSeconds &&
       word.endSeconds <= segment.endSeconds;
     previous = word.startSeconds;
     return Boolean(valid);
@@ -549,6 +549,7 @@ async function completeAlignmentJob(args) {
   for (const passage of candidate.passages)
     segments[passage.index] = keepCurrentCaptionEdits({ ...segments[passage.index], words: passage.words });
   const remaining = selectedPassages(segments);
+  const uncertain = built.request.passages.length - candidate.passages.length;
   await args.assertBillingEnabled();
   const outputs = await args.writeAlignment(
     checked.transcript,
@@ -562,9 +563,9 @@ async function completeAlignmentJob(args) {
     mutate: ({ tx, ref, alignment, transcriptRef, transcript, now }) => {
       const updatedAt = new Date(now).toISOString();
       const state =
-        remaining.deferredCount || remaining.passages.length
+        remaining.deferredCount + remaining.passages.length > uncertain
           ? "partial"
-          : remaining.unavailableCount
+          : uncertain || remaining.unavailableCount
             ? "unavailable"
             : "review_required";
       tx.update(ref, {
