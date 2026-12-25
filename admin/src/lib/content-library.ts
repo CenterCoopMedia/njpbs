@@ -112,8 +112,8 @@ export function selectLibraryRecords(
         const now = Date.now();
         const a = left.startsAt ? Date.parse(left.startsAt) : NaN;
         const b = right.startsAt ? Date.parse(right.startsAt) : NaN;
-        const aUpcoming = Number.isFinite(a) && a >= now;
-        const bUpcoming = Number.isFinite(b) && b >= now;
+        const aUpcoming = Number.isFinite(a) && Date.parse(left.endsAt ?? left.startsAt!) >= now;
+        const bUpcoming = Number.isFinite(b) && Date.parse(right.endsAt ?? right.startsAt!) >= now;
         if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
         if (Number.isFinite(a) && Number.isFinite(b) && a !== b) return aUpcoming ? a - b : b - a;
       }

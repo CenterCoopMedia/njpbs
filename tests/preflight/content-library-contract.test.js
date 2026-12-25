@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import serverLibrary from "../../functions/lib/content-library.js";
 import {
   DEFAULT_CONTENT_QUERY,
@@ -154,6 +154,21 @@ describe("typed event list ordering", () => {
     ];
     const result = selectContentLibrary(events, { ...SERVER_DEFAULT_CONTENT_QUERY, types: ["event"] }, "editor", 2);
     expect(result.records.map(record => record.id)).toEqual(["future-soon", "future-later"]);
+  });
+  it("keeps a running event with the upcoming ones on both server and browser", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-07-04T14:01:00.000Z") });
+    try {
+      const events = [
+        { id: "ended", title: "Ended", startsAt: "2026-07-04T13:00:00.000Z", endsAt: "2026-07-04T14:00:00.000Z" },
+        { id: "running", title: "Running", startsAt: "2026-07-04T12:00:00.000Z" },
+        { id: "tomorrow", title: "Tomorrow", startsAt: "2026-07-05T14:00:00.000Z" },
+      ].map(({ id, ...event }) => contentRecordSummary(id, { type: "event", status: "published", version: 1, ...event }));
+      const order = ["running", "tomorrow", "ended"];
+      expect(selectContentLibrary(events, parseServerContentQuery("type=event")).records.map(record => record.id)).toEqual(order);
+      expect(selectLibraryRecords(events, parseBrowserContentQuery("type=event")).records.map(record => record.id)).toEqual(order);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

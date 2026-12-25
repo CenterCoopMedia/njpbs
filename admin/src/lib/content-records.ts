@@ -32,6 +32,8 @@ export interface ContentRecordSummary {
   createdAt?: string;
   publishAt?: string;
   startsAt?: string;
+  /** When an Event is over: its end time, or the end of its start day. */
+  endsAt?: string;
   updatedAt?: string;
   updatedBy?: string;
   assignee?: string;

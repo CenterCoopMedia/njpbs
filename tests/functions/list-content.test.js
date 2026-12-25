@@ -990,7 +990,11 @@ describe("cmsListContent handler", () => {
             local.offset,
             local.limit == null ? undefined : local.offset + local.limit,
           );
-          return { docs: sliced.map((entry) => documentSnapshot(entry.id, entry.data)) };
+          // Like Firestore, give back only the fields that the reader named.
+          const named = new Set((local.select ?? []).map((field) => String(field).split(".")[0]));
+          const read = (data) =>
+            local.select ? Object.fromEntries(Object.entries(data).filter(([field]) => named.has(field))) : data;
+          return { docs: sliced.map((entry) => documentSnapshot(entry.id, read(entry.data))) };
         },
       };
       return query;
@@ -1005,6 +1009,21 @@ describe("cmsListContent handler", () => {
       },
     };
   }
+
+  it("gives each Event the end that decides whether it is over", async () => {
+    const event = { type: "event", status: "published", version: 1, startsAt: "2026-07-04T14:00:00.000Z" };
+    const firestore = fakeAddressedFirestore([
+      { id: "fair", data: { ...event, title: "Fair", endsAt: "2026-07-06T20:00:00.000Z" } },
+      { id: "talk", data: { ...event, title: "Talk" } },
+    ]);
+    const handler = createCmsListContentHandler({ firestore, requirePrincipalFn: async () => siteWide("admin") });
+    const res = makeRes();
+    await handler(makeReq({ body: { query: "type=event" } }), res);
+    expect(Object.fromEntries(res.body.records.map(({ id, endsAt }) => [id, endsAt]))).toEqual({
+      fair: "2026-07-06T20:00:00.000Z",
+      talk: "2026-07-05T04:00:00.000Z",
+    });
+  });
 
   it("pages authorized projected summaries instead of a Firestore offset window", async () => {
     const documents = Array.from({ length: 40 }, (_, index) => ({

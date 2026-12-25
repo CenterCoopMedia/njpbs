@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "A running event stays under Upcoming events",
+  "body": "An event without an end time now stays under Upcoming events until the end of its day. It moved to Past events one minute after it started. The Events list in Boardwalk follows the same rule.",
+  "prs": []
+}
