@@ -118,6 +118,8 @@ property can change it. **Engagement rate** is the share of sessions that qualif
 
 Page engagement per user divides the page's reported engagement seconds by its
 active users. The page list is ranked by views, not by public-service value.
+It holds the 1,000 pages with the most views. The other GA4 lists hold their first
+20 rows. A list that leaves rows out says so, on the page and in the exported file.
 The event list shows actual recorded event names. A click on Donate is not proof
 of a completed donation. A visit to Live is not proof of watching the stream.
 

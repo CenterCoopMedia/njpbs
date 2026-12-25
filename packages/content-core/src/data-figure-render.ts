@@ -26,6 +26,7 @@ import {
   type DatasetPublicProjection,
 } from "./data-figure.ts";
 import { censusDiffers } from "./data-hub-census.ts";
+import { newJerseyDate } from "./data-hub-schedule.ts";
 import { datasetDownloadHref } from "./dataset-downloads.ts";
 import { pluginEmbedHref } from "./plugin-embed.ts";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
@@ -380,8 +381,10 @@ function adjustmentLabel(value: DatasetRelease["adjustment"]): string {
   return "No adjustment";
 }
 
+/** A plain date stays that date. A moment, such as an approval, shows as its New Jersey day. */
 export function formatDatasetDate(value: string): string {
-  return longDate.format(new Date(value.length === 10 ? `${value}T00:00:00Z` : value));
+  const day = value.length === 10 ? value : newJerseyDate(Date.parse(value));
+  return longDate.format(new Date(`${day}T00:00:00Z`));
 }
 
 export function formatDatasetCoverage({ start, end }: DatasetPeriod): string {

@@ -90,6 +90,14 @@ const loadAnalyticsUnavailable = async () => ({
 const loadAnalyticsLimited = async () => {
   const fixture = structuredClone(analyticsFixture);
   fixture.ga4.data!.hasPreviousBaseline = false;
+  fixture.ga4.data!.limitedLists = {
+    pages: 2431,
+    landingPages: 143,
+    events: 36,
+    regions: 51,
+    countries: 88,
+    sources: 212,
+  };
   const edge = fixture.cloudflare.data!;
   edge.complete = false;
   edge.period.start = "2026-08-25";

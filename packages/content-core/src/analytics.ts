@@ -35,6 +35,8 @@ export interface AnalyticsUnderwriting {
   truncated: boolean;
   notes: string[];
 }
+export type AnalyticsList =
+  "pages" | "channels" | "sources" | "landingPages" | "regions" | "countries" | "devices" | "events";
 export interface AnalyticsAudience {
   period: AnalyticsPeriod;
   previousPeriod: AnalyticsPeriod;
@@ -69,6 +71,8 @@ export interface AnalyticsAudience {
   countries: Array<{ name: string; activeUsers: number }>;
   devices: Array<{ name: string; activeUsers: number }>;
   events: Array<{ name: string; count: number }>;
+  /** The complete row count at Google, only for a list that stops before its last row. */
+  limitedLists?: Partial<Record<AnalyticsList, number>>;
   underwriting?: AnalyticsUnderwriting;
   notes: string[];
 }

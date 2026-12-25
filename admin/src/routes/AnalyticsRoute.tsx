@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import type { AnalyticsDays, AnalyticsReport } from "../../../packages/content-core/src/analytics";
+import { newJerseyDate } from "../../../packages/content-core/src/data-hub-schedule";
 import { useAuth } from "../context/AuthContext";
 import { canViewAnalytics } from "../lib/access";
 import { getAnalytics } from "../lib/analytics";
@@ -169,7 +170,9 @@ export function AnalyticsSurface({
           onCompareChange={onCompareChange}
           onDaysChange={fixedPeriod ? undefined : setDays}
           onRefresh={() => setRefresh((value) => value + 1)}
-          onExport={() => downloadCsv(exportRows(visible), `njpbs-analytics-${visible.generatedAt.slice(0, 10)}.csv`)}
+          onExport={() =>
+            downloadCsv(exportRows(visible), `njpbs-analytics-${newJerseyDate(Date.parse(visible.generatedAt))}.csv`)
+          }
         />
       )}
     </>

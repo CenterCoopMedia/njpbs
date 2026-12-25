@@ -224,6 +224,32 @@ it("filters reported paths, resets pagination, and sorts numeric views", async (
   const rows = within(screen.getAllByRole("region", { name: "Story and page performance" })[1]).getAllByRole("row");
   expect(within(rows[1]).getByRole("button", { name: "/posts/story-0/" })).toBeInTheDocument();
 });
+it("says on screen and in the files where a report stops, and only then", async () => {
+  const limited = structuredClone(report());
+  limited.ga4.data!.limitedLists = { pages: 2431, landingPages: 143, sources: 212 };
+  const pagesNote = "This report has only the 3 pages with the most views. Google Analytics counted 2,431 pages.";
+  const { unmount } = render(<AnalyticsSurface load={vi.fn().mockResolvedValue(limited)} initialDays={30} />);
+  fireEvent.click(await screen.findByRole("button", { name: "View pages" }));
+  expect(screen.getByText(pagesNote)).toBeInTheDocument();
+  expect(screen.getByText("This report has only the 1 entry pages with the most visits. Google Analytics counted 143 entry pages.")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search reported pages" }), { target: { value: "missing" } });
+  expect(screen.getByText("No page in this report matches these filters. A page that is not in the report can still have views. Choose a shorter reporting period to see more of those pages.")).toBeInTheDocument();
+  expect(screen.getByText(/^0 matching rows among the 3 pages with the most views\./)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Audience" }));
+  expect(screen.getAllByText(/^This report has only/)).toHaveLength(1);
+  unmount();
+
+  expect(String(exportFilteredPages(limited, limited.ga4.data!.pages)[1][4])).toContain(pagesNote);
+  const scopes = (group: string) => exportRows(limited).filter(row => row[5] === group).map(row => String(row[4]));
+  expect(scopes("pages").every(scope => scope.includes(pagesNote))).toBe(true);
+  expect(scopes("countries").some(scope => scope.includes("This report has only"))).toBe(false);
+
+  render(<AnalyticsSurface load={vi.fn().mockResolvedValue(report())} initialDays={30} />);
+  fireEvent.click(await screen.findByRole("tab", { name: "Content performance" }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search reported pages" }), { target: { value: "missing" } });
+  expect(screen.getByText("No reported pages match these filters.")).toBeInTheDocument();
+  expect(screen.queryByText(/This report has only/)).not.toBeInTheDocument();
+});
 it("provides roving tabs, chart figures, and a named page dialog", async () => {
   render(<AnalyticsSurface load={vi.fn().mockResolvedValue(report())} initialDays={30} />);
   await screen.findByRole("heading", { name: "Your audience at a glance" });
@@ -301,6 +327,24 @@ it("opens the sponsor report on the newest complete month, filters it, and expor
   expect(String(csvRows[1][12])).toContain("TRUNCATED");
   expect(String(csvRows[1][12])).toContain("sampled data");
   expect(analyticsCsv(csvRows)).toContain('"\'=HYPERLINK(1)"');
+});
+
+it("names a report file by its New Jersey day", async () => {
+  const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:report");
+  const names: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+  try {
+    // 8:30 p.m. on December 23 in New Jersey.
+    render(<AnalyticsSurface load={vi.fn().mockResolvedValue({ ...report(), generatedAt: "2026-12-24T01:30:00Z" })} initialDays={30} />);
+    await screen.findByRole("heading", { name: "Your audience at a glance" });
+    fireEvent.click(screen.getByRole("button", { name: "Export report" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    expect(names).toEqual(["njpbs-analytics-2026-12-23.csv", "njpbs-sponsor-views-and-clicks-2026-08-2026-12-23.csv"]);
+  } finally {
+    createObjectURL.mockRestore();
+    click.mockRestore();
+  }
 });
 
 it("shows a source notice only on the tabs that use the source, and a booking ID only when a sponsor has two", async () => {

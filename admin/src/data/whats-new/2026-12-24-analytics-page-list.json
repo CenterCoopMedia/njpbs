@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The Analytics page list no longer stops at 20 pages",
+  "body": "Analytics > Content performance kept only the 20 pages with the most views, so a search for another story found nothing. The list, its search and its export now cover up to 1,000 pages. When a list leaves rows out, the page and the exported file say where it stops.",
+  "prs": []
+}
