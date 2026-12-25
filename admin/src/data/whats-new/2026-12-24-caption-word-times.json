@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "fixed",
   "title": "Captions stay in time when a short word has no length",
-  "body": "The speech model sometimes gives a short word, such as \"a\", no length. All captions of that passage then came up to several seconds early or late. Now only that word gets an estimated time. If the captions of an approved video change, Boardwalk asks for a new approval before you download them.",
+  "body": "The speech model sometimes gives a short word, such as \"a\", no length. All captions of that passage then came up to several seconds early or late. Now only that word gets an estimated time.",
   "prs": []
 }

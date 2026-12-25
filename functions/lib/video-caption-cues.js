@@ -48,19 +48,25 @@ const SHORT_WORD_MS = 80;
 const MAX_WORDS_AT_ONE_PLACE = 3;
 
 /** Words with their own start and length keep their times. Only words that share a start divide the time there. */
-function placedWords(words, endMs) {
+function placedWords(words, startMs, endMs) {
   const places = [];
   for (const word of words) {
     const place = places.at(-1);
-    if (place && (word.startMs <= place.startMs || word.startMs >= endMs)) {
+    // A word that starts where the passage ends gets the last moment, or a part of the word that fills it.
+    const last = word.startMs >= endMs;
+    if (place && (last ? place.endMs >= endMs : word.startMs <= place.startMs)) {
       place.words.push(word);
       place.endMs = Math.max(place.endMs, word.endMs);
-    } else places.push({ startMs: word.startMs, endMs: word.endMs, words: [word] });
+    } else {
+      const start = last ? Math.max(place?.endMs ?? startMs, endMs - SHORT_WORD_MS) : word.startMs;
+      places.push({ startMs: start, endMs: word.endMs, words: [word] });
+    }
   }
   if (places.some((place) => place.words.length > MAX_WORDS_AT_ONE_PLACE)) return null;
   return places.flatMap((place, index) => {
+    const [first] = place.words;
+    if (place.words.length === 1 && first.endMs > first.startMs) return place.words;
     const hasLength = place.endMs > place.startMs;
-    if (place.words.length === 1 && hasLength) return place.words;
     const end = hasLength ? place.endMs : Math.min(places[index + 1]?.startMs ?? endMs, place.startMs + SHORT_WORD_MS);
     return estimatedWords(place.words.map((word) => word.text).join(" "), place.startMs, end).map((word, at) => ({
       ...word,
@@ -80,6 +86,7 @@ function captionWords(segment, startMs, endMs) {
           word.confidence,
         ),
       ),
+      startMs,
       endMs,
     );
     // Identical/rounded word starts cannot support separate non-overlapping cues.

@@ -159,9 +159,12 @@ describe('distribution caption cues', () => {
       expect(captions.captionCues([segment(changed)], { draft: true }).flatMap(cue => cue.reviewNotes)).toEqual([]);
     });
 
-    it('joins the word before it at the end of a passage', () => {
-      expect(times(segment([...vote.slice(0, 5), ['vote', 8.3, 8.6], ['now', 8.7, 8.7]], 8.7)).at(-1))
-        .toEqual(['A vote now', 8.2, 8.7]);
+    it.each([
+      ['with the word before it', [['vote', 8.3, 8.6], ['now', 8.7, 8.7]], 8.7, [['A vote now', 8.2, 8.7]]],
+      ['with a word that fills the passage', [['vote', 8.3, 8.7], ['now', 8.7, 8.7]], 8.7, [['A vote now', 8.2, 8.7]]],
+      ['after a long pause', [['vote', 8.3, 8.7], ['Yes', 13, 13], ['now', 13, 13]], 13, [['A vote', 8.2, 8.7], ['Yes now', 12.92, 13]]],
+    ])('at the end of a passage is shown %s', (_, entries, end, expected) => {
+      expect(times(segment([...vote.slice(0, 5), ...entries], end)).slice(2)).toEqual(expected);
     });
 
     it('is shown for a moment when it stands alone', () => {
