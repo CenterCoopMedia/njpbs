@@ -372,6 +372,24 @@ it("leaves the mark off a story that another load wrote in between", async () =>
   expect((await story.get()).data().sha256).toBeUndefined();
   expect(await importSpotlightArchive({ firestore, file: fixture, changed: true, apply: true })).toMatchObject({ late: { changed: 1 } });
   expect((await story.get()).data().published.metadata.title).not.toBe("Title of the other load");
+
+  // The same for a load that only has a new source revision.
+  const file = join(await mkdtemp(join(tmpdir(), "spotlight-beside-")), "spaced.ndjson");
+  await writeChanged(file, { 62: { html: "<!-- wp:paragraph --><p>A &amp; B.</p><!-- /wp:paragraph -->\n\n" } });
+  const { sourceRevision } = (await story.get()).data().record;
+  const during = new Proxy(firestore, { get(target, key) {
+    if (key === "collection") return name => {
+      const collection = target.collection(name);
+      if (name !== "wordpressArchivePosts") return collection;
+      return { select: field => collection.select(field), where: (...filter) => ({ select: field => ({ get: async () => {
+        await story.update({ importedAt: "other" });
+        return collection.where(...filter).select(field).get();
+      } }) }) };
+    };
+    return typeof target[key] === "function" ? target[key].bind(target) : target[key];
+  } });
+  expect(await importSpotlightArchive({ firestore: during, file, changed: true, apply: true })).toMatchObject({ late: { changed: 0 } });
+  expect((await story.get()).data()).toMatchObject({ importedAt: "other", record: { sourceRevision } });
 });
 
 it("links to a video that plays only on vimeo.com", async () => {

@@ -31,6 +31,12 @@ const { collectPublishedMediaUsage, mediaUsageDocument } = require("../functions
 
 const FAILED_PRECONDITION = 9;
 
+/** Change a story, unless a load beside this one wrote it after `lastUpdateTime`. Its version then stays. */
+const updateSame = (writer, ref, fields, lastUpdateTime) =>
+  writer.update(ref, fields, { lastUpdateTime }).catch((error) => {
+    if (error.code !== FAILED_PRECONDITION) throw error;
+  });
+
 /** The archive documents for one story, or the reason that it needs review. */
 export function archiveStory(story, context) {
   const now = new Date().toISOString();
@@ -104,7 +110,9 @@ export async function importSpotlightArchive({
   });
   const ofSource = async (collection, path, ...fields) => {
     const rows = firestore.collection(collection).where(`${path}sourceRef.source`, "==", context.source);
-    return new Map((await rows.select(...fields).get()).docs.map((doc) => [doc.id, doc.data()]));
+    return new Map(
+      (await rows.select(...fields).get()).docs.map((doc) => [doc.id, { ...doc.data(), updateTime: doc.updateTime }]),
+    );
   };
   // What a load writes shows each change: in the text, a photo, a caption, an author or a link.
   const held = changed ? await ofSource(STORIES, "record.", "sha256", "record.sourceRevision") : null;
@@ -158,11 +166,18 @@ export async function importSpotlightArchive({
     }
     const sha = contentMark(built.story);
     if (held) {
-      const { sha256: mark, record } = held.get(id) ?? {};
+      const { sha256: mark, record, updateTime } = held.get(id) ?? {};
       if (mark === sha) {
         // Readers see no change. A later Edit takes this revision along, so it must be the latest one.
         if (writer && record.sourceRevision.sha256 !== story.revision.sha256)
-          writes.push(writer.update(firestore.doc(`${STORIES}/${id}`), { "record.sourceRevision": story.revision }));
+          writes.push(
+            updateSame(
+              writer,
+              firestore.doc(`${STORIES}/${id}`),
+              { "record.sourceRevision": story.revision },
+              updateTime,
+            ),
+          );
         continue;
       }
       await name(held.has(id) ? "changed" : "new", id, story);
@@ -204,13 +219,8 @@ export async function importSpotlightArchive({
           : assetIds.some((assetId) => removed.has(assetId)) && "media-removed";
       if (!reason) {
         // Only a complete story gets its mark, so --changed loads the stories of a stopped run again.
-        // A load beside this one can write the story again. Then the mark of this load does not fit.
-        const lastUpdateTime = (await written).writeTime;
-        marked.push(
-          marks.update(firestore.doc(`${STORIES}/${id}`), { sha256: sha }, { lastUpdateTime }).catch((error) => {
-            if (error.code !== FAILED_PRECONDITION) throw error;
-          }),
-        );
+        const { writeTime } = await written;
+        marked.push(updateSame(marks, firestore.doc(`${STORIES}/${id}`), { sha256: sha }, writeTime));
         continue;
       }
       await firestore.recursiveDelete(firestore.doc(`${STORIES}/${id}`));
