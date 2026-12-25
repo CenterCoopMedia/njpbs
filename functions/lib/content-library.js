@@ -5,6 +5,8 @@
 // and returns only one page plus the counts needed by the library chrome. Keeping this pure makes
 // the HTTP boundary and its Firestore read independently testable.
 
+const { eventEndInstant } = require("./editorial-dates");
+
 // Generic Staff records join Article in the retired vocabulary: public staff
 // identities now live in cmsAuthorProfiles (#1227).
 const CREATABLE_RECORD_KINDS = Object.freeze(["program", "event", "sponsor", "newsletter", "post"]);
@@ -178,6 +180,8 @@ function contentRecordSummary(id, data) {
   if (publishAt) record.publishAt = publishAt;
   if (updatedAt) record.updatedAt = updatedAt;
   if (startsAt) record.startsAt = startsAt;
+  const end = startsAt ? eventEndInstant(startsAt, dateString(data.endsAt)) : null;
+  if (end !== null) record.endsAt = new Date(end).toISOString();
   if (typeof data.updatedBy === "string") record.updatedBy = data.updatedBy;
   if (typeof data.assignee === "string" && data.assignee.trim() !== "") {
     record.assignee = data.assignee;
@@ -298,8 +302,8 @@ function selectContentLibrary(records, query, currentUserId, pageSize = CONTENT_
         const now = Date.now();
         const a = left.startsAt ? Date.parse(left.startsAt) : NaN;
         const b = right.startsAt ? Date.parse(right.startsAt) : NaN;
-        const aUpcoming = Number.isFinite(a) && a >= now;
-        const bUpcoming = Number.isFinite(b) && b >= now;
+        const aUpcoming = Number.isFinite(a) && Date.parse(left.endsAt ?? left.startsAt) >= now;
+        const bUpcoming = Number.isFinite(b) && Date.parse(right.endsAt ?? right.startsAt) >= now;
         if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
         if (Number.isFinite(a) && Number.isFinite(b) && a !== b) return aUpcoming ? a - b : b - a;
       }

@@ -132,6 +132,19 @@ describe("editorial date contract parity", () => {
     }
   });
 
+  it.each([
+    ["the end time", "2026-07-04T14:00:00.000Z", "2026-07-04T16:00:00.000Z", "2026-07-04T16:00:00.000Z"],
+    ["the end of the start day", "2026-07-04T14:00:00.000Z", undefined, "2026-07-05T04:00:00.000Z"],
+    ["the New Jersey day of a late start", INSTANTS[0], undefined, "2026-08-14T04:00:00.000Z"],
+    ["a day of 25 hours", INSTANTS[4], undefined, "2026-11-02T05:00:00.000Z"],
+    ["the last day of a year", "2026-12-31T18:00:00.000Z", undefined, "2027-01-01T05:00:00.000Z"],
+  ])("ends an Event at %s", (_label, startsAt, endsAt, expected) => {
+    expect(core.eventEndInstant(startsAt, endsAt)).toBe(Date.parse(expected));
+    expect(mirror.eventEndInstant(startsAt, endsAt)).toBe(Date.parse(expected));
+    expect(core.eventEndInstant("no instant")).toBeNull();
+    expect(mirror.eventEndInstant("no instant")).toBeNull();
+  });
+
   it("agrees on station midnight across both daylight-saving transitions", () => {
     for (const day of ["2026-03-08", "2026-11-01", "2026-01-15", "2026-07-04"]) {
       expect(mirror.stationDayStartInstant(day), day).toBe(

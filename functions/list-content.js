@@ -50,6 +50,7 @@ const SUMMARY_FIELDS = Object.freeze([
   "createdAt",
   "publishAt",
   "startsAt",
+  "endsAt",
   "updatedAt",
   "updatedBy",
   "createdBy",

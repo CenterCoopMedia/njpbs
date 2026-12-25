@@ -108,6 +108,17 @@ function stationDayStartInstant(day, timeZone = STATION_TIME_ZONE) {
   return asIfUtc - before * 60_000;
 }
 
+/** When an Event is over. With no end time, it runs to the end of its start day in station time. */
+function eventEndInstant(startsAt, endsAt) {
+  const end = parsePublishInstant(endsAt);
+  if (end !== null) return end;
+  const day = stationCalendarDay(startsAt);
+  if (day === null) return null;
+  const next = new Date(`${day}T00:00:00.000Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return stationDayStartInstant(next.toISOString().slice(0, 10));
+}
+
 function hasBeenPublic(record) {
   if (!record) return false;
   if (record.publiclyVisible === true) return true;
@@ -273,6 +284,7 @@ module.exports = {
   applyFirstPublish,
   applyMeaningfulUpdate,
   editorialSortInstant,
+  eventEndInstant,
   isCalendarDay,
   resolveDisplayDate,
   resolveEditorialDateSource,

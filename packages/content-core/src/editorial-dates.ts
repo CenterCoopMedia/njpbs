@@ -188,6 +188,20 @@ export function stationDayStartInstant(day: string, timeZone: string = STATION_T
   return midnight === null ? null : parsePublishInstant(midnight);
 }
 
+/**
+ * When an Event is over. An Event with no end time runs to the end of its start day
+ * in station time. Null when the start is not an instant.
+ */
+export function eventEndInstant(startsAt: string, endsAt?: string | null): number | null {
+  const end = endsAt ? parsePublishInstant(endsAt) : null;
+  if (end !== null) return end;
+  const day = stationCalendarDay(startsAt);
+  if (day === null) return null;
+  const next = new Date(`${day}T00:00:00.000Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return stationDayStartInstant(next.toISOString().slice(0, 10));
+}
+
 /** What a public renderer needs to decide whether to print "Updated ...". */
 export interface UpdateDisplay {
   /** True only when the newsroom turned the control on and a real update exists. */
