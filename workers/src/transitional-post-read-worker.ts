@@ -1574,7 +1574,19 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         reason !== "declared-withdrawal-invalid")
     )
       return response;
+    const recover = () => filteredCopy(request, path, response, reason, declarations);
+    // The filter checks what the page names. The content record says whether this Program or Event is itself public.
+    return isRecordPath(path) ? unlessWithdrawn(path, dependencies.readAbsence, recover) : recover();
+  }
 
+  /** The last prepared output, else the Assets copy, without withdrawn items; else the refusal itself. */
+  async function filteredCopy(
+    request: Request,
+    path: string,
+    refusal: Response,
+    reason: UnavailableReason,
+    declarations: DeclaredWithdrawal[],
+  ): Promise<Response> {
     // The retained aggregate may lag a withdrawal. Keep it outside the
     // current-authority cache so the next request can serve a filtered copy.
     const unconditioned = new Request(new URL(path, request.url));
@@ -1649,8 +1661,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     };
     const copy =
       (await qualify(retained, true)) ?? (await qualify(await dependencies.fetchAsset(unconditioned), false));
-    if (!copy) return unfilterable ? unavailable(request, "list-names-withdrawn-post") : response;
-    void response.body?.cancel().catch(() => {});
+    if (!copy) return unfilterable ? unavailable(request, "list-names-withdrawn-post") : refusal;
+    void refusal.body?.cancel().catch(() => {});
     if (copy.status !== 200 && copy.status !== 404) return withUnavailableReason(copy, "post-assets-unavailable");
     const headers = new Headers(copy.headers);
     headers.set("cache-control", "no-store");
