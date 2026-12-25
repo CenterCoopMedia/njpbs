@@ -23,8 +23,7 @@ const read = async (address) => {
 
 test("each subdomain leads to its page", async () => {
   for (const [host, location] of Object.entries(EXPECTED))
-    for (const scheme of ["https", "http"])
-      assert.deepEqual(await read(`${scheme}://${host}${PATH}`), [302, location]);
+    for (const scheme of ["https", "http"]) assert.deepEqual(await read(`${scheme}://${host}${PATH}`), [302, location]);
 });
 
 test("video keeps the path and stays on the portal", async () => {
@@ -36,5 +35,10 @@ test("video keeps the path and stays on the portal", async () => {
 
 test("the routes are these eight subdomains, without the PBS portal", async () => {
   const { routes } = JSON.parse(await readFile(new URL("./wrangler.json", import.meta.url), "utf8"));
-  assert.deepEqual(routes.map((route) => route.pattern).sort(), Object.keys(EXPECTED).map((host) => `${host}/*`).sort());
+  assert.deepEqual(
+    routes.map((route) => route.pattern).sort(),
+    Object.keys(EXPECTED)
+      .map((host) => `${host}/*`)
+      .sort(),
+  );
 });
