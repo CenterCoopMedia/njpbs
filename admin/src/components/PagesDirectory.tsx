@@ -236,11 +236,11 @@ function PageCreateControl({
     setSlug("");
     setSlugCustomized(false);
     setSection("");
+    idempotencyKeyRef.current = null;
   }
 
   function openDialog() {
     setCreateError(null);
-    idempotencyKeyRef.current = null;
     const dialog = dialogRef.current;
     if (!dialog) return;
     openModal(dialog);
@@ -277,7 +277,6 @@ function PageCreateControl({
         section: cleanSection,
         idempotencyKey,
       });
-      idempotencyKeyRef.current = null;
       const dialog = dialogRef.current;
       if (dialog) closeModal(dialog);
       resetForm();

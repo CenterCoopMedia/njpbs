@@ -152,6 +152,9 @@ describe("ReportProblemDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The response was lost.");
+    // The form keeps the text over a close, so the retry must keep its ID too.
+    fireEvent.click(screen.getByRole("button", { name: "Close problem report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 
     expect(await screen.findByText("Report received")).toBeVisible();
@@ -159,6 +162,24 @@ describe("ReportProblemDialog", () => {
     expect(mocks.cmsSubmitBugReport.mock.calls[1][2]).toBe(
       mocks.cmsSubmitBugReport.mock.calls[0][2],
     );
+  });
+
+  it("sends changed text with a new request ID after a failed send", async () => {
+    mocks.cmsSubmitBugReport
+      .mockRejectedValueOnce(new Error("The response was lost."))
+      .mockResolvedValueOnce({ success: true, created: true, report: { id: `br_${"a".repeat(32)}` } });
+    render(<MemoryRouter><ReportProblemDialog currentPath="/media" getIdToken={async () => "id-token"} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
+    for (const label of ["What were you trying to do?", "Tell us what happened", "What did you expect?"])
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "The first problem" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("Tell us what happened"), { target: { value: "Another problem" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await screen.findByText("Report received");
+    const [first, second] = mocks.cmsSubmitBugReport.mock.calls;
+    expect(second[1].happened).toBe("Another problem");
+    expect(second[2]).not.toBe(first[2]);
   });
 
   it("does not attach a submitted screenshot to the next report", async () => {

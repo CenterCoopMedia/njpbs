@@ -406,6 +406,12 @@ describe("PagesDirectory", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Create page" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That URL is already in use.");
+    // The form keeps its fields over a close, so the retry must keep its key too.
+    const form = screen.getByRole("dialog");
+    fireEvent.pointerDown(form, { clientX: 10 });
+    fireEvent.click(form, { clientX: 10 });
+    expect(form).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
     fireEvent.click(screen.getByRole("button", { name: "Create page" }));
 
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));

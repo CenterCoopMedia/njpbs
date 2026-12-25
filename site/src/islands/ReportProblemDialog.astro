@@ -520,15 +520,22 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
         });
         const data = await res.json().catch(() => ({}));
         const accepted = Boolean(res.ok && data && data.success);
-        // A sent report must not come back on the next open. A draft that changed
-        // after the send began was not sent, and a reopened dialog is a new session.
-        if (accepted && readDraft() === sentDraft && (submitGen === openGeneration || !modal.isOpen)) {
+        // A sent report must not come back, also when the reader closed or reopened
+        // the dialog during the send. A draft that changed since then was not sent.
+        const sent = accepted && readDraft() === sentDraft;
+        if (sent) {
           reportForm.reset();
           showCount();
         }
         // The dialog was closed or reopened while this request was in flight:
-        // ignore the stale response so it cannot write into a new report session.
-        if (submitGen !== openGeneration) return;
+        // a stale response says only that the text it cleared was sent.
+        if (submitGen !== openGeneration) {
+          if (sent) {
+            setStatus("Your report was sent.", "success");
+            refreshSubmitState();
+          }
+          return;
+        }
         if (accepted) {
           setStatus(
             payload.email

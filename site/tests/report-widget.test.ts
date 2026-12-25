@@ -426,9 +426,11 @@ describe("report dialog shipped lifecycle", () => {
     trigger.click();
     expect(dialog.open).toBe(true);
     firstSend.resolve(successResponse());
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(status.textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(2500);
+    // The reader must not send the same text again, and the dialog stays open for the next report.
+    expect(status.textContent).toBe("Your report was sent.");
+    expect(description.value).toBe("");
+    expect(submit.disabled).toBe(true);
     expect(dialog.open).toBe(true);
 
     description.value = "The live stream button does not respond.";
@@ -576,7 +578,7 @@ describe("report dialog fail-safe defaults", () => {
 describe("report dialog async safety", () => {
   it("ignores a stale submit response after the dialog is closed or reopened", () => {
     // A per-open generation is captured at send time; a response from a previous
-    // dialog session must not write status or close a freshly reopened dialog.
+    // dialog session must not report on other text or close a freshly reopened dialog.
     expect(source).toContain("openGeneration");
     expect(source).toMatch(/submitGen !== openGeneration/);
   });

@@ -85,6 +85,7 @@ export function ReportProblemDialog({
   function clearDraft() {
     setCategory("bug");
     setScreenshots([]);
+    requestIdRef.current = null;
     dialogRef.current?.querySelector<HTMLFormElement>("form")?.reset();
   }
 
@@ -133,7 +134,6 @@ export function ReportProblemDialog({
         requestId,
         screenshots,
       );
-      requestIdRef.current = null;
       clearDraft();
       setReceipt({
         id: response.report.id,
@@ -153,7 +153,6 @@ export function ReportProblemDialog({
         onClick={() => {
           setError(null);
           setReceipt(null);
-          requestIdRef.current = null;
           const dialog = dialogRef.current;
           if (dialog) {
             openModal(dialog);
@@ -176,7 +175,6 @@ export function ReportProblemDialog({
         onClose={() => {
           setError(null);
           setReceipt(null);
-          requestIdRef.current = null;
         }}
         {...backdropClose}
       >
@@ -214,7 +212,14 @@ export function ReportProblemDialog({
               ) : null}
             </InlineMessage>
           ) : (
-            <form className="report-problem-form" onSubmit={submit}>
+            <form
+              className="report-problem-form"
+              // The server answers a known ID with the report it already has, so changed text needs a new one.
+              onChange={() => {
+                requestIdRef.current = null;
+              }}
+              onSubmit={submit}
+            >
               <p className="report-problem-intro">
                 Found something broken, or have a suggestion? Tell us what happened and we will look into it.
               </p>
