@@ -34,7 +34,6 @@ import { createDonationHealthReader, serveDonationDocument } from "./public-dona
 import { createDatasetDownloadReader } from "./public-dataset-download";
 import { createFeedImageReader } from "./public-feed-image";
 import { captionsResponse } from "./public-captions";
-import { cmsMediaOrigin } from "../../packages/content-core/src/media-origin";
 import { createPluginEmbedReader } from "./public-plugin-embed";
 import { admitReleaseAuthority, admitReleaseIngress } from "./public-release-rate-control";
 import { storyUnavailableResponse } from "./public-story-unavailable";
@@ -182,7 +181,7 @@ async function serve(
     images: env.IMAGES,
   })(request);
   if (feedImage) return feedImage;
-  const captions = await captionsResponse(request, cmsMediaOrigin(target.environment), readMedia);
+  const captions = await captionsResponse(request, target.environment, readMedia);
   if (captions) return captions;
   const spotlight = spotlightPages(target.environment);
   if (spotlight) {

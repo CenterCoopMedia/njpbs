@@ -12,15 +12,15 @@
  * The rows hold public addresses only. The original file, its viewing copies and its
  * transcripts are private, and nothing here deletes them.
  */
+const { publicVideoUrls } = require("./video-block");
+
 const RETIRED_COPIES = "mediaRetiredVideoCopies";
 const PUBLIC_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
 const RECHECK_MS = 24 * 60 * 60 * 1000;
 
-const mediaUrls = (media) => [media?.url, media?.posterUrl].filter(Boolean);
-
 function retirePublicCopy({ firestore, transaction, assetId, sessionId, media, now }) {
-  const urls = mediaUrls(media);
+  const urls = media ? publicVideoUrls(media).filter(Boolean) : [];
   if (!urls.length) return;
   transaction.set(firestore.collection(RETIRED_COPIES).doc(`${assetId}-${sessionId}`), {
     assetId,
