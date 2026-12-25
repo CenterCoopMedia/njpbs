@@ -754,17 +754,16 @@ async function readPostCardReplies({
       }
       return { ...result, ...owner.card };
     });
-  const { mediaReplacementRef, mediaReplacementRuns } = require("./lib/media-replacement");
+  const { pendingMediaReplacements } = require("./lib/media-replacement");
   const refs = cards.flatMap((card) => [
     ...card.authorIds.map((id) => firestore.doc(`cmsAuthorProfilesPublic/${id}`)),
-    ...card.assetIds.flatMap((id) => [
-      firestore.doc(`media_assets/${id}`),
-      firestore.doc(`media_assets_public/${id}`),
-      mediaReplacementRef(firestore, id),
-    ]),
+    ...card.assetIds.flatMap((id) => [firestore.doc(`media_assets/${id}`), firestore.doc(`media_assets_public/${id}`)]),
   ]);
   const uniqueRefs = [...new Map(refs.map((ref) => [ref.path, ref])).values()];
-  const snapshots = uniqueRefs.length ? await readRefs(uniqueRefs) : [];
+  const [snapshots, replacements] = await Promise.all([
+    uniqueRefs.length ? readRefs(uniqueRefs) : [],
+    cards.some((card) => card.assetIds.length) ? pendingMediaReplacements(firestore, transaction) : new Set(),
+  ]);
   const rows = new Map(snapshots.map((snapshot) => [snapshot.ref.path, snapshot]));
   const uploadedMedia = cards.some((card) =>
     card.assetIds.some((id) => rows.get(`media_assets/${id}`).data()?.source === "upload"),
@@ -790,7 +789,7 @@ async function readPostCardReplies({
         }
       }
       const assets = projectPublishedPostAssets(card.assetIds, media, uploadedMediaReady, card.optional);
-      if (card.assetIds.some((id) => mediaReplacementRuns(rows.get(mediaReplacementRef(firestore, id).path)))) {
+      if (card.assetIds.some((id) => replacements.has(id))) {
         throw Object.assign(new Error("Build-free Page context: Home Post media replacement is pending"), {
           status: 409,
         });

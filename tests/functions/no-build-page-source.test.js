@@ -39,13 +39,15 @@ function database(page = snapshot(), extras = {}, projectId = "njpbs-site-dev") 
   const reads = [];
   const read = async ref => {
     reads.push(ref.path);
+    if (ref.query) return { docs: Object.keys(documents).filter(path => path.startsWith(`${ref.path}/`))
+      .map(path => ({ id: path.split("/").at(-1), exists: true, data: () => copy(documents[path]) })) };
     const data = documents[ref.path];
     return { exists: data !== undefined, id: ref.path.split("/").at(-1), data: () => copy(data) };
   };
   const transaction = { get: read, getAll: async (...refs) => Promise.all(refs.map(read)) };
   const firestore = { projectId, doc: path => ({ path }),
-    collection: path => ({ doc: id => ({ path: `${path}/${id}` }) }),
-    runTransaction: vi.fn(work => work(transaction)) };
+    collection: path => ({ doc: id => ({ path: `${path}/${id}` }), select: () => ({ path, query: true }) }),
+    runTransaction: vi.fn(work => work({ ...transaction })) };
   return { firestore, documents, reads, transaction };
 }
 
@@ -205,9 +207,11 @@ describe("development Page source reader", () => {
       url: "https://media.njpbs.org/cms-media/hero.webp", mimeType: "image/webp", width: 640, height: 360 };
     const db = database(value, { "media_assets/hero": asset, "media_assets_public/hero": media.mediaProjection(asset) });
     expect((await source.readSelectedNoBuildPageProjection({ firestore: db.firestore, pageId: "contact", now, env: {} })).page.assets.hero.url).toBe(asset.url);
-    expect(db.reads).toContain("system/media/replacements/hero");
+    expect(db.reads.filter(path => path.startsWith("system/media/replacements"))).toEqual(["system/media/replacements"]);
     db.documents["system/media/replacements/hero"] = { state: "pending" };
     await expect(source.readSelectedNoBuildPageProjection({ firestore: db.firestore, pageId: "contact", now, env: {} })).rejects.toThrow();
+    db.documents["system/media/replacements/hero"].leaseExpiresAt = "2000-01-01T00:00:00.000Z";
+    expect((await source.readSelectedNoBuildPageProjection({ firestore: db.firestore, pageId: "contact", now, env: {} })).page.assets.hero.url).toBe(asset.url);
     delete db.documents["system/media/replacements/hero"];
     db.documents["media_assets_public/hero"].width = 999;
     await expect(source.readSelectedNoBuildPageProjection({ firestore: db.firestore, pageId: "contact", now, env: {} })).rejects.toThrow();

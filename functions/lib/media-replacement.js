@@ -3,8 +3,10 @@
 // One deterministic server-only document serializes binary replacement against every other
 // asset mutation.
 
+const REPLACEMENTS = "system/media/replacements";
+
 function mediaReplacementRef(firestore, assetId) {
-  return firestore.collection("system/media/replacements").doc(assetId);
+  return firestore.collection(REPLACEMENTS).doc(assetId);
 }
 
 /** True until the lease of this claim ends. A claim without a readable lease counts as running. */
@@ -25,4 +27,25 @@ function mediaReplacementRuns(snapshot) {
   return Boolean(snapshot?.exists) && mediaClaimRuns(snapshot.data());
 }
 
-module.exports = { mediaClaimRuns, mediaReplacementRef, mediaReplacementRuns, mediaReservationEnded };
+const pendingReads = new WeakMap();
+
+/** The active claims in one transaction. The public lists can check many images in this small collection at once.
+ * @returns {Promise<Set<string>>} */
+function pendingMediaReplacements(firestore, transaction) {
+  let pending = pendingReads.get(transaction);
+  if (!pending) {
+    pending = transaction
+      .get(firestore.collection(REPLACEMENTS).select("leaseExpiresAt"))
+      .then(({ docs }) => new Set(docs.filter(mediaReplacementRuns).map((row) => row.id)));
+    pendingReads.set(transaction, pending);
+  }
+  return pending;
+}
+
+module.exports = {
+  mediaClaimRuns,
+  mediaReplacementRef,
+  mediaReplacementRuns,
+  mediaReservationEnded,
+  pendingMediaReplacements,
+};

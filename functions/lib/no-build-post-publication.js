@@ -10,7 +10,7 @@ const {
 } = require("./public-deployment-pointer");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { selectedAssets } = require("./public-content-projection");
-const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
+const { pendingMediaReplacements } = require("./media-replacement");
 const { publiclyVisible } = require("./public-video-references");
 const { readFieldsInTransaction } = require("./transaction-field-read");
 const { visibleLayoutBlocks } = require("./content-layout");
@@ -172,19 +172,18 @@ function createPostMediaReader(firestore, transaction) {
           missing.map((id) => firestore.doc(`media_assets/${id}`)),
           MEDIA_DECISION_FIELDS,
         ),
-        // Public projections and replacements are compared in full.
-        transaction.getAll(
-          ...missing.flatMap((id) => [firestore.doc(`media_assets_public/${id}`), mediaReplacementRef(firestore, id)]),
-        ),
+        // Public projections are compared in full.
+        transaction.getAll(...missing.map((id) => firestore.doc(`media_assets_public/${id}`))),
+        pendingMediaReplacements(firestore, transaction),
       ]);
       missing.forEach((id, index) =>
         byId.set(
           id,
-          batch.then(([privateAssets, assets]) => ({
+          batch.then(([privateAssets, publicAssets, replacements]) => ({
             id,
             privateSnapshot: privateAssets[index],
-            publicSnapshot: assets[index * 2],
-            replacement: assets[index * 2 + 1],
+            publicSnapshot: publicAssets[index],
+            replacing: replacements.has(id),
           })),
         ),
       );
@@ -214,8 +213,8 @@ async function supportsMediaAssetsInTransaction(
       uploadedMediaReady = true;
     }
     const projections = new Map(
-      assets.map(({ id, privateSnapshot, publicSnapshot, replacement }) => {
-        if (mediaReplacementRuns(replacement)) refuse();
+      assets.map(({ id, privateSnapshot, publicSnapshot, replacing }) => {
+        if (replacing) refuse();
         return [
           id,
           assertPublishedAssetProjection({

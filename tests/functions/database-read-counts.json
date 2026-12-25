@@ -1,10 +1,10 @@
 {
   "story page, first view": {
-    "cmsGetPublicPage": 92
+    "cmsGetPublicPage": 89
   },
   "story page, repeat view": {},
   "homepage, first view": {
-    "cmsGetPublicPage": 40
+    "cmsGetPublicPage": 37
   },
   "homepage, repeat view": {
     "cmsGetPublicPage": 6
@@ -13,26 +13,26 @@
     "publisher check": 11
   },
   "publish": {
-    "cmsGetPublicPage": 165,
+    "cmsGetPublicPage": 157,
     "cmsSave": 75,
     "onNoBuildCloudState": 2,
-    "onNoBuildPostConfirmation": 200,
+    "onNoBuildPostConfirmation": 196,
     "publisher check": 69,
     "publisher container": 307
   },
   "update": {
-    "cmsGetPublicPage": 165,
+    "cmsGetPublicPage": 157,
     "cmsSave": 81,
     "onNoBuildCloudState": 2,
-    "onNoBuildPostConfirmation": 200,
+    "onNoBuildPostConfirmation": 196,
     "publisher check": 69,
     "publisher container": 307
   },
   "unpublish": {
-    "cmsGetPublicPage": 131,
+    "cmsGetPublicPage": 125,
     "cmsTransitionContent": 26,
     "onNoBuildCloudState": 2,
-    "onNoBuildPostConfirmation": 165,
+    "onNoBuildPostConfirmation": 162,
     "publisher check": 101,
     "publisher container": 305
   },

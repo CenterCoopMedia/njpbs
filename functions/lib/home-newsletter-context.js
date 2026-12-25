@@ -3,7 +3,7 @@
 const { shapeJoinedRecord, joinedAssetIds, pairedAssetPaths, projectPairedAsset } = require("./joined-records");
 const { PublishedMediaSafetyError } = require("./published-media-safety");
 const { assertMediaPublicationReady, PublicDeploymentFenceError } = require("./public-deployment-pointer");
-const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
+const { pendingMediaReplacements } = require("./media-replacement");
 const { selectedAssets } = require("./public-content-projection");
 const { newsletterCardData, projectHomeNewsletterRecord } = require("./home-retained-sources");
 
@@ -99,10 +99,7 @@ async function readRoster({ firestore, transaction, recordIds, pointer, now }) {
     transaction,
     pairedAssetPaths(ids).map((path) => firestore.doc(path)),
   );
-  const locks = await getAll(
-    transaction,
-    ids.map((id) => mediaReplacementRef(firestore, id)),
-  );
+  const replacements = ids.length ? await pendingMediaReplacements(firestore, transaction) : new Set();
   let uploadedMediaReady = false;
   if (media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload"))
     try {
@@ -115,7 +112,7 @@ async function readRoster({ firestore, transaction, recordIds, pointer, now }) {
     }
   const assets = new Map();
   for (const [index, id] of ids.entries()) {
-    if (mediaReplacementRuns(locks[index])) continue;
+    if (replacements.has(id)) continue;
     try {
       assets.set(
         id,
