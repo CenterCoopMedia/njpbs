@@ -1,5 +1,5 @@
 import { escapeHtml } from "./safe-href.ts";
-import { CMS_MEDIA_ORIGIN, isCmsMediaUrl } from "./media-origin.ts";
+import { CMS_MEDIA_ORIGIN, cmsMediaOrigin, isCmsMediaUrl } from "./media-origin.ts";
 
 // The video block (#2751) plays the 1080p web copy of a video-library item. Staff pick
 // the item; the server owns `public`. Publishing copies the exact web MP4 and poster
@@ -87,17 +87,21 @@ export function isPublicVideoUrl(value: unknown, extension: "mp4" | "jpg" | "vtt
   );
 }
 
-const CAPTIONS_PATH = "/captions/";
-const CAPTIONS_FILE = /^[A-Za-z0-9_-]{1,128}\/[a-f0-9]{64}\.vtt$/;
+const CAPTIONS_FILE = /^\/captions\/([a-z0-9.-]+)\/([A-Za-z0-9_-]{1,128}\/[a-f0-9]{64}\.vtt)$/;
 
-/** The address where a reader's player gets a stored caption file. */
-const captionsPath = (url: string): string => CAPTIONS_PATH + new URL(url).pathname.slice("/cms-media/video/".length);
+/** The address where a reader's player gets a stored caption file. It names the media host, because the
+ * development site also shows videos from the production host. */
+function captionsPath(stored: string): string {
+  const url = new URL(stored);
+  return `/captions/${url.host}/${url.pathname.slice("/cms-media/video/".length)}`;
+}
 
-/** The stored file of a captions address on the site, or null for any other address. */
-export function captionsSource(pathname: string, mediaOrigin: string): string | null {
-  const file = pathname.slice(CAPTIONS_PATH.length);
-  return pathname.startsWith(CAPTIONS_PATH) && CAPTIONS_FILE.test(file)
-    ? `${mediaOrigin}/cms-media/video/${file}`
+/** The stored file of a captions address on the site of this environment, or null for any other address. */
+export function captionsSource(pathname: string, environment: string | undefined): string | null {
+  const [, host, file] = CAPTIONS_FILE.exec(pathname) ?? [];
+  const origin = `https://${host}`;
+  return file && [cmsMediaOrigin(environment), cmsMediaOrigin("production")].includes(origin)
+    ? `${origin}/cms-media/video/${file}`
     : null;
 }
 

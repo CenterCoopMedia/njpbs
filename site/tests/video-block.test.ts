@@ -75,8 +75,8 @@ describe("approved captions of a public video", () => {
 
   it("gives the player one captions track for each language, on the site's own address and not on by itself", () => {
     const html = renderVideoBlock(withCaptions);
-    expect(html).toContain(`type="video/mp4"><track kind="captions" src="/captions/abc123/${hash}.vtt" srclang="en-US" label="English">`
-      + `<track kind="captions" src="/captions/abc123/${spanish}.vtt" srclang="es-US" label="Español"></video>`);
+    expect(html).toContain(`type="video/mp4"><track kind="captions" src="/captions/media.njpbs.org/abc123/${hash}.vtt" srclang="en-US" label="English">`
+      + `<track kind="captions" src="/captions/media.njpbs.org/abc123/${spanish}.vtt" srclang="es-US" label="Español"></video>`);
     expect(html).not.toMatch(/<track[^>]* default/);
   });
 
