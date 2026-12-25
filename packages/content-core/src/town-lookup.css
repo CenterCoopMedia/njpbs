@@ -16,54 +16,14 @@
 .cms-block .town-lookup p {
   margin: 0.75rem 0;
 }
-.town-lookup__search {
-  display: grid;
-  gap: 0.4rem;
-  max-width: 36rem;
+.town-lookup .lookup-search {
   margin-top: 1.5rem;
 }
-.town-lookup__search-row {
-  display: flex;
-  gap: 0.5rem;
-}
-.town-lookup__search-row input {
-  min-width: 0;
-  flex: 1;
-}
-.town-lookup button {
-  min-height: 48px;
-  padding: 0.65rem 0.85rem;
-  border: 1px solid var(--color-link, #2047c7);
-  border-radius: 3px;
-  background: var(--color-link, #2047c7);
-  color: var(--color-surface-page, #fff);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-.town-lookup__search label {
-  font-weight: 700;
-}
-.town-lookup input {
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 48px;
-  padding: 0.75rem;
-  border: 1px solid var(--color-border-strong, #bac4d4);
-  border-radius: 3px;
-  background: var(--color-surface-page, #fff);
-  color: inherit;
-  font: inherit;
-}
-.town-lookup__search p,
 .town-lookup__status,
 .town-lookup__method,
 .town-lookup footer {
   font-size: 0.9rem;
   line-height: 1.5;
-}
-.cms-block .town-lookup__search p {
-  margin: 0;
 }
 .town-lookup__selected {
   display: grid;
@@ -179,7 +139,7 @@
   border-top: 1px solid var(--color-border, #d6deea);
   overflow-wrap: anywhere;
 }
-.town-lookup :is(a, button, input, summary, [tabindex]):focus-visible {
+.town-lookup :is(a, summary, [tabindex]):focus-visible {
   outline: var(--focus-outline, 3px solid #284bff);
   outline-offset: 3px;
 }
@@ -294,10 +254,7 @@
   }
 }
 @container (max-width: 620px) {
-  .town-lookup__search-row {
-    flex-wrap: wrap;
-  }
-  .town-lookup__search-row input {
+  .town-lookup .lookup-search input {
     flex-basis: 100%;
   }
   .town-lookup__selected {

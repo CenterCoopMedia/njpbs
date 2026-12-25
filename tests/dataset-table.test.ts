@@ -233,6 +233,15 @@ describe("table comparison", () => {
     figures.total!.values[0] = null;
     expect(tableNumberChanges(table(), figures).map(({ name, after }) => [name, after])).toEqual([["New Jersey, total", null], ["Warren, group figure", 9900]]);
   });
+  it("keeps the unit of each release and gives no percent between two units", () => {
+    const next = structuredClone(table());
+    const column = next.columns.findIndex((item) => item.label === "Average tax");
+    const before = next.columns[column].unit;
+    next.columns[column].unit = "percent";
+    next.rows[1].values[column] = 30;
+    expect(tableNumberChanges(table(), next)).toMatchObject([{ unitBefore: before, unit: "percent", after: 30, percent: null }]);
+    expect(before).not.toBe("percent");
+  });
   it("samples rows from the whole table", () => {
     const rows = Array.from({ length: 564 }, (_, index) => ({ ...table().rows[0], id: String(index) }));
     expect(tableSampleRows(rows).map((row) => row.id)).toEqual(["0", "141", "282", "422", "563"]);

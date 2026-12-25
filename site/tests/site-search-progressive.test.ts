@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   keyword: vi.fn(),
@@ -25,12 +26,15 @@ vi.mock("../src/lib/meaning-search", () => ({
 }));
 import { mountSiteSearch } from "../src/lib/site-search";
 import { SPOTLIGHT_ARCHIVE_LABEL } from "../src/lib/spotlight-archive";
+const addressScript = readFileSync("public/search-address.js", "utf8");
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 function mount(spotlightSearch?: string) {
   document.body.innerHTML =
-    '<section><form><input /><fieldset data-search-filters><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><p data-meaning-status></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>';
+    '<section data-site-search><form><input /><fieldset data-search-filters><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><p data-meaning-status></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>';
   const root = document.querySelector("section")!;
   if (spotlightSearch) root.dataset.spotlightSearch = spotlightSearch;
+  // The page runs this file before the search script.
+  new Function(addressScript)();
   mountSiteSearch(root);
   return {
     root,
@@ -101,6 +105,29 @@ describe("NJ Spotlight stories in the site search", () => {
     expect(failed.root.querySelector("ol")!.textContent).toContain("Keyword river & sea");
     const without = await search();
     expect(without.fetch).not.toHaveBeenCalled();
+  });
+});
+describe("a search address", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("fills the box and shows the results of the words in the address", async () => {
+    mocks.ready = false;
+    window.history.replaceState(null, "", "/search/?q=+housing+%26+rent");
+    const { root, input } = mount();
+    expect(root.hasAttribute("data-searching")).toBe(true);
+    await settle();
+    expect(input.value).toBe("housing & rent");
+    expect(root.querySelector("ol")!.textContent).toContain("Keyword housing & rent");
+    // The reader did not submit this search.
+    expect(mocks.analytics).not.toHaveBeenCalled();
+  });
+
+  it("waits for the reader when the address has no words", async () => {
+    window.history.replaceState(null, "", "/search/?q=+");
+    const { root } = mount();
+    await settle();
+    expect(root.hasAttribute("data-searching")).toBe(false);
+    expect(mocks.keyword).not.toHaveBeenCalled();
   });
 });
 describe("progressive public search", () => {

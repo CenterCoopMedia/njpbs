@@ -33,12 +33,13 @@ describe("retained Page owner contract", () => {
       rendererSha: capability.rendererSha, generation: 8 });
     expect(state.rendererSha).toBe(sha);
   });
-  it("keeps data figure capability optional and accepts only renderer version 1", () => {
+  it("keeps data figure capability optional and accepts only renderer versions 1 and 2", () => {
     const legacy = { schemaVersion: 1, rendererSha: sha, servingEnabled: true, generation: 8 };
     const current = { ...legacy, dataFigureVersion: 1 };
     expect(compatibility.supportsDataFigures(ownership.validateNoBuildPageCapability(legacy))).toBe(false);
     expect(compatibility.supportsDataFigures(ownership.validateNoBuildPageCapability(current))).toBe(true);
-    expect(() => ownership.validateNoBuildPageCapability({ ...legacy, dataFigureVersion: 2 })).toThrow();
+    expect(ownership.validateNoBuildPageCapability({ ...legacy, dataFigureVersion: 2 }).dataFigureVersion).toBe(2);
+    expect(() => ownership.validateNoBuildPageCapability({ ...legacy, dataFigureVersion: 3 })).toThrow();
   });
   it("validates Home's two routes in the shared owner", () => {
     expect(ownership.validateNoBuildPageState(owner({ pageId: "home", path: "/",
@@ -65,7 +66,8 @@ describe("retained Page owner contract", () => {
     }
     const withDataFigures = { ...contract, dataFigureVersion: 1 };
     expect(ownership.candidateNoBuildPageContract(withDataFigures)).toEqual(withDataFigures);
-    expect(() => ownership.candidateNoBuildPageContract({ ...contract, dataFigureVersion: 2 })).toThrow();
+    expect(ownership.candidateNoBuildPageContract({ ...contract, dataFigureVersion: 2 }).dataFigureVersion).toBe(2);
+    expect(() => ownership.candidateNoBuildPageContract({ ...contract, dataFigureVersion: 3 })).toThrow();
   });
   it("binds an optional data figure digest to the Page owner snapshot", () => {
     expect(ownership.validateNoBuildPageState(owner({ datasetFiguresDigest: "c".repeat(64) })).datasetFiguresDigest)

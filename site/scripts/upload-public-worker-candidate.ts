@@ -156,7 +156,7 @@ interface PublicWorkerCandidateInput {
     rendererSha: string;
     enabled: boolean;
     authoritative: true;
-    dataFigureVersion?: 1;
+    dataFigureVersion?: 1 | 2;
     electionResultsVersion?: 1 | 2 | 3;
     dataHubReportingVersion?: 1;
     dataHubCompositionVersion?: 1;
@@ -165,7 +165,7 @@ interface PublicWorkerCandidateInput {
     rendererSha: string;
     enabled: boolean;
     authoritative: true;
-    dataFigureVersion?: 1;
+    dataFigureVersion?: 1 | 2;
     electionResultsVersion?: 1 | 2 | 3;
     liveBlogVersion?: 1;
     spanishPostVersion?: 1;

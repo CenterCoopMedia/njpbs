@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "A shorter TV schedule and a Live player that fits the screen",
+  "body": "The list view of the TV schedule shows each program in a row as tall as its text, with whole titles on phones. The program on air has its own color and the words On now. On a phone, the schedule controls scroll away, so the list has the full screen. On the Live page, the whole player fits in the window. Times and episode names are larger on both pages.",
+  "prs": []
+}

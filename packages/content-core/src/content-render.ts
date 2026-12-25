@@ -1,10 +1,10 @@
 import { renderTownLookup } from "./town-lookup-render.ts";
 import { lazyImageLoading, type ImageLoadingPlacement, type PageImageLoading } from "./image-loading";
 import { DATA_HUB_SECTIONS, type DataHubSectionData } from "./data-hub-composition.ts";
-import { renderDataFigure } from "./data-figure-render.ts";
+import { renderDatasetFigure } from "./dataset-figures.ts";
 import { renderCountyComparison } from "./county-comparison-render.ts";
 import { renderElectionResults } from "./election-results-render.ts";
-import type { DataFigureData, DatasetPublicProjection } from "./data-figure.ts";
+import type { DataFigureData, PublicFigureRelease } from "./data-figure.ts";
 import { renderCoverageList, renderLinkCard } from "./coverage-list";
 import { renderDataTable } from "./data-table-render";
 import { renderBioCard } from "./bio-render.ts";
@@ -188,7 +188,7 @@ export interface RenderBlockOptions {
   /** Only public Page/Post assembly enables reader status and snapshot downloads. */
   publicElectionResults?: boolean;
   resolveDataHubSection?: (data: DataHubSectionData, headingLevel: number) => string;
-  resolveDataFigure?: (blockId: string, data: DataFigureData) => DatasetPublicProjection | null;
+  resolveDataFigure?: (blockId: string, data: DataFigureData) => PublicFigureRelease | null;
   /** Current library credit is visible only on Post images. */
   showImageCredits?: boolean;
   /** Bio snapshots are article-only; generic page and feed consumers omit them. */
@@ -562,7 +562,7 @@ export function renderBlock(block: PageBlock, options: RenderBlockOptions = {}):
           if (!media) fallback = ["Video unavailable", step.video.title, step.video.caption ?? ""];
         } else if (step.figure) {
           const id = scrollStoryFigureId(block.id, index);
-          media = renderDataFigure(
+          media = renderDatasetFigure(
             id,
             step.figure,
             options.resolveDataFigure?.(id, step.figure),
@@ -725,7 +725,7 @@ export function renderBlock(block: PageBlock, options: RenderBlockOptions = {}):
     case "data_table":
       return renderDataTable(block.data);
     case "data_figure":
-      return renderDataFigure(
+      return renderDatasetFigure(
         block.id,
         block.data,
         options.resolveDataFigure?.(block.id, block.data),
