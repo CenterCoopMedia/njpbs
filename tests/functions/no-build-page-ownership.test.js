@@ -171,3 +171,25 @@ it("keeps Home catalog JSON at 2 MiB while Page HTML allows 4 MiB", async () => 
         "x-njpbs-html-sha256": createHash("sha256").update(body).digest("hex") } });
     } })).rejects.toThrow("Public Post bytes exceed their bound");
 });
+
+it("reads all 101 retained routes with at most eight requests at once", async () => {
+  const { createHash } = require("node:crypto");
+  const state = owner({ ownedPaths: ["/contact/", ...Array.from({ length: 100 }, (_, index) => `/former-${index}/`)] });
+  const html = "<!doctype html><html>Contact</html>";
+  let active = 0, peak = 0;
+  const receipt = await recovery.readPublicPageReceipt({ state, target: { origin: "https://njpbs.org" },
+    headers: new Headers(), signal: new AbortController().signal, fetchPublic: async url => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      active--;
+      const alias = new URL(url).pathname !== "/contact/";
+      return new Response(alias ? null : html, { status: alias ? 308 : 200, headers: { "cache-control": "no-store",
+        "content-type": "text/html; charset=utf-8", location: "/contact/", "x-njpbs-content-source": "cms-page-no-build",
+        "x-njpbs-publication-operation": operationId, "x-njpbs-source-version": "2", "x-njpbs-snapshot-sha256": state.snapshotDigest,
+        "x-njpbs-renderer-sha": sha, "x-njpbs-context-sha256": "d".repeat(64), "x-njpbs-admission-revision": "7",
+        "x-njpbs-input-sha256": "e".repeat(64), "x-njpbs-record-source-sha256": "f".repeat(64),
+        "x-njpbs-html-sha256": createHash("sha256").update(html).digest("hex") } });
+    } });
+  expect(receipt.routes).toHaveLength(101);
+  expect(peak).toBeLessThanOrEqual(8);
+});
