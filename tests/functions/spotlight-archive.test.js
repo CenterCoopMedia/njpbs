@@ -624,9 +624,12 @@ it("joins a story with the Post that staff published here with the label", async
     publiclyVisible: true, firstPublishedAt: "2020-05-02", slug: name, previousSlugs: [], ...fields,
     published: { metadata: { title, date: "2020-05-02", slug: name, spotlightNews: true, credits: [{ kind: "custom", name: "Ann Reed" }], ...metadata }, blocks: [] } });
   const load = (options) => importSpotlightArchive({ firestore, file: fixture, apply: true, ...options });
+  let unclear;
   const joins = async (options) => {
     const rows = [];
-    await load({ apply: false, ...options, report: async (row) => rows.push(row) });
+    const { unclearPosts } = await load({ apply: false, ...options, report: async (row) => rows.push(row) });
+    unclear = rows.filter(({ action }) => action === "unclear-post").map(({ id: story, posts }) => [story, posts]);
+    expect(unclearPosts).toBe(unclear.length);
     return rows.filter(({ action }) => action === "joins-post").map(({ id: story, post: to }) => [story, to]);
   };
   // Another day, no label, another title, or a Post that readers cannot open: not the same story.
@@ -635,15 +638,18 @@ it("joins a story with the Post that staff published here with the label", async
   await post("other-title", { title: "Transit" });
   await post("removed", {}, { publiclyVisible: false });
   expect(await joins()).toEqual([]);
+  expect(unclear).toEqual([]);
   // Two stories fit one Post, and one of them also fits another Post. A load of one story does not decide it either.
   const twins = join(await mkdtemp(join(tmpdir(), "spotlight-twins-")), "twins.ndjson");
   await writeChanged(twins, { 67: { title, postDate: "2020-05-03T12:00:00", postDateUtc: "2020-05-03T16:00:00Z" } });
   await post("first", {});
   expect(await joins({ file: twins })).toEqual([]);
+  expect(unclear).toEqual([[id, ["first"]], ["wp-example-news-67", ["first", "transit"]]]);
   expect(await joins({ file: twins, only: new Set(["62"]) })).toEqual([]);
   // Two Posts fit, so a person decides.
   await post("second", { date: "2020-04-30" });
   expect(await joins()).toEqual([]);
+  expect(unclear).toEqual([[id, ["first", "second"]]]);
   await firestore.doc("cmsPosts/second").delete();
   expect(await joins()).toEqual([[id, "first"]]);
   expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).exists).toBe(false);
@@ -661,6 +667,14 @@ it("joins a story with the Post that staff published here with the label", async
   await fillSpotlightStories({ firestore, save });
   expect([...rows].filter(([, row]) => row.slug === "first").map(([story, row]) => [story, row.oldPaths])).toEqual([
     [id, ["/2020/05/transit/"]]]);
+  // Without the label the story has no page here, and it is back with the label.
+  const label = (on) => firestore.doc("cmsPosts/first").update({ "published.metadata.spotlightNews": on });
+  await label(false);
+  await fillSpotlightStories({ firestore, save });
+  expect(rows.has(id)).toBe(false);
+  await label(true);
+  await fillSpotlightStories({ firestore, save });
+  expect(rows.get(id)).toMatchObject({ slug: "first", oldPaths: ["/2020/05/transit/"] });
   // Its author has it too, under the byline of the Post.
   await indexSpotlightAuthors({ firestore, map: { same: {}, staff: {} }, apply: true });
   expect((await readArchiveAuthor(firestore, "/authors/ann-reed/")).stories.map((story) => story.slug)).toEqual(["first"]);

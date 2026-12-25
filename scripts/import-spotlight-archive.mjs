@@ -141,7 +141,7 @@ export async function importSpotlightArchive({
       throw new ArchiveInputError("The file does not have most of the archive. Use an export of all stories.");
     for (const id of missing) await name("notOnOldSite", id);
   }
-  const counts = { archived: 0, alreadyPosts: 0, review: {}, conversionIssues: {} };
+  const counts = { archived: 0, alreadyPosts: 0, unclearPosts: 0, review: {}, conversionIssues: {} };
   const writes = [];
   const loaded = [];
   const joined = [];
@@ -180,6 +180,11 @@ export async function importSpotlightArchive({
       joined.push([id, { ...built.story.record, postId: post }]);
       await report({ id, action: "joins-post", post, slug: built.story.slug });
       continue;
+    }
+    // The story loads, and a person decides which Post is the same story.
+    if (context.unclear.has(id)) {
+      counts.unclearPosts++;
+      await report({ id, action: "unclear-post", posts: context.unclear.get(id), slug: built.story.slug });
     }
     const sha = contentMark(built.story);
     if (held) {

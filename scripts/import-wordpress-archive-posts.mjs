@@ -126,6 +126,7 @@ const DAY = 86_400_000;
 /**
  * Stories that staff also published here as a Post with the label, with the id of that Post. Both have
  * the same title, on the same day or one day apart. A pair counts only when neither fits another one.
+ * The others are in `unclear`: each story with the ids of the Posts that it fits.
  * `held` holds the stories that have a Post already, and `replaced` the Posts that have a story.
  */
 async function storiesInPosts(firestore, source, stories, held, replaced) {
@@ -149,9 +150,15 @@ async function storiesInPosts(firestore, source, stories, held, replaced) {
         .map((story) => [archivePostId(source, story.postId), doc.id]);
     });
   const [ofStory, ofPost] = [0, 1].map((side) => Map.groupBy(fits, (pair) => pair[side]));
-  return new Map(
-    fits.filter(([id, post]) => !held.has(id) && ofStory.get(id).length === 1 && ofPost.get(post).length === 1),
-  );
+  const inPosts = new Map();
+  const unclear = new Map();
+  for (const [id, pairs] of ofStory) {
+    if (held.has(id)) continue;
+    const posts = pairs.map(([, post]) => post);
+    if (posts.length === 1 && ofPost.get(posts[0]).length === 1) inPosts.set(id, posts[0]);
+    else unclear.set(id, posts);
+  }
+  return { inPosts, unclear };
 }
 
 /**
@@ -230,7 +237,9 @@ export async function archiveContext({
   const lookup = storyLookup(rows);
   const media = await loadRegisteredArchiveMedia(firestore, source, lookup, { archive: archiveMedia });
   const replaced = await replacedStories(firestore);
-  const inPosts = held ? await storiesInPosts(firestore, source, stories, held, replaced) : new Map();
+  const { inPosts, unclear } = held
+    ? await storiesInPosts(firestore, source, stories, held, replaced)
+    : { inPosts: new Map(), unclear: new Map() };
   const slugs = await planSlugs(firestore, source, eligible, new Map([...replaced, ...inPosts]));
   const context = {
     source,
@@ -242,6 +251,7 @@ export async function archiveContext({
     lookup,
     media,
     inPosts,
+    unclear,
     slugs,
     links: linkIndex({ stories: eligible, archive: stories, slugs, media, lookup, oldFiles }),
     terms: storyTermMapper(mapArchiveTaxonomy(stories)),
