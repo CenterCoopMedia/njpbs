@@ -467,7 +467,7 @@ export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey 
       lockUnavailable: presence.status === "error",
       outgoingRequestPending,
       ownsLock,
-      ready: presence.status === "ready",
+      ready: presence.status === "ready" && !askingOwnSession,
       reclaim,
       requestTakeover,
       requestedByOther,

@@ -185,11 +185,11 @@ describe("a lease that this person's own session holds", () => {
     expect(client.stored()?.sessionId).toBe(closed);
 
     const states: (string | undefined)[] = [];
-    render(<LockHarness client={client} onState={(state) => states.push(state.checking ? undefined : state.blockingLock?.sessionId)} />);
+    render(<LockHarness client={client} onState={(state) => states.push(state.ready ? state.blockingLock?.sessionId : undefined)} />);
     await screen.findByText("Lease owned");
     expect(vi.mocked(client.claim).mock.calls.at(-1)?.[3]).toEqual({ force: false, endedSessionId: closed });
     expect(client.stored()?.sessionId).not.toBe(closed);
-    // The person never reads that they are editing in another tab.
+    // The person never reads that they are editing in another tab, and the editor reads the content once.
     expect(states).not.toContain(closed);
   });
 
