@@ -403,8 +403,11 @@ main:not([data-consent-available]) [data-consent-open] {
      keeps each control on the artwork's center line. */
   --rail-track-top-padding: 0.45rem;
   --rail-media-center: 64.6875px;
+  /* The track keeps its own gutter inside the frame, so the frame is wider than
+     the page by that gutter. The first card then lines up with its heading. */
+  --rail-gutter: var(--gutter);
   position: relative;
-  max-width: 84rem;
+  max-width: calc(var(--wrap) + 2 * var(--rail-gutter));
   margin: 0 auto;
 }
 .rail__arrow {
@@ -457,10 +460,10 @@ main:not([data-consent-available]) [data-consent-open] {
   vector-effect: non-scaling-stroke;
 }
 .rail__arrow--prev {
-  left: clamp(-1.7rem, -1.4vw, -0.65rem);
+  left: calc(var(--rail-gutter) + clamp(-1.7rem, -1.4vw, -0.65rem));
 }
 .rail__arrow--next {
-  right: clamp(-1.7rem, -1.4vw, -0.65rem);
+  right: calc(var(--rail-gutter) + clamp(-1.7rem, -1.4vw, -0.65rem));
 }
 @media (max-width: 86rem) {
   .rail__arrow--prev {
@@ -522,6 +525,7 @@ main:not([data-consent-available]) [data-consent-open] {
 .rail--flush,
 .rail--flush .rail__frame {
   --rail-track-top-padding: 0.25rem;
+  --rail-gutter: 0px;
 }
 .rail--flush {
   padding: 1.75rem 0 0.5rem;
