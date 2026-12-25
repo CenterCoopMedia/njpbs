@@ -92,9 +92,13 @@ body:has(.nf-page) {
 .nf-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: clamp(1rem, 4vw, 4rem);
   padding-block: clamp(2.5rem, 5vw, 5rem);
+}
+/* The text stands beside the middle of the dial. It does not wait for the dial to load. */
+.nf-copy {
+  padding-top: min(7vw, 6.5rem);
 }
 .nf-copy h1 {
   margin: 0;
@@ -450,6 +454,9 @@ html[data-theme] .nf-dial-controls[hidden] {
 @media (max-width: 48rem) {
   .nf-hero {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .nf-copy {
+    padding-top: 0;
   }
   .nf-copy h1 {
     font-size: clamp(2.6rem, 10vw, 4.5rem);
