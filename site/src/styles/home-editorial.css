@@ -1,8 +1,10 @@
 @import "./home-curated.css";
 
 .home-donor {
-  padding-block: 2rem;
   overflow-wrap: anywhere;
+}
+.home-donor:has(> .home-band__background) {
+  padding-block: 2rem;
 }
 .home-donor h2 {
   width: 100%;
@@ -236,9 +238,13 @@
 
 /* Margins of neighbors merge, so one step of space stands between two sections. */
 .home-shelf,
+.home-donor,
 .home-newscast,
 .cms-page__blocks[data-cms-page-blocks="home"] {
   margin-block: var(--home-section-gap);
+}
+/* The element name outranks the shared block rule, which loads later. */
+div.cms-page__blocks[data-cms-page-blocks="home"] {
   padding-block: 0;
 }
 .home-shelf {
