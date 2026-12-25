@@ -245,7 +245,6 @@ const cloudWakeEnabled = require("./lib/cloud-publication-wake-deployment").read
   .enabled;
 lazyExport("onNoBuildCloudState", "./no-build-cloud-wake", undefined, cloudWakeEnabled);
 lazyExport("onNoBuildCloudCandidate", "./no-build-cloud-wake", undefined, cloudWakeEnabled);
-lazyExport("onNoBuildCloudRelease", "./no-build-cloud-wake", undefined, cloudWakeEnabled);
 
 // Private transcript search materialization.
 lazyExport("onVideoSearchShardWrite", "./video-search-shards");

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The dark support panel is readable in multimedia stories in light mode",
+  "body": "In a multimedia story, readers who use light mode saw dark gray text on the navy support panel. The text is now light, as it is in dark mode. Charts in these stories also use the colors made for a dark background. You do not have to change a story.",
+  "prs": []
+}

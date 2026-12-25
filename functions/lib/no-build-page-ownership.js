@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const {
@@ -36,7 +35,7 @@ function digest(value) {
     .digest("hex");
 }
 function refuse(message = "Build-free Page ownership is unavailable.") {
-  throw operatorRefusal(Object.assign(new Error(message), { status: 409 }));
+  throw Object.assign(new Error(message), { status: 409 });
 }
 function validPagePath(pageId, path) {
   if (pageId === "home") return ["/", "/_home-sources.json"].includes(path);

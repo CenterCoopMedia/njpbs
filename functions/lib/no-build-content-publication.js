@@ -1,14 +1,11 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 const { isSpanishPostSlug } = require("./post-slug-contract");
 
 function assertSpanishPostTransport(input, prepared) {
   if (!prepared && isSpanishPostSlug(input.nextDocument?.published?.metadata?.slug)) {
-    throw operatorRefusal(
-      Object.assign(new Error("Spanish editions need a public Post renderer that supports their routes."), {
-        status: 409,
-      }),
-    );
+    throw Object.assign(new Error("Spanish editions need a public Post renderer that supports their routes."), {
+      status: 409,
+    });
   }
 }
 
@@ -20,9 +17,7 @@ async function prepareNoBuildContentPublication(input) {
     // Page never falls through to the serializer or a different family owner.
     if (page) return page;
     if (require("./dataset-dependencies").figureBlocks(input.nextDocument?.published).length) {
-      throw operatorRefusal(
-        Object.assign(new Error("Data figures require the compiled Page publication owner."), { status: 409 }),
-      );
+      throw Object.assign(new Error("Data figures require the compiled Page publication owner."), { status: 409 });
     }
   }
   const record = await require("./no-build-record-publication").prepareNoBuildRecordPublication(input);
@@ -30,9 +25,7 @@ async function prepareNoBuildContentPublication(input) {
   const post = await require("./no-build-post-publication").prepareNoBuildPostPublication(input);
   assertSpanishPostTransport(input, post);
   if (!post && require("./dataset-dependencies").figureBlocks(input.nextDocument?.published).length) {
-    throw operatorRefusal(
-      Object.assign(new Error("Data figures require the compiled Post publication owner."), { status: 409 }),
-    );
+    throw Object.assign(new Error("Data figures require the compiled Post publication owner."), { status: 409 });
   }
   return post;
 }

@@ -453,7 +453,7 @@ describe("ContentLibrary", () => {
       expect.objectContaining({ ownerMode: "me", page: 2 }),
     );
     expect(screen.getByRole("button", { name: "All 3" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Assigned to me 2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Assigned to me 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "My recent edits 2" })).toBeInTheDocument();
   });
 
@@ -557,17 +557,17 @@ describe("ContentLibrary", () => {
     renderLibrary();
 
     const assigned = await screen.findByRole("button", {
-      name: "Assigned to me 2",
+      name: "Assigned to me 1",
     });
     fireEvent.click(assigned);
 
     expect(screen.getByTestId("location")).toHaveTextContent(
       "/content/library?assigned=me&v=1",
     );
-    expect(screen.getByRole("link", { name: "Garden State" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Trenton tonight" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Garden State" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Shore report" })).not.toBeInTheDocument();
-    expect(screen.getAllByText("You", { selector: "td" })).toHaveLength(2);
+    expect(screen.getAllByText("You", { selector: "td" })).toHaveLength(1);
   });
 
   it("keeps advanced filters closed until the user asks for them", async () => {

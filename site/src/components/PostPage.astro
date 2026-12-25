@@ -29,7 +29,7 @@ import { resolveCmsPostAssets, responsiveImageKey } from "../lib/cms-responsive-
 import { choosePostLayout, isWordPressStory, pageEyebrow, pagePost } from "../lib/post-layout";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { postPrintVideoUrls } from "../lib/post-print-videos";
-import { postIndexFilterHref } from "../lib/post-index-links";
+import { storyTopicHref } from "../lib/story-topic-href";
 import { groupLinkCardDirectories } from "../../../packages/content-core/src/link-card-directory-groups";
 import PostByline from "./PostByline.astro";
 import PostCorrections from "./PostCorrections.astro";
@@ -348,7 +348,7 @@ const sidebarGroups = groupLinkCardDirectories(
             <ul data-pagefind-meta="categories">
               {categories.map((category) => (
                 <li data-pagefind-filter={archive ? "archive-topic" : undefined}>
-                  <a href={archive ? archiveTopicHref(category) : postIndexFilterHref("category", category)}>
+                  <a href={archive ? archiveTopicHref(category) : storyTopicHref(post, "category", category)}>
                     {category}
                   </a>
                 </li>
@@ -362,7 +362,7 @@ const sidebarGroups = groupLinkCardDirectories(
             <ul data-pagefind-meta="tags">
               {tags.map((tag) => (
                 <li data-pagefind-filter={archive ? "archive-topic" : undefined}>
-                  <a href={archive ? archiveTopicHref(tag) : postIndexFilterHref("tag", tag)}>{tag}</a>
+                  <a href={archive ? archiveTopicHref(tag) : storyTopicHref(post, "tag", tag)}>{tag}</a>
                 </li>
               ))}
             </ul>

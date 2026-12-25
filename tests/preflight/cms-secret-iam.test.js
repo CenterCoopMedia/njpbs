@@ -325,8 +325,8 @@ describe("deployed Functions secret IAM", () => {
          console.log(JSON.stringify(eventTriggerRequirements(loadFunctionSource('njpbs-site'), '123456789')
            .filter(row => row.name.startsWith('onNoBuildCloud')).map(row => row.name).sort()));`,
       ], { cwd: fixture, encoding: "utf8" }));
-      expect(wakeEvents).toEqual(["onNoBuildCloudCandidate", "onNoBuildCloudRelease", "onNoBuildCloudState"]);
-      expect(result.stdout).toContain("4 new service invocation grants require post-deploy verification");
+      expect(wakeEvents).toEqual(["onNoBuildCloudCandidate", "onNoBuildCloudState"]);
+      expect(result.stdout).toContain("3 new service invocation grants require post-deploy verification");
       expect(result.calls.some(args => args[0] === "secrets" && args[2] === "CMS_PUBLICATION_WAKE_TOKEN")).toBe(true);
       const denied = run("missing", "CMS_PUBLICATION_WAKE_TOKEN", "runtime", [fixture, "--pre-deploy"], enabled);
       expect(denied.status).toBe(1);

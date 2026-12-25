@@ -10,7 +10,6 @@ const ACCOUNT = JSON.stringify({
 });
 const COMMIT_SHA = "a".repeat(40);
 const SERIALIZER_ID = "cloudflare-publisher";
-const QUEUE_ID = "abcdefghijklmnopqrst";
 const NOW = Date.parse("2026-09-10T20:00:00.000Z");
 const options = {
   account: ACCOUNT,
@@ -282,7 +281,7 @@ describe("failed aggregate retry projection contract (#4616)", () => {
   });
 });
 
-it("queries only due cloud releases and wakes an unmarked cloud namespace handoff", async () => {
+it("wakes an unmarked cloud namespace handoff", async () => {
   vi.spyOn(Date, "now").mockReturnValue(1000);
   const docs = documents();
   docs["system/noBuildPostAdmission"].backgroundBucket = "njpbs-public-artifacts";
@@ -293,17 +292,12 @@ it("queries only due cloud releases and wakes an unmarked cloud namespace handof
     commitSha: COMMIT_SHA,
     serializerId: SERIALIZER_ID,
   };
-  const queries: unknown[] = [];
   const reads: string[] = [];
   const request = (async (url: string, init?: RequestInit) => {
     if (url === "https://oauth2.googleapis.com/token") return token();
     const due = await dueQuery(url, init, docs);
     if (due) return due;
     const parsed = new URL(url);
-    if (parsed.pathname.endsWith(":runQuery")) {
-      queries.push(JSON.parse(String(init?.body)));
-      return json([]);
-    }
     const name = parsed.pathname.split("/documents/")[1];
     if (name === "system/publicDeployment/noBuildPostOwners") {
       reads.push(name);
@@ -328,16 +322,6 @@ it("queries only due cloud releases and wakes an unmarked cloud namespace handof
   docs["system/cmsPublicationRuntime"].phase = "paused";
   // Neither work selection nor health lists every owner (#1140).
   expect(reads.filter((path) => path === "system/publicDeployment/noBuildPostOwners")).toHaveLength(0);
-  expect(queries).toEqual([
-    expect.objectContaining({
-      structuredQuery: expect.objectContaining({
-        from: [{ collectionId: "releases" }],
-        limit: 1,
-      }),
-    }),
-  ]);
-  expect(JSON.stringify(queries)).toContain('"runtime.owner"');
-  expect(JSON.stringify(queries)).toContain('"nextAttemptAt"');
   docs[taskPath].nextAttemptAt = Date.now() - 1;
   expect((await readNoBuildPublicationWork(options, request)).needsRuntime).toBe(true);
   docs["cmsBackgroundOutputs/listings"].status = "verified";
@@ -377,9 +361,7 @@ it("queries only due cloud releases and wakes an unmarked cloud namespace handof
     runtime: { ...cloudRuntime, owner: "node-compute" },
   };
 
-  queries.length = 0;
   expect((await readNoBuildPublicationWork(options, request)).needsRuntime).toBe(false);
-  expect(queries).toEqual([]);
   expect(reads.some((path) => path.startsWith("cmsPosts/"))).toBe(false);
 });
 
@@ -445,7 +427,7 @@ describe("minute due-work queries (#1140)", () => {
   });
 });
 
-it("reports observer failure while still waking an already-due cloud release", async () => {
+it("reports observer failure", async () => {
   vi.spyOn(Date, "now").mockReturnValue(1000);
   const docs: Record<string, any> = {
     "system/cmsPublicationRuntime": {
@@ -460,19 +442,18 @@ it("reports observer failure while still waking an already-due cloud release", a
     if (url === "https://oauth2.googleapis.com/token") return token();
     const due = await dueQuery(url, init, docs);
     if (due) return due;
-    if (url.includes(":runQuery")) return json([{ document: { name: "due-cloud-release" } }]);
     const name = new URL(url).pathname.split("/documents/")[1];
     if (name === "system/publicDeployment/noBuildPostOwners") return json({});
     return docs[name] ? json({ fields: firestoreFields(docs[name]) }) : absent();
   }) as typeof fetch;
   expect(await readNoBuildPublicationWork(options, request)).toEqual({
-    needsRuntime: true,
+    needsRuntime: false,
     healthy: false,
     diagnostics: { reasons: ["state_unreadable"], oldestDueAt: null },
   });
 });
 
-it("preserves an independently due release wake when a due-work query cannot complete", async () => {
+it("reports unreadable work when a due-work query cannot complete", async () => {
   vi.spyOn(Date, "now").mockReturnValue(1000);
   const docs = documents();
   docs["system/cmsPublicationRuntime"] = {
@@ -485,7 +466,6 @@ it("preserves an independently due release wake when a due-work query cannot com
   const request = (async (url: string) => {
     if (url === "https://oauth2.googleapis.com/token") return token();
     if (new URL(url).pathname.endsWith("/documents:runQuery")) return new Response(null, { status: 403 });
-    if (url.includes(":runQuery")) return json([{ document: { name: "due-cloud-release" } }]);
     const name = new URL(url).pathname.split("/documents/")[1];
     return docs[name] ? json({ fields: firestoreFields(docs[name]) }) : absent();
   }) as typeof fetch;
@@ -495,69 +475,6 @@ it("preserves an independently due release wake when a due-work query cannot com
     diagnostics: { reasons: ["state_unreadable"], oldestDueAt: null },
   });
 });
-
-it.each(["pending", "failed"])(
-  "wakes the fourth retained %s release once after its bounded lease expires",
-  async (status) => {
-    vi.spyOn(Date, "now").mockReturnValue(1000);
-    const docs: Record<string, any> = {
-      "system/cmsPublicationRuntime": {
-        schemaVersion: 1,
-        phase: "ready",
-        commitSha: COMMIT_SHA,
-        serializerId: SERIALIZER_ID,
-      },
-      "system/publicDeployment": { state: "idle" },
-      "system/publicDeployment/contexts/public": { schemaVersion: 1, revision: 1 },
-      [`cmsPublicationSerializerJournals/${SERIALIZER_ID}`]: {
-        runtime: cloudRuntime,
-        job: { queueId: QUEUE_ID, commitSha: COMMIT_SHA },
-      },
-      [`system/publicDeployment/buildBatches/cms-${QUEUE_ID}`]: { status: "reserved" },
-      [`cmsPublicationSerializerJournals/${SERIALIZER_ID}/releases/${QUEUE_ID}`]: {
-        runtime: cloudRuntime,
-        status,
-        attempts: 4,
-        nextAttemptAt: 1001,
-      },
-    };
-    const request = (async (url: string, init?: RequestInit) => {
-      if (url === "https://oauth2.googleapis.com/token") return token();
-      const due = await dueQuery(url, init, docs);
-      if (due) return due;
-      const name = new URL(url).pathname.split("/documents/")[1];
-      if (name === "system/publicDeployment/noBuildPostOwners") return json({});
-      return docs[name] ? json({ fields: firestoreFields(docs[name]) }) : absent();
-    }) as typeof fetch;
-    expect(await readNoBuildPublicationWork(options, request)).toMatchObject({ needsRuntime: false, healthy: true });
-    vi.spyOn(Date, "now").mockReturnValue(1001);
-    expect(await readNoBuildPublicationWork(options, request)).toEqual({
-      needsRuntime: true,
-      healthy: false,
-      diagnostics: { reasons: ["release_exhausted"], oldestDueAt: null },
-    });
-    const path = `cmsPublicationSerializerJournals/${SERIALIZER_ID}/releases/${QUEUE_ID}`;
-    docs[path] = { ...docs[path], status: "failed", nextAttemptAt: null };
-    expect(await readNoBuildPublicationWork(options, request)).toEqual({
-      needsRuntime: false,
-      healthy: false,
-      diagnostics: { reasons: ["release_exhausted"], oldestDueAt: null },
-    });
-    const valid = { ...docs[path], attempts: 1, nextAttemptAt: 1002 };
-    for (const invalid of [
-      null,
-      { ...valid, attempts: "1" },
-      { runtime: cloudRuntime, status: "failed", attempts: 1 },
-      { ...valid, nextAttemptAt: null },
-      { ...valid, runtime: { owner: "node-compute", release: COMMIT_SHA } },
-    ]) {
-      docs[path] = invalid;
-      const result = await readNoBuildPublicationWork(options, request);
-      expect(result.healthy).toBe(false);
-      expect(result.diagnostics.reasons).toContain("state_unreadable");
-    }
-  },
-);
 
 it("reads the isolated dev owner and refuses mixed credentials, buckets and serializers", async () => {
   vi.spyOn(Date, "now").mockReturnValue(1000);
@@ -685,30 +602,6 @@ it.each([
     expect(result.healthy).toBe(false);
     expect(result.diagnostics.reasons).toContain("state_unreadable");
   }
-});
-
-it("refuses retired legacy history in a cloud journal instead of waking or settling it", async () => {
-  const docs: Record<string, any> = {
-    "system/cmsPublicationRuntime": {
-      schemaVersion: 1,
-      phase: "ready",
-      commitSha: COMMIT_SHA,
-      serializerId: SERIALIZER_ID,
-    },
-    [`cmsPublicationSerializerJournals/${SERIALIZER_ID}`]: {
-      runtime: cloudRuntime,
-      job: { queueId: QUEUE_ID, commitSha: COMMIT_SHA },
-    },
-    [`system/publicDeployment/buildBatches/cms-${QUEUE_ID}`]: { status: "retired" },
-  };
-  const request = (async (url: string, init?: RequestInit) => {
-    if (url === "https://oauth2.googleapis.com/token") return token();
-    const due = await dueQuery(url, init, docs);
-    if (due) return due;
-    const name = new URL(url).pathname.split("/documents/")[1];
-    return docs[name] ? json({ fields: firestoreFields(docs[name]) }) : absent();
-  }) as typeof fetch;
-  await expect(readNoBuildPublicationWork(options, request)).rejects.toThrow(/retired legacy reservation/);
 });
 
 it("does not request compute or enumerate work while billing is disabled, then resumes", async () => {

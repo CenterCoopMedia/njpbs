@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { isPostRouteSlug, isSpotlightPostRoute } = require("./post-slug-contract");
 const {
@@ -27,7 +26,7 @@ function postWithdrawalMarker(postId, operation) {
 }
 
 function refuse(message = "Instant Post ownership is unavailable.") {
-  throw operatorRefusal(Object.assign(new Error(message), { status: 409 }));
+  throw Object.assign(new Error(message), { status: 409 });
 }
 
 function validateState(value) {

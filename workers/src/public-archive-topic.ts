@@ -1,5 +1,4 @@
 import type { SpotlightNewsPage, SpotlightTopicPage, SpotlightTopicSection } from "../../cms-api/src/spotlight-stories";
-import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { PODCASTS_PATH } from "../../packages/content-core/src/spotlight-podcasts";
 import { archiveAuthorHtml, escapeHtml } from "./public-archive-author";
@@ -97,21 +96,4 @@ export async function archiveTopicResponse(
   } catch {
     return unavailable();
   }
-}
-
-/** On the page of a story, a section or tag opens its topic page, not the list of Posts or a search. */
-export function withTopicLinks(request: Request, response: Response): Response {
-  const { origin, pathname } = new URL(request.url);
-  const isHtml = response.headers.get("content-type")?.startsWith("text/html");
-  if (!pathname.startsWith("/njspotlight/") || response.status !== 200 || !response.body || !isHtml) return response;
-  return new HTMLRewriter()
-    .on(".post-topics a", {
-      element(element) {
-        const { searchParams } = new URL(element.getAttribute("href") ?? "", origin);
-        const label = searchParams.get("category") ?? searchParams.get("tag") ?? "";
-        const slug = archiveTopicSlug(label);
-        if (slug) element.setAttribute("href", `${TOPICS_PATH}${slug}/`);
-      },
-    })
-    .transform(response);
 }

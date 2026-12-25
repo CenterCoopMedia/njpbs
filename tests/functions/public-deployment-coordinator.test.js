@@ -11,7 +11,6 @@ import {
 import { createRequire } from "node:module";
 import adminPkg from "../helpers/firebase-admin.js";
 import coordinatorModule from "../../functions/lib/public-deployment-coordinator.js";
-import { openCmsPublicationCloudTokenJournal, PublicDeploymentInProgressError } from "../../site/scripts/cms-publication-cloud-token-journal";
 import candidateStoreModule from "../../functions/lib/public-worker-candidate-store.js";
 import candidateModule from "../../functions/lib/public-worker-candidate.js";
 
@@ -428,86 +427,6 @@ describe("acquirePublicDeploymentLease", () => {
     });
   });
 
-  it("refuses the runner's lease while the publisher's journal holds a release job, then acquires (#1047)", async () => {
-    const pointerRef = db.collection("system").doc("publicDeployment");
-    await pointerRef.set({ schemaVersion: 1, mediaLifecycleReady: true, state: "idle", activeGeneration: 5,
-      activeDeploymentId: "deployment-5", activeCommitSha: "a".repeat(40), lastReservedGeneration: 5,
-      newestEligibleGeneration: 5, newestEligibleBuildBatchId: "build-five" });
-    await reserve("build-six", "b".repeat(40));
-    await markReady("build-six");
-    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: "a".repeat(40),
-      serializerId: "local-serializer", cloud: { phase: "ready", commitSha: "a".repeat(40), serializerId: "cloudflare-publisher" } });
-    const journal = db.doc("cmsPublicationSerializerJournals/cloudflare-publisher");
-    const job = { queueId: "OLDJOB", commitSha: "a".repeat(40), createdAt: "2026-12-02T20:00:00.000Z" };
-    await journal.set({ job });
-
-    // The runner records its switch intent before it asks for the lease.
-    const before = (await pointerRef.get()).data();
-    await pointerRef.collection("publisherSwitches").doc("build-six").set({ schemaVersion: 1, commitSha: "b".repeat(40) });
-    for (let attempt = 0; attempt < 2; attempt++) {
-      expect(await acquire("build-six", "b".repeat(40))).toEqual({ outcome: "busy", idempotent: false, journal: job });
-    }
-    expect((await pointerRef.get()).data()).toEqual(before);
-    expect((await storedBatch("build-six")).status).toBe("ready");
-
-    await journal.set({ job: null });
-    expect(await acquire("build-six", "b".repeat(40))).toMatchObject({ outcome: "acquired" });
-  });
-
-  it("refuses the publisher's release claim under the runner's lease, and serializes a concurrent claim and lease (#1047)", async () => {
-    const pointerRef = db.collection("system").doc("publicDeployment");
-    const idle = { schemaVersion: 1, mediaLifecycleReady: true, state: "idle", activeGeneration: 5,
-      activeDeploymentId: "deployment-5", activeCommitSha: "a".repeat(40), lastReservedGeneration: 5,
-      newestEligibleGeneration: 5, newestEligibleBuildBatchId: "build-five" };
-    const control = { schemaVersion: 1, phase: "ready", commitSha: "a".repeat(40),
-      serializerId: "local-serializer", cloud: { phase: "ready", commitSha: "a".repeat(40), serializerId: "cloudflare-publisher" } };
-    const journalRef = db.doc("cmsPublicationSerializerJournals/cloudflare-publisher");
-    const journal = await openCmsPublicationCloudTokenJournal({ firestore: db, serializerId: "cloudflare-publisher",
-      runtime: { owner: "cloudflare", release: "a".repeat(40) } });
-    const claim = () => journal.reserve({ queueId: "OLDJOBaaaaaaaaaaaaaa", buildBatchId: "cms-OLDJOBaaaaaaaaaaaaaa", commitSha: "a".repeat(40) });
-    const setUp = async () => {
-      await clearFirestore();
-      await pointerRef.set(idle);
-      await reserve("build-six", "b".repeat(40));
-      await markReady("build-six");
-      await db.doc("system/cmsPublicationRuntime").set(control);
-      await pointerRef.collection("publisherSwitches").doc("build-six").set({ schemaVersion: 1, commitSha: "b".repeat(40) });
-    };
-
-    // Lease first: the claim refuses and the journal stays empty.
-    await setUp();
-    expect(await acquire("build-six", "b".repeat(40))).toMatchObject({ outcome: "acquired" });
-    await expect(claim()).rejects.toBeInstanceOf(PublicDeploymentInProgressError);
-    expect((await journalRef.get()).exists).toBe(false);
-
-    // Both at once: exactly one wins.
-    for (let round = 0; round < 3; round++) {
-      await setUp();
-      const [claimed, leased] = await Promise.allSettled([claim(), acquire("build-six", "b".repeat(40))]);
-      expect(leased.status).toBe("fulfilled");
-      if (claimed.status === "fulfilled") {
-        expect(leased.value).toMatchObject({ outcome: "busy" });
-        expect((await storedPointer()).state).toBe("idle");
-      } else {
-        expect(claimed.reason).toBeInstanceOf(PublicDeploymentInProgressError);
-        expect(leased.value).toMatchObject({ outcome: "acquired" });
-        expect((await journalRef.get()).exists).toBe(false);
-      }
-    }
-  });
-
-  it("acquires without a switch intent whatever the publisher's journal holds", async () => {
-    await db.collection("system").doc("publicDeployment").set({ schemaVersion: 1, mediaLifecycleReady: true, state: "idle",
-      activeGeneration: 5, activeDeploymentId: "deployment-5", activeCommitSha: "a".repeat(40), lastReservedGeneration: 5,
-      newestEligibleGeneration: 5, newestEligibleBuildBatchId: "build-five" });
-    await reserve("build-six", "b".repeat(40));
-    await markReady("build-six");
-    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: "a".repeat(40),
-      serializerId: "cloudflare-publisher" });
-    await db.doc("cmsPublicationSerializerJournals/cloudflare-publisher").set({ job: { queueId: "OLDJOB", commitSha: "a".repeat(40) } });
-    expect(await acquire("build-six", "b".repeat(40))).toMatchObject({ outcome: "acquired" });
-  });
-
   it("returns the exact persisted lease on an exact retry", async () => {
     await reserve("build-one", "a".repeat(40));
     await markReady("build-one");
@@ -762,24 +681,10 @@ describe("acquirePublicDeploymentLease", () => {
     const old = admin.firestore.Timestamp.now();
     await reconcile(old);
 
-    // The runner's switch intent makes the lease read the publisher's journal.
-    await pointerRef.collection("publisherSwitches").doc("build-two").set({ schemaVersion: 1, commitSha: "b".repeat(40) });
-    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: "a".repeat(40),
-      serializerId: "local-serializer", cloud: { phase: "ready", commitSha: "a".repeat(40), serializerId: "cloudflare-publisher" } });
-    const journalRef = db.doc("cmsPublicationSerializerJournals/cloudflare-publisher");
-    const requestRef = journalRef.collection("releases").doc("HELDJOB");
-    const job = { queueId: "OTHERJOB", buildBatchId: "build-other", commitSha: "a".repeat(40), createdAt: "2026-12-03T18:00:00.000Z" };
-    await journalRef.set({ job });
-    expect(await acquire("build-two", "b".repeat(40))).toMatchObject({ outcome: "busy", journal: { queueId: "OTHERJOB" } });
-    await journalRef.set({ job: { ...job, queueId: "HELDJOB", buildBatchId: "build-one" } });
-    await requestRef.set({ status: "pending", attempts: 1, nextAttemptAt: 1, failureReason: null });
-
     const before = await storedPointer();
     expect((await pointerRef.collection("deploymentWrites").doc("build-one").get()).data())
       .toEqual({ schemaVersion: 1, leaseToken: first.lease.leaseToken, sent: false });
     const newer = await acquire("build-two", "b".repeat(40));
-    expect((await journalRef.get()).data().job).toBeNull();
-    expect((await requestRef.get()).data()).toMatchObject({ status: "superseded", nextAttemptAt: null });
 
     expect(newer).toMatchObject({
       outcome: "acquired",

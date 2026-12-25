@@ -474,7 +474,7 @@ it("refuses scratch state inside the source checkout", async () => {
   expect(fakes.assertSourceCheckout).not.toHaveBeenCalled();
 });
 
-it("accepts exact stage, retire and default-dry-run recovery commands", () => {
+it("accepts the exact stage and retire commands", () => {
   expect(parseReleaseArguments(["--apply-runner", queueId, release])).toEqual({
     action: "apply",
     queueId,
@@ -485,37 +485,7 @@ it("accepts exact stage, retire and default-dry-run recovery commands", () => {
     queueId,
     commitSha: release,
   });
-  expect(parseReleaseArguments(["--supersede-upload-exhausted", queueId, release])).toEqual({
-    action: "supersede-upload-exhausted",
-    queueId,
-    commitSha: release,
-    apply: false,
-  });
-  expect(parseReleaseArguments(["--supersede-upload-exhausted", queueId, release, "--apply"])).toEqual({
-    action: "supersede-upload-exhausted",
-    queueId,
-    commitSha: release,
-    apply: true,
-  });
-  expect(parseReleaseArguments(["--end-exhausted", queueId, release])).toEqual({
-    action: "end-exhausted",
-    queueId,
-    commitSha: release,
-    apply: false,
-  });
-  expect(parseReleaseArguments(["--end-exhausted", queueId, release, "--apply"])).toEqual({
-    action: "end-exhausted",
-    queueId,
-    commitSha: release,
-    apply: true,
-  });
   for (const args of [
-    ["--end-exhausted", queueId, release, "--force"],
-    ["--supersede-upload-exhausted", queueId],
-    ["--supersede-upload-exhausted", queueId, release, "--force"],
-    ["--supersede-upload-exhausted", "short", release],
-    ["--supersede-upload-exhausted", queueId, release.toUpperCase()],
-    ["--supersede-upload-exhausted", queueId, release, "--apply", "extra"],
     [],
     ["--apply-runner", queueId],
     ["--apply-runner", "short", release],
@@ -527,7 +497,6 @@ it("accepts exact stage, retire and default-dry-run recovery commands", () => {
 });
 
 const batchPath = `system/publicDeployment/buildBatches/${buildBatchId}`;
-const requestPath = `cmsPublicationSerializerJournals/cloudflare-publisher/releases/${queueId}`;
 const timestamp = (millis: number) => ({ toMillis: () => millis });
 
 function retirementDatabase(extra: Record<string, object> = {}) {
@@ -624,7 +593,6 @@ it("retires a reservation that was never staged and keeps its evidence", async (
 });
 
 it.each([
-  ["a staged release request", { [requestPath]: { status: "pending" } }],
   ["an uploaded candidate", { [`${batchPath}/candidates/worker`]: { generation: 298 } }],
   ["a publish queue row", { [`cmsPublishQueue/${queueId}`]: { status: "pending" } }],
   [

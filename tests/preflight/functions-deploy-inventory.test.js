@@ -135,12 +135,12 @@ describe("forced Functions deployment inventory", () => {
         const {readCloudPublicationWakeDeployment}=require(${JSON.stringify(reader)});
         exports.health=onRequest(()=>{});
         if(readCloudPublicationWakeDeployment({path:${JSON.stringify(generated)}}).enabled) {
-          for(const name of ['onNoBuildCloudState','onNoBuildCloudCandidate','onNoBuildCloudRelease']) exports[name]=onRequest(()=>{});
+          for(const name of ['onNoBuildCloudState','onNoBuildCloudCandidate']) exports[name]=onRequest(()=>{});
         }
       `);
       delete process.env.GCLOUD_PROJECT; delete process.env.GOOGLE_CLOUD_PROJECT;
-      const names = ["health", "onNoBuildCloudState", "onNoBuildCloudCandidate", "onNoBuildCloudRelease"];
-      expect(loadFunctionDeployManifest(names, "njpbs-site", pathToFileURL(`${root}/`))).toHaveLength(4);
+      const names = ["health", "onNoBuildCloudState", "onNoBuildCloudCandidate"];
+      expect(loadFunctionDeployManifest(names, "njpbs-site", pathToFileURL(`${root}/`))).toHaveLength(3);
       expect(process.env.GCLOUD_PROJECT).toBe("njpbs-site");
       expect(process.env.GOOGLE_CLOUD_PROJECT).toBe("njpbs-site");
       writeFileSync(join(root, "functions/package.json"), JSON.stringify({ main: "other-index.js" }));

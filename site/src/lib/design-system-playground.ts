@@ -84,10 +84,12 @@ export const DESIGN_PLAYGROUND_TOKEN_SPECS: readonly DesignPlaygroundTokenSpec[]
 const specByName = new Map(DESIGN_PLAYGROUND_TOKEN_SPECS.map((spec) => [spec.name, spec]));
 
 export function getDesignPlaygroundTokens(source: string): DesignPlaygroundToken[] {
-  const liveValues = new Map(parseDesignTokens(source).map((token) => [token.name, token.value]));
+  const liveValues = new Map<string, string>(parseDesignTokens(source).map((token) => [token.name, token.value]));
 
   return DESIGN_PLAYGROUND_TOKEN_SPECS.map((spec) => {
-    const baseline = liveValues.get(spec.name);
+    // A role names a palette color, and its control starts from the color itself.
+    let baseline = liveValues.get(spec.name);
+    for (let alias; (alias = baseline?.match(/^var\((--[\w-]+)\)$/)?.[1]);) baseline = liveValues.get(alias);
     if (!baseline) throw new Error(`Playground token ${spec.name} is missing from live CSS`);
     return { ...spec, baseline };
   });
@@ -169,7 +171,8 @@ export function serializeDesignTokenCss(overrides: Readonly<Record<string, strin
     .map(([name, value]) => `  ${name}: ${value};`)
     .join("\n");
 
-  return `/*\n * NJ PBS Design and Asset Lab draft\n * Based on v${DESIGN_SYSTEM_VERSION}\n * Status: experimental; not approved for production\n */\n:root {\n${declarations}\n}\n`;
+  // As specific as the theme maps, so a draft that loads after them sets its colors in both themes.
+  return `/*\n * NJ PBS Design and Asset Lab draft\n * Based on v${DESIGN_SYSTEM_VERSION}\n * Status: experimental; not approved for production\n */\nhtml:root {\n${declarations}\n}\n`;
 }
 
 export function serializeDesignTokenJson(overrides: Readonly<Record<string, string>>): string {

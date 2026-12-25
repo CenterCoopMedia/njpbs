@@ -28,14 +28,11 @@ export function devLeaseError(acquisition: {
   outcome: string;
   reconcilingWrite?: string;
   reconcilingBuildBatchId?: string;
-  journal?: { queueId?: string };
 }): string {
-  const { outcome, reconcilingWrite, reconcilingBuildBatchId, journal } = acquisition;
+  const { outcome, reconcilingWrite, reconcilingBuildBatchId } = acquisition;
   const holder = reconcilingBuildBatchId
     ? `. Batch ${reconcilingBuildBatchId} holds it, and its deployment write is ${reconcilingWrite ?? "unknown"}`
-    : journal?.queueId
-      ? `. The publisher's job for queue ${journal.queueId} holds it`
-      : "";
+    : "";
   const check = outcome === "busy" ? ". Check it again with: node scripts/check-release-drift.mjs development" : "";
   return `The generic dev deployment lease is ${outcome}${holder}${check}`;
 }

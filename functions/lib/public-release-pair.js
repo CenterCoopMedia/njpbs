@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const {
@@ -21,7 +20,6 @@ class PublicReleaseProtocolError extends Error {
     super("The public release protocol record is invalid");
     this.name = "PublicReleaseProtocolError";
     this.status = 409;
-    operatorRefusal(this);
   }
 }
 

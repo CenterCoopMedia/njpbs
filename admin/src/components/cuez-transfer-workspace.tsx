@@ -397,11 +397,12 @@ export function CuezTransferWorkspace({ api }: { api: CuezApi }) {
           ? "Marked as done with what was sent. Later revised exports will reuse the confirmed story."
           : action === "reconcile" && result.state === "reconciliation"
             ? "Your review is recorded. The result still needs review."
-            : result.state === "complete"
-              ? result.direction === "import"
-                ? "The private draft is ready to review."
-                : "The transfer is done."
-              : (result.message ?? "Transfer status updated."),
+            : (result.message ??
+              (result.state !== "complete"
+                ? "Transfer status updated."
+                : result.direction === "import"
+                  ? "The private draft is ready to review."
+                  : "The transfer is done.")),
       );
     } catch (failure) {
       failed(failure);

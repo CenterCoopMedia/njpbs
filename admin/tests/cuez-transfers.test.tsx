@@ -136,6 +136,23 @@ describe("StoryDesk staff workflow", () => {
     fireEvent.change(clip, { target: { value: "a".repeat(64) } });
     expect(screen.getByRole("button", { name: "Review transfer" })).toBeEnabled();
   });
+  it("shows the server's text when the imported draft is in the Recycle bin", async () => {
+    const api = createCuezFixtureApi(), confirm = api.confirm;
+    const text = "This story's draft is in the Recycle bin, so nothing was imported.";
+    vi.spyOn(api, "confirm").mockImplementation(async (id) => {
+      const result = await confirm(id);
+      return { ...result, operation: { ...result.operation, message: text } };
+    });
+    mount(api);
+    fireEvent.click(await screen.findByRole("tab", { name: "Import" }));
+    const panel = screen.getByRole("tabpanel", { name: "Import" });
+    fireEvent.click(within(panel).getByRole("button", { name: /^Search$/ }));
+    fireEvent.click(await within(panel).findByRole("button", { name: /Preview import/ }));
+    fireEvent.click(await within(panel).findByLabelText("I reviewed these omissions."));
+    fireEvent.click(within(panel).getByRole("button", { name: "Confirm private draft import" }));
+    expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("The private draft is ready to review.")).toBeNull();
+  });
   it("previews separate documents and omissions before confirming a private draft", async () => {
     const api = createCuezFixtureApi(), confirm = vi.spyOn(api, "confirm");
     mount(api);

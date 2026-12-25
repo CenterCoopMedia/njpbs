@@ -26,7 +26,7 @@ import { oldLinkResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
 import { spotlightMainAddress, withMainStory } from "./public-archive-double";
 import { archivePodcastResponse } from "./public-archive-podcast";
-import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
+import { archiveTopicResponse } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { holdLargeFiles } from "./held-large-files";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
@@ -100,9 +100,7 @@ async function withSpotlightAddresses(
   const mapped = moved ? await withArchiveSitemap(request, page) : page;
   // The header of a Post proves its exact bytes, so only a story from the archive can change here.
   if (mapped.headers.has("x-njpbs-html-sha256")) return mapped;
-  return withMainStory(request, withTopicLinks(request, mapped), (slug) =>
-    spotlightMainAddress(slug, moved, env.CMS_API),
-  );
+  return withMainStory(request, mapped, (slug) => spotlightMainAddress(slug, moved, env.CMS_API));
 }
 
 /** The question whether this site has a page at a path, from the reader who sent the request. */

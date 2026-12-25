@@ -2,7 +2,6 @@
 
 const { visibleLayoutBlocks } = require("./content-layout");
 const { instantBlockAllowed, unsupportedPostBlockReason } = require("./joined-records");
-const { operatorRefusal } = require("./operator-refusal");
 
 // The full build is gone for good (October 13, 2026). A publication that the
 // build-free owners did not accept has no other path, so the refusal must name
@@ -44,9 +43,7 @@ function buildFreeRefusalMessage({ collection, document, fallbackReason, withdra
 
 /** The operator refusal for any request that only the full-site build could serve. */
 function fullBuildRetiredRefusal(message = DISABLED_MESSAGE) {
-  return operatorRefusal(
-    Object.assign(new Error(message), { status: 409, code: "serializer_publication_unavailable" }),
-  );
+  return Object.assign(new Error(message), { status: 409, code: "serializer_publication_unavailable" });
 }
 
 module.exports = { DISABLED_MESSAGE, buildFreeRefusalMessage, fullBuildRetiredRefusal, unsupportedBlockTypes };

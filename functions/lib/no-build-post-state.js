@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 // spotlightRouteFor (post-slug-contract.js) decides every Post section address.
 const { isPostRouteSlug, isSpanishPostSlug, spotlightRouteFor } = require("./post-slug-contract");
@@ -8,7 +7,7 @@ const validId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/
 const validSha = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
 const validDigest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 function refuse(message = "Instant Post ownership is unavailable.") {
-  throw operatorRefusal(Object.assign(new Error(message), { status: 409 }));
+  throw Object.assign(new Error(message), { status: 409 });
 }
 
 function validateState(state) {

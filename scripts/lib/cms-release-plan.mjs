@@ -11,11 +11,7 @@ import { cmsTarget } from "./cms-target.mjs";
 
 // Equal to the runtime list in functions/lib/cloud-publication-wake-deployment.js, which the
 // staged release helpers cannot import; tests/scripts/cms-release-plan.test.js compares them.
-export const CLOUD_WAKE_FUNCTIONS = Object.freeze([
-  "onNoBuildCloudState",
-  "onNoBuildCloudCandidate",
-  "onNoBuildCloudRelease",
-]);
+export const CLOUD_WAKE_FUNCTIONS = Object.freeze(["onNoBuildCloudState", "onNoBuildCloudCandidate"]);
 
 // Exports in the committed graph that this target does not deploy.
 export function omittedFunctionNames(decision) {

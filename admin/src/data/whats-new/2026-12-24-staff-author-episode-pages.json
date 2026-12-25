@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Shorter staff list on phones and clearer episode pages",
+  "body": "On phones, the staff page shows a small photo beside each name, so the page is a little more than half as long. Photo credits now follow the biography, and the biographies in a row start level. On tablets, an author page shows the photo beside the name. On an episode page, the player button on a phone stands below the picture and no longer covers faces, and the details have dots between them.",
+  "prs": []
+}

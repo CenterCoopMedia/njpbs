@@ -1,5 +1,4 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
 const { postRoutePath, postRoutePaths } = require("./post-slug-contract");
 const {
@@ -685,17 +684,15 @@ async function existingNoBuildPostPublication({
       changes[0].sourceVersion !== state.sourceVersion ||
       (changes[0].operation === "withdraw") === state.visible
     ) {
-      throw operatorRefusal(
-        Object.assign(new Error("This Post requires its existing instant publication operation."), { status: 409 }),
-      );
+      throw Object.assign(new Error("This Post requires its existing instant publication operation."), { status: 409 });
     }
     const ref = firestore.doc(`cmsPublishQueue/${state.operationId}`);
     const queue = (await transaction.get(ref)).data();
     if (queue?.transport !== TRANSPORT)
-      throw operatorRefusal(Object.assign(new Error("Instant publication ownership is unavailable."), { status: 409 }));
+      throw Object.assign(new Error("Instant publication ownership is unavailable."), { status: 409 });
     if (retry && !state.visible && queue.homeFullBuild) {
       if (!/^[A-Za-z0-9]{20}$/.test(queue.homeFullBuild.queueId))
-        throw operatorRefusal(Object.assign(new Error("Home publication ownership is unavailable."), { status: 409 }));
+        throw Object.assign(new Error("Home publication ownership is unavailable."), { status: 409 });
       const fullBuild = (await transaction.get(firestore.doc(`cmsPublishQueue/${queue.homeFullBuild.queueId}`))).data();
       if (fullBuild?.status !== "success") return { homeWithdrawalOperationId: state.operationId };
     }

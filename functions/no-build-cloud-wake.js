@@ -73,7 +73,3 @@ exports.onNoBuildCloudCandidate = onDocumentWritten(
   { ...options, document: "system/publicDeployment/buildBatches/{batch}/candidates/{candidate}" },
   async () => wakeNoBuildCloud(),
 );
-exports.onNoBuildCloudRelease = onDocumentWritten(
-  { ...options, document: "cmsPublicationSerializerJournals/{serializer}/releases/{release}" },
-  async () => wakeNoBuildCloud(),
-);

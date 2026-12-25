@@ -68,11 +68,20 @@ it("knows the address of each kind of list on the old site", () => {
     "/special/": { page: "/search/spotlight-archive/" },
     "/district/24/page/2/": { topic: "legislative-district-24" },
     "/district/1-senate/": { topic: "legislative-district-1" },
+    "/2020/": { page: "/search/spotlight-archive/?year=2020" },
+    "/2020/05/page/2/": { page: "/search/spotlight-archive/?year=2020" },
+    "/2020/05/14": { page: "/search/spotlight-archive/?year=2020" },
+    "/search/clean+water%20%26%20air/page/2/": { page: "/search/spotlight-archive/?q=clean+water%20%26%20air" },
+    "/search/r&d/": { page: "/search/spotlight-archive/?q=r%26d" },
+    "/homepage/11-13-2025/": { page: "/njspotlight/" },
+    "/podcast_series/hazard-nj/": { page: "/njspotlight/podcasts/hazard-nj/" },
+    "/podcast_series/election-exchange-2024/": { page: "/njspotlight/podcasts/election-exchange/" },
     "/political-party/democrat/": { topic: "in-the-seat" },
     "/nj-decides/nj-decides-in-the-seat/": { topic: "in-the-seat" },
   };
   expect(Object.keys(known).map(oldListPath)).toEqual(Object.values(known));
   const others = ["/", "/about/", "/about/education/", "/politics/unknown/", "/page/2/", "/category/video/", "/tag/district/24/", "/district/", "/welcome/", "/tag/", "/tag/water/feed/", "/tag/%/",
+    "/2020/13/", "/2020/06/96/", "/1999/", "/category/2020/", "/search/", "/search/a/b/", "/homepage/", "/podcast_series/", "/podcast_series/unknown/",
     "/author/first-person/feed/", "/author/..%2F/"];
   expect(others.map(oldListPath)).toEqual(others.map(() => null));
 });
@@ -84,7 +93,11 @@ it("leads an old section, tag or author to its page here", async () => {
   expect(await leads("/author/first-person/page/2/")).toBe("/authors/first-person/");
   expect(await leads("/author/f-person/")).toBe("/authors/first-person/");
   expect(await leads("/author/staff-person/")).toBe("/authors/staff-person/");
+  expect(await leads("/author/pseg/page/2/")).toBe("/search/spotlight-archive/?q=%22PSE%26G%22");
   expect(await leads("/about/team/?a=1")).toBe("/staff/?a=1");
+  expect(await leads("/search-results/?q=clean%20water")).toBe("/search/spotlight-archive/?q=clean%20water");
+  expect(await leads("/2020/05/14/?a=1&b=2")).toBe("/search/spotlight-archive/?year=2020&a=1&b=2");
+  expect(await leads("/search/clean+water/")).toBe("/search/spotlight-archive/?q=clean+water");
   expect(await leads("/american-cities-rebuilding-2020/")).toBe("/njspotlight/american-cities-rebuilding-2020/");
   expect(await leads("/tag/never-there/")).toBeUndefined();
   expect(await leads("/author/never-there/")).toBeUndefined();
@@ -100,7 +113,7 @@ it("leads the old feed of a section or tag to the feed of its topic", async () =
   const readers = { storyAt: async () => null, ...lists, topicOfTag: async (tag: string) => tag };
   const named = await oldLinkResponse(new Request("https://example.org/tag/feed/"), missing(), readers);
   expect(named!.headers.get("location")).toBe("/njspotlight/topics/feed/");
-  for (const path of ["/feed/", "/video/feed/", "/tag/never-there/feed/", "/author/first-person/feed/", "/about/team/feed/", "/unknown/feed/"])
+  for (const path of ["/feed/", "/video/feed/", "/tag/never-there/feed/", "/author/first-person/feed/", "/about/team/feed/", "/2020/05/feed/", "/search/water/feed/", "/unknown/feed/"])
     expect(await lead(path), path).toBeUndefined();
 });
 
