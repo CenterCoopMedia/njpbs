@@ -734,6 +734,22 @@ describe("staff profiles admin route", () => {
     expect(mocks.cmsAdminUpdateAuthorProfile).not.toHaveBeenCalled();
   });
 
+  it.each(["Open profile for Jordan Avery", "Close this profile"])("asks before '%s' drops typed text", async (exit) => {
+    await renderWithProfiles([adminProfile(), adminProfile({ authorId: "au_10", displayName: "Jordan Avery" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close this profile" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Interim director" } });
+
+    fireEvent.click(screen.getByRole("button", { name: exit }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Job title")).toHaveValue("Interim director");
+    fireEvent.click(screen.getByRole("button", { name: exit }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
+    expect(screen.queryByRole("heading", { name: "Editing the profile for Sam Morgan" })).toBeNull();
+  });
+
   it("names a conflict instead of overwriting someone else's change", async () => {
     await renderWithProfiles();
     mocks.cmsAdminUpdateAuthorProfile.mockRejectedValueOnce(
