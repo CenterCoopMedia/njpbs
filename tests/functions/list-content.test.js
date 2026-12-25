@@ -549,6 +549,7 @@ describe("cmsListContent handler", () => {
       collection(name) {
         expect(name).toBe("cmsPublishQueue");
         return {
+          where() { return this; },
           select(field) {
             expect(field).toBe("status");
             return { get: async () => ({ docs: statuses.map((status) => ({ data: () => ({ status }) })) }) };

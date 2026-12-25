@@ -59,6 +59,7 @@ export function DashboardRoute() {
     const { alerts, more } = await listMediaAlerts(await getIdToken());
     return { count: alerts.length, more };
   }, [getIdToken]);
+  const loadPublishActivity = useCallback(async () => loadPublishActivitySummary(await getIdToken()), [getIdToken]);
   const loadAdminStatus = useCallback(async () => fetchAdminStatus(await getIdToken()), [getIdToken]);
   return (
     <NewsroomHome
@@ -82,7 +83,7 @@ export function DashboardRoute() {
       loadDrafts={loadDrafts}
       loadYourWork={loadYourWork}
       archiveDraft={canManageContentRecords(principal) ? archiveDraft : undefined}
-      loadPublishActivity={async () => loadPublishActivitySummary(await getIdToken())}
+      loadPublishActivity={loadPublishActivity}
       loadMediaAlerts={canAccessMediaWorkspace(principal) ? loadMediaAlerts : undefined}
       loadHomeSettings={loadHomeSettings}
       loadAdminStatus={loadAdminStatus}
