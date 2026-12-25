@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Deploys the CMS of the checked-out commit: node scripts/deploy-cms.mjs <development|production> [step ...]
 // Every step runs, also after a failed one. The run ends with the list of failed steps.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -75,9 +76,9 @@ if (account && JSON.parse(account).project_id !== project)
   throw new Error(`FIREBASE_SERVICE_ACCOUNT is not a ${project} account`);
 if (account) env.GOOGLE_APPLICATION_CREDENTIALS = privateFile("google.json", account);
 
-// Provider output streams through; its tail becomes the failure text.
-let tail = "",
-  log = "";
+// Provider output streams through; its tail becomes the failure text. Each step has its own, because a step can start
+// while an earlier one runs. Such a step holds its output back until its turn.
+const running = new AsyncLocalStorage();
 function run(command, args, { env: extra = {}, input, capture = false, cwd = root, uid } = {}) {
   return new Promise((done, reject) => {
     const child = spawn(command, args, {
@@ -87,26 +88,30 @@ function run(command, args, { env: extra = {}, input, capture = false, cwd = roo
       stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     });
     let out = "";
-    child.stdout.on("data", (chunk) => {
-      if (capture) out += chunk;
-      else {
-        process.stdout.write(chunk);
-        tail = (tail + chunk).slice(-6000);
-        log += chunk;
-      }
-    });
-    child.stderr.on("data", (chunk) => {
-      process.stderr.write(chunk);
-      tail = (tail + chunk).slice(-6000);
-      log += chunk;
-    });
+    const step = running.getStore();
+    const keep = (stream) => (chunk) => {
+      if (step?.held) step.held.push(chunk);
+      else stream.write(chunk);
+      if (!step) return;
+      step.tail = (step.tail + chunk).slice(-6000);
+      step.log += chunk;
+    };
+    child.stdout.on(
+      "data",
+      capture
+        ? (chunk) => {
+            out += chunk;
+          }
+        : keep(process.stdout),
+    );
+    child.stderr.on("data", keep(process.stderr));
     child.on("error", reject);
     child.on("close", (code) =>
       code === 0 ? done(out.trim()) : reject(new Error(`${command} ${args.slice(0, 3).join(" ")} exited ${code}`)),
     );
     if (input !== undefined) {
       child.stdin.on("error", () => {});
-      child.stdin.end(input);
+      Promise.resolve(input).then((text) => child.stdin.end(text)); // a step that started early waits for this text
     }
   });
 }
@@ -332,12 +337,13 @@ const steps = {
       },
       wait: (ms) => new Promise((done) => setTimeout(done, ms)),
       deploy: async (args) => {
-        log = "";
+        const step = running.getStore();
+        step.log = "";
         try {
           await npx(args);
           return { ok: true };
         } catch (error) {
-          return { ok: false, log, error };
+          return { ok: false, log: step.log, error };
         }
       },
     });
@@ -425,16 +431,17 @@ const steps = {
     ];
     // Firestore reports when the index is available. The release operator can
     // stop the run if Firestore reports no progress (#1211).
-    const indexBuilding = () => /index is currently building/i.test(log);
+    const step = running.getStore();
+    const indexBuilding = () => /index is currently building/i.test(step.log);
     for (;;) {
       try {
         return await repeatNetworkFault(
           "Media discovery",
           () => {
-            tail = log = "";
+            step.tail = step.log = "";
             return node(args, { input: account });
           },
-          { text: (error) => (indexBuilding() ? "" : `${tail}\n${faultText(error)}`) },
+          { text: (error) => (indexBuilding() ? "" : `${step.tail}\n${faultText(error)}`) },
         );
       } catch (error) {
         if (!indexBuilding()) throw error;
@@ -491,7 +498,7 @@ const steps = {
     const token = (dev && env.CLOUDFLARE_DEV_WORKER_TOKEN) || env.CLOUDFLARE_API_TOKEN;
     await readBackWorkerVersion({
       script: target.cmsApiWorker,
-      version: wranglerVersion(log),
+      version: wranglerVersion(running.getStore().log),
       // A refused read keeps its HTTP status, so a provider fault is retried as one and recognized by the step's repeat.
       readDeployment: async () => {
         const response = await fetch(
@@ -509,7 +516,8 @@ const steps = {
   },
   // A development deploy records the renderer's component receipt around the renderer. A receipt for another
   // commit cannot vouch for the live rollout: the renderer then deploys again under a new receipt.
-  async renderer() {
+  // The image build changes nothing live. The script then reads `turn` and deploys only on "deploy".
+  async renderer(turn = "deploy") {
     const rendererEnv = {
       CLOUDFLARE_API_TOKEN: dev ? env.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN : env.CLOUDFLARE_API_TOKEN,
       CMS_PREVIEW_FIREBASE_ACCOUNT: dev ? env.CMS_DEV_PREVIEW_FIREBASE_ACCOUNT : account,
@@ -539,7 +547,7 @@ const steps = {
         rendererSha,
         ...(always ? ["--always"] : []),
       ],
-      { env: rendererEnv },
+      { env: rendererEnv, input: turn },
     );
     if (dev) await receipt("complete", ["--source-sha", rendererSha, ...attempt, "--live"]);
   },
@@ -818,16 +826,35 @@ const unknown = only.filter((name) => !Object.hasOwn(steps, name));
 if (unknown.length) throw new Error(`Unknown step ${unknown.join(", ")}; steps: ${Object.keys(steps).join(", ")}`);
 console.log(`Deploy the ${environment} CMS at ${sha}`);
 const report = [];
-for (const name of Object.keys(steps).filter((step) => !only.length || only.includes(step))) {
+const names = Object.keys(steps).filter((step) => !only.length || only.includes(step));
+// Work that changes nothing live starts while an earlier step waits for its provider.
+const early = {};
+function startEarly(name, during, work) {
+  const failed = report.filter((row) => row.error).map((row) => row.name);
+  if (!names.includes(name) || !names.includes(during) || blockedBy(name, failed, dev).length) return;
+  const step = { tail: "", log: "", held: [] };
+  early[name] = { step, done: running.run(step, work) };
+  early[name].done.catch(() => {}); // reported at the step's turn
+}
+let rendererTurn;
+for (const name of names) {
+  if (name === "firebase")
+    startEarly("renderer", name, () => steps.renderer(new Promise((turn) => (rendererTurn = turn))));
+  // The Admin build needs 2.4 GB, and a development worker has 3 GB for the whole deploy.
+  if (name === "renderer" && !dev) startEarly("admin-build", name, steps["admin-build"]);
   const started = Date.now();
-  tail = log = "";
+  let first = early[name];
+  const step = first?.step ?? { tail: "", log: "" };
   console.log(`\n>>> START ${name}`);
+  for (const chunk of step.held ?? []) process.stdout.write(chunk);
+  step.held = null;
   let error;
   const blocked = blockedBy(
     name,
     report.filter((row) => row.error).map((row) => row.name),
     dev,
   );
+  if (name === "renderer") rendererTurn?.(blocked.length ? "" : "deploy");
   try {
     if (blocked.length) throw new Error(`Not run: ${blocked.join(", ")} failed`);
     const missing = missingInRun(
@@ -836,19 +863,23 @@ for (const name of Object.keys(steps).filter((step) => !only.length || only.incl
     );
     if (missing.length) throw new Error(`Not run: ${missing.join(", ")} did not succeed in this run`);
     // Each step ends in the same state when it runs again, so a lost connection repeats it. The smoke reports what it meets.
-    if (name === "smoke") await steps[name]();
+    if (name === "smoke") await running.run(step, steps[name]);
     else
       await repeatNetworkFault(
         name,
         () => {
-          tail = log = "";
-          return steps[name]();
+          const begun = first?.done;
+          first = undefined;
+          if (begun) return begun;
+          step.tail = step.log = "";
+          return running.run(step, () => steps[name]());
         },
-        { text: (error) => `${tail}\n${faultText(error)}` },
+        { text: (error) => `${step.tail}\n${faultText(error)}` },
       );
   } catch (caught) {
-    error = `${caught.message}\n${tail.trim().split("\n").slice(-12).join("\n")}`.trim();
-    if (networkRetriesExhausted(caught, tail)) {
+    await first?.done.catch(() => {}); // a blocked step that started early ends before the next one
+    error = `${caught.message}\n${step.tail.trim().split("\n").slice(-12).join("\n")}`.trim();
+    if (networkRetriesExhausted(caught, step.tail)) {
       error += `\nRerun the full deploy when the provider recovers: node scripts/deploy-cms.mjs ${environment}`;
     }
   }

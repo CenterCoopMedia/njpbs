@@ -21,9 +21,9 @@ and the preview recovery waits follow the provider state.
 | event-grants | Lets a new event trigger's identity call its Function |
 | media-discovery | Builds the media discovery checkpoint when it is not ready and probes its indexes; Admin deploy waits for it |
 | cms-api | Deploys the CMS API Worker |
-| renderer | Deploys the preview renderer when its source changed, and waits until it reports ready. The image is built and pushed while previews are open. After a failure the previous Worker version and previews return, or the new container finishes. On development it also writes the renderer component receipt |
+| renderer | Deploys the preview renderer when its source changed, and waits until it reports ready. The image is built and pushed while the `firebase` step runs and previews are open; the deploy itself starts at this step, and only when no step before it that it needs failed. After a failure the previous Worker version and previews return, or the new container finishes. On development it also writes the renderer component receipt |
 | studio | Builds and stores the Studio connector of this commit |
-| admin-build, admin-deploy | Builds the Admin and uploads it to Pages |
+| admin-build, admin-deploy | Builds the Admin and uploads it to Pages. On production the build starts with the renderer step |
 | admin-shell | Production: opens the Admin sign-in page through Access |
 | functions-retirement | Deletes each Function that this deploy made at a commit that exported it (its `CMS_ADMIN_BUILD_REVISION` and that commit's `config/release-surfaces.json`) and that this commit no longer exports, with its Scheduler job, through [functions-retirement.mjs](../../scripts/lib/functions-retirement.mjs), then reads back that each is gone. A Function of another tool, codebase or region stays. Prints `Removed Functions: <names>` or `Removed Functions: none` in the log and the run summary. Runs only after successful `functions-build`, `firebase`, `cms-api`, `admin-build` and `admin-deploy` steps in the same run, so no previous caller loses a handler |
 | smoke | Function boundaries, then one signed-in private preview in Chrome |
