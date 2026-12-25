@@ -3,6 +3,7 @@ import { pagefindExcerpt, plainExcerpt } from "./search-excerpt";
 import { createPageMeaningSearch } from "./meaning-search";
 import { recordSiteSearch } from "./analytics-consent";
 import { formatEditorialDate } from "./editorial-date-format";
+import { readConnection, shouldLoadHeavyEnhancement } from "./network-preference";
 import { SPOTLIGHT_ARCHIVE_LABEL } from "./spotlight-archive";
 // Pagefind's browser bundle is emitted after Astro builds, not imported by Vite.
 interface SearchResult {
@@ -200,19 +201,27 @@ export function mountSiteSearch(root: HTMLElement): void {
   let keywordPendingRevision: number | null = null;
   let debounce: ReturnType<typeof setTimeout>;
   let composing = false;
-  const meaningStatus = root.querySelector<HTMLElement>("[data-meaning-status]");
-  const meaning =
-    meaningStatus &&
-    createPageMeaningSearch(
+  let meaning: ReturnType<typeof createPageMeaningSearch> | undefined;
+  /** The model and its engine are about 38 MB, so they wait for the first search words, and a slow or data-saving
+   * connection keeps the keyword search only. */
+  function startMeaning() {
+    if (meaning || archive || spanish || !shouldLoadHeavyEnhancement(readConnection())) return;
+    meaning = createPageMeaningSearch(
       "public",
-      (message) => {
-        meaningStatus.textContent = message;
-      },
+      // The search status gives the number of results again when this search adds some.
+      () => {},
       () => {
-        if (input.value.trim() && !Object.keys(selectedFilters()).length && keywordPendingRevision !== revision)
-          void search();
+        // The passages alone add nothing here. A reader who asked for more results keeps them.
+        if (
+          meaning?.ready &&
+          input.value.trim() &&
+          !Object.keys(selectedFilters()).length &&
+          keywordPendingRevision !== revision
+        )
+          void search(Math.max(pageSize, list.children.length));
       },
     );
+  }
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) meaning?.dispose();
   });
@@ -250,6 +259,7 @@ export function mountSiteSearch(root: HTMLElement): void {
     if (archive) filters.archive = SPOTLIGHT_ARCHIVE_LABEL;
     const filtered = Object.keys(filters).length > 0;
     if (!term && !filtered) return;
+    if (!filtered) startMeaning();
     const previousCount = list.children.length;
     const loadingMore = limit > pageSize;
     more.disabled = true;
@@ -394,7 +404,6 @@ export function mountSiteSearch(root: HTMLElement): void {
     more.hidden = true;
     recovery.hidden = !filtersUnavailable;
     const filtered = Object.keys(selectedFilters()).length > 0;
-    if (meaningStatus) meaningStatus.hidden = filtered;
     const shouldSearch = archive || Boolean(input.value.trim()) || filtered;
     // Reserve room for results in the same reader action that starts the search,
     // so the browse links move with that action and not when results arrive.

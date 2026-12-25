@@ -41,7 +41,7 @@ interface Pending {
 }
 const abortError = () => new DOMException("Search superseded", "AbortError");
 
-/** Call start on surface mount. There is no consent toggle or remote inference. */
+/** Call start when the reader first searches: it downloads the model. There is no consent toggle or remote inference. */
 export function createMeaningSearch({ onProgress, workerFactory, timeoutMs = 120000 }: Options = {}) {
   let worker: WorkerPort | undefined;
   let nextId = 0;

@@ -55,7 +55,8 @@ class SearchReadiness(BrowserChecks):
         with self.context.expect_event(
             "request", predicate=lambda request: urlsplit(request.url).hostname == "huggingface.co",
         ):
-            return scan_page(self.page, BASE + "/search/", self.axe)
+            # The page asks for the model with the first search words, not when it opens.
+            return scan_page(self.page, BASE + "/search/?q=news", self.axe)
 
     def test_scans_the_mounted_form_while_the_model_request_is_pending(self):
         result = self.scan()
@@ -78,6 +79,12 @@ class SearchReadiness(BrowserChecks):
         self.assertEqual(result["scan_error"], None)
         self.assertIn("label", [violation["id"] for violation in result["violations"]])
         self.assertEqual(gate_exit_code({"/search/": result}), 1)
+
+    def test_opening_the_search_page_asks_for_no_model(self):
+        result = scan_page(self.page, BASE + "/search/", self.axe)
+        self.assertEqual(result["scan_error"], None)
+        self.assertEqual(result["violations"], [])
+        self.assertFalse(self.held, "The model must wait for the first search words")
 
     def test_a_form_that_never_mounts_is_a_blocking_scan_error(self):
         self.context.route("**/SiteSearch.*.js", lambda route: route.abort())

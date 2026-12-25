@@ -62,7 +62,6 @@ const filters = archive
       <p data-search-filter-status role="status"></p>
     </form>
     <script is:inline src="/search-address.js"></script>
-    {!archive && !spanish && <p data-meaning-status role="status" aria-live="polite">Preparing meaning search… Keyword search is ready.</p>}
     <p class="search-status" role="status" aria-atomic="true"></p>
     <p data-search-recovery hidden><a href={searchPath}>{spanish ? "Volver a cargar la búsqueda" : "Reload search"}</a>{!spanish && " to try again, or use the browse links below."}</p>
     <ol class="search-results" aria-label={spanish ? "Resultados de búsqueda" : "Search results"}></ol>
@@ -138,7 +137,5 @@ const filters = archive
     .search-controls { flex-direction: column; }
     .search-filter-controls { grid-template-columns: minmax(0, 1fr); }
     .search-actions button { flex: 1; }
-    /* The longest meaning-search status wraps to two lines on a phone. */
-    [data-meaning-status] { min-height: 2lh; }
   }
 </style>

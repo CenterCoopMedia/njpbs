@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   analytics: vi.fn(),
   ready: true,
   onReady: () => {},
+  started: vi.fn(),
 }));
 vi.mock("/pagefind/pagefind.js", () => ({ search: mocks.keyword, filters: mocks.filters }));
 vi.mock("../src/lib/analytics-consent", () => ({
@@ -15,6 +16,7 @@ vi.mock("../src/lib/analytics-consent", () => ({
 vi.mock("../src/lib/meaning-search", () => ({
   createPageMeaningSearch: (_scope: string, _onStatus: (message: string) => void, onReady: () => void) => {
     mocks.onReady = onReady;
+    mocks.started();
     return {
       get ready() {
         return mocks.ready;
@@ -30,7 +32,7 @@ const addressScript = readFileSync("public/search-address.js", "utf8");
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 function mount(spotlightSearch?: string) {
   document.body.innerHTML =
-    '<section data-site-search><form><input /><fieldset data-search-filters><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><p data-meaning-status></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>';
+    '<section data-site-search><form><input /><fieldset data-search-filters><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>';
   const root = document.querySelector("section")!;
   if (spotlightSearch) root.dataset.spotlightSearch = spotlightSearch;
   // The page runs this file before the search script.
@@ -107,6 +109,69 @@ describe("NJ Spotlight stories in the site search", () => {
     expect(without.fetch).not.toHaveBeenCalled();
   });
 });
+describe("the large files of the search by meaning", () => {
+  const connect = (connection?: { saveData?: boolean; effectiveType?: string }) =>
+    Object.defineProperty(navigator, "connection", { configurable: true, value: connection });
+  afterEach(() => connect());
+
+  it("load with the first search words, once, and not when the page opens or a filter is set", async () => {
+    mocks.meaning.mockResolvedValue([]);
+    const { input, form, program } = mount();
+    await settle();
+    program.value = "Arts NJ";
+    program.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(mocks.started).not.toHaveBeenCalled();
+    program.value = "";
+    for (const term of ["budget", "schools"]) {
+      input.value = term;
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      await settle();
+    }
+    expect(mocks.started).toHaveBeenCalledOnce();
+  });
+
+  it("keep the results and the focus of a reader who asked for more before the model was ready", async () => {
+    mocks.ready = false;
+    mocks.meaning.mockResolvedValue([]);
+    mocks.keyword.mockResolvedValue({
+      results: Array.from({ length: 25 }, (_, id) => ({
+        data: async () => ({ url: `/story-${id}/`, excerpt: "Result", meta: { title: `Story ${id}` } }),
+      })),
+    });
+    const { root, input, form } = mount();
+    input.value = "budget";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    root.querySelector<HTMLButtonElement>("[data-search-more]")!.click();
+    await settle();
+    expect(document.activeElement!.textContent).toBe("Story 10");
+    const searches = mocks.keyword.mock.calls.length;
+    mocks.onReady();
+    await settle();
+    expect(mocks.keyword).toHaveBeenCalledTimes(searches);
+    mocks.ready = true;
+    mocks.onReady();
+    await settle();
+    expect(mocks.meaning).toHaveBeenCalledWith("budget");
+    expect(root.querySelectorAll("ol li")).toHaveLength(20);
+    expect(document.activeElement!.textContent).toBe("Story 10");
+  });
+
+  it.each([{ saveData: true }, { effectiveType: "2g" }, { effectiveType: "3g" }])(
+    "never load with %j, and the keyword search still answers",
+    async (connection) => {
+      connect(connection);
+      const { root, input, form } = mount();
+      input.value = "budget";
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      await settle();
+      expect(root.querySelector("ol")!.textContent).toContain("Keyword budget");
+      expect(mocks.started).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("a search address", () => {
   afterEach(() => window.history.replaceState(null, "", "/"));
 
@@ -402,7 +467,6 @@ describe("progressive public search", () => {
     await settle();
     expect(root.querySelector("ol")?.textContent).toBe("");
     expect(root.querySelector(".search-status")?.textContent).toContain("No results for the selected filters");
-    expect(root.querySelector<HTMLElement>("[data-meaning-status]")!.hidden).toBe(true);
   });
 
   it("rejects late meaning matches after a facet change and resets both filters", async () => {
@@ -433,7 +497,6 @@ describe("progressive public search", () => {
     expect(root.hasAttribute("data-searching")).toBe(false);
     expect(root.querySelector("ol")?.textContent).toBe("");
     expect(document.activeElement).toBe(input);
-    expect(root.querySelector<HTMLElement>("[data-meaning-status]")!.hidden).toBe(false);
   });
 
   it("shows a filtered keyword failure without admitting unfiltered meaning results", async () => {
