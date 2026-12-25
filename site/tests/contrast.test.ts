@@ -56,7 +56,6 @@ const notFoundSource = readSource("../src/pages/404.astro");
 const notFoundStyleSource = readSource("../src/styles/not-found.css");
 const publicSiteLayoutSource = readSource("../src/layouts/PublicSiteLayout.astro");
 const servicePageStyleSource = readSource("../src/styles/service-page.css");
-const readerThemeSource = readSource("../src/styles/reader-theme.css");
 const resultsStyleSource = readSource("../../packages/content-core/src/election-results.css");
 
 it("election filter control edges meet the 3:1 non-text contrast requirement", () => {
@@ -419,9 +418,8 @@ describe("the donate button keeps a 3:1 boundary on the translucent header", () 
 });
 
 describe("the light theme meets AA on its surfaces and keeps the navy frame readable", () => {
-  // Mirrors the overrides in reader-theme.css: body, muted, quiet and link text
-  // on the page and its panels, the live label, and the dark-token text kept
-  // inside the navy header, footer and artwork mastheads.
+  // The light map: body, muted, quiet and link text on the page and its panels
+  // and the live label. Then the dark map's text on the navy frames.
   const pairs: Array<[string, string]> = [];
   for (const text of ["color-print-ink", "color-light-copy", "color-light-text-muted", "color-light-link"]) {
     for (const surface of ["color-paper", "color-light-surface-soft", "color-light-surface-blue"]) {
@@ -463,30 +461,6 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
     expect(meetsAA(ratio), `${fg} on ${bg} is ${ratio.toFixed(2)}:1`).toBe(true);
   });
 
-  // The schedule's text and hover tokens are fixed dark-theme values, so light
-  // mode must map each one to the light set checked above.
-  it.each([
-    ["color-schedule-time-text", "color-light-copy"],
-    ["color-schedule-primetime-text", "color-light-copy"],
-    ["color-schedule-hour-text", "color-light-copy"],
-    ["color-schedule-link", "color-light-link"],
-    ["color-schedule-rail-surface", "color-light-surface-soft"],
-    ["color-schedule-program-hover-surface", "color-light-line"],
-    ["color-status", "color-light-status"],
-    ["color-progress-track", "color-light-line"],
-  ])("light mode maps --%s to --%s", (name, light) => {
-    expect(readerThemeSource).toContain(`--${name}: var(--${light});`);
-  });
-
-  // The black multimedia feature and the navy frames keep dark underwriting
-  // copy in light mode, so a banner, rail or in-article spot inside them stays readable.
-  it.each(["surface", "edge", "label", "sponsor", "credit", "link"])(
-    "light-mode dark frames map --color-underwriting-%s to the dark set",
-    (role) => {
-      expect(readerThemeSource).toContain(`--color-underwriting-${role}: var(--color-underwriting-dark-${role});`);
-    },
-  );
-
   // Data Hub bars, lines and control edges are graphics, so they keep 3:1
   // (WCAG 1.4.11) on the light page, its panel and the chart track.
   it.each([
@@ -512,24 +486,64 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
 // Each theme is built from its own palette: every theme-mapped role is set in
 // both maps, the dark map from dark values and the light map from light ones.
 describe("theme maps set every role for both themes", () => {
-  const block = (selector: string) => {
-    const start = tokenSource.indexOf(`${selector} {`);
-    expect(start, selector).toBeGreaterThan(-1);
-    const body = tokenSource.slice(start, tokenSource.indexOf("\n}", start));
-    return new Map([...body.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-  };
-  const dark = block('html:not([data-theme="light"])');
-  const light = block('html[data-theme="light"]');
+  const rules = [...tokenSource.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: m[1].trim().replace(/\s+/g, " "),
+    roles: new Map([...m[2].matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((d) => [d[1], d[2].trim()])),
+  }));
+  const rolesOf = (match: (selector: string) => boolean) => rules.find((rule) => match(rule.selector))!.roles;
+  const dark = rolesOf((selector) => selector.startsWith('html:not([data-theme="light"])'));
+  const light = rolesOf((selector) => selector === 'html[data-theme="light"]');
 
   it("names the same roles in both maps", () => {
     expect([...light.keys()].sort()).toEqual([...dark.keys()].sort());
   });
 
-  it("maps Data Hub roles to the palette of the same theme", () => {
-    for (const [role, value] of dark) {
-      if (!role.startsWith("--color-data-hub-")) continue;
-      expect(value).toBe(`var(${role.replace("--color-data-hub-", "--color-data-hub-dark-")})`);
-      expect(light.get(role)).toBe(`var(${role.replace("--color-data-hub-", "--color-data-hub-light-")})`);
+  // The navy frames read the dark map, sit on navy and set the role names again.
+  // A frame missing from one of the three lists would mix the two themes.
+  it("names the same navy frames in each rule that keeps them dark", () => {
+    const lists = rules
+      .map((rule) => rule.selector.match(/html\[data-theme="light"\] :is\((.+)\)$/)?.[1])
+      .filter(Boolean);
+    expect(lists).toHaveLength(3);
+    expect(new Set(lists).size).toBe(1);
+  });
+
+  const navy = rolesOf((selector) => /^html\[data-theme="light"\] :is\(/.test(selector));
+  it.each([
+    ["dark page", dark],
+    ["light page", light],
+    ["navy frame in light mode", new Map([...dark, ...navy])],
+  ])("keeps every text role above 4.5:1 on every surface role: %s", (_place, map) => {
+    const color = (name: string): string => {
+      const alias = map.get(name)?.match(/^var\((--[a-z0-9-]+)\)$/)?.[1];
+      return alias ? color(alias) : token(name.slice(2));
+    };
+    const schedule = ["time", "hour", "primetime"].map((name) => `--color-schedule-${name}-text`);
+    const texts = [
+      "--text",
+      "--text-dim",
+      "--text-quiet",
+      "--focus",
+      "--color-text-soft",
+      "--color-text-emphasis",
+      "--color-status",
+    ];
+    const surfaces = ["--bg-0", "--bg-1", "--bg-2", "--bg-now"];
+    for (const text of [...texts, ...schedule, "--color-schedule-link"]) {
+      for (const surface of [...surfaces, "--color-schedule-rail-surface", "--color-schedule-program-hover-surface"]) {
+        expect(contrastRatio(color(text), color(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contrastRatio(color("--color-status"), color("--color-progress-track"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(["data-hub", "underwriting"])("maps %s roles to the palette of the same theme", (family) => {
+    const prefix = `--color-${family}-`;
+    const roles = [...dark.keys()].filter((role) => role.startsWith(prefix));
+    expect(roles).not.toHaveLength(0);
+    for (const role of roles) {
+      expect(dark.get(role)).toBe(`var(${role.replace(prefix, `${prefix}dark-`)})`);
+      expect(light.get(role)).toBe(`var(${role.replace(prefix, `${prefix}light-`)})`);
     }
   });
 
