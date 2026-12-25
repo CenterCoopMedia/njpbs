@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isolatedEmulatorPorts } from "./firebase-emulator-config.mjs";
+import { emulatorFolderEnv, isolatedEmulatorPorts } from "./firebase-emulator-config.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
 async function child(command, args, options) {
@@ -42,7 +42,7 @@ async function main() {
         (name) => [name, process.env[name]],
       ),
   );
-  Object.assign(env, {
+  Object.assign(env, emulatorFolderEnv(), {
     CI: "true",
     GCLOUD_PROJECT: project,
     GOOGLE_CLOUD_PROJECT: project,

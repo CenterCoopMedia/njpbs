@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 const DEFAULT_PROJECT = "demo-njpbs";
 const MIN_PORT = 1;
@@ -86,6 +88,18 @@ export function functionsEmulatorEnv(config) {
 
 export function shouldForwardEmulatorSignal(platform = process.platform) {
   return platform !== "win32";
+}
+
+/**
+ * The folder for this repository's emulator files. In its default folder, which every project of an account shares,
+ * firebase-tools deletes each other version after a download, so two projects with different pins would download
+ * about 130 MB at every switch. A GitHub job has one project and caches the default folder. `CI` is no test for that:
+ * the local Admin run and the restore drills set it too.
+ */
+export function emulatorFolderEnv(env = process.env) {
+  if (env.FIREBASE_EMULATORS_PATH) return { FIREBASE_EMULATORS_PATH: env.FIREBASE_EMULATORS_PATH };
+  if (env.GITHUB_ACTIONS) return {};
+  return { FIREBASE_EMULATORS_PATH: join(homedir(), ".cache", "firebase", "emulators-njpbs") };
 }
 
 export function firebaseEmulatorEnv(env = process.env) {
