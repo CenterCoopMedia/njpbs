@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { Firestore, Query } from "firebase-admin/firestore";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copySpotlightArchiveMedia } from "../../scripts/copy-spotlight-archive-media.mjs";
 import { fillSpotlightStories } from "../../scripts/fill-spotlight-stories.mjs";
@@ -191,6 +192,75 @@ it("links a story of one load to a story of an earlier load, also after Edit", a
   expect(await linked()).toBe(true);
   expect((await call({ action: "edit", id: "wp-example-news-64" })).value).toMatchObject({ created: true });
   expect(await linked()).toBe(true);
+  await rm(folder, { recursive: true });
+});
+
+it("reads for some stories only these stories and what they name", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-reads-"));
+  const file = join(folder, "linked.ndjson");
+  const permalink = "https://example.org/2020/06/second/";
+  await writeChanged(file, {
+    62: { html: `<p><a href="${permalink}">Read it</a></p>` },
+    64: { sourceStatus: "publish", permalink, authorLogin: "reporter", html: "<p>Text.</p>", slug: "second" },
+  });
+  await importSpotlightArchive({ firestore, file, apply: true });
+  const readsOf = async (options) => {
+    let reads = 0;
+    const count = (target, name, size) => {
+      const original = target[name];
+      return vi.spyOn(target, name).mockImplementation(async function (...args) {
+        const found = await original.apply(this, args);
+        reads += Math.max(1, size(found));
+        return found;
+      });
+    };
+    const spies = [count(Query.prototype, "get", ({ size }) => size), count(Firestore.prototype, "getAll", ({ length }) => length)];
+    await importSpotlightArchive({ firestore, file, ...options });
+    for (const spy of spies) spy.mockRestore();
+    return reads;
+  };
+  const only = new Set(["62"]);
+  const small = [await readsOf({ only }), await readsOf({ only, apply: true })];
+  const full = await readsOf({});
+  const story = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  const source = { source: "example-news" };
+  for (let number = 1; number <= 20; number++) {
+    await firestore.doc(`spotlightArchiveStories/wp-example-news-${9000 + number}`).set({ ...story, slug: `other-${number}` });
+    await firestore.doc(`spotlightArchiveMedia/other-${number}`).set({ record: { archiveImport: { ...source, postId: `${9000 + number}` } } });
+  }
+  expect([await readsOf({ only }), await readsOf({ only, apply: true })]).toEqual(small);
+  // The whole archive reads each of the 40 new records one time.
+  expect(await readsOf({}) - full).toBeLessThanOrEqual(40);
+  await rm(folder, { recursive: true });
+});
+
+it("keeps the stories of two loads beside each other in the search", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-beside-"));
+  const file = join(folder, "two.ndjson");
+  await writeChanged(file, { 64: { sourceStatus: "publish", permalink: "https://example.org/2020/06/second/", authorLogin: "reporter",
+    html: "<p>Text.</p>", slug: "second", title: "Second story", postDate: "2020-06-01T08:00:00" } });
+  for (const only of [new Set(["62"]), null]) {
+    await clear();
+    await importSpotlightArchive({ firestore, file: fixture, apply: true });
+    let started = false;
+    // The other load begins and ends when this one is about to write the search.
+    const racing = new Proxy(firestore, { get(target, key) {
+      if (key === "runTransaction") return async (...args) => {
+        if (!started) {
+          started = true;
+          await importSpotlightArchive({ firestore, file, apply: true, only: new Set(["64"]) });
+        }
+        return target.runTransaction(...args);
+      };
+      return typeof target[key] === "function" ? target[key].bind(target) : target[key];
+    } });
+    await importSpotlightArchive({ firestore: racing, file: fixture, apply: true, only });
+    expect(started).toBe(true);
+    const { stories } = (await call({ action: "search" })).value;
+    expect(stories.map((story) => story.id).sort()).toEqual([id, "wp-example-news-64"]);
+    // No parts of a search that nobody reads stay behind.
+    expect((await firestore.collection("spotlightArchiveIndex/state/parts").get()).size).toBe(1);
+  }
   await rm(folder, { recursive: true });
 });
 
@@ -386,11 +456,12 @@ it("leaves the mark off a story that another load wrote in between", async () =>
   const during = new Proxy(firestore, { get(target, key) {
     if (key === "collection") return name => {
       const collection = target.collection(name);
-      if (name !== "wordpressArchivePosts") return collection;
-      return { select: field => collection.select(field), where: (...filter) => ({ select: field => ({ get: async () => {
+      if (name !== "spotlightArchiveStories") return collection;
+      return { select: (...fields) => ({ get: async () => {
+        const found = await collection.select(...fields).get();
         await story.update({ importedAt: "other" });
-        return collection.where(...filter).select(field).get();
-      } }) }) };
+        return found;
+      } }) };
     };
     return typeof target[key] === "function" ? target[key].bind(target) : target[key];
   } });

@@ -48,7 +48,7 @@ async function shownFiles(firestore) {
 export async function fillSpotlightFiles({ firestore, file, save }) {
   const { source, rows } = await readArchiveRows(file);
   const [media, shown] = await Promise.all([
-    loadRegisteredArchiveMedia(firestore, source, storyLookup(rows), { archive: true }),
+    loadRegisteredArchiveMedia(firestore, source, storyLookup(rows)),
     shownFiles(firestore),
   ]);
   const files = new Map();

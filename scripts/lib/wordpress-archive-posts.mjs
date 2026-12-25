@@ -230,6 +230,12 @@ export function preferredSlug(story) {
 
 export { uploadKeys, uploadPath };
 
+/** The key of a file, and the one that it had before an edit in the media library. */
+function fileKeys(address) {
+  const [key] = uploadKeys(address);
+  return { key, unedited: key.replace(/-e\d{10,13}(?=\.\w+$)/, "") };
+}
+
 /**
  * Finds a registered asset by any address WordPress gave its file: resized copies, the
  * older site's upload folder, or the name before an edit in the media library. The
@@ -242,11 +248,10 @@ export function mediaIndex(assets) {
     const held = byKey.get(key);
     byKey.set(key, held === undefined || held?.assetId === asset.assetId ? asset : null);
   };
-  for (const asset of assets) add(uploadKeys(asset.sourceUrl)[0], asset);
+  for (const asset of assets) add(fileKeys(asset.sourceUrl).key, asset);
   const uploaded = new Set(byKey.keys());
   for (const asset of assets) {
-    const [key] = uploadKeys(asset.sourceUrl);
-    const unedited = key.replace(/-e\d{10,13}(?=\.\w+$)/, "");
+    const { key, unedited } = fileKeys(asset.sourceUrl);
     if (unedited !== key && !uploaded.has(unedited)) add(unedited, asset);
   }
   return {
@@ -340,14 +345,23 @@ function oldSitePage(href) {
   return { key, hash: url.hash };
 }
 
-/**
- * New addresses for links in imported bodies. A link to an imported story goes to its Post
- * and a link to a registered file goes to the media store. A link to a list of stories keeps its
- * path on our site, and a link to a file that is lost everywhere gets null. Every other link stays as it was.
- * `archive` holds all stories of the site, so a name that two of them have is never used.
- */
-export function linkIndex({ stories, archive = stories, slugs, media, lookup, oldFiles = new Map() }) {
-  const pages = new Map();
+/** The keys that lead to a story. Its name counts only when no other story has it. */
+function storyPages(story) {
+  const old = oldSitePage(story.permalink)?.key;
+  // A dated story was never in the folders that lead to a name.
+  const name = old?.toLowerCase().split("/").at(-2);
+  return { keys: [pageKey(story.permalink)?.key, `id:${story.postId}`, old].filter(Boolean), name };
+}
+
+/** The keys that a link can mean, best first. */
+function linkedPages(href) {
+  // Some addresses in the old text end with a character of the sentence around them.
+  const meant = href.replace(STRAY_END, "");
+  return [pageKey(href), oldSitePage(href), pageKey(meant), oldSitePage(meant)].filter(Boolean);
+}
+
+/** How many stories of the old site have each name. */
+function nameCounts(archive) {
   const names = new Map();
   for (const story of archive) {
     const key = story.sourceStatus === "publish" && oldSitePage(story.permalink)?.key;
@@ -356,26 +370,52 @@ export function linkIndex({ stories, archive = stories, slugs, media, lookup, ol
     const name = /(?:\d\d-\d\d-\d\d-)?([^/]*)\/?$/.exec(key.toLowerCase())[1];
     names.set(name, (names.get(name) ?? 0) + 1);
   }
+  return names;
+}
+
+/** The WordPress ids of all stories and files that an address in a story can mean, from the interchange alone. */
+export function addressIndex({ stories, archive, files }) {
+  const names = nameCounts(archive);
+  const pages = new Map();
+  const uploads = new Map();
+  const add = (index, key, id) => (index.has(key) ? index.get(key).push(id) : index.set(key, [id]));
+  for (const story of stories) {
+    const { keys, name } = storyPages(story);
+    for (const key of new Set([...keys, ...(names.get(name) === 1 ? [`name:${name}`] : [])]))
+      add(pages, key, story.postId);
+  }
+  for (const file of files) {
+    const { key, unedited } = fileKeys(file.attachmentUrl);
+    for (const one of new Set([key, unedited])) add(uploads, one, file.postId);
+  }
+  return {
+    stories: (href) => (typeof href === "string" ? linkedPages(href).flatMap(({ key }) => pages.get(key) ?? []) : []),
+    files: (url) => uploadKeys(url).flatMap((key) => uploads.get(key) ?? []),
+  };
+}
+
+/**
+ * New addresses for links in imported bodies. A link to an imported story goes to its Post
+ * and a link to a registered file goes to the media store. A link to a list of stories keeps its
+ * path on our site, and a link to a file that is lost everywhere gets null. Every other link stays as it was.
+ * `archive` holds all stories of the site, so a name that two of them have is never used.
+ */
+export function linkIndex({ stories, archive = stories, slugs, media, lookup, oldFiles = new Map() }) {
+  const pages = new Map();
+  const names = nameCounts(archive);
   for (const story of stories) {
     const slug = slugs.get(story.postId);
     if (!slug) continue;
     const path = postRoutePath(slug, true);
-    pages.set(pageKey(story.permalink)?.key, path);
-    pages.set(`id:${story.postId}`, path);
-    const old = oldSitePage(story.permalink);
-    if (!old) continue;
-    pages.set(old.key, path);
-    // A dated story was never in the folders that lead to a name.
-    const name = old.key.toLowerCase().split("/").at(-2);
+    const { keys, name } = storyPages(story);
+    for (const key of keys) pages.set(key, path);
     if (names.get(name) === 1) pages.set(`name:${name}`, path);
   }
   return {
     get(href) {
       if (typeof href !== "string") return undefined;
-      // Some addresses in the old text end with a character of the sentence around them.
-      const meant = href.replace(STRAY_END, "");
-      for (const page of [pageKey(href), oldSitePage(href), pageKey(meant), oldSitePage(meant)]) {
-        const path = page && pages.get(page.key);
+      for (const page of linkedPages(href)) {
+        const path = pages.get(page.key);
         if (path) return `${path}${page.hash}`;
       }
       // Our site knows the sections, tags and authors of the old site by their old paths.

@@ -12,8 +12,9 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { archiveContext, loadBylineMap, replacedStories } from "./import-wordpress-archive-posts.mjs";
+import { archiveContext, loadBylineMap } from "./import-wordpress-archive-posts.mjs";
 import { firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
+import { documents, holders } from "./lib/spotlight-archive-reads.mjs";
 import { ArchiveInputError, canonicalJson, sha256 } from "./lib/wordpress-archive-interchange.mjs";
 import {
   IMPORT_ACTOR,
@@ -24,14 +25,7 @@ import {
 } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
-const {
-  IMPORT_RECORDS,
-  INDEX,
-  STORIES,
-  claimReplacement,
-  indexDocuments,
-  indexRow,
-} = require("../functions/lib/spotlight-archive.js");
+const { INDEX, STORIES, claimReplacement, indexDocuments, indexRow } = require("../functions/lib/spotlight-archive.js");
 const { createPublishedSnapshot } = require("../functions/lib/publish-snapshot.js");
 const { blockContentError } = require("../functions/lib/block-content-validation.js");
 const { collectPublishedMediaUsage, mediaUsageDocument } = require("../functions/lib/media-usage.js");
@@ -84,28 +78,83 @@ const contentMark = ({ published, record: { permalink, legacyPath, postType, pos
     }),
   );
 
-/** Writes the search of the archive in Boardwalk again. Stories from earlier runs stay in it. */
-async function saveIndex(firestore) {
-  const all = await firestore.collection(STORIES).select("published.metadata").get();
-  const rows = all.docs.map((doc) => indexRow(doc.id, doc.data().published));
-  const state = firestore.doc(`${INDEX}/state`);
+const searchRow = (doc) => [doc.id, indexRow(doc.id, doc.data().published)];
+const searchState = (firestore) => firestore.doc(`${INDEX}/state`);
+const searchParts = (firestore, revision) =>
+  searchState(firestore).collection("parts").where("revision", "==", revision).get();
+const searchRevision = async (firestore) => (await searchState(firestore).get()).data()?.revision ?? null;
+
+/** The rows of the search from all stories, each story read one time. */
+async function allRows(firestore) {
+  const base = await searchRevision(firestore);
+  const all = await firestore
+    .collection(STORIES)
+    .select(...["title", "date", "credits", "slug"].map((field) => `published.metadata.${field}`))
+    .get();
+  return { base, rows: new Map(all.docs.map(searchRow)) };
+}
+
+/** The rows that the search has, with the present state of the stories in `ids`. */
+async function rowsWith(firestore, ids) {
+  const state = (await searchState(firestore).get()).data();
+  const parts = state && (await searchParts(firestore, state.revision)).docs.map((doc) => JSON.parse(doc.data().rows));
+  // Without a complete search, only the stories have all rows.
+  if (parts?.length !== state?.parts || !state) return allRows(firestore);
+  const rows = new Map(parts.flat().map((row) => [row[0], row]));
+  for (const id of ids) rows.delete(id);
+  for (const doc of await documents(firestore, STORIES, ids, ["published.metadata"])) rows.set(...searchRow(doc));
+  return { base: state.revision, rows };
+}
+
+/**
+ * Writes the search of the archive in Boardwalk again. `base` is the revision that the rows start from. When a
+ * load beside this one wrote the search after that, `again` reads the rows once more, so no story gets lost.
+ */
+async function saveIndex(firestore, { base, rows }, again) {
+  const state = searchState(firestore);
   const revision = randomUUID();
   // One write for each part: the whole archive is near the size limit of one request.
-  const parts = indexDocuments(rows);
+  const parts = indexDocuments([...rows.values()]);
   for (const part of parts)
     await state
       .collection("parts")
       .doc(`${revision}-${part.part}`)
       .set({ ...part, revision });
-  // Remove only the parts that this run replaced, so a run beside it keeps its own.
-  const replaced = await firestore.runTransaction(async (tx) => {
-    const earlier = (await tx.get(state)).data()?.revision;
-    tx.set(state, { revision, parts: parts.length, stories: rows.length });
-    return earlier;
+  const saved = await firestore.runTransaction(async (tx) => {
+    if (((await tx.get(state)).data()?.revision ?? null) !== base) return false;
+    tx.set(state, { revision, parts: parts.length, stories: rows.size });
+    return true;
   });
-  if (replaced)
-    for (const doc of (await state.collection("parts").where("revision", "==", replaced).get()).docs)
-      await doc.ref.delete();
+  // Remove only the parts that this run replaced, so a run beside it keeps its own.
+  const old = saved ? base : revision;
+  if (old) for (const doc of (await searchParts(firestore, old)).docs) await doc.ref.delete();
+  if (!saved) await saveIndex(firestore, await again(), again);
+}
+
+/** The addresses that Posts hold now, each with its Post: all, or the ones of these stories. */
+async function takenSlugs(firestore, slugs) {
+  const posts = firestore.collection("cmsPosts");
+  const fields = ["slug", "previousSlugs"];
+  const docs = slugs
+    ? [
+        ...(await holders(posts, "slug", "in", slugs, ...fields)),
+        ...(await holders(posts, "previousSlugs", "array-contains-any", slugs, ...fields)),
+      ]
+    : (await posts.select(...fields).get()).docs;
+  const taken = new Map();
+  for (const doc of docs)
+    for (const slug of [doc.data().slug, ...(doc.data().previousSlugs ?? [])]) taken.set(slug, doc.id);
+  return taken;
+}
+
+/** The files that staff removed from the media library: all, or the ones of these stories. */
+async function removedFiles(firestore, assetIds) {
+  const inactive = assetIds
+    ? (await documents(firestore, "media_assets", assetIds, ["lifecycle"])).filter(
+        (doc) => (doc.data().lifecycle ?? "active") !== "active",
+      )
+    : (await firestore.collection("media_assets").where("lifecycle", "!=", "active").select().get()).docs;
+  return new Set(inactive.map((doc) => doc.id));
 }
 
 export async function importSpotlightArchive({
@@ -122,10 +171,8 @@ export async function importSpotlightArchive({
   changed = false,
   report = async () => {},
 }) {
-  const posts = new Set((await firestore.collection("cmsPosts").select().get()).docs.map(({ id }) => id));
-  for (const id of (await replacedStories(firestore)).keys()) posts.add(id);
-  // The archive loads in parts, so a story also links to earlier stories, in the archive or in Posts.
-  const earlier = only && (await firestore.collection(STORIES).select().get()).docs.map(({ id }) => id);
+  // Before the stories, so a search that another load writes from here on counts as a change.
+  const base = apply && !only ? await searchRevision(firestore) : null;
   const context = await archiveContext({
     firestore,
     file,
@@ -136,20 +183,19 @@ export async function importSpotlightArchive({
     oldFiles,
     tables,
     only,
-    linked: only && new Set([...posts, ...earlier]),
-    archiveMedia: true,
-    held: posts,
+    archive: true,
   });
-  const ofSource = async (collection, path, ...fields) => {
-    const rows = firestore.collection(collection).where(`${path}sourceRef.source`, "==", context.source);
-    return new Map(
-      (await rows.select(...fields).get()).docs.map((doc) => [doc.id, { ...doc.data(), updateTime: doc.updateTime }]),
+  const { archived, records: imported, held: posts } = context;
+  const ofSource = (documentsById, path) =>
+    new Map(
+      [...documentsById]
+        .filter(([, doc]) => doc.get(`${path}sourceRef.source`) === context.source)
+        .map(([id, doc]) => [id, { ...doc.data(), updateTime: doc.updateTime }]),
     );
-  };
   // What a load writes shows each change: in the text, a photo, a caption, an author or a link.
-  const held = changed ? await ofSource(STORIES, "record.", "sha256", "record.sourceRevision") : null;
+  const held = changed ? ofSource(archived, "record.") : null;
   // The import record of a Post has the revision on the old site that the Post comes from.
-  const records = changed ? await ofSource(IMPORT_RECORDS, "", "sourceRevision") : null;
+  const records = changed ? ofSource(imported, "") : null;
   const late = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, notLoaded: 0 };
   const name = (action, id, { title, permalink } = {}) => {
     late[action]++;
@@ -235,7 +281,14 @@ export async function importSpotlightArchive({
     if (writer) {
       const ref = firestore.doc(`${STORIES}/${id}`);
       const written = writer.set(ref, built.story);
-      loaded.push({ id, sha, written, slug: built.story.slug, assetIds: built.usage.assetIds });
+      loaded.push({
+        id,
+        sha,
+        written,
+        row: indexRow(id, built.story.published),
+        slug: built.story.slug,
+        assetIds: built.usage.assetIds,
+      });
       writes.push(written, writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
     }
   }
@@ -249,14 +302,13 @@ export async function importSpotlightArchive({
     // Staff can take an address or remove a photo between the plan and the write. From here a new
     // Post sees the archive story and a photo in use cannot be removed, so one read of each finds
     // every such change. A rerun plans the story again.
-    const [posts, inactive] = await Promise.all([
-      firestore.collection("cmsPosts").select("slug", "previousSlugs").get(),
-      firestore.collection("media_assets").where("lifecycle", "!=", "active").select().get(),
+    const [taken, removed] = await Promise.all([
+      takenSlugs(firestore, only && new Set(loaded.map(({ slug }) => slug))),
+      removedFiles(firestore, only && loaded.flatMap(({ assetIds }) => assetIds)),
     ]);
-    const taken = new Map();
-    for (const doc of posts.docs)
-      for (const slug of [doc.data().slug, ...(doc.data().previousSlugs ?? [])]) taken.set(slug, doc.id);
-    const removed = new Set(inactive.docs.map((doc) => doc.id));
+    // The search has the stories of earlier runs too.
+    const rows = only ? null : new Map([...archived.values()].map(searchRow));
+    if (rows) for (const { id, row } of loaded) rows.set(id, row);
     const marks = firestore.bulkWriter();
     const marked = [];
     for (const { id, sha, written, slug, assetIds } of loaded) {
@@ -271,6 +323,7 @@ export async function importSpotlightArchive({
         continue;
       }
       await firestore.recursiveDelete(firestore.doc(`${STORIES}/${id}`));
+      rows?.delete(id);
       counts.archived--;
       counts.review[reason] = (counts.review[reason] ?? 0) + 1;
       await report({ id, action: "review", reason });
@@ -279,7 +332,15 @@ export async function importSpotlightArchive({
     complete.catch(() => {});
     await marks.close();
     await complete;
-    await saveIndex(firestore);
+    if (rows) await saveIndex(firestore, { base, rows }, () => allRows(firestore));
+    else {
+      const present = () =>
+        rowsWith(
+          firestore,
+          [...only].map((postId) => archivePostId(context.source, postId)),
+        );
+      await saveIndex(firestore, await present(), present);
+    }
   }
   const summary = {
     phase: apply ? "apply-complete" : "plan-complete",
