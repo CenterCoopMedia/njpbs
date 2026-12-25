@@ -190,9 +190,10 @@ const oldPlayer = (url) =>
     false,
   );
 
-/** A link in place of a frame or audio file that publishing refuses. */
-function playerLink(href, title) {
-  const text = `${title} (${new URL(href).hostname})`;
+/** A link in place of a frame or audio file that publishing refuses. `copy` is our own copy of the file. */
+function playerLink(address, title, copy) {
+  const href = copy ?? address;
+  const text = copy ? title : `${title} (${new URL(address).hostname})`;
   return { type: "paragraph", content: [{ type: "text", text, marks: [{ type: "link", attrs: { href } }] }] };
 }
 
@@ -579,7 +580,9 @@ function convertWordPressStory({
         resolveHref(attr(item, "src")),
       );
       const file = sources.find((href) => /^https?:/.test(href));
-      return file && tag !== "source" ? [playerLink(file, tag === "audio" ? "Listen" : "Watch")] : [];
+      return file && tag !== "source"
+        ? [playerLink(file, tag === "audio" ? "Listen" : "Watch", linkByUrl.get(file))]
+        : [];
     }
     if (tag === "table") return table(node);
     if (tag === "figure" && hasClass(node, "wp-block-gallery")) return paragraphs(gallery(figure(node, marks)));

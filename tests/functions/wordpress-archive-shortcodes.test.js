@@ -344,6 +344,10 @@ it("points a link to an old address of an imported story at its Post, and only t
     expect(links.get(`http://www.njspotlight.com${path}#top`)).toBe(path);
   for (const url of [`${old}/`, `${old}/welcome/`, "https://example.org/politics/", "not an address"])
     expect(links.get(url)).toBeUndefined();
+  // An old link to a file can end with a quotation mark.
+  const plan = photo("9", "2024/01/plan.pdf");
+  const { blocks } = convert(story("1", { html: `<p><a href="${plan.attachmentUrl}&quot;">Read it</a></p>` }), [plan]);
+  expect(JSON.stringify(blocks)).toContain('"https://media.example.org/9.jpg"');
 });
 
 it("drops the link from a photo to its own old page, and leads no text to a photo", () => {

@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 
+import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { initializeApp, deleteApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import documentSize from "../functions/lib/document-size.js";
-import media from "../functions/media.js";
-import contract from "../functions/lib/media-contract.js";
 import { archiveItemRef, firebaseOptions, writeArchiveReportRow } from "./stage-wordpress-archive.mjs";
 import { ArchiveInputError, sha256 } from "./lib/wordpress-archive-interchange.mjs";
 import {
@@ -19,6 +18,10 @@ import {
   SOURCE_KEY,
 } from "./lib/wordpress-archive-staging.mjs";
 
+// Both share one error class, also under the test runner, which loads imported and required files apart.
+const require = createRequire(import.meta.url);
+const contract = require("../functions/lib/media-contract.js");
+const media = require("../functions/media.js");
 const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
 const ENTRY_FIELDS = [
   "postId",
