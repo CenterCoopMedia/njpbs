@@ -1,6 +1,6 @@
 # Browser meaning search
 
-Import `createMeaningSearch` from `index.ts`. Call `start()` when the search surface mounts, then `prepare([{ id, text, vector? }])` and `search(query, { limit, minScore })`. There is no opt-in control. Await both startup and preparation before reporting ready. Keyword search stays available while the model loads or if it fails.
+Import `createMeaningSearch` from `index.ts`. Call `start()`, then `prepare([{ id, text, vector? }])` and `search(query, { limit, minScore })`. There is no opt-in control. The public search page starts it with the first search words, and leaves it out with data saver or on a slow connection, because the model and its engine are about 38 MB. Await both startup and preparation before reporting ready. Keyword search stays available while the model loads or if it fails.
 
 `prepare` replaces the corpus and reuses unchanged document vectors. It retains the completed index while new passages encode, answers the latest question between encodes, and immediately removes IDs absent from the replacement corpus. New questions supersede older questions with `AbortError`. New preparations supersede older preparations. A timeout or worker error clears the worker; retry startup and preparation explicitly.
 

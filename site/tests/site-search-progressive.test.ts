@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   analytics: vi.fn(),
   ready: true,
   onReady: () => {},
+  started: vi.fn(),
 }));
 vi.mock("/pagefind/pagefind.js", () => ({ search: mocks.keyword, filters: mocks.filters }));
 vi.mock("../src/lib/analytics-consent", () => ({
@@ -14,6 +15,7 @@ vi.mock("../src/lib/analytics-consent", () => ({
 vi.mock("../src/lib/meaning-search", () => ({
   createPageMeaningSearch: (_scope: string, _onStatus: (message: string) => void, onReady: () => void) => {
     mocks.onReady = onReady;
+    mocks.started();
     return {
       get ready() {
         return mocks.ready;
@@ -101,6 +103,58 @@ describe("NJ Spotlight stories in the site search", () => {
     expect(failed.root.querySelector("ol")!.textContent).toContain("Keyword river & sea");
     const without = await search();
     expect(without.fetch).not.toHaveBeenCalled();
+  });
+});
+describe("the large files of the search by meaning", () => {
+  const connect = (connection?: { saveData?: boolean; effectiveType?: string }) =>
+    Object.defineProperty(navigator, "connection", { configurable: true, value: connection });
+  afterEach(() => connect());
+
+  it("load with the first search words, once, and not when the page opens or a filter is set", async () => {
+    mocks.meaning.mockResolvedValue([]);
+    const { input, form, program } = mount();
+    await settle();
+    program.value = "Arts NJ";
+    program.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(mocks.started).not.toHaveBeenCalled();
+    program.value = "";
+    for (const term of ["budget", "schools"]) {
+      input.value = term;
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      await settle();
+    }
+    expect(mocks.started).toHaveBeenCalledOnce();
+  });
+
+  it.each([{ saveData: true }, { effectiveType: "2g" }, { effectiveType: "3g" }])(
+    "never load with %j, and the keyword search still answers",
+    async (connection) => {
+      connect(connection);
+      const { root, input, form } = mount();
+      input.value = "budget";
+      form.dispatchEvent(new Event("submit", { cancelable: true }));
+      await settle();
+      expect(root.querySelector("ol")!.textContent).toContain("Keyword budget");
+      expect(mocks.started).not.toHaveBeenCalled();
+    },
+  );
+});
+describe("search words in the address", () => {
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  it("are put in the empty box and searched, without a second count as a submitted search", async () => {
+    history.replaceState(null, "", "/search/?q=river+%26+sea");
+    mocks.meaning.mockResolvedValue([]);
+    const { root, input } = mount();
+    expect(input.value).toBe("river & sea");
+    await vi.waitFor(() => expect(root.querySelector("ol")!.textContent).toContain("Keyword river & sea"));
+    expect(mocks.analytics).not.toHaveBeenCalled();
+  });
+
+  it("are cut to the length that the box takes", () => {
+    history.replaceState(null, "", `/search/?q=${"a".repeat(300)}`);
+    expect(mount().input.value).toBe("a".repeat(200));
   });
 });
 describe("progressive public search", () => {

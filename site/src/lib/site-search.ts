@@ -3,6 +3,7 @@ import { pagefindExcerpt, plainExcerpt } from "./search-excerpt";
 import { createPageMeaningSearch } from "./meaning-search";
 import { recordSiteSearch } from "./analytics-consent";
 import { formatEditorialDate } from "./editorial-date-format";
+import { readConnection, shouldLoadHeavyEnhancement } from "./network-preference";
 import { SPOTLIGHT_ARCHIVE_LABEL } from "./spotlight-archive";
 // Pagefind's browser bundle is emitted after Astro builds, not imported by Vite.
 interface SearchResult {
@@ -201,9 +202,13 @@ export function mountSiteSearch(root: HTMLElement): void {
   let debounce: ReturnType<typeof setTimeout>;
   let composing = false;
   const meaningStatus = root.querySelector<HTMLElement>("[data-meaning-status]");
-  const meaning =
-    meaningStatus &&
-    createPageMeaningSearch(
+  let meaning: ReturnType<typeof createPageMeaningSearch> | undefined;
+  /** The model and its engine are about 38 MB, so they wait for the first search words, and a slow or data-saving
+   * connection keeps the keyword search only. */
+  function startMeaning() {
+    if (meaning || !meaningStatus || !shouldLoadHeavyEnhancement(readConnection())) return;
+    meaningStatus.textContent = "Preparing meaning search… Keyword search is ready.";
+    meaning = createPageMeaningSearch(
       "public",
       (message) => {
         meaningStatus.textContent = message;
@@ -213,6 +218,7 @@ export function mountSiteSearch(root: HTMLElement): void {
           void search();
       },
     );
+  }
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) meaning?.dispose();
   });
@@ -250,6 +256,7 @@ export function mountSiteSearch(root: HTMLElement): void {
     if (archive) filters.archive = SPOTLIGHT_ARCHIVE_LABEL;
     const filtered = Object.keys(filters).length > 0;
     if (!term && !filtered) return;
+    if (!filtered) startMeaning();
     const previousCount = list.children.length;
     const loadingMore = limit > pageSize;
     more.disabled = true;
@@ -434,6 +441,8 @@ export function mountSiteSearch(root: HTMLElement): void {
     input.focus();
   });
   more.addEventListener("click", () => void search(list.children.length + pageSize));
+  // A search sent before this script was ready, and a shared address, have the words in the address only.
+  input.value ||= (new URLSearchParams(location.search).get("q") ?? "").slice(0, 200);
   // The form is visible before this script runs; this marks its controls as wired.
   root.dataset.searchReady = "";
   if (filterGroup) {
