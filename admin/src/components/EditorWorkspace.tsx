@@ -33,7 +33,7 @@ import { ElectionResultsHistory } from "./ElectionResultsHistory";
 import { RecordList, type RecordListPage } from "./RecordList";
 import { ContentLibrary } from "./ContentLibrary";
 import { PagesDirectory, type PageDirectoryApi } from "./PagesDirectory";
-import { BlockEditor, type BlockEditorHandle, type CapturedEditorSave } from "./BlockEditor";
+import { BlockEditor, type BackgroundSave, type BlockEditorHandle, type CapturedEditorSave } from "./BlockEditor";
 import { preloadDataHubSectionPreview } from "./BlockPreview";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { SavedPreview, type SavedPreviewProps } from "./SavedPreview";
@@ -1966,6 +1966,7 @@ function EditorWorkspaceContent({
   function savePageSurface(
     pageSurface: Extract<Surface, { kind: "page" }>,
     capture?: PageSaveCapture,
+    background?: BackgroundSave,
   ): Promise<{
     landed: boolean;
     allCurrent: boolean;
@@ -1976,12 +1977,13 @@ function EditorWorkspaceContent({
     if (surfaceKey(activeSurfaceRef.current) !== surfaceKey(pageSurface)) {
       return Promise.resolve({ landed: false, allCurrent: false });
     }
-    return runPageSave(() => persistPageSurface(pageSurface, capture));
+    return runPageSave(() => persistPageSurface(pageSurface, capture, background));
   }
 
   async function persistPageSurface(
     pageSurface: Extract<Surface, { kind: "page" }>,
     capture?: PageSaveCapture,
+    background?: BackgroundSave,
   ): Promise<{ landed: boolean; allCurrent: boolean; receipt?: SavedEditorReceipt; capture?: object }> {
     const pageKey = surfaceKey(pageSurface);
     const blockDraft = drafts.current.get(pageKey);
@@ -2017,7 +2019,7 @@ function EditorWorkspaceContent({
     let failedPanel: "content" | "metadata" | undefined;
     try {
       if (blocksDirty) {
-        const outcome = await (capture ? capture.blocks?.save() : pageBlocksEditorRef.current?.save());
+        const outcome = await (capture ? capture.blocks?.save() : pageBlocksEditorRef.current?.save({ background }));
         blockToken = outcome?.capture;
         landedAll = outcome?.landed === true;
         cleanAll = outcome?.clean === true;
@@ -2025,7 +2027,9 @@ function EditorWorkspaceContent({
         if (!landedAll) failedPanel = "content";
       }
       if (landedAll && metadataDirty) {
-        const outcome = await (capture ? capture.metadata?.save() : pageMetadataEditorRef.current?.save());
+        const outcome = await (capture
+          ? capture.metadata?.save()
+          : pageMetadataEditorRef.current?.save({ background }));
         metadataToken = outcome?.capture;
         landedAll = outcome?.landed === true;
         cleanAll = cleanAll && outcome?.clean === true;
@@ -2037,7 +2041,7 @@ function EditorWorkspaceContent({
       const blocksRemainDirty = drafts.current.get(pageKey)?.kind === "page";
       const metadataRemainsDirty = pageMetadataDrafts.current.has(pageMetadataKey(pageSurface));
       const allCurrent = landedAll && cleanAll && !blocksRemainDirty && !metadataRemainsDirty;
-      if (failedPanel && !reportingValidationRevealed.current) {
+      if (failedPanel && !background && !reportingValidationRevealed.current) {
         revealBentoPanel(failedPanel);
       }
       setPageUpdateState({
@@ -2215,6 +2219,8 @@ function EditorWorkspaceContent({
         (surface.id === null || (recordLoad.status === "ready" && recordLoad.record.status === "draft"));
   // The save itself reports its result: the header says "Saving…" and "Draft saved", and a refused
   // save keeps a floating notice open. A line above the editor moved the text under the cursor.
+  const latestSave = useRef(saveActiveSurface);
+  latestSave.current = saveActiveSurface;
   useDraftAutosave({
     identity: surfaceKey(surface),
     enabled:
@@ -2251,8 +2257,9 @@ function EditorWorkspaceContent({
     },
     save: async () => {
       const active = activeSurfaceRef.current;
-      if (active.kind === "page") return (await savePageSurface(active)).landed;
-      return (await recordEditorRef.current?.save())?.landed === true;
+      const background = { review: () => void latestSave.current() };
+      if (active.kind === "page") return (await savePageSurface(active, undefined, background)).landed;
+      return (await recordEditorRef.current?.save({ background }))?.landed === true;
     },
   });
 
