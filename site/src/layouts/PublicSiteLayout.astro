@@ -1426,6 +1426,41 @@ const legalLinks: LayoutLink[] = [
         flex-wrap: wrap;
       }
     }
+    /* A narrow header shows the links in rows below the logo instead of the
+       button. It scrolls with the page, because the rows take too much of a
+       phone screen to stay in view. */
+    @media (scripting: none) and (width < 80em) {
+      .site-head {
+        position: static;
+      }
+      .nav-toggle {
+        display: none;
+      }
+      .primary {
+        position: static;
+        display: block;
+        order: 1;
+        flex-basis: 100%;
+        border-bottom: 0;
+        box-shadow: none;
+      }
+      .primary ul {
+        flex-flow: row wrap;
+        align-items: center;
+        gap: 0.25rem 1.25rem;
+        padding: 0;
+      }
+      .primary li {
+        width: auto;
+      }
+      .primary a:not(.newsletter) {
+        justify-content: start;
+        padding: 0;
+      }
+      .primary a:not(.newsletter, .active, .spotlight) {
+        border-bottom-color: transparent;
+      }
+    }
 
     @media (max-width: 360px) {
       .head-inner {

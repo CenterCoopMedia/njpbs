@@ -2729,6 +2729,19 @@
   width: min(calc(100% - 2 * var(--gutter)), var(--page-width));
   margin-inline: auto;
 }
+/* Without JavaScript the charts stay empty and the numbers show as tables. The
+   tables fit the screen, and an empty chart keeps no space. */
+@media (scripting: none) {
+  .data-hub--composed .cms-page__blocks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .data-hub--composed noscript table {
+    overflow-wrap: anywhere;
+  }
+  .data-hub .featured-finding[data-featured-metric="industryjobs"] .featured-finding__chart {
+    min-block-size: 0;
+  }
+}
 /* The block that holds the intro already sets the page edge. */
 .data-hub--composed .intro__inner {
   padding-inline: 0;
