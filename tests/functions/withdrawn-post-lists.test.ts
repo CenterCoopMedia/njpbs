@@ -45,7 +45,7 @@ function list(copy: BodyInit, options: {
     },
     readWithdrawal: async () => null,
     readWithdrawnSlugs: options.catalog ?? (async () => ({ withdrawalRevision: 0, postSlugsById: new Map(), slugs: new Set(options.slugs ?? []) })),
-    readAbsence: async path => { asked.push(path); return options.absent ? options.absent(path) : true; },
+    readAbsence: async path => { asked.push(path); return options.absent ? options.absent(path) : !path.startsWith("/authors/"); },
     getDecision: async (_path: string, _method: string, parameters?: NoBuildPostReadOptions) => {
       requests.push(parameters);
       if (parameters && "retainedAggregate" in parameters) return options.retained ?? { kind: "pass" };
@@ -53,6 +53,7 @@ function list(copy: BodyInit, options: {
         { kind: "background", status: 503, bytes: "", headers: {} };
     },
     fetchAsset: async (request: Request) => {
+      if (new URL(request.url).pathname === "/404/") return new Response("Page not found", { headers: { "content-type": "text/html" } });
       assetReads++;
       return new Response(request.method === "HEAD" ? null : copy, { status: options.assetStatus, headers: { etag: '"release"' } });
     } } as never);
@@ -92,6 +93,41 @@ it.each(["/sitemap-0.xml", "/sitemap-index.xml", "/posts/", "/feeds/news.xml", "
   const replacement = await worker.read(path);
   expect(replacement.headers.get("x-njpbs-publication-refresh")).toBeNull();
   expect(await replacement.text()).toBe("Replacement receipt");
+});
+
+describe("an older copy of an author page", () => {
+  const page = (bytes: string, status = 200): NoBuildPostReply => ({ kind: "background", status, bytes: Buffer.from(bytes).toString("base64"),
+    headers: status === 200 ? { "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-admission-revision": "1" }
+      : { "x-njpbs-unavailable-reason": "background-withdrawal-unverified" } });
+  const blocked = page("", 503);
+  const read = async (worker: ReturnType<typeof list>, method = "GET") => {
+    const response = await worker.read("/authors/reporter/", { method });
+    return [response.status, await response.text()];
+  };
+
+  it.each([["kept", page("Kept profile")], ["release", undefined]])(
+    "answers 404 in place of the %s copy when the profile is unpublished", async (_name, retained) => {
+    const worker = list("Release profile", { reply: blocked, retained, absent: async () => true });
+    expect(await read(worker)).toEqual([404, "Page not found"]);
+    expect(await read(worker, "HEAD")).toEqual([404, ""]);
+    expect(worker.asked).toEqual(["/authors/reporter/", "/authors/reporter/"]);
+    expect((await worker.read("/authors/reporter/")).headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("answers 404 when the CMS gives no page and only the release copy is left", async () => {
+    expect(await read(list("Release profile", { absent: async () => true }))).toEqual([404, "Page not found"]);
+  });
+
+  it("keeps the copy of a published profile, and the copy that is left when nobody can read the profile", async () => {
+    for (const absent of [async () => false, async () => { throw new Error("Authority unavailable"); }])
+      expect(await read(list("Release profile", { reply: blocked, retained: page("Kept profile"), absent }))).toEqual([200, "Kept profile"]);
+  });
+
+  it("does not read the profile for a page that the CMS prepared", async () => {
+    const worker = list("Release profile", { reply: page("Prepared profile"), absent: async () => true });
+    expect(await read(worker)).toEqual([200, "Prepared profile"]);
+    expect(worker.asked).toEqual([]);
+  });
 });
 
 describe("withdrawal coverage for the last verified background list", () => {
@@ -279,7 +315,7 @@ describe("a release-time list copy after an unpublish", () => {
     expect([response.status, response.headers.get("etag"), response.headers.get("cache-control")]).toEqual([200, null, "no-store"]);
     expect(body).not.toContain(withdrawn);
     expect(body).toContain(`/posts/${kept}/`);
-    expect(asked).toEqual([`/posts/${withdrawn}/`]);
+    expect(asked).toEqual([`/posts/${withdrawn}/`, ...(path.startsWith("/authors/") ? [path] : [])]);
     const removed = copy.length - body.length;
     expect(removed).toBeGreaterThan(0);
     expect(removed).toBeLessThan(copy.length * 0.7);

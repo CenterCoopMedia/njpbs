@@ -35,6 +35,7 @@ import {
 import { UNAVAILABLE_REASON_HEADER, withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { readsPublicCopy } from "./public-copy-request";
 import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
+import { siteShell } from "./public-shell";
 import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
 import {
   isVerifiedLastGoodResponse,
@@ -1560,6 +1561,29 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     },
   };
 
+  /** A kept or released author page can be older than the choice to unpublish the profile, so the profile decides
+   * first. The answer is 404 and not 410: a 410 would tell that a person with an unpublished profile has this address. */
+  async function unlessUnpublished(
+    request: Request,
+    path: string | null,
+    copy: Response | null,
+  ): Promise<Response | null> {
+    if (
+      copy?.status !== 200 ||
+      !/^\/authors\/[^/]+\/$/.test(path ?? "") ||
+      // The CMS withholds its own page from the moment that a profile is unpublished.
+      (copy.headers.has("x-njpbs-background-renderer-sha") &&
+        copy.headers.get("x-njpbs-publication-refresh") !== "pending")
+    )
+      return copy;
+    const answer = await unlessWithdrawn(path!, dependencies.readAbsence, async () => copy);
+    if (answer.status !== 410) return answer;
+    const page = await siteShell(answer, target.origin, dependencies.fetchAsset).catch(() => null);
+    const headers = new Headers(page?.headers ?? SECURITY_HEADER_BASELINE);
+    headers.set("cache-control", "no-store");
+    return new Response(request.method === "HEAD" ? null : (page?.body ?? null), { status: 404, headers });
+  }
+
   async function readPublic(request: Request, path: string | null): Promise<Response | null> {
     const declarations: DeclaredWithdrawal[] = [];
     const response = await publicReader.fetch(request, declarations);
@@ -1727,7 +1751,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       } catch {
         return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
       }
-      if (!path || !publicRecordFamily(path)) return retain(request, await readPublic(request, path));
+      if (!path || !publicRecordFamily(path))
+        return retain(request, await unlessUnpublished(request, path, await readPublic(request, path)));
       // No record or index can have this address, so no withdrawal can either.
       if (!/^\/(?:programs|shows|events)\/$/.test(path) && !isRecordPath(path)) return null;
       // Unknown withdrawal state refuses every Record answer, live or static.

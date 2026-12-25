@@ -248,6 +248,22 @@ describe("registered authors through the real build-free Post boundary", () => {
     expect(await retainedPublication(result.document.id)).toEqual(retained);
   });
 
+  it("reports an author page as absent from the moment its profile is private until it is published again", async () => {
+    const absent = async path => (await invoke(publicContent.createCmsGetPublicPageHandler({ firestore: db, log: quiet }),
+      { mode: "public-absence-v1", path })).absent;
+    await setVisibility("published");
+    expect(await absent("/authors/ada-reporter/")).toBe(false);
+    await renameAuthor("ada-current");
+    // The previous address of a public profile leads to the current one.
+    expect(await absent("/authors/ada-reporter/")).toBe(false);
+    await setVisibility("private");
+    expect(await absent("/authors/ada-reporter/")).toBe(true);
+    expect(await absent("/authors/ada-current/")).toBe(true);
+    expect(await absent("/authors/never-staff/")).toBe(false);
+    await setVisibility("published");
+    expect(await absent("/authors/ada-current/")).toBe(false);
+  });
+
   it("admits a registered author with no public profile and keeps private name changes out of a populated cache", async () => {
     const result = await publishPost();
     const retained = await retainedPublication(result.document.id);
