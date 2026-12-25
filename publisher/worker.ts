@@ -1,5 +1,12 @@
 import { Container, getContainer } from "@cloudflare/containers";
 import { readNoBuildPublicationWork as readPublicationWork } from "./pending-work";
+import {
+  readPublicationVersions,
+  withdrawalMark,
+  workStillSettled,
+  type SettledWork,
+  type Versions,
+} from "./publication-marks";
 import targets from "../functions/lib/publication-target.js";
 import { publishWithdrawalCatalog } from "./withdrawal-catalog";
 import { publishPageWithdrawalCatalog } from "./page-withdrawal-catalog";
@@ -47,7 +54,7 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
   };
 
   /** Resolves to false on failure, which keeps the prior durable catalog. */
-  private async publishWithdrawals(): Promise<boolean> {
+  private async publishWithdrawals(versions: Versions | null): Promise<boolean> {
     try {
       const target = targets.publicationTarget(this.env.CMS_DEPLOYMENT_ENVIRONMENT);
       const options = {
@@ -55,6 +62,7 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
         target,
         account: this.env.FIREBASE_SERVICE_ACCOUNT,
         commitSha: this.env.PUBLICATION_COMMIT_SHA,
+        mark: versions && withdrawalMark(this.env.PUBLICATION_COMMIT_SHA, versions),
       };
       const catalogs = await Promise.allSettled([
         publishWithdrawalCatalog(options),
@@ -84,14 +92,22 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
         await this.stop();
         return;
       }
-      // Accepted withdrawals do not wait for the container or its work.
-      catalogs = this.publishWithdrawals();
-      const work = await readPublicationWork({
+      const options = {
         account: this.env.FIREBASE_SERVICE_ACCOUNT,
         commitSha: this.env.PUBLICATION_COMMIT_SHA,
-        serializerId: this.env.PUBLICATION_SERIALIZER_ID,
         target: targets.publicationTarget(this.env.CMS_DEPLOYMENT_ENVIRONMENT),
-      });
+      };
+      const settled = await this.ctx.storage.get<SettledWork>("settled").catch(() => undefined);
+      // Without the versions, the lists and the work are read in full.
+      const versions = await readPublicationVersions({ ...options, settled }).catch(() => null);
+      // Accepted withdrawals do not wait for the container or its work.
+      catalogs = this.publishWithdrawals(versions);
+      const idle =
+        settled && versions && (await workStillSettled({ ...options, settled, versions }).catch(() => false));
+      const work = idle
+        ? { needsRuntime: false, healthy: true, diagnostics: { reasons: [], oldestDueAt: null }, settled }
+        : await readPublicationWork({ ...options, serializerId: this.env.PUBLICATION_SERIALIZER_ID });
+      if (!idle && work.settled) await this.ctx.storage.put("settled", work.settled);
       diagnostics = work.diagnostics;
       if (work.needsRuntime) {
         const response = await this.containerFetch("http://container/wake", { method: "POST" });

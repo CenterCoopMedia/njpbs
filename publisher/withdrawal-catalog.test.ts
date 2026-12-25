@@ -61,6 +61,7 @@ function observation(visible = false, revision = 3, verified = true): CatalogObs
       : { postProof: { status: "pending" } }),
   };
   return {
+    mark: `mark-${revision}`,
     contextRevision: revision,
     pointer: { state: "idle", activeCommitSha: sha },
     owners: [owner],
@@ -77,6 +78,7 @@ const current = async () =>
       .get(key)
       .then((value) => value!.text()),
   ) as WithdrawalManifest;
+const coveredState = async () => (await asyncR2Bucket(runtime, "CATALOG").head(key))?.customMetadata?.coveredState;
 beforeAll(async () => {
   runtime = new Miniflare({ workers: [asyncR2Worker({ CATALOG: "catalog" })] });
   await runtime.ready;
@@ -132,11 +134,30 @@ it("advances withdrawal coverage only after every invisible candidate is verifie
   const post = next.posts.get(postId)!;
   post.published.sourceVersion += 1;
   await publishWithdrawalCatalog(options(), async () => next);
-  expect((await current()).withdrawalRevision).toBe(1);
+  // Without the marker the next observation reads the unproven owner again.
+  expect([(await current()).withdrawalRevision, await coveredState()]).toEqual([1, undefined]);
 
   post.published.sourceVersion -= 1;
   await publishWithdrawalCatalog(options(), async () => next);
   expect(await current()).toMatchObject({ withdrawalRevision: 2, withdrawals: [{ revision: 4 }] });
+  expect(await coveredState()).toBe("mark-4");
+});
+
+it("reads nothing while the stored list covers the state, and reads again after a failed write", async () => {
+  const observe = vi.fn(async () => observation());
+  await publishWithdrawalCatalog({ ...options(), mark: "mark-3" }, observe);
+  await publishWithdrawalCatalog({ ...options(), mark: "mark-3" }, observe);
+  expect(observe).toHaveBeenCalledTimes(1);
+  // Without a known state, the list is read in full.
+  await publishWithdrawalCatalog({ ...options(), mark: null }, observe);
+  expect(observe).toHaveBeenCalledTimes(2);
+
+  const refusing = { ...store, get: store.get.bind(store), put: vi.fn(async () => Promise.reject(new Error("R2"))) };
+  const moved = vi.fn(async () => observation(false, 4));
+  await expect(publishWithdrawalCatalog({ ...options(), store: refusing, mark: "mark-4" }, moved)).rejects.toThrow();
+  expect(await coveredState()).toBe("mark-3");
+  await publishWithdrawalCatalog({ ...options(), mark: "mark-4" }, moved);
+  expect([(await current()).contextRevision, await coveredState()]).toEqual([4, "mark-4"]);
 });
 
 it("stores verified absence permanently through unconfirmed and verified republishing", async () => {

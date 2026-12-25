@@ -1,4 +1,4 @@
-import targets, { type PublicationTarget } from "../functions/lib/publication-target.js";
+import targets from "../functions/lib/publication-target.js";
 import {
   pageWithdrawalManifestKey,
   encodePageWithdrawalManifest,
@@ -11,7 +11,7 @@ import {
   observeWithdrawalCatalog,
   publishWithdrawalCatalogObject,
   type CatalogObservation,
-  type CatalogStore,
+  type CatalogOptions,
 } from "./withdrawal-catalog";
 
 function refuse(): never {
@@ -85,16 +85,21 @@ export async function mergePageWithdrawalCatalog(
 
 /** The authorized Page transaction retains its marker; R2 publication must precede completion. */
 export async function publishPageWithdrawalCatalog(
-  options: { store: CatalogStore | undefined; target: PublicationTarget; account: string; commitSha: string },
+  options: CatalogOptions,
   observe?: () => Promise<CatalogObservation>,
 ): Promise<void> {
   targets.assertPublicationTarget(options.target);
   return publishWithdrawalCatalogObject({
     store: options.store,
+    mark: options.mark,
     key: pageWithdrawalManifestKey(options.target.workerName),
     read: (object, signal) => readPageWithdrawalObject(object, options.target.workerName, signal),
     observe: (signal) => (observe ? observe() : observeWithdrawalCatalog({ ...options, family: "page", signal })),
-    merge: (previous, observation) => mergePageWithdrawalCatalog(previous, observation, options.target.workerName),
+    // The merge refuses an owner that it cannot prove, so each result is proven.
+    merge: async (previous, observation) => ({
+      manifest: await mergePageWithdrawalCatalog(previous, observation, options.target.workerName),
+      proven: true,
+    }),
     encode: (value) => encodePageWithdrawalManifest(value, options.target.workerName),
   });
 }

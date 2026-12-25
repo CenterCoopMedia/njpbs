@@ -1,4 +1,5 @@
 import { accessToken, jsonResponse } from "./pending-work";
+import { withdrawalMark, type Versions } from "./publication-marks";
 import targets, { type PublicationTarget } from "../functions/lib/publication-target.js";
 import runtimeControl from "../functions/lib/cms-publication-runtime-control.js";
 import {
@@ -14,8 +15,11 @@ import {
 
 type Data = Record<string, any>;
 export const WITHDRAWAL_PUBLISH_TIMEOUT_MS = 30_000;
+const COVERED_STATE = "coveredState";
 const STATIC_DOCUMENT_RESPONSE_BYTES = 8 * 1024 * 1024;
 export type CatalogObservation = {
+  /** The state that this observation read (publication-marks.ts). */
+  mark?: string | null;
   contextRevision: number;
   withdrawalRevision?: number;
   pointer: Data;
@@ -25,13 +29,14 @@ export type CatalogObservation = {
   recordFamilies?: string[];
 };
 export type CatalogStore = {
-  get(key: string): Promise<WithdrawalObject | null>;
+  get(key: string): Promise<(WithdrawalObject & { customMetadata?: Record<string, string> }) | null>;
   put(
     key: string,
     value: string,
     options: {
       onlyIf: { etagMatches?: string; etagDoesNotMatch?: string };
       httpMetadata: { contentType: string; cacheControl: string };
+      customMetadata: Record<string, string>;
     },
   ): Promise<unknown | null>;
 };
@@ -242,6 +247,7 @@ export async function observeWithdrawalCatalog(
   const started = object(await jsonResponse(await post(`${base}:beginTransaction`, { options: { readOnly: {} } })));
   if (typeof started.transaction !== "string" || !started.transaction || started.transaction.length > 4096) refuse();
   const transaction = started.transaction;
+  const versions: Versions = {};
   const read = async (paths: string[], mask = readMask, maxBytes = WITHDRAWAL_MANIFEST_BYTES) => {
     const rows = await jsonResponse(
       await post(`${base}:batchGet`, {
@@ -261,6 +267,8 @@ export async function observeWithdrawalCatalog(
       const path = name.slice(prefix.length);
       if (!paths.includes(path) || result.has(path)) refuse();
       result.set(path, row.found ? fields(row.found.fields ?? {}) : {});
+      if (!row.found) versions[path] = null;
+      else if (typeof row.found.updateTime === "string") versions[path] = row.found.updateTime;
     }
     return result;
   };
@@ -269,7 +277,8 @@ export async function observeWithdrawalCatalog(
       CONTEXT_PATH,
       "system/publicDeployment",
       "system/cmsPublicationRuntime",
-      ...(records ? [RECORD_NAMESPACE_PATH] : pages ? [] : [LEGACY_PATH]),
+      RECORD_NAMESPACE_PATH,
+      ...(records || pages ? [] : [LEGACY_PATH]),
     ]);
     const context = controls.get(CONTEXT_PATH)!,
       pointer = controls.get("system/publicDeployment")!;
@@ -433,6 +442,7 @@ export async function observeWithdrawalCatalog(
     )
       refuse();
     return {
+      mark: withdrawalMark(options.commitSha, versions),
       contextRevision: context.revision,
       withdrawalRevision: context.withdrawalRevision ?? 0,
       pointer,
@@ -580,11 +590,18 @@ function postWithdrawalOperation(queue: Data | undefined): Data | undefined {
 }
 
 export async function mergeWithdrawalCatalog(
+  ...args: Parameters<typeof mergeProvenWithdrawalCatalog>
+): Promise<WithdrawalManifest> {
+  return (await mergeProvenWithdrawalCatalog(...args)).manifest;
+}
+
+/** `proven` is false while the withdrawal of an owner has no proof yet. */
+async function mergeProvenWithdrawalCatalog(
   previous: WithdrawalManifest | null,
   observation: CatalogObservation,
   workerName: string,
   verifiedAt = Date.now(),
-): Promise<WithdrawalManifest> {
+): Promise<{ manifest: WithdrawalManifest; proven: boolean }> {
   const observedWithdrawal = observation.withdrawalRevision ?? 0;
   const priorWithdrawal = previous?.withdrawalRevision ?? 0;
   if (
@@ -672,21 +689,33 @@ export async function mergeWithdrawalCatalog(
     withdrawalRevision: complete ? observedWithdrawal : priorWithdrawal,
     withdrawals: [...entries.values()],
   };
-  return JSON.parse(encodeWithdrawalManifest(value, workerName));
+  return {
+    manifest: JSON.parse(encodeWithdrawalManifest(value, workerName)),
+    proven: complete,
+  };
 }
 
+export type CatalogOptions = {
+  store: CatalogStore | undefined;
+  target: PublicationTarget;
+  account: string;
+  commitSha: string;
+  /** The current state, when the caller read it. A list that covers it is complete. */
+  mark?: string | null;
+};
 /** This is the cloud publisher's only mutable R2 object. Conditional writes
  * resume from a fresh observation; an older catalog never overwrites a new one. */
 export async function publishWithdrawalCatalog(
-  options: { store: CatalogStore | undefined; target: PublicationTarget; account: string; commitSha: string },
+  options: CatalogOptions,
   observe?: () => Promise<CatalogObservation>,
 ): Promise<void> {
   return publishWithdrawalCatalogObject({
     store: options.store,
+    mark: options.mark,
     key: withdrawalManifestKey(options.target.workerName),
     read: (object, signal) => readWithdrawalObject(object, options.target.workerName, signal),
     observe: (signal) => (observe ? observe() : observeWithdrawalCatalog({ ...options, signal })),
-    merge: (previous, observed) => mergeWithdrawalCatalog(previous, observed, options.target.workerName),
+    merge: (previous, observed) => mergeProvenWithdrawalCatalog(previous, observed, options.target.workerName),
     encode: (value) => encodeWithdrawalManifest(value, options.target.workerName),
   });
 }
@@ -694,10 +723,11 @@ export async function publishWithdrawalCatalog(
 /** Page and Post manifests use the same ETag-before-observation and bounded CAS protocol. */
 export async function publishWithdrawalCatalogObject<Manifest>(options: {
   store: CatalogStore | undefined;
+  mark?: string | null;
   key: string;
   read(object: WithdrawalObject, signal: AbortSignal): Promise<Manifest>;
   observe(signal: AbortSignal): Promise<CatalogObservation>;
-  merge(previous: Manifest | null, observation: CatalogObservation): Promise<Manifest>;
+  merge(previous: Manifest | null, observation: CatalogObservation): Promise<{ manifest: Manifest; proven: boolean }>;
   encode(value: Manifest): string;
 }): Promise<void> {
   if (!options.store) refuse();
@@ -716,14 +746,20 @@ export async function publishWithdrawalCatalogObject<Manifest>(options: {
         }
         return { current, previous: current ? await options.read(current, signal) : null };
       }, signal);
-      const candidate = await options.merge(previous, await bounded(() => options.observe(signal), signal));
-      const text = options.encode(candidate);
-      if (previous && text === options.encode(previous)) return;
+      // The mark is stored with the list in one write, so a failed or lost write leaves the full read in place.
+      const covered = current?.customMetadata?.[COVERED_STATE];
+      if (options.mark && covered === options.mark) return;
+      const observation = await bounded(() => options.observe(signal), signal);
+      const { manifest, proven } = await options.merge(previous, observation);
+      const text = options.encode(manifest);
+      const metadata: Record<string, string> = proven && observation.mark ? { [COVERED_STATE]: observation.mark } : {};
+      if (previous && text === options.encode(previous) && covered === metadata[COVERED_STATE]) return;
       const written = await bounded(
         () =>
           store.put(key, text, {
             onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" },
             httpMetadata: { contentType: "application/json", cacheControl: "no-store" },
+            customMetadata: metadata,
           }),
         signal,
       );

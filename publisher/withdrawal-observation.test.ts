@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { observeWithdrawalCatalog, mergeWithdrawalCatalog } from "./withdrawal-catalog";
+import { observeWithdrawalCatalog, mergeWithdrawalCatalog, publishWithdrawalCatalog } from "./withdrawal-catalog";
+import { readPublicationVersions, withdrawalMark } from "./publication-marks";
 import { mergePageWithdrawalCatalog } from "./page-withdrawal-catalog";
 import { mergeRecordWithdrawalCatalog } from "./record-withdrawal-catalog";
 import background from "../functions/lib/post-background-outputs.js";
@@ -38,7 +39,12 @@ function wire(value: any): any {
     return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
   return { stringValue: value };
 }
-const document = (path: string, value: any) => ({ name: `${prefix}${path}`, fields: wire(value).mapValue.fields });
+/** Firestore gives a record a new update time for each write; here the content stands for it. */
+const document = (path: string, value: any) => ({
+  name: `${prefix}${path}`,
+  fields: wire(value).mapValue.fields,
+  updateTime: `t-${JSON.stringify(value)}`,
+});
 type QueryValue = { stringValue?: string; referenceValue?: string };
 type FieldReference = { fieldPath: string };
 type CandidateQuery = {
@@ -364,6 +370,51 @@ it("qualifies the active Worker release before observing a new Post catalog", as
   await expect(observe()).resolves.toMatchObject({ withdrawalRevision: 0 });
 });
 
+it.each([
+  ["a Post or Page withdrawal", "system/publicDeployment/contexts/public", { revision: 4 }],
+  ["a record removal during a pause", "system/publicDeployment/contexts/public", { deferredRecordRemovals: 1 }],
+  ["a release", "system/publicDeployment", { state: "deploying" }],
+])("reads the owners again in the first check after %s", async (_name, path, change) => {
+  const { request, calls, data } = fixture();
+  type Stored = { text: string; version: number; customMetadata: Record<string, string> };
+  let stored: Stored | null = null;
+  const store = {
+    get: async () =>
+      stored && {
+        etag: `v${stored.version}`,
+        size: stored.text.length,
+        customMetadata: stored.customMetadata,
+        body: new Response(stored.text).body!,
+      },
+    put: vi.fn(
+      async (_key: string, text: string, { customMetadata }: { customMetadata: Record<string, string> }) =>
+        (stored = { text, customMetadata, version: (stored?.version ?? 0) + 1 }),
+    ),
+  };
+  const queries = () => calls.filter((call) => call.url.pathname.endsWith(":runQuery")).length;
+  const publish = async () => {
+    const versions = await readPublicationVersions({ target, account }, request);
+    await publishWithdrawalCatalog({ store, target, account, commitSha: sha, mark: withdrawalMark(sha, versions) });
+  };
+  vi.stubGlobal("fetch", request);
+  try {
+    await publish();
+    const first = queries();
+    expect(first).toBeGreaterThan(0);
+    const reads = calls.length;
+    await publish();
+    expect(queries()).toBe(first);
+    expect(calls).toHaveLength(reads + 1);
+    expect(store.put).toHaveBeenCalledTimes(1);
+    Object.assign(data.get(path), change);
+    await publish();
+    expect(queries()).toBeGreaterThan(first);
+    expect(JSON.parse(stored!.text)).toMatchObject({ withdrawals: [{ operationId }] });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("observes a withdrawal marker on a visible native owner", async () => {
   const republished = {
     ...owner,
@@ -413,7 +464,7 @@ it("polls fresh owner metadata without hydrating 20 visible static Posts", async
     call.body?.documents?.some((name: string) => /visible-|cmsPublishQueue\/V/.test(name)),
   );
   expect(visibleReads).toHaveLength(0);
-  expect(metrics.documentReads).toBe(27); // Four controls, 21 owners, one withdrawal queue and one Post.
+  expect(metrics.documentReads).toBe(28); // Five controls, 21 owners, one withdrawal queue and one Post.
   expect(calls).toHaveLength(8); // Transaction, controls, three owner queries, queue, Post, rollback.
 });
 
