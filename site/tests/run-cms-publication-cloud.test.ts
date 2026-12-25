@@ -235,7 +235,7 @@ it.each(["production", "development"])(
       target.projectId,
     ]);
     expect(boundary.initializeApp.mock.calls.at(-1)?.[0]).toMatchObject({ projectId: target.projectId });
-    expect(boundary.createStorage.mock.calls.at(-1)?.[0]).toMatchObject({ includeRenderer: true, target });
+    expect(boundary.createStorage.mock.calls.at(-1)?.[0]).toMatchObject({ target });
     expect(boundary.start.mock.calls.at(-1)?.[0].target).toBe(target);
     if (deployment === "development") {
       expect(

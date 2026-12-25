@@ -292,8 +292,8 @@ function assertPublicDeploymentRetiredBatch(value, expectedBuildBatchId = null) 
   return value;
 }
 
-// A cloud release reservation that failed before staging has no queue,
-// candidate or release request. Its receipt is separate from the historical one.
+// A cloud release reservation that failed before staging has no queue and no
+// candidate. Its receipt is separate from the historical one.
 function assertPublicDeploymentRetiredCloudReleaseBatch(value, expectedBuildBatchId = null) {
   const fields = new Set([...PUBLIC_BUILD_RESERVATION_FIELDS, "retiredAt", "retirementReceipt"]);
   const receiptFields = new Set([

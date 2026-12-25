@@ -685,10 +685,6 @@
           "module": "functions/no-build-cloud-wake.js"
         },
         {
-          "name": "onNoBuildCloudRelease",
-          "module": "functions/no-build-cloud-wake.js"
-        },
-        {
           "name": "onNoBuildCloudState",
           "module": "functions/no-build-cloud-wake.js"
         },
@@ -884,14 +880,12 @@
     {"id":"pub-external","kind":"release","sources":["site/scripts/cloud-external-refresh.ts"],"states":["missing","fetching","verified","failed","held"]},
     {"id":"pub-preview-queue","kind":"release","sources":["functions/lib/cms-preview-serializer.js","site/scripts/process-cms-preview.ts"],"states":["pending","building","ready","failed","expired"]},
     {"id":"pub-preview-head","kind":"release","sources":["functions/preview.js","site/scripts/process-cms-preview.ts"],"states":["none","latest_pending","ready_retained","replacement_pending"]},
-    {"id":"pub-publication-journal","kind":"release","sources":["site/scripts/cms-publication-cloud-token-journal.ts"],"states":["idle","reserved"]},
     {"id":"pub-preview-journal","kind":"release","sources":["functions/lib/cms-preview-pair.js","site/scripts/cms-preview-cloud-token-journal.ts"],"states":["idle","reserved","retired"]},
     {"id":"pub-preview-pair","kind":"release","sources":["functions/lib/cms-preview-pair.js"],"states":["selected","switched","old_recovery_retired"]},
     {"id":"pub-search-shard","kind":"release","sources":["functions/lib/video-search-outbox.js","functions/lib/video-search-shards.js"],"states":["pending_tombstone","ready","tombstone","removed"]},
     {"id":"pub-search-words","kind":"release","sources":["functions/lib/video-search-words.js"],"states":["missing","behind","current"]},
     {"id":"pub-search-bootstrap","kind":"release","sources":["functions/lib/video-search-shards.js"],"states":["initializing","complete"]},
     {"id":"pub-publisher-runtime","kind":"release","sources":["publisher/worker.ts"],"states":["stopped","running","healthy","unhealthy"]},
-    {"id":"pub-release-retry","kind":"release","sources":["site/scripts/no-build-cloud-release.ts"],"states":["pending","claimed","failed_retrying","failed_exhausted","terminal_batch"]},
     {"id":"pub-family-admission","kind":"release","sources":["functions/lib/no-build-family-admission.js"],"states":["invalid_closed","disabled","selected_enabled","not_selected"]},
     {"id":"pub-withdrawal-proof","kind":"release","sources":["functions/lib/no-build-post-withdrawal.js"],"states":["pending","failed","latched"]},
     {"id":"pub-withdrawal-build","kind":"release","sources":["functions/lib/transitional-post-withdrawal.js"],"states":["reserved","queued","superseded","retry_reserved"]},

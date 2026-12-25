@@ -133,7 +133,7 @@ script first runs `scripts/render-development-config.mjs`, so its environment
 needs the `CMS_DEV_*` settings. Runner staging
 reserves the next generation, so media lifecycle actions wait from here until
 the switch. It keeps its complete build in the runner's local release directory
-and writes no R2 checkpoint and no release request; after a stop, the same
+and writes no R2 checkpoint; after a stop, the same
 command reuses that build. `upload` and `activate` switch the public Worker to
 NEW from the runner. The settlement moves
 the pointer and the publisher control together. OLD's publisher serves staff
@@ -145,21 +145,14 @@ lists each step and each stop.
 ## Retired attempts
 
 The producer also supports `--retire <operation-id> <commit>` under its own
-source validation. The release run creates no release request. The
-exhausted-request commands below apply to a request that an earlier release left.
-
-Retain `dist/`, `artifact-inventory.json`, `prepared-worker.json`,
-`public-context.json` and the complete renderer graph/seals. Immutable private
-storage readback must succeed for every checkpoint before executable work is
-created. Empty-disk recovery restores exact bytes. A complete saved build is
-reused; an incomplete build retries from the original frozen input/cutoff.
-Public settings must equal the deployed Worker's settings.
+source validation. A complete saved build is reused; an incomplete build retries
+from the original frozen input and cutoff. Public settings must equal the
+deployed Worker's settings.
 
 A reservation not staged blocks later strict drain. Retirement is available
-only before any release request, candidate or publish queue and with the
+only before any candidate or publish queue and with the
 correct owner/source and no deployment in progress. It retains reservation
-and typed receipt, never reuses the batch. Once staged, the original cloud
-owner must drive it terminal. Missing the 60-second freeze window needs that
+and typed receipt, never reuses the batch. Missing the 60-second freeze window needs that
 retirement and a fresh operation, not a new cutoff under the old ID.
 
 ## Content and aggregate publication
@@ -292,16 +285,14 @@ exact argument order:
 | Boundary | Command after the private session is established |
 | --- | --- |
 | Retained content baseline | `bash scripts/seed-public-content-baseline.sh --target production --dist <absolute-retained-dist> --prepared <absolute-retained-prepared-worker.json>` |
-| Exhausted release, never uploaded | `scripts/stage-cms-publication-cloud-release.sh --supersede-upload-exhausted <operation-id> <commit-sha> [--apply]` |
-| Exhausted release, uploaded, never leased | `scripts/stage-cms-publication-cloud-release.sh --end-exhausted <operation-id> <commit-sha> [--apply]` |
 | Context dry-run | `node --import "file://$PWD/site/node_modules/tsx/dist/loader.mjs" site/scripts/retry-public-context-publication.ts --operation-id <current-failed-id> --source-sha <active-source-sha> --context-revision <current-revision>` with credential fd 3 |
 
 Baseline seeding verifies exact complete retained bytes/source and immutable
 readback; it grants no deployment/route switch or withdrawal exception.
 Provider wake preparation remains `node scripts/prepare-cloud-publication-wake.mjs production true`
-before explicit deployment of `onNoBuildCloudState`, `onNoBuildCloudCandidate`
-and `onNoBuildCloudRelease`. Disabling uses the same command with `false` before
-explicit retirement of exactly those three exports in their approved region.
+before explicit deployment of `onNoBuildCloudState` and `onNoBuildCloudCandidate`.
+Disabling uses the same command with `false` before explicit retirement of
+exactly those two exports in their approved region.
 These are separate reviewed provider actions, not ordinary content-edit steps.
 Keep minute recovery and actual trigger inventory/readback; a source flag cannot
 establish provider wake installation or retirement.

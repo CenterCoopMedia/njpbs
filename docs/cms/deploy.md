@@ -63,7 +63,7 @@ Delete this paragraph when a release preflight tests these grants on production.
 | Component | Source/contract | State that proves completion |
 | --- | --- | --- |
 | Public Worker and Assets | [Public Worker](public-worker-deploy.md) | Active provider deployment/version, exact ordinary-route publication receipt and idle generation pointer |
-| Public publisher | [Cloud publisher](cloud-publisher.md) | Exact Worker/container/runtime pins, original release request/batch and public capability/receipt |
+| Public publisher | [Cloud publisher](cloud-publisher.md) | Exact Worker/container/runtime pins, original release batch and public capability/receipt |
 | Firebase Functions, rules/indexes | [Functions](functions-deploy.md) | Complete inventory/identities, rules/index readiness, scheduler targets and component receipt |
 | CMS API and published readers | [CMS API](cms-api-deploy.md) | Exact Worker version/bindings, secret agreement and endpoint/old-reader proofs |
 | Private preview | [Renderer](cloud-preview-renderer.md) | Exact compiled package/image/source, runtime ready and admitted artifact proof |

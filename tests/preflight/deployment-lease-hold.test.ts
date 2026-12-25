@@ -30,12 +30,6 @@ describe("the development lease error", () => {
     );
   });
 
-  it("names the publisher's job when that holds the lease", () => {
-    expect(devLeaseError({ outcome: "busy", journal: { queueId: "queue-held" } })).toBe(
-      `The generic dev deployment lease is busy. The publisher's job for queue queue-held holds it. ${check}`,
-    );
-  });
-
   it("gives no check for a lease that is not held", () => {
     expect(devLeaseError({ outcome: "superseded" })).toBe("The generic dev deployment lease is superseded");
   });

@@ -5,7 +5,6 @@ const { assertNoBuildCandidateInTransaction } = require("./no-build-post-publica
 const { assertNoBuildPageCandidateInTransaction } = require("./no-build-page-candidate");
 
 const { runtimeFields, assertPublicationOwner, assertRuntimeSource } = require("./publication-runtime-owner");
-const { cmsPublicationRuntimeRef, projectCmsPublicationRuntimeControl } = require("./cms-publication-runtime-control");
 const { settledPublicDeploymentPointer } = require("./public-deployment-pointer");
 const { randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -144,29 +143,9 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
   return { idempotent, batch };
 }
 
-// The publisher's journal job, when this batch carries the runner's switch intent.
-async function switchJournalJob(firestore, transaction, buildBatchId) {
-  const intent = await transaction.get(
-    publicDeploymentRef(firestore).collection("publisherSwitches").doc(buildBatchId),
-  );
-  if (!intent.exists) return null;
-  const control = projectCmsPublicationRuntimeControl(await transaction.get(cmsPublicationRuntimeRef(firestore)));
-  if (!control) return null;
-  const journalRef = firestore.doc(`cmsPublicationSerializerJournals/${(control.cloud ?? control).serializerId}`);
-  const job = (await transaction.get(journalRef)).data()?.job;
-  return job
-    ? {
-        queueId: job.queueId ?? null,
-        commitSha: job.commitSha ?? null,
-        createdAt: job.createdAt ?? null,
-        held: { journalRef, buildBatchId: job.buildBatchId ?? null },
-      }
-    : null;
-}
-
-// Ends the held reconciling lease's batch, switch intent, journal job and
-// request in the transaction that leases the next release (#1072).
-function supersedeReconcilingLease({ firestore, transaction, reconciling, heldJob, batch, timestamp }) {
+// Ends the held reconciling lease's batch and switch intent in the transaction
+// that leases the next release (#1072).
+function supersedeReconcilingLease({ firestore, transaction, reconciling, batch, timestamp }) {
   transaction.set(reconciling.ref, {
     ...reconciling.batch,
     status: "superseded",
@@ -178,11 +157,6 @@ function supersedeReconcilingLease({ firestore, transaction, reconciling, heldJo
   transaction.delete(
     publicDeploymentRef(firestore).collection("publisherSwitches").doc(reconciling.batch.buildBatchId),
   );
-  if (!heldJob) return;
-  transaction.update(heldJob.journalRef, { job: null });
-  if (heldJob.request.exists) {
-    transaction.update(heldJob.requestRef, { status: "superseded", nextAttemptAt: null, failureReason: null });
-  }
 }
 
 async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha, runtime, target }) {
@@ -246,25 +220,6 @@ async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha
       return { action: plan.action, idempotent: true, candidate };
     }
 
-    // The runner's lease waits while the publisher's journal holds a release
-    // job: the publisher after the switch refuses a job of another source.
-    // Once a lease is held no publisher claims a new job (#1047). An
-    // exhausted job never clears: the runner's run-start check stops on it
-    // before anything is reserved, and its ten-minute bound names the job.
-    // The publisher's job for the reconciling lease itself never clears on
-    // its own: the publisher waits for idle. The take-over ends it with the lease.
-    let heldJob = null;
-    if (plan.action === "acquire" || plan.action === "supersede_reconciling") {
-      const found = await switchJournalJob(firestore, transaction, buildBatchId);
-      if (found) {
-        const { held, ...journal } = found;
-        if (plan.action !== "supersede_reconciling" || held.buildBatchId !== plan.reconcilingBuildBatchId) {
-          return { action: "busy", idempotent: false, candidate, journal };
-        }
-        const requestRef = held.journalRef.collection("releases").doc(journal.queueId);
-        heldJob = { journalRef: held.journalRef, requestRef, request: await transaction.get(requestRef) };
-      }
-    }
     // The held lease is reconciling with its deployment write proven unsent
     // (#1072). Its batch is superseded with its lease receipt kept, and this
     // lease starts from the pointer's settled active release.
@@ -299,7 +254,7 @@ async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha
       predecessorDeploymentId: pointer.activeDeploymentId,
       predecessorCommitSha: pointer.activeCommitSha,
     };
-    if (reconciling) supersedeReconcilingLease({ firestore, transaction, reconciling, heldJob, batch, timestamp });
+    if (reconciling) supersedeReconcilingLease({ firestore, transaction, reconciling, batch, timestamp });
     transaction.set(pointerRef, {
       ...settledPublicDeploymentPointer(pointer),
       state: "deploying",
@@ -347,7 +302,6 @@ async function acquirePublicDeploymentLease({ firestore, buildBatchId, commitSha
     return {
       outcome: "busy",
       idempotent: false,
-      ...(transactionResult.journal ? { journal: transactionResult.journal } : {}),
       ...(transactionResult.reconcilingWrite
         ? {
             reconcilingWrite: transactionResult.reconcilingWrite,

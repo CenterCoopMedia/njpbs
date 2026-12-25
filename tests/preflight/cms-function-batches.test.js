@@ -20,7 +20,7 @@ describe("CMS function deployment completion", () => {
   });
 
   it("selects enabled wake exports and requires explicit deletion before an inactive deployment", () => {
-    const wakes = ["onNoBuildCloudState", "onNoBuildCloudCandidate", "onNoBuildCloudRelease"];
+    const wakes = ["onNoBuildCloudState", "onNoBuildCloudCandidate"];
     const targets = ["health", ...wakes].map((name) => `functions:${name}`).join(",");
     expect(cloudWakeFunctionPlan(targets, { enabled: true }).names).toEqual(["health", ...wakes]);
     const inactive = cloudWakeFunctionPlan(targets, { enabled: false });
