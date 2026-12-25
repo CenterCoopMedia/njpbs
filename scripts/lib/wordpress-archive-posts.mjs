@@ -484,12 +484,19 @@ const repeatsLead = (block, own) => Boolean(own) && playerIds(block).some((id) =
 const OLD_CHART =
   /<iframe\b[^>]*\bsrc=["']?((?:https?:)?\/\/(?:www\.)?njspotlight(?:news)?\.(?:org|com)\/static\/[^"'\s>]*)/i;
 
-/** A story whose lost player was all it had says so in one line. The boxes about its authors are not the story. */
+/** A story whose lost player was all it had says so in one line. A banner and the boxes about its authors are not the story. */
 function withLostLine(story, blocks, url) {
   // Every page of a special has its list of parts, so there the line always tells what is missing.
   if (storyVideoUrl(story)) return blocks;
-  if (story.postType !== "special" && blocks.some(({ type }) => type !== "bio_card")) return blocks;
-  const kind = /soundcloud/.test(url) ? "recording" : /infogram|flourish|\/static\//.test(url) ? "chart" : "video";
+  if (story.postType !== "special" && blocks.some(({ type }) => type !== "bio_card" && type !== "image")) return blocks;
+  const kind =
+    url === "closed"
+      ? "content"
+      : /soundcloud/.test(url)
+        ? "recording"
+        : /infogram|flourish|\/static\//.test(url)
+          ? "chart"
+          : "video";
   const content = [{ type: "text", text: `This ${kind} is no longer available.` }];
   const data = { content: { type: "doc", content: [{ type: "paragraph", content }] } };
   return [{ id: "lost-player", type: "prose", visible: true, data }, ...blocks];
@@ -512,6 +519,7 @@ function convertWithPhotos(
       },
     },
     linkByUrl: links,
+    gonePlayers,
   };
   const address = (url) => links.get(url) ?? url;
   const { html, inserts } = storyBodyHtml(story, {
@@ -537,7 +545,10 @@ function convertWithPhotos(
     .filter((block) => !playsGone(block, gonePlayers) && !repeatsLead(block, story.meta._coveam_cove_player_id))
     .map((block) => vimeoLine(block, linkedVideos) ?? block);
   const text = withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters));
-  const blocks = ordered(lost || story.lostVideo ? withLostLine(story, text, lost ?? "") : text);
+  // A special always gets the line, and a mere link to a closed service is no reason for it.
+  const closed = story.postType !== "special" && report.issues.some(({ code }) => code === "closed_service");
+  const url = lost ?? (closed ? "closed" : "");
+  const blocks = ordered(url || story.lostVideo ? withLostLine(story, text, url) : text);
   const video = storyVideoUrl(story);
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
   const featured = attachment ? media.find(attachment.attachmentUrl) : null;
