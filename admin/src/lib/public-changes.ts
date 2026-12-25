@@ -14,7 +14,8 @@ export function watchPublicChanges(onChange: (changedAt: number) => void): () =>
       doc(db, "system/publicDeployment/contexts/public"),
       (snapshot) => {
         const changedAt: unknown = snapshot.data()?.changedAt?.toMillis?.();
-        if (typeof changedAt === "number") onChange(changedAt);
+        // The server time has microseconds. The public site reads whole milliseconds.
+        if (typeof changedAt === "number") onChange(Math.ceil(changedAt));
       },
       () => {},
     );
