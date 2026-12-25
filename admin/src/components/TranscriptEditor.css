@@ -487,6 +487,39 @@
   border-block-end: 0;
   background: var(--cms-surface-chrome);
 }
+.transcript-caption-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cms-space-2);
+  padding: 0 var(--cms-space-3) var(--cms-space-2);
+  background: var(--cms-surface-chrome);
+  font-size: var(--cms-font-sm);
+}
+.transcript-caption-bar p {
+  margin: 0;
+}
+/* The text wraps in its own column, so the button stays in place when the text changes. */
+.transcript-caption-bar p[role="status"] {
+  flex: 1;
+}
+/* A double click must not select the button text. */
+.transcript-caption-bar .button {
+  user-select: none;
+}
+.transcript-caption-bar .button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+.transcript-caption-bar p:focus:not(:focus-visible) {
+  outline: none;
+}
+.transcript-caption-bar .transcript-caption-hint {
+  flex-basis: 100%;
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-xs);
+}
 .transcript-workspace[data-pane] .transcript-command-actions {
   flex: 0 1 auto;
   max-width: 100%;
