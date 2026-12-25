@@ -552,6 +552,7 @@ export function ContentTab({
         version,
         scheduledPublishFailure,
         publishAt: typeof data.publishAt === "string" ? data.publishAt : undefined,
+        scheduledByName: readNonEmptyString(data.scheduledByName),
         ...pagePublicationState(data),
         expectedAbsent,
         seedFromLegacyPage,

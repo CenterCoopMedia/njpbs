@@ -34,6 +34,7 @@ const { resolveEditorTarget } = require("./lib/boardwalk-open-target");
 const { requirePrincipal } = require("./lib/auth");
 const { contentVersion } = require("./lib/content-version");
 const { PAGE_EDITOR_TEMPLATES } = require("./lib/public-page-contract");
+const { staffNames } = require("./lib/source-media-uploader");
 const {
   authorizeContentRead,
   contentResource,
@@ -430,6 +431,12 @@ function createCmsGetContentHandler(deps = {}) {
         collection === "cmsPosts" && stored?.locale === "es"
           ? await spanishSourceStatus(firestore, user.principal, stored, log)
           : undefined;
+      // Whom to ask about the schedule, for a person who may not cancel it. The last writer of a
+      // scheduled record set the schedule, or is an admin who assigned the record. Both can cancel it.
+      const scheduledByName =
+        stored?.status === "scheduled"
+          ? (await staffNames(firestore, [stored.updatedBy])).get(stored.updatedBy)
+          : undefined;
       // The addressed id wins over any `id` the document carries: an older
       // record can still hold a conflicting one, and the client keys its editor
       // on the document it asked for.
@@ -441,6 +448,7 @@ function createCmsGetContentHandler(deps = {}) {
               ...stored,
               id,
               ...(translationSourceStatus ? { translationSourceStatus } : {}),
+              ...(scheduledByName ? { scheduledByName } : {}),
             }
           : null,
       });

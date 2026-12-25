@@ -19,6 +19,7 @@ import { publicationScheduleDeadline } from "../../../packages/content-core/src/
 import { instantToStationLocal } from "../../../packages/content-core/src/station-time";
 import { formatPublicationTime, resolvePublicationSchedule } from "../lib/publication-schedule";
 import { contentStatusTone, displayContentStatus } from "../lib/content-status";
+import { scheduledEditReason } from "../lib/editor-save-decisions";
 import { AsyncActionButton, Button, InlineMessage, Panel, Select, StatusBadge, TextInput } from "./ui/Primitives";
 import {
   WorkspaceActions,
@@ -40,6 +41,8 @@ interface LifecycleActionsPanelProps {
   unifiedStatus?: boolean;
   status?: string;
   scheduledPublishFailure?: ScheduledPublishFailure;
+  /** Who set the schedule, when the server knows the name. */
+  scheduledByName?: string;
   baseVersion?: number;
   contentVersion?: number;
   /** Known live snapshot version. Undefined means this surface did not load publication state. */
@@ -210,12 +213,12 @@ const ACTIONS: Record<PanelAction, ActionDefinition> = {
   },
 };
 
-// Edit returns scheduled content to draft, which cancels its schedule. Ask first.
+// Edit returns scheduled content to draft, which removes its publication time. Ask first.
 const SCHEDULED_EDIT: ActionDefinition = {
   ...ACTIONS.edit,
   confirmLabel: "Cancel schedule and edit",
   description:
-    "This content is scheduled. Editing cancels the scheduled publication and returns the content to draft. Schedule it again when your edits are done.",
+    "This content is scheduled. If you edit it now, its publication time is removed and it returns to draft. Schedule it again when your edits are done.",
   successTitle: "Scheduled publication cancelled",
 };
 
@@ -261,6 +264,7 @@ export function LifecycleActionsPanel({
   unifiedStatus = true,
   status,
   scheduledPublishFailure,
+  scheduledByName,
   baseVersion,
   contentVersion = baseVersion,
   liveSourceVersion,
@@ -395,7 +399,11 @@ export function LifecycleActionsPanel({
     returnFocusAction.current = null;
   }, [pending]);
 
-  const actions = availableActions(status, canSchedule, publicationSupported, approvable).filter(permissionFor);
+  // Edit stays in view here, unavailable, so that the reason has a place that the person looks at.
+  const scheduleNeedsPublisher = editCancelsSchedule && canEdit && !canPublish;
+  const actions = availableActions(status, canSchedule, publicationSupported, approvable).filter(
+    (action) => permissionFor(action) || (action === "edit" && scheduleNeedsPublisher),
+  );
   const hasPublicSnapshot =
     status === "published" ||
     (publication?.data?.publiclyVisible === true && (publication.data.workingVersion ?? 0) >= (baseVersion ?? 0));
@@ -405,10 +413,12 @@ export function LifecycleActionsPanel({
   if (actions.length === 0 && !(status === "archived" && publicationSupported)) return null;
 
   const versionReason = baseVersion === undefined ? "Save this content once before changing its lifecycle." : undefined;
-  const sharedReason = disabledReason ?? versionReason;
+  const sharedReason = scheduleNeedsPublisher
+    ? scheduledEditReason(scheduledByName)
+    : (disabledReason ?? versionReason);
 
   function permissionFor(action: PanelAction): boolean {
-    if (action === "edit") return canEdit;
+    if (action === "edit") return canEdit && !scheduleNeedsPublisher;
     if (action === "approve") return canApprove && (!cardPublication || canPublish);
     if (action === "unschedule" || action === "publish" || action === "schedule") {
       return canPublish;
@@ -517,7 +527,7 @@ export function LifecycleActionsPanel({
         document = response.document;
         successMessage =
           action === "edit" && editCancelsSchedule
-            ? "The scheduled publication is cancelled. Schedule the content again when your edits are done."
+            ? "The publication time is removed. Schedule the content again when your edits are done."
             : action === "approve" && publicationSupported
               ? "The content is now approved. Approval does not publish it."
               : `The content is now ${displayContentStatus(response.toStatus).toLowerCase()}.`;
@@ -608,7 +618,9 @@ export function LifecycleActionsPanel({
   // reachable when every publishing action is unavailable.
   const reasonsInMenu = groupedActions && actions.every((action) => GROUPED_MENU_ACTIONS.includes(action));
   const reasonClass =
-    reasonsInMenu || briefDisabledReason ? "lifecycle-actions-disabled sr-only" : "lifecycle-actions-disabled";
+    reasonsInMenu || (briefDisabledReason && !scheduleNeedsPublisher)
+      ? "lifecycle-actions-disabled sr-only"
+      : "lifecycle-actions-disabled";
   const unavailableActionGroups = actions.reduce<Array<{ reason: string; labels: string[] }>>((groups, action) => {
     const reason = permissionReason(action) ?? connectionReason(action);
     if (!reason) return groups;

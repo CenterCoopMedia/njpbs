@@ -89,6 +89,7 @@ interface EditorWorkspacePagePanelsProps {
     | "publishBuildPending"
     | "publishBuildQueueId"
     | "scheduledPublishFailure"
+    | "scheduledByName"
     | "electionResultsApprovals"
   > & { pageStatus?: string };
   initialMetadata: Record<string, unknown>;
@@ -477,6 +478,7 @@ export function EditorWorkspacePagePanels({
             onChanged={reloadPage}
             onReload={askReloadPage}
             scheduledPublishFailure={content.scheduledPublishFailure}
+            scheduledByName={content.scheduledByName}
             status={content.pageStatus}
             workspaceActions={workspaceActionsAvailable}
             onReveal={() => revealBentoPanel("lifecycle")}
