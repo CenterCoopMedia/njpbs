@@ -132,7 +132,11 @@ async function storiesInPosts(firestore, source, stories, held, replaced) {
     .select("publiclyVisible", "published.metadata.title", "published.metadata.date")
     .get();
   const taken = new Set(replaced.values());
-  const byTitle = Map.groupBy(stories, (story) => archiveTitleKey(storyTitle(story)));
+  // A story outside `--post` can fit the same Post, so all stories count here.
+  const byTitle = Map.groupBy(
+    stories.filter((story) => !importExclusion(story, null)),
+    (story) => archiveTitleKey(storyTitle(story)),
+  );
   const pairs = labeled.docs
     .filter((doc) => doc.data().publiclyVisible && !STORY_ID.test(doc.id) && !taken.has(doc.id))
     .flatMap((doc) => {
@@ -223,7 +227,7 @@ export async function archiveContext({
   const lookup = storyLookup(rows);
   const media = await loadRegisteredArchiveMedia(firestore, source, lookup, { archive: archiveMedia });
   const replaced = await replacedStories(firestore);
-  const inPosts = held ? await storiesInPosts(firestore, source, eligible, held, replaced) : new Map();
+  const inPosts = held ? await storiesInPosts(firestore, source, stories, held, replaced) : new Map();
   const slugs = await planSlugs(firestore, source, eligible, new Map([...replaced, ...inPosts]));
   const context = {
     source,

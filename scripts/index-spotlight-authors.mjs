@@ -40,7 +40,8 @@ export async function indexSpotlightAuthors({ firestore, map, apply = false }) {
   const copies = new Map(archived.docs.map((doc) => [doc.id, doc.data().published.metadata]));
   const own = new Map(moved.docs.map((doc) => [doc.id, doc.data()]));
   const target = new Map(replacements.map((doc) => [doc.id, doc.data()]));
-  const stories = [...new Set([...copies.keys(), ...own.keys()])].flatMap((storyId) => {
+  // The archive does not hold a story that joined a Post of staff.
+  const stories = [...new Set([...copies.keys(), ...own.keys(), ...replaced.keys()])].flatMap((storyId) => {
     const post = takenOver(own.get(storyId), target.get(replaced.get(storyId)));
     const metadata = post === undefined ? copies.get(storyId) : post;
     if (!metadata) return [];

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copySpotlightArchiveMedia } from "../../scripts/copy-spotlight-archive-media.mjs";
 import { fillSpotlightStories } from "../../scripts/fill-spotlight-stories.mjs";
 import { importSpotlightArchive } from "../../scripts/import-spotlight-archive.mjs";
+import { indexSpotlightAuthors } from "../../scripts/index-spotlight-authors.mjs";
 import { importArchivePosts } from "../../scripts/import-wordpress-archive-posts.mjs";
 import { uploadPath } from "../../scripts/lib/wordpress-archive-posts.mjs";
 import { projectPublishedPostRead } from "../../site/src/lib/published-post-shadow.ts";
@@ -21,6 +22,7 @@ const { createSpotlightArchiveHandler } = require("../../functions/spotlight-arc
 const { initialPublicDeploymentPointer } = require("../../functions/lib/public-deployment.js");
 const { archiveHoldsSlug, claimReplacement, indexDocuments, readArchiveStory } =
   require("../../functions/lib/spotlight-archive.js");
+const { readArchiveAuthor } = require("../../functions/lib/spotlight-authors.js");
 
 const fixture = fileURLToPath(new URL("../fixtures/wordpress-archive/interchange.ndjson", import.meta.url));
 const firestore = isolatedFirestore("spotlight-archive");
@@ -576,11 +578,11 @@ it("joins a story with the Post that staff published here with the label", async
   const title = "Transit & the Café";
   const post = (name, metadata, fields = {}) => firestore.doc(`cmsPosts/${name}`).set({ type: "post", status: "published",
     publiclyVisible: true, firstPublishedAt: "2020-05-02", slug: name, previousSlugs: [], ...fields,
-    published: { metadata: { title, date: "2020-05-02", slug: name, spotlightNews: true, credits: [], ...metadata }, blocks: [] } });
+    published: { metadata: { title, date: "2020-05-02", slug: name, spotlightNews: true, credits: [{ kind: "custom", name: "Ann Reed" }], ...metadata }, blocks: [] } });
   const load = (options) => importSpotlightArchive({ firestore, file: fixture, apply: true, ...options });
-  const joins = async () => {
+  const joins = async (options) => {
     const rows = [];
-    await load({ apply: false, report: async (row) => rows.push(row) });
+    await load({ apply: false, ...options, report: async (row) => rows.push(row) });
     return rows.filter(({ action }) => action === "joins-post").map(({ id: story, post: to }) => [story, to]);
   };
   // Another day, no label, another title, or a Post that readers cannot open: not the same story.
@@ -589,8 +591,13 @@ it("joins a story with the Post that staff published here with the label", async
   await post("other-title", { title: "Transit" });
   await post("removed", {}, { publiclyVisible: false });
   expect(await joins()).toEqual([]);
-  // Two Posts fit, so a person decides.
+  // Two stories fit, also when a load takes only one of them.
+  const twins = join(await mkdtemp(join(tmpdir(), "spotlight-twins-")), "twins.ndjson");
+  await writeChanged(twins, { 67: { title, postDate: "2020-05-01T12:00:00", postDateUtc: "2020-05-01T16:00:00Z" } });
   await post("first", {});
+  expect(await joins({ file: twins })).toEqual([]);
+  expect(await joins({ file: twins, only: new Set(["62"]) })).toEqual([]);
+  // Two Posts fit, so a person decides.
   await post("second", { date: "2020-04-30" });
   expect(await joins()).toEqual([]);
   await firestore.doc("cmsPosts/second").delete();
@@ -602,10 +609,17 @@ it("joins a story with the Post that staff published here with the label", async
   expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).data()).toMatchObject({ postId: "first",
     permalink: "https://example.org/2020/05/transit/", postType: "post" });
   // The story has one row, at the address of the Post and with its old address.
-  const rows = [];
-  await fillSpotlightStories({ firestore, save: async (changes) => rows.push(...changes) && changes.filter(({ row }) => row).length });
-  expect(rows.filter(({ row }) => row?.slug === "first").map(({ id: story, row }) => [story, row.oldPaths])).toEqual([
+  const rows = new Map([["first", { slug: "first" }]]);
+  const save = async (changes) => {
+    for (const { id: story, row } of changes) row ? rows.set(story, row) : rows.delete(story);
+    return rows.size;
+  };
+  await fillSpotlightStories({ firestore, save });
+  expect([...rows].filter(([, row]) => row.slug === "first").map(([story, row]) => [story, row.oldPaths])).toEqual([
     [id, ["/2020/05/transit/"]]]);
+  // Its author has it too, under the byline of the Post.
+  await indexSpotlightAuthors({ firestore, map: { same: {}, staff: {} }, apply: true });
+  expect((await readArchiveAuthor(firestore, "/authors/ann-reed/")).stories.map((story) => story.slug)).toEqual(["first"]);
   // The next load leaves the pair alone, also with a Post that comes later.
   await post("later", {});
   expect(await joins()).toEqual([]);
