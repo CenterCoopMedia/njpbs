@@ -179,6 +179,21 @@ function hasAccessibleName(dialog: HTMLDialogElement): boolean {
   return false;
 }
 
+// A backdrop click has the dialog itself as its target (a click on any child
+// targets that child) AND lands outside the dialog's content box. Checking the
+// box, not just target === dialog, means padding or blank space the dialog
+// renders around its own content does not dismiss -- only a real backdrop click
+// does. With no layout available (happy-dom in tests, or a not-yet-laid-out
+// dialog) getBoundingClientRect is empty, so fall back to the target signal.
+function isOnBackdrop(dialog: HTMLDialogElement, event: MouseEvent): boolean {
+  if (event.target !== dialog) return false;
+  const rect = dialog.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return true;
+  return (
+    event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom
+  );
+}
+
 /**
  * Wire a native <dialog> to the ARIA APG modal pattern. The dialog must carry an
  * accessible name (aria-labelledby or aria-label); a missing name is warned in
@@ -194,6 +209,7 @@ export function createModalDialog(dialog: HTMLDialogElement, options: ModalDialo
   // tear down the new session -- the shared `open` flag alone cannot tell two
   // sessions apart, because a reopen flips it back to true.
   let pendingNativeCloses = 0;
+  let pressedInside = false;
 
   if (!hasAccessibleName(dialog) && typeof console !== "undefined") {
     console.warn(
@@ -260,19 +276,11 @@ export function createModalDialog(dialog: HTMLDialogElement, options: ModalDialo
     }
   }
 
-  // A backdrop click has the dialog itself as its target (a click on any child
-  // targets that child) AND lands outside the dialog's content box. Checking the
-  // box, not just target === dialog, means padding or blank space the dialog
-  // renders around its own content does not dismiss -- only a real backdrop click
-  // does. With no layout available (happy-dom in tests, or a not-yet-laid-out
-  // dialog) getBoundingClientRect is empty, so fall back to the target signal.
-  function isBackdropClick(event: MouseEvent): boolean {
-    if (event.target !== dialog) return false;
-    const rect = dialog.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) return true;
-    return (
-      event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom
-    );
+  // The browser sends the click of a drag to the nearest element that holds both
+  // ends. A text selection that starts in a field and ends beside the dialog
+  // would therefore pass as a backdrop click, so the press has to begin there too.
+  function onPointerDown(event: PointerEvent): void {
+    pressedInside = !isOnBackdrop(dialog, event);
   }
 
   function onDialogClick(event: MouseEvent): void {
@@ -291,7 +299,7 @@ export function createModalDialog(dialog: HTMLDialogElement, options: ModalDialo
       close();
       return;
     }
-    if (isBackdropClick(event)) close();
+    if (!pressedInside && isOnBackdrop(dialog, event)) close();
   }
 
   function open_(nextTrigger?: HTMLElement | null): void {
@@ -363,6 +371,7 @@ export function createModalDialog(dialog: HTMLDialogElement, options: ModalDialo
 
   dialog.addEventListener("close", onDialogClose);
   dialog.addEventListener("keydown", onKeydown);
+  dialog.addEventListener("pointerdown", onPointerDown, true);
   dialog.addEventListener("click", onDialogClick);
 
   return {
@@ -377,6 +386,7 @@ export function createModalDialog(dialog: HTMLDialogElement, options: ModalDialo
     destroy() {
       dialog.removeEventListener("close", onDialogClose);
       dialog.removeEventListener("keydown", onKeydown);
+      dialog.removeEventListener("pointerdown", onPointerDown, true);
       dialog.removeEventListener("click", onDialogClick);
     },
   };

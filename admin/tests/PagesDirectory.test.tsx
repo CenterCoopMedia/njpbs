@@ -425,6 +425,32 @@ describe("PagesDirectory", () => {
     });
   });
 
+  it("keeps a new page's fields when the form closes, until Cancel", () => {
+    const api: PageDirectoryApi = { canCreate: true, sections, create: vi.fn(), load: vi.fn(async () => []) };
+    render(<MemoryRouter><PagesDirectory api={api} /></MemoryRouter>);
+    const add = screen.getByRole("button", { name: "Add page" });
+    fireEvent.click(add);
+    const title = screen.getByRole("textbox", { name: "Page title" });
+    fireEvent.change(title, { target: { value: "Station events" } });
+
+    // The test page has no layout, so any point but 0,0 is beside the form.
+    const form = screen.getByRole("dialog");
+    fireEvent.pointerDown(title);
+    fireEvent.click(form, { clientX: 10 });
+    expect(form).toHaveAttribute("open");
+    fireEvent.pointerDown(form, { clientX: 10 });
+    fireEvent.click(form, { clientX: 10 });
+    expect(form).not.toHaveAttribute("open");
+
+    fireEvent.click(add);
+    expect(title).toHaveValue("Station events");
+    expect(screen.getByRole("textbox", { name: "URL slug" })).toHaveValue("station-events");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(add);
+    expect(title).toHaveValue("");
+  });
+
   it("blocks duplicate create requests and explains when another editor draft disables creation", async () => {
     let finishCreate: ((value: { id: string }) => void) | undefined;
     const create = vi.fn(() => new Promise<{ id: string }>((resolve) => {

@@ -15,6 +15,7 @@ import { canPlaceBlock, type SectionId } from "../../../packages/content-core/sr
 import { POST_SLUG_MAX, POST_SLUG_SHAPE, slugifyPostTitle } from "../../../packages/content-core/src/post-slugs";
 import { listRowNeedsPublicationWatch } from "../lib/content-status";
 import { publicSiteOrigin, publicSiteUrl } from "../lib/dev-origins";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { listOriginState, type ListOriginState } from "../lib/editor-back";
 import { editPagePath, pageFigureChoice, parseFigureChoice } from "../lib/routes";
 import { ContentQuickEdit } from "./ContentQuickEdit";
@@ -229,17 +230,17 @@ function PageCreateControl({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  // Only Cancel and a created page clear the fields. The other ways to close can be an accident.
   function resetForm() {
     setTitle("");
     setSlug("");
     setSlugCustomized(false);
     setSection("");
-    setCreateError(null);
-    idempotencyKeyRef.current = null;
   }
 
   function openDialog() {
-    resetForm();
+    setCreateError(null);
+    idempotencyKeyRef.current = null;
     const dialog = dialogRef.current;
     if (!dialog) return;
     openModal(dialog);
@@ -250,8 +251,8 @@ function PageCreateControl({
     if (createInFlightRef.current) return;
     const dialog = dialogRef.current;
     if (dialog) closeModal(dialog);
-    resetForm();
   }
+  const backdropClose = useBackdropClose(dismissDialog);
 
   async function createPage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -279,6 +280,7 @@ function PageCreateControl({
       idempotencyKeyRef.current = null;
       const dialog = dialogRef.current;
       if (dialog) closeModal(dialog);
+      resetForm();
       navigate(editPagePath(created.id as PublicPageId, figureChoice), { state: origin });
     } catch (error: unknown) {
       setCreateError(pageError(error, "The page could not be created."));
@@ -317,10 +319,7 @@ function PageCreateControl({
         onCancel={(event) => {
           if (creating) event.preventDefault();
         }}
-        onClose={resetForm}
-        onClick={(event) => {
-          if (event.target === event.currentTarget && !creating) dismissDialog();
-        }}
+        {...backdropClose}
       >
         <div className="report-problem-dialog-panel">
           <div className="report-problem-dialog-head">
@@ -397,7 +396,13 @@ function PageCreateControl({
               </InlineMessage>
             ) : null}
             <div className="button-row">
-              <Button disabled={creating} onClick={dismissDialog}>
+              <Button
+                disabled={creating}
+                onClick={() => {
+                  dismissDialog();
+                  resetForm();
+                }}
+              >
                 Cancel
               </Button>
               <AsyncActionButton

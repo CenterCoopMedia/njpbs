@@ -44,6 +44,19 @@ it.each(["Edit image 1", "Toolbar details"])("returns the focus to %s when the p
   expect(opener).toHaveFocus();
 });
 
+it("keeps the phone dialog open when a press begins inside it and ends beside it", () => {
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Edit image 1" }));
+  const pane = document.querySelector<HTMLDialogElement>("#editor-details-pane")!;
+  // jsdom has no layout, so any point but 0,0 is beside the dialog.
+  fireEvent.pointerDown(screen.getByRole("heading", { name: "Details" }));
+  fireEvent.click(pane, { clientX: 10 });
+  expect(pane).toHaveAttribute("open");
+  fireEvent.pointerDown(pane, { clientX: 10 });
+  fireEvent.click(pane, { clientX: 10 });
+  expect(pane).not.toHaveAttribute("open");
+});
+
 it("moves the focus to the heading when the revision history closes", () => {
   open();
   fireEvent.click(screen.getByRole("button", { name: "Edit image 1" }));

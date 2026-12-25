@@ -450,6 +450,74 @@ describe("report dialog shipped lifecycle", () => {
   });
 });
 
+describe("report dialog typed text", () => {
+  const typed = "The schedule page shows the wrong program for Tuesday evening.";
+
+  function openWithText() {
+    vi.useFakeTimers();
+    vi.stubGlobal("FormData", window.FormData);
+    const mounted = mountReportDialog();
+    runReportScript();
+    const email = mounted.form.querySelector<HTMLInputElement>("[data-report-email]")!;
+    const count = mounted.form.querySelector<HTMLElement>("[data-report-count]")!;
+    mounted.trigger.click();
+    mounted.description.value = typed;
+    mounted.description.dispatchEvent(new Event("input", { bubbles: true }));
+    email.value = "reader@example.org";
+    const send = async () => {
+      await vi.advanceTimersByTimeAsync(MIN_DWELL_MS + 50);
+      mounted.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    };
+    return { ...mounted, email, count, send };
+  }
+
+  const accepted = () => new Response(JSON.stringify({ success: true }));
+
+  it.each([
+    ["Escape", (dialog: HTMLElement) => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))],
+    ["an outside click", (dialog: HTMLElement) => dialog.dispatchEvent(new MouseEvent("click"))],
+    ["a close button", (dialog: HTMLElement) => dialog.querySelector<HTMLElement>("[data-dialog-close]")!.click()],
+  ])("keeps what the reader typed after %s", (_name, close) => {
+    const { trigger, dialog, description, email, count } = openWithText();
+    close(dialog);
+    expect(dialog.open).toBe(false);
+    trigger.click();
+    expect(description.value).toBe(typed);
+    expect(email.value).toBe("reader@example.org");
+    expect(count.textContent).toBe(`${typed.length} / ${MAX_DESCRIPTION_LENGTH}`);
+  });
+
+  it("clears the text after a successful send", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accepted()));
+    const { trigger, dialog, description, email, count, status, send } = openWithText();
+    await send();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(status.textContent).toContain("Thanks");
+    expect(dialog.open).toBe(false);
+    trigger.click();
+    expect([description.value, email.value]).toEqual(["", ""]);
+    expect(count.textContent).toBe(`0 / ${MAX_DESCRIPTION_LENGTH}`);
+  });
+
+  it.each([
+    ["clears", "an accepted", true, ""],
+    ["keeps", "a refused", false, typed],
+  ])("%s the text when %s send finishes after the dialog closed", async (_verb, _result, ok, expected) => {
+    const sending = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => sending.promise),
+    );
+    const { trigger, description, cancel, send } = openWithText();
+    await send();
+    cancel.click();
+    sending.resolve(ok ? accepted() : new Response("{}", { status: 503 }));
+    await vi.advanceTimersByTimeAsync(0);
+    trigger.click();
+    expect(description.value).toBe(expected);
+  });
+});
+
 describe("report dialog fail-safe defaults", () => {
   it("ships the submit button disabled so it can never be a dead POST", () => {
     expect(source).toMatch(/data-report-submit[^>]*\bdisabled\b/);

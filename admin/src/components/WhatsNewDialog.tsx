@@ -2,6 +2,7 @@ import "./WhatsNewDialog.css";
 import { loadPageFile, PageFileLoadError, pageReload } from "../lib/page-file-load";
 import { useEffect, useRef, useState } from "react";
 import type { WhatsNewNote } from "../data/whats-new";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { ROUTE_PATHS } from "../lib/routes";
 import { hasUnreadWhatsNew, markWhatsNewSeen } from "../lib/whats-new-seen";
 import { Button, buttonClassName, InlineMessage } from "./ui/Primitives";
@@ -98,6 +99,8 @@ export function WhatsNewDialog({
     else if (state.status === "ready") markSeenIfOpen();
   }
 
+  const backdropClose = useBackdropClose(close);
+
   // An update notice opens a fresh tab so its notes come from the current deployment.
   useEffect(() => {
     if (initiallyOpen) open();
@@ -117,14 +120,7 @@ export function WhatsNewDialog({
         <GiftIcon />
         <span className={menuItem ? undefined : "workspace-more-label"}>What's new</span>
       </Button>
-      <dialog
-        aria-labelledby="whats-new-title"
-        className="whats-new-dialog"
-        ref={dialogRef}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) close();
-        }}
-      >
+      <dialog aria-labelledby="whats-new-title" className="whats-new-dialog" ref={dialogRef} {...backdropClose}>
         <div className="whats-new-panel">
           <div className="whats-new-head">
             <div>

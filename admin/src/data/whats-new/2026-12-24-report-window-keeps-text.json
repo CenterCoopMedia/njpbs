@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Windows stay open while you select text",
+  "body": "If you select text with the mouse and let go outside the window, the window no longer closes. This applies to Report a problem, Add page, What’s new, and the side panes of the editor in a narrow window. If you close Report a problem or Add page by accident, your text is still there when you open it again. Select Cancel to clear it. The report form on the public site also keeps the text until the report is sent.",
+  "prs": []
+}
