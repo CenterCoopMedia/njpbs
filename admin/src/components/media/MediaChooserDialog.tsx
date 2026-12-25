@@ -1,7 +1,7 @@
 // "Choose lead media" (#1490, piece 13): one dialog that picks a library image or video. It is
 // built from the library's own parts: the same toolbar (search, filter, sort and saved views),
 // grid and cards. A choice only edits the caller's draft; nothing is saved here.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type {
   ListMediaResponse,
   MediaAssetSummary,
@@ -33,6 +33,7 @@ import { DEFAULT_MEDIA_DISPLAY } from "../../lib/media-display";
 import { hasCapability } from "../../../../packages/content-core/src/rbac";
 import { canUploadMedia } from "../../lib/access";
 import { openUploadDialog } from "../../lib/upload-dialog-store";
+import { landedVideos, subscribeUploadBatches } from "../../lib/upload-batch-store";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../../packages/content-core/src/video-block";
 import {
   listSourceMedia,
@@ -363,6 +364,13 @@ function useVideoList(shell: Shell, enabled: boolean, canUpload: boolean) {
     cursors.cursor,
     enabled && !!shell?.getIdToken,
   );
+  // A video can finish after staff closed the upload window, so the window cannot report it here.
+  const landed = useSyncExternalStore(subscribeUploadBatches, () => landedVideos(VIDEO_BLOCK_SOURCE_ID));
+  const shownLanded = useRef(landed);
+  useEffect(() => {
+    if (landed > shownLanded.current) list.retry();
+    shownLanded.current = landed;
+  }, [landed]);
   const page = list.page;
   const records = list.load.status === "ready" ? list.load.records : [];
   const { ready, readPosters, cardRef } = useReadyVideos({

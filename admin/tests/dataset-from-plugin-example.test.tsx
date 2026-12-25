@@ -502,6 +502,35 @@ it.each([
   expect(actions()).not.toContain("save");
   if (!early) finish(csv);
   expect(await left).toEqual({ status: outcome });
+  if (outcome === "failed") {
+    // The file still waits, so the next try must not leave without it.
+    await waitFor(() => expect(guard.dirty).toBe(true));
+    await act(async () => expect(await guard.save()).toEqual({ status: "failed" }));
+    expect(guard.dirty).toBe(true);
+  }
   const saves = mocks.post.mock.calls.filter(([, , body]) => body.action === "save");
   expect(saves.map(([, , body]) => body.release.rows.length)).toEqual(outcome === "saved" ? [3] : []);
+});
+
+it("keeps the owner as it is while a table file waits", async () => {
+  const record = { id: "tax", title: "Tax", ownerUid: "a", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined }, workingReleaseId: "r1", approvedReleaseId: null,
+    version: 1, state: "draft", archived: false, canEdit: true, canApprove: true, canAssign: true };
+  mocks.post.mockImplementation(async (_name, _token, body) =>
+    body.action === "owners" ? { owners: [{ uid: "a", name: "Ann" }, { uid: "b", name: "Bo" }], nextCursor: null } : { dataset: record, useCount: 0, affectedUseCount: 0, uses: [] });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Change owner" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Change owner" }));
+  const assign = await screen.findByRole("button", { name: "Assign owner" });
+  fireEvent.change(screen.getByRole("option", { name: "Bo" }).closest("select")!, { target: { value: "b" } });
+  await waitFor(() => expect(assign).toBeEnabled());
+  let finish: (text: string) => void = () => {};
+  const file = new File([""], "towns.csv");
+  Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
+  expect(assign).toBeDisabled();
+  await new Promise((resolve) => setTimeout(resolve));
+  await act(async () => finish(TOWN_CSV));
+  expect(await screen.findByText(/^The table has 3 rows/)).toBeInTheDocument();
+  expect(assign).toBeDisabled();
 });

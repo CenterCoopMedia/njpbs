@@ -432,9 +432,10 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
   for (const text of ["text", "text-dim", "text-quiet", "focus"]) {
     pairs.push([text, "color-theme-navy"]);
   }
-  // Schedule times, hours and the primetime label on the current program and
-  // the hover fill, and titles on the hover fill.
+  // Schedule times and the primetime label on the current program and the hover
+  // fill, titles on the hover fill, and the elapsed part of the program progress.
   pairs.push(
+    ["color-light-status", "color-light-line"],
     ["color-light-copy", "color-light-surface-blue-strong"],
     ["color-light-copy", "color-light-line"],
     ["color-print-ink", "color-light-line"],
@@ -471,6 +472,8 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
     ["color-schedule-link", "color-light-link"],
     ["color-schedule-rail-surface", "color-light-surface-soft"],
     ["color-schedule-program-hover-surface", "color-light-line"],
+    ["color-status", "color-light-status"],
+    ["color-progress-track", "color-light-line"],
   ])("light mode maps --%s to --%s", (name, light) => {
     expect(readerThemeSource).toContain(`--${name}: var(--${light});`);
   });

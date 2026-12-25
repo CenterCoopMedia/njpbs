@@ -82,6 +82,23 @@ afterEach(() => {
 });
 
 describe("production-sync build environment", () => {
+  it("lists a repeated search record once and names its page", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "search-repeat-"));
+    const record = { path: "/posts/linked-story/", title: "Linked post", text: "Post summary" };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await mkdir(path.join(directory, "search"));
+      await writeFile(path.join(directory, "search/content-links.json"), JSON.stringify([record, record]));
+      const hook = meaningSearchIndex().hooks["astro:build:done"]!;
+      await (hook as (options: { dir: URL }) => Promise<void>)({ dir: pathToFileURL(`${directory}/`) });
+      const { passages } = JSON.parse(await readFile(path.join(directory, "search/meaning-index.json"), "utf8"));
+      expect(passages.map(({ url }: { url: string }) => url)).toEqual([record.path]);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(`Left out a repeated search passage of ${record.path}`);
+    } finally {
+      warn.mockRestore();
+      await rm(directory, { recursive: true });
+    }
+  });
   it.each([false, true])(
     "removes the build-only input while preserving custom-link search (PUBLIC_ONLY=%s)",
     async (publicOnly) => {

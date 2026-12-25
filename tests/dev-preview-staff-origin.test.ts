@@ -27,7 +27,7 @@ describe("dev exact-preview staff gateway", () => {
       }), env);
       expect(result.status).toBe(200);
       expect(env.DEV_STAFF_ACCESS.validatePreviewAccess).toHaveBeenLastCalledWith(
-        "dev-staff-token", "192.0.2.1", { schemaVersion: 1, queueId, persistent: false },
+        "dev-staff-token", "192.0.2.1", { schemaVersion: 1, queueId },
       );
     }
     expect(env.DEV_STAFF_ACCESS.validatePreviewAccess).toHaveBeenCalledTimes(2);

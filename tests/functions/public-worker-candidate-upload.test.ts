@@ -543,7 +543,7 @@ describe("public Worker candidate upload orchestration", () => {
   it("refuses an unsupported data figure marker before uploading or recording a candidate", async () => {
     await seedAdmission();
     const prepared = await fixture("build-wrong-figure-marker");
-    const wrangler = fakeWrangler({ ...prepared, variables: { ...DEFAULT_VARIABLES, DATA_FIGURE_VERSION: "2" }, listedVersionId: VERSION_ID });
+    const wrangler = fakeWrangler({ ...prepared, variables: { ...DEFAULT_VARIABLES, DATA_FIGURE_VERSION: "3" }, listedVersionId: VERSION_ID });
     // Keep the real refusal/recovery path while advancing only its documented
     // receipt backoffs. Firestore's network and deadline timers stay real.
     const nativeTimeout = globalThis.setTimeout, receiptDelays: number[] = [];

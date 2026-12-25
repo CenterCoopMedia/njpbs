@@ -584,6 +584,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   // RSS links use local feed paths and fixed fragment IDs.
   "rss-feed-directory.ts": 3,
   "schedule-now-next-render.ts": 4,
+  // The source link and the two fixed /api/v1/datasets/ download files of a table, as in data-figure-render.ts.
+  "table-lookup-render.ts": 3,
   // Fixed state PDF paths and reviewed county reports in the election snapshot.
   "town-election-trends.ts": 1,
   // Reviewed election/GIS source links only; editable copy cannot set an href.
@@ -1091,7 +1093,7 @@ const discoverCmsLinkCapableBlockTypes = () => {
   const cases = source.matchAll(/    case "([^"]+)":([\s\S]*?)(?=\n    case "|\n  }\n})/g);
   return [...cases]
     .filter(([, , body]) =>
-      /\bsafeHref\s*\(|\brenderImageFigure\s*\([^;]*,\s*block\.data\)|\brenderRichText\s*\(|\brenderCustomShelf\s*\(|\brenderDataTable\s*\(|\brenderDataFigure\s*\(|\brenderElectionResults\s*\(|\brenderBioCard\s*\(|\brenderCoverageList\s*\(|\brenderLinkCard\s*\(|<a(?:\s|>)/.test(
+      /\bsafeHref\s*\(|\brenderImageFigure\s*\([^;]*,\s*block\.data\)|\brenderRichText\s*\(|\brenderCustomShelf\s*\(|\brenderDataTable\s*\(|\brenderDatasetFigure\s*\(|\brenderElectionResults\s*\(|\brenderBioCard\s*\(|\brenderCoverageList\s*\(|\brenderLinkCard\s*\(|<a(?:\s|>)/.test(
         body,
       ),
     )

@@ -197,18 +197,21 @@ describe("withdrawal coverage for the last verified background list", () => {
   });
 
   const withdrawn = { ...story, id: "urn:njpbs:content:post:withdrawn-a" };
+  const feeds = (weather: number[], housing: number[]) =>
+    [{ path: "/feeds/topics/weather.xml", entries: weather }, { path: "/feeds/topics/housing.xml", entries: housing }];
   it.each([
-    ["/api/v1/content/1.json", { items: [withdrawn, story] }],
-    ["/feeds/_catalog.json", { entries: [{ item: withdrawn }, { item: story }] }],
-  ])("checks the matched Post's current owner before returning retained %s", async (path, copy) => {
+    ["/api/v1/content/1.json", { items: [withdrawn, story] }, { items: [story] }],
+    // A feed names its stories by position, so each position must still give the same story.
+    ["/feeds/_catalog.json", { entries: [{ item: withdrawn }, { item: story }], feeds: feeds([0], [0, 1]) },
+      { entries: [{ item: story }], feeds: feeds([], [0]) }],
+  ])("checks the matched Post's current owner before returning retained %s", async (path, copy, current) => {
     const body = JSON.stringify(copy);
     const bytes = Buffer.from(body).toString("base64");
     for (const absent of [true, false]) {
       const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered(), absent: async () => absent });
       const response = await worker.read(path);
       expect(response.status).toBe(200);
-      expect(JSON.parse(await response.text())).toEqual(absent ? path.startsWith("/api/")
-        ? { items: [story] } : { entries: [{ item: story }] } : copy);
+      expect(JSON.parse(await response.text())).toEqual(absent ? current : copy);
       expect(worker.asked).toEqual([`/posts/${aclu}/`]);
       expect(worker.assetReads()).toBe(0);
     }

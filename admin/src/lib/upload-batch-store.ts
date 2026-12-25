@@ -512,6 +512,8 @@ let videoTransfers: {
    * and how many are uploading or waiting for staff. Text, so the shell can compare snapshots.
    */
   hiddenTransfers: () => string;
+  /** The number of videos that finished in one video source after their panel closed. */
+  landedVideos: (sourceId: string) => number;
   /** The shell tray's video rows module, loaded with the store. */
   loadShellRows: () => Promise<typeof import("../components/media/ShellVideoTransfers")>;
 } = {
@@ -519,6 +521,7 @@ let videoTransfers: {
   hasRunning: () => false,
   stopAll: () => {},
   hiddenTransfers: () => "",
+  landedVideos: () => 0,
   loadShellRows: () => Promise.reject(new Error("Video transfers are not loaded.")),
 };
 let videoConnected = false;
@@ -535,6 +538,10 @@ export function videoTransfersConnected(): boolean {
 
 export function hiddenVideoTransfers(): string {
   return videoTransfers.hiddenTransfers();
+}
+
+export function landedVideos(sourceId: string): number {
+  return videoTransfers.landedVideos(sourceId);
 }
 
 export function loadVideoShellRows() {

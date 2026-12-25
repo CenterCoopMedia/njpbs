@@ -7,6 +7,7 @@ import {
   MAX_CHUNKS,
   MAX_DOCUMENTS,
   QUERY_PREFIX,
+  type MeaningDocument,
   type MeaningResponse,
   type MeaningRequest,
 } from "./contracts";
@@ -195,16 +196,38 @@ describe("meaning search contracts", () => {
     expect(h.result(3)).toEqual({ id: 3, type: "error", code: "superseded" });
     expect(h.result(4)?.type).toBe("result");
   });
-  it("rejects duplicate IDs and overlarge corpora before inference", async () => {
-    const h = harness();
-    h.receive({
-      id: 1,
-      type: "prepare",
-      documents: [
-        { id: "a", text: "one" },
-        { id: "a", text: "two" },
+  it("leaves out bad and repeated rows and searches the rest", async () => {
+    const texts: string[] = [];
+    const h = harness(async (text) => {
+      texts.push(text);
+      return vector();
+    });
+    const documents = [
+      { id: "a", text: "one", vector: [...vector()] },
+      { id: "a", text: "two" },
+      { id: "short", text: "three", vector: [1, 2] },
+      { id: "empty", text: " " },
+      { id: "", text: "four" },
+      null,
+      { id: "b", text: "five", vector: [...vector()] },
+    ] as MeaningDocument[];
+    h.receive({ id: 1, type: "prepare", documents });
+    h.receive({ id: 2, type: "search", query: "find", options: {} });
+    await flush();
+    expect(h.result(1)).toEqual({ id: 1, type: "result", value: { count: 2, encoded: 0 } });
+    expect(h.result(2)).toEqual({
+      id: 2,
+      type: "result",
+      value: [
+        { id: "a", score: 1 },
+        { id: "b", score: 1 },
       ],
     });
+    expect(texts).toEqual([QUERY_PREFIX + "find"]);
+  });
+  it("rejects a corpus with no usable row and an overlarge corpus before inference", async () => {
+    const h = harness();
+    h.receive({ id: 1, type: "prepare", documents: [{ id: "a", text: "one", vector: [1, 2] }] });
     await flush();
     expect(h.result(1)).toEqual({ id: 1, type: "error", code: "invalid_documents" });
     h.receive({ id: 2, type: "prepare", documents: Array(MAX_DOCUMENTS + 1).fill({ id: "a", text: "a" }) });

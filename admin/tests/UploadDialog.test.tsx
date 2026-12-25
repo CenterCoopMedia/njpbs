@@ -75,7 +75,7 @@ vi.mock("../src/lib/source-media-upload", () => ({
 
 const CALLER_VIDEO_MESSAGE = "Choose an image file. Videos upload from Videos.";
 const image = () => new File(["shore"], "shore.png", { type: "image/png" });
-const video = () => new File(["clip"], "clip.mp4", { type: "video/mp4", lastModified: 42 });
+const video = (name = "clip.mp4") => new File(["clip"], name, { type: "video/mp4", lastModified: 42 });
 const emptyVideo = () => new File([], "empty-clip.mp4", { type: "video/mp4" });
 const pdf = () => new File(["%PDF"], "agenda.pdf", { type: "application/pdf" });
 const SAVED_TRANSFERS = "boardwalk-video-transfers:staff:video-library";
@@ -418,6 +418,22 @@ describe("upload dialog", () => {
     await waitFor(() => expect(again).toBeEnabled());
     fireEvent.click(again);
     await waitFor(() => expect(onUploaded).toHaveBeenCalledOnce());
+    expect(uploadDialogRequest()).toBeNull();
+  });
+
+  it("hands a caller its finished video when staff close the window while another video runs", async () => {
+    vi.mocked(transferVideo)
+      .mockResolvedValueOnce({ id: "clip", kind: "video", name: "clip" } as never)
+      .mockReturnValueOnce(new Promise(() => {}));
+    const onUploaded = vi.fn();
+    renderDialog({ videoSourceId: "video-library", caller: { scope: "video", onUploaded } });
+    act(() => routeChosenFiles([video("clip.mp4"), video("second.mp4")]));
+    fireEvent.click(await screen.findByRole("button", { name: "Start upload (2 files)" }));
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText("clip.mp4")).toBeNull());
+    expect(onUploaded).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onUploaded).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ id: "clip" })], { reused: [] });
     expect(uploadDialogRequest()).toBeNull();
   });
 
