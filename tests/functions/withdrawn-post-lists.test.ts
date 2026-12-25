@@ -68,6 +68,8 @@ it.each(["/sitemap-0.xml", "/sitemap-index.xml", "/posts/", "/feeds/news.xml", "
   } });
   let reply = ready(priorCopy);
   const worker = list("Code release copy", { reply: () => reply, retained: ready(priorCopy),
+    // The content record confirms that the Program itself is public.
+    absent: async () => false,
     catalog: async () => { throw new Error("Withdrawal catalog unavailable"); } });
   expect(await (await worker.read(path)).text()).toBe(priorCopy);
 
