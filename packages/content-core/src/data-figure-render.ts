@@ -610,8 +610,9 @@ function formatChartValue(value: number, unit: DatasetUnit): string {
 const LONG_NAME = 15;
 
 /**
- * One list of categories as bars from zero, each with its value at the end. Signed values share a zero line and have
- * their values in a column. A real list carries the names and values, so the chart needs no text of its own.
+ * One list of categories as bars from zero, each with its value at the end. Signed values share a zero line. Their
+ * values, and the values of a list with a marked value, stand in a column. A real list carries the names and values,
+ * so the chart needs no text of its own.
  */
 function renderBars(breakdown: DatasetBreakdown, release: PublicDatasetRelease): string {
   const { unit, geography } = release;
