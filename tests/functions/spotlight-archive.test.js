@@ -308,6 +308,10 @@ it("finds and loads only the stories that a new export changes", async () => {
   // Some Posts are older than the archive, which has no copy of their story.
   await stories.doc(id).delete();
   expect(await run()).toMatchObject({ late: { inBoardwalk: 1 }, archived: 0 });
+  // The new file does not have this story. A private story has its place.
+  await writeChanged(file, { 62: { postId: "162", sourceStatus: "private" }, 64: { ...planned, sourceStatus: "private" } });
+  expect(await run()).toMatchObject({ late: { notOnOldSite: 2 }, archived: 0 });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(true);
 
   for (const number of [1, 2, 3]) await stories.doc(`wp-example-news-${number}`).set({ slug: `story-${number}` });
   await expect(run()).rejects.toThrow("Use an export of all stories");
@@ -331,6 +335,27 @@ it("loads the stories of a stopped run again", async () => {
   expect(await load()).toMatchObject({ late: { changed: 1 }, archived: 1 });
   expect((await usage.get()).exists).toBe(true);
   expect(await load()).toMatchObject({ late: { changed: 0 }, archived: 0 });
+});
+
+it("leaves the mark off a story that another load wrote in between", async () => {
+  const story = firestore.doc(`spotlightArchiveStories/${id}`);
+  let written = false;
+  const beside = new Proxy(firestore, { get(target, key) {
+    if (key === "bulkWriter") return () => { written = true; return target.bulkWriter(); };
+    if (key === "collection") return name => {
+      const collection = target.collection(name);
+      if (!written || name !== "media_assets") return collection;
+      return { where: (...filter) => ({ select: () => ({ get: async () => {
+        await story.update({ "published.metadata.title": "Title of the other load" });
+        return collection.where(...filter).select().get();
+      } }) }) };
+    };
+    return typeof target[key] === "function" ? target[key].bind(target) : target[key];
+  } });
+  await importSpotlightArchive({ firestore: beside, file: fixture, apply: true });
+  expect((await story.get()).data().sha256).toBeUndefined();
+  expect(await importSpotlightArchive({ firestore, file: fixture, changed: true, apply: true })).toMatchObject({ late: { changed: 1 } });
+  expect((await story.get()).data().published.metadata.title).not.toBe("Title of the other load");
 });
 
 it("links to a video that plays only on vimeo.com", async () => {

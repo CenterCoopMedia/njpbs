@@ -29,6 +29,8 @@ const { createPublishedSnapshot } = require("../functions/lib/publish-snapshot.j
 const { blockContentError } = require("../functions/lib/block-content-validation.js");
 const { collectPublishedMediaUsage, mediaUsageDocument } = require("../functions/lib/media-usage.js");
 
+const FAILED_PRECONDITION = 9;
+
 /** The archive documents for one story, or the reason that it needs review. */
 export function archiveStory(story, context) {
   const now = new Date().toISOString();
@@ -105,8 +107,16 @@ export async function importSpotlightArchive({
       )
     : null;
   // The revision on the old site that the Post of each story comes from.
-  const records = changed && (await firestore.collection(IMPORT_RECORDS).select("sourceRevision.sha256").get()).docs;
-  const revisions = new Map((records || []).map((doc) => [doc.id, doc.data().sourceRevision?.sha256]));
+  const records = changed
+    ? (
+        await firestore
+          .collection(IMPORT_RECORDS)
+          .where("sourceRef.source", "==", context.source)
+          .select("sourceRevision.sha256")
+          .get()
+      ).docs
+    : [];
+  const revisions = new Map(records.map((doc) => [doc.id, doc.data().sourceRevision?.sha256]));
   const late = { new: 0, changed: 0, inBoardwalk: 0, notOnOldSite: 0, notLoaded: 0 };
   const name = (action, id, { title, permalink } = {}) => {
     late[action]++;
@@ -114,9 +124,11 @@ export async function importSpotlightArchive({
   };
   if (held) {
     const inFile = new Set(context.stories.map(({ postId }) => archivePostId(context.source, postId)));
-    const missing = [...held.keys()].filter((id) => !inFile.has(id));
+    // Some Posts are older than the archive, which has no copy of their story.
+    const known = new Set([...held.keys(), ...[...revisions.keys()].filter((id) => posts.has(id))]);
+    const missing = [...known].filter((id) => !inFile.has(id));
     // Links and topics come from all stories, so an export of some days would change them.
-    if (missing.length > held.size / 2)
+    if (missing.length > known.size / 2)
       throw new ArchiveInputError("The file does not have most of the archive. Use an export of all stories.");
     for (const id of missing) await name("notOnOldSite", id);
   }
@@ -161,8 +173,9 @@ export async function importSpotlightArchive({
       counts.conversionIssues[code] = (counts.conversionIssues[code] ?? 0) + 1;
     if (writer) {
       const ref = firestore.doc(`${STORIES}/${id}`);
-      loaded.push({ id, sha, slug: built.story.slug, assetIds: built.usage.assetIds });
-      writes.push(writer.set(ref, built.story), writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
+      const written = writer.set(ref, built.story);
+      loaded.push({ id, sha, written, slug: built.story.slug, assetIds: built.usage.assetIds });
+      writes.push(written, writer.set(ref.collection("mediaUsage").doc("published"), built.usage));
     }
   }
   if (writer) {
@@ -184,14 +197,20 @@ export async function importSpotlightArchive({
     const removed = new Set(inactive.docs.map((doc) => doc.id));
     const marks = firestore.bulkWriter();
     const marked = [];
-    for (const { id, sha, slug, assetIds } of loaded) {
+    for (const { id, sha, written, slug, assetIds } of loaded) {
       const reason =
         taken.has(slug) && taken.get(slug) !== id
           ? "address-taken"
           : assetIds.some((assetId) => removed.has(assetId)) && "media-removed";
       if (!reason) {
         // Only a complete story gets its mark, so --changed loads the stories of a stopped run again.
-        marked.push(marks.update(firestore.doc(`${STORIES}/${id}`), { sha256: sha }));
+        // A load beside this one can write the story again. Then the mark of this load does not fit.
+        const lastUpdateTime = (await written).writeTime;
+        marked.push(
+          marks.update(firestore.doc(`${STORIES}/${id}`), { sha256: sha }, { lastUpdateTime }).catch((error) => {
+            if (error.code !== FAILED_PRECONDITION) throw error;
+          }),
+        );
         continue;
       }
       await firestore.recursiveDelete(firestore.doc(`${STORIES}/${id}`));

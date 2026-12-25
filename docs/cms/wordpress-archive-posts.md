@@ -74,7 +74,8 @@ published Post has. It leaves out stories that are already Posts.
     not count for these stories.
   - `late.notLoaded` names a story that the import cannot build. `review` has the reason, such as an unknown author. A new
     video without a player is only in `review`, so compare `review` with the one of the last load.
-  - `late.notOnOldSite` names a story that the old site no longer shows. The import does not remove it here.
+  - `late.notOnOldSite` names a story that the old site no longer shows. The import does not remove it here,
+    in the archive or in Posts.
   - Copy the files first. A story that loads before its photo is here counts as changed after the photo arrives.
   - The first use after a load by an older version of the script loads every story again.
   - Run the preview again after `--apply`. It names a changed story that staff opened during the load.
