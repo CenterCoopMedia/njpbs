@@ -10,6 +10,7 @@ import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
 import PostIndex from "./PostIndex.astro";
 import PostPresentation from "./PostPresentation.astro";
 import PermanentRedirect from "./PermanentRedirect.astro";
+import { storyCreditHref } from "../lib/story-credit-href";
 import { resolvePublicCreditLinks } from "../lib/public-author-links";
 import { jsonLdHtml, newsArticleJsonLd } from "../lib/structured-data";
 import { liveBlogPostingJsonLd } from "../lib/live-blog-structured-data";
@@ -96,7 +97,8 @@ const baseArticleJsonLd =
         dateModified: post.updateShown ? post.updatedDate : null,
         corrections: post.corrections,
         imageUrl: post.heroImage?.url ?? null,
-        credits,
+        leadMedia: post.leadMedia,
+        credits: credits.map((credit) => ({ ...credit, href: storyCreditHref(credit, isWordPressStory(post)) })),
         site: Astro.site!,
       });
 const articleJsonLd =

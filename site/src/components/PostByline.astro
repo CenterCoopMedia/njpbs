@@ -10,9 +10,7 @@
 // Joining follows AP style, matching `storyCreditsByline` in the content core:
 // "A", "A and B", "A, B and C", with no serial comma.
 import { formatEditorialDate } from "../lib/editorial-date-format";
-import { archiveAuthorSlug } from "../../../packages/content-core/src/archive-authors";
-import { spotlightMoved } from "../../../packages/content-core/src/spotlight-move";
-import { postCreditHref } from "../lib/post-index-links";
+import { storyCreditHref } from "../lib/story-credit-href";
 
 interface Credit {
   name: string;
@@ -42,15 +40,8 @@ const separatorBefore = (index: number): string => {
   return ", ";
 };
 
-// The Worker answers the archive's author pages under the same condition (public-no-build-entry.ts).
-const archiveAuthorPages = spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
-
-const creditHref = (credit: Credit): string | null => {
-  if (archive && !credit.slug) return null;
-  if (!wordPressStory || !archiveAuthorPages || credit.authorId) return postCreditHref(credit);
-  const author = archiveAuthorSlug(credit.name);
-  return author && `/authors/${author}/`;
-};
+const creditHref = (credit: Credit): string | null =>
+  archive && !credit.slug ? null : storyCreditHref(credit, wordPressStory);
 
 const published = formatEditorialDate(displayDate);
 const updated = updateShown ? formatEditorialDate(updatedDate) : null;
