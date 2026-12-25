@@ -463,7 +463,7 @@ function createCmsListMediaHandler(deps = {}) {
 }
 
 const cmsListMedia = cmsOnRequest(
-  { cors: true, maxInstances: 10, timeoutSeconds: 30, minInstances: 1, cpu: 1, concurrency: 80 },
+  { cors: true, maxInstances: 10, timeoutSeconds: 30, cpu: 1, concurrency: 80 },
   createCmsListMediaHandler(),
 );
 
