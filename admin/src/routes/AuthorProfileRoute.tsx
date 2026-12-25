@@ -13,6 +13,7 @@ import { AsyncActionButton, Button, InlineMessage, Panel } from "../components/u
 import {
   authorProfileFormChanged,
   authorProfileFormFromProfile,
+  authorProfileFormText,
   emptyAuthorProfileForm,
   validateAuthorProfileForm,
   type AuthorProfileFieldName,
@@ -500,8 +501,8 @@ function EditableAuthorProfileRoute() {
             <div className="author-profile-conflict-actions">
               <LoadSavedVersion
                 unsaved={dirty}
-                draft={values}
-                saved={baseline}
+                draft={authorProfileFormText(values)}
+                saved={authorProfileFormText(baseline)}
                 onLoad={() => heldPhoto.guard(() => void load())}
               >
                 Load the saved version
@@ -638,8 +639,8 @@ function EditableAuthorProfileRoute() {
               <div className="author-profile-conflict-actions">
                 <LoadSavedVersion
                   unsaved={dirty}
-                  draft={values}
-                  saved={baseline}
+                  draft={authorProfileFormText(values)}
+                  saved={authorProfileFormText(baseline)}
                   onLoad={() => heldPhoto.guard(() => void load())}
                 >
                   Load the saved version

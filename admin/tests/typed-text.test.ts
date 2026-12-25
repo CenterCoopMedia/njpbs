@@ -41,6 +41,15 @@ describe("typedText", () => {
     expect(typedText({ title: "NJ PBS", credit: "NJ PBS" }, { title: "Studio", credit: "NJ PBS" })).toBe("NJ PBS");
   });
 
+  it("finds a typed address inside a link target, and leaves out dates, sizes and other choices", () => {
+    const link = (href: string) => ({ links: [{ id: "a", label: "Guide", target: { type: "href", href } }] });
+    expect(typedText(link("https://example.org/new/"), link("https://example.org/old/"))).toBe("https://example.org/new/");
+    const booking = { advertiser: "Acme", spots: ["rail"], sites: ["njpbs"], startsAt: "2026-12-01T00:00:00Z", inArticleSize: "rectangle" };
+    expect(typedText(
+      { ...booking, spots: ["rail", "in-article"], sites: ["spotlight"], startsAt: "2027-01-01T00:00:00Z", inArticleSize: "mobile" }, booking,
+    )).toBe("");
+  });
+
   it("returns nothing when only a choice changed", () => {
     expect(typedText({ on: true, rightsStatus: "complete", photoId: "x" }, { on: false, rightsStatus: "open" })).toBe("");
     expect(typedText(undefined, null)).toBe("");

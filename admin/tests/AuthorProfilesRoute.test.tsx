@@ -761,7 +761,23 @@ describe("staff profiles admin route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reload staff profiles" }));
     confirmLoadSaved("Interim director");
     expect(await screen.findByLabelText("Job title")).toHaveValue("News director");
-    expect(screen.queryByText("Someone else changed this profile")).not.toBeInTheDocument();
+    expect(screen.queryByText("This profile changed after you opened it")).not.toBeInTheDocument();
+  });
+
+  it("reads a profile from a later page of the list on its own after a conflict", async () => {
+    await renderWithProfiles();
+    mocks.cmsAdminUpdateAuthorProfile.mockRejectedValueOnce(new HttpError(409, "Profile was changed by someone else"));
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Interim director" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    const authorId = adminProfile().authorId;
+    mocks.cmsListAuthorProfiles
+      .mockResolvedValueOnce({ success: true, profiles: [adminProfile({ authorId: "au_1", displayName: "Jordan Avery" })], nextCursor: "au_1" })
+      .mockResolvedValueOnce({ success: true, profiles: [adminProfile({ jobTitle: "News director" })], nextCursor: null });
+    fireEvent.click(await screen.findByRole("button", { name: "Reload staff profiles" }));
+    confirmLoadSaved("Interim director");
+    expect(await screen.findByLabelText("Job title")).toHaveValue("News director");
+    expect(mocks.cmsListAuthorProfiles).toHaveBeenLastCalledWith(expect.anything(), { authorId });
   });
 
   it("shows a staff member's photo in the roster and initials without one", async () => {

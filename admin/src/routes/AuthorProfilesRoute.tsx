@@ -27,6 +27,7 @@ import type { AuthorPhotoRightsBasis } from "../../../packages/content-core/src/
 import {
   authorProfileFormChanged,
   authorProfileFormFromProfile,
+  authorProfileFormText,
   emptyAuthorProfileForm,
   validateAuthorProfileForm,
   type AuthorProfileFieldName,
@@ -169,10 +170,15 @@ function AuthorProfilesSurface() {
           ? await cmsListAuthorProfiles(token, { authorId: linkedAuthorId })
           : await cmsListAuthorProfiles(token);
         const openId = linkedAuthorId ?? reopenAuthorId;
-        const profile = openId ? response.profiles.find((entry) => entry.authorId === openId) : undefined;
+        let profile = openId ? response.profiles.find((entry) => entry.authorId === openId) : undefined;
+        // A profile from a later page of the list is not in this answer, so it is read on its own.
+        if (!profile && openId && !linkedAuthorId) {
+          const own = await cmsListAuthorProfiles(token, { authorId: openId });
+          profile = own.profiles.find((entry) => entry.authorId === openId);
+        }
         if (linkedAuthorId && !profile) throw new Error("That author profile could not be found.");
         if (profile) open(profile);
-        // A profile from a later page of the list is not in this answer. Its old text must not stay open.
+        // A profile that no longer exists must not stay open with its old text.
         else if (openId) setSelected(null);
         setProfiles(response.profiles);
         setLinkableUsers(response.linkableUsers ?? []);
@@ -690,8 +696,8 @@ function AuthorProfilesSurface() {
                 <LoadSavedVersion
                   disabled={busy}
                   unsaved={dirty}
-                  draft={values}
-                  saved={baseline}
+                  draft={authorProfileFormText(values)}
+                  saved={authorProfileFormText(baseline)}
                   onLoad={() => heldPhoto.guard(reloadProfile)}
                 >
                   Reload staff profiles

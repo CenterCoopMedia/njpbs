@@ -5,7 +5,13 @@
 // such as a type or a color is not text that a person typed, and a copy of it helps nobody.
 
 const CHOICE =
-  /^(id|key|type|kind|variant|layout|align|alignment|style|size|tone|color|position|target|rel)$|Ids?$|[sS]tatus$/;
+  /^(id|key|type|kind|variant|layout|align|alignment|style|size|tone|color|position|target|rel|src|spots|sites|contentTypes|mimeType|rightsBasis)$|(Ids?|At|Size|Color|[sS]tatus)$/;
+
+/** Only a word or a list of words can be a choice. Under the same name, an object can hold typed text. */
+function isChoice(key: string, value: unknown): boolean {
+  const words = Array.isArray(value) ? value : [value];
+  return CHOICE.test(key) && words.every((word) => typeof word === "string");
+}
 
 type Fields = Record<string, unknown>;
 
@@ -33,7 +39,7 @@ function collect(value: unknown, into: string[]): string[] {
   } else if (value && typeof value === "object") {
     const line = inlineText(value as Fields);
     if (line !== null) return collect(line, into);
-    for (const [key, item] of Object.entries(value)) if (!CHOICE.test(key)) collect(item, into);
+    for (const [key, item] of Object.entries(value)) if (!isChoice(key, item)) collect(item, into);
   }
   return into;
 }
@@ -45,7 +51,7 @@ function isFields(value: unknown): value is Fields {
 /** Fields are compared by name. The items of a list can move, so a list is compared as a whole. */
 function changed(draft: unknown, saved: unknown): string[] {
   if (isFields(draft) && isFields(saved)) {
-    return Object.entries(draft).flatMap(([key, value]) => (CHOICE.test(key) ? [] : changed(value, saved[key])));
+    return Object.entries(draft).flatMap(([key, value]) => (isChoice(key, value) ? [] : changed(value, saved[key])));
   }
   const known = new Set(collect(saved, []));
   return collect(draft, []).filter((text) => !known.has(text));
