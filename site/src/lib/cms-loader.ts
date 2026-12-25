@@ -31,6 +31,7 @@ import {
 } from "../../../packages/content-core/src/content-model.ts";
 import { type SectionId } from "../../../packages/content-core/src/editor-admin.ts";
 import type { DatasetFigures } from "../../../packages/content-core/src/dataset-figures.ts";
+import { cmsImageThumbnails } from "../../../packages/content-core/src/cms-image-variants.ts";
 import {
   isAvailablePageSlug,
   isPublicPageId,
@@ -207,7 +208,9 @@ interface CmsFirestoreCollection {
 
 interface CmsFirestoreReadTransaction {
   get: (query: CmsFirestoreCollection | HistoryQuery) => Promise<{ docs: CmsFirestoreDocumentSnapshot[] }>;
-  getAll: (...refs: CmsFirestoreDocumentReference[]) => Promise<CmsFirestoreDocumentSnapshot[]>;
+  getAll: (
+    ...refs: (CmsFirestoreDocumentReference | { fieldMask: string[] })[]
+  ) => Promise<CmsFirestoreDocumentSnapshot[]>;
 }
 
 interface CmsFirestoreDatabase {
@@ -435,6 +438,30 @@ export async function readCmsContentFromDatabase(
   };
 }
 
+/** The public media record has no thumbnails. Only the library record names them, so without this read each list card
+ * loads its original photo (#2241). `cmsImageThumbnails` admits only the files of the same public original. */
+async function withImageThumbnails(
+  assets: CmsPublicAsset[],
+  getAll: (
+    refs: (CmsFirestoreDocumentReference | { fieldMask: string[] })[],
+  ) => Promise<CmsFirestoreDocumentSnapshot[]>,
+  database: CmsFirestoreDatabase,
+): Promise<CmsPublicAsset[]> {
+  const images = assets.filter((asset) => asset.mimeType?.startsWith("image/"));
+  if (images.length === 0) return assets;
+  const library = database.collection("media_assets");
+  const records = await getAll([
+    ...images.map((asset) => library.doc(asset.id)),
+    { fieldMask: ["animated", "thumbnails"] },
+  ]);
+  const byId = new Map(records.filter((record) => record.exists).map((record) => [record.id, record.data()]));
+  return assets.map((asset) => {
+    const { animated, thumbnails: stored } = byId.get(asset.id) ?? {};
+    const thumbnails = animated === false ? cmsImageThumbnails({ ...asset, thumbnails: stored }) : [];
+    return thumbnails.length ? { ...asset, thumbnails } : asset;
+  });
+}
+
 export async function readPublicArtifactContentFromDatabase(
   database: CmsFirestoreDatabase & HistoryDatabase,
   request: Pick<PublicArtifactBuildRequest, "buildBatchId" | "commitSha"> &
@@ -642,12 +669,13 @@ export async function readPublicArtifactContentFromDatabase(
       ) {
         throw new Error("The exact public media read is incomplete");
       }
-      const assets = assetSnapshots
+      const publicAssets = assetSnapshots
         .filter((snapshot) => snapshot.exists)
         .map((snapshot) => ({
           id: snapshot.id,
           ...snapshot.data(),
         })) as CmsPublicAsset[];
+      const assets = await withImageThumbnails(publicAssets, (refs) => transaction.getAll(...refs), database);
       return {
         pages,
         posts,
