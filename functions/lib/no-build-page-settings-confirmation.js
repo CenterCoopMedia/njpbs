@@ -899,10 +899,12 @@ async function provePageConsumers({
   );
 }
 
-/** The lists and files of a card update are not complete, so a newer site update can still interrupt it. Its row stays
- * on the scan until then, also when its Page, Home and Post proof passed first. */
+/** The lists and files of a card update are not complete, so a newer site update can interrupt it, or did. Its row
+ * stays on the scan until they are complete or another row replaces it, whatever its Page, Home and Post proof says. */
 const cardFilesOpen = (queue) =>
-  Boolean(queue.libraryCardPublication) && ["pending", "publishing"].includes(queue.status);
+  Boolean(queue.libraryCardPublication) &&
+  (["pending", "publishing", "failed"].includes(queue.status) ||
+    Boolean(require("./no-build-library-card-publication").libraryCardReceipt(queue).waitingForNewerContext));
 
 // A settings or library card publication can settle before its consumers confirm, and it leaves the aggregate
 // alias list when the shared context moves on. Its marker keeps it on this bounded scan until its receipts are
@@ -1004,12 +1006,13 @@ async function confirmPendingContextConsumers({
           );
         });
         const done =
-          !interrupted &&
-          (queue.status === "cancelled" ||
-            ended ||
-            replaced ||
-            (receipted && !cardFilesOpen(queue)) ||
-            publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha);
+          replaced ||
+          (!interrupted &&
+            !cardFilesOpen(queue) &&
+            (queue.status === "cancelled" ||
+              ended ||
+              receipted ||
+              publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha));
         transaction.update(row.ref, {
           consumerConfirmationPendingAt: done ? FieldValue.delete() : FieldValue.serverTimestamp(),
         });

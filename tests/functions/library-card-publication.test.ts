@@ -8,6 +8,7 @@ import { initialPublicDeploymentPointer } from "../../functions/lib/public-deplo
 import cards from "../../functions/lib/no-build-library-card-publication.js";
 import confirmations from "../../functions/lib/no-build-page-settings-confirmation.js";
 import { enqueuePublicContextInTransaction } from "../../functions/lib/public-context-publication.js";
+import { proofKey } from "../../functions/lib/page-consumer-proof.js";
 import { publicationTarget } from "../../functions/lib/publication-target.js";
 import { Timestamp } from "firebase-admin/firestore";
 import { exportRecordCards } from "../../site/src/lib/record-card-resolution";
@@ -126,14 +127,16 @@ describe("build-free approved library publication", () => {
     expect((await db.doc("system/publicDeployment/contexts/public").get()).data()?.revision).toBe(10);
   }, 60_000);
 
-  it("continues an interrupted card whose page proof passed before its files were built", async () => {
+  it.each(["pending", "failed"])("continues a %s card whose page proof passed before a newer update replaced its files", async status => {
     const first = (await invoke("sponsor")).body.publication.queueId;
     const { rendererSha, contextRevision, contextDigest } = (await cardRow(first)).libraryCardPublication;
     const receipt = { rendererSha, contextRevision, contextDigest, verifiedAt: Date.now() };
-    await db.doc(`cmsPublishQueue/${first}`).update({ consumerReceipts: { pages: receipt, home: receipt, posts: receipt } });
+    await db.doc(`cmsPublishQueue/${first}`).update({ status, consumerReceipts: { pages: receipt, home: receipt, posts: receipt } });
+    await db.doc(`cmsPublishQueue/${first}/confirmation/page-consumers`).set({ key: proofKey(await cardRow(first)), status: "verified" });
     await scan();
-    expect(await cardRow(first)).toMatchObject({ status: "pending", consumerConfirmationPendingAt: expect.anything() });
+    expect(await cardRow(first)).toMatchObject({ status, consumerConfirmationPendingAt: expect.anything() });
     await invoke("newsletter");
+    expect(await cardRow(first)).toMatchObject({ status: "cancelled", error: "public_context_superseded" });
     await completeContext();
     await scan();
     const { successorOperationId } = await cardRow(first);
