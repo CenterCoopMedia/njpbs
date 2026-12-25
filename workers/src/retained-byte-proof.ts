@@ -61,7 +61,7 @@ export type RetainedProofOwnerContext = {
   /** The owner calls store only after its existing final authority gate. */
   lastGood: PublicContentLastGood;
   /** Nonce-scoped keys force fresh reads while preserving the real cache/purges. */
-  cache: Pick<Cache, "match" | "put">;
+  cache: Pick<Cache, "match" | "put" | "delete">;
   /** Unique per fetch, so owners cannot join another request's cache witness. */
   authorityScope: object;
 };
@@ -274,7 +274,7 @@ export function createRetainedByteProofHandler({
   deployment: RetainedDeployment;
   key: CryptoKey;
   store: ContentStore;
-  cache: Pick<Cache, "match" | "put">;
+  cache: Pick<Cache, "match" | "put" | "delete">;
   serve(request: Request, proof?: RetainedProofOwnerContext): Promise<Response>;
   now?: () => number;
 }) {
@@ -340,6 +340,7 @@ export function createRetainedByteProofHandler({
             cache: {
               match: (request) => cache.match(scopedKey(request)),
               put: (request, response) => cache.put(scopedKey(request), response),
+              delete: (request) => cache.delete(scopedKey(request)),
             },
           });
           const owner = originAuthority(origin, url.pathname, deployment);

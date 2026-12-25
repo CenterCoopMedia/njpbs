@@ -111,6 +111,23 @@ async function htmlPages(directory, prefix = "") {
   return pages.sort();
 }
 
+const MISSING_FILE_REPORT = "console.error(`Failed to load the index chunk ${url}:\n${e?.toString()}`);";
+
+/**
+ * Pagefind writes a line to the console when an index or filter file does not load, and then searches without that
+ * file. The reader sees "No results" for a word that has results (#2466). With this change the search fails, so the
+ * page can try again or say that the search did not load.
+ */
+export function searchThatNeedsItsFiles(files) {
+  return files.map((file) => {
+    if (file.path !== "pagefind.js" && file.path !== "pagefind-worker.js") return file;
+    const parts = Buffer.from(file.content).toString("utf8").split(MISSING_FILE_REPORT);
+    if (parts.length !== 2)
+      throw new Error(`pagefind: ${file.path} no longer reports a missing index file as expected`);
+    return { ...file, content: Buffer.from(parts.join(`${MISSING_FILE_REPORT}throw e;`)) };
+  });
+}
+
 /** Writes the files of the search. Without a whole pagefind-entry.json the search of the site does not start. */
 export async function writeSearchFiles(directory, files) {
   for (const { path: name, content } of files) {
@@ -195,7 +212,7 @@ export async function buildSearchIndex(directory = distDir) {
   if (fileErrors?.length) {
     throw new Error(`pagefind: could not make the index: ${fileErrors.join("; ")}`);
   }
-  await writeSearchFiles(path.join(directory, "pagefind"), files);
+  await writeSearchFiles(path.join(directory, "pagefind"), searchThatNeedsItsFiles(files));
 
   await pagefind.close();
 }

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Search no longer says \"No results\" when a file is missing",
+  "body": "For some seconds after an item was published or withdrawn, a search on the public site could say \"No results\" for words that have results. The search now tries again with the new search files. If they do not load either, the page says that the search could not load.",
+  "prs": []
+}

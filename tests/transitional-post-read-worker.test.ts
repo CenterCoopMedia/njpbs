@@ -38,6 +38,10 @@ function cacheBoundary(fail = false, failWrites = false) {
       if (fail || failWrites) throw new Error("Cache unavailable");
       entries.set(key instanceof Request ? key.url : String(key), response);
     },
+    async delete(key: RequestInfo | URL) {
+      if (fail) throw new Error("Cache unavailable");
+      return entries.delete(key instanceof Request ? key.url : String(key));
+    },
     purge(tag: string) {
       for (const [key, value] of entries) if (value.headers.get("Cache-Tag")?.split(",").includes(tag)) entries.delete(key);
     },
@@ -860,6 +864,29 @@ describe("transitional public Post authority", () => {
     expect(h.calls.every(call => call.path === pathname)).toBe(true);
   });
 
+
+  it.each([true, false])("reads the search entry file again after an old index file is gone (cache answers: %s)", async answers => {
+    const cache = cacheBoundary();
+    const h = harness(cache);
+    if (!answers) cache.delete = async () => { throw new Error("Cache unavailable"); };
+    let present = "old";
+    const file = (status: number, text: string): NoBuildPostReply => ({ kind: "background", status, bytes: btoa(text), headers: {
+      "x-njpbs-public-context-revision": "1", "x-njpbs-background-renderer-sha": rendererSha,
+      "x-njpbs-background-context-sha256": "b".repeat(64), "x-njpbs-background-purge-tag": "njpbs-post-background",
+    } });
+    h.authority(async name => name === "/pagefind/pagefind-entry.json" ? file(200, present)
+      : name === `/pagefind/index/en_${present}.pf_index` ? file(200, "words") : { kind: "pass" });
+    h.assets(404);
+    const entry = async () => (await h.request(h.worker(), "/pagefind/pagefind-entry.json"))!.text();
+    expect(await entry()).toBe("old");
+    await h.drain();
+    present = "new";
+    expect((await h.request(h.worker(), "/pagefind/index/en_new.pf_index"))!.status).toBe(200);
+    expect(await entry()).toBe("old");
+    expect((await h.request(h.worker(), "/pagefind/index/en_old.pf_index"))!.status).toBe(404);
+    expect(await entry()).toBe(answers ? "new" : "old");
+    await h.drain();
+  });
 
   it("marks only the authority reads that renew a stored answer", async () => {
     const h = harness();
