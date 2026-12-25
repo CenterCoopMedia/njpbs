@@ -4,6 +4,8 @@ import {
   type DonatePortalSignal,
 } from "../../site/src/lib/donate-degradation";
 import { donateUrl } from "../../packages/content-core/src/launch-fallback";
+import { withinReleaseDeadline } from "../../cms-api/src/public-release-rate-control";
+import type { DonationHealth } from "../../cms-api/src/rate-limiter";
 import { bytesDigest } from "../../packages/content-core/src/public-release-routing";
 
 const CONTACT_PATH = "/contact/";
@@ -18,6 +20,7 @@ const REFRESH_MS = 15_000;
 const DOCUMENT_VALIDATORS = ["if-none-match", "if-modified-since", "range", "if-range"];
 const HTML_DIGEST = "x-njpbs-html-sha256";
 type HealthContext = Pick<ExecutionContext, "waitUntil">;
+type AskDonationHealth = () => Promise<DonationHealth>;
 type ReadDonationHealth = (ctx: HealthContext) => DonatePortalSignal | null;
 
 function donationDocumentRequest(request: Request): Request {
@@ -35,13 +38,11 @@ function signalFor(status: unknown): DonatePortalSignal | null {
   return null;
 }
 
-/** All Worker copies in one data center share the answer of the health function for as long as it is valid there. */
+/** The content service holds one answer for the site. Each data center keeps it for the time that is left. */
 export function createDonationHealthReader(
-  projectId: string,
   origin: string,
   sharedCache: () => Pick<Cache, "match" | "put"> = () => caches.default,
-): ReadDonationHealth {
-  const endpoint = `https://us-central1-${projectId}.cloudfunctions.net/donationHealth`;
+): (ctx: HealthContext, ask: AskDonationHealth) => DonatePortalSignal | null {
   const key = `${origin}/__donation-health/v1`;
   let cached: { signal: DonatePortalSignal | null; validUntil: number } | undefined;
   let pending: Promise<void> | undefined;
@@ -58,26 +59,21 @@ export function createDonationHealthReader(
     return undefined;
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(ask: AskDonationHealth): Promise<void> {
     cached = (await readShared()) ?? cached;
     if (cached && cached.validUntil > Date.now()) return;
     let signal: DonatePortalSignal | null = null;
     let validUntil = Date.now() + FAILURE_MS;
     try {
-      const response = await fetch(endpoint, {
-        headers: { Accept: "application/json" },
-        redirect: "manual",
-        signal: AbortSignal.timeout(2_000),
-      });
-      const answer = response.ok ? ((await response.json()) as { status?: unknown; validMs?: unknown }) : undefined;
-      signal = signalFor(answer?.status);
-      const validMs = Number(answer?.validMs);
+      const answer = await withinReleaseDeadline(performance.now() + 3_000, ask);
+      signal = signalFor(answer.status);
+      const validMs = answer.validMs;
       if (signal && validMs > 0) {
         validUntil = Date.now() + Math.min(validMs, MAX_VALID_MS);
         await sharedCache().put(
           key,
           Response.json(
-            { status: answer!.status, validUntil },
+            { status: answer.status, validUntil },
             { headers: { "cache-control": `public, max-age=${Math.ceil((validUntil - Date.now()) / 1000)}` } },
           ),
         );
@@ -88,10 +84,10 @@ export function createDonationHealthReader(
     cached = { signal, validUntil };
   }
 
-  return (ctx) => {
+  return (ctx, ask) => {
     const validUntil = cached?.validUntil ?? 0;
     if (validUntil <= Date.now() && !pending) {
-      pending = refresh().finally(() => {
+      pending = refresh(ask).finally(() => {
         pending = undefined;
       });
       ctx.waitUntil(pending);

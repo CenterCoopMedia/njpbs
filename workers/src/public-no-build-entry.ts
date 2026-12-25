@@ -50,10 +50,9 @@ type PublicEnv = Omit<Env, "CMS_API"> & {
   CF_VERSION_METADATA?: WorkerVersionMetadata;
 };
 type Target = ReturnType<typeof publicationTarget>;
-const donationHealthFor = ({ projectId, origin }: Target) => createDonationHealthReader(projectId, origin);
 const donationHealth = {
-  production: donationHealthFor(publicationTarget("production")),
-  development: donationHealthFor(publicationTarget("development")),
+  production: createDonationHealthReader(publicationTarget("production").origin),
+  development: createDonationHealthReader(publicationTarget("development").origin),
 };
 
 export default {
@@ -71,7 +70,7 @@ export default {
           await serveDonationDocument(
             request,
             (document) => serve(document, env, ctx, target, false),
-            donationHealth[target.environment],
+            (health) => donationHealth[target.environment](health, () => env.CMS_API.getDonationHealth()),
             ctx,
           ),
         ),

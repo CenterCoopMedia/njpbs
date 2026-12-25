@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CmsRateLimiter } from "../src/rate-limiter";
 
 function limiter(name: string) {
@@ -82,5 +82,49 @@ describe("CmsRateLimiter", () => {
       ),
     );
     expect(rejection).toBe("Rate limit cost must be a whole number within capacity");
+  });
+});
+
+describe("the one donation answer of the site", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function upstream(reply: () => Response) {
+    const calls = vi.fn<typeof fetch>(async () => reply());
+    vi.stubGlobal("fetch", calls);
+    return calls;
+  }
+
+  it("asks the function once for all data centers, also after the object leaves memory", async () => {
+    const calls = upstream(() => Response.json({ status: "timeout", validMs: 60_000 }));
+    const answers = await Promise.all(Array.from({ length: 8 }, () => limiter("donation-shared").donationHealth()));
+    await evictDurableObject(limiter("donation-shared"));
+    answers.push(await limiter("donation-shared").donationHealth());
+
+    for (const answer of answers) {
+      expect(answer.status).toBe("timeout");
+      expect(answer.validMs).toBeGreaterThan(0);
+      expect(answer.validMs).toBeLessThanOrEqual(60_000);
+    }
+    expect(calls).toHaveBeenCalledOnce();
+    expect(String(calls.mock.calls[0][0])).toBe("https://us-central1-njpbs-site.cloudfunctions.net/donationHealth");
+  });
+
+  it("asks again after the time that the function gave", async () => {
+    let status = "error";
+    const calls = upstream(() => Response.json({ status, validMs: 20 }));
+    await expect(limiter("donation-ended").donationHealth()).resolves.toMatchObject({ status: "error" });
+    status = "reachable";
+    await vi.waitFor(async () =>
+      expect(await limiter("donation-ended").donationHealth()).toMatchObject({ status: "reachable" }),
+    );
+    expect(calls.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("gives no observation, and holds it for five seconds, when the function fails", async () => {
+    const calls = upstream(() => new Response(null, { status: 503 }));
+    const answer = await limiter("donation-failed").donationHealth();
+    await limiter("donation-failed").donationHealth();
+    expect(answer).toEqual({ status: null, validMs: 5_000 });
+    expect(calls).toHaveBeenCalledOnce();
   });
 });

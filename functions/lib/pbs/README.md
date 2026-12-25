@@ -38,9 +38,11 @@ answers with one status: `reachable`, `timeout`, `forbidden`, `rateLimited` or
 the HTTP status and content type. Each instance shares a probe across concurrent
 readers and caches success for 60 seconds and failure for 10 seconds.
 
-The public Worker refreshes the status in the background, with one concurrent
-read per isolate. Page responses use the last observation for up to 30 seconds
-while it refreshes. During a confirmed outage it rewrites the published
+One Durable Object in the CMS API Worker holds the answer for the whole site and
+asks the function only when a page request needs a new one. The public Worker
+reads it in the background, with one concurrent read per isolate, and each data
+center keeps it for the time that is left. Page responses use the last
+observation for up to 15 seconds after it ends while the Worker refreshes. During a confirmed outage it rewrites the published
 donation anchors to the station's contact page and renders a giving-help notice.
 A cold Worker or an unavailable health service leaves the original links in
 place until it has a usable observation.

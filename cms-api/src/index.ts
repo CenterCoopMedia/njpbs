@@ -29,7 +29,7 @@ import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
-import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
+import { CmsRateLimiter, type ConsumeResult, type DonationHealth } from "./rate-limiter";
 import {
   handleSpotlightFiles,
   handleSpotlightPodcast,
@@ -390,6 +390,10 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         retryAfterSeconds: error instanceof ReleaseRateRefusal ? error.retryAfterSeconds : 1,
       };
     }
+  }
+  /** Private binding only. All visitors of the site share one answer about the PBS donation form. */
+  async getDonationHealth(): Promise<DonationHealth> {
+    return this.env.RATE_LIMITERS.getByName("donation-health").donationHealth();
   }
   /** Private binding only. The default HTTP router exposes no selector mode. */
   async getReleaseSelector(budgetMs = 3_000, proof = false): Promise<SelectorReceipt> {
