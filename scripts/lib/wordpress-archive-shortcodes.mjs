@@ -225,13 +225,16 @@ function chartFrames(html) {
     );
 }
 
-/** The frame of an old Tableau chart. Its code draws the chart with a script. */
+/**
+ * The frame of an old Tableau chart. Its code draws the chart with a script. The code names a workbook and
+ * its sheet in "name", or "shared" and an id in "path".
+ */
 const tableauFrames = (html) =>
-  html.replace(/<div class='tableauPlaceholder'[\s\S]*?<\/object>\s*<\/div>/g, (code) => {
-    // The first is a workbook and its sheet, the second is "shared" and an id.
-    const [, kind, chart] = /<param\s+name='(name|path)'\s+value='([^']+)'/.exec(code);
-    return `<iframe src="https://public.tableau.com/${kind === "name" ? "views/" : ""}${chart}"></iframe>`;
-  });
+  html.replace(
+    /<div class='tableauPlaceholder'(?:(?!<\/object>)[\s\S])*?<param\s+name='(name|path)'\s+value='([^']+)'[\s\S]*?<\/object>\s*<\/div>/g,
+    (code, kind, chart) =>
+      `<iframe src="https://public.tableau.com/${kind === "name" ? "views/" : ""}${chart}"></iframe>`,
+  );
 
 /** The videos and recordings of old Flash codes, which browsers no longer run. */
 const flashPlayers = (html) =>

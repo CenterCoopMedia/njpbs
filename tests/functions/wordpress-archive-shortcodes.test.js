@@ -214,6 +214,8 @@ it("links to an old Tableau chart, unless the list of lost players has its addre
     type: "text", text: "Embedded content (public.tableau.com)",
     marks: [{ type: "link", attrs: { href: `https://public.tableau.com/${chart}` } }],
   }]));
+  // A code without the name of its chart stays out, and the story loads.
+  expect(convert(story("1", { html: `<p>One.</p>${code("")}` })).blocks).toHaveLength(1);
   const banner = photo("9", "2020/07/banner.jpg");
   const alone = convert(story("1", {
     html: `<img src="${banner.attachmentUrl}" alt="">[custom_html id="1"]`, meta: { _custom_html_embed_0_html: lost },
