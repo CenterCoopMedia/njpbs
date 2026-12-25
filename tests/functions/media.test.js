@@ -1450,7 +1450,7 @@ describe("cmsUploadMedia", () => {
     const owner = { ...(operation ? { operation } : {}), state: "purging", assetId: "asset-old", attemptId: "old-attempt", purgeEntryId: "asset:asset-old", leaseExpiresAt: "2026-07-01T12:15:00.000Z" };
     await ownerRef.set(owner);
     const refused = await invoke(handler({ storage: memoryStorage(), mintId: ids("asset-new", "upload-attempt") }).run);
-    expect(refused.statusCode).toBe(409);
+    expect(refused.statusCode).toBe(503);
     expect(refused.body).toMatchObject({ error: "This file is in use somewhere else. Try again in a few minutes.", retryable: true });
     expect((await ownerRef.get()).data()).toEqual(owner);
   });
@@ -1496,7 +1496,7 @@ describe("cmsUploadMedia", () => {
     }).run);
 
     const refused = await uploadAt("2026-08-13T12:14:00.000Z");
-    expect(refused.statusCode).toBe(409);
+    expect(refused.statusCode).toBe(503);
     expect(refused.body).toMatchObject({
       error: "This file is in use somewhere else. Try again in a few minutes.",
       retryable: true,

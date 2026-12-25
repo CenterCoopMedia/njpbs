@@ -676,7 +676,7 @@ async function reserveHashOwner({
       }
       if (owner.operation === "replacement" || owner.state === "purging") {
         if (!mediaReservationEnded(owner, nowDate.getTime())) {
-          throw new MediaRequestError("This file is in use somewhere else. Try again in a few minutes.", 409, {
+          throw new MediaRequestError("This file is in use somewhere else. Try again in a few minutes.", 503, {
             retryable: true,
           });
         }

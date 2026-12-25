@@ -22,7 +22,7 @@ function mediaReservationEnded(owner, now) {
  * its time limit, leaves the claim behind: it can never commit after its lease, so the image is free again.
  */
 function mediaReplacementRuns(snapshot) {
-  return mediaClaimRuns(snapshot?.data());
+  return Boolean(snapshot?.exists) && mediaClaimRuns(snapshot.data());
 }
 
 module.exports = { mediaClaimRuns, mediaReplacementRef, mediaReplacementRuns, mediaReservationEnded };
