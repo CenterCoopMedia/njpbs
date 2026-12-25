@@ -624,4 +624,27 @@ describe("an interrupted video upload", () => {
     expect(vi.mocked(postFunction).mock.calls.map(([, , body]) => (body as { requestId: string }).requestId)).toEqual(["row-1", "row-1", "row-1"]);
     expect(onWait).toHaveBeenCalledTimes(2);
   });
+
+  it("takes a security check that cannot finish for the connection only after a request was sent", async () => {
+    const stalled = () => new RequestNotDispatchedError(new Error("The security check did not finish."));
+    const start = () => startVideoUpload("token", "video-library", file(), { name: "news" }, { requestId: "row-1" });
+    vi.mocked(postFunction).mockRejectedValueOnce(stalled());
+    await expect(start()).rejects.toThrow(RequestNotDispatchedError);
+    vi.mocked(postFunction).mockRejectedValueOnce(lost()).mockRejectedValueOnce(stalled()).mockResolvedValueOnce({ success: true, upload: session });
+    const started = start();
+    await seconds(10);
+    await expect(started).resolves.toMatchObject({ upload: session });
+  });
+
+  it("says that it checks the stored parts after a wait", async () => {
+    const { state, send, result } = newsroom();
+    state.stored.set(1, btoa("0"));
+    state.cut = true;
+    const said: string[] = [];
+    send({ onWait: (message: string) => said.push(message), onPhase: (phase: string) => said.push(phase), onProgress: (bytes: number) => said.push(`${bytes / PART} parts`) });
+    await seconds(1);
+    state.cut = false;
+    await until(() => result.value !== undefined, 60);
+    expect(said.slice(0, 4)).toEqual([RECONNECTING_MESSAGE, "checking", "1 parts", "uploading"]);
+  });
 });

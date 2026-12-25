@@ -1,6 +1,6 @@
 import { act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RequestNotDispatchedError } from "../src/lib/functions";
+import { HttpError, RequestNotDispatchedError } from "../src/lib/functions";
 import { resetUploadBatches } from "../src/lib/upload-batch-store";
 import { VideoTransferQueue } from "../src/lib/video-transfer-store";
 import {
@@ -226,6 +226,21 @@ describe("video transfer queue uncertain starts", () => {
     await waitFor(() => expect(row(queue, "failed.mp4").queued).toBe(true));
     expect(queue.getSnapshot().states[row(queue, "failed.mp4").id]?.error).toBeUndefined();
     expect(startVideoUpload).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps an uncertain start when a later try of the same run is refused", async () => {
+    vi.mocked(startVideoUpload).mockImplementationOnce(async (_token, _source, _file, _metadata, options) => {
+      options!.onWait!("The connection failed. Trying again.", new TypeError("The first answer was lost"));
+      throw new HttpError(403, "You cannot upload videos.");
+    });
+    const queue = await owningTab();
+    tabs.push(queue);
+    queue.addFiles([file("uncertain.mp4")]);
+    const id = row(queue, "uncertain.mp4").id;
+    queue.updateDraft(id, { name: "Uncertain interview" });
+    queue.resume(row(queue, "uncertain.mp4"));
+    await waitFor(() => expect(queue.getSnapshot().states[id]?.error).toBe("You cannot upload videos."));
+    expect(saved()).toEqual([expect.objectContaining({ name: "uncertain.mp4", startRequested: true })]);
   });
 
   it("keeps an uncertain start when a retry fails before request dispatch", async () => {

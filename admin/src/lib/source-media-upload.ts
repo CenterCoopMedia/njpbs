@@ -45,9 +45,15 @@ class ControlRequestTimeoutError extends VideoPartRequestError {
   }
 }
 
-/** What stopped a request, or null when the answer is final. */
-function interruptionOf(error: unknown): Interruption | null {
-  if (error instanceof RequestNotDispatchedError) return connectionFailed(error.cause) ? "unreachable" : null;
+/**
+ * What stopped a request, or null when the answer is final. After an earlier request of the same work left this
+ * browser, a security check that cannot finish is a connection that is not back yet.
+ */
+function interruptionOf(error: unknown, sentBefore: boolean): Interruption | null {
+  if (error instanceof RequestNotDispatchedError) {
+    if (connectionFailed(error.cause)) return "unreachable";
+    return sentBefore ? "failed" : null;
+  }
   if (error instanceof ControlRequestTimeoutError || connectionFailed(error)) return "unreachable";
   // The parts go to the video storage, and Boardwalk answered just before that. The next try asks Boardwalk again and
   // gets new addresses for the parts: an address ends after 15 minutes, for example while the computer sleeps.
@@ -275,8 +281,8 @@ type StartVideoUploadArgs = [
   options?: {
     requestId?: string;
     signal?: AbortSignal;
-    /** Says why the upload waits before it starts. */
-    onWait?: (message: string) => void;
+    /** Says why the upload waits before it starts, and which error stopped the last try. */
+    onWait?: (message: string, error: unknown) => void;
     collectionId?: string;
     replacement?: { assetId: string; expectedVersion: number; confirmed: true };
   },
@@ -290,8 +296,13 @@ export function startVideoUpload(...args: StartVideoUploadArgs) {
   checkVideoSize(args[2]);
   const { requestId, signal, onWait } = args[4] ?? {};
   const start = () => requestVideoUploadStart(...args);
+  let sent = false;
+  const interruption = (error: unknown) => {
+    sent ||= !(error instanceof RequestNotDispatchedError);
+    return interruptionOf(error, sent);
+  };
   return measureUsage(VIDEO_START_ACTIONS, signal, () =>
-    requestId === undefined ? start() : throughInterruptions(start, { signal, interruption: interruptionOf, onWait }),
+    requestId === undefined ? start() : throughInterruptions(start, { signal, interruption, onWait }),
   );
 }
 
@@ -403,16 +414,13 @@ export async function reportVideoUploadStopped(
  * from there, so nothing is sent twice after a lost answer.
  */
 export function transferVideo(request: TransferVideoRequest): Promise<VideoUploadResult> {
-  const { signal, onPhase, onWait } = request;
+  const { signal, onWait } = request;
   const run: TransferRun = { checksums: new Map(), answered: false, partsSent: 0 };
   let partsBefore = 0;
-  onPhase("checking");
   return measureUsage(VIDEO_TRANSFER_ACTIONS, signal, () =>
     throughInterruptions(() => transferVideoOnce(request, run), {
       signal,
-      // Once Boardwalk accepted this browser, a security check that cannot finish is a connection that is not back yet.
-      interruption: (error) =>
-        interruptionOf(error) ?? (run.answered && error instanceof RequestNotDispatchedError ? "failed" : null),
+      interruption: (error) => interruptionOf(error, run.answered),
       gotFurther: () => {
         const further = run.partsSent > partsBefore;
         partsBefore = run.partsSent;
@@ -474,6 +482,7 @@ async function transferVideoOnce(
     throw new UploadFileMismatchError(DIFFERENT_FILE_MESSAGE);
   }
   run.answered = true;
+  onPhase("checking");
   onSession(state);
   let version = state.version;
   const completed = new Map(state.completedParts.map((part) => [part.partNumber, part]));

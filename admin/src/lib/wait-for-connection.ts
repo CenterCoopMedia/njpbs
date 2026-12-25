@@ -43,7 +43,7 @@ export async function throughInterruptions<T>(
     interruption: (error: unknown) => Interruption | null;
     /** True when the work that just stopped did more than the one before it. */
     gotFurther?: () => boolean;
-    onWait?: (message: string) => void;
+    onWait?: (message: string, error: unknown) => void;
   },
 ): Promise<T> {
   let unreachable = 0;
@@ -56,16 +56,16 @@ export async function throughInterruptions<T>(
       if (!kind) throw error;
       if (gotFurther()) failed = 0;
       if (navigator.onLine === false) {
-        onWait?.(OFFLINE_MESSAGE);
+        onWait?.(OFFLINE_MESSAGE, error);
         await waitUntilOnline(signal);
         unreachable = 0;
       } else if (kind === "unreachable") {
-        onWait?.(RECONNECTING_MESSAGE);
+        onWait?.(RECONNECTING_MESSAGE, error);
         await delay(UNREACHABLE_SECONDS[Math.min(unreachable++, UNREACHABLE_SECONDS.length - 1)] * 1000, signal);
       } else {
         if (failed >= FAILED_SECONDS.length) throw error;
         unreachable = 0;
-        onWait?.(INTERRUPTED_MESSAGE);
+        onWait?.(INTERRUPTED_MESSAGE, error);
         await delay(FAILED_SECONDS[failed++] * 1000, signal);
       }
     }

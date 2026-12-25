@@ -574,7 +574,8 @@ export class VideoTransferQueue {
     let transferred = 0;
     let session = row.session;
     const collectionId = row.draft?.collection?.id;
-    const firstStart = row.startRequested === false;
+    // False when a request of this or an earlier run can have made a session on the server.
+    let neverStarted = row.startRequested === false;
     this.update(row.id, phase);
     const onWait = (message: string) => {
       phase = "reconnecting";
@@ -591,7 +592,10 @@ export class VideoTransferQueue {
           await startVideoUpload(this.getIdToken, this.sourceId, row, metadataFor(row), {
             requestId: row.id,
             signal: controller.signal,
-            onWait,
+            onWait: (message, error) => {
+              if (!(error instanceof RequestNotDispatchedError)) neverStarted = false;
+              onWait(message);
+            },
             ...(collectionId ? { collectionId } : {}),
           })
         ).upload;
@@ -672,7 +676,7 @@ export class VideoTransferQueue {
       if (
         !session &&
         (destinationUnavailable(error) ||
-          (firstStart &&
+          (neverStarted &&
             (error instanceof RequestNotDispatchedError ||
               error instanceof VideoUploadValidationError ||
               (error instanceof HttpError && [400, 403, 404, 413].includes(error.status)))))
