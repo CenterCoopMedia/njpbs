@@ -24,6 +24,7 @@ import bulkArchive from "../../functions/bulk-archive.js";
 import preview from "../../functions/preview.js";
 import audit from "../../functions/lib/audit.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
+import { datasetTable } from "../fixtures/dataset-table.js";
 import { electionBlock, electionRace } from "../fixtures/election-results.ts";
 import hubComposition from "../../functions/lib/data-hub-composition.js";
 import { hubReleaseBinding } from "../../site/src/lib/data-hub-figure-binding.ts";
@@ -1356,6 +1357,35 @@ describe("durable dataset correction refresh", () => {
     const [task] = [...(await ownerTasks(approved.body.dataset.refreshJobId)).values()];
     expect(task, task.error ?? "").toMatchObject({ status: "pending", error: null });
     expect(await shown()).toBe(5200);
+  });
+
+  it("moves a corrected table to its published Pages and Posts when the reader knows tables", async () => {
+    const approve = async (release, uses, before) => {
+      const saved = await saveDataset(release, before);
+      const reviewed = (await transition(saved, "review")).body.dataset;
+      const approved = await transition(reviewed, "approve", { expectedUseCount: uses });
+      expect(approved.status, approved.body.error).toBe(200);
+      return approved.body.dataset;
+    };
+    const table = datasetTable();
+    let record = await approve(table, 0);
+    const figure = await firestore.runTransaction((transaction) => datasetDependencies.readApprovedDatasetProjection({
+      firestore, transaction, datasetId: record.id, version: { mode: "latestApproved" }, tables: true }));
+    await seedPublishedOwners(record.id, record.approvedReleaseId, figure);
+    table.rows[0].values = [6050, 171986];
+    record = await approve({ ...table, changeKind: "correction", changeNote: "Corrected one town." }, 3, record);
+    const shown = async () => Promise.all([["cmsPosts", ownerIds.postA], ["cmsPosts", ownerIds.postB], ["cmsPages", ownerIds.page]]
+      .map(async ([collection, id]) => (await firestore.doc(`${collection}/${id}`).get()).data()
+        .published.datasetFigures.releases[0].rows[0].values[0]));
+    // The reader of version 1 cannot show a table, so nothing changes on the site.
+    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: record.refreshJobId, maxOwners: 5 });
+    expect(await shown()).toEqual([6047.98, 6047.98, 6047.98]);
+    for (const path of [postOwnership.CAPABILITY_PATH, pageOwnership.PAGE_CAPABILITY_PATH])
+      await db.doc(path).update({ dataFigureVersion: 2 });
+    const retried = await call({ action: "retry", id: record.id });
+    expect(retried.status, retried.body.error).toBe(200);
+    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: record.refreshJobId, maxOwners: 5 });
+    expect(await shown()).toEqual([6050, 6050, 6050]);
   });
 
   it("moves only latest-approved owners to a new release and withdraws every use after archive proof", async () => {

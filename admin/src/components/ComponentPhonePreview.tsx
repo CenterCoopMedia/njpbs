@@ -28,6 +28,7 @@ import electionResultsStyles from "../../../packages/content-core/src/election-r
 import { installApEmbedControls } from "../../../packages/content-core/src/ap-embed-controls";
 import countyComparisonStyles from "../../../packages/content-core/src/county-comparison.css?inline";
 import townLookupStyles from "../../../packages/content-core/src/town-lookup.css?inline";
+import lookupSearchStyles from "../../../packages/content-core/src/lookup-search.css?inline";
 import type { AdminBlock } from "../lib/block-factory";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { HomePreviewFrame } from "./HomePreviewFrame";
@@ -43,7 +44,7 @@ import "./ComponentPhonePreview.css";
 
 // Join the imported styles when a frame renders: their built chunk can run after this one.
 const previewStyles = () =>
-  `${blockStyles}\n${tableStyles}\n${shelfStyles}\n${linkCardStyles}\n${bioStyles}\n${electionResultsStyles}\n${countyComparisonStyles}\n${townLookupStyles}\nhtml, body { background: var(--color-surface-page); color: var(--color-text-on-surface); } #home-preview-root { padding: 16px; overflow-wrap: anywhere; } .cms-page__blocks { padding: 0; gap: 0; }`;
+  `${blockStyles}\n${tableStyles}\n${shelfStyles}\n${linkCardStyles}\n${bioStyles}\n${electionResultsStyles}\n${countyComparisonStyles}\n${townLookupStyles}\n${lookupSearchStyles}\nhtml, body { background: var(--color-surface-page); color: var(--color-text-on-surface); } #home-preview-root { padding: 16px; overflow-wrap: anywhere; } .cms-page__blocks { padding: 0; gap: 0; }`;
 
 function installAuthoredPreviewControls(root: HTMLElement): () => void {
   const disposeTables = installDataTableControls(root);

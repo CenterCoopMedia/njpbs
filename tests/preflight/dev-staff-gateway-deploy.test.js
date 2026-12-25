@@ -52,7 +52,8 @@ it('accepts only an optional Page renderer sealed to the same dev source', () =>
   for (const wrong of [{ ...page, text: 'e'.repeat(40) }, { ...page, type: 'secret_text' }, { ...page, name: 'unknown' }]) {
     expect(() => assertDevPublicWorkerBindings([...publicBindings, wrong], sha)).toThrow('exact reader bindings');
   }
-  expect(() => assertDevPublicWorkerBindings([...publicBindings, page, { ...dataFigures, text: '2' }], sha))
+  expect(() => assertDevPublicWorkerBindings([...publicBindings, page, { ...dataFigures, text: '2' }], sha)).not.toThrow();
+  expect(() => assertDevPublicWorkerBindings([...publicBindings, page, { ...dataFigures, text: '3' }], sha))
     .toThrow('exact reader bindings');
 });
 const staffHeaders = {

@@ -434,7 +434,10 @@ describe("public Worker candidate receipts", () => {
       noBuildPost: projected.noBuildPost, noBuildPage: projected.noBuildPage })).toMatchObject({
       noBuildPost: { dataFigureVersion: 1 }, noBuildPage: { dataFigureVersion: 1 },
     });
-    version.value.resources.bindings.find(binding => binding.name === "DATA_FIGURE_VERSION").text = "2";
+    const marker = version.value.resources.bindings.find(binding => binding.name === "DATA_FIGURE_VERSION");
+    marker.text = "2";
+    expect(projectCloudflareWorkerVersion(version.value, version.expected).noBuildPage).toMatchObject({ dataFigureVersion: 2 });
+    marker.text = "3";
     expect(() => projectCloudflareWorkerVersion(version.value, version.expected))
       .toThrow("data figure metadata is invalid");
   });
@@ -444,7 +447,8 @@ describe("public Worker candidate receipts", () => {
     const legacy = { schemaVersion: 2, rendererSha, servingEnabled: true, generation: 1 };
     expect(compatibility.supportsDataFigures(postState.validateCapability(legacy))).toBe(false);
     expect(compatibility.supportsDataFigures(postState.validateCapability({ ...legacy, dataFigureVersion: 1 }))).toBe(true);
-    expect(() => postState.validateCapability({ ...legacy, dataFigureVersion: 2 })).toThrow();
+    expect(postState.validateCapability({ ...legacy, dataFigureVersion: 2 }).dataFigureVersion).toBe(2);
+    expect(() => postState.validateCapability({ ...legacy, dataFigureVersion: 3 })).toThrow();
     const owner = { schemaVersion: 1, postId: "post", rendererSha, servingEnabled: true, generation: 1,
       operationId: "A".repeat(20), sourceVersion: 1, slug: "post", visible: true, ownedSlugs: ["post"],
       snapshotDigest: "b".repeat(64), datasetFiguresDigest: "c".repeat(64) };

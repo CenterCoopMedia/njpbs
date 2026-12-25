@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { DatasetPublicProjection } from "../../packages/content-core/src/data-figure";
 import type { DatasetFigures } from "../../packages/content-core/src/dataset-figures";
+import { publicTableRelease, type DatasetTableRelease } from "../../packages/content-core/src/datasets";
 import type { PageBlock } from "../../packages/content-core/src/content-model";
 import { createExternalContentManifest } from "../src/lib/external-content-feed";
 import { projectCmsPost, type CmsPostDoc } from "../src/lib/cms-posts-loader";
 import { projectPublishedPageRead } from "../src/lib/published-page-render";
 import { assertPublicArtifactBundle } from "../src/lib/public-artifact-bundle";
 import { now, publishedPageRead } from "./fixtures/published-pages/fixtures";
+import { datasetTable } from "../../tests/fixtures/dataset-table.js";
 
 const postNow = new Date("2026-10-21T12:00:00.000Z");
 
@@ -109,6 +111,35 @@ describe("frozen dataset figure projection", () => {
     expect(manifest.items[0].contentHtml).toContain("New Jersey employment rate");
     expect(manifest.items[0].contentHtml).toContain("<table>");
     expect(manifest.items[0].contentHtml).not.toContain("unavailable");
+  });
+
+  it("leaves a table with its search out of the external feed", () => {
+    const table = publicTableRelease({
+      datasetId: "jobs-rate",
+      releaseId: "september-2026",
+      revision: 2,
+      digest: "a".repeat(64),
+      approvedAt: "2026-10-20T14:00:00.000Z",
+      release: datasetTable() as DatasetTableRelease,
+    });
+    const intro: PageBlock = {
+      id: "intro",
+      type: "headline",
+      order: 1,
+      visible: true,
+      data: { text: "Taxes went up in most towns.", level: 2 },
+    };
+    const story = post({ ...figures(), releases: [table] });
+    (story.published as { blocks: PageBlock[] }).blocks = [block, intro];
+    const manifest = createExternalContentManifest({
+      site: "https://www.njpbs.org/",
+      posts: [projectCmsPost(story, { now: postNow })!],
+      programs: [],
+      authors: [],
+    });
+    expect(manifest.items[0].contentHtml).toContain("Taxes went up in most towns.");
+    expect(manifest.items[0].contentHtml).not.toContain("Absecon");
+    expect(manifest.items[0].contentHtml).toContain("https://www.njpbs.org/posts/a-data-story/");
   });
 
   it("fails closed on missing or private fields and renders a withdrawal note", () => {

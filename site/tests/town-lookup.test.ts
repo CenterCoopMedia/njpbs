@@ -198,7 +198,7 @@ describe("HTML fallback and progressive selection", () => {
 
   it("ships every figure in real tables with dated source links before scripts run", () => {
     expect(document.querySelectorAll("tbody tr")).toHaveLength(564);
-    expect(document.querySelector(".town-lookup__search")?.hasAttribute("hidden")).toBe(true);
+    expect(document.querySelector(".lookup-search")?.hasAttribute("hidden")).toBe(true);
     const headers = Array.from(document.querySelectorAll("thead th a"));
     expect(headers).toHaveLength(6);
     expect(headers.map((h) => h.textContent)).toEqual([

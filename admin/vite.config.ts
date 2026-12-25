@@ -249,9 +249,10 @@ export default defineConfig(({ mode }) => {
               }),
               // The dataset rules without the dataset dialogs. The group leaves the small files it
               // shares with the first load outside, so the first load does not take the rules (#2229).
+              // It has the search field that the town lookup shares, or the two chunks import each other.
               capturedGroup({
                 name: "dataset-contract",
-                test: /packages[\\/]content-core[\\/]src[\\/](?:datasets|data-figure(?:-render)?|dataset-figures)\.ts(?:\?.*)?$/,
+                test: /packages[\\/]content-core[\\/]src[\\/](?:datasets|data-figure(?:-render)?|dataset-figures|lookup-search-render)\.ts(?:\?.*)?$/,
                 priority: 30,
               }),
               // Secondary tabs and infrequent actions share one lazy facade.
