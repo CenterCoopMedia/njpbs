@@ -49,8 +49,8 @@ export function requestUnanswered(error: unknown): boolean {
     String((error as { code?: unknown } | null)?.code).startsWith("auth/")
   )
     return false;
-  // A pause of the service says so in its own words, before it changes anything.
-  if (error instanceof HttpError && error.status === 503 && typeof error.data.error === "string") return false;
+  // The server's own words are an answer, also with a 5xx status. A gateway page has none.
+  if (error instanceof HttpError && typeof error.data.error === "string") return false;
   return uploadUnanswered(error);
 }
 

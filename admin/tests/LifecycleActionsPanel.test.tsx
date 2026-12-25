@@ -329,6 +329,7 @@ describe("LifecycleActionsPanel", () => {
 
   it.each([
     ["the service says that it is paused", new HttpError(503, "Publishing is paused for a short update.", { error: "paused" })],
+    ["the server says that it could not do it", new HttpError(500, "The change could not be completed.", { error: "The change could not be completed." })],
     ["the request never left the browser", new RequestNotDispatchedError(new TypeError("Failed to fetch"))],
   ])("still says that publication did not start when %s", async (_name, error) => {
     render(<LifecycleActionsPanel baseVersion={44} collection="cmsPosts" documentId="post-1" status="approved"
