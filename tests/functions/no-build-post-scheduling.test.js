@@ -35,13 +35,13 @@ function run(deps = {}) {
     assertPublishReadyFn: offlineBuild, assertPublishedMediaSafeFn: offlineBuild,
     enqueuePublishFn: offlineBuild, reconcileStaleFn: async () => {}, ...deps })();
 }
-async function schedule(id, { baseVersion = 1, scheduleAt = due, nowAt = "2026-10-11T12:00:00.000Z", automation } = {}, deps = {}) {
+async function schedule(id, { baseVersion = 1, scheduleAt = due, nowAt = "2026-10-11T12:00:00.000Z", automation, document = {} } = {}, deps = {}) {
   const handler = save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor,
     now: () => nowAt, enablePublishSnapshot: true, log: quiet,
     assertPublishReadyFn: offlineBuild, ...deps });
   const response = { code: 200, headersSent: false, status(code) { this.code = code; return this; },
     set() { return this; }, json(body) { this.body = body; this.headersSent = true; return this; } };
-  await handler({ method: "POST", body: { collection: "cmsPosts", id, baseVersion, scheduleAt, document: {}, ...(automation ? { automation } : {}) }, headers: {}, ip: "127.0.0.1" }, response);
+  await handler({ method: "POST", body: { collection: "cmsPosts", id, baseVersion, ...(scheduleAt ? { scheduleAt } : {}), document, ...(automation ? { automation } : {}) }, headers: {}, ip: "127.0.0.1" }, response);
   return response;
 }
 beforeAll(() => {
@@ -158,6 +158,18 @@ describe("build-free scheduled Post acceptance", () => {
     expect(own.published.map((row) => [row.id, row.state])).toEqual([["second", "not_live"]]);
     expect(await work({ uid: "writer", principal: { id: "writer", grants: [{ tier: "contributor" }] } }))
       .toEqual({ files: [], drafts: [], published: [] });
+
+    // A colleague who corrects the draft before anybody repairs the schedule does not take over its failure.
+    await db.doc("cmsPages/home").delete();
+    const { version: baseVersion } = (await db.doc("cmsPosts/first").get()).data();
+    const colleague = { ...actor, uid: "colleague" };
+    const saved = await schedule("first", { baseVersion, scheduleAt: null, document: { title: "First story, corrected" } },
+      { requirePrincipalFn: async () => colleague });
+    expect(saved.code, JSON.stringify(saved.body)).toBe(200);
+    expect((await db.doc("cmsPosts/first").get()).data()).toMatchObject({ updatedBy: "colleague", scheduledBy: actor.uid });
+    expect([...(await signals.readSignals({ firestore: db, status: null, now: later, from: new Date(0), seen: {} })).keys()]).toEqual([actor.uid]);
+    expect((await work(actor)).drafts.map((row) => [row.id, row.scheduleFailedAt])).toEqual([["contact", due], ["first", due]]);
+    expect((await work(colleague)).drafts.map((row) => [row.id, row.scheduleFailedAt])).toEqual([["first", undefined]]);
   });
 
   it("leaves a failure with the creator when a script account made the schedule", async () => {

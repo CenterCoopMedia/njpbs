@@ -405,6 +405,18 @@ describe("stories in Your work", () => {
     expect((await read({ user })).drafts[0]).not.toHaveProperty("needsPublisher");
   });
 
+  it("keeps a failed schedule with the person who made it when another person edits the draft", async () => {
+    await put("cmsPosts", {
+      budget: { type: "post", title: "Budget hearing", status: "draft", version: 3, section: "news", createdBy: "staff-3",
+        updatedBy: "staff-2", scheduledBy: "staff-1", updatedAt: ago(1),
+        scheduledPublishFailure: { failedAt: ago(2), plannedFor: ago(2), reason: "No image" } },
+    });
+    expect((await read()).drafts).toMatchObject([{ id: "budget", scheduleFailedAt: ago(2) }]);
+    const { drafts } = await read({ user: account("editor", "staff-2") });
+    expect(drafts).toMatchObject([{ id: "budget", state: "draft" }]);
+    expect(drafts[0]).not.toHaveProperty("scheduleFailedAt");
+  });
+
   it("reads past stories that the person archived or deleted", async () => {
     const gone = Object.fromEntries(
       Array.from({ length: 70 }, (_, index) => [
