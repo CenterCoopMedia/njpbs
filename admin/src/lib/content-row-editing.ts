@@ -1,3 +1,4 @@
+import { TIMED_SECTION_IN_ROW, sectionHasEnded } from "../../../packages/content-core/src/section-hide";
 import { LIVE_BLOG_SIDEBAR } from "../../../packages/content-core/src/live-blog-layout";
 import { contentLayoutError, isRowData, type BlockLayout } from "../../../packages/content-core/src/content-layout";
 import { applyEditorOp, validateSection, type SectionId } from "../../../packages/content-core/src/editor-admin";
@@ -177,6 +178,8 @@ function duplicateContent(
     if (!id || used.has(id)) throw new Error("Could not duplicate this content. Try again.");
     used.add(id);
     const copy = { ...structuredClone(block), id };
+    // A copy never starts out hidden: a time that has passed stays with the original.
+    if (sectionHasEnded(copy, Date.now())) delete copy.hideAfter;
     if (copy.layout)
       copy.layout =
         column === undefined
@@ -325,6 +328,7 @@ export function editContentRows(
         {
           ...block,
           visible: target.visible,
+          ...(target.hideAfter === undefined ? {} : { hideAfter: target.hideAfter }),
         },
         target.layout,
       ),
@@ -378,6 +382,8 @@ export function editContentRows(
     if (edit.destination.beforeId && ids.has(edit.destination.beforeId))
       throw new Error("Choose a different position.");
     if (target.type === "row" && edit.destination.layout) throw new Error("Rows cannot go inside other rows.");
+    // Dropping the time here could bring an ended notice back, so staff decide.
+    if (target.hideAfter !== undefined && edit.destination.layout) throw new Error(TIMED_SECTION_IN_ROW);
     const index = destinationIndex(next, edit.destination);
     next.splice(
       index,

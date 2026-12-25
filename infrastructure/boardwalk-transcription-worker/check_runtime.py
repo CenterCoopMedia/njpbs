@@ -106,8 +106,7 @@ def check_fixture(path, args):
         return result
 
     # Observe the real third-party result without substituting model output.
-    # Qwen may give a zero-duration short word; the worker then conservatively
-    # marks that passage unaligned. Check actual model timing and adapter output.
+    # Qwen may give a short word no length. It keeps its place, and every word of the passage has a time.
     with patch.object(Qwen3ForcedAligner, 'align', record_alignment):
         aligned = worker.align_passages(path, {'id': 'local-runtime-check', 'durationSeconds': duration,
             'languageCode': 'en-US', 'passages': passages}, LocalLease(), args.alignment_model)
@@ -122,10 +121,8 @@ def check_fixture(path, args):
             for item in raw[0])
         # The fixture's spoken content words must have positive actual timing.
         assert all(item.start_time < item.end_time for item in raw[0] if len(item.text) >= 4)
-        if any(item.end_time <= item.start_time for item in raw[0]):
-            assert all(not word['aligned'] for word in result['words'])
-        else:
-            assert all(word['aligned'] and word['startSeconds'] < word['endSeconds'] for word in result['words'])
+        assert all(word['aligned'] for word in result['words'])
+        assert all(word['startSeconds'] < word['endSeconds'] for word in result['words'] if len(word['text']) >= 4)
     return {'fixture': path.name, 'durationSeconds': duration, 'words': len(words),
         'transcriptText': transcript_text,
         'speakers': len({segment['speaker'] for segment in transcript} - {'unknown'}),

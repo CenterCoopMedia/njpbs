@@ -571,28 +571,40 @@ def unavailable_words(passage):
             for token in passage['text'].strip().split()]
 
 
+# The aligner counts time in steps of 80 ms. A short word such as "the" often starts and ends in one step: it has a
+# place but no length. More of them in a row mean that the aligner did not find the text in the audio.
+MAX_WORDS_WITHOUT_LENGTH = 2
+
+
 def normalized_alignment_items(passage, result, model_tokens):
     expected = passage['text'].strip().split()
     items = list(result)
     if len(expected) != len(model_tokens) or len(items) != len(model_tokens):
         return unavailable_words(passage)
-    start_offset = passage['startSeconds']
-    duration = passage['endSeconds'] - start_offset
+    # The last step can end after the passage, and rounding can leave it at either side.
+    def saved(seconds):
+        return min(passage['endSeconds'], max(passage['startSeconds'], round(passage['startSeconds'] + seconds, 3)))
+
     words = []
     previous = 0.0
+    without_length = 0
     for expected_text, model_text, item in zip(expected, model_tokens, items):
         start = float(item.start_time)
         end = float(item.end_time)
-        saved_start = round(start_offset + start, 3)
-        saved_end = round(min(passage['endSeconds'], start_offset + end), 3)
         if (str(item.text) != model_text or not math.isfinite(start) or not math.isfinite(end) or
-                start < previous or start < 0 or end <= start or end > duration + 0.001 or
-                saved_end <= saved_start):
+                start < previous or end < start):
             return unavailable_words(passage)
-        words.append({'text': expected_text, 'startSeconds': saved_start,
-                      'endSeconds': saved_end,
-                      'aligned': True})
+        word = {'text': expected_text, 'startSeconds': saved(start), 'endSeconds': saved(end), 'aligned': True}
+        without_length = 0 if word['endSeconds'] > word['startSeconds'] else without_length + 1
+        if without_length > MAX_WORDS_WITHOUT_LENGTH:
+            return unavailable_words(passage)
+        words.append(word)
         previous = end
+    if all(word['endSeconds'] == word['startSeconds'] for word in words):
+        if len(words) != 1:
+            return unavailable_words(passage)
+        # The passage says when its only word is spoken.
+        words[0].update(startSeconds=passage['startSeconds'], endSeconds=passage['endSeconds'])
     return words
 
 

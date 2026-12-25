@@ -1,4 +1,5 @@
 import { spotlightMoved, spotlightPages } from "../../packages/content-core/src/spotlight-move";
+import { withoutEndedSections } from "./ended-sections";
 import { publicRecordFamily, readDurableRecordAuthority } from "./durable-record-withdrawals";
 import { servePublicRequest } from "./public-worker";
 import { createNoBuildPageWorker, isPageScheduleExportPath } from "./no-build-page-worker";
@@ -24,6 +25,7 @@ import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archiv
 import { oldLinkResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
 import { spotlightMainAddress, withMainStory } from "./public-archive-double";
+import { archivePodcastResponse } from "./public-archive-podcast";
 import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { holdLargeFiles } from "./held-large-files";
@@ -63,11 +65,13 @@ export default {
     const probe = request.headers.get(rollbackProbe);
     if (!read || !probe || request.headers.get("cache-control") !== rollbackCacheControl) {
       return attributeUnavailable(
-        await serveDonationDocument(
-          request,
-          (document) => serve(document, env, ctx, target, false),
-          donationHealth[target.environment],
-          ctx,
+        withoutEndedSections(
+          await serveDonationDocument(
+            request,
+            (document) => serve(document, env, ctx, target, false),
+            donationHealth[target.environment],
+            ctx,
+          ),
         ),
       );
     }
@@ -107,6 +111,34 @@ function pageCheck(request: Request, path: string): Request {
   const address = request.headers.get("cf-connecting-ip");
   const headers = new Headers(address ? { "cf-connecting-ip": address } : undefined);
   return new Request(new URL(path, request.url), { method: "HEAD", headers });
+}
+
+/** The pages of the topics and the podcasts of NJ Spotlight. */
+async function archivePages(
+  request: Request,
+  api: PublicEnv["CMS_API"],
+  fetchAsset: (request: Request) => Promise<Response>,
+): Promise<Response | null> {
+  return (
+    (await archiveTopicResponse(
+      request,
+      {
+        news: (page, address) => api.getSpotlightNews(page, address),
+        topic: (slug, page, address) => api.getSpotlightTopic(slug, page, address),
+        sections: (address) => api.getSpotlightTopicSections(address),
+      },
+      fetchAsset,
+    )) ??
+    archivePodcastResponse(
+      request,
+      {
+        totals: (address) => api.getSpotlightPodcastTotals(address),
+        show: (slug, page, address) => api.getSpotlightPodcast(slug, page, address),
+        feed: (slug, address) => api.getSpotlightPodcastFeed(slug, address),
+      },
+      fetchAsset,
+    )
+  );
 }
 
 async function serve(
@@ -174,16 +206,8 @@ async function serve(
       })
     : assets;
   if (spotlight) {
-    const topic = await archiveTopicResponse(
-      request,
-      {
-        news: (page, address) => env.CMS_API.getSpotlightNews(page, address),
-        topic: (slug, page, address) => env.CMS_API.getSpotlightTopic(slug, page, address),
-        sections: (address) => env.CMS_API.getSpotlightTopicSections(address),
-      },
-      fetchAsset,
-    );
-    if (topic) return topic;
+    const list = await archivePages(request, env.CMS_API, fetchAsset);
+    if (list) return list;
   }
   const hubRequest = () => new Request(new URL("/data-hub/", request.url));
   let hubPage: (() => Promise<Response | null>) | undefined;

@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { fingerprintFunctionGraph } from "./cms-component-receipt.mjs";
 
@@ -12,7 +11,8 @@ import { fingerprintFunctionGraph } from "./cms-component-receipt.mjs";
  * and at the source. Every Function deploys when the graph cannot be built; when the inputs shared by all Functions
  * (startup modules, lockfiles, build configuration, functions/index.js), the Functions configuration table, or a
  * Functions file that no export reaches differ; when a deploy entry or this selector changed since that commit; or
- * when a runtime variable differs from the live one. The two
+ * when a runtime variable differs from the live one. One of those, CMS_FUNCTIONS_RENDER_INPUTS, is the hash of the
+ * deployment input values, because the graph renders old and new source with today's values. The two
  * per-commit stamps reach only the Functions whose closure reads them.
  */
 
@@ -31,26 +31,6 @@ export const DEPLOY_ALL_PATHS = Object.freeze([
   "scripts/lib/cms-component-receipt.mjs",
   "scripts/lib/cms-firebase-deploy.mjs",
 ]);
-
-// The hash of what the deploy changed in tracked Functions files (the rendered deployment inputs). The graph renders
-// old and new source with today's inputs, so every Function carries this hash as CMS_FUNCTIONS_RENDER_INPUTS and a
-// changed one deploys them all. Only the file names and the changed lines count, so a source edit elsewhere in a
-// rendered file leaves it as it was. The .env files are runtime variables, compared on their own.
-export async function renderedFunctionsFingerprint(cwd) {
-  const { stdout } = await run(
-    "git",
-    ["diff", "--unified=0", "--no-color", "--text", "HEAD", "--", "functions", ":(exclude)functions/.env.*"],
-    { cwd, maxBuffer: 64 * 1024 * 1024 },
-  );
-  return createHash("sha256")
-    .update(
-      stdout
-        .split("\n")
-        .filter((line) => /^[-+]/.test(line))
-        .join("\n"),
-    )
-    .digest("hex");
-}
 
 const shortName = (fn) => fn.name.split("/").at(-1);
 const vars = (fn) => fn?.serviceConfig?.environmentVariables ?? {};

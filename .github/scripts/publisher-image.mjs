@@ -5,7 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { requireReleaseSource } from "./require-release-source.mjs";
 import { developmentCi, requireMainCi } from "./require-main-ci.mjs";
-import { failureText, faultCause, faultKind } from "../../scripts/lib/provider-call.mjs";
+import { failureText, faultCause, faultKind, faultLine, httpFault, providerCall } from "../../scripts/lib/provider-call.mjs";
 import { repositoryMatches, workflowMatches } from "../../scripts/lib/repository-identity.mjs";
 import { deploymentInputFingerprint, productionDeploymentInputs, readDeploymentManifest } from "../../scripts/render-development-config.mjs";
 import targets from "../../functions/lib/publication-target.js";
@@ -59,26 +59,40 @@ export async function verifySource({ sha, cwd = process.cwd(), env = process.env
 }
 
 // Wrangler's managed-registry API issues a short-lived pull credential. Keep it
-// in memory; response bodies and authorization headers never enter logs/files.
-export async function registryReader(account, token, imageName, request = fetch) {
-  const response = await request(`https://api.cloudflare.com/client/v4/accounts/${account}/containers/registries/registry.cloudflare.com/credentials`, {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
+// in memory; authorization headers and response bodies never enter logs/files,
+// except the codes and messages of Cloudflare's own error list.
+export async function registryReader(account, token, imageName, request = fetch, wait = undefined) {
+  // Every read here can be repeated. An answer that is neither 2xx nor in `accepts` ends the step only
+  // when a repeat cannot help (scripts/lib/provider-call.mjs).
+  async function registryRead(label, url, options, { accepts = [], read = response => response } = {}) {
+    let reported = "";
+    try {
+      return await providerCall(label, async () => {
+        reported = "";
+        const response = await request(url, { ...options, signal: AbortSignal.timeout(30_000) });
+        if (response.ok || accepts.includes(response.status)) return read(response);
+        const body = await response.json().catch(() => null);
+        reported = (Array.isArray(body?.errors) ? body.errors : []).slice(0, 3)
+          .map(error => ` (${Number(error?.code)}: ${faultLine(new Error(String(error?.message ?? "")))})`).join("");
+        throw httpFault(response);
+      }, wait && { wait });
+    } catch (error) { throw new ImageRefusal(`${label} refused${reported}`, faultCause(error)); }
+  }
+  const envelope = await registryRead("Registry read credential", `https://api.cloudflare.com/client/v4/accounts/${account}/containers/registries/registry.cloudflare.com/credentials`, {
+    method: "POST", redirect: "error",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ expiration_minutes: 15, permissions: ["pull"] }),
-  });
-  if (!response.ok) throw new ImageRefusal("Registry read credential refused");
-  const envelope = await response.json();
+  }, { read: response => response.json() });
   if (envelope.success !== true || typeof envelope.result?.password !== "string" || !envelope.result.password) {
     throw new ImageRefusal("Registry read credential missing");
   }
   const authorization = `Basic ${Buffer.from(`v1:${envelope.result.password}`).toString("base64")}`;
   return async (tag) => {
-    const manifest = await request(`https://registry.cloudflare.com/v2/${account}/${imageName}/manifests/${tag}`, {
-      method: "GET", redirect: "error", signal: AbortSignal.timeout(30_000),
+    const manifest = await registryRead("Registry manifest lookup", `https://registry.cloudflare.com/v2/${account}/${imageName}/manifests/${tag}`, {
+      method: "GET", redirect: "error",
       headers: { Authorization: authorization, Accept: "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" },
-    });
+    }, { accepts: [404] });
     if (manifest.status === 404) return null;
-    if (!manifest.ok) throw new ImageRefusal("Registry manifest lookup refused");
     const digest = manifest.headers.get("Docker-Content-Digest");
     const raw = Buffer.from(await manifest.arrayBuffer());
     if (!digestPattern.test(digest ?? "") || `sha256:${sha256(raw)}` !== digest) {
@@ -87,18 +101,17 @@ export async function registryReader(account, token, imageName, request = fetch)
     const configDigest = JSON.parse(raw).config?.digest;
     if (!digestPattern.test(configDigest ?? "")) throw new ImageRefusal("Registry image config digest missing");
     const blobUrl = `https://registry.cloudflare.com/v2/${account}/${imageName}/blobs/${configDigest}`;
-    let blob = await request(blobUrl, {
-      method: "GET", redirect: "manual", signal: AbortSignal.timeout(30_000), headers: { Authorization: authorization },
-    });
+    let blob = await registryRead("Registry image config lookup", blobUrl, {
+      method: "GET", redirect: "manual", headers: { Authorization: authorization },
+    }, { accepts: [302, 307] });
     // Distribution permits a storage redirect. Never forward registry credentials.
     if ([302, 307].includes(blob.status)) {
       const location = blob.headers.get("Location");
       if (!location) throw new ImageRefusal("Registry blob redirect missing");
       const download = new URL(location, blobUrl);
       if (download.protocol !== "https:" || download.username || download.password) throw new ImageRefusal("Registry blob redirect refused");
-      blob = await request(download.href, { method: "GET", redirect: "error", signal: AbortSignal.timeout(30_000) });
+      blob = await registryRead("Registry image config lookup", download.href, { method: "GET", redirect: "error" });
     }
-    if (!blob.ok) throw new ImageRefusal("Registry image config lookup refused");
     const configBytes = Buffer.from(await blob.arrayBuffer());
     if (`sha256:${sha256(configBytes)}` !== configDigest) throw new ImageRefusal("Registry image config digest differs");
     return { digest, inputFingerprint: JSON.parse(configBytes).config?.Labels?.[inputLabel] };

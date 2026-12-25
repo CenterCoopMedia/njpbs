@@ -282,6 +282,7 @@ export function storyLookup(rows) {
   const attachments = new Map();
   const guids = new Map();
   const permalinks = new Map();
+  const photoPages = new Map();
   const children = new Map();
   const parts = new Map();
   const authors = new Map();
@@ -300,8 +301,8 @@ export function storyLookup(rows) {
     if (row.kind !== "story" && row.kind !== "attachment") continue;
     (row.kind === "story" ? stories : attachments).set(row.postId, row);
     if (row.guid) guids.set(row.guid, row);
-    const page = row.kind === "story" && pageKey(row.permalink);
-    if (page) permalinks.set(page.key, row);
+    const page = pageKey(row.permalink);
+    if (page) (row.kind === "story" ? permalinks : photoPages).set(page.key, row);
     if (row.postType === "special" && row.parentPostId && row.sourceStatus === "publish")
       parts.set(row.parentPostId, [...(parts.get(row.parentPostId) ?? []), row]);
     if (row.kind === "attachment" && row.parentPostId) {
@@ -314,6 +315,8 @@ export function storyLookup(rows) {
     byGuid: (guid) => guids.get(guid),
     parts: (id) => parts.get(id) ?? [],
     byPermalink: (url) => permalinks.get(pageKey(url ?? "")?.key),
+    /** WordPress gave each photo a page of its own, often below another story. */
+    photoAt: (url) => photoPages.get(pageKey(url)?.key),
     // An account with no profile of its own shows the profile with its byline name.
     author: (login, name) => authors.get(login) ?? byName.get(name),
     children: (id) =>
@@ -328,6 +331,7 @@ const pageKey = (url) => {
     : null;
 };
 
+const STRAY_END = /(?:%20|%3e|%c2%a0|[\s)>])+\/?$/i;
 const OLD_SITE = /^(?:www\.)?njspotlight(?:news)?\.(?:org|com)$/i;
 
 /**
@@ -386,14 +390,17 @@ export function linkIndex({ stories, archive = stories, slugs, media }) {
   return {
     get(href) {
       if (typeof href !== "string") return undefined;
-      for (const page of [pageKey(href), oldSitePage(href)]) {
+      // Some addresses in the old text end with a character of the sentence around them.
+      const meant = href.replace(STRAY_END, "");
+      for (const page of [pageKey(href), oldSitePage(href), pageKey(meant), oldSitePage(meant)]) {
         const path = page && pages.get(page.key);
         if (path) return `${path}${page.hash}`;
       }
       // Our site knows the sections, tags and authors of the old site by their old paths.
       const { hostname, pathname } = URL.canParse(href) ? new URL(href) : {};
       if (OLD_SITE.test(hostname) && oldListPath(pathname)) return pathname;
-      return /\/wp-content\/uploads\//.test(href) ? media.find(href)?.publicUrl : undefined;
+      // One old link ends with a quotation mark that is not part of the file name.
+      return /\/wp-content\/uploads\//.test(href) ? media.find(href.replace(/%22$/, ""))?.publicUrl : undefined;
     },
   };
 }
@@ -456,13 +463,16 @@ function playsGone(block, gonePlayers) {
   return ids.some((id) => gonePlayers.has(id));
 }
 
+/** A chart that NJ Spotlight kept on its own site. All of them are gone, and the converter drops their frames. */
+const OLD_CHART =
+  /<iframe\b[^>]*\bsrc=["']?((?:https?:)?\/\/(?:www\.)?njspotlight(?:news)?\.(?:org|com)\/static\/[^"'\s>]*)/i;
+
 /** A story whose lost player was all it had says so in one line. The boxes about its authors are not the story. */
-function withLostLine(story, blocks, player) {
+function withLostLine(story, blocks, url) {
   // Every page of a special has its list of parts, so there the line always tells what is missing.
   if (storyVideoUrl(story)) return blocks;
   if (story.postType !== "special" && blocks.some(({ type }) => type !== "bio_card")) return blocks;
-  const url = player ? playerUrl(player) : "";
-  const kind = /soundcloud/.test(url) ? "recording" : /infogram|flourish/.test(url) ? "chart" : "video";
+  const kind = /soundcloud/.test(url) ? "recording" : /infogram|flourish|\/static\//.test(url) ? "chart" : "video";
   const content = [{ type: "text", text: `This ${kind} is no longer available.` }];
   const data = { content: { type: "doc", content: [{ type: "paragraph", content }] } };
   return [{ id: "lost-player", type: "prose", visible: true, data }, ...blocks];
@@ -479,7 +489,8 @@ function convertWithPhotos(
     sourceRef: { source, postId: story.postId },
     mediaByUrl: {
       get(url) {
-        const asset = media.find(url);
+        // A photo that links to its own old page has a link of no use, like one to its own file.
+        const asset = media.find(lookup.photoAt(url)?.attachmentUrl ?? url);
         return asset?.kind === "image" ? asset.assetId : undefined;
       },
     },
@@ -503,12 +514,13 @@ function convertWithPhotos(
   });
   const ordered = (list) => list.map((block, order) => ({ ...block, order }));
   // A player with nothing to play is an empty box.
-  const lost = converted.find((block) => playsGone(block, gonePlayers));
+  const player = converted.find((block) => playsGone(block, gonePlayers));
+  const lost = player ? playerUrl(player) : OLD_CHART.exec(story.html)?.[1];
   const shown = converted
     .filter((block) => !playsGone(block, gonePlayers))
     .map((block) => vimeoLine(block, linkedVideos) ?? block);
   const text = withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters));
-  const blocks = ordered(lost || story.lostVideo ? withLostLine(story, text, lost) : text);
+  const blocks = ordered(lost || story.lostVideo ? withLostLine(story, text, lost ?? "") : text);
   const video = storyVideoUrl(story);
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
   const featured = attachment ? media.find(attachment.attachmentUrl) : null;

@@ -1,4 +1,6 @@
 import { DEFAULT_PUBLIC_SITE_CHROME_SETTINGS } from "../../packages/content-core/src/cms-settings";
+import { electricityProjection } from "../tests/fixtures/hub-electricity.ts";
+import { defaultDataHubBlocks } from "../../packages/content-core/src/data-hub-composition.ts";
 import { assertPublishedResources } from "../src/lib/published-resource-check";
 import { createHomeNewsletterBlock } from "../../packages/content-core/src/home-newsletter-section";
 import { escapeHtml, type PageBlock } from "../../packages/content-core/src/content-model";
@@ -73,6 +75,83 @@ execFileSync(
     },
   },
 );
+/** A section with a hide time, on a page of ordinary sections and on a service page (#2305). */
+async function checkHideAfter(render: (content: unknown) => Promise<string>) {
+  const hideAfter = "2026-10-13T03:59:00.000Z";
+  const html = async (pageId: string, blocks: PageBlock[], at: Date) => {
+    const read = publishedPageRead(pageId, rendererSha);
+    read.page.blocks = blocks.map((block, order) => ({ ...block, order }));
+    return render(await projectPublishedPageRead(read, pageId, rendererSha, at));
+  };
+  const prose = (id: string, extra: Partial<PageBlock> = {}) =>
+    ({
+      id,
+      type: "prose",
+      visible: true,
+      data: {
+        content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Words of ${id}` }] }] },
+      },
+      ...extra,
+    }) as PageBlock;
+  const line = (id: string) => ({ id, type: "divider", visible: true, data: {} }) as PageBlock;
+  const ended = new Date(hideAfter);
+  for (const pageId of ["contact", "about"]) {
+    const lead = pageId === "about" ? [pageCompositionSeed("about")!.blocks[0]!] : [];
+    const timed = [...lead, prose("first"), line("line-1"), prose("notice", { hideAfter }), line("line-2"), prose("z")];
+    const plain = [...lead, prose("first"), line("line-1"), prose("z")];
+    const before = await html(pageId, timed, now);
+    assert.match(before, /Words of notice/);
+    assert.equal(
+      (before.match(/data-hide-after="/g) ?? []).length,
+      2,
+      "The section and its spare divider have the time",
+    );
+    // After the time the page is the page that staff would have without the section.
+    assert.equal(await html(pageId, timed, ended), await html(pageId, plain, ended), `${pageId} after the hide time`);
+    const plainHtml = await html(pageId, plain, now);
+    assert.doesNotMatch(plainHtml, /data-hide-after|data-timed-sections/, "Pages without a time do not change");
+    const only = await html(pageId, [prose("notice", { hideAfter })], ended);
+    assert.doesNotMatch(only, /Words of notice/);
+    assert.match(only, /<h1[^>]*>[^<]*Published Page &amp; context/, "The title stays when every section has ended");
+  }
+  // The analytics choice and the footer link's anchor stay when the section that names them has a time.
+  const choices = { id: "choices", type: "headline", visible: true, data: { text: "Your privacy choices", level: 2 } };
+  for (const at of [now, ended]) {
+    const privacy = await html("privacy", [prose("first"), { ...choices, hideAfter } as PageBlock], at);
+    assert.equal((privacy.match(/id="your-privacy-choices"/g) ?? []).length, 1, "One anchor for the footer link");
+    assert.match(privacy, /<p class="privacy-choice-control" id="your-privacy-choices"/, "The control stands alone");
+  }
+  // Only a renderer built with DATA_HUB_PUBLIC=1 has the Data Hub page.
+  if (process.env.DATA_HUB_PUBLIC !== "1") return;
+  // A timed figure on the Data Hub keeps its own section, so each reader path can remove it.
+  const release = electricityProjection();
+  const hub = async (extra: Partial<PageBlock>, at: Date) => {
+    const read = publishedPageRead("data-hub", rendererSha);
+    const { datasetId, releaseId, revision, digest } = release;
+    Object.assign(read.page, {
+      dataHubCompositionVersion: 1,
+      blocks: [
+        ...defaultDataHubBlocks(),
+        {
+          id: "price",
+          type: "data_figure",
+          order: defaultDataHubBlocks().length,
+          visible: true,
+          data: { datasetId, version: { mode: "latestApproved" }, display: "expanded" },
+          ...extra,
+        },
+      ],
+      datasetFigures: {
+        figures: [{ blockId: "price", datasetId, releaseId, revision, digest }],
+        releases: [release],
+      },
+    });
+    return render(await projectPublishedPageRead(read, "data-hub", rendererSha, at));
+  };
+  assert.doesNotMatch(await hub({}, now), /data-block-id="price"/, "Without a time it replaces the built-in chart");
+  assert.match(await hub({ hideAfter }, now), new RegExp(`data-block-id="price"[^>]*data-hide-after="${hideAfter}"`));
+  assert.doesNotMatch(await hub({ hideAfter }, ended), /data-block-id="price"|data-hide-after="/);
+}
 const reads = pageIds.map((pageId) => publishedPageRead(pageId, rendererSha));
 const sources = retainedHomeSources(rendererSha);
 const originalHomeRead = publishedPageRead("home", rendererSha);
@@ -290,6 +369,7 @@ try {
     assert.equal(html.includes('data-page-theme="nj-decides"'), scenario.heading);
     assert.equal(html.includes('aria-label="Election announcement"'), scenario.enabled && !scenario.heading);
   }
+  await checkHideAfter(compiled.renderPublishedPage);
   const aboutRead = publishedPageRead("about", rendererSha);
   const [aboutActions, ...aboutSections] = pageCompositionSeed("about")!.blocks;
   const added = [

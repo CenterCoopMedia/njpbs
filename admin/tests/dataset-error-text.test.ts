@@ -12,6 +12,7 @@ it.each([
   ["points.2: Periods must be unique and in date order.", "Observation 3: Periods must be unique and in date order."],
   ["breakdowns.0.rows.1.label: Fill in this field.", "Category list 1, category 2 name: Fill in this field."],
   ["breakdowns.1.title: Give each list its own title.", "Category list 2, title: Give each list its own title."],
+  ["breakdowns.0.rowLabel: Use 60 characters or fewer.", "Category list 1, column title: Use 60 characters or fewer."],
   ["comparators.0.source.url: Use an HTTPS address.", "Comparison 1, source HTTPS address: Use an HTTPS address."],
   ["comparators.1.comparisonNote: Fill in this field.", "Comparison 2, differences: Fill in this field."],
   ["release: The release exceeds 200 KiB.", "release: The release exceeds 200 KiB."],
@@ -29,4 +30,12 @@ it("names the field of a real check", () => {
     message = datasetErrorText((error as Error).message);
   }
   expect(message).toBe("Chart text: Fill in this field.");
+});
+
+it("uses the names of the table form for a table", () => {
+  expect(datasetErrorText("label: Fill in this field.", true)).toBe("Table title: Fill in this field.");
+  expect(datasetErrorText("columns.1.label: Fill in this field.", true)).toBe("Column 2 title: Fill in this field.");
+  expect(datasetErrorText("rows.4.name: The name is empty.", true)).toBe("Rows from a file: The name is empty.");
+  expect(datasetErrorText("upload.id: Fill in this field.", true)).toBe("Column with the code: Fill in this field.");
+  expect(datasetErrorText("methodNote: Fill in this field.", true)).toBe("Method: Fill in this field.");
 });

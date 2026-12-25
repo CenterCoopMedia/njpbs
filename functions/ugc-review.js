@@ -64,6 +64,9 @@ function assertImportCategory(actor, category) {
   }
 }
 
+// The stored file does not match, and a retry finds the same file, so staff cannot repair it.
+const VIDEO_NOT_ADDED = "This video could not be added to the library. Ask a CMS administrator.";
+
 function createUgcReviewHandlers(deps = {}) {
   const firestore = deps.firestore ?? db;
   const authenticate = deps.requirePrincipalFn ?? requirePrincipal;
@@ -549,11 +552,11 @@ function createUgcReviewHandlers(deps = {}) {
         head.Metadata?.["boardwalk-session"] !== session.id ||
         head.Metadata?.["boardwalk-asset"] !== session.assetId)
     ) {
-      throw new ReviewError(409, "Video object key is occupied");
+      throw Object.assign(new ReviewError(409, VIDEO_NOT_ADDED), { reason: "Video object key is occupied" });
     }
     head ??= await upload.importStream(source, session, await storage().read(record.quarantineKey));
     const asset = {
-      ...completedAsset(session, head, now().toISOString()),
+      ...completedAsset(session, head, now().toISOString(), VIDEO_NOT_ADDED),
       ugcCategory: category,
       source: "upload",
       altText: "",
@@ -646,6 +649,7 @@ function createUgcReviewHandlers(deps = {}) {
         await handler(req, res, actor);
       } catch (error) {
         if ((error.status ?? 500) >= 500) logger.error("UGC review failed", { error });
+        else if (error.reason) logger.warn("UGC review refused", { status: error.status, reason: error.reason });
         res
           .status(error.status ?? 500)
           .json({ error: error.status && error.status < 500 ? error.message : "Submission review is unavailable" });

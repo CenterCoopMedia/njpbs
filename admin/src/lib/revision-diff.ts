@@ -1,3 +1,4 @@
+import { formatPublicationTime } from "./publication-schedule";
 type PlainRecord = Record<string, unknown>;
 
 export interface RevisionFieldChange {
@@ -64,9 +65,18 @@ function dataFieldChanges(before: unknown, after: unknown): RevisionFieldChange[
 }
 
 function envelopeFieldChanges(before: PlainRecord, after: PlainRecord): RevisionFieldChange[] {
-  return ["order", "section", "layout"]
+  return ["order", "section", "layout", "hideAfter"]
     .filter((field) => !valuesEqual(before[field], after[field]))
-    .map((field) => ({ field, before: before[field], after: after[field] }));
+    .map((field) => ({ field, before: before[field], after: after[field] }))
+    .map((change) =>
+      change.field === "hideAfter"
+        ? { ...change, before: readableTime(change.before), after: readableTime(change.after) }
+        : change,
+    );
+}
+
+function readableTime(value: unknown): unknown {
+  return typeof value === "string" ? (formatPublicationTime(value) ?? value) : value;
 }
 
 function mediaIds(value: unknown): Set<string> {

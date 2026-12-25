@@ -341,7 +341,10 @@ function AuthoredComponentPhonePreview({
           };
         })
       : [];
-  const html = `<div class="cms-page__blocks">${groups.map(contentBlockHtml).join("")}</div>`;
+  const html = `<div class="cms-page__blocks">${groups
+    // This preview edits the section, so it shows a section that has a hide time.
+    .map((group) => contentBlockHtml({ ...group, block: { ...group.block, hideAfter: undefined } }))
+    .join("")}</div>`;
   return message ? (
     <p role="status">{message}</p>
   ) : (

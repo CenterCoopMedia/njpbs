@@ -9,13 +9,16 @@ const {
 } = require("./datasets");
 const { readApprovedDatasetProjection, approvedRevisionProjection } = require("./dataset-dependencies");
 
+/** A measure keeps its public fields in `release`, a table beside its ids. */
+const publicRelease = (projection) => (projection.kind === "table" ? projection : projection.release);
+
 /**
  * True when readers may see this approved revision: its license opens it at approval, or a published figure shows it.
  * `record` is the dataset's document.
  */
 async function revisionIsPublic({ firestore, transaction, record, projection }) {
-  const { datasetId, releaseId, revision, release } = projection;
-  if (datasetDownloadBeforeUse(release.reuse)) return true;
+  const { datasetId, releaseId, revision } = projection;
+  if (datasetDownloadBeforeUse(publicRelease(projection).reuse)) return true;
   if (!(record.publishedUseCount > 0)) return false;
   // An approval that updates published figures marks the revision, before the pages have it.
   const stored = (
@@ -76,14 +79,15 @@ async function readDatasetDownload({ firestore, request }) {
     transaction,
     datasetId: request.datasetId,
     version: { mode: "pinned", releaseId },
+    tables: true,
   });
   const open = async (projection) =>
-    datasetReleaseDownloadable(projection.release.reuse) &&
+    datasetReleaseDownloadable(publicRelease(projection).reuse) &&
     revisionIsPublic({ firestore, transaction, record, projection });
   if (request.revision === null || request.revision === current.revision)
     return (await open(current)) ? { kind: "download", projection: current } : { kind: "gone" };
   // A correction that denies export rights withdraws every revision. Otherwise each revision has its own rights.
-  if (!datasetReleaseDownloadable(current.release.reuse)) return { kind: "gone" };
+  if (!datasetReleaseDownloadable(publicRelease(current).reuse)) return { kind: "gone" };
   const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(request.revision)))).data();
   if (!stored) return { kind: "missing" };
   const earlier = approvedRevisionProjection(stored, {
@@ -112,7 +116,7 @@ async function readDatasetList({ firestore, log = console }) {
       try {
         const request = { datasetId: id, releaseId: null, revision: null, format: "json" };
         const reply = await readDatasetDownload({ firestore, request });
-        return reply.kind === "download" ? datasetListEntry(id, reply.projection.release) : null;
+        return reply.kind === "download" ? datasetListEntry(id, publicRelease(reply.projection)) : null;
       } catch (error) {
         // A DatasetError means one damaged record. Any other error means that the store did not answer.
         if (!(error instanceof DatasetError)) throw error;

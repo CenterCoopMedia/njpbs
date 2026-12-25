@@ -1,5 +1,5 @@
 import type { DataFigureVersion, DatasetPublicProjection } from "../../../packages/content-core/src/data-figure";
-import type { DatasetRecord, DatasetRelease } from "../../../packages/content-core/src/datasets";
+import type { AnyDatasetRelease, DatasetRecord, DatasetRelease } from "../../../packages/content-core/src/datasets";
 import { postFunction } from "./functions";
 
 export type DatasetSummary = Omit<DatasetRecord, "workingRelease" | "workingReleaseId" | "updatedBy">;
@@ -64,9 +64,9 @@ export interface DatasetApi {
     nextCursor?: string | null;
   }>;
   /** The approved version of a release, or one of its earlier versions by revision number. */
-  release(id: string, releaseId: string, revision?: number): Promise<{ release: DatasetRelease }>;
+  release(id: string, releaseId: string, revision?: number): Promise<{ release: AnyDatasetRelease }>;
   discardedDrafts(id: string, before?: number): Promise<{ drafts: DiscardedDatasetDraft[]; nextBefore: number | null }>;
-  discardedDraft(id: string, draftVersion: number): Promise<{ title: string; release: DatasetRelease }>;
+  discardedDraft(id: string, draftVersion: number): Promise<{ title: string; release: AnyDatasetRelease }>;
   owners(cursor?: string): Promise<{ owners: { uid: string; name: string }[]; nextCursor: string | null }>;
   assign(input: {
     id: string;
@@ -78,7 +78,7 @@ export interface DatasetApi {
     id?: string;
     baseVersion?: number;
     title: string;
-    release: DatasetRelease;
+    release: AnyDatasetRelease;
     releaseId?: string;
     requestId: string;
   }): Promise<{ dataset: DatasetRecord }>;

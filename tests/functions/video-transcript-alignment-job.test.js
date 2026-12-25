@@ -301,6 +301,30 @@ describe("corrected transcript alignment jobs", () => {
     expect(store.rows.get(`mediaSourceTranscriptJobs/${transcriptId}`).alignmentState).toBe("unavailable");
   });
 
+  it("saves the sure passages, names the state, and asks only for the others on the next try", async () => {
+    const store = memoryStore();
+    const three = [...segments, { ...segments[0], startSeconds: 7, endSeconds: 9 }];
+    Object.assign(store.rows.get(`mediaSourceTranscriptJobs/${transcriptId}`), { totalSegments: 3 });
+    const ask = (saved, extra = {}) => alignment.requestAlignment({ firestore: store.firestore, source,
+      job: store.rows.get(`mediaSourceTranscriptJobs/${transcriptId}`), segments: structuredClone(saved),
+      config, actor, request: { ...request, ...extra }, now, audit: (value) => value });
+    await ask(three);
+    const claim = await alignment.claimAlignmentJob({ firestore: store.firestore, source, config, now });
+    const body = completion(claim);
+    body.result.passages[0].words[0].endSeconds = 1.1;
+    body.result.passages.push({ index: 2, words: body.result.passages[0].words.map(({ text }) =>
+      ({ text, startSeconds: 7, endSeconds: 7, aligned: false })) });
+    let written;
+    const writeAlignment = vi.fn(async (_job, value) => { written = structuredClone(value); return { "segments.json": "first-run" }; });
+    expect(await alignment.completeAlignmentJob({ firestore: store.firestore, source, config, request: body, now,
+      clock: () => now, readSegments: async () => structuredClone(three), writeAlignment, assertBillingEnabled: vi.fn() }))
+      .toEqual({ completed: true, available: false, remainingPassages: 1 });
+    expect(written.map((segment) => segment.words?.map((word) => word.endSeconds))).toEqual([[1.1, 3], [6], undefined]);
+    expect(store.rows.get(`mediaSourceTranscriptJobs/${transcriptId}`)).toMatchObject({ alignmentState: "unavailable",
+      alignmentEligibleCount: 1, reviewedRevision: 2 });
+    expect((await ask(written, { retry: true })).job).toMatchObject({ passageIndexes: [2], phase: "queued" });
+  });
+
   it("cancels a leased job and rejects its late completion without changing edits", async () => {
     const store = memoryStore();
     const queued = await requestJob(store);

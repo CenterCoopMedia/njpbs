@@ -31,9 +31,12 @@ import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
 import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
 import {
+  handleSpotlightPodcast,
   handleSpotlightStories,
   readSpotlightStories,
   SpotlightStories,
+  type PodcastFeedEpisode,
+  type PodcastPage,
   type SpotlightFeedStory,
   type SpotlightTopicFeed,
   type SpotlightNewsPage,
@@ -61,6 +64,7 @@ import {
 import {
   datasetReleaseDownloadable,
   isDatasetDownloadRequest,
+  isPublicTableRelease,
   isDatasetList,
   type DatasetDownloadRequest,
   type DatasetListEntry,
@@ -471,13 +475,14 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     const value = (await boundedJson(response, 1024 * 1024)) as { kind?: unknown; projection?: unknown };
     if (value?.kind === "missing" || value?.kind === "gone") return { kind: value.kind };
     const projection = value?.projection;
+    const table = isPublicTableRelease(projection);
     if (
       value?.kind !== "download" ||
-      !isDatasetPublicProjection(projection) ||
+      !(table || isDatasetPublicProjection(projection)) ||
       projection.datasetId !== request.datasetId ||
       (request.releaseId !== null && projection.releaseId !== request.releaseId) ||
       (request.revision !== null && projection.revision !== request.revision) ||
-      !datasetReleaseDownloadable(projection.release.reuse)
+      !datasetReleaseDownloadable(table ? projection.reuse : projection.release.reuse)
     )
       throw new PublicContentRpcError("Invalid dataset download reply");
     return { kind: "download", projection };
@@ -629,6 +634,28 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
 
   async getSpotlightTopicSlugs(address: string): Promise<string[] | { retryAfterSeconds: number } | null> {
     return this.#readSpotlight(address, (stories) => stories.topicSlugs());
+  }
+
+  /** The number of episodes of each NJ Spotlight podcast. Development only (#1395). */
+  async getSpotlightPodcastTotals(
+    address: string,
+  ): Promise<{ show: string; total: number }[] | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.podcastTotals());
+  }
+
+  async getSpotlightPodcast(
+    show: string,
+    page: number,
+    address: string,
+  ): Promise<PodcastPage | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.podcast(show, page));
+  }
+
+  async getSpotlightPodcastFeed(
+    show: string,
+    address: string,
+  ): Promise<PodcastFeedEpisode[] | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.podcastFeed(show));
   }
 
   /** The slug that the lists show in place of this story, or null. Each story page asks, so no limit counts it. */
@@ -1378,6 +1405,8 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           "spotlightStories",
         );
       }
+      if (pathname === "/_internal/spotlight-podcasts" && env.SPOTLIGHT_STORIES)
+        return handleSpotlightPodcast(request, env.CMS_EDGE_ORIGIN_SECRET, env.SPOTLIGHT_STORIES);
       if (pluginFile) {
         if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) return respond(new Response(null, { status: 503 }), "cmsPluginFile");
         try {

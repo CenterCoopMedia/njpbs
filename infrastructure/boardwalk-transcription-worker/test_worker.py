@@ -146,14 +146,36 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(result[1]['startSeconds'], 2)
         self.assertTrue(all(word['aligned'] for word in result))
         for items, tokens in [
-            ([item('Hola', 0.1, 0.1), item('María', 1, 2), item('2026', 2.2, 3)], ['Hola', 'María', '2026']),
-            ([item('Hola', 0.1001, 0.1002), item('María', 1, 2), item('2026', 2.2, 3)], ['Hola', 'María', '2026']),
+            ([item('Hola', 0.1, 0.1), item('María', 0.1, 0.1), item('2026', 0.1, 0.1)], ['Hola', 'María', '2026']),
+            ([item('Hola', 0.8, 0.1), item('María', 1, 2), item('2026', 2.2, 3)], ['Hola', 'María', '2026']),
+            ([item('Hola', 0.1, 0.8), item('María', 0.5, 2), item('2026', 2.2, 3)], ['Hola', 'María', '2026']),
+            ([item('Hola', 0.1, 0.8), item('María', 1, float('nan')), item('2026', 2.2, 3)], ['Hola', 'María', '2026']),
             ([item('Hola', 0.1, 0.8)], ['Hola']),
             ([item('Changed', 0.1, 0.8), item('María', 1, 2), item('2026', 2.2, 3)], ['Hola', 'María', '2026']),
         ]:
             unavailable = worker.normalized_alignment_items(passage, items, tokens)
             self.assertEqual([word['text'] for word in unavailable], ['Hola', 'María', '2026'])
             self.assertTrue(all(word['aligned'] is False for word in unavailable))
+
+    def test_alignment_keeps_the_place_of_a_short_word_and_the_times_of_its_passage(self):
+        item = lambda text, start, end: SimpleNamespace(text=text, start_time=start, end_time=end)
+        def times(text, spans, start=10, end=14):
+            tokens = text.split()
+            return [(word['startSeconds'], word['endSeconds'], word['aligned']) for word in worker.normalized_alignment_items(
+                {'text': text, 'startSeconds': start, 'endSeconds': end},
+                [item(token, *span) for token, span in zip(tokens, spans)], tokens)]
+        # Real output for "years, the United": the short word starts and ends in one 80 ms step.
+        self.assertEqual(times('years the United', [(0.88, 1.44), (1.44, 1.44), (1.44, 1.84)]),
+                         [(10.88, 11.44, True), (11.44, 11.44, True), (11.44, 11.84, True)])
+        # The last step can end after the passage.
+        self.assertEqual(times('thank you', [(3.2, 3.6), (3.68, 4.24)]), [(13.2, 13.6, True), (13.68, 14, True)])
+        # Rounding never leaves the passage.
+        self.assertEqual(times('so', [(0, 4)], 10.0004, 13.9996), [(10.0004, 13.9996, True)])
+        # A passage with one word is the time of that word, also when the aligner puts it after the end.
+        self.assertEqual(times('Yes,', [(0.4, 0.56)], 10, 10.36), [(10, 10.36, True)])
+        # Three words on one spot, or no word with a length: the aligner did not find the text.
+        for spans in ([(1, 1)] * 3 + [(1, 2)], [(1, 1), (2, 2)]):
+            self.assertFalse(any(aligned for _, _, aligned in times(' '.join(['no'] * len(spans)), spans)))
 
     @unittest.skipUnless(importlib.util.find_spec('faster_whisper'),
                          'Viewing-copy decode requires the worker runtime')

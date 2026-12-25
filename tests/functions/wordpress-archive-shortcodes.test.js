@@ -135,7 +135,7 @@ it("reads the first row of a table head as its column names", () => {
 
 it("shows a link in place of a player that publishing refuses", () => {
   const { blocks, report } = convert(story("1", {
-    postType: "podcast", html: "<p>Notes.</p>", meta: { podcast_iframe_url: "https://player.example.org/episode/7" },
+    postType: "podcast", html: "<p>Notes.</p>", meta: { podcast_iframe_url: "Https://player.example.org/episode/7" },
   }));
   expect(report.issues.map(issue => issue.code)).toEqual(["unreviewed_embed"]);
   expect(blocks.map(block => block.type)).toEqual(["prose"]);
@@ -168,6 +168,20 @@ it("shows the chart in place of a Flourish script or thumbnail", () => {
   expect(report.issues).toEqual([]);
   const chart = (id) => `<iframe src="https://flo.uri.sh/visualisation/${id}/embed" width="100%" height="600" style="border:0" title="Chart"></iframe>`;
   expect(blocks.map(block => [block.type, block.data.html])).toEqual([["html", chart(12)], ["html", chart(34)]]);
+});
+
+it("shows AP election results as the results block, which names the address of the page to AP", () => {
+  const layout = (n) => `https://interactives.apelections.org/election-results/customers/layouts/organization-layouts/published/1/${n}.html`;
+  const frame = (n) => `<iframe class="ap-embed" title="Live results" src="${layout(n)}" width="100%" scrolling="no"></iframe>`;
+  const script = '<script defer src="https://interactives.apelections.org/election-results/assets/microsite/resizeClient.js"></script>';
+  const { blocks, report } = convert(story("1", {
+    html: `[custom_html id="1"]<!-- wp:html -->${frame(3)}<!-- /wp:html -->`,
+    meta: { _custom_html_embed_0_html: frame(2) + script },
+  }));
+  expect(report.issues).toEqual([]);
+  expect(blocks.map(block => [block.type, block.data])).toEqual([["embed", { url: layout(2) }], ["embed", { url: layout(3) }]]);
+  const mixed = convert(story("1", { html: `<!-- wp:html --><h3>Governor</h3>${frame(2)}${frame(3)}${script}<!-- /wp:html -->` }));
+  expect(mixed.blocks.map(block => block.type)).toEqual(["prose", "embed", "embed"]);
 });
 
 it("shows no empty box for a custom HTML block with only styles or an old live blog", () => {
@@ -319,6 +333,8 @@ it("points a link to an old address of an imported story at its Post, and only t
   for (const url of [`${old}/?p=9`, `${old}/news/video/the-budget/`, `${old}/news/a-clip/`, `${old}/news/video/a-school/`,
     "https://example.org/video/a-clip/"])
     expect(href(url)).toBe(url);
+  // A character of the sentence around the link.
+  for (const end of [")", "%20", "/%3E"]) expect(href(`${old}/2020/05/the-budget${end}`)).toBe("/njspotlight/story-6/");
   // A second story with the name counts when it is not in this load.
   const links = linkIndex({ stories: [others[3]], archive: others, slugs: new Map([["5", "the-budget"]]), media: mediaIndex([]) });
   expect(links.get(`${old}/news/video/the-budget/`)).toBeUndefined();
@@ -328,6 +344,28 @@ it("points a link to an old address of an imported story at its Post, and only t
     expect(links.get(`http://www.njspotlight.com${path}#top`)).toBe(path);
   for (const url of [`${old}/`, `${old}/welcome/`, "https://example.org/politics/", "not an address"])
     expect(links.get(url)).toBeUndefined();
+  // An old link to a file can end with a quotation mark.
+  const plan = photo("9", "2024/01/plan.pdf");
+  const { blocks } = convert(story("1", { html: `<p><a href="${plan.attachmentUrl}&quot;">Read it</a></p>` }), [plan]);
+  expect(JSON.stringify(blocks)).toContain('"https://media.example.org/9.jpg"');
+});
+
+it("drops the link from a photo to its own old page, and leads no text to a photo", () => {
+  const page = `${site}/2020/05/another-story/ann/`;
+  const file = `${site}/wp-content/uploads/sites/12/2015/01/ann.jpg`;
+  const { blocks } = convert(story("1", {
+    html: `<a href="${page}"><img src="${file}" alt="Ann Reed" /></a><p><a href="${page}">Ann Reed</a></p>`,
+  }), [photo("9", "2015/01/ann.jpg", { permalink: page }), story("2", { permalink: `${site}/2020/05/another-story/` })]);
+  expect(blocks.map(({ type }) => type)).toEqual(["image", "prose"]);
+  expect(blocks[0].data.href).toBeUndefined();
+  expect(blocks[1].data.content.content[0].content[0].marks[0].attrs.href).toBe(page);
+});
+
+it("says in one line that a chart of the old site is gone when the story has nothing else", () => {
+  const chart = '<iframe src="//www.njspotlightnews.org/static/e17_chart.html" width="900" height="600"></iframe>';
+  const text = (html) => JSON.stringify(convert(story("1", { html, permalink: "https://www.njspotlightnews.org/2017/11/results/" })).blocks).match(/"text":"[^"]*"/g);
+  expect(text(chart)).toEqual(['"text":"This chart is no longer available."']);
+  expect(text(`<p>Results by county.</p>${chart}`)).toEqual(['"text":"Results by county."']);
 });
 
 it("drops a first line that only repeats the byline", () => {

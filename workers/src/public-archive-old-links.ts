@@ -47,7 +47,9 @@ async function newPath(
   }
   // A tag can have the name "feed" itself.
   const whole = oldListPath(pathname);
-  const list = whole ?? (section ? oldListPath(section) : null);
+  let list = whole ?? (section ? oldListPath(section) : null);
+  // The list of podcasts has its own page here, and its old feed held the stories of the topic.
+  if (!whole && list && "page" in list) list = oldListPath(`/category${section}`);
   const isFeed = !whole;
   if (!list || (isFeed && !("topic" in list || "tag" in list))) return null;
   if ("page" in list) {

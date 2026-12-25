@@ -54,7 +54,7 @@ describe("video Replace file", () => {
     const cancel = screen.getByRole("button", { name: "Cancel saved replacement" });
     cancel.focus(); fireEvent.click(cancel);
     expect(screen.getByRole("heading", { name: "File versions" })).toHaveFocus();
-    expect(await screen.findByRole("alert")).toHaveTextContent(code === "upload_completed" ? "already finished and cannot be canceled" : "Upload session changed");
+    expect(await screen.findByRole("alert")).toHaveTextContent(code === "upload_completed" ? "already finished and cannot be canceled" : "The upload was not canceled. Choose Cancel saved replacement to try again.");
     expect(requests.filter(row => row.endpoint === "cmsCancelSourceMediaUpload")).toHaveLength(1);
     expect(localStorage.getItem(key)).toBe(code === "upload_completed" ? null : JSON.stringify(saved));
     if (code === "upload_completed") {
@@ -116,6 +116,17 @@ describe("video Replace file", () => {
     show(); choose(); fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The new video did not finish uploading. Choose Resume replacement, then select the same file.");
+    expect(screen.getByRole("button", { name: "Resume replacement" })).toBeEnabled();
+  });
+
+  it("names the Resume replacement button when the start of a new upload gets no answer", async () => {
+    answer = endpoint => {
+      if (endpoint === "cmsStartSourceMediaUpload") throw Object.assign(new Error("The operation timed out."), { name: "TimeoutError" });
+      return Response.json(status({ state: "none", history: [] }));
+    };
+    show(); choose(); fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The new video did not start to upload. Choose Resume replacement, then select the same file.");
     expect(screen.getByRole("button", { name: "Resume replacement" })).toBeEnabled();
   });
 
@@ -385,6 +396,20 @@ it("keeps replacement and rollback available while transcription is waiting", as
   expect(await screen.findByRole("button", { name: "Restore previous file" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Replace file" })).toBeEnabled();
   expect(screen.getByText("The video is ready. Its transcript is waiting to be processed.")).toBeVisible();
+});
+
+it("cancels with the current version when the server says that the saved one is old, without resuming the upload", async () => {
+  const session = { sessionId: "stale-session", assetId: asset.id, partSize: 16 * 1024 * 1024, totalParts: 1, expiresAt: "2099-01-01T00:00:00Z", version: 1 };
+  localStorage.setItem(`boardwalk-video-replacement:editor:${asset.id}`, JSON.stringify({ requestId: "stale-request", expectedVersion: 2, session }));
+  answer = (endpoint, body) => {
+    if (endpoint !== "cmsCancelSourceMediaUpload") return Response.json(status({ state: "none", history: [] }));
+    return body.version === 3 ? Response.json({ canceled: true }) : Response.json({ error: "This upload changed. Try again.", version: 3 }, { status: 409 });
+  };
+  show(); fireEvent.click(screen.getByRole("button", { name: "Cancel saved replacement" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel saved replacement" })).toBeNull());
+  expect(requests.filter(row => row.endpoint === "cmsCancelSourceMediaUpload").map(row => row.body.version)).toEqual([1, 3]);
+  expect(requests.some(row => row.endpoint === "cmsResumeSourceMediaUpload")).toBe(false);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("retains a deferred cleanup session so staff can cancel without recovering the file first", async () => {

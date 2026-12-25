@@ -16,7 +16,7 @@ import { underwritingPlacements } from "../lib/underwriting-render";
 import { underwritingSettings } from "../lib/underwriting-source";
 import { POSTS_INDEX_SCRIPT } from "../../../packages/content-core/src/posts-index-script";
 import { compareEditorialRecency } from "../lib/author-pages";
-import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
+import { postCardTopics, publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { resolvePublicCreditLinks } from "../lib/public-author-links";
 import { postIndexFilterHref } from "../lib/post-index-links";
 
@@ -63,9 +63,9 @@ const underwriting = await underwritingSettings(Astro.locals);
 const underwritingBanner = underwritingPlacements(underwriting, "banner", { site: "njpbs" });
 const underwritingRail = underwritingPlacements(underwriting, "rail", { site: "njpbs" });
 const cardFrames = [
-  { media: "(max-width: 640px)", width: "calc(100vw - 2rem)", height: 256 },
-  { media: "(max-width: 900px)", width: "10rem", height: 300 },
-  { width: "22rem", height: 560 },
+  { media: "(max-width: 735px)", width: "calc(100vw - 2rem)", height: 396 },
+  // With two columns, a card is up to 41rem wide.
+  { width: "41rem", height: 369 },
 ];
 const browseConfig = navigation && "postsBrowse" in navigation ? navigation.postsBrowse : undefined;
 const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT;
@@ -126,6 +126,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
                 const selectedImage = postCardImage(post);
                 const categories = publicPostCategories(post.categories);
                 const tags = publicPostTopics(post.tags);
+                const topics = postCardTopics(post.categories, post.tags);
                 return (
                   <li
                     data-post-index-item
@@ -197,20 +198,11 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
                           updatedAt={post.updatedAt}
                           updatedDate={post.updatedDate}
                         />
-                        {categories.length > 0 && (
-                          <ul class="post-index-card__topics" aria-label={`Categories for ${post.title}`}>
-                            {categories.map((category) => (
+                        {topics.labels.length > 0 && (
+                          <ul class="post-index-card__topics" aria-label={`Topics for ${post.title}`}>
+                            {topics.labels.map((label) => (
                               <li>
-                                <a href={postIndexFilterHref("category", category)}>{category}</a>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                        {tags.length > 0 && (
-                          <ul class="post-index-card__topics" aria-label={`Tags for ${post.title}`}>
-                            {tags.map((tag) => (
-                              <li>
-                                <a href={postIndexFilterHref("tag", tag)}>{tag}</a>
+                                <a href={postIndexFilterHref(topics.filter, label)}>{label}</a>
                               </li>
                             ))}
                           </ul>

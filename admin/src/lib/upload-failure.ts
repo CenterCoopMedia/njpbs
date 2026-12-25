@@ -1,3 +1,4 @@
+import { reportClientError } from "./client-error-reports";
 import { CONNECTION_FAILED_MESSAGE, HttpError, RequestNotDispatchedError } from "./functions";
 
 // What a failed upload or another media request tells staff, and whether sending the same file again can work
@@ -16,7 +17,17 @@ export function failureMessage(error: unknown, fallback: string): string {
   if (error instanceof RequestNotDispatchedError) return failureMessage(error.cause, fallback);
   if (connectionFailed(error)) return CONNECTION_FAILED_MESSAGE;
   const written = error instanceof HttpError || (error instanceof Error && error.name === "Error");
-  return (written && error.message) || fallback;
+  if (written && error.message) return error.message;
+  // Staff see the plain sentence, so the agents need the real reason. A stopped or late request is no fault of the page.
+  if (error instanceof Error && !["AbortError", "TimeoutError"].includes(error.name))
+    reportClientError({ kind: "request_failed", error });
+  return fallback;
+}
+
+/** "Try again" starts the upload again, so a failed cancel names its own button, whatever the reason is. */
+export function cancelFailureMessage(error: unknown, button = "Cancel"): string {
+  const connection = failureMessage(error, "") === CONNECTION_FAILED_MESSAGE;
+  return `The upload was not canceled.${connection ? " Check your connection." : ""} Choose ${button} to try again.`;
 }
 
 /** No answer, or the server stopped while it worked: the file may or may not have been saved. */

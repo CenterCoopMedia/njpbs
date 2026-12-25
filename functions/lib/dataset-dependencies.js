@@ -1,6 +1,12 @@
 "use strict";
 const { createHash } = require("node:crypto");
-const { validDatasetId, validateDatasetRelease, DatasetError } = require("./datasets");
+const {
+  validDatasetId,
+  validateAnyDatasetRelease,
+  isTableRelease,
+  publicTableRelease,
+  DatasetError,
+} = require("./datasets");
 const { isDataFigureData } = require("./data-figure");
 const { isDatasetFigures, createDatasetFigureResolver, renderDataFigure } = require("./dataset-figures");
 const { visibleLayoutBlocks } = require("./content-layout");
@@ -63,7 +69,15 @@ function validateFrozenDatasetFigures(snapshot, { complete = true, measure = tru
       fail("The rendered data figures exceed 256 KiB. Use fewer figures or shorter source notes.");
   }
 }
-async function readApprovedDatasetRelease({ firestore, transaction, datasetId, version, record: existing }) {
+/** A figure shows one measure, so only a reader that asks for `tables` gets a table. */
+async function readApprovedDatasetRelease({
+  firestore,
+  transaction,
+  datasetId,
+  version,
+  record: existing,
+  tables = false,
+}) {
   if (!validDatasetId(datasetId) || !isDataFigureData({ datasetId, version, display: "expanded" }, true))
     fail("Select an approved dataset release.");
   const ref = firestore.doc(`cmsDatasets/${datasetId}`);
@@ -79,7 +93,9 @@ async function readApprovedDatasetRelease({ firestore, transaction, datasetId, v
     await transaction.get(releaseRef.collection("revisions").doc(String(head.approvedRevision)))
   ).data();
   if (approved?.digest !== head.approvedDigest) fail("This approved dataset release needs repair.");
-  return approvedRevision(approved, { datasetId, releaseId, revision: head.approvedRevision });
+  const checked = approvedRevision(approved, { datasetId, releaseId, revision: head.approvedRevision });
+  if (!tables && isTableRelease(checked.release)) fail("This dataset is a table. A data figure shows one measure.");
+  return checked;
 }
 /** One stored approved revision, checked against its ids and digest. */
 function approvedRevision(approved, { datasetId, releaseId, revision }) {
@@ -91,7 +107,7 @@ function approvedRevision(approved, { datasetId, releaseId, revision }) {
     digest(approved.release) !== approved.digest
   )
     fail("This approved dataset release needs repair.");
-  validateDatasetRelease(approved.release, { complete: true });
+  validateAnyDatasetRelease(approved.release, { complete: true });
   return {
     datasetId,
     releaseId,
@@ -103,6 +119,7 @@ function approvedRevision(approved, { datasetId, releaseId, revision }) {
 }
 /** The public projection of an approved revision: no permission evidence and no review date. The next release date is public. */
 function publicProjection(approved) {
+  if (isTableRelease(approved.release)) return publicTableRelease(approved);
   const release = { ...approved.release };
   delete release.nextReviewOn;
   if (!release.nextReleaseOn) delete release.nextReleaseOn;

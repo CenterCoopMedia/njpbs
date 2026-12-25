@@ -25,7 +25,7 @@ import { whenItsTurn } from "../../lib/wait-for-turn";
 import { FileHistoryList } from "./FileHistoryList";
 import { VideoReplacementReview, type WaitingVideoVersion } from "./VideoReplacementReview";
 import "./MediaReplaceButton.css";
-import { failureMessage, uploadUnanswered } from "../../lib/upload-failure";
+import { cancelFailureMessage, failureMessage, uploadUnanswered } from "../../lib/upload-failure";
 
 const ACCEPT = ".mp4,.m4v,.mov,.webm,.mpeg,.mpg,.mkv,.avi,.wmv,.mxf";
 const restoreTime = new Intl.DateTimeFormat("en-US", {
@@ -48,8 +48,8 @@ function replacementFailure(cause: unknown, uploading: boolean, saved: boolean):
   const stopped =
     cause instanceof VideoPartRequestError ||
     (!(cause instanceof HttpError) && !(cause instanceof RequestNotDispatchedError) && uploadUnanswered(cause));
-  if (uploading && saved && stopped)
-    return "The new video did not finish uploading. Choose Resume replacement, then select the same file.";
+  if (uploading && stopped)
+    return `The new video did not ${saved ? "finish uploading" : "start to upload"}. Choose Resume replacement, then select the same file.`;
   return failureMessage(cause, "The request failed. The current video is unchanged.");
 }
 interface SavedTransfer {
@@ -404,8 +404,10 @@ export function VideoReplaceButton({
     statusGeneration.current += 1;
     try {
       const saved = transfer.current;
-      if (!saved?.session)
-        throw Error("Choose Resume replacement and select the original file again. Then you can cancel this upload.");
+      if (!saved?.session) {
+        setError("Choose Resume replacement and select the original file again. Then you can cancel this upload.");
+        return;
+      }
       await cancelVideoUpload(getIdToken, asset.sourceId, saved.session);
       store();
       setError("");
@@ -421,7 +423,7 @@ export function VideoReplaceButton({
         store();
         setError("");
         setMessage(UPLOAD_GONE_MESSAGE);
-      } else setError(failureMessage(cause, "Cancellation failed. Try again."));
+      } else setError(cancelFailureMessage(cause, "Cancel saved replacement"));
     } finally {
       inFlight.current = false;
       if (alive.current) {

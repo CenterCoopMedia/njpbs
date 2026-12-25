@@ -65,6 +65,13 @@ it("registers one durable library asset for concurrent saves and keeps the rende
     await db.doc("mediaSourceAssets/asset").update({ objectVersionId: "original-v2" });
     copyClip.mockRejectedValueOnce(clipContract.problem(409, "The requested rendition is not available"));
     expect((await call(register("editor"), payload)).statusCode).toBe(409);
+    const warn = vi.spyOn(require("firebase-functions/logger"), "warn").mockImplementation(() => {});
+    copyClip.mockResolvedValueOnce({ VersionId: "damaged", ContentLength: 1, Metadata: {} });
+    expect((await call(register("editor"), payload)).body).toEqual({
+      error: "The clip could not be saved. Save a new export of the range after this export expires, or change its export settings." });
+    expect(warn).toHaveBeenCalledWith("Clip request refused",
+      { action: "register", status: 409, reason: "Completed object does not match its upload session" });
+    warn.mockRestore();
     expect((await db.collection("mediaSourceAssets").get()).size).toBe(1);
     copyClip.mockImplementationOnce(async (_source, _session, _output, registration) => {
       expect(await registration.claimUpload("copy-upload")).toBe("copy-upload");

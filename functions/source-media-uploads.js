@@ -1,5 +1,15 @@
 "use strict";
 
+// The states of a video upload, and who ends each one (#2340):
+// - active: parts can be sent. After its time limit the sweep cancels it, or does the last step if a person asked for it.
+// - completing: the last step runs, or it stopped. It keeps a viewing-copy place, so it must never
+//   stay. The sweep does the last step again. That is safe beside a request that still runs it:
+//   both end with the same file and the same library row. So no clock decides if that request died.
+// - canceling: a cancellation started. The sweep finishes it.
+// - completed and canceled: the end. Both give the viewing-copy place back.
+// A finished new video wins over a cancellation: it is saved. A finished replacement file does not
+// replace the current video after a cancellation; it is only recorded for the normal file cleanup.
+
 const { enqueueVideoSearchShard } = require("./lib/video-search-outbox");
 
 const { PREVIEW_JOBS, pendingPreview, renditionState } = require("./lib/video-preview-job");
@@ -114,7 +124,7 @@ async function reservePreviewAdmission(transaction, firestore, session) {
   });
 }
 
-async function releasePreviewReservation(firestore, session) {
+async function releasePreviewReservation(firestore, session, { reopen = true } = {}) {
   if (session.sourceId !== "video-library") return;
   const sessionRef = firestore.collection(COLLECTION).doc(session.id);
   const holdRef = firestore.collection(PREVIEW_JOBS).doc(previewHoldId(session.id));
@@ -124,7 +134,7 @@ async function releasePreviewReservation(firestore, session) {
     if (holdSnapshot.exists && holdSnapshot.data()?.active === true) {
       transaction.update(holdRef, { active: false, phase: "released" });
     }
-    if (current?.status === "completing") {
+    if (reopen && current?.status === "completing") {
       transaction.update(sessionRef, {
         status: "active",
         version: current.version + 1,
@@ -210,7 +220,9 @@ function requireOwnedSession(
     throw new SourceUploadError(403, "You do not have permission to replace video files");
   }
   if (checkVersion && session.version !== request.version) {
-    throw new SourceUploadError(409, UPLOAD_CHANGED, {}, "Upload session changed; resume it and try again");
+    // The browser loses the current version when the answer to its last request is lost.
+    const details = { version: session.version };
+    throw new SourceUploadError(409, UPLOAD_CHANGED, details, "Upload session changed; resume it and try again");
   }
   if (checkExpiry && Date.parse(session.expiresAt) <= nowMs && session.status !== "completed") {
     throw new SourceUploadError(410, UPLOAD_GONE, {}, "Upload session expired");
@@ -305,7 +317,8 @@ function auditMetadata(asset) {
   };
 }
 
-function completedAsset(session, head, now) {
+// `damaged` tells staff what to do: a saved clip and a public submission have no upload to repeat.
+function completedAsset(session, head, now, damaged = UPLOAD_DAMAGED) {
   const versionId = head.VersionId;
   if (
     typeof versionId !== "string" ||
@@ -314,7 +327,7 @@ function completedAsset(session, head, now) {
     head.Metadata?.["boardwalk-session"] !== session.id ||
     head.Metadata?.["boardwalk-asset"] !== session.assetId
   ) {
-    throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Completed object does not match its upload session");
+    throw new SourceUploadError(409, damaged, {}, "Completed object does not match its upload session");
   }
   return {
     id: session.assetId,
@@ -348,6 +361,13 @@ function completedAsset(session, head, now) {
   };
 }
 
+function verifiedAsset(session, head, now) {
+  if (head.ChecksumSHA256 !== signedManifestChecksum(session)) {
+    throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Completed object checksum does not match its parts");
+  }
+  return completedAsset(session, head, now);
+}
+
 function createIndexedVideo(transaction, firestore, asset, stats, auditEntry) {
   const assetRef = firestore.collection("mediaSourceAssets").doc(asset.id);
   transaction.create(assetRef, asset);
@@ -368,7 +388,14 @@ async function storeCompletedAsset(
   actor = { uid: session.actorUid },
   adminLogEntryFn = adminLogEntry,
 ) {
-  if (session.replacement)
+  const sessionRef = firestore.collection(COLLECTION).doc(session.id);
+  if (session.replacement) {
+    // A failed last step gave the place back, and a replacement without one is refused for good.
+    // Without a free place this throws, and the finished file waits for the next try.
+    await firestore.runTransaction(async (transaction) => {
+      const current = (await transaction.get(sessionRef)).data();
+      if (current?.status === "completing") await reservePreviewAdmission(transaction, firestore, session);
+    });
     return require("./lib/source-video-replacement").storeReplacementCandidate({
       firestore,
       session,
@@ -376,7 +403,7 @@ async function storeCompletedAsset(
       actor,
       audit: adminLogEntryFn,
     });
-  const sessionRef = firestore.collection(COLLECTION).doc(session.id);
+  }
   const assetRef = firestore.collection("mediaSourceAssets").doc(asset.id);
   const statsRef = firestore.collection("mediaSourceStats").doc(asset.sourceId);
   return firestore.runTransaction(async (transaction) => {
@@ -778,14 +805,8 @@ async function resumeUpload({
   if (session.status === "completing") {
     const head = await tryCompletedHead(uploader, source, session);
     if (head) {
-      const checksum = signedManifestChecksum(session);
-      if (head.ChecksumSHA256 !== checksum) {
-        throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Completed object checksum does not match its parts");
-      }
-      const asset = completedAsset(session, head, now);
-      return {
-        asset: await storeCompletedAsset(firestore, session, asset, actor, adminLogEntryFn),
-      };
+      const asset = verifiedAsset(session, head, now);
+      return { asset: await storeCompletedAsset(firestore, session, asset, actor, adminLogEntryFn) };
     }
   }
   const listed = await uploader.listParts(source, session);
@@ -826,49 +847,73 @@ async function completeUpload({
   if (session.status === "canceled" || session.status === "canceling") {
     throw new SourceUploadError(410, UPLOAD_GONE, {}, "Upload session was canceled");
   }
+  const authorize = (current) => requireOwnedSession(current, actor, request, { nowMs });
+  return {
+    asset: await finishUpload({ actor, adminLogEntryFn, authorize, firestore, now, session, source, uploader }),
+  };
+}
+
+// The last step of an upload, for a person's request and for the sweep. After a failure a person can send parts
+// again (`reopen`); the sweep leaves the upload in the last step, so its next run tries again.
+async function finishUpload({
+  actor,
+  adminLogEntryFn,
+  authorize,
+  firestore,
+  now,
+  reopen = true,
+  session,
+  source,
+  uploader,
+}) {
   let head = session.status === "completing" ? await tryCompletedHead(uploader, source, session) : null;
-  let checksum = head ? signedManifestChecksum(session) : undefined;
-  let versionId;
   if (!head) {
-    const parts = verifiedCompletedParts(session, await uploader.listParts(source, session));
-    checksum = compositeSha256(parts);
+    let parts;
+    try {
+      parts = verifiedCompletedParts(session, await uploader.listParts(source, session));
+    } catch (error) {
+      // S3 drops the part list when the file is finished, also when another request finished it.
+      if (multipartUploadAlreadyAbsent(error)) head = await tryCompletedHead(uploader, source, session);
+      if (!head) throw error;
+    }
     const sessionRef = firestore.collection(COLLECTION).doc(session.id);
     await firestore.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(sessionRef);
       const current = snapshot.exists ? validSession(snapshot.id, snapshot.data()) : null;
-      requireOwnedSession(current, actor, request, { nowMs });
+      authorize(current);
       if (current.status === "completed") return;
       if (current.status === "canceled" || current.status === "canceling") {
         throw new SourceUploadError(410, UPLOAD_GONE, {}, "Upload session was canceled");
       }
       await reservePreviewAdmission(transaction, firestore, current);
       if (current.status !== "completing") {
-        transaction.update(sessionRef, { status: "completing", version: current.version + 1 });
+        transaction.update(sessionRef, {
+          status: "completing",
+          version: current.version + 1,
+          // It stays after a failed last step: the file can still arrive in S3 later.
+          finishRequestedAt: now,
+        });
       }
     });
-    try {
-      const result = await uploader.complete(source, session, parts);
-      versionId = result.VersionId;
-      if (result.ChecksumSHA256 && result.ChecksumSHA256 !== checksum) {
-        throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "S3 returned a different multipart checksum");
+    if (!head) {
+      let versionId;
+      try {
+        const result = await uploader.complete(source, session, parts);
+        versionId = result.VersionId;
+        if (result.ChecksumSHA256 && result.ChecksumSHA256 !== compositeSha256(parts)) {
+          throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "S3 returned a different multipart checksum");
+        }
+      } catch (error) {
+        head = await tryCompletedHead(uploader, source, session);
+        if (!head) {
+          await releasePreviewReservation(firestore, session, { reopen });
+          throw error;
+        }
       }
-    } catch (error) {
-      head = await tryCompletedHead(uploader, source, session);
-      if (!head) {
-        await releasePreviewReservation(firestore, session);
-        throw error;
-      }
+      head ??= await uploader.head(source, session, versionId);
     }
   }
-  head ??= await uploader.head(source, session, versionId);
-  checksum ??= head.ChecksumSHA256;
-  if (head.ChecksumSHA256 !== checksum) {
-    throw new SourceUploadError(409, UPLOAD_DAMAGED, {}, "Completed object checksum does not match its parts");
-  }
-  const asset = completedAsset(session, head, now);
-  return {
-    asset: await storeCompletedAsset(firestore, session, asset, actor, adminLogEntryFn),
-  };
+  return storeCompletedAsset(firestore, session, verifiedAsset(session, head, now), actor, adminLogEntryFn);
 }
 
 function multipartUploadAlreadyAbsent(error) {
@@ -877,7 +922,7 @@ function multipartUploadAlreadyAbsent(error) {
 
 // One cancellation path for both a person's Cancel and the abandoned-upload sweep.
 // `authorize` runs on every read of the session; `admit` runs only before an
-// active session is claimed, so a retry can finish a cancellation already claimed.
+// open session is claimed, so a retry can finish a cancellation already claimed.
 async function claimCancellation({ firestore, now, session, authorize, admit }) {
   const ref = firestore.collection(COLLECTION).doc(session.id);
   return firestore.runTransaction(async (transaction) => {
@@ -891,12 +936,12 @@ async function claimCancellation({ firestore, now, session, authorize, admit }) 
     }
     if (current.status === "canceled" || current.status === "canceling") return current;
     admit(current);
-    requireActiveSession(current);
     const claimed = {
       ...current,
       status: "canceling",
       version: current.version + 1,
       cancelRequestedAt: now,
+      ...(current.status === "completing" ? { finishRequestedAt: current.finishRequestedAt ?? now } : {}),
     };
     transaction.update(ref, claimed);
     return claimed;
@@ -905,8 +950,9 @@ async function claimCancellation({ firestore, now, session, authorize, admit }) 
 
 async function finishCancellation({ firestore, now, session, authorize }) {
   const ref = firestore.collection(COLLECTION).doc(session.id);
+  const holdRef = firestore.collection(PREVIEW_JOBS).doc(previewHoldId(session.id));
   await firestore.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(ref);
+    const [snapshot, hold] = await Promise.all([transaction.get(ref), transaction.get(holdRef)]);
     const current = snapshot.exists ? validSession(snapshot.id, snapshot.data()) : null;
     authorize(current);
     if (current.status === "canceled") return;
@@ -918,17 +964,37 @@ async function finishCancellation({ firestore, now, session, authorize }) {
       version: current.version + 1,
       canceledAt: now,
     });
+    if (hold.data()?.active === true) transaction.update(holdRef, { active: false, phase: "released" });
   });
 }
 
+// The last step and a cancellation can run at the same time. After the abort S3 accepts no last
+// step, so a file that is there now is final. It is saved, not lost. A replacement file is only
+// recorded as an old file version, because its request is canceled.
+async function saveFileFinishedBeforeAbort({ firestore, log, now, session, source, uploader }) {
+  if (!session.finishRequestedAt) return false;
+  const head = await tryCompletedHead(uploader, source, session);
+  if (!head) return false;
+  try {
+    await storeCompletedAsset(firestore, session, verifiedAsset(session, head, now));
+    return true;
+  } catch (error) {
+    if (session.replacement && error?.status === 410) return false;
+    if (!(error instanceof SourceUploadError) || error.status !== 409) throw error;
+    log.warn("Canceled upload left a file that does not match", { sessionId: session.id, message: error.reason });
+    return false;
+  }
+}
+
 // Replacement cleanup runs before the session leaves "canceling", so a failure in
-// either step leaves a session that the next cancel or sweep finishes.
-async function abortSession({ authorize, admit, firestore, now, session, source, uploader }) {
+// either step leaves a session that the next cancel or sweep finishes. The result is false when the
+// file was finished first and is now in the library.
+async function abortSession({ authorize, admit, firestore, log = logger, now, session, source, uploader }) {
   const canceling = await claimCancellation({ firestore, now, session, authorize, admit });
   const { cancelReplacement } = require("./lib/source-video-replacement");
   if (canceling.status === "canceled") {
     await cancelReplacement({ firestore, session: canceling });
-    return;
+    return true;
   }
   try {
     await uploader.cancel(source, canceling);
@@ -936,7 +1002,9 @@ async function abortSession({ authorize, admit, firestore, now, session, source,
     if (!multipartUploadAlreadyAbsent(error)) throw error;
   }
   await cancelReplacement({ firestore, session: canceling });
+  if (await saveFileFinishedBeforeAbort({ firestore, log, now, session: canceling, source, uploader })) return false;
   await finishCancellation({ firestore, now, session: canceling, authorize });
+  return true;
 }
 
 async function cancelUpload({ actor, firestore, request, source, uploader, nowFn = () => new Date().toISOString() }) {
@@ -949,20 +1017,27 @@ async function cancelUpload({ actor, firestore, request, source, uploader, nowFn
     });
   const session = await loadSession(firestore, request.sessionId);
   authorize(session);
-  if (session.status === "completed") {
-    throw new SourceUploadError(409, "This upload already finished, so it cannot be canceled.", {
+  const alreadyFinished = () =>
+    new SourceUploadError(409, "This upload already finished, so it cannot be canceled.", {
       code: "upload_completed",
     });
-  }
-  await abortSession({
+  if (session.status === "completed") throw alreadyFinished();
+  const canceled = await abortSession({
     authorize,
-    admit: (current) => requireOwnedSession(current, actor, request, { checkExpiry: false, nowMs }),
+    // The last step changes the version, and a browser that lost its answer has the old one.
+    admit: (current) =>
+      requireOwnedSession(current, actor, request, {
+        checkExpiry: false,
+        checkVersion: current.status !== "completing" && !current.finishRequestedAt,
+        nowMs,
+      }),
     firestore,
     now,
     session,
     source,
     uploader,
   });
+  if (!canceled) throw alreadyFinished();
   return { canceled: true };
 }
 
@@ -972,6 +1047,8 @@ async function cancelUpload({ actor, firestore, request, source, uploader, nowFn
 // through every expired open session, and once a source's storage refuses an
 // abort it skips that source's other sessions until the next run, so one failing
 // source neither repeats calls nor holds back sessions from working sources.
+// Sessions in the last step or in a cancellation are finished first, at any age: each can keep a
+// viewing-copy place, and too many of them would stop all video uploads.
 async function sweepAbandonedUploads({
   firestore,
   log = logger,
@@ -991,6 +1068,7 @@ async function sweepAbandonedUploads({
   };
   const failedSources = new Set();
   const sourceUploader = {
+    ...uploader,
     async cancel(source, session) {
       try {
         await uploader.cancel(source, session);
@@ -1000,17 +1078,36 @@ async function sweepAbandonedUploads({
       }
     },
   };
-  const expired = firestore
-    .collection(COLLECTION)
-    .where("status", "in", ["active", "canceling"])
-    .where("expiresAt", "<=", new Date(cutoffMs).toISOString())
-    .orderBy("expiresAt")
-    .limit(pageSize);
   let found = 0;
   let canceled = 0;
-  let page = await expired.get();
-  for (;;) {
-    for (const row of page.docs) {
+  let saved = 0;
+  const end = async (input, admitFn) => {
+    if (await abortSession({ ...input, admit: admitFn, uploader: sourceUploader })) canceled += 1;
+    else saved += 1;
+  };
+  const settle = async (input) => {
+    if (
+      input.session.status === "completing" ||
+      (input.session.status === "active" && input.session.finishRequestedAt)
+    ) {
+      try {
+        await finishUpload({ ...input, actor: { uid: input.session.actorUid }, reopen: false, uploader });
+        saved += 1;
+        return;
+      } catch (error) {
+        // Only an upload that can never finish is canceled. Other failures are tried again.
+        const impossible = error instanceof SourceUploadError && error.status === 409;
+        if (!impossible && !multipartUploadAlreadyAbsent(error)) throw error;
+        log.warn("Stopped upload cannot be finished", {
+          sessionId: input.session.id,
+          message: error.reason ?? error.message,
+        });
+      }
+    }
+    await end(input, input.session.status === "active" ? admit : () => undefined);
+  };
+  const each = async (rows, run) => {
+    for (const row of rows) {
       found += 1;
       const session = validSession(row.id, row.data());
       if (session && failedSources.has(session.sourceId)) continue;
@@ -1021,17 +1118,28 @@ async function sweepAbandonedUploads({
           failedSources.add(session.sourceId);
           throw new SourceUploadError(503, "Upload source is not configured");
         }
-        await abortSession({ authorize, admit, firestore, now, session, source, uploader: sourceUploader });
-        canceled += 1;
+        await run({ authorize, firestore, log, now, session, source });
       } catch (error) {
         log.warn("Abandoned upload sweep will retry", { sessionId: row.id, message: error?.reason ?? error?.message });
       }
     }
+  };
+  const sessions = firestore.collection(COLLECTION);
+  // The viewing-copy places limit how many sessions can be here, so one read has them all.
+  await each((await sessions.where("status", "in", ["completing", "canceling"]).get()).docs, settle);
+  const expired = sessions
+    .where("status", "==", "active")
+    .where("expiresAt", "<=", new Date(cutoffMs).toISOString())
+    .orderBy("expiresAt")
+    .limit(pageSize);
+  let page = await expired.get();
+  for (;;) {
+    await each(page.docs, settle);
     if (page.docs.length < pageSize) break;
     page = await expired.startAfter(page.docs.at(-1)).get();
   }
-  if (found) log.info("Abandoned upload sweep finished", { found, canceled, failedSources: [...failedSources] });
-  return { found, canceled };
+  if (found) log.info("Abandoned upload sweep finished", { found, canceled, saved, failedSources: [...failedSources] });
+  return { found, canceled, saved };
 }
 
 function sourceMetadataAsset(snapshot, source) {
