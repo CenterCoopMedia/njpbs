@@ -281,6 +281,22 @@ describe("cmsGetContent", () => {
     expect(res.body.document).toEqual({ ...storedPage, id: "home" });
   });
 
+  it("names the last writer of a scheduled record, so that staff know whom to ask", async () => {
+    const read = async (stored) => {
+      const firestore = makeFirestore({ "cmsPosts/post-1": { ...storedPage, updatedBy: "user-3", ...stored } });
+      firestore.getAll = async (...refs) => Promise.all(refs.map(async () => ({
+        id: "user-3", exists: true, data: () => ({ displayName: "Sam Rivera", email: "sam@example.org" }),
+      })));
+      const res = makeRes();
+      await createCmsGetContentHandler({
+        firestore, requirePrincipalFn: async () => siteWide("editor"), log: silentLog(),
+      })(makeReq({ body: { collection: "cmsPosts", id: "post-1" } }), res);
+      return res.body.document;
+    };
+    expect(await read({ status: "scheduled" })).toMatchObject({ status: "scheduled", scheduledByName: "Sam Rivera" });
+    expect(await read({ status: "draft" })).not.toHaveProperty("scheduledByName");
+  });
+
   it("reports an absent page as found: false without a document", async () => {
     // The client owns what an absent record hydrates to (a composition seed, or
     // an empty editor whose first save creates the page). This says only that

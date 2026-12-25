@@ -247,6 +247,22 @@ describe("readOnlyNotice", () => {
     expect(notice?.message).toContain("Oct 17, 2026, 10:00 AM EDT (New York). Cancel scheduled publication to change the time.");
   });
 
+  it("gives scheduled content's next step by the right to cancel a schedule", () => {
+    const scheduled = { status: "scheduled", createdBy: OWNER, section: "watch", scheduledByName: "Sam Rivera" };
+    const page = readyPage({ pageStatus: "scheduled", scheduledByName: "Sam Rivera" });
+    const contributor = (id: string): Principal => ({ id, grants: [{ role: "contributor", tier: "contributor" }] });
+    const ask = "This content is scheduled. Ask Sam Rivera or another Publisher to cancel the schedule before you edit it.";
+    expect(recordSaveDecision(contributor(OWNER), scheduled)).toEqual({ allowed: false, reason: ask });
+    expect(pageSaveDecision(contributor(OWNER), "watch", page)).toEqual({ allowed: false, reason: ask });
+    expect(recordSaveDecision(contributor("other-uid"), scheduled))
+      .toEqual({ allowed: false, reason: "Your role cannot edit this content." });
+    expect(recordSaveDecision({ grants: [{ role: "editor", tier: "publisher" }] }, scheduled))
+      .toEqual({ allowed: false, reason: "Cancel scheduled publication before editing." });
+    expect(readOnlyNotice({ status: "scheduled", restoring: false, changingLifecycle: false, noun: "post",
+      publishAt: "2026-10-17T14:00:00.000Z", canPublish: false })?.message)
+      .toBe("Oct 17, 2026, 10:00 AM EDT (New York). You can read this post but not change it while it is scheduled.");
+  });
+
   it("names why a person may view but not change a document, after a frozen status", () => {
     expect(viewOnlyReason(false, { allowed: true })).toBe("Your access level lets you view content but not change it.");
     expect(viewOnlyReason(true, { allowed: false, reason: "Your role cannot save this record.", viewOnly: true }))

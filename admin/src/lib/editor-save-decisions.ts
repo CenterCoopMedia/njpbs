@@ -11,7 +11,7 @@
 // desk, disabled outside it -- can be asserted directly rather than through a mounted
 // editor.
 
-import { can, type Principal, type Resource } from "../../../packages/content-core/src/rbac";
+import { can, canEditContent, type Principal, type Resource } from "../../../packages/content-core/src/rbac";
 import { formatPublicationTime } from "./publication-schedule";
 import { contentSectionForPublicPage } from "../../../packages/content-core/src/content-sections";
 
@@ -25,10 +25,28 @@ function ownerOf(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function frozenReason(status: unknown): string | null {
-  if (status === "approved") return "Select Edit before changing approved content.";
-  if (status === "scheduled") return "Cancel scheduled publication before editing.";
-  return null;
+const EDIT_APPROVED_FIRST = "Select Edit before changing approved content.";
+const CANCEL_SCHEDULE_FIRST = "Cancel scheduled publication before editing.";
+
+/** What a person who may edit but not publish reads about scheduled content: whom to ask. */
+export function scheduledEditReason(scheduledByName: unknown): string {
+  const whom =
+    typeof scheduledByName === "string" && scheduledByName ? `${scheduledByName} or another Publisher` : "a Publisher";
+  return `This content is scheduled. Ask ${whom} to cancel the schedule before you edit it.`;
+}
+
+function frozenReason(
+  status: unknown,
+  principal: Principal,
+  resource: Resource,
+  scheduledByName: unknown,
+): string | null {
+  if (status === "approved") return EDIT_APPROVED_FIRST;
+  if (status !== "scheduled") return null;
+  if (can(principal, "content.publish", resource)) return CANCEL_SCHEDULE_FIRST;
+  return canEditContent(principal, resource)
+    ? scheduledEditReason(scheduledByName)
+    : "Your role cannot edit this content.";
 }
 
 export interface ReadOnlyNotice {
@@ -52,6 +70,8 @@ export function readOnlyNotice(input: {
   viewOnly?: string | null;
   /** When a scheduled document goes public, as stored. */
   publishAt?: unknown;
+  /** False when this person may not cancel a schedule. The lifecycle panel says whom to ask. */
+  canPublish?: boolean;
 }): ReadOnlyNotice | null {
   if (input.restoring) {
     return {
@@ -65,19 +85,20 @@ export function readOnlyNotice(input: {
       message: "Editing will resume once the status change lands.",
     };
   }
-  const reason = frozenReason(input.status);
-  const publicationTime =
-    input.status === "scheduled" && typeof input.publishAt === "string" ? formatPublicationTime(input.publishAt) : null;
-  if (publicationTime) {
+  if (input.status === "approved") {
+    return { title: `This ${input.noun} is approved`, message: EDIT_APPROVED_FIRST };
+  }
+  if (input.status === "scheduled") {
+    const publicationTime = typeof input.publishAt === "string" ? formatPublicationTime(input.publishAt) : null;
+    const next =
+      input.canPublish === false
+        ? `You can read this ${input.noun} but not change it while it is scheduled.`
+        : publicationTime
+          ? "Cancel scheduled publication to change the time. Edit removes the publication time and returns the content to draft."
+          : CANCEL_SCHEDULE_FIRST;
     return {
       title: `This ${input.noun} is scheduled`,
-      message: `${publicationTime} (New York). Cancel scheduled publication to change the time. Edit cancels the schedule and returns the content to draft.`,
-    };
-  }
-  if (reason) {
-    return {
-      title: `This ${input.noun} is ${String(input.status)}`,
-      message: reason,
+      message: publicationTime ? `${publicationTime} (New York). ${next}` : next,
     };
   }
   return input.viewOnly ? { title: `You can view this ${input.noun}`, message: input.viewOnly } : null;
@@ -120,6 +141,7 @@ export function recordLifecycleResource(record: Record<string, unknown>): Resour
 /** The shape of a hydrated canonical page this module needs. */
 export interface PageAuthorizationFields {
   expectedAbsent: boolean;
+  scheduledByName?: unknown;
   pageStatus?: unknown;
   createdBy?: unknown;
   editingSection?: unknown;
@@ -149,10 +171,10 @@ export function pageLifecycleResource(pageId: string, page: PageAuthorizationFie
  * denies rather than widening a contributor into edit-any access.
  */
 export function recordSaveDecision(principal: Principal, record: Record<string, unknown>): SaveDecision {
-  const frozen = frozenReason(record.status);
-  if (frozen !== null) return { allowed: false, reason: frozen };
-
   const resource = recordLifecycleResource(record);
+
+  const frozen = frozenReason(record.status, principal, resource, record.scheduledByName);
+  if (frozen !== null) return { allowed: false, reason: frozen };
 
   if (can(principal, "content.edit.any", resource)) return { allowed: true };
 
@@ -217,7 +239,7 @@ export function pageSaveDecision(principal: Principal, pageId: string, page: Pag
     return homeDecision;
   }
 
-  const frozen = frozenReason(page.pageStatus);
+  const frozen = frozenReason(page.pageStatus, principal, resource, page.scheduledByName);
   if (frozen !== null) return { allowed: false, reason: frozen };
 
   if (can(principal, "content.edit.any", resource)) return { allowed: true };

@@ -35,6 +35,7 @@ const SERVER_MANAGED_CONTENT_FIELDS = Object.freeze([
   "editionOf",
   "translationSource",
   "translationSourceStatus",
+  "scheduledByName",
   "translationApproval",
   "createdAt",
   "createdBy",

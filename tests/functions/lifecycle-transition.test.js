@@ -401,6 +401,27 @@ describe("cmsTransitionContent", () => {
   );
 
   it.each([
+    ["contributor", "edit", 403], ["editor", "edit", 403], ["publisher", "edit", 200],
+    ["contributor", "unschedule", 403], ["editor", "unschedule", 403], ["publisher", "unschedule", 200],
+  ])("answers a %s's %s of scheduled content by the publish right", async (tier, action, expected) => {
+    const before = publishedRecord({ status: "scheduled", publiclyVisible: false, createdBy: "writer-1",
+      publishAt: "2026-08-20T12:00:00.000Z" });
+    await db.collection("cmsPosts").doc("record-1").set(before);
+    const res = await transition(db, { collection: "cmsPosts", id: "record-1", baseVersion: 3, action }, {
+      requirePrincipalFn: async () => ({ uid: "writer-1", principal: { id: "writer-1", grants: [{ tier }] } }),
+    });
+    expect(res.statusCode).toBe(expected);
+    const stored = (await db.collection("cmsPosts").doc("record-1").get()).data();
+    if (expected === 200) {
+      expect(stored).toMatchObject({ status: "draft", version: 4 });
+      expect(stored.publishAt).toBeUndefined();
+    } else {
+      expect(stored).toEqual(before);
+      if (action === "edit") expect(res.body.error).toContain("Ask a Publisher to cancel the schedule");
+    }
+  });
+
+  it.each([
     ["draft", "approve"], ["approved", "edit"],
     ["scheduled", "edit"], ["published", "edit"],
   ])("refuses a Writer's %s Home transition without changing its schedule or version", async (status, action) => {

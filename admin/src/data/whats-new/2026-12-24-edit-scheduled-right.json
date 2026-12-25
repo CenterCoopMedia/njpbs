@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Edit on scheduled content needs the publish right",
+  "body": "Edit on a scheduled post or page now needs the same right as Cancel scheduled publication. If you cannot publish, Boardwalk says that the content is scheduled and whom to ask. If you can publish, Edit says that the publication time will be removed before you confirm.",
+  "prs": []
+}
