@@ -5,6 +5,9 @@ import { openSpecimen } from "./capture";
 
 const notesRequest = "**/src/data/whats-new.ts*";
 const unreadName = "What's new, unread updates";
+// The dev server sends each of the more than 800 notes as its own file. A busy CI runner can need more than
+// the default 5 seconds for that. The built app loads them as one file.
+const NOTES_LOAD = { timeout: 30_000 };
 
 for (const width of [1280, 1920, 390]) {
   test(`recent notes stay inside the dialog at ${width}px`, async ({ page }) => {
@@ -12,7 +15,7 @@ for (const width of [1280, 1920, 390]) {
     const launcher = page.getByRole("button", { name: unreadName, exact: true });
     await launcher.click();
     const dialog = page.getByRole("dialog", { name: "What's new", exact: true });
-    await expect(dialog.getByRole("heading", { level: 4 }).first()).toBeVisible();
+    await expect(dialog.getByRole("heading", { level: 4 }).first()).toBeVisible(NOTES_LOAD);
     const dates = await dialog.locator("time").evaluateAll(elements => elements.map(element => element.getAttribute("datetime")!));
     // openSpecimen freezes August 20 in station time: July 31 is date 21.
     expect(dates.length).toBeGreaterThan(0);
@@ -62,11 +65,11 @@ test("notes that finish loading after dismissal stay unread until opened again",
   releaseNotes();
   await response;
   // Hidden notes prove that the response was rendered after the native dialog closed.
-  await expect(page.locator(".whats-new-notes h4").first()).toBeAttached();
+  await expect(page.locator(".whats-new-notes h4").first()).toBeAttached(NOTES_LOAD);
   const launcher = page.getByRole("button", { name: unreadName, exact: true });
   await expect(launcher).toHaveAttribute("data-unread", "true");
   await launcher.click();
-  await expect(page.getByRole("dialog", { name: "What's new", exact: true }).getByRole("heading", { level: 4 }).first()).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "What's new", exact: true }).getByRole("heading", { level: 4 }).first()).toBeVisible(NOTES_LOAD);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "What's new", exact: true })).not.toHaveAttribute("data-unread");
 });
@@ -81,7 +84,7 @@ test("record More menus show the What's new label and return focus at every widt
     await expect(launcher.getByText("What's new", { exact: true })).toBeVisible();
     expect((await launcher.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await launcher.click();
-    await expect(page.getByRole("dialog", { name: "What's new", exact: true }).getByRole("heading", { level: 4 }).first()).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "What's new", exact: true }).getByRole("heading", { level: 4 }).first()).toBeVisible(NOTES_LOAD);
     await page.keyboard.press("Escape");
     await expect(launcher).toBeFocused();
     await page.keyboard.press("Escape");
