@@ -1274,6 +1274,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     if (["/_publication.json", "/_content-status.json"].includes(new URL(request.url).pathname)) {
       headers.set("x-njpbs-publication-origin", target.workerName);
       headers.set("cache-control", "no-store");
+      // Boardwalk reads the mark from another origin.
+      if (pending) headers.set("access-control-expose-headers", "x-njpbs-publication-refresh");
     }
     return withUnavailableReason(
       new Response(request.method === "HEAD" ? null : response.body, {
@@ -1605,7 +1607,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         return withdrawn ? absent("post-retry-purged") : copy(true);
       }
       if (!response || useAssetsForUnavailablePost(response.status)) {
-        return withdrawn ? unavailableWithoutCopy(request, "post-withdrawn-unrendered") : copy(false);
+        return withdrawn
+          ? unavailableWithoutCopy(request, "post-withdrawn-unrendered")
+          : // A failed render leaves an old status file, so its reader must ask again.
+            copy(fromCatalog && response !== null);
       }
       if (older()) {
         response = new Response(response.body, response);

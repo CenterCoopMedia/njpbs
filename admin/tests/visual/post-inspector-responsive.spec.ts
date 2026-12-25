@@ -15,7 +15,7 @@ async function hidePhoneDetails(page: Page, width: number) {
 for (const width of [320]) {
   test(`unavailable public status keeps the complete canonical headline at ${width}px`, async ({ page }) => {
     await openSpecimen(page, { id: "shell-post-mobile-published", title: "Published Post", width, presentation: "icons" }, { normalizeGeneratedIds: false });
-    await page.route("https://njpbs.org/_publication.json?*", route => route.fulfill({ status: 503, json: {} }));
+    await page.route(/^https:\/\/njpbs\.org\/_publication\.json(?:\?|$)/, route => route.fulfill({ status: 503, json: {} }));
     await page.reload();
     const headline = page.getByRole("textbox", { name: "Headline", exact: true });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit post");

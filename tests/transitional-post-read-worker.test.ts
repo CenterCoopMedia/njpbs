@@ -1651,6 +1651,17 @@ describe("a catalog that only a publication changes", () => {
     current.reply = lasting;
     expect(await status(h.clock - 1_000)).toEqual([null, null]);
   });
+
+  it("shows Boardwalk the mark on a built copy when there is no kept answer", async () => {
+    const { h, worker, current } = site();
+    current.reply = { kind: "broken" } as unknown as NoBuildPostReply;
+    for (const file of ["/_publication.json", "/_content-status.json"]) {
+      const answer = await h.request(worker, file);
+      expect(await answer!.json()).toEqual(inventory);
+      expect(answer!.headers.get("x-njpbs-publication-refresh")).toBe("pending");
+      expect(answer!.headers.get("access-control-expose-headers")).toBe("x-njpbs-publication-refresh");
+    }
+  });
 });
 
 it.each([

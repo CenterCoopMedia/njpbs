@@ -181,8 +181,8 @@ export async function routeGalleryFixtures(page: Page, id: string,
   // evidence fixed too, so a live deployment cannot change visual assertions.
   const pageStatusFixture = id === "study-reference-page" || id === "home-editor-recovery";
   const identity = { schemaVersion: 1, buildBatchId: "visual-gallery", generation: 1, commitSha: "a".repeat(40) };
-  await page.route("https://njpbs.org/_publication.json?*", route => route.fulfill({ json: identity }));
-  await page.route("https://njpbs.org/_content-status.json?*", route => route.fulfill({ json: {
+  await page.route(/^https:\/\/njpbs\.org\/_publication\.json(?:\?|$)/, route => route.fulfill({ json: identity }));
+  await page.route(/^https:\/\/njpbs\.org\/_content-status\.json(?:\?|$)/, route => route.fulfill({ json: {
     ...identity, collections: ["cmsPages", "cmsPosts"], routes: [{
       path: "/posts/station-update/", source: "cms", sourceVersion: 8,
       contentKey: createHash("sha256").update("cmsPosts/post-station-update").digest("hex"),
