@@ -151,6 +151,8 @@ describe("pasting into a rich-text field", () => {
     expect(table(row("", ""), row("Newark", "898"), row("", ""), row("Trenton", "240"))?.csv).toBe('"",""\nNewark,898\nTrenton,240');
     expect(table("<tr><td colspan=2>Aid</td></tr>", row("", ""), row("Newark", "898"), row("Trenton", "240")))
       .toEqual({ title: "Aid", csv: '"",""\nNewark,898\nTrenton,240' });
+    expect(table("<caption>Table 1</caption><tr><td colspan=2>Aid</td></tr>", row("Town", "2027"), row("Newark", "898")))
+      .toEqual({ title: "Table 1", csv: 'Aid,""\nTown,2027\nNewark,898' });
   });
 
   it("keeps a horizontal rule beside a pasted table", () => {

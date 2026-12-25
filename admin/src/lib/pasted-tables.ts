@@ -54,11 +54,11 @@ function readTable(table: HTMLTableElement): PastedTable | null {
     }
   }
   const filled = (row: string[]) => row.some(Boolean);
-  // A first row that is one cell over all columns names the table.
+  // A first row that is one cell over all columns names a table that has no caption.
   const over = table.rows[0]?.cells;
+  const caption = table.caption ? cellText(table.caption) : "";
   const named = over?.length === 1 && over[0].colSpan > 1 && grid.slice(1).filter(filled).length > 1;
-  const name = named ? grid.shift()![0] : "";
-  const title = table.caption ? cellText(table.caption) : name;
+  const title = caption || (named ? grid.shift()![0] : "");
   // Empty data rows go. An empty header row stays for staff to fill in, so the first data row does not become the header.
   const rows = grid.filter((row, index) => index === 0 || filled(row));
   const columns = Array.from({ length: Math.max(0, ...rows.map((row) => row.length)) }, (_, index) => index).filter(
