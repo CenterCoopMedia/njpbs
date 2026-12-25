@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "See where a picture is used when a card uses it too",
+  "body": "The list of content that uses a picture could not be loaded when an approved sponsor or newsletter card had the same picture. The list now shows the card and all other content.",
+  "prs": []
+}

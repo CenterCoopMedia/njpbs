@@ -11,6 +11,9 @@ import { enqueuePublicContextInTransaction } from "../../functions/lib/public-co
 import { proofKey } from "../../functions/lib/page-consumer-proof.js";
 import { publicationTarget } from "../../functions/lib/publication-target.js";
 import { Timestamp } from "firebase-admin/firestore";
+import media from "../../functions/lib/media-contract.js";
+import { readMediaUsage } from "../../functions/list-media-usage.js";
+import { inspectMediaUsageOwner } from "../../functions/scan-media-usage.js";
 import { exportRecordCards } from "../../site/src/lib/record-card-resolution";
 import { approvedLibraryRecord } from "../../site/tests/fixtures/approved-library-record";
 const db = isolatedFirestore("library-card-publication.test.ts");
@@ -209,6 +212,45 @@ describe("build-free approved library publication", () => {
     expect(retry.body.publication.queueId).toBe(first.body.publication.queueId);
     expect(await state()).toEqual(before);
     expect((await db.doc("system/publicDeployment/contexts/public").get()).data()?.revision).toBe(8);
+  });
+
+  it.each([
+    ["sponsor", { logoAssetId: "logo", logoAlt: "Logo" }, { logoAssetId: "next", logoAlt: "Next logo" }],
+    ["newsletter", { imageAssetId: "logo", imageAlt: "Logo" }, { imageAssetId: "next", imageAlt: "Next logo" }],
+  ] as const)("lists an approved %s card with its picture, also after a later save", async (kind, picture, later) => {
+    for (const id of ["logo", "next"]) {
+      const asset = { lifecycle: "active", category: "general", source: "site_seed", mimeType: "image/png",
+        url: `https://media.njpbs.org/cms-media/${id}.png`, width: 640, height: 360, altText: null };
+      await db.doc(`media_assets/${id}`).set(asset);
+      await db.doc(`media_assets_public/${id}`).set(media.mediaProjection(asset));
+    }
+    await db.doc(`cmsPosts/${kind}`).update(picture);
+    const uses = async (assetId: string, usage: string) =>
+      (await readMediaUsage(db, actor, { assetId, scope: "active", state: usage, page: 1, pageSize: 25 })).items;
+    const repair = () => inspectMediaUsageOwner({ firestore: db, collection: "cmsPosts", documentId: kind, actorUid: actor.uid });
+    const item = { collection: "cmsPosts", documentId: kind, recordType: kind,
+      title: kind === "sponsor" ? "Approved sponsor" : "Approved newsletter" };
+
+    const approved = await invoke(kind);
+    expect(approved.statusCode, JSON.stringify(approved.body)).toBe(200);
+    expect(await uses("logo", "published")).toMatchObject([{ ...item, sourceVersion: 3 }]);
+    // The seeded record was never saved, so only its working row is missing.
+    expect(await repair()).toMatchObject({ status: "would_repair", changedStates: ["working"] });
+
+    expect((await invoke(kind, "edit", 3)).statusCode).toBe(200);
+    const res = { statusCode: 0, body: null as unknown, headersSent: false,
+      status(code: number) { this.statusCode = code; return this; },
+      json(value: unknown) { this.body = value; this.headersSent = true; return this; } };
+    await createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet })(
+      { method: "POST", headers: {}, body: { collection: "cmsPosts", id: kind, baseVersion: 4, document: later } }, res);
+    expect(res.statusCode, JSON.stringify(res.body)).toBe(200);
+    expect(await uses("logo", "published")).toMatchObject([{ ...item, sourceVersion: 3 }]);
+    expect(await uses("next", "published")).toEqual([]);
+    expect(await uses("next", "working")).toMatchObject([{ ...item, sourceVersion: 5 }]);
+    expect(await repair()).toMatchObject({ status: "unchanged" });
+
+    expect((await invoke(kind, "archive", 5)).statusCode).toBe(200);
+    expect(await uses("logo", "published")).toEqual([]);
   });
 
   it.each(["unpublish", "archive"])("removes approved cards on %s without needing the removed media", async action => {

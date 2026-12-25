@@ -24,6 +24,7 @@ const {
   prepareMediaUsageWrites,
   recordedAssetVersions,
 } = require("./lib/media-usage");
+const { isLibraryCard, resolveApprovedLibraryVersions } = require("./lib/approved-library-records");
 
 const CONTENT_STATUSES = new Set(["draft", "approved", "scheduled", "published", "archived"]);
 const MAX_DOCUMENT_ID_BYTES = 1_500;
@@ -223,7 +224,7 @@ function assertContentLifecycle(document) {
   }
 }
 
-function deriveContentStates({ collection, documentId, document }) {
+function deriveContentStates({ collection, documentId, document, approvedCard }) {
   assertContentLifecycle(document);
   if (document.deleted === true) {
     return {
@@ -237,6 +238,18 @@ function deriveContentStates({ collection, documentId, document }) {
     document.version,
     collectWorkingMediaUsage({ collection, documentId, document }),
   );
+  if (isLibraryCard(document)) {
+    return {
+      working,
+      published: approvedCard
+        ? stateInput(
+            "published",
+            approvedCard.version,
+            collectWorkingMediaUsage({ collection, documentId, document: approvedCard }),
+          )
+        : stateInput("published", document.version, emptyUsage()),
+    };
+  }
   const hasActiveSnapshot =
     !isLegacyBlockOnlySnapshot(document) &&
     (document.publiclyVisible === true || (document.publiclyVisible === undefined && document.status === "published"));
@@ -271,6 +284,8 @@ function deriveMediaUsageStates({
   collection,
   documentId,
   document,
+  /** The approved version of a sponsor or newsletter card, which is its public copy. */
+  approvedCard = null,
   // Only tests inject fixture schemas. A future production caller must not derive
   // this catalog from request data.
   settingsSchemas = CMS_SETTINGS_SCHEMAS,
@@ -289,7 +304,7 @@ function deriveMediaUsageStates({
           document,
           settingsSchemas,
         })
-      : deriveContentStates({ collection, documentId, document });
+      : deriveContentStates({ collection, documentId, document, approvedCard });
   } catch (error) {
     if (error instanceof MediaUsageError) {
       throw new MediaUsageRepairError(error.message, error.status);
@@ -396,10 +411,17 @@ async function processMediaUsageOwner({
     };
     if (!ownerSnapshot.exists) return { status: "missing", ...baseResult };
 
+    const document = ownerSnapshot.data();
+    const [card] = isLibraryCard(document)
+      ? await resolveApprovedLibraryVersions(firestore, [{ ...document, id: documentId }], (query) =>
+          transaction.get(query),
+        )
+      : [];
     const states = deriveMediaUsageStates({
       collection,
       documentId,
-      document: ownerSnapshot.data(),
+      document,
+      approvedCard: card?.approvedLibraryVersion,
       settingsSchemas,
     });
     let prepared;

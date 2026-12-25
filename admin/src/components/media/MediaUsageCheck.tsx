@@ -107,7 +107,7 @@ export function ReplacedFileUsage({ usage }: { usage: MediaUsageState }) {
       {usage === "loading" ? (
         <p className="muted">Checking what uses this image…</p>
       ) : usage === "unknown" ? (
-        <p>All content that uses this image will show the new file.</p>
+        <p>We couldn’t check where this image is used. The server will check before replacing it.</p>
       ) : !hasUse(usage) && !usage.more ? (
         <p className="muted">Nothing uses this image.</p>
       ) : (
