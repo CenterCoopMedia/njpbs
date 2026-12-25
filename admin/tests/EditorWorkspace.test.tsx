@@ -5469,7 +5469,8 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       const [surface, setSurface] = useState<Surface>({ kind: "record", record: "post", id: null });
       return <><p data-testid="address">{surface.kind === "record" ? String(surface.id) : ""}</p>
         <EditorWorkspace principal={admin} autoSaveEnabled saveRecord={saveRecord} loadRecord={loadRecord} loadMedia={loadMedia}
-          editorLockActor={lockActor} editorLockClient={locks} surface={surface} onNavigateSurface={setSurface} newId={counterIds()} /></>;
+          editorLockActor={lockActor} editorLockClient={locks} surface={surface} onNavigateSurface={setSurface} newId={counterIds()}
+          requestSavedPreview={vi.fn()} loadPagePreviewStatus={vi.fn()} /></>;
     }
     try {
       render(<MemoryRouter><Host /></MemoryRouter>);
@@ -5487,10 +5488,31 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       expect(screen.getByRole("dialog", { name: "Choose an image" })).toBe(chooser);
       expect(screen.getByRole("textbox", { name: "Post title", hidden: true })).toBe(title);
       expect(loadRecord).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Preview", hidden: true })).toBeEnabled();
     } finally {
       cleanup();
       intervals.mockRestore();
     }
+  });
+
+  it("reads a new Post again when staff left it while its first save ran", async () => {
+    const created = deferred<Record<string, unknown>>();
+    const saveRecord = vi.fn(async () => created.promise);
+    const loadRecord = vi.fn(async () => ({ status: "ready" as const,
+      record: { id: "story-1", type: "post", title: "A colleague changed this", status: "draft", version: 2 } }));
+    const at = (surface: Surface) => <MemoryRouter><EditorWorkspace principal={admin} saveRecord={saveRecord} loadRecord={loadRecord}
+      surface={surface} onNavigateSurface={vi.fn()} /></MemoryRouter>;
+    const { rerender } = render(at({ kind: "record", record: "post", id: null }));
+    const title = await screen.findByRole("textbox", { name: "Post title" });
+    fireEvent.change(title, { target: { value: "Flood" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(saveRecord).toHaveBeenCalledOnce());
+    fireEvent.change(title, { target: { value: "Flood in Trenton" } });
+    await act(async () => created.resolve({ id: "story-1", type: "post", title: "Flood", status: "draft", version: 1 }));
+    rerender(at({ kind: "record-list", record: "post" }));
+    rerender(at({ kind: "record", record: "post", id: "story-1" }));
+    await waitFor(() => expect(loadRecord).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Post title" })).toHaveValue("A colleague changed this"));
   });
 
   it("asks for a warm preview renderer when a story opens and after its save", async () => {
