@@ -213,7 +213,8 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
     buildEnvironment: {},
     backgroundBucket: bucket,
     buildPreviewProjection: (async (_input: unknown, output: string) => {
-      await mkdir(output, { recursive: true });
+      // Private like the real build's folder, or the container refuses it when the umask is 0022, as in CI.
+      await mkdir(output, { recursive: true, mode: 0o700 });
       await writeFile(path.join(output, "public-context.json"), "{}");
     }) as never,
     buildPublication: (async ({ retainedInputDirectory }: { retainedInputDirectory: string }) => {
