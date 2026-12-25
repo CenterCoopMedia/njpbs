@@ -33,6 +33,7 @@ import {
   type WithdrawnSlugs,
 } from "./durable-post-withdrawals";
 import { UNAVAILABLE_REASON_HEADER, withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
+import { readsPublicCopy } from "./public-copy-request";
 import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
 import {
@@ -303,9 +304,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     );
   const lastGoodPath = (request: Request) => {
     const url = new URL(request.url);
-    return !url.search &&
-      ["GET", "HEAD"].includes(request.method) &&
-      !["authorization", "cookie", "range"].some((header) => request.headers.has(header)) &&
+    return ["GET", "HEAD"].includes(request.method) &&
+      readsPublicCopy(request) &&
+      !request.headers.has("range") &&
       (postSlugForPath(url.pathname) || /^\/(programs|shows|events)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname))
       ? url.pathname
       : null;

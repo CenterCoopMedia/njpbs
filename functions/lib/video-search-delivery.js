@@ -4,11 +4,23 @@ const { SEARCH_SHARDS, SEARCH_STATE } = require("./video-search-outbox");
 const { stampCurrent, sourceIdentity, videoSearchManifest } = require("./video-search-shards");
 const { ID_PATTERN, parseSourceMediaAsset } = require("./source-media-contract");
 const { objectKeyWithinSource } = require("./media-sources");
-const { presentSourceMediaAsset } = require("./source-media-uploader");
+const { presentSourceMediaAsset, enrichSourceMediaUploaders } = require("./source-media-uploader");
+const { searchVideoWords, MIN_QUERY, MAX_QUERY } = require("./video-search-words");
 const { hasCapability } = require("./rbac");
 const fail = (status) => Object.assign(new Error("Video search corpus is unavailable"), { status });
 
 function parseShardRequest(value) {
+  if (value?.action === "search") {
+    const query = typeof value.query === "string" ? value.query.trim() : "";
+    if (
+      value.sourceId !== "video-library" ||
+      Object.keys(value).some((key) => !["sourceId", "action", "query"].includes(key)) ||
+      query.length < MIN_QUERY ||
+      query.length > MAX_QUERY
+    )
+      throw fail(400);
+    return { ...value, query };
+  }
   if (
     value?.sourceId !== "video-library" ||
     !["manifest", "shards", "check"].includes(value.action) ||
@@ -82,6 +94,21 @@ async function deliverVideoSearchShards({
     const manifest = await videoSearchManifest({ firestore, source, config, bootstrap });
     await reauthorize();
     return { success: true, unchanged: false, ...manifest, usersView: hasCapability(actor?.principal, "users.view") };
+  }
+  if (request.action === "search") {
+    const found = await searchVideoWords({ firestore, source, config, storage, query: request.query });
+    await reauthorize();
+    const assets = await enrichSourceMediaUploaders(
+      firestore,
+      found.items.map((item) => item.asset),
+      hasCapability(actor?.principal, "users.view"),
+    );
+    return {
+      success: true,
+      schema: 1,
+      ...found,
+      items: found.items.map((item, index) => ({ ...item, asset: assets[index] })),
+    };
   }
   const identity = sourceIdentity(source, config);
   const items = [];

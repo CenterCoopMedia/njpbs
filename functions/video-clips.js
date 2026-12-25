@@ -62,7 +62,10 @@ const ORIGINAL_COPIES_ENABLED = defineString("CMS_MEDIA_ORIGINAL_COPIES_ENABLED"
 // Web MP4 clips use no editor time, so a daily count bounds them. Every other format is bounded by editor time only.
 const USER_WEB_CLIPS_PER_DAY = 300;
 const GLOBAL_WEB_CLIPS_PER_DAY = 1200;
-const USER_UNFINISHED_EXPORTS = 5;
+// Exports and viewing copies share one converter that does one job at a time, in order of arrival. So the exports of
+// one person start five at a time and the others wait here. Without this, the viewing copy of a colleague's new video
+// waits behind all of them.
+const USER_STARTED_EXPORTS = 5;
 const CLIP_TICK_PAGE_SIZE = 120;
 const USER_EDITOR_SECONDS_PER_DAY = 24 * 60 * 60;
 const GLOBAL_EDITOR_SECONDS_PER_DAY = 4 * USER_EDITOR_SECONDS_PER_DAY;
@@ -275,19 +278,12 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
         throw problem(409, "A saved retryable export is required for a legacy frame rate retry");
       }
       const limit = limitSnapshot.data() ?? {};
-      // A record from before #2044 holds one activeId.
-      const heldIds = (limit.activeIds ?? (limit.activeId ? [limit.activeId] : [])).filter((heldId) => heldId !== id);
-      const heldJobs = await Promise.all(heldIds.map((heldId) => tx.get(firestore.collection(CLIP_JOBS).doc(heldId))));
-      const unfinishedIds = heldIds.filter((_, index) => {
-        const held = heldJobs[index].data();
-        return held?.active || held?.phase === "needs_reconciliation";
-      });
-      if (unfinishedIds.length >= USER_UNFINISHED_EXPORTS)
-        throw problem(429, "Wait for one of your video exports to finish");
       const webClips = jobFormat(request) === "web_mp4" ? 1 : 0;
       const userCount = limit.day === day ? (limit.count ?? 0) : 0;
       let originalLimitRef = null;
       if (jobFormat(request) === "original_copy") {
+        // One container for the station. When its result is unknown, it may still run and cost money, so a second one does
+        // not start until a person has checked the first. Boardwalk has no button for this format.
         originalLimitRef = firestore.collection("mediaSourceClipLimits").doc("original-active");
         const originalLimit = (await tx.get(originalLimitRef)).data();
         if (originalLimit?.activeId && originalLimit.activeId !== id) {
@@ -347,7 +343,6 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
         day,
         count: userCount + webClips,
         editorSeconds: userEditorSeconds + editorSeconds,
-        activeIds: [...unfinishedIds, id],
       });
       tx.set(dayRef, { count: globalCount + webClips, editorSeconds: globalEditorSeconds + editorSeconds });
       stationPassedNotice =
@@ -797,9 +792,8 @@ function providerInput(job) {
   ];
   return Object.fromEntries(fields.flatMap((key) => (job[key] === undefined ? [] : [[key, job[key]]])));
 }
-// An export in "needs_reconciliation" keeps the place of its person, and an original-range copy keeps
-// the one place of all staff. So each one is asked about again until the workflow says how it ended
-// (#2350). The time below is only the pace of the questions; it decides nothing.
+// Nobody can use or repeat an export in "needs_reconciliation", and an original-range copy keeps the one
+// place of all staff. So each one is asked about again until the workflow says how it ended (#2350). The time below is only the pace of the questions; it decides nothing.
 const UNCONFIRMED_CHECK_MS = 15 * 60 * 1000;
 async function unconfirmedExports(firestore, now) {
   const rows = await firestore.collection(CLIP_JOBS).where("phase", "==", "needs_reconciliation").get();
@@ -857,6 +851,22 @@ async function settleUnconfirmedExport({ firestore, aws, config, now, snapshot }
     });
   });
 }
+function neverDispatched(job) {
+  return job.phase === "pending" && !job.leaseOwner && !job.executionArn && (job.failures ?? 0) === 0;
+}
+/** The exports of one person that may start now: the oldest ones, up to the places that are free. */
+async function nextExports(firestore, requestedBy) {
+  const { docs } = await firestore
+    .collection(CLIP_JOBS)
+    .where("requestedBy", "==", requestedBy)
+    .where("active", "==", true)
+    .get();
+  const waiting = docs
+    .filter((document) => neverDispatched(document.data()))
+    .sort((left, right) => Date.parse(left.data().requestedAt) - Date.parse(right.data().requestedAt));
+  const free = Math.max(0, USER_STARTED_EXPORTS - (docs.length - waiting.length));
+  return new Set(waiting.slice(0, free).map(({ id }) => id));
+}
 async function processClipTick({
   firestore = db,
   config = clipConfig(),
@@ -899,15 +909,33 @@ async function processClipTick({
     if (now() > deadline) break;
     await settleUnconfirmedExport({ firestore, aws, config, now, snapshot });
   }
+  const next = new Map();
+  let skipped = null;
   for (const snapshot of snapshots.docs) {
     if (now() > deadline) break;
+    const listed = snapshot.data();
+    if (neverDispatched(listed)) {
+      if (!next.has(listed.requestedBy)) next.set(listed.requestedBy, await nextExports(firestore, listed.requestedBy));
+      if (!next.get(listed.requestedBy).has(snapshot.id)) {
+        skipped = { after: snapshot.id, afterLeaseUntil: listed.leaseUntil };
+        continue;
+      }
+    }
+    skipped = null;
     const owner = randomUUID();
     const job = await firestore.runTransaction(async (tx) => {
       const current = (await tx.get(snapshot.ref)).data();
       // Save the query position before provider work so a timeout does not pin the scan.
       tx.set(cursorRef, { after: snapshot.id, afterLeaseUntil: snapshot.data().leaseUntil });
       if (!current?.active || current.leaseUntil > now()) return null;
-      tx.update(snapshot.ref, { leaseUntil: now() + 300000, leaseOwner: owner });
+      tx.update(snapshot.ref, {
+        leaseUntil: now() + 300000,
+        leaseOwner: owner,
+        // The storage deletes the file seven days after it is made, so the days count from the start, not from the request.
+        ...(neverDispatched(current)
+          ? { dispatchedAt: new Date(now()).toISOString(), expiresAt: new Date(now() + CLIP_TTL_MS).toISOString() }
+          : {}),
+      });
       return current;
     });
     if (!job) continue;
@@ -945,14 +973,10 @@ async function processClipTick({
       });
     try {
       await getClip(firestore, config.source, { assetId: job.assetId, clipId: job.id });
-      const maximumAge =
-        job.phase === "running"
-          ? 49 * 60 * 60 * 1000
-          : jobScope(job) === "source"
-            ? 47 * 60 * 60 * 1000
-            : 24 * 60 * 60 * 1000;
-      const ageBasis = job.phase === "running" ? (job.startedAt ?? job.requestedAt) : job.requestedAt;
-      if (now() - Date.parse(ageBasis) > maximumAge || !Number.isFinite(Date.parse(ageBasis))) {
+      // The workflow stops by itself after 48 hours. An export that waits to start has no time limit. One that may have
+      // started must not start again later: the provider forgets its name, and the conversion is paid twice.
+      const age = now() - Date.parse(job.startedAt ?? job.dispatchedAt ?? job.requestedAt);
+      if (!neverDispatched(job) && !(age <= 49 * 60 * 60 * 1000)) {
         await save(
           { phase: "needs_reconciliation", active: false, retryable: false, errorCode: "processing_timeout" },
           true,
@@ -961,7 +985,7 @@ async function processClipTick({
       }
       const arn = executionArn(config.workflowArn, job);
       if (job.phase === "pending") {
-        const knownNeverDispatched = !job.leaseOwner && !job.executionArn && (job.failures ?? 0) === 0;
+        const knownNeverDispatched = neverDispatched(job);
         try {
           await assertBillingEnabledFn(firestore);
         } catch {
@@ -1036,6 +1060,7 @@ async function processClipTick({
       });
     }
   }
+  if (skipped) await cursorRef.set(skipped);
 }
 const options = { cors: true, timeoutSeconds: 60, maxInstances: 10, serviceAccount: FUNCTION_SERVICE_ACCOUNT };
 const cmsRequestVideoClip = cmsOnRequest(options, clipHandler("request"));
@@ -1058,7 +1083,7 @@ const onVideoClipTick = onSchedule(
 module.exports = {
   USER_WEB_CLIPS_PER_DAY,
   GLOBAL_WEB_CLIPS_PER_DAY,
-  USER_UNFINISHED_EXPORTS,
+  USER_STARTED_EXPORTS,
   cmsRequestVideoClip,
   cmsGetVideoClip,
   cmsCreateVideoClipRead,

@@ -103,6 +103,7 @@
         "workers/src/no-build-page-worker.ts",
         "workers/src/no-build-post-worker.ts",
         "workers/src/public-content-baseline.ts",
+        "workers/src/public-no-build-entry.ts",
         "workers/src/staff-site-worker.ts"
       ]
     },
@@ -389,6 +390,7 @@
         "cms-api/wrangler.jsonc",
         "functions/lib/current-public-code-source.js",
         "functions/lib/current-public-code-v2.js",
+        "functions/lib/spotlight-story-reader.js",
         "infrastructure/boardwalk-transcription-worker/worker.py",
         "scripts/alt-text-sweep.mjs",
         "scripts/assert-dev-cms-targets.mjs",

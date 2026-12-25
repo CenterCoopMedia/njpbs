@@ -156,6 +156,8 @@ async function buildVideoSearchShard({
       identity: source ? sourceIdentity(source, config) : null,
       ...(descriptor ? { ...descriptor, coverage: content.coverage } : {}),
       builtAt: new Date().toISOString(),
+      // The words file still needs this result, see video-search-words.js.
+      wordsPending: true,
     });
     bumpVideoSearchEpoch(tx, firestore);
     return true;

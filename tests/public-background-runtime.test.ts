@@ -177,9 +177,9 @@ it("serves listing families and shared HEAD entries through the real workerd cac
     expect(metadata.control).toMatch(/^public, max-age=(?:[1-9]|1[0-5])$/);
     expect(metadata.tag).toBe("njpbs-post-background");
     status = 200;
-    for (const headers of [{ cookie: "fixture=1" }, { authorization: "Bearer fixture" }]) {
+    for (const [headers, answer] of [[{ cookie: "fixture=1" }, "HIT"], [{ authorization: "Bearer fixture" }, "BYPASS"]] as const) {
       const response = await runtime.dispatchFetch("https://njpbs.org/pagefind/pagefind.js", { headers });
-      expect(response.headers.get("x-njpbs-background-cache")).toBe("BYPASS");
+      expect(response.headers.get("x-njpbs-background-cache")).toBe(answer);
     }
     const query = await runtime.dispatchFetch("https://njpbs.org/pagefind/pagefind.js?query=1");
     expect(query.headers.get("x-njpbs-background-cache")).toBe("BYPASS");

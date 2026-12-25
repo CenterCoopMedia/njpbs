@@ -189,7 +189,7 @@ it("serves one copy to readers with a cookie or a referral query, and still asks
 it("keeps every personal value of a reader out of the shared copy, the origin and the renderer", async () => {
   const s = setup();
   const personal = "personal-marker";
-  await s.worker.fetch(request(`?member=${personal}`, { headers: { cookie: `session=${personal}`,
+  await s.worker.fetch(request(`?utm_source=${personal}`, { headers: { cookie: `session=${personal}`,
     referer: `https://admin.njpbs.org/${personal}`, "x-preview": personal } }));
   expect(s.cache.put).toHaveBeenCalled();
   for (const [key, stored] of s.entries)

@@ -7,6 +7,7 @@
 
 import { CONTENT_LINK_DIRECTORY_MAX_BYTES } from "../../packages/content-core/src/content-link.ts";
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
+import { spotlightMoved } from "../../packages/content-core/src/spotlight-move";
 import { wakeAcceptedPreviewPair, type PreviewPairBinding, type PreviewPairWakeEnvironment } from "./preview-pair-wake";
 import { parseSelectorReceipt, type SelectorReceipt } from "../../packages/content-core/src/public-release-routing";
 import { consumeReleaseRate, ReleaseRateRefusal, reportReleaseRateRefusal } from "./public-release-rate-control";
@@ -34,6 +35,7 @@ import {
   readSpotlightStories,
   SpotlightStories,
   type SpotlightFeedStory,
+  type SpotlightTopicFeed,
   type SpotlightNewsPage,
   type SpotlightSearch,
   type SpotlightSearchReply,
@@ -93,7 +95,7 @@ export type CmsApiEnv = PreviewPairWakeEnvironment &
     FIREBASE_WEB_API_KEY?: string;
     RATE_LIMITERS: DurableObjectNamespace<CmsRateLimiter>;
     LIVE_PRODUCTION_RELAYS?: DurableObjectNamespace<LiveProductionRelay>;
-    /** Development only (#1395). */
+    /** Only where the section is part of the site (#1395). */
     SPOTLIGHT_STORIES?: DurableObjectNamespace<SpotlightStories>;
     LIVE_PRODUCTION_STREAM_ENABLED?: string;
     PREVIEW_RENDERER?: PreviewPairBinding & RecordCodeBinding;
@@ -553,25 +555,25 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return value.absent;
   }
 
-  /** The archive story at a Spotlight address, or null. Development only (#1395). */
+  /** The archive story at a Spotlight address, or null. Only where the section is part of the site (#1395). */
   async getArchiveStory(path: string): Promise<unknown> {
     const reply = await this.#readArchive("archive-story-v1", path, /^\/njspotlight\/[a-z0-9-]{1,480}\/$/);
     return (reply as { story?: unknown } | null)?.story ?? null;
   }
 
-  /** One page of an archive author's stories, or null. Development only (#1395). */
+  /** One page of an archive author's stories, or null. Only where the section is part of the site (#1395). */
   async getArchiveAuthor(path: string): Promise<unknown> {
     const reply = await this.#readArchive("archive-author-v1", path, /^\/authors\/[a-z0-9-]{1,200}\/[a-z0-9/]{0,20}$/);
     return (reply as { author?: unknown } | null)?.author ?? null;
   }
 
-  /** The first page of each archive author with more than one story. Development only (#1395). */
+  /** The first page of each archive author with more than one story. Only where the section is part of the site (#1395). */
   async getArchiveAuthorPaths(): Promise<string[] | null> {
     const reply = await this.#readArchive("archive-author-paths-v1", "/authors/", /^\/authors\/$/);
     return (reply as { paths?: string[] | null } | null)?.paths ?? null;
   }
 
-  /** A search in the NJ Spotlight stories, or null without their database. Development only (#1395). */
+  /** A search in the NJ Spotlight stories, or null without their database. Only where the section is part of the site (#1395). */
   async searchSpotlight(
     search: SpotlightSearch,
     address: string,
@@ -579,9 +581,17 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return this.#readSpotlight(address, (stories) => stories.search(search));
   }
 
-  /** The stories of the NJ Spotlight feed, or null without their database. Development only (#1395). */
+  /** The stories of the NJ Spotlight feed, or null without their database. Only where the section is part of the site (#1395). */
   async getSpotlightFeed(address: string): Promise<SpotlightFeedStory[] | { retryAfterSeconds: number } | null> {
     return this.#readSpotlight(address, (stories) => stories.feed());
+  }
+
+  /** The feed of one topic, by the address name of the topic. */
+  async getSpotlightTopicFeed(
+    slug: string,
+    address: string,
+  ): Promise<SpotlightTopicFeed | { retryAfterSeconds: number } | null> {
+    return this.#readSpotlight(address, (stories) => stories.topicFeed(slug));
   }
 
   async getSpotlightSitemapYears(
@@ -625,19 +635,19 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
 
   /** The slug that the lists show in place of this story, or null. Each story page asks, so no limit counts it. */
   async getSpotlightMainStory(slug: string): Promise<string | null> {
-    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    if (!spotlightMoved(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     return this.env.SPOTLIGHT_STORIES.getByName("published").mainStory(slug);
   }
 
   /** The slug of the story that had this path on the old site, or null. */
   async getSpotlightStoryAtOldPath(path: string): Promise<string | null> {
-    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    if (!spotlightMoved(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     return this.env.SPOTLIGHT_STORIES.getByName("published").storyAtOldPath(path);
   }
 
   /** The address name of the topic page for a tag of the old site, or null. */
   async getSpotlightTopicOfOldTag(tag: string): Promise<string | null> {
-    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    if (!spotlightMoved(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     return this.env.SPOTLIGHT_STORIES.getByName("published").topicOfOldTag(tag);
   }
 
@@ -645,14 +655,14 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     address: string,
     read: (stories: DurableObjectStub<SpotlightStories>) => Promise<T>,
   ): Promise<T | { retryAfterSeconds: number } | null> {
-    if (pageReaderEnvironment(this.env) !== "development" || !this.env.SPOTLIGHT_STORIES) return null;
+    if (!spotlightMoved(pageReaderEnvironment(this.env)) || !this.env.SPOTLIGHT_STORIES) return null;
     const limit = await consume(this.env, "ip", "spotlightSearch", address, Date.now());
     if (!limit.allowed) return { retryAfterSeconds: limit.retryAfterSeconds };
     return read(this.env.SPOTLIGHT_STORIES.getByName("published"));
   }
 
   async #readArchive(mode: string, path: string, allowed: RegExp): Promise<unknown> {
-    if (pageReaderEnvironment(this.env) !== "development") return null;
+    if (!spotlightMoved(pageReaderEnvironment(this.env))) return null;
     if (!this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !allowed.test(path))
       throw new PublicContentRpcError("Archive request was refused");
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
@@ -1346,8 +1356,13 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       // The Functions and the fill script save the published NJ Spotlight stories here.
       if (pathname === "/_internal/spotlight-stories" && env.SPOTLIGHT_STORIES)
         return handleSpotlightStories(request, env.CMS_EDGE_ORIGIN_SECRET, env.SPOTLIGHT_STORIES);
-      // The stories are public, so this read needs no sign-in. Development only (#1395).
-      if (isDev && env.SPOTLIGHT_STORIES && request.method === "GET" && pathname.startsWith("/spotlight/")) {
+      // The stories are public, so this read needs no sign-in.
+      if (
+        spotlightMoved(pageReaderEnvironment(env)) &&
+        env.SPOTLIGHT_STORIES &&
+        request.method === "GET" &&
+        pathname.startsWith("/spotlight/")
+      ) {
         const limit = await consume(env, "ip", "spotlightSearch", clientIp(request) ?? "missing", startedAt);
         const rows = limit.allowed
           ? await readSpotlightStories(new URL(request.url), env.SPOTLIGHT_STORIES.getByName("published"))

@@ -41,6 +41,20 @@ describe("auth entry presentation", () => {
     expect(screen.getByText("Your session ended. Sign in again.")).toBeInTheDocument();
   });
 
+  it("tells people from the old NJ Spotlight staff addresses where stories are written now", () => {
+    const line = "NJ Spotlight News stories are now written in Boardwalk.";
+    const { unmount } = render(<App />);
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
+    unmount();
+    window.history.replaceState(null, "", "/?from=njspotlight");
+    try {
+      render(<App />);
+      expect(screen.getByText(line)).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("keeps decoration out of the accessibility tree and retains the official logo", () => {
     const { container } = render(<AuthFrame><h1>Account</h1></AuthFrame>);
     expect(container.querySelector(".auth-scene")).toHaveAttribute("aria-hidden", "true");

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Add iPhone photos in the HEIC format from Safari",
+  "body": "In Safari on a Mac, you can now add HEIC photos to an upload. Boardwalk makes a JPEG copy of each photo and uploads the copy, without the location that the phone saved. In Chrome, Edge and Firefox, save a copy as JPEG first.",
+  "prs": []
+}

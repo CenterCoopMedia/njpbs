@@ -403,6 +403,25 @@ const storyTitle = (story) => termLabel(wordpressTypography(story.title));
 
 const nodeText = (node) => node.text ?? (node.content ?? []).map(nodeText).join("");
 
+/** The line in place of a Vimeo player that Vimeo shows only on its own site. */
+function vimeoLine(block, linkedVideos) {
+  const url = URL.parse((playerUrl(block) || "").replace(/&amp;/g, "&"), "https://vimeo.com");
+  const id = url?.hostname === "player.vimeo.com" && url.pathname.split("/")[2];
+  if (!linkedVideos.has(id)) return null;
+  // An unlisted video opens only with its key.
+  const key = url.searchParams.get("h");
+  const link = { type: "link", attrs: { href: `https://vimeo.com/${id}${key ? `/${key}` : ""}` } };
+  const lines = [
+    [
+      { type: "text", text: `${linkedVideos.get(id)}: ` },
+      { type: "text", text: "Watch on Vimeo", marks: [link] },
+    ],
+  ];
+  if (block.data.caption) lines.push([{ type: "text", text: block.data.caption }]);
+  const data = { content: { type: "doc", content: lines.map((content) => ({ type: "paragraph", content })) } };
+  return { ...block, type: "prose", data };
+}
+
 /** The blocks without their first line of text when it only repeats one of the given lines. */
 function withoutRepeatedLine(blocks, lines) {
   const [first, ...rest] = blocks;
@@ -422,8 +441,10 @@ function bylineLine(story, names) {
     .replace(/, ([^,]*)$/, " and $1");
 }
 
-const playerUrl = ({ type, data }) =>
-  type === "embed" ? data.url : type === "html" && /^<iframe src="([^"]+)"[^>]*><\/iframe>$/.exec(data.html)?.[1];
+// Vimeo adds a line under its player with the title and the account. It goes with the player.
+const PLAYER =
+  /^<iframe src="?([^"\s>]+)"?[^>]*><\/iframe>(?:\s*<p><a [^>]*>[^<]*<\/a> from <a [^>]*>[^<]*<\/a> on <a [^>]*>Vimeo<\/a>\.<\/p>)?$/;
+const playerUrl = ({ type, data }) => (type === "embed" ? data.url : type === "html" && PLAYER.exec(data.html)?.[1]);
 
 /** Whether a block is the player of a video, recording or chart that no longer exists. */
 function playsGone(block, gonePlayers) {
@@ -450,7 +471,7 @@ function withLostLine(story, blocks, player) {
 /** A story's Boardwalk blocks and lead media, with the converter's report. */
 function convertWithPhotos(
   story,
-  { source, lookup, media, links, names, hidesPhoto, gonePlayers = new Set(), tables },
+  { source, lookup, media, links, names, hidesPhoto, gonePlayers = new Set(), linkedVideos = new Map(), tables },
 ) {
   const options = {
     hidesPhoto,
@@ -482,9 +503,11 @@ function convertWithPhotos(
   });
   const ordered = (list) => list.map((block, order) => ({ ...block, order }));
   // A player with nothing to play is an empty box.
-  const shown = converted.filter((block) => !playsGone(block, gonePlayers));
+  const lost = converted.find((block) => playsGone(block, gonePlayers));
+  const shown = converted
+    .filter((block) => !playsGone(block, gonePlayers))
+    .map((block) => vimeoLine(block, linkedVideos) ?? block);
   const text = withoutRepeatedLine(shown, [storyTitle(story), bylineLine(story, names)].filter(letters));
-  const lost = converted.find((block) => !shown.includes(block));
   const blocks = ordered(lost || story.lostVideo ? withLostLine(story, text, lost) : text);
   const video = storyVideoUrl(story);
   const attachment = story.featuredAttachmentId && lookup.attachment(story.featuredAttachmentId);
