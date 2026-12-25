@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 vi.mock("astro:content", () => import("astro/content/config"));
 import { collections } from "../src/content.config";
-import { cmsImageThumbnails, cmsImageSources } from "../../packages/content-core/src/cms-image-variants";
+import { cardImage, cmsImageThumbnails, cmsImageSources } from "../../packages/content-core/src/cms-image-variants";
 import { publishedPageRead, pageDocument, now } from "./fixtures/published-pages/fixtures";
 import { projectCmsPost } from "../src/lib/cms-posts-projection";
 import { projectCmsPage } from "../src/lib/cms-page-projection";
@@ -136,7 +136,6 @@ it("advertises only recorded derivatives of the same admitted original and leave
     { ...original, thumbnails: [{ ...thumbnails[0], height: 100 }] },
     { ...original, mimeType: "image/gif", thumbnails },
     { ...original, animated: true, thumbnails },
-    { ...original, url: "https://image.pbs.org/image.jpg", thumbnails },
   ]) {
     expect(cmsImageThumbnails(image)).toEqual([]);
     expect(cmsImageSources(image, "100vw")).toEqual({});
@@ -150,4 +149,29 @@ it("advertises only recorded derivatives of the same admitted original and leave
       publicSnapshot: snapshot({ ...original, url: "https://private.example/image.webp" }),
     }),
   ).toThrow(/projection/);
+});
+
+it("offers PBS's own small copies of a PBS picture and of no other address", () => {
+  const url = "https://image.pbs.org/contentchannels/show.jpg";
+  const srcset = [320, 480, 640, 768, 960, 1280, 1600]
+    .map((width) => `${url}?format=webp&resize=${width}x ${width}w`)
+    .join(", ");
+  expect(cmsImageSources({ url }, "320px")).toEqual({ srcset, sizes: "320px" });
+  // The page falls back to the full file, so it stays the main address.
+  expect(cardImage({ url, width: 1920, height: 1080 }, [{ width: "20rem" }])).toEqual({
+    src: url,
+    srcset,
+    sizes: "20rem",
+    width: 1920,
+    height: 1080,
+  });
+  for (const other of [
+    `${url}?resize=100x`,
+    `${url}#part`,
+    "http://image.pbs.org/show.jpg",
+    "https://image.pbs.org.evil.test/show.jpg",
+    "https://image.pbs.org/a.jpg 1w, https://tracker.example/pixel.png",
+    undefined,
+  ])
+    expect(cmsImageSources({ url: other }, "320px")).toEqual({});
 });

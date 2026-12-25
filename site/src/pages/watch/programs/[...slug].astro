@@ -13,11 +13,8 @@ import {
 } from "../../../lib/public-video-routes";
 import { readPublicVideoCatalog, type PublicVideo, type PublicVideoProgram } from "../../../lib/public-video-catalog";
 import { pbsPlayerPermissions } from "../../../../../packages/content-core/src/player-permissions";
-import {
-  pbsArtworkFallback,
-  pbsImageAtWidth,
-  renderHomeProgramCard,
-} from "../../../../../packages/content-core/src/home-rail-render";
+import { cmsImageSources } from "../../../../../packages/content-core/src/cms-image-variants";
+import { pbsArtworkFallback, renderHomeProgramCard } from "../../../../../packages/content-core/src/home-rail-render";
 
 type Props = { programs: PublicVideoProgram[] } | { program: PublicVideoProgram; episode?: PublicVideo };
 
@@ -87,7 +84,8 @@ player?.searchParams.set("autoplay", "false");
       {program && !episode && (
         <img
           class="card__image"
-          src={program.image ? pbsImageAtWidth(program.image, 960) : pbsArtworkFallback}
+          src={program.image ?? pbsArtworkFallback}
+          {...cmsImageSources({ url: program.image }, "(max-width: 47.99rem) calc(100vw - 2rem), 42rem")}
           data-fallback-src={program.image ? pbsArtworkFallback : undefined}
           width="960"
           height="540"
@@ -129,13 +127,8 @@ player?.searchParams.set("autoplay", "false");
         <a class="video-page__poster" href={watchHref} data-video-poster data-pagefind-ignore>
           <img
             class="card__image"
-            src={episode.image ? pbsImageAtWidth(episode.image, 960) : pbsArtworkFallback}
-            srcset={
-              episode.image
-                ? `${pbsImageAtWidth(episode.image, 640)} 640w, ${pbsImageAtWidth(episode.image, 960)} 960w, ${pbsImageAtWidth(episode.image, 1280)} 1280w`
-                : undefined
-            }
-            sizes="(max-width: 87rem) calc(100vw - 3rem), 84rem"
+            src={episode.image ?? pbsArtworkFallback}
+            {...cmsImageSources({ url: episode.image }, "(max-width: 87rem) calc(100vw - 2rem), 84rem")}
             data-fallback-src={episode.image ? pbsArtworkFallback : undefined}
             width="960"
             height="540"
@@ -188,7 +181,7 @@ player?.searchParams.set("autoplay", "false");
                         .filter(Boolean)
                         .join(" · "),
                     },
-                    { resizePbsArtwork: true },
+                    "auto, (max-width: 35rem) 100vw, (max-width: 53rem) 50vw, 22rem",
                   )}
                 />
               </li>
@@ -225,7 +218,7 @@ player?.searchParams.set("autoplay", "false");
                       href: videoProgramPath(item.slug),
                       image: item.image ?? pbsArtworkFallback,
                     },
-                    { resizePbsArtwork: true },
+                    "auto, (max-width: 40rem) 40vw, 22rem",
                   )}
                 />
               </li>

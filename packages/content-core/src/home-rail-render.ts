@@ -72,17 +72,11 @@ export function pbsShelfImageFallback(image: string): string {
   return image.startsWith("https://image.pbs.org/") ? ` data-fallback-src="${pbsArtworkFallback}"` : "";
 }
 
-export function pbsImageAtWidth(image: string, width: number): string {
-  const url = new URL(image);
-  url.search = `?format=webp&resize=${width}x${(width * 9) / 16}`;
-  return url.href;
-}
-
-function programGridCard(card: HomeProgramRailCard): string {
+function programGridCard(card: HomeProgramRailCard, columns: ContentShelfData["columns"]): string {
   const image = homeSourceImage({ url: card.image, alt: "" })?.url;
   const index = Number.isSafeInteger(card.index) ? ((card.index % 8) + 8) % 8 : 0;
   const artwork = image
-    ? `<span class="home-shelf__media" aria-hidden="true"><img src="${escapeHtml(image)}" alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${pbsShelfImageFallback(image)} /></span>`
+    ? `<span class="home-shelf__media" aria-hidden="true"><img src="${escapeHtml(image)}"${cmsImageSourceAttributes({ url: image }, spotlightGridImageSizes(columns))} alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${pbsShelfImageFallback(image)} /></span>`
     : `<span class="home-shelf__media" aria-hidden="true" style="background:var(--tile-gradient-${index})"></span>`;
   return `<li><a class="home-shelf__card" draggable="false"${homeLinkAttributes(card.href, card.external)}>${artwork}<span class="home-shelf__title">${escapeHtml(card.title)}</span>${card.external ? externalNotice : ""}</a></li>`;
 }
@@ -119,16 +113,14 @@ export function renderHomeRailArrow(direction: "prev" | "next", id: string, labe
   return `<button class="rail__arrow rail__arrow--${direction}" type="button" data-rail-${direction}="${escapeHtml(id)}" aria-label="Scroll ${escapeHtml(label)} ${side}"><span aria-hidden="true">${renderRailArrowIcon(direction)}</span></button>`;
 }
 
-export function renderHomeProgramCard(card: HomeProgramRailCard, { resizePbsArtwork = false } = {}): string {
+export function renderHomeProgramCard(card: HomeProgramRailCard, sizes = "auto, 230px"): string {
   const image = homeSourceImage({ url: card.image, alt: "" })?.url;
   // Only a bounded integer enters CSS; the eight existing brand tiles remain
   // the fallback when the selected card has no artwork.
   const index = Number.isSafeInteger(card.index) ? ((card.index % 8) + 8) % 8 : 0;
   const title = escapeHtml(card.title);
-  const src =
-    image && resizePbsArtwork && image.startsWith("https://image.pbs.org/") ? pbsImageAtWidth(image, 640) : image;
-  const artwork = src
-    ? `<img class="card__image" src="${escapeHtml(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${pbsShelfImageFallback(src)} /><span class="card__title card__title--below">${title}</span>`
+  const artwork = image
+    ? `<img class="card__image" src="${escapeHtml(image)}"${cmsImageSourceAttributes({ url: image }, sizes)} alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${pbsShelfImageFallback(image)} /><span class="card__title card__title--below">${title}</span>`
     : `<span class="card__art" style="background:var(--tile-gradient-${index})"><span class="card__title">${title}</span></span>`;
   // Native dragging cancels card clicks on a small pointer slip. Keep both the
   // anchor and image non-draggable while the rail itself scrolls normally.
@@ -152,7 +144,7 @@ export function renderHomeProgramRail(
       settings.moreLabel,
       watchHref,
       external,
-      cards.map(programGridCard).join(""),
+      cards.map((card) => programGridCard(card, settings.columns)).join(""),
       settings.columns,
     );
   }

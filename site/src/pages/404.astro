@@ -7,6 +7,8 @@ import { publicRootRoutesEnabled, cmsRoutedContentEnabled } from "../lib/build-t
 import { formatEditorialDate } from "../lib/editorial-date-format";
 import { selectNotFoundCards } from "../lib/not-found-content";
 import "../styles/not-found.css";
+import { cmsImageSources } from "../../../packages/content-core/src/cms-image-variants.ts";
+import { pbsArtworkFallback } from "../../../packages/content-core/src/home-rail-render";
 import { spotlightFallbackImage } from "../../../packages/content-core/src/spotlight-image.mjs";
 
 const publicSite = publicRootRoutesEnabled(process.env);
@@ -118,12 +120,16 @@ const Content = publicSite ? "div" : "main";
                     {card.image ? (
                       <img
                         src={card.image}
+                        {...cmsImageSources({ url: card.image }, "auto, (max-width: 47rem) 100vw, 28rem")}
                         alt=""
                         width="640"
                         height="360"
                         loading="lazy"
                         decoding="async"
                         data-spotlight-fallback={spotlightFallbackImage(card.imageFallback)}
+                        data-fallback-src={
+                          card.image.startsWith("https://image.pbs.org/") ? pbsArtworkFallback : undefined
+                        }
                       />
                     ) : (
                       <span class="nf-card-pattern">
@@ -162,6 +168,8 @@ const Content = publicSite ? "div" : "main";
 <script>
   import { mountSpotlightImages } from "../../../packages/content-core/src/spotlight-image-dom";
   mountSpotlightImages(document);
+  import { mountArtworkFallbacks } from "../../../packages/content-core/src/home-story-image-dom";
+  mountArtworkFallbacks(document);
   import { mountNotFoundDial } from "../lib/not-found-motion";
   const root = document.querySelector<HTMLElement>("[data-not-found-dial]");
   if (root) {

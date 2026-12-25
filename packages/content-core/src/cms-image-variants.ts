@@ -7,6 +7,19 @@ export interface CmsImageThumbnail {
   width: number;
   height: number;
 }
+/** PBS's picture host makes a copy of any width and caches it for a year. `640x` keeps the picture's shape. */
+const PBS_ART_WIDTHS = [320, 480, 640, 768, 960, 1280, 1600];
+
+export function pbsArtAtWidth(url: string, width: number): string {
+  return `${url}?format=webp&resize=${width}x`;
+}
+
+/** The small copies of a PBS picture. `src` stays the full file, which the page loads when a copy fails. */
+function pbsArtSrcset(url: unknown): string | undefined {
+  if (typeof url !== "string" || !/^https:\/\/image\.pbs\.org\/[^\s?#,]+$/.test(url)) return undefined;
+  return PBS_ART_WIDTHS.map((width) => `${pbsArtAtWidth(url, width)} ${width}w`).join(", ");
+}
+
 interface ImageInput {
   url?: unknown;
   width?: unknown;
@@ -64,6 +77,8 @@ export function cmsImageThumbnails(image: ImageInput): CmsImageThumbnail[] {
 }
 
 export function cmsImageSources(image: ImageInput, sizes: string): { srcset?: string; sizes?: string } {
+  const pbsArt = pbsArtSrcset(image.url);
+  if (pbsArt) return { srcset: pbsArt, sizes };
   const thumbnails = cmsImageThumbnails(image);
   if (!thumbnails.length) return {};
   const candidates = thumbnails.map((item) => `${item.url} ${item.width}w`);
@@ -106,6 +121,8 @@ export function cardImage(
   frames: readonly ImageFrame[],
 ): { src: string; srcset?: string; sizes?: string; width: number; height: number } {
   const { url, width, height } = image;
+  const pbsArt = pbsArtSrcset(url);
+  if (pbsArt) return { src: url, srcset: pbsArt, sizes: frameSizes(image, frames), width, height };
   const thumbnails = cmsImageThumbnails(image);
   if (!thumbnails.length) return { src: url, width, height };
   const files = thumbnails.map((item) => ({ url: item.url, width: item.width }));

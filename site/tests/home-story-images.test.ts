@@ -5,7 +5,7 @@ import { readHomeHeroCatalog, resolveHomeHero } from "../../packages/content-cor
 import { renderHomeEditorialHero } from "../../packages/content-core/src/home-editorial-render";
 import { createRequire } from "node:module";
 const { mediaProjection } = createRequire(import.meta.url)("../../functions/lib/media-contract.js");
-import { mountHomeStoryImages } from "../../packages/content-core/src/home-story-image-dom";
+import { mountArtworkFallbacks, mountHomeStoryImages } from "../../packages/content-core/src/home-story-image-dom";
 import * as serverHero from "../../functions/lib/home-hero.js";
 
 const original = "https://media.njpbs.org/cms-media/news/photo/original.jpg";
@@ -122,5 +122,30 @@ describe("Home supporting story artwork", () => {
     images[0].dispatchEvent(new Event("error"));
     expect(images[0].style.visibility).toBe("hidden");
     expect(images[0].getAttribute("src")).toBe("/photo.webp");
+  });
+
+  it("tries the full PBS file after a small copy fails, then the page's own art, and stops there", () => {
+    const root = document.createElement("div");
+    const full = "https://image.pbs.org/show.jpg";
+    root.innerHTML = `<img data-fallback-src="/brand/tile.webp" src="${full}" srcset="${full}?format=webp&resize=320x 320w" sizes="320px" alt=""><img src="${full}" srcset="${full}?format=webp&resize=320x 320w" sizes="320px" alt="">`;
+    const [card, poster] = root.querySelectorAll("img");
+    // The test document never loads a picture and calls it complete, which a browser does only after a failure.
+    for (const image of [card, poster]) Object.defineProperty(image, "complete", { value: false });
+    // The layout and the home page script both mount. The second one must add nothing.
+    mountArtworkFallbacks(root);
+    mountHomeStoryImages(root);
+    for (const image of [card, poster]) {
+      image.dispatchEvent(new Event("error"));
+      expect(image.hasAttribute("srcset")).toBe(false);
+      expect(image.hasAttribute("sizes")).toBe(false);
+      expect(image.getAttribute("src")).toBe(full);
+    }
+    card.dispatchEvent(new Event("error"));
+    expect(card.getAttribute("src")).toBe("/brand/tile.webp");
+    card.src = "/changed.webp";
+    card.dispatchEvent(new Event("error"));
+    expect(card.getAttribute("src")).toBe("/changed.webp");
+    poster.dispatchEvent(new Event("error"));
+    expect(poster.getAttribute("src")).toBe(full);
   });
 });
