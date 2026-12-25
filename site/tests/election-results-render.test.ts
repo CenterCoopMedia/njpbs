@@ -219,4 +219,6 @@ it("keeps the space of every control that scripts show", () => {
   const waiting = [...renderHub().querySelectorAll(":scope > [hidden]:not([data-election-no-matches])")];
   expect(waiting).toHaveLength(3);
   expect(waiting.filter((control) => !control.matches(kept))).toEqual([]);
+  // The count has its text from the start: an empty one is narrower, so the row could wrap later.
+  expect(waiting[1].querySelector("[data-election-filter-count]")!.textContent).toBe("13 of 13 races");
 });
