@@ -14,6 +14,7 @@ import {
 
 type Data = Record<string, any>;
 export const WITHDRAWAL_PUBLISH_TIMEOUT_MS = 30_000;
+const PROVEN_CONTEXT = "provenContext";
 const STATIC_DOCUMENT_RESPONSE_BYTES = 8 * 1024 * 1024;
 export type CatalogObservation = {
   contextRevision: number;
@@ -25,13 +26,14 @@ export type CatalogObservation = {
   recordFamilies?: string[];
 };
 export type CatalogStore = {
-  get(key: string): Promise<WithdrawalObject | null>;
+  get(key: string): Promise<(WithdrawalObject & { customMetadata?: Record<string, string> }) | null>;
   put(
     key: string,
     value: string,
     options: {
       onlyIf: { etagMatches?: string; etagDoesNotMatch?: string };
       httpMetadata: { contentType: string; cacheControl: string };
+      customMetadata: Record<string, string>;
     },
   ): Promise<unknown | null>;
 };
@@ -595,11 +597,18 @@ function postWithdrawalOperation(queue: Data | undefined): Data | undefined {
 }
 
 export async function mergeWithdrawalCatalog(
+  ...args: Parameters<typeof mergeProvenWithdrawalCatalog>
+): Promise<WithdrawalManifest> {
+  return (await mergeProvenWithdrawalCatalog(...args)).manifest;
+}
+
+/** `proven` is false while an owner's withdrawal can still be proven later at the same context revision. */
+async function mergeProvenWithdrawalCatalog(
   previous: WithdrawalManifest | null,
   observation: CatalogObservation,
   workerName: string,
   verifiedAt = Date.now(),
-): Promise<WithdrawalManifest> {
+): Promise<{ manifest: WithdrawalManifest; proven: boolean }> {
   const observedWithdrawal = observation.withdrawalRevision ?? 0;
   const priorWithdrawal = previous?.withdrawalRevision ?? 0;
   if (
@@ -653,8 +662,8 @@ export async function mergeWithdrawalCatalog(
           verifiedAt,
         });
     }
-    // The deployment state can make this proof valid later at the same revision.
-    if (owner.mode === "static" && !proof) staticProven = false;
+    // The deployment state can make this proof of a withdrawal valid later at the same revision.
+    if (owner.mode === "static" && !proof && owner.staticProof?.visible !== true) staticProven = false;
     // An old, still-invisible owner remains its own withdrawal proof. New
     // withdrawals preserve their proof even when another operation takes over.
     const marker =
@@ -686,12 +695,14 @@ export async function mergeWithdrawalCatalog(
   const value = {
     schemaVersion: 1,
     workerName,
-    // The last revision with every owner proven. The next observation reads all owners again until then.
-    contextRevision: complete && staticProven ? observation.contextRevision : (previous?.contextRevision ?? 1),
+    contextRevision: observation.contextRevision,
     withdrawalRevision: complete ? observedWithdrawal : priorWithdrawal,
     withdrawals: [...entries.values()],
   };
-  return JSON.parse(encodeWithdrawalManifest(value, workerName));
+  return {
+    manifest: JSON.parse(encodeWithdrawalManifest(value, workerName)),
+    proven: complete && staticProven,
+  };
 }
 
 /** This is the cloud publisher's only mutable R2 object. Conditional writes
@@ -706,19 +717,19 @@ export async function publishWithdrawalCatalog(
     read: (object, signal) => readWithdrawalObject(object, options.target.workerName, signal),
     observe: (signal, provenRevision) =>
       observe ? observe() : observeWithdrawalCatalog({ ...options, signal, provenRevision }),
-    merge: (previous, observed) => mergeWithdrawalCatalog(previous, observed, options.target.workerName),
+    merge: (previous, observed) => mergeProvenWithdrawalCatalog(previous, observed, options.target.workerName),
     encode: (value) => encodeWithdrawalManifest(value, options.target.workerName),
   });
 }
 
 /** Page and Post manifests use the same ETag-before-observation and bounded CAS protocol. */
-export async function publishWithdrawalCatalogObject<Manifest extends { contextRevision: number }>(options: {
+export async function publishWithdrawalCatalogObject<Manifest>(options: {
   store: CatalogStore | undefined;
   key: string;
   read(object: WithdrawalObject, signal: AbortSignal): Promise<Manifest>;
   /** Null when the stored catalog already covers the current public context. */
   observe(signal: AbortSignal, provenRevision: number | undefined): Promise<CatalogObservation | null>;
-  merge(previous: Manifest | null, observation: CatalogObservation): Promise<Manifest>;
+  merge(previous: Manifest | null, observation: CatalogObservation): Promise<{ manifest: Manifest; proven: boolean }>;
   encode(value: Manifest): string;
 }): Promise<void> {
   if (!options.store) refuse();
@@ -737,16 +748,21 @@ export async function publishWithdrawalCatalogObject<Manifest extends { contextR
         }
         return { current, previous: current ? await options.read(current, signal) : null };
       }, signal);
-      const observation = await bounded(() => options.observe(signal, previous?.contextRevision), signal);
+      // The revision whose owners were all proven. An object without it is read in full.
+      const stored = current?.customMetadata?.[PROVEN_CONTEXT];
+      const provenRevision = /^[1-9]\d{0,15}$/.test(stored ?? "") ? Number(stored) : undefined;
+      const observation = await bounded(() => options.observe(signal, provenRevision), signal);
       if (!observation) return;
-      const candidate = await options.merge(previous, observation);
-      const text = options.encode(candidate);
-      if (previous && text === options.encode(previous)) return;
+      const { manifest, proven } = await options.merge(previous, observation);
+      const text = options.encode(manifest);
+      const metadata: Record<string, string> = proven ? { [PROVEN_CONTEXT]: String(observation.contextRevision) } : {};
+      if (previous && text === options.encode(previous) && stored === metadata[PROVEN_CONTEXT]) return;
       const written = await bounded(
         () =>
           store.put(key, text, {
             onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: "*" },
             httpMetadata: { contentType: "application/json", cacheControl: "no-store" },
+            customMetadata: metadata,
           }),
         signal,
       );

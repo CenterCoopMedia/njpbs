@@ -123,7 +123,10 @@ export async function publishRecordWithdrawalCatalog(
     // A record removal during a pause leaves its marker without a new context revision
     // (no-build-record-publication.js), so records are read each time.
     observe: (signal) => (observe ? observe() : observeWithdrawalCatalog({ ...options, family: "record", signal })),
-    merge: (previous, observation) => mergeRecordWithdrawalCatalog(previous, observation, options.target.workerName),
+    merge: async (previous, observation) => ({
+      manifest: await mergeRecordWithdrawalCatalog(previous, observation, options.target.workerName),
+      proven: false,
+    }),
     encode: (value) => encodeRecordWithdrawalManifest(value, options.target.workerName),
   });
 }

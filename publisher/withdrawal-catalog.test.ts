@@ -77,6 +77,7 @@ const current = async () =>
       .get(key)
       .then((value) => value!.text()),
   ) as WithdrawalManifest;
+const provenContext = async () => (await asyncR2Bucket(runtime, "CATALOG").head(key))?.customMetadata?.provenContext;
 beforeAll(async () => {
   runtime = new Miniflare({ workers: [asyncR2Worker({ CATALOG: "catalog" })] });
   await runtime.ready;
@@ -132,20 +133,26 @@ it("advances withdrawal coverage only after every invisible candidate is verifie
   const post = next.posts.get(postId)!;
   post.published.sourceVersion += 1;
   await publishWithdrawalCatalog(options(), async () => next);
-  // The stored revision stays, so the next observation does not skip the unproven owner.
-  expect(await current()).toMatchObject({ contextRevision: 3, withdrawalRevision: 1 });
+  // Without the marker the next observation reads the unproven owner again.
+  expect([(await current()).withdrawalRevision, await provenContext()]).toEqual([1, undefined]);
 
   post.published.sourceVersion -= 1;
   await publishWithdrawalCatalog(options(), async () => next);
-  expect(await current()).toMatchObject({ contextRevision: 4, withdrawalRevision: 2, withdrawals: [{ revision: 4 }] });
+  expect(await current()).toMatchObject({ withdrawalRevision: 2, withdrawals: [{ revision: 4 }] });
+  expect(await provenContext()).toBe("4");
 });
 
 it("does not call a revision proven while a static owner waits for its deployment", async () => {
-  await publishWithdrawalCatalog(options(), async () => observation(true, 3));
-  const next = observation(true, 4);
+  const next = { ...observation(true, 4), withdrawalRevision: 2 };
   next.owners[0].mode = "static";
   await publishWithdrawalCatalog(options(), async () => next);
-  expect((await current()).contextRevision).toBe(3);
+  // The first catalog with older withdrawals still publishes.
+  expect(await current()).toMatchObject({ contextRevision: 4, withdrawalRevision: 2 });
+  expect(await provenContext()).toBeUndefined();
+  // A static Post that its deployment shows has no withdrawal to wait for.
+  next.owners[0].staticProof = { visible: true };
+  await publishWithdrawalCatalog(options(), async () => next);
+  expect(await provenContext()).toBe("4");
 });
 
 it("stores verified absence permanently through unconfirmed and verified republishing", async () => {

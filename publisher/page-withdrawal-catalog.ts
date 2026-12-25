@@ -95,7 +95,11 @@ export async function publishPageWithdrawalCatalog(
     read: (object, signal) => readPageWithdrawalObject(object, options.target.workerName, signal),
     observe: (signal, provenRevision) =>
       observe ? observe() : observeWithdrawalCatalog({ ...options, family: "page", signal, provenRevision }),
-    merge: (previous, observation) => mergePageWithdrawalCatalog(previous, observation, options.target.workerName),
+    // The merge refuses an owner that it cannot prove, so each result is proven.
+    merge: async (previous, observation) => ({
+      manifest: await mergePageWithdrawalCatalog(previous, observation, options.target.workerName),
+      proven: true,
+    }),
     encode: (value) => encodePageWithdrawalManifest(value, options.target.workerName),
   });
 }

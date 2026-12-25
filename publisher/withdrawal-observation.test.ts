@@ -384,15 +384,20 @@ it.each([undefined, "page"] as const)(
 
 it("takes the revision to skip from the stored catalog and picks up the next withdrawal", async () => {
   const { request, calls, data } = fixture();
-  let stored: { text: string; version: number } | null = null;
+  type Stored = { text: string; version: number; customMetadata: Record<string, string> };
+  let stored: Stored | null = null;
   const store = {
     get: async () =>
       stored && {
         etag: `v${stored.version}`,
         size: stored.text.length,
+        customMetadata: stored.customMetadata,
         body: new Response(stored.text).body!,
       },
-    put: vi.fn(async (_key: string, text: string) => (stored = { text, version: (stored?.version ?? 0) + 1 })),
+    put: vi.fn(
+      async (_key: string, text: string, { customMetadata }: { customMetadata: Record<string, string> }) =>
+        (stored = { text, customMetadata, version: (stored?.version ?? 0) + 1 }),
+    ),
   };
   const queries = () => calls.filter((call) => call.url.pathname.endsWith(":runQuery")).length;
   const publish = () => publishWithdrawalCatalog({ store, target, account, commitSha: sha });
