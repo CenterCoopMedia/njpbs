@@ -91,6 +91,7 @@ it("leads an old section, tag or author to its page here", async () => {
   expect(await leads("/author/first-person/page/2/")).toBe("/authors/first-person/");
   expect(await leads("/author/f-person/")).toBe("/authors/first-person/");
   expect(await leads("/author/staff-person/")).toBe("/authors/staff-person/");
+  expect(await leads("/author/pseg/page/2/")).toBe("/search/spotlight-archive/?q=%22PSE%26G%22");
   expect(await leads("/about/team/?a=1")).toBe("/staff/?a=1");
   expect(await leads("/search-results/?q=clean%20water")).toBe("/search/spotlight-archive/?q=clean%20water");
   expect(await leads("/2020/05/14/?a=1&b=2")).toBe("/search/spotlight-archive/?year=2020&a=1&b=2");

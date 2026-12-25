@@ -50,3 +50,7 @@ export const archiveTitleKey = (title: string): string =>
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** The organization that had this address name as an author on the old site. */
+export const archiveOrganization = (login: string): string | undefined =>
+  [...ORGANIZATIONS].find((name) => archiveTitleKey(name) === archiveTitleKey(login));

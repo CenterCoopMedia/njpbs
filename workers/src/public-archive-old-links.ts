@@ -1,5 +1,6 @@
 import { withUnavailableReason } from "./public-unavailable-reason";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { archiveOrganization } from "../../packages/content-core/src/archive-authors";
 import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
 import { oldListPath, oldPageStandIn } from "../../packages/content-core/src/spotlight-old-lists";
 
@@ -69,7 +70,10 @@ async function newPath(
     const path = `/authors/${list.author}/`;
     const author = (await readAuthor(path)) as { moved?: string; temporary?: true } | null;
     // A temporary move belongs to a staff page, which answers at its own address.
-    return author && (author.temporary ? path : (author.moved ?? path));
+    if (author) return author.temporary ? path : (author.moved ?? path);
+    // An organization has no page. The search finds its name in the bylines.
+    const name = archiveOrganization(list.author);
+    return name ? `/search/spotlight-archive/?q=${encodeURIComponent(`"${name}"`)}` : null;
   }
   const topic = "topic" in list ? list.topic : await topicOfTag(list.tag);
   return topic && `/njspotlight/topics/${topic}/${isFeed ? "feed/" : ""}`;
