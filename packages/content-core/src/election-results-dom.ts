@@ -107,10 +107,12 @@ function installUpdates(blocks: ResultsBlock[], view: Window): () => void {
     const timeout = view.setTimeout(() => controller.abort("timeout"), 15_000);
     try {
       // Omit query/hash and cookies so the existing shared published-page cache
-      // can serve readers. Redirects must never turn this into a cross-origin GET.
+      // can serve readers. A cache mode such as "no-cache" adds a header that the
+      // Worker reads as a manual reload, and then each open tab asks for a new
+      // page. The page is no-store, so the browser keeps no old copy.
+      // Redirects must never turn this into a cross-origin GET.
       const url = new URL(view.location.pathname, view.location.origin);
       const response = await view.fetch(url.href, {
-        cache: "no-cache",
         credentials: "omit",
         mode: "same-origin",
         redirect: "error",
