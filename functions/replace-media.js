@@ -438,11 +438,6 @@ async function reserveReplacement({
       attemptId,
       contentHash,
       category: stored.category,
-      // An earlier attempt for this image can have stored the object. Its id is in the stored object.
-      finalObjectAttemptId:
-        nextOwner?.assetId === assetId && nextOwner.state !== "purged"
-          ? (nextOwner.finalObjectAttemptId ?? nextOwner.attemptId)
-          : attemptId,
       baseVersion: stored.version,
       before: binaryVersion(stored),
       finalKey,
@@ -472,7 +467,7 @@ async function reserveReplacement({
   });
 }
 
-/** Frees the image after a failed attempt. The receipt stays, because it names the attempt that stored the object. */
+/** Frees the image after a failed attempt, and its file for an upload. */
 async function endFailedReplacement({ firestore, assetId, contentHash, attemptId, nowIso }) {
   const claimRef = replacementRef(firestore, assetId);
   const nextOwnerRef = ownerRef(firestore, contentHash, assetId);
@@ -488,7 +483,33 @@ async function endFailedReplacement({ firestore, assetId, contentHash, attemptId
   });
 }
 
-async function markReplacementObjectReady({ firestore, claimRef, nextOwnerRef, attemptId, nowIso }) {
+/**
+ * Stores the file, or confirms the object that an earlier attempt for this image stored under the same key. Returns the
+ * attempt that the stored object names.
+ */
+async function storeFinalObject({ storage, claim, body, expected }) {
+  const earlier = await storage.headIfExists(claim.finalKey);
+  const attemptId = earlier?.metadata?.attemptid ?? claim.attemptId;
+  await putOrConfirm({
+    storage,
+    method: "putFinal",
+    key: claim.finalKey,
+    body,
+    mimeType: claim.mimeType,
+    metadata: objectMetadata({ ...expected, attemptId }),
+    expected: { ...expected, attemptId },
+  });
+  return attemptId;
+}
+
+async function markReplacementObjectReady({
+  firestore,
+  claimRef,
+  nextOwnerRef,
+  attemptId,
+  finalObjectAttemptId,
+  nowIso,
+}) {
   await firestore.runTransaction(async (transaction) => {
     const [claimSnapshot, ownerSnapshot] = await Promise.all([
       transaction.get(claimRef),
@@ -509,6 +530,7 @@ async function markReplacementObjectReady({ firestore, claimRef, nextOwnerRef, a
     const ready = {
       ...claim,
       state: "object_ready",
+      finalObjectAttemptId,
       objectReadyAt: nowIso,
       updatedAt: nowIso,
     };
@@ -1001,7 +1023,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         sizeBytes: claim.sizeBytes,
         mimeType: claim.mimeType,
       };
-      const metadata = objectMetadata(expectedObject);
+      let finalObjectAttemptId;
       try {
         await putOrConfirm({
           storage,
@@ -1009,23 +1031,14 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
           key: claim.stagingKey,
           body: upload.buffer,
           mimeType: claim.mimeType,
-          metadata,
+          metadata: objectMetadata(expectedObject),
           expected: expectedObject,
         });
-        await putOrConfirm({
+        finalObjectAttemptId = await storeFinalObject({
           storage,
-          method: "putFinal",
-          key: claim.finalKey,
+          claim,
           body: upload.buffer,
-          mimeType: claim.mimeType,
-          metadata: objectMetadata({
-            ...expectedObject,
-            attemptId: claim.finalObjectAttemptId ?? claim.attemptId,
-          }),
-          expected: {
-            ...expectedObject,
-            attemptId: claim.finalObjectAttemptId ?? claim.attemptId,
-          },
+          expected: expectedObject,
         });
       } catch (error) {
         log.error("cmsReplaceMediaBinary object needs recovery", {
@@ -1043,6 +1056,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
         claimRef,
         nextOwnerRef,
         attemptId: claim.attemptId,
+        finalObjectAttemptId,
         nowIso,
       });
       const record = replacementRecord(stored, claim, nowIso);

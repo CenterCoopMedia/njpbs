@@ -1,7 +1,7 @@
 "use strict";
 
 // One deterministic server-only document serializes binary replacement against every other
-// asset mutation. The content-hash owner keeps the attempt that wrote the stored object.
+// asset mutation.
 
 function mediaReplacementRef(firestore, assetId) {
   return firestore.collection("system/media/replacements").doc(assetId);

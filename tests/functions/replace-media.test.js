@@ -162,6 +162,9 @@ function memoryStorage({ failFinal = false, failDeleteStaging = false } = {}) {
         metadata: object.metadata,
       };
     },
+    async headIfExists(key) {
+      return objects.has(key) ? this.head(key) : null;
+    },
     async get(key) {
       const object = objects.get(key);
       if (!object) throw new Error("Not found");
@@ -905,6 +908,17 @@ describe("cmsReplaceMediaBinary", () => {
         .toMatchObject({ state: "committed", attemptId: "replace-attempt-two", finalObjectAttemptId: "replace-attempt-one" });
     });
 
+    it("takes the same file again after another image used it and was deleted for good", async () => {
+      await seedAsset();
+      const storage = memoryStorage();
+      expect((await invoke(handler({ storage, commitReplacementFn: async () => { throw new Error("Firestore is away"); } }).run)).statusCode).toBe(503);
+      await db.doc(`system/media/hashOwners/${NEW_HASH}`).set({ state: "purged", assetId: "asset-two", attemptId: "upload-attempt" });
+
+      expect((await invoke(handler({ storage, mintId: () => "replace-attempt-two" }).run)).statusCode).toBe(200);
+      expect((await db.doc(`system/media/hashOwners/${NEW_HASH}`).get()).data())
+        .toMatchObject({ state: "committed", assetId: "asset-one", finalObjectAttemptId: "replace-attempt-one" });
+    });
+
     it("takes another file, and later the first one", async () => {
       await seedAsset();
       const storage = memoryStorage({ failFinal: true });
@@ -965,7 +979,7 @@ describe("cmsReplaceMediaBinary", () => {
       });
       const nextOwnerRef = db.doc(`system/media/hashOwners/${NEW_HASH}`);
       const commitAt = async (nowIso) => {
-        await markReplacementObjectReady({ firestore: db, claimRef: claimRef(), nextOwnerRef, attemptId: claim.attemptId, nowIso });
+        await markReplacementObjectReady({ firestore: db, claimRef: claimRef(), nextOwnerRef, attemptId: claim.attemptId, finalObjectAttemptId: claim.attemptId, nowIso });
         await commitReplacement({ firestore: db, claimRef: claimRef(), nextOwnerRef, claim, record: replacementRecord(before, claim, nowIso), actor: actor(), source: null, nowIso });
       };
       await expect(commitAt("2026-08-14T12:15:00.000Z")).rejects.toMatchObject({ status: 503 });

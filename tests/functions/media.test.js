@@ -189,6 +189,9 @@ function memoryStorage({
         metadata: object.metadata,
       };
     },
+    async headIfExists(key) {
+      return objects.has(key) ? this.head(key) : null;
+    },
     async deleteStaging(key) {
       if (shouldFailDeleteStaging) throw new Error("R2 delete failed");
       objects.delete(key);

@@ -314,6 +314,8 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           const updated = withMediaDiscovery(assetId, updatedRecord);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
           transaction.set(assetRef, updated);
+          // The purge keeps the files of an image with a claim, also one that a stopped replacement left behind.
+          transaction.delete(replacementSnapshot.ref);
           // The usage checks prove the recycle does not withdraw aggregate content.
           bumpMediaDiscoveryRevision(transaction, firestore, admission);
           transaction.delete(firestore.collection("media_assets_public").doc(assetId));

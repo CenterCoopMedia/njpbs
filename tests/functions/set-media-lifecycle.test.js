@@ -399,6 +399,18 @@ describe("cmsSetMediaLifecycle", () => {
       .toMatchObject({ lifecycle: "active", version: 2 });
   });
 
+  it("tombstones an asset after a replacement that was stopped, so that its files can be purged", async () => {
+    await Promise.all([seedDeployment(), seedAsset()]);
+    const claimRef = db.doc("system/media/replacements/asset-one");
+    await claimRef.set({ operation: "replacement", state: "reserved", assetId: "asset-one", leaseExpiresAt: "2026-08-13T20:00:00.000Z" });
+    const res = makeRes();
+
+    await handler()(request("tombstone"), res);
+
+    expect(res.statusCode).toBe(200);
+    expect((await claimRef.get()).exists).toBe(false);
+  });
+
   it("ignores deployed use from a generation that is no longer active", async () => {
     await Promise.all([seedDeployment(), seedAsset()]);
     await db.collection("cmsPages/home/mediaUsage").doc("deployed-6").set({

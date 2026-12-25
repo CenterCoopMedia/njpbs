@@ -454,6 +454,8 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           const etag = formatMediaEtag(assetId, updated.version);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
           transaction.set(assetRef, updated);
+          // The purge keeps the files of an image with a claim, also one that a stopped replacement left behind.
+          transaction.delete(replacementSnapshot.ref);
           // The usage checks prove the recycle does not withdraw aggregate content.
           bumpMediaDiscoveryRevision(transaction, firestore, admission);
           if (purgeAfter) {
