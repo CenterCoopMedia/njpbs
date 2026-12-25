@@ -58,6 +58,8 @@ it("knows the address of each kind of list on the old site", () => {
     "/category/energy-environment/page/2/": { topic: "energy-and-environment" },
     "/tag/Caf%c3%a9-life/page/3/": { tag: "cafe-life" },
     "/author/first-person/page/2": { author: "first-person" },
+    "/author/nj-spotlight/page/2/": { page: "/njspotlight/" },
+    "/author/njspotlight/": { page: "/njspotlight/" },
     "/category/podcast/": { topic: "podcasts" },
     "/podcast/page/2/": { page: "/njspotlight/podcasts/" },
     "/podcasts/election-exchange-2022/page/2/": { page: "/njspotlight/podcasts/election-exchange/" },
