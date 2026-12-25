@@ -354,6 +354,8 @@ export function PublishedVersionStatus({
       progress = withdrawal
         ? "Public removal could not be confirmed. Check again or retry removal."
         : "The public update could not be confirmed. Check again or retry publication.";
+    else if (saved?.queueStatus === "failed" && saved.recordPublication?.waitingForNewerContext)
+      progress = `A newer site update interrupted ${withdrawal ? "the removal" : "this update"}. It continues by itself after that update.`;
     else if (["failed", "cancelled", "superseded"].includes(saved?.queueStatus ?? ""))
       progress = withdrawal
         ? "Removal did not complete. Retry removal."

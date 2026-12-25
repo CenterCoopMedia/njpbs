@@ -10,7 +10,7 @@ const { readRecordCapability } = require("./no-build-record-capability");
 const { validateNoBuildRecordSnapshot, recordSnapshotDigest } = require("./no-build-record-contract");
 const { readNoBuildRecordOwner, prepareRecordRouteClaimsInTransaction } = require("./no-build-record-ownership");
 const { readPendingRecordFamilyInTransaction } = require("./no-build-record-source");
-const { readPublicationPrerequisites, PUBLICATION_BUDGET_MS } = require("./settings-publication");
+const { readPublicationPrerequisites, PUBLICATION_BUDGET_MS, contextSuperseded } = require("./settings-publication");
 const { assertPublicDeploymentPointer } = require("./public-deployment");
 const {
   readCmsPublicationRuntimeControlInTransaction,
@@ -356,16 +356,23 @@ function recordPublicationReceipt(queue, now = Date.now()) {
     "posts",
     "record",
   ]);
-  const failed = ["failed", "public_unconfirmed", "cancelled"].includes(queue.status);
-  const started = queue.recordRetryAt?.toMillis?.() ?? queue.createdAt?.toMillis?.() ?? now;
+  const waiting = missingConsumers.length > 0 && contextSuperseded(queue);
+  const failed = !waiting && ["failed", "public_unconfirmed", "cancelled"].includes(queue.status);
+  const started =
+    (waiting ? queue.completedAt?.toMillis?.() : undefined) ??
+    queue.recordRetryAt?.toMillis?.() ??
+    queue.createdAt?.toMillis?.() ??
+    now;
   let warning;
   if (queue.recordRegeneration === "deferred")
     warning = "Record removal is accepted. Card and index updates will resume when publishing resumes.";
   else if (failed || (missingConsumers.length && now - started >= PUBLICATION_BUDGET_MS))
-    warning = "The record update is taking longer than expected. Retry publication.";
+    warning = waiting
+      ? "A newer site update interrupted this one. It continues by itself after that update."
+      : "The record update is taking longer than expected. Retry publication.";
   const live = queue.recordPageLive;
   const pageLive =
-    !warning &&
+    (!warning || waiting) &&
     missingConsumers.length > 0 &&
     identity.visible &&
     live?.sourceVersion === identity.sourceVersion &&
@@ -378,6 +385,7 @@ function recordPublicationReceipt(queue, now = Date.now()) {
     withdrawal: !identity.visible,
     status: failed ? "failed" : missingConsumers.length ? "pending" : "success",
     missingConsumers,
+    ...(waiting ? { waitingForNewerContext: true } : {}),
     ...(warning ? { warning } : {}),
     ...(pageLive ? { pageLive } : {}),
   };

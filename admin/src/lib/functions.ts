@@ -1048,6 +1048,8 @@ export interface ContentPublicationMetadata {
     status: "pending" | "success" | "failed";
     missingConsumers: string[];
     warning?: string;
+    /** A newer site update took the place of this one, which continues after it. */
+    waitingForNewerContext?: true;
     /** The public page shows this version. Lists, search and the final proof still wait. */
     pageLive?: boolean;
   };
@@ -1059,6 +1061,8 @@ export interface ContentPublicationMetadata {
     status: "pending" | "success" | "failed";
     missingConsumers: string[];
     warning?: string;
+    /** A newer site update took the place of this one, which continues after it. */
+    waitingForNewerContext?: true;
   } | null;
   workingVersion: number | null;
   contentVersion?: number | null;

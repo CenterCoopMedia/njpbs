@@ -6,7 +6,12 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { startedActivity, continuedActivity } = require("./publish-activity-record");
 const { prepareLibraryCardContextInTransaction } = require("./library-card-context");
 const { shapeJoinedRecord } = require("./joined-records");
-const { readPublicationPrerequisites, REQUIRED_CONSUMERS, PUBLICATION_BUDGET_MS } = require("./settings-publication");
+const {
+  readPublicationPrerequisites,
+  REQUIRED_CONSUMERS,
+  PUBLICATION_BUDGET_MS,
+  contextSuperseded,
+} = require("./settings-publication");
 const {
   enqueuePublicContextInTransaction,
   retryPublicContextInTransaction,
@@ -59,8 +64,14 @@ function libraryCardReceipt(queue, now = Date.now()) {
     "posts",
     "home",
   ]);
-  const failed = ["failed", "public_unconfirmed", "cancelled"].includes(queue.status);
-  const started = queue.cardRetryAt?.toMillis?.() ?? queue.createdAt?.toMillis?.() ?? now;
+  const waiting = missingConsumers.length > 0 && contextSuperseded(queue);
+  const failed = !waiting && ["failed", "public_unconfirmed", "cancelled"].includes(queue.status);
+  const started =
+    (waiting ? queue.completedAt?.toMillis?.() : undefined) ??
+    queue.cardRetryAt?.toMillis?.() ??
+    queue.createdAt?.toMillis?.() ??
+    now;
+  const overdue = missingConsumers.length > 0 && now - started >= PUBLICATION_BUDGET_MS;
   return {
     queueId: identity.operationId,
     transport: TRANSPORT,
@@ -69,9 +80,12 @@ function libraryCardReceipt(queue, now = Date.now()) {
     withdrawal: identity.withdrawal,
     status: failed ? "failed" : missingConsumers.length ? "pending" : "success",
     missingConsumers,
-    ...(failed || (missingConsumers.length && now - started >= PUBLICATION_BUDGET_MS)
-      ? { warning: "The card update is taking longer than expected. Use Retry card update." }
-      : {}),
+    ...(waiting ? { waitingForNewerContext: true } : {}),
+    ...(waiting && overdue
+      ? { warning: "A newer site update interrupted this card update. It continues by itself after that update." }
+      : failed || overdue
+        ? { warning: "The card update is taking longer than expected. Use Retry card update." }
+        : {}),
   };
 }
 
@@ -161,8 +175,8 @@ async function prepareLibraryCardPublication(input) {
   };
 }
 
-async function prepareLibraryCardRetry({ firestore, transaction, accepted }) {
-  if (!accepted.publication.warning)
+async function prepareLibraryCardRetry({ firestore, transaction, accepted, resume = false }) {
+  if (!accepted.publication.warning && !accepted.publication.waitingForNewerContext && !resume)
     return {
       publication: { status: "queued", queueId: accepted.ref.id, transport: TRANSPORT, cardPublication: true },
       write() {},
@@ -234,6 +248,44 @@ async function prepareLibraryCardRetry({ firestore, transaction, accepted }) {
   };
 }
 
+/** Starts a card update again that a newer site update or a release interrupted. It waits until the present site
+ * update is complete, so it reuses those files and never restarts one that runs. `waiting` keeps it on the scan. */
+async function resumeInterruptedLibraryCard({ firestore, operationId }) {
+  const { completedContextInTransaction } = require("./no-build-record-retry");
+  return firestore.runTransaction(async (transaction) => {
+    const accepted = await readLibraryCardPublication({
+      firestore,
+      transaction,
+      operationId,
+      document: undefined,
+    }).catch((error) => {
+      if (error.code === "library_card_publication_replaced") return null;
+      throw error;
+    });
+    if (accepted?.publication.status !== "pending") return { waiting: false };
+    const [context, deployment] = await transaction.getAll(
+      firestore.doc("system/publicDeployment/contexts/public"),
+      firestore.doc("system/publicDeployment"),
+    );
+    const revision = context.data()?.revision;
+    const release = deployment.data()?.activeCommitSha;
+    const identity = accepted.queue.libraryCardPublication;
+    if (identity.contextRevision === revision && identity.rendererSha === release) return { waiting: false };
+    const runtime = { owner: "cloudflare", release };
+    const complete = await completedContextInTransaction({
+      firestore,
+      transaction,
+      revision,
+      runtime,
+      aliasStatuses: ["pending", "publishing", "success"],
+    });
+    if (!complete) return { waiting: true };
+    const work = await prepareLibraryCardRetry({ firestore, transaction, accepted, resume: true });
+    work.write();
+    return { waiting: false, queueId: work.publication.queueId };
+  });
+}
+
 async function latestLibraryCardPublication({ firestore, transaction = undefined, stored }) {
   const query = firestore
     .collection("cmsVersionHistory")
@@ -292,6 +344,7 @@ module.exports = {
   readLibraryCardPublication,
   prepareLibraryCardPublication,
   prepareLibraryCardRetry,
+  resumeInterruptedLibraryCard,
   latestLibraryCardPublication,
   libraryCardMetadata,
 };

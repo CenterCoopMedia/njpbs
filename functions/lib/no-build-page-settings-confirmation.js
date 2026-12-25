@@ -902,7 +902,8 @@ async function provePageConsumers({
 // A settings or library card publication can settle before its consumers confirm, and it leaves the aggregate
 // alias list when the shared context moves on. Its marker keeps it on this bounded scan until its receipts are
 // written, or until no proof can write them: the row is cancelled or replaced, a release replaced its renderer, or
-// its proof is stale, exhausted or verified (#790). A staff retry sets the marker again, also on a row that already
+// its proof is stale, exhausted or verified (#790). A card row that a newer context or a release interrupted stays
+// until the present context is complete, and then continues as a new row (#2499). A staff retry sets the marker again, also on a row that already
 // has its receipts; the scan ends that row. Each pass moves an unfinished row to the end of the scan, and the queue
 // trigger ignores that move. A row whose proof fails is logged and the scan continues; a fault of the scan throws.
 async function confirmPendingContextConsumers({
@@ -961,6 +962,21 @@ async function confirmPendingContextConsumers({
               },
             )
         : false;
+      const interrupted =
+        card && !replaced
+          ? (
+              await require("./no-build-library-card-publication")
+                .resumeInterruptedLibraryCard({ firestore, operationId: card.originalOperationId })
+                .catch((error) => {
+                  // A pause or a release that runs refuses it, so the row stays for a later pass.
+                  log.warn("Library card publication resume deferred", {
+                    operationId: row.id,
+                    causes: confirmationErrorCauses(error),
+                  });
+                  return { waiting: true };
+                })
+            ).waiting
+          : false;
       await firestore.runTransaction(async (transaction) => {
         const [current, proof, deployment] = await transaction.getAll(
           row.ref,
@@ -983,11 +999,12 @@ async function confirmPendingContextConsumers({
           );
         });
         const done =
-          queue.status === "cancelled" ||
-          ended ||
-          replaced ||
-          receipted ||
-          publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha;
+          !interrupted &&
+          (queue.status === "cancelled" ||
+            ended ||
+            replaced ||
+            receipted ||
+            publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha);
         transaction.update(row.ref, {
           consumerConfirmationPendingAt: done ? FieldValue.delete() : FieldValue.serverTimestamp(),
         });

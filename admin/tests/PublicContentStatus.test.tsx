@@ -1179,12 +1179,18 @@ it.each([
   { queue: "pending", receiptStatus: "pending", withdrawal: false, label: "Version 2 not live yet", progress: "The saved copy is queued" },
   { queue: "failed", receiptStatus: "failed", withdrawal: false, label: "Version 2 not live yet", progress: "The saved copy was not published. Retry publication." },
   { queue: "pending", receiptStatus: "pending", withdrawal: true, label: "Removal not confirmed yet", progress: "Removal is queued" },
-] as const)("says what a record waits for ($queue, withdrawal $withdrawal)", async ({ queue, receiptStatus, withdrawal, label, progress }) => {
+  { queue: "failed", receiptStatus: "pending", waiting: true, withdrawal: false, label: "Version 2 not live yet",
+    progress: "A newer site update interrupted this update. It continues by itself after that update." },
+  { queue: "failed", receiptStatus: "pending", waiting: true, withdrawal: true, label: "Removal not confirmed yet",
+    progress: "A newer site update interrupted the removal. It continues by itself after that update." },
+] as { queue: "pending" | "failed"; receiptStatus: "pending" | "failed"; waiting?: true; withdrawal: boolean; label: string; progress: string }[],
+)("says what a record waits for ($queue, withdrawal $withdrawal, interrupted $waiting)", async ({ queue, receiptStatus, waiting, withdrawal, label, progress }) => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("_content-status") ? receipt(8) : identity)));
   vi.mocked(cmsGetPublicationStatus).mockResolvedValue({ ...saved(queue), publication: {
     ...saved(queue).publication, publiclyVisible: !withdrawal, publicSourceVersion: null, publicBuildQueueId: "A".repeat(20),
-    recordPublication: { queueId: "A".repeat(20), sourceVersion: 10, withdrawal, status: receiptStatus, missingConsumers: ["record"] },
+    recordPublication: { queueId: "A".repeat(20), sourceVersion: 10, withdrawal, status: receiptStatus, missingConsumers: ["record"],
+      waitingForNewerContext: waiting },
   } });
   render(<PublicContentStatusProvider getIdToken={async () => "test-token"}>
     <PublishedVersionStatus collection="cmsPosts" documentId="post-one" workingVersion={12} canRetry canRetryWithdrawal />

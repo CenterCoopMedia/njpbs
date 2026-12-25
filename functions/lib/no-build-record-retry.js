@@ -40,7 +40,8 @@ async function prepareRecordPublicationRetry({ firestore, transaction, accepted,
         if (tracked) transaction.update(accepted.ref, { recordRegeneration: "complete" });
       },
     };
-  if (!tracked && !accepted.publication.warning && !resume) return { queueId: accepted.ref.id, write() {} };
+  if (!tracked && !accepted.publication.warning && !accepted.publication.waitingForNewerContext && !resume)
+    return { queueId: accepted.ref.id, write() {} };
   const original = accepted.queue.recordPublication;
   const { revision, runtime, regenerationPaused } = await readRecordPublicationPrerequisites({
     firestore,
@@ -84,6 +85,8 @@ async function prepareRecordPublicationRetry({ firestore, transaction, accepted,
             recordPublication: identity,
             ...continuedActivity(accepted.queue),
             recordRetryAt: FieldValue.serverTimestamp(),
+            // The page stays live with the same version, so the new attempt does not take that back.
+            ...(accepted.queue.recordPageLive ? { recordPageLive: accepted.queue.recordPageLive } : {}),
             ...(tracked ? { recordRegeneration: "active" } : {}),
           },
           { merge: true },
@@ -169,7 +172,14 @@ async function resumeDeferredRecordPublication({ firestore, operationId }) {
 }
 
 // Reuse only completed bytes. An automatic alias must not restart render work.
-async function completedContextInTransaction({ firestore, transaction, revision, runtime }) {
+// Several cards can wait for one context. The first of them becomes its open alias, and its bytes stay complete.
+async function completedContextInTransaction({
+  firestore,
+  transaction,
+  revision,
+  runtime,
+  aliasStatuses = ["success"],
+}) {
   const selected = (await transaction.get(firestore.doc(CURRENT_PATH))).data();
   if (
     !selected ||
@@ -190,7 +200,7 @@ async function completedContextInTransaction({ firestore, transaction, revision,
     ...outputs.map((output) => firestore.doc(`cmsBackgroundOutputs/${output}`)),
   );
   return (
-    queue.data()?.status === "success" &&
+    aliasStatuses.includes(queue.data()?.status) &&
     ownsPublication(queue.data(), runtime) &&
     verifiedPreparation(preparation.data(), runtime, selected.contextDigest) &&
     states.every((row) => {
@@ -304,6 +314,7 @@ async function existingNoBuildRecordPublication({
   });
 }
 module.exports = {
+  completedContextInTransaction,
   successorId,
   prepareRecordPublicationRetry,
   resumeDeferredRecordPublication,
