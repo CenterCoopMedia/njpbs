@@ -24,7 +24,14 @@ import {
 } from "./lib/wordpress-archive-posts.mjs";
 
 const require = createRequire(import.meta.url);
-const { IMPORT_RECORDS, INDEX, STORIES, indexDocuments, indexRow } = require("../functions/lib/spotlight-archive.js");
+const {
+  IMPORT_RECORDS,
+  INDEX,
+  STORIES,
+  claimReplacement,
+  indexDocuments,
+  indexRow,
+} = require("../functions/lib/spotlight-archive.js");
 const { createPublishedSnapshot } = require("../functions/lib/publish-snapshot.js");
 const { blockContentError } = require("../functions/lib/block-content-validation.js");
 const { collectPublishedMediaUsage, mediaUsageDocument } = require("../functions/lib/media-usage.js");
@@ -99,6 +106,7 @@ export async function importSpotlightArchive({
     only,
     linked: only && new Set([...posts, ...earlier]),
     archiveMedia: true,
+    held: posts,
   });
   // What a load writes shows each change: in the text, a photo, a caption, an author or a link.
   const held = changed
@@ -135,6 +143,7 @@ export async function importSpotlightArchive({
   const counts = { archived: 0, alreadyPosts: 0, review: {}, conversionIssues: {} };
   const writes = [];
   const loaded = [];
+  const joined = [];
   const writer = apply ? firestore.bulkWriter() : null;
   for (const story of context.stories) {
     const id = archivePostId(context.source, story.postId);
@@ -162,6 +171,14 @@ export async function importSpotlightArchive({
       if (held) await name("notLoaded", id, story);
       continue;
     }
+    const post = context.inPosts.get(id);
+    if (post) {
+      // Staff published this story here too, and their Post stays. It gets the old addresses of the story.
+      counts.alreadyPosts++;
+      joined.push([id, { ...built.story.record, postId: post }]);
+      await report({ id, action: "joins-post", post, slug: built.story.slug });
+      continue;
+    }
     const sha = contentMark(built.story);
     if (held) {
       if (held.get(id) === sha) continue;
@@ -184,6 +201,7 @@ export async function importSpotlightArchive({
     stored.catch(() => {});
     await writer.close();
     await stored;
+    for (const [id, record] of joined) await claimReplacement(firestore, id, record);
     // Staff can take an address or remove a photo between the plan and the write. From here a new
     // Post sees the archive story and a photo in use cannot be removed, so one read of each finds
     // every such change. A rerun plans the story again.

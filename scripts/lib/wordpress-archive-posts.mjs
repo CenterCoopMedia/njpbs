@@ -406,7 +406,7 @@ export function linkIndex({ stories, archive = stories, slugs, media }) {
 }
 
 /** The headline as WordPress shows it. */
-const storyTitle = (story) => termLabel(wordpressTypography(story.title));
+export const storyTitle = (story) => termLabel(wordpressTypography(story.title));
 
 const nodeText = (node) => node.text ?? (node.content ?? []).map(nodeText).join("");
 

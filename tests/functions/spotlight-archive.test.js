@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copySpotlightArchiveMedia } from "../../scripts/copy-spotlight-archive-media.mjs";
+import { fillSpotlightStories } from "../../scripts/fill-spotlight-stories.mjs";
 import { importSpotlightArchive } from "../../scripts/import-spotlight-archive.mjs";
 import { importArchivePosts } from "../../scripts/import-wordpress-archive-posts.mjs";
 import { uploadPath } from "../../scripts/lib/wordpress-archive-posts.mjs";
@@ -26,10 +27,12 @@ const firestore = isolatedFirestore("spotlight-archive");
 const id = "wp-example-news-62";
 let slug;
 
+const clear = () => clearEmulatorFirestore(
+  `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${firestore.projectId}/databases/(default)/documents`,
+  { method: "DELETE" });
+
 beforeEach(async () => {
-  const host = process.env.FIRESTORE_EMULATOR_HOST;
-  await clearEmulatorFirestore(`http://${host}/emulator/v1/projects/${firestore.projectId}/databases/(default)/documents`,
-    { method: "DELETE" });
+  await clear();
   await importSpotlightArchive({ firestore, file: fixture, apply: true });
   slug = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data().slug;
 });
@@ -550,4 +553,45 @@ it("puts a story into the NJ PBS Post of the same story, which keeps its address
   expect((await call({ action: "edit", id })).value).toEqual({ id: post, created: false });
   expect((await replace({ baseVersion: 4 })).code).toBe(409);
   expect(await importSpotlightArchive({ firestore, file: fixture, apply: true })).toMatchObject({ alreadyPosts: 1, next: expect.stringContaining("index-spotlight-authors.mjs") });
+});
+
+it("joins a story with the Post that staff published here with the label", async () => {
+  await clear();
+  const title = "Transit & the Café";
+  const post = (name, metadata, fields = {}) => firestore.doc(`cmsPosts/${name}`).set({ type: "post", status: "published",
+    publiclyVisible: true, firstPublishedAt: "2020-05-02", slug: name, previousSlugs: [], ...fields,
+    published: { metadata: { title, date: "2020-05-02", slug: name, spotlightNews: true, credits: [], ...metadata }, blocks: [] } });
+  const load = (options) => importSpotlightArchive({ firestore, file: fixture, apply: true, ...options });
+  const joins = async () => {
+    const rows = [];
+    await load({ apply: false, report: async (row) => rows.push(row) });
+    return rows.filter(({ action }) => action === "joins-post").map(({ id: story, post: to }) => [story, to]);
+  };
+  // Another day, no label, another title, or a Post that readers cannot open: not the same story.
+  await post("transit", { date: "2020-05-03" });
+  await post("no-label", { spotlightNews: false });
+  await post("other-title", { title: "Transit" });
+  await post("removed", {}, { publiclyVisible: false });
+  expect(await joins()).toEqual([]);
+  // Two Posts fit, so a person decides.
+  await post("first", {});
+  await post("second", { date: "2020-04-30" });
+  expect(await joins()).toEqual([]);
+  await firestore.doc("cmsPosts/second").delete();
+  expect(await joins()).toEqual([[id, "first"]]);
+  expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).exists).toBe(false);
+
+  expect(await load()).toMatchObject({ alreadyPosts: 1 });
+  expect((await firestore.doc(`spotlightArchiveStories/${id}`).get()).exists).toBe(false);
+  expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).data()).toMatchObject({ postId: "first",
+    permalink: "https://example.org/2020/05/transit/", postType: "post" });
+  // The story has one row, at the address of the Post and with its old address.
+  const rows = [];
+  await fillSpotlightStories({ firestore, save: async (changes) => rows.push(...changes) && changes.filter(({ row }) => row).length });
+  expect(rows.filter(({ row }) => row?.slug === "first").map(({ id: story, row }) => [story, row.oldPaths])).toEqual([
+    [id, ["/2020/05/transit/"]]]);
+  // The next load leaves the pair alone, also with a Post that comes later.
+  await post("later", {});
+  expect(await joins()).toEqual([]);
+  expect(await load({ changed: true })).toMatchObject({ alreadyPosts: 1 });
 });
