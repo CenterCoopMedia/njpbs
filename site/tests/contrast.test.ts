@@ -56,6 +56,7 @@ const notFoundSource = readSource("../src/pages/404.astro");
 const notFoundStyleSource = readSource("../src/styles/not-found.css");
 const publicSiteLayoutSource = readSource("../src/layouts/PublicSiteLayout.astro");
 const servicePageStyleSource = readSource("../src/styles/service-page.css");
+const coverageMapSource = readSource("../src/components/TransmitterCoverageMap.astro");
 const resultsStyleSource = readSource("../../packages/content-core/src/election-results.css");
 
 it("election filter control edges meet the 3:1 non-text contrast requirement", () => {
@@ -440,7 +441,9 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
     ["color-print-ink", "color-light-surface-blue-strong"],
     ["color-map-text-accent-light", "color-paper"],
     ["color-map-text-accent-light", "color-light-surface-soft"],
-    ["color-map-label-quiet", "color-map-water"],
+    ["color-map-dark-label-quiet", "color-map-dark-water"],
+    ["color-map-light-label-quiet", "color-map-light-water"],
+    ["color-map-light-label-quiet", "color-map-light-land"],
   );
   // Data Hub text on the light page and its panel.
   for (const text of [
@@ -459,6 +462,26 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
   it.each(pairs)("%s on %s", (fg, bg) => {
     const ratio = contrastRatio(token(fg), token(bg));
     expect(meetsAA(ratio), `${fg} on ${bg} is ${ratio.toFixed(2)}:1`).toBe(true);
+  });
+
+  // In the north-west of the light coverage map, eight areas overlap: three
+  // neighbors, two proposed signals, two translators and the selected station.
+  it("keeps names and marks readable where areas overlap on the light coverage map", () => {
+    const rule = coverageMapSource.match(/html\[data-theme="light"\]\) \.coverage \{([^}]+)\}/)![1];
+    const tint = (name: string) => Number(rule.match(new RegExp(`--contour-fill${name}: ([\\d.]+);`))![1]);
+    const map = (name: string) => token(`color-map-light-${name}`);
+    const layers: [string, number][] = [
+      ...["whyy", "wnet", "lehigh"].map((id): [string, number] => [id, tint("")]),
+      ...["nj-coming", "nj-coming"].map((id): [string, number] => [id, tint("-proposed")]),
+      ...["nj-low", "nj-low"].map((id): [string, number] => [id, tint("")]),
+      ["nj-full", tint("-selected")],
+    ];
+    const ground = layers.reduce((under, [id, alpha]) => compositeOver(map(id), alpha, under), map("land"));
+    expect(contrastRatio(map("label-quiet"), ground)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(map("label"), ground)).toBeGreaterThanOrEqual(4.5);
+    for (const id of ["nj-full", "nj-low", "nj-coming", "whyy", "wnet", "lehigh"]) {
+      expect(contrastRatio(map(id), ground), `${id} on ${ground}`).toBeGreaterThanOrEqual(3);
+    }
   });
 
   // Data Hub bars, lines and control edges are graphics, so they keep 3:1
@@ -535,6 +558,15 @@ describe("theme maps set every role for both themes", () => {
       }
     }
     expect(contrastRatio(color("--color-status"), color("--color-progress-track"))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("maps each coverage map color to the palette of the same theme", () => {
+    const names = [...tokenSource.matchAll(/--color-map-light-([a-z-]+):/g)].map((m) => m[1]);
+    expect(names).toHaveLength(19);
+    for (const name of names) {
+      expect(dark.get(`--color-map-${name}`)).toBe(`var(--color-map-dark-${name})`);
+      expect(light.get(`--color-map-${name}`)).toBe(`var(--color-map-light-${name})`);
+    }
   });
 
   it.each(["data-hub", "underwriting"])("maps %s roles to the palette of the same theme", (family) => {
