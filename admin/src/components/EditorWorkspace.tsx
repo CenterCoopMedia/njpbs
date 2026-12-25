@@ -98,6 +98,7 @@ import {
   writeRecoveredWork,
   type RecoveredEditorWork,
 } from "../lib/editor-work-recovery";
+import { storedWhereEmpty } from "../lib/content-save-request";
 import { recordDestination } from "../lib/content-nav";
 import {
   EditorBackLink,
@@ -3098,6 +3099,7 @@ function EditorWorkspaceContent({
                   if (Array.isArray(savedDocument.previousSlugs)) identity.previousSlugs = savedDocument.previousSlugs;
                   recordBaselines.current.set(key, {
                     ...record,
+                    ...storedWhereEmpty(record, savedDocument),
                     ...(receipt && Array.isArray(savedDocument.blocks) ? { blocks: savedDocument.blocks } : {}),
                     ...identity,
                   });

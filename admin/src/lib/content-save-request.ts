@@ -136,6 +136,22 @@ export function recordSaveRequest(
   };
 }
 
+export function isEmptyField(value: unknown): boolean {
+  return value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+}
+
+/**
+ * The fields that the server filled in on the first save of a record, such as its owner. The form
+ * stays open after that save, so the form and its clean point take these fields as a read gives them.
+ */
+export function storedWhereEmpty(
+  sent: Record<string, unknown>,
+  stored: Record<string, unknown>,
+): Record<string, unknown> {
+  if (typeof sent.id === "string") return {};
+  return Object.fromEntries(Object.entries(stored).filter(([name]) => isEmptyField(sent[name])));
+}
+
 /**
  * The form's record, moved onto the draft that a repeated create returned. The server fills in
  * fields on a create, such as the URL slug, and refuses or loses a later save that sends the empty
