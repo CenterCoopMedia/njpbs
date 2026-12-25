@@ -5186,6 +5186,21 @@ describe("image permalinks", () => {
     expect(router.state.location.search).toBe("?q=missing&view=weekly");
   });
 
+  it.each(["Try again", "the same link"])("opens the image with %s after a lost connection", async way => {
+    let offline = true;
+    mocks.list.mockImplementation(async (_token, query) => {
+      if (query.assetIds && offline) throw new TypeError("Failed to fetch");
+      return selection(query.assetIds ? [asset] : []);
+    });
+    const { router } = renderRoute("/media/images?asset=asset-one");
+    expect(await screen.findByText("This file could not be opened. Try again.")).toBeInTheDocument();
+    offline = false;
+    if (way === "Try again") fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    else await act(async () => { await router.navigate("/media/images?asset=asset-one"); });
+    expect(await screen.findByRole("dialog", { name: "Studio control room" })).toBeInTheDocument();
+    expect(screen.queryByText("Media unavailable")).toBeNull();
+  });
+
   it.each([403, 404])("does not expose denied or missing images (%s)", async status => {
     mocks.list.mockImplementation(async (_token, query) => {
       if (query.assetIds) throw new HttpError(status, "Private record name");
@@ -5193,6 +5208,7 @@ describe("image permalinks", () => {
     });
     renderRoute("/media/images?asset=private-image");
     await screen.findByText("Media unavailable");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Private record name")).not.toBeInTheDocument();
   });
@@ -5456,4 +5472,35 @@ describe("image personal saved views", () => {
     expect(name).toHaveValue("Unsaved image name");
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
   });
+});
+
+it("edits the selected images after one of them was renamed in the viewer", async () => {
+  let first = asset;
+  const second = { ...asset, id: "asset-two", name: "News desk", etag: '"media.two.2"' };
+  mocks.list.mockImplementation(async () => selection([first, second]));
+  mocks.update.mockImplementation(async () => {
+    first = { ...asset, name: "Main control room", version: 3, etag: '"media.YXNzZXQtb25l.3"' };
+    return { success: true, changed: true, asset: first };
+  });
+  renderRoute("/media/images");
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Select Studio control room" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select News desk" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Studio control room, image/ }));
+  const viewer = await screen.findByRole("dialog", { name: "Studio control room" });
+  fireEvent.change(await within(viewer).findByRole("textbox", { name: "Title" }), { target: { value: "Main control room" } });
+  fireEvent.click(within(viewer).getByRole("button", { name: "Save details" }));
+  await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce());
+  const open = await screen.findByRole("dialog", { name: "Main control room" });
+  fireEvent.click(within(open).getAllByRole("button", { name: "Close" })[0]!);
+  await screen.findByRole("button", { name: /^Main control room, image/ });
+  await waitFor(() => expect(screen.getByRole("grid", { name: "Images" })).not.toHaveAttribute("inert"));
+  fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit selected" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Replace all tags or clear all tags" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Review \d changes/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply to 2 images" }));
+  await waitFor(() => expect(mocks.batch).toHaveBeenCalledWith(expect.objectContaining({ action: "start" })));
+  const { entries } = mocks.batch.mock.calls.map(([request]) => request).find((request) => request.action === "start");
+  expect(entries.map((entry: { assetId: string; expectedVersion: number }) => [entry.assetId, entry.expectedVersion]))
+    .toEqual([["asset-one", 3], ["asset-two", 2]]);
 });

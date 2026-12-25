@@ -55,6 +55,20 @@ describe("MediaSearchField", () => {
     expect(onCommit).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a letter typed after the search was applied and before the page shows it", () => {
+    const onCommit = vi.fn();
+    const { rerender } = render(<MediaSearchField onCommit={onCommit} onSubmit={() => {}} value="" />);
+    const input = screen.getByRole("searchbox");
+    type(input, "har");
+    act(() => vi.advanceTimersByTime(300));
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("har");
+    type(input, "harb");
+    rerender(<MediaSearchField onCommit={onCommit} onSubmit={() => {}} value="har" />);
+    expect(input).toHaveValue("harb");
+    act(() => vi.advanceTimersByTime(300));
+    expect(onCommit).toHaveBeenLastCalledWith("harb");
+  });
+
   it("does not commit while commits are suppressed, then commits the pending draft once they resume", () => {
     const onCommit = vi.fn();
     const { rerender } = render(<MediaSearchField locked onCommit={onCommit} onSubmit={() => {}} value="" />);

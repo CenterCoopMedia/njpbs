@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The media library keeps your place on a weak connection",
+  "body": "Open for a new upload can be tried again after a lost connection. Try again after an unanswered delete no longer says that the file was not deleted. Edit selected works after you rename one of the selected files. In a collection, your ticks stay when an upload lands, files are removed also when someone else changed the collection, and typed details stay when a colleague saves first.",
+  "prs": []
+}

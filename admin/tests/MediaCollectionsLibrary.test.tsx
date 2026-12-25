@@ -259,7 +259,7 @@ describe("MediaCollectionsLibrary", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Revised election package");
   });
 
-  it("reloads a metadata conflict and keeps the warning visible", async () => {
+  it("keeps the typed text after a metadata conflict and says what saving replaces", async () => {
     mocks.listItems.mockResolvedValueOnce(detail(1)).mockResolvedValueOnce(detail(2));
     mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Conflict"));
     renderLibrary(`/media/collections/${collectionId}`);
@@ -267,9 +267,23 @@ describe("MediaCollectionsLibrary", () => {
     fireEvent.change(name, { target: { value: "My revision" } });
     fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
 
-    expect(await screen.findByText(/Current details were reloaded/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue("Election package from another editor"));
-    expect(screen.getByText(/Current details were reloaded/)).toBeInTheDocument();
+    expect(await screen.findByText(/saving it replaces their change/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("My revision");
+    fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseVersion: 2, name: "My revision" })));
+  });
+
+  it("takes a colleague's new name and keeps the typed description after a metadata conflict", async () => {
+    mocks.listItems.mockResolvedValueOnce(detail(1)).mockResolvedValueOnce(detail(2));
+    mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Conflict"));
+    renderLibrary(`/media/collections/${collectionId}`);
+    const name = await openDetails();
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "My description" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
+
+    await waitFor(() => expect(name).toHaveValue("Election package from another editor"));
+    expect(screen.getByLabelText("Description")).toHaveValue("My description");
+    expect(screen.getByText("Someone else changed this collection. Your text is still here. Save again to keep it.")).toBeInTheDocument();
   });
 
   it("stays on a collection when an in-flight edit conflicts after navigation", async () => {
@@ -283,9 +297,9 @@ describe("MediaCollectionsLibrary", () => {
     await act(async () => { await router.navigate("/media/collections"); });
     await act(async () => { failEdit(new HttpError(409, "Conflict")); });
 
-    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue("Election package from another editor"));
+    expect(await screen.findByText(/saving it replaces their change/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("My revision");
     expect(router.state.location.pathname).toBe(`/media/collections/${collectionId}`);
-    expect(screen.getByText(/Current details were reloaded/)).toBeInTheDocument();
   });
 
   it("keeps unsaved details when loading another item page", async () => {
@@ -662,6 +676,55 @@ describe("MediaCollectionsLibrary", () => {
     })));
     expect(mocks.setItems).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryAllByText("Unavailable item")).toHaveLength(0));
+  });
+
+  describe("while the person's own uploads land in the open collection", () => {
+    let ids: string[];
+    let version: number;
+    beforeEach(() => {
+      ids = ["one", "two", "three"];
+      version = 3;
+      mocks.listItems.mockImplementation(async () => ({
+        ...detail(),
+        collection: { ...summary("all_staff"), membershipVersion: version, itemCount: ids.length },
+        items: ids.map(id => ({ ref: { backend: "r2", id }, addedAt: "2026-09-22T12:00:00Z", available: true, asset: imageAsset(id, `Photo ${id}`) })),
+      }));
+      mocks.setItems.mockImplementation(async (_token: string, request: { baseMembershipVersion: number; refs: { id: string }[] }) => {
+        if (request.baseMembershipVersion !== version) {
+          throw new HttpError(409, "This collection changed.", {
+            code: "media_collection_conflict", collection: { ...summary("all_staff"), membershipVersion: version },
+          });
+        }
+        ids = ids.filter(id => !request.refs.some(ref => ref.id === id));
+        version += 1;
+        return { success: true, collectionId, changed: true, replayed: false, version: 1, membershipVersion: version, changedRefs: request.refs };
+      });
+    });
+
+    it("removes the chosen files and shows the upload that came in between", async () => {
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Select Photo one" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select Photo two" }));
+      ids = ["upload", ...ids];
+      version += 1;
+      fireEvent.click(screen.getByRole("button", { name: "Remove from collection" }));
+
+      expect(await screen.findByRole("checkbox", { name: "Select Photo upload" })).toBeInTheDocument();
+      expect(ids).toEqual(["upload", "three"]);
+      expect(screen.queryByRole("checkbox", { name: "Select Photo one" })).toBeNull();
+      expect(screen.queryByText(/Collection items changed/)).toBeNull();
+      expect(new Set(mocks.setItems.mock.calls.map(([, request]) => request.requestId)).size).toBe(2);
+    });
+
+    it("keeps the ticks when an upload lands", async () => {
+      renderLibrary(`/media/collections/${collectionId}`);
+      fireEvent.click(await screen.findByRole("checkbox", { name: "Select Photo one" }));
+      ids = ["upload", ...ids];
+      version += 1;
+      act(() => noteCollectionAddition(collectionId));
+      expect(await screen.findByRole("checkbox", { name: "Select Photo upload" })).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "Select Photo one" })).toBeChecked();
+    });
   });
 
   it("restores only confirmed removed references with one version-bound Undo", async () => {

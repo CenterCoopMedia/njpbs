@@ -71,6 +71,7 @@ import {
   addRefsToCollection,
   collectionAdditions,
   sessionTokenGetter,
+  setCollectionRefs,
   subscribeCollectionAdditions,
 } from "../lib/upload-collections";
 import { routeChosenFiles } from "../lib/upload-router";
@@ -306,7 +307,9 @@ export function MediaCollectionsLibrary({
   const [editPending, setEditPending] = useState(false);
   const [editError, setEditError] = useState("");
   const editOperation = useRef<{ fingerprint: string; requestId: string }>();
-  const editBaseline = useRef<{ collectionId: string; version: number }>();
+  const editBaseline = useRef<MediaCollectionSummary>();
+  const editForm = useRef({ name: editName, description: editDescription, color: editColor });
+  editForm.current = { name: editName, description: editDescription, color: editColor };
   const [editOpen, setEditOpen] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const [statusAction, setStatusAction] = useState<CollectionStatusAction | null>(null);
@@ -660,6 +663,7 @@ export function MediaCollectionsLibrary({
           setDetailState({ status: "ready", ...read, page, load: ++generation.current });
         } else {
           if (!sameCollectionItemOrder(read.order, order)) setOrderTooLarge(collectionId);
+          setDetailMoreError("");
           setDetailState((previous) =>
             previous.status !== "ready"
               ? previous
@@ -733,13 +737,39 @@ export function MediaCollectionsLibrary({
     }
   }
 
+  /**
+   * Takes over the details that someone else saved since the form was filled. A field without an
+   * edit here takes the new value, so a later save does not put the old one back. An edit stays,
+   * and the person is told when it would replace the other change.
+   */
   function syncEditForm(next: MediaCollectionSummary) {
-    if (editBaseline.current?.collectionId !== next.id || editBaseline.current.version !== next.version) {
-      setEditName(next.name);
-      setEditDescription(next.description);
-      setEditColor(next.color ?? "slate");
+    const before = editBaseline.current;
+    editBaseline.current = next;
+    const same = before?.id === next.id;
+    if (same && before.version === next.version) return;
+    const color = (item: MediaCollectionSummary) => item.color ?? "slate";
+    const shown = editForm.current;
+    const fields = [
+      { shown: shown.name, before: before?.name, now: next.name, show: () => setEditName(next.name) },
+      {
+        shown: shown.description,
+        before: before?.description,
+        now: next.description,
+        show: () => setEditDescription(next.description),
+      },
+      {
+        shown: shown.color,
+        before: before && color(before),
+        now: color(next),
+        show: () => setEditColor(color(next)),
+      },
+    ].filter((field) => !same || field.before !== field.now);
+    for (const field of fields) if (!same || field.shown === field.before) field.show();
+    if (same && fields.some((field) => field.shown !== field.before && field.shown !== field.now)) {
+      setEditError(
+        "Someone else changed a detail that you are editing. Your text is still here; saving it replaces their change.",
+      );
     }
-    editBaseline.current = { collectionId: next.id, version: next.version };
   }
 
   async function listMediaCollectionItemsFromSession(
@@ -925,7 +955,7 @@ export function MediaCollectionsLibrary({
       });
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       editOperation.current = undefined;
-      editBaseline.current = { collectionId: result.collection.id, version: result.collection.version };
+      editBaseline.current = result.collection;
       setDetailState((previous) =>
         previous.status === "ready"
           ? { ...previous, page: { ...previous.page, collection: result.collection } }
@@ -942,7 +972,7 @@ export function MediaCollectionsLibrary({
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
       if (isCollectionConflict(error)) {
         editOperation.current = undefined;
-        setEditError("This collection changed. Current details were reloaded; review them before saving again.");
+        setEditError("Someone else changed this collection. Your text is still here. Save again to keep it.");
         refreshDetail();
       } else {
         setEditError(collectionFailureMessage(error, "Collection details could not be saved. Try again."));
@@ -1093,7 +1123,7 @@ export function MediaCollectionsLibrary({
       if (accountGeneration.current !== account || viewIdentity.current !== view) return;
       moveOperation.current = undefined;
       // The page stays as it is, with any unsaved details, and only its place changes.
-      editBaseline.current = { collectionId: result.collection.id, version: result.collection.version };
+      editBaseline.current = result.collection;
       setDetailState((previous) =>
         previous.status === "ready"
           ? {
@@ -1136,8 +1166,7 @@ export function MediaCollectionsLibrary({
   }
 
   // The share window reads the latest version, so the saved record can hold details that a
-  // colleague changed after this page loaded. A field without an edit here takes the new value,
-  // so a later save does not put the old one back. An edit stays, and the person is told.
+  // colleague changed after this page loaded.
   function settleSharing(saved: MediaCollectionSummary | null) {
     setSharePending(false);
     if (!saved) {
@@ -1145,26 +1174,7 @@ export function MediaCollectionsLibrary({
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
       return;
     }
-    if (collection) {
-      const color = (item: MediaCollectionSummary) => item.color ?? "slate";
-      const fields = [
-        { shown: editName, before: collection.name, now: saved.name, show: () => setEditName(saved.name) },
-        {
-          shown: editDescription,
-          before: collection.description,
-          now: saved.description,
-          show: () => setEditDescription(saved.description),
-        },
-        { shown: editColor, before: color(collection), now: color(saved), show: () => setEditColor(color(saved)) },
-      ].filter(({ before, now }) => before !== now);
-      for (const field of fields) if (field.shown === field.before) field.show();
-      if (fields.some(({ shown, before, now }) => shown !== before && shown !== now)) {
-        setEditError(
-          "Someone else changed a detail that you are editing. Your text is still here; saving it replaces their change.",
-        );
-      }
-    }
-    editBaseline.current = { collectionId: saved.id, version: saved.version };
+    syncEditForm(saved);
     setDetailState((previous) =>
       previous.status === "ready" ? { ...previous, page: { ...previous.page, collection: saved } } : previous,
     );
@@ -1215,9 +1225,14 @@ export function MediaCollectionsLibrary({
     setRemovePending(key);
     setRemoveError("");
     try {
-      const token = await getToken();
-      if (accountGeneration.current !== account || viewIdentity.current !== view) return false;
-      const result = await setMediaCollectionItems(token, {
+      const getCurrentToken = async () => {
+        const token = await getToken();
+        if (accountGeneration.current !== account || viewIdentity.current !== view) {
+          throw new Error("The account or the collection changed.");
+        }
+        return token;
+      };
+      const result = await setCollectionRefs(getCurrentToken, {
         collectionId: collection.id,
         requestId: operation.requestId,
         baseMembershipVersion: collection.membershipVersion,
@@ -1226,6 +1241,8 @@ export function MediaCollectionsLibrary({
       });
       if (accountGeneration.current !== account || viewIdentity.current !== view) return false;
       if (result.collectionId !== collection.id) throw new Error("Collection response identity mismatch");
+      // Other files came in or left since this page read its items, so the first page is read again.
+      if (result.membershipVersion > collection.membershipVersion + 1) shownAdditions.current = -1;
       removeOperation.current = undefined;
       const changedRefs = confirmedCollectionChangedRefs(result, refs);
       const hiddenCount =

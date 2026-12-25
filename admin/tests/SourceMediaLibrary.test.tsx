@@ -3394,6 +3394,20 @@ describe("video permalinks", () => {
     fireEvent.loadedMetadata(player);
     expect(player.currentTime).toBe(72);
   });
+  it.each(["Try again", "the same link"])("opens the video with %s after a lost connection", async way => {
+    let offline = true;
+    vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
+      if (query.assetId && offline) throw new TypeError("Failed to fetch");
+      return { success: true, records: query.assetId ? [asset] : [], nextCursor: null, hasMore: false, total: 0 };
+    });
+    const router = renderLibrary(source, "/media?asset=video-1");
+    expect(await screen.findByText("This file could not be opened. Try again.")).toBeInTheDocument();
+    offline = false;
+    if (way === "Try again") fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    else await act(async () => { await router.navigate("/media?asset=video-1"); });
+    expect(await screen.findByLabelText("Preview News update")).toBeInTheDocument();
+    expect(screen.queryByText("This file could not be opened. Try again.")).toBeNull();
+  });
   it("renders no player or download for denied linked assets", async () => {
     vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
       if (query.assetId) throw new HttpError(403, "private backend detail");
@@ -3575,5 +3589,45 @@ describe("processing completion refresh", () => {
     expect(screen.queryByText("Videos could not be loaded. Try again.")).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
     expect(listSourceMedia).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("an upload that lands while the list has no page", () => {
+  const land = () => act(() => transferStore.add({ id: "landed", fileName: "news.mp4", sourceId: "video-library", asset: asset as never }));
+  const canUpload = { ...source, canUpload: true };
+
+  it("shows the error with its next step when the list fails to load", async () => {
+    vi.mocked(listSourceMedia)
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderLibrary(canUpload);
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(1));
+    land();
+    expect(await screen.findByText("Videos could not be loaded. Try again.")).toBeInTheDocument();
+    expect(screen.queryByText("Loading videos")).toBeNull();
+  });
+
+  it("replaces an earlier error with the list that loaded", async () => {
+    vi.mocked(listSourceMedia).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderLibrary(canUpload);
+    await screen.findByText("Videos could not be loaded. Try again.");
+    land();
+    expect(await screen.findByRole("button", { name: card("News update") })).toBeInTheDocument();
+    expect(screen.queryByText("Videos could not be loaded. Try again.")).toBeNull();
+  });
+
+  it("reads the list again after a failed read, so the card of the upload opens", async () => {
+    renderLibrary(canUpload);
+    await screen.findByRole("button", { name: card("News update") });
+    vi.useFakeTimers();
+    vi.mocked(listSourceMedia).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const reads = vi.mocked(listSourceMedia).mock.calls.length;
+    land();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(listSourceMedia).toHaveBeenCalledTimes(reads + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(listSourceMedia).toHaveBeenCalledTimes(reads + 2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(listSourceMedia).toHaveBeenCalledTimes(reads + 2);
   });
 });

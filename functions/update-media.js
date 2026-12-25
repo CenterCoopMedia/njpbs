@@ -347,6 +347,14 @@ async function prepareMediaMetadataUpdate({
   return { asset: summary, changed: true, write };
 }
 
+function deletedMedia(id, version) {
+  return {
+    asset: { id, lifecycle: "tombstoned", version, etag: formatMediaEtag(id, version) },
+    changed: true,
+    deleted: true,
+  };
+}
+
 function createCmsUpdateMediaMetadataHandler(deps = {}) {
   const {
     firestore = db,
@@ -406,6 +414,15 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           throw new UpdateMediaRejection(404, NOT_FOUND_MESSAGE);
         }
         const stored = assetSnapshot.data();
+        // Staff send a delete again when its answer was lost. Nothing is written twice.
+        if (
+          action === "delete" &&
+          stored?.lifecycle === "tombstoned" &&
+          stored.version === baseVersion + 1 &&
+          can(user.principal, "media.manage")
+        ) {
+          return deletedMedia(assetId, stored.version);
+        }
         if (stored?.lifecycle !== "active" || typeof stored.category !== "string") {
           throw new UpdateMediaRejection(404, NOT_FOUND_MESSAGE);
         }
@@ -451,7 +468,6 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
             ...(purgeAfter ? { purgeAfter } : {}),
           });
           const updated = withMediaDiscovery(assetId, updatedRecord);
-          const etag = formatMediaEtag(assetId, updated.version);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
           transaction.set(assetRef, updated);
           // The purge keeps the files of an image with a claim, also one that a stopped replacement left behind.
@@ -482,16 +498,7 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
               source,
             }),
           );
-          return {
-            asset: {
-              id: assetId,
-              lifecycle: updated.lifecycle,
-              version: updated.version,
-              etag,
-            },
-            changed: true,
-            deleted: true,
-          };
+          return deletedMedia(assetId, updated.version);
         }
 
         const update = await prepareMediaMetadataUpdate({

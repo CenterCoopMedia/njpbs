@@ -18,6 +18,7 @@ import { HttpError } from "../lib/functions";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import "./MediaCollectionPicker.css";
 import { failureMessage } from "../lib/upload-failure";
+import { setCollectionRefs } from "../lib/upload-collections";
 
 const MAX_COLLECTION_BATCH = 30;
 
@@ -165,9 +166,12 @@ export function MediaCollectionPicker({
     setPending(true);
     setError("");
     try {
-      const token = await getIdToken();
-      if (generation.current !== current) return;
-      const result = await setMediaCollectionItems(token, {
+      const getCurrentToken = async () => {
+        const token = await getIdToken();
+        if (generation.current !== current) throw new Error("The account or the files changed.");
+        return token;
+      };
+      const result = await setCollectionRefs(getCurrentToken, {
         ...next,
         present: true,
         refs: [...refs],

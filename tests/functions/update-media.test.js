@@ -573,6 +573,29 @@ describe("cmsUpdateMediaMetadata", () => {
     expect(await docsIn("admin_logs")).toHaveLength(0);
   });
 
+  it("answers a repeated delete like the first one and writes nothing twice", async () => {
+    await db.collection("media_assets").doc("asset-one").set(record());
+    const handler = createCmsUpdateMediaMetadataHandler({ firestore: db, requirePrincipalFn: async () => actor() });
+    const send = async (version) => {
+      const res = makeRes();
+      await handler(makeReq({
+        headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", version) },
+        body: { assetId: "asset-one", action: "delete" },
+      }), res);
+      return res;
+    };
+    const first = await send(2);
+    expect(first.statusCode).toBe(200);
+    const deleted = (await db.collection("media_assets").doc("asset-one").get()).data();
+    const repeated = await send(2);
+    expect(repeated.statusCode).toBe(200);
+    expect(repeated.body).toEqual(first.body);
+    expect((await db.collection("media_assets").doc("asset-one").get()).data()).toEqual(deleted);
+    expect(await docsIn("admin_logs")).toHaveLength(1);
+    // A deletion that this request did not ask for stays hidden.
+    expect((await send(1)).statusCode).toBe(404);
+  });
+
   it("refuses to delete a seeded station asset", async () => {
     await db.collection("media_assets").doc("asset-one").set(record({
       source: "site_seed",
