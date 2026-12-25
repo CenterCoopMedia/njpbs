@@ -9,6 +9,15 @@ export function lostModality(dialog: HTMLDialogElement): boolean {
   return dialog.open && canReadModality() && !dialog.matches(":modal");
 }
 
+/** The dialog opens again at once, so its own close handler, which can erase a draft, must not run. */
+function showAgain(dialog: HTMLDialogElement): void {
+  if (dialog.open) {
+    dialog.addEventListener("close", (event) => event.stopImmediatePropagation(), { capture: true, once: true });
+    dialog.close();
+  }
+  dialog.showModal();
+}
+
 /**
  * Shows an open dialog as modal again. The browser puts a dialog on top each time it is shown, so the
  * dialogs that were over it are shown again after it: first `nested`, the ones inside it, then the ones
@@ -19,12 +28,7 @@ export function raiseDialog(dialog: HTMLDialogElement, nested: readonly HTMLDial
     (other) => other !== dialog && !other.contains(dialog) && !dialog.contains(other) && isModalDialog(other),
   );
   const focused = document.activeElement;
-  if (dialog.open) dialog.close();
-  dialog.showModal();
-  for (const other of [...nested, ...over]) {
-    other.close();
-    other.showModal();
-  }
+  for (const each of [dialog, ...nested, ...over]) showAgain(each);
   // Only the top dialog can hold the focus, and showing it again moved the focus to its first control.
   if (focused instanceof HTMLElement && (over.at(-1) ?? nested.at(-1))?.contains(focused))
     focused.focus({ preventScroll: true });

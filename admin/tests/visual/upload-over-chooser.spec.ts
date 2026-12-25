@@ -41,3 +41,21 @@ for (const [from, to] of [
     }
   });
 }
+
+test("a problem report keeps its text when the details pane becomes a sheet", async ({ page }) => {
+  await openSpecimen(
+    page,
+    { id: "shell-post-mobile-draft", title: "Draft Post", width: 1280, presentation: "text" },
+    { normalizeGeneratedIds: false },
+  );
+  await page.getByRole("button", { name: "More document actions", exact: true }).click();
+  await page.getByRole("button", { name: "Report a problem", exact: true }).click();
+  const report = page.getByRole("dialog", { name: "Report a problem", exact: true });
+  const text = report.getByRole("textbox").first();
+  await text.fill("The picture is gone");
+  await page.setViewportSize({ width: 390, height: 900 });
+  // The pane opens as a sheet at the phone width and then closes, because nobody asked for it.
+  await expect(page.locator(".editor-workspace-pane-details")).toBeHidden();
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue("The picture is gone");
+});
