@@ -14,6 +14,7 @@ import {
   authorProfileFormChanged,
   authorProfileFormFromProfile,
   authorProfileFormText,
+  mergeSavedAuthorProfile,
   emptyAuthorProfileForm,
   validateAuthorProfileForm,
   type AuthorProfileFieldName,
@@ -129,7 +130,6 @@ function EditableAuthorProfileRoute() {
     };
   }, []);
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const heldPhoto = useHeldPhotoGuard();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profile, setProfile] = useState<SelfAuthorProfile | null>(null);
   const [values, setValues] = useState<AuthorProfileFormValues>(emptyAuthorProfileForm());
@@ -192,6 +192,15 @@ function EditableAuthorProfileRoute() {
   }, [load]);
 
   const dirty = authorProfileFormChanged(values, baseline);
+  const heldPhoto = useHeldPhotoGuard(
+    saving || visibilityPending,
+    saveError !== null || conflict !== null || visibilityError !== null,
+    // Without the form there is nothing to go back to.
+    dirty && loadState === "ready",
+  );
+  // A photo upload can end long after it started, so it reads the form as it is then.
+  const form = useRef({ values, baseline });
+  form.current = { values, baseline };
 
   function updateValues(next: AuthorProfileFormValues) {
     setValues(next);
@@ -217,6 +226,7 @@ function EditableAuthorProfileRoute() {
     setSaving(true);
     setSaveError(null);
     setSavedMessage(null);
+    setVisibilityError(null);
     try {
       const token = await getIdToken();
       const expectedVersion = overwrite ? (await cmsGetAuthorProfile(token)).profile.version : profile.version;
@@ -282,9 +292,10 @@ function EditableAuthorProfileRoute() {
   // kept its old photograph.
   //
   // Read the current saved profile before attaching the file. This preserves any
-  // profile save that completed while the upload was in flight. Local edits made
-  // during the upload stay in `values`; only the saved photo and version baseline
-  // are replaced below.
+  // profile save that completed while the upload was in flight. Local edits stay in
+  // `values`, and each field that this person did not change takes the saved value.
+  // Without that, a correction by an administrator looked like an unsaved change
+  // here, and the next save put the old text back (#2452).
   const saveUploadedPhoto = useCallback(
     async (photo: AuthorPhotoFormValue): Promise<void> => {
       setSaving(true);
@@ -329,13 +340,21 @@ function EditableAuthorProfileRoute() {
 
         if (!response || !mountedRef.current) return;
         const savedValues = authorProfileFormFromProfile(response.profile);
-        setProfile(response.profile);
-        setBaseline(savedValues);
-        setValues((localValues) => ({
-          ...localValues,
-          photo: savedValues.photo,
-        }));
-        setConflict(null);
+        const local = { ...form.current.values, photo: savedValues.photo };
+        const merged = mergeSavedAuthorProfile(local, form.current.baseline, savedValues);
+        if (merged) {
+          setProfile(response.profile);
+          setBaseline(savedValues);
+          setValues(merged);
+          setConflict(null);
+        } else {
+          // Someone else changed a field that this person changed too. The photo is saved. The form keeps
+          // its old version, so a save is refused until the person chooses in the conflict message.
+          setProfile((opened) => opened && { ...opened, photo: response.profile.photo });
+          setBaseline({ ...form.current.baseline, photo: savedValues.photo });
+          setValues(local);
+          setConflict({ kind: "edit" });
+        }
         setOwnPhoto(response.profile.photo ?? null);
         setSavedMessage("Photo saved.");
       } catch (error) {
@@ -372,6 +391,7 @@ function EditableAuthorProfileRoute() {
   ): Promise<void> {
     if (!profile) return;
     setVisibilityPending(true);
+    setSaveError(null);
     setVisibilityError(null);
     setVisibilityNotice(null);
     setArchiveQuestion(null);
@@ -503,7 +523,7 @@ function EditableAuthorProfileRoute() {
                 unsaved={dirty}
                 draft={authorProfileFormText(values)}
                 saved={authorProfileFormText(baseline)}
-                onLoad={() => heldPhoto.guard(() => void load())}
+                onLoad={() => heldPhoto.guardPhoto(() => void load())}
               >
                 Load the saved version
               </LoadSavedVersion>
@@ -515,7 +535,7 @@ function EditableAuthorProfileRoute() {
         ) : null}
 
         <AuthorProfileFields
-          disabled={saving}
+          disabled={saving || visibilityPending}
           errors={fieldErrors}
           idPrefix="self-profile"
           loadPhotoMedia={loadPhotoMedia}
@@ -531,7 +551,7 @@ function EditableAuthorProfileRoute() {
         {heldPhoto.dialog}
 
         <AuthorPageControls
-          disabled={saving}
+          disabled={saving || visibilityPending}
           hasMore={authorPagePosts.hasMore}
           idPrefix="self-profile"
           loadingMore={authorPagePosts.loadingMore}
@@ -641,7 +661,7 @@ function EditableAuthorProfileRoute() {
                   unsaved={dirty}
                   draft={authorProfileFormText(values)}
                   saved={authorProfileFormText(baseline)}
-                  onLoad={() => heldPhoto.guard(() => void load())}
+                  onLoad={() => heldPhoto.guardPhoto(() => void load())}
                 >
                   Load the saved version
                 </LoadSavedVersion>

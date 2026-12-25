@@ -210,8 +210,8 @@ function AuthorProfilesSurface() {
   const busy = request !== null;
   // A Back or Forward pressed during a request waits for it. It goes ahead after a
   // success and is dropped after a failure or conflict, so it stays on screen.
-  const heldPhoto = useHeldPhotoGuard(busy, lastRequestFailed);
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
+  const heldPhoto = useHeldPhotoGuard(busy, lastRequestFailed, dirty && loadState === "ready");
   const linkedUser = linkableUsers.find((entry) => entry.uid === linkedUid);
 
   // Runs one request for the roster. It refuses to start while another runs, clears
@@ -698,7 +698,7 @@ function AuthorProfilesSurface() {
                   unsaved={dirty}
                   draft={authorProfileFormText(values)}
                   saved={authorProfileFormText(baseline)}
-                  onLoad={() => heldPhoto.guard(reloadProfile)}
+                  onLoad={() => heldPhoto.guardPhoto(reloadProfile)}
                 >
                   Reload staff profiles
                 </LoadSavedVersion>
