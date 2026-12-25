@@ -1,9 +1,14 @@
 // @vitest-environment node
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { freezeRetainedPublicImages, installRetainedPublicImages } from "../scripts/retained-public-images";
+import {
+  assertRetainedPreviewImages,
+  freezeRetainedPublicImages,
+  installRetainedPublicImages,
+} from "../scripts/retained-public-images";
+import { resolveCmsResponsiveImage } from "../src/lib/cms-responsive-image";
 
 let directory: string;
 const identity = { buildBatchId: `post-background-${"1".repeat(20)}-${"a".repeat(64)}`, commitSha: "b".repeat(40) };
@@ -117,7 +122,7 @@ it("refuses credential-bearing or mutable image URLs instead of falling through 
   expect(provider).not.toHaveBeenCalled();
 });
 
-it("rejects non-image and over-bound responses before committing the image catalog", async () => {
+it("rejects non-image responses before committing the image catalog", async () => {
   await expect(
     freezeRetainedPublicImages(
       directory,
@@ -125,14 +130,6 @@ it("rejects non-image and over-bound responses before committing the image catal
       vi.fn(async () => new Response("error body", { headers: { "content-type": "text/plain" } })),
     ),
   ).rejects.toThrow("MIME type differs");
-  const large = new Response(new Uint8Array(25 * 1024 * 1024 + 1), { headers: { "content-type": "image/webp" } });
-  await expect(
-    freezeRetainedPublicImages(
-      directory,
-      identity,
-      vi.fn(async () => large),
-    ),
-  ).rejects.toThrow("checkpoint bound");
   await expect(readFile(path.join(directory, "remote-images.json"))).rejects.toMatchObject({ code: "ENOENT" });
 });
 
@@ -185,4 +182,100 @@ it("gives the next image a fresh deadline after a completed image's signal expir
   } finally {
     deadlines.mockRestore();
   }
+});
+
+describe("one page over a limit", () => {
+  const MiB = 1024 * 1024;
+  const file = (name: string) => `https://media.njpbs.org/cms-media/fixture/${name}/${"a".repeat(64)}`;
+  const picture = (name: string, extra = {}) => ({
+    url: `${file(name)}.jpg`,
+    mimeType: "image/jpeg",
+    width: 4000,
+    height: 3000,
+    ...extra,
+  });
+  const small = (name: string) => ({
+    thumbnails: [
+      [480, 360],
+      [960, 720],
+      [1600, 1200],
+    ].map(([width, height]) => ({
+      url: file(name).replace(/\/([a-f0-9]{64})$/, `/thumbs/$1-w${width}.webp`),
+      width,
+      height,
+    })),
+  });
+  const page = (path: string, assets: Record<string, unknown>) => ({
+    path,
+    blocks: Object.keys(assets).map((id) => ({
+      id: `block-${id}`,
+      type: "image",
+      visible: true,
+      data: { assetId: id, alt: "" },
+    })),
+    assets,
+  });
+  const bundle = async (value: Record<string, unknown>) => {
+    const input = { posts: [], recordCards: [], receipt: identity, ...value };
+    await writeFile(path.join(directory, "input.json"), JSON.stringify(input));
+    return input as never;
+  };
+  const provider = (sizes: Record<string, number>) =>
+    vi.fn(async (url: string | URL | Request) => {
+      const name = Object.keys(sizes).find((key) => String(url).includes(`/fixture/${key}/`))!;
+      return new Response(new Uint8Array(sizes[name]).fill(name.charCodeAt(0)), {
+        headers: { "content-type": String(url).endsWith(".webp") ? "image/webp" : "image/jpeg" },
+      });
+    });
+
+  it("leaves out the pictures over the total, names their page, and keeps the rest and the programs", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const names = ["a", "b", "c", "d"];
+    const input = await bundle({
+      pages: [
+        page("/gallery/", Object.fromEntries(names.map((name) => [name, picture(name)]))),
+        page("/about/", { e: picture("e") }),
+      ],
+      programs: [{ path: "/programs/example/", keyArt: picture("p") }],
+    });
+    const sizes = { ...Object.fromEntries(names.map((name) => [name, 24 * MiB])), e: MiB, p: 2 * MiB };
+    await freezeRetainedPublicImages(directory, identity, provider(sizes));
+    const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)));
+    log.mockRestore();
+    expect(lines).toEqual([
+      {
+        event: "public_image_not_copied",
+        reason: "all pictures together are over 96 MiB",
+        image: `${file("d")}.jpg`,
+        shownOn: ["/gallery/"],
+      },
+    ]);
+    await assertRetainedPreviewImages(directory, input);
+
+    const restore = await installRetainedPublicImages(path.join(directory, "remote-images.json"), identity);
+    const optimizer = vi.fn(async () => ({ src: "/_astro/file.jpg", srcSet: { attribute: "" } }));
+    try {
+      const left = await resolveCmsResponsiveImage(picture("d", small("d")), "content", optimizer);
+      expect(optimizer).not.toHaveBeenCalled();
+      expect(left).toMatchObject({ url: `${file("d")}.jpg`, srcset: expect.stringContaining("-w960.webp 960w") });
+      expect((await resolveCmsResponsiveImage(picture("e"), "content", optimizer)).url).toBe("/_astro/file.jpg");
+    } finally {
+      restore();
+    }
+    expect((await resolveCmsResponsiveImage(picture("d"), "content", optimizer)).url).toBe("/_astro/file.jpg");
+  });
+
+  it("leaves out a picture over 25 MiB and the pictures after the first 256", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const names = Array.from({ length: 258 }, (_, index) => `n${index}`);
+    await bundle({ pages: [page("/gallery/", Object.fromEntries(names.map((name) => [name, picture(name)])))] });
+    const sizes = Object.fromEntries(names.map((name, index) => [name, index ? 10 : 25 * MiB + 1]));
+    await freezeRetainedPublicImages(directory, identity, provider(sizes));
+    const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)));
+    log.mockRestore();
+    expect(lines.map(({ image, reason }) => [image, reason])).toEqual([
+      [`${file("n0")}.jpg`, "the picture is over 25 MiB"],
+      [`${file("n257")}.jpg`, "more than 256 pictures"],
+    ]);
+  });
 });
