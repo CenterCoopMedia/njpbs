@@ -18,6 +18,7 @@ interface SourceMediaLibraryBrowseProps {
   emptyResultsRef?: Ref<HTMLDivElement>;
   searchError: string;
   linkError: string;
+  onRetryLink?: () => void;
   /** The list's download note or failures (useMediaDownloads). */
   downloadNotice: ReactNode;
   related: ReactNode;
@@ -58,6 +59,7 @@ export function SourceMediaLibraryBrowse({
   emptyResultsRef,
   searchError,
   linkError,
+  onRetryLink,
   downloadNotice,
   related,
   favoriteError,
@@ -103,6 +105,7 @@ export function SourceMediaLibraryBrowse({
           {linkError ? (
             <InlineMessage tone="warning" title="Media link">
               {linkError}
+              {onRetryLink ? <Button onClick={onRetryLink}>Try again</Button> : null}
             </InlineMessage>
           ) : null}
           {downloadNotice}

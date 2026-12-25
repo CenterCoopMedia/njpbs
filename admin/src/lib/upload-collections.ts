@@ -55,31 +55,43 @@ export function sessionTokenGetter(getIdToken: GetIdToken, message: string): Get
   };
 }
 
-/** Adds up to 30 items. An item that is already in the collection stays, so a repeat is safe. */
+/**
+ * Adds or removes up to 30 items. The change does not depend on the other items, so after a
+ * conflict it goes again on the version that the server sent. A repeat changes nothing.
+ */
+export async function setCollectionRefs(
+  getIdToken: GetIdToken,
+  change: Parameters<typeof setMediaCollectionItems>[1],
+): Promise<Awaited<ReturnType<typeof setMediaCollectionItems>>> {
+  let request = change;
+  for (;;) {
+    try {
+      return await setMediaCollectionItems(await getIdToken(), request);
+    } catch (error) {
+      const version = conflictVersion(error);
+      if (version === null || version === request.baseMembershipVersion) throw error;
+      request = {
+        ...request,
+        requestId: crypto.randomUUID().replaceAll("-", ""),
+        baseMembershipVersion: version,
+      };
+    }
+  }
+}
+
 export async function addRefsToCollection(
   getIdToken: GetIdToken,
   collectionId: string,
   refs: readonly MediaCollectionItemRef[],
   membershipVersion: number,
 ) {
-  let baseMembershipVersion = membershipVersion;
-  for (;;) {
-    try {
-      await setMediaCollectionItems(await getIdToken(), {
-        collectionId,
-        requestId: crypto.randomUUID().replaceAll("-", ""),
-        baseMembershipVersion,
-        present: true,
-        refs: [...refs],
-      });
-      break;
-    } catch (error) {
-      // An add does not depend on the other items, so it goes again on the version the server sent.
-      const version = conflictVersion(error);
-      if (version === null || version === baseMembershipVersion) throw error;
-      baseMembershipVersion = version;
-    }
-  }
+  await setCollectionRefs(getIdToken, {
+    collectionId,
+    requestId: crypto.randomUUID().replaceAll("-", ""),
+    baseMembershipVersion: membershipVersion,
+    present: true,
+    refs: [...refs],
+  });
   noteCollectionAddition(collectionId);
 }
 

@@ -42,6 +42,7 @@ import {
   setPageSelection,
   toggleSelection,
   type MediaSelection,
+  refreshSelected,
 } from "../lib/media-selection";
 import {
   availableSelectionActions,
@@ -140,6 +141,7 @@ import {
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
 import { useBaseLocationKey } from "../lib/history-layers";
+import { useLinkFailure } from "../lib/use-link-failure";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
@@ -263,7 +265,7 @@ export function MediaLibrarySurface({
   const prepareFilterUndo = useClearFilterUndo(routeKey, locationKey, (before) => {
     setSearchParams(new URLSearchParams(before), { replace: true });
   });
-  const [permalinkError, setPermalinkError] = useState("");
+  const linkFailure = useLinkFailure(routeKey);
   const mediaIdentity = JSON.stringify(principal);
   const browseQuery = useMemo(() => ({ ...location.query, page: 1 }), [location.query]);
   const [perPage, setPerPage] = useItemsPerPage(IMAGES_PER_PAGE_KEY, IMAGE_PAGE_SIZES);
@@ -341,6 +343,11 @@ export function MediaLibrarySurface({
   // Each increment moves focus to the toolbar's Upload, such as after Cmd/Ctrl+U while details are locked.
   const [uploadFocusRequest, setUploadFocusRequest] = useState(0);
   const [collectionSelection, setCollectionSelection] = useState<MediaSelection<MediaAssetSummary>>(emptySelection);
+  const listed = state.status === "ready" ? state.result.records : undefined;
+  // Edit selected sends the version of each selected copy, so a copy takes the version of its card.
+  useEffect(() => {
+    if (listed) setCollectionSelection((previous) => refreshSelected(previous, listed));
+  }, [listed]);
   const [bulkSession, setBulkSession] = useState<{
     assets: readonly MediaAssetSummary[];
     reviewing: boolean;
@@ -426,7 +433,7 @@ export function MediaLibrarySurface({
 
   useEffect(() => {
     let current = true;
-    setPermalinkError("");
+    linkFailure.say("");
     if (!permalinkId) {
       setImageViewer((previous) => (previous?.permalinkId ? null : previous));
       return;
@@ -437,18 +444,18 @@ export function MediaLibrarySurface({
         if (!current) return;
         const asset = result.records.find((item) => item.id === permalinkId);
         if (!asset) {
-          setPermalinkError(unavailableMediaMessage);
+          linkFailure.say(unavailableMediaMessage);
           return;
         }
         setImageViewer({ order: [asset], id: asset.id, userId, queryKey, permalinkId });
       })
-      .catch(() => {
-        if (current) setPermalinkError(unavailableMediaMessage);
+      .catch((error: unknown) => {
+        if (current) linkFailure.fail(error);
       });
     return () => {
       current = false;
     };
-  }, [permalinkId, loadMedia, userId, mediaIdentity, queryKey]);
+  }, [permalinkId, loadMedia, userId, mediaIdentity, queryKey, linkFailure.attempt, linkFailure.fail, linkFailure.say]);
 
   const viewerInternalNavigation = useRef(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
@@ -681,6 +688,7 @@ export function MediaLibrarySurface({
 
   function updateAssetInMemory(asset: MediaAssetSummary) {
     setRelatedSelection((previous) => (previous?.asset.id === asset.id ? { ...previous, asset } : previous));
+    setCollectionSelection((previous) => refreshSelected(previous, [asset]));
     setState((current) =>
       current.status === "ready"
         ? {
@@ -1697,9 +1705,10 @@ export function MediaLibrarySurface({
           {collectionSuccess}
         </InlineMessage>
       ) : null}
-      {permalink.error || permalinkError ? (
+      {permalink.error || linkFailure.message ? (
         <InlineMessage tone="warning" title="Media unavailable">
-          {permalink.error || permalinkError}
+          {permalink.error || linkFailure.message}
+          {linkFailure.retry ? <Button onClick={linkFailure.retry}>Try again</Button> : null}
         </InlineMessage>
       ) : null}
       {copyResult?.status === "failed" ? (

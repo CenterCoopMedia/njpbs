@@ -140,6 +140,20 @@ describe("MediaCollectionPicker", () => {
     expect(retryRequest.requestId).toBe(firstRequest.requestId);
   });
 
+  it("adds the files on the version that a colleague's change left", async () => {
+    const onAdded = vi.fn();
+    mocks.setItems.mockRejectedValueOnce(new HttpError(409, "Conflict", {
+      code: "media_collection_conflict", collection: { ...collection("all_staff"), membershipVersion: 9 },
+    }));
+    render(<MediaCollectionPicker open userId="staff-a" refs={[refs[0]]} getIdToken={async () => "token-a"}
+      onClose={vi.fn()} onAdded={onAdded} onOpenCollections={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Election package/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to collection" }));
+    await waitFor(() => expect(onAdded).toHaveBeenCalledOnce());
+    expect(mocks.setItems).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseMembershipVersion: 9, present: true }));
+    expect(mocks.list).toHaveBeenCalledTimes(3);
+  });
+
   it("reloads an authoritative conflict and requires a current selection", async () => {
     mocks.setItems.mockRejectedValueOnce(new HttpError(409, "Conflict"));
     render(<MediaCollectionPicker open userId="staff-a" refs={[refs[0]]} getIdToken={async () => "token-a"}

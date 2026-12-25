@@ -82,7 +82,8 @@ export function MediaSearchField({
     committedRef.current = null;
   } else if (value !== syncedValue) {
     setSyncedValue(value);
-    if (value !== draft.trim()) setDraft(value);
+    // The person can type on before the search that this field applied arrives here.
+    if (value !== draft.trim() && value !== committedRef.current) setDraft(value);
   }
 
   useEffect(() => {

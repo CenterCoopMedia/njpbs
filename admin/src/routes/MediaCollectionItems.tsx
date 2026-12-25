@@ -240,11 +240,8 @@ export function MediaCollectionItems({
     setAssetOverrides(new Map());
   }, [collection.id, userId]);
 
-  // Load more keeps the selection. A reload, also of several pages, clears it.
+  // Load more and a landed upload keep the selection. A reload, also of several pages, clears it.
   useEffect(() => setSelection(emptySelection()), [load]);
-  useEffect(() => {
-    if (pages === 1) setSelection(emptySelection());
-  }, [items, pages]);
 
   useEffect(() => {
     setSelection((previous) => refreshSelected(previous, gridItems));

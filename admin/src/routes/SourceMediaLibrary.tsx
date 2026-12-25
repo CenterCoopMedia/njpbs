@@ -45,6 +45,7 @@ import { InfoTooltip } from "../components/ui/InfoTooltip";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
 import { useBaseLocationKey, useHistoryLayer } from "../lib/history-layers";
+import { useLinkFailure } from "../lib/use-link-failure";
 import { Sheet, type SheetSnap } from "../components/ui/Sheet";
 import { mediaLabels } from "../lib/media-labels";
 import { useMediaQuery } from "../components/ui/floating";
@@ -1666,7 +1667,7 @@ export function SourceMediaLibrary({
       return;
     if (writeVideoQuery(next)) searchDraft.current = "";
   }
-  const [linkError, setLinkError] = useState("");
+  const linkFailure = useLinkFailure(routeKey);
   const appliedLink = useRef("");
   const internalNavigation = useRef<string>();
   const prepareFilterUndo = useClearFilterUndo(routeKey, routeParams.toString(), (before) => {
@@ -1747,6 +1748,8 @@ export function SourceMediaLibrary({
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const completionRefresh = useRef<string | null>(null);
+  // An upload landed and no read of the list has succeeded since.
+  const landedUnread = useRef(false);
   const pageRefreshKey = useRef("");
   pageRefreshKey.current = `${userId}:${queryKey}`;
   const [refreshingCompletion, setRefreshingCompletion] = useState(false);
@@ -1775,6 +1778,7 @@ export function SourceMediaLibrary({
       if (added.length === 0) return;
       for (const receipt of added) seen.add(receipt.id);
       setMediaSourceCount(source.id, null);
+      landedUnread.current = true;
       completionRefresh.current = pageRefreshKey.current;
       setAttempt((value) => value + 1);
     });
@@ -2102,7 +2106,9 @@ export function SourceMediaLibrary({
   }, []);
   useEffect(() => {
     let current = true;
-    const background = !paging.reloading && completionRefresh.current === `${userId}:${queryKey}`;
+    let again: number | undefined;
+    // Only a page that is on screen can stay there while the next one loads.
+    const background = !paging.reloading && !loading && !error && completionRefresh.current === `${userId}:${queryKey}`;
     completionRefresh.current = null;
     setRefreshingCompletion(background);
     if (!background) {
@@ -2134,6 +2140,7 @@ export function SourceMediaLibrary({
               cachePoster(source.id, poster.assetId, poster.url, poster.expiresAt, requestedAt, record.fileVersion);
             }
           }
+          landedUnread.current = false;
           applyPage(result);
           setLoadedPageKey(queryKey);
           const focusRequest = actionFocus.current;
@@ -2149,7 +2156,13 @@ export function SourceMediaLibrary({
         if (current && !paging.leaveLostPage(loadError)) {
           setRefreshingCompletion(false);
           paging.reloadFailed();
-          if (!background) {
+          if (background && landedUnread.current) {
+            // The card of the upload opens only after a read, so the read goes again.
+            again = window.setTimeout(() => {
+              completionRefresh.current = `${userId}:${queryKey}`;
+              setAttempt((value) => value + 1);
+            }, 10_000);
+          } else if (!background) {
             const restart = continuationRestartRequired((JSON.parse(queryKey) as SourceMediaQuery).cursor, loadError);
             actionFocus.current = undefined;
             setPage(undefined);
@@ -2163,6 +2176,7 @@ export function SourceMediaLibrary({
       });
     return () => {
       current = false;
+      window.clearTimeout(again);
     };
   }, [queryKey, attempt, getIdToken, applyPage, source.id]);
   useMediaProcessingPoll(
@@ -2251,7 +2265,7 @@ export function SourceMediaLibrary({
     let active = true;
     if (selectedRef.current) void closeVideo(false);
     else setSelected(undefined);
-    setLinkError(permalink.error ?? "");
+    linkFailure.say(permalink.error ?? "");
     if (!permalink.assetId) {
       appliedLink.current = linkKey;
       return;
@@ -2262,11 +2276,11 @@ export function SourceMediaLibrary({
         if (!active) return;
         const asset = result.records.find((item) => item.id === permalink.assetId && item.sourceId === source.id);
         if (!asset) {
-          setLinkError(unavailableMediaMessage);
+          linkFailure.say(unavailableMediaMessage);
           return;
         }
         if (linkedFileVersion !== null && asset.fileVersion !== linkedFileVersion) {
-          setLinkError("This range belongs to an earlier version of the original video.");
+          linkFailure.say("This range belongs to an earlier version of the original video.");
           return;
         }
         appliedLink.current = linkKey;
@@ -2274,13 +2288,13 @@ export function SourceMediaLibrary({
         setInitialSeek(permalink.seconds);
         setSelected(asset);
       })
-      .catch(() => {
-        if (active) setLinkError(unavailableMediaMessage);
+      .catch((error: unknown) => {
+        if (active) linkFailure.fail(error);
       });
     return () => {
       active = false;
     };
-  }, [linkKey, getIdToken, source.id]);
+  }, [linkKey, getIdToken, source.id, linkFailure.attempt, linkFailure.fail, linkFailure.say]);
 
   function openQuickLook(asset: SourceMediaAssetSummary) {
     if (cardsLocked || quickLook) return;
@@ -2722,9 +2736,9 @@ export function SourceMediaLibrary({
             .then((token) => listSourceMedia(token, { sourceId: source.id, assetId }))
             .then((result) => {
               if (result.records[0]) openVideo(result.records[0]);
-              else setLinkError("This video is no longer available.");
+              else linkFailure.say("This video is no longer available.");
             })
-            .catch(() => setLinkError("This video could not be opened. Try again."));
+            .catch(() => linkFailure.say("This video could not be opened. Try again."));
         }}
       />
       <SourceMediaLibraryBrowse
@@ -2753,7 +2767,8 @@ export function SourceMediaLibrary({
         }
         emptyResultsRef={setEmptyResults}
         searchError={searchError}
-        linkError={linkError}
+        linkError={linkFailure.message}
+        onRetryLink={linkFailure.retry}
         downloadNotice={downloads.notice}
         related={
           source.id === "video-library" ? (
