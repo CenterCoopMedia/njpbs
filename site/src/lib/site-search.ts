@@ -201,18 +201,15 @@ export function mountSiteSearch(root: HTMLElement): void {
   let keywordPendingRevision: number | null = null;
   let debounce: ReturnType<typeof setTimeout>;
   let composing = false;
-  const meaningStatus = root.querySelector<HTMLElement>("[data-meaning-status]");
   let meaning: ReturnType<typeof createPageMeaningSearch> | undefined;
   /** The model and its engine are about 38 MB, so they wait for the first search words, and a slow or data-saving
    * connection keeps the keyword search only. */
   function startMeaning() {
-    if (meaning || !meaningStatus || !shouldLoadHeavyEnhancement(readConnection())) return;
-    meaningStatus.textContent = "Preparing meaning search… Keyword search is ready.";
+    if (meaning || archive || spanish || !shouldLoadHeavyEnhancement(readConnection())) return;
     meaning = createPageMeaningSearch(
       "public",
-      (message) => {
-        meaningStatus.textContent = message;
-      },
+      // The search status gives the number of results again when this search adds some.
+      () => {},
       () => {
         // The passages alone add nothing here. A reader who asked for more results keeps them.
         if (
@@ -407,7 +404,6 @@ export function mountSiteSearch(root: HTMLElement): void {
     more.hidden = true;
     recovery.hidden = !filtersUnavailable;
     const filtered = Object.keys(selectedFilters()).length > 0;
-    if (meaningStatus) meaningStatus.hidden = filtered;
     const shouldSearch = archive || Boolean(input.value.trim()) || filtered;
     // Reserve room for results in the same reader action that starts the search,
     // so the browse links move with that action and not when results arrive.
@@ -447,8 +443,6 @@ export function mountSiteSearch(root: HTMLElement): void {
     input.focus();
   });
   more.addEventListener("click", () => void search(list.children.length + pageSize));
-  // A search sent before this script was ready, and a shared address, have the words in the address only.
-  input.value ||= (new URLSearchParams(location.search).get("q") ?? "").slice(0, 200);
   // The form is visible before this script runs; this marks its controls as wired.
   root.dataset.searchReady = "";
   if (filterGroup) {

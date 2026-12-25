@@ -30,7 +30,7 @@ import { SPOTLIGHT_ARCHIVE_LABEL } from "../src/lib/spotlight-archive";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 function mount(spotlightSearch?: string) {
   document.body.innerHTML =
-    '<section><form><input /><fieldset data-search-filters><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><p data-meaning-status></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>';
+    '<section><form><input /><fieldset data-search-filters><select data-search-filter="show" disabled><option value="">All programs</option></select><select data-search-filter="genre" disabled><option value="">All genres</option></select></fieldset><p data-search-filter-status></p></form><p class="search-status"></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>';
   const root = document.querySelector("section")!;
   if (spotlightSearch) root.dataset.spotlightSearch = spotlightSearch;
   mountSiteSearch(root);
@@ -144,6 +144,7 @@ describe("the large files of the search by meaning", () => {
     expect(document.activeElement!.textContent).toBe("Story 10");
     const searches = mocks.keyword.mock.calls.length;
     mocks.onReady();
+    await settle();
     expect(mocks.keyword).toHaveBeenCalledTimes(searches);
     mocks.ready = true;
     mocks.onReady();
@@ -165,27 +166,6 @@ describe("the large files of the search by meaning", () => {
       expect(mocks.started).not.toHaveBeenCalled();
     },
   );
-});
-describe("search words in the address", () => {
-  afterEach(() => history.replaceState(null, "", "/"));
-
-  it("are put in the empty box and searched, without a second count as a submitted search", async () => {
-    history.replaceState(null, "", "/search/?q=river+%26+sea");
-    mocks.meaning.mockResolvedValue([]);
-    const { root, input } = mount();
-    expect(input.value).toBe("river & sea");
-    await vi.waitFor(() => expect(root.querySelector("ol")!.textContent).toContain("Keyword river & sea"));
-    expect(mocks.analytics).not.toHaveBeenCalled();
-  });
-
-  it("are cut to the length that the box takes", () => {
-    history.replaceState(null, "", `/search/?q=${"a".repeat(300)}`);
-    const { input } = mount();
-    expect(input.value).toBe("a".repeat(200));
-    // Cancel this case's pending search before the next case starts.
-    input.value = "";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
 });
 describe("progressive public search", () => {
   const match = (id: number, state: "shown" | "withdrawn" | "failed" = "shown") => ({
@@ -459,7 +439,6 @@ describe("progressive public search", () => {
     await settle();
     expect(root.querySelector("ol")?.textContent).toBe("");
     expect(root.querySelector(".search-status")?.textContent).toContain("No results for the selected filters");
-    expect(root.querySelector<HTMLElement>("[data-meaning-status]")!.hidden).toBe(true);
   });
 
   it("rejects late meaning matches after a facet change and resets both filters", async () => {
@@ -490,7 +469,6 @@ describe("progressive public search", () => {
     expect(root.hasAttribute("data-searching")).toBe(false);
     expect(root.querySelector("ol")?.textContent).toBe("");
     expect(document.activeElement).toBe(input);
-    expect(root.querySelector<HTMLElement>("[data-meaning-status]")!.hidden).toBe(false);
   });
 
   it("shows a filtered keyword failure without admitting unfiltered meaning results", async () => {

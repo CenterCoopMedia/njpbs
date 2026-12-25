@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "fixed",
   "title": "The search page opens without a large download",
-  "body": "The search page of the public site loaded about 38 MB before a reader typed anything. It now waits for the first search words, and skips the download with data saver or on a slow connection. A shared search address, such as /search/?q=budget, now shows its results.",
+  "body": "The search page of the public site loaded about 38 MB before a reader typed anything. It now waits for the first search words, and skips the download with data saver or on a slow connection.",
   "prs": []
 }

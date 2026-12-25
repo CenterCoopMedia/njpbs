@@ -35,7 +35,7 @@ it("searches in the present index when a publish replaced the one that the page 
   );
   const { mountSiteSearch } = await import("../src/lib/site-search");
   document.body.innerHTML = `<section><form><input /><fieldset data-search-filters></fieldset><p data-search-filter-status></p></form>
-    <p class="search-status"></p><p data-meaning-status></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>`;
+    <p class="search-status"></p><ol></ol><button data-search-more></button><p data-search-recovery hidden></p></section>`;
   const root = document.querySelector("section")!;
   mountSiteSearch(root);
   const finds = async (title: string) => {
