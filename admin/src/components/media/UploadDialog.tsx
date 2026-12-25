@@ -1,7 +1,8 @@
 // One upload dialog for images, PDFs, WAV audio and videos (#1490, piece 11; design lines 50-55).
 // Every Upload button, drop and Cmd/Ctrl+U opens it. Files are listed on the left and each goes to
 // its own tab: videos to Videos, the rest to Images or Audio. The selected file's details sit on
-// the right. After Start the dialog closes once, and progress lives only in the shell Uploads tray.
+// the right. After Start the dialog closes once, and the shell Uploads tray shows the progress. When a
+// chooser opened the dialog, it stays open until the upload ends and shows the progress of its videos.
 //
 // The dialog hosts the two upload engines that already exist: the library queue
 // (useMediaUploadQueue) and the video transfer queue (video-transfer-store). Both keep running
@@ -720,7 +721,7 @@ export function UploadDialogBody({
               resume: {
                 label: `Try again for ${item.file!.name}`,
                 text: "Try again",
-                onResume: working ? undefined : () => tryAgain(item.id),
+                onResume: working || router.converting > 0 ? undefined : () => tryAgain(item.id),
               },
             }
           : {}),
@@ -776,7 +777,7 @@ export function UploadDialogBody({
     libraryItems.filter((item) => item.status === "failed").length +
     videoHeld;
   // Files still waiting for their queue: Start waits for them, so its count stays true.
-  const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length;
+  const preparing = waitingLibrary.length + waitingVideos.filter((file) => file.size > 0).length + router.converting;
   const blocked = readyCount === 0 || videoHeld > 0 || preparing > 0;
   const otherAttention = attentionCount - videoHeld;
   // Every listed file that will upload counts, also one still waiting for its queue or for the video
@@ -788,7 +789,7 @@ export function UploadDialogBody({
     waitingLibrary.length +
     waitingVideos.filter((file) => file.size > 0).length +
     lookupVideos.length;
-  const unsent = library.dirty || videoRows.length > 0 || lookupVideos.length > 0;
+  const unsent = library.dirty || videoRows.length > 0 || lookupVideos.length > 0 || router.converting > 0;
 
   function close() {
     if (working) return;
@@ -832,7 +833,7 @@ export function UploadDialogBody({
   }
   /** Sends one failed file again, and any file the stopped batch never reached. */
   function tryAgain(id: string) {
-    if (starting.current || working) return;
+    if (starting.current || working || router.converting > 0) return;
     starting.current = true;
     void library.uploadAllFiles(id);
     setStarted(true);
@@ -1223,7 +1224,7 @@ function sentVideoRows(video: ReturnType<typeof useVideoIntake>, onResumed: () =
       meta: canceling
         ? "Canceling upload."
         : state?.phase === "finishing"
-          ? "Bytes uploaded. Verifying the upload."
+          ? "Uploaded. Checking the file."
           : state?.phase === "uploading"
             ? `Uploading ${Math.min(100, Math.floor((state.bytes / row.size) * 100))}%`
             : state?.phase === "waiting"

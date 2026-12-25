@@ -5,6 +5,7 @@ import type { BinnedMediaAsset, MediaUsagePage, MediaUsageState } from "../lib/f
 import { mediaUsagePath } from "../lib/media-usage-path";
 import { Button, InlineMessage, Select } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
+import { failureMessage } from "../lib/upload-failure";
 
 export function BinnedAudioUsage({
   asset,
@@ -34,7 +35,7 @@ export function BinnedAudioUsage({
         if (!controller.signal.aborted) setResult(usage);
       } catch (failure) {
         if (!controller.signal.aborted)
-          setError(failure instanceof Error ? failure.message : "Try again to load audio usage.");
+          setError(failureMessage(failure, "Audio usage could not be loaded. Try again."));
       }
     }
     void load();

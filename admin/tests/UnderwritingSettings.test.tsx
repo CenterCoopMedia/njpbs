@@ -27,6 +27,16 @@ describe("UnderwritingSettings", () => {
       values: { label: "Underwriting", items: [{ ...booking, excludedTags: ["NJEA", "Education"] }] } });
   });
 
+  it("shows the state of the draft beside the fields, also without a booking", async () => {
+    render(<UnderwritingSettings load={async () => loaded({ label: "Support provided by", items: [] })} save={vi.fn()} publish={vi.fn()} />);
+    const status = await screen.findByLabelText("Underwriting status");
+    expect(status).toHaveTextContent("No unsaved changes");
+    expect(status).toHaveTextContent("Saved draft version 3");
+    expect(status).toHaveTextContent("Not published");
+    fireEvent.change(screen.getByLabelText("Default label"), { target: { value: "Made possible by" } });
+    expect(status).toHaveTextContent("Unsaved changes");
+  });
+
   it("blocks saving two bookings that hold one spot at the same time", async () => {
     const rival = { ...booking, id: "rival", advertiser: "Rival", sites: ["spotlight" as const] };
     render(<UnderwritingSettings load={async () => loaded({ label: "Underwriting", items: [booking, rival] })} save={vi.fn()} publish={vi.fn()} />);

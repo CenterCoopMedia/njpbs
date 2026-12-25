@@ -3,7 +3,7 @@
 // This contract describes parsing, including hidden planks. Visibility cannot
 // make a saved document readable by an older parser. Validation stays with the
 // existing content/placement owners.
-const PAGE_READER_VERSION = 3;
+const PAGE_READER_VERSION = 4;
 const { editorTemplateForPage } = require("./public-page-contract");
 const PAGE_BLOCK_TYPES = Object.freeze([
   "bio_card",
@@ -43,6 +43,8 @@ const PAGE_BLOCK_TYPES = Object.freeze([
 function requiredPageReaderVersion(blocks, pageId, scheduleCopy) {
   if (!Array.isArray(blocks)) blocks = [];
   if (blocks.some((block) => !PAGE_BLOCK_TYPES.includes(block?.type))) return Infinity;
+  // An older reader refuses the field, or shows the section past its time (#2305).
+  if (blocks.some((block) => block.hideAfter !== undefined)) return 4;
   if (pageId === "schedule" && scheduleCopy !== undefined) return 3;
   if (blocks.some((block) => block.type === "embed_anchor")) return 2;
   return blocks.some((block) => {

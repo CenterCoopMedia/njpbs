@@ -1,3 +1,5 @@
+import { withoutEndedSections } from "./ended-sections";
+import { spotlightMoved } from "../../packages/content-core/src/spotlight-move";
 import { publicRecordFamily, readDurableRecordAuthority } from "./durable-record-withdrawals";
 import { servePublicRequest } from "./public-worker";
 import { createNoBuildPageWorker, isPageScheduleExportPath } from "./no-build-page-worker";
@@ -23,6 +25,7 @@ import { archiveSearchPageRequest, archiveSearchResponse } from "./public-archiv
 import { oldLinkResponse } from "./public-archive-old-links";
 import { archiveStoryResponse } from "./public-archive-story";
 import { withMainStory } from "./public-archive-double";
+import { archivePodcastResponse } from "./public-archive-podcast";
 import { archiveTopicResponse, withTopicLinks } from "./public-archive-topic";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { holdLargeFiles } from "./held-large-files";
@@ -62,11 +65,13 @@ export default {
     const probe = request.headers.get(rollbackProbe);
     if (!read || !probe || request.headers.get("cache-control") !== rollbackCacheControl) {
       return attributeUnavailable(
-        await serveDonationDocument(
-          request,
-          (document) => serve(document, env, ctx, target, false),
-          donationHealth[target.environment],
-          ctx,
+        withoutEndedSections(
+          await serveDonationDocument(
+            request,
+            (document) => serve(document, env, ctx, target, false),
+            donationHealth[target.environment],
+            ctx,
+          ),
         ),
       );
     }
@@ -84,6 +89,34 @@ export default {
     }
   },
 } satisfies ExportedHandler<PublicEnv>;
+
+/** The pages of the topics and the podcasts of NJ Spotlight. */
+async function archivePages(
+  request: Request,
+  api: PublicEnv["CMS_API"],
+  fetchAsset: (request: Request) => Promise<Response>,
+): Promise<Response | null> {
+  return (
+    (await archiveTopicResponse(
+      request,
+      {
+        news: (page, address) => api.getSpotlightNews(page, address),
+        topic: (slug, page, address) => api.getSpotlightTopic(slug, page, address),
+        sections: (address) => api.getSpotlightTopicSections(address),
+      },
+      fetchAsset,
+    )) ??
+    archivePodcastResponse(
+      request,
+      {
+        totals: (address) => api.getSpotlightPodcastTotals(address),
+        show: (slug, page, address) => api.getSpotlightPodcast(slug, page, address),
+        feed: (slug, address) => api.getSpotlightPodcastFeed(slug, address),
+      },
+      fetchAsset,
+    )
+  );
+}
 
 async function serve(
   request: Request,
@@ -124,11 +157,13 @@ async function serve(
     waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (feedImage) return feedImage;
-  if (target.environment === "development") {
+  const spotlight = spotlightMoved(target.environment);
+  if (spotlight) {
     const list = await archiveListResponse(
       request,
       {
         feed: (address) => env.CMS_API.getSpotlightFeed(address),
+        topicFeed: (slug, address) => env.CMS_API.getSpotlightTopicFeed(slug, address),
         years: (address) => env.CMS_API.getSpotlightSitemapYears(address),
         stories: (year, address) => env.CMS_API.getSpotlightSitemapStories(year, address),
         authors: () => env.CMS_API.getArchiveAuthorPaths(),
@@ -147,17 +182,9 @@ async function serve(
         fetchAsset: assets,
       })
     : assets;
-  if (target.environment === "development") {
-    const topic = await archiveTopicResponse(
-      request,
-      {
-        news: (page, address) => env.CMS_API.getSpotlightNews(page, address),
-        topic: (slug, page, address) => env.CMS_API.getSpotlightTopic(slug, page, address),
-        sections: (address) => env.CMS_API.getSpotlightTopicSections(address),
-      },
-      fetchAsset,
-    );
-    if (topic) return topic;
+  if (spotlight) {
+    const list = await archivePages(request, env.CMS_API, fetchAsset);
+    if (list) return list;
   }
   const hubRequest = () => new Request(new URL("/data-hub/", request.url));
   let hubPage: (() => Promise<Response | null>) | undefined;
@@ -239,7 +266,7 @@ async function serve(
       },
     ),
   });
-  const pageRequest = target.environment === "development" ? archiveSearchPageRequest(request) : request;
+  const pageRequest = spotlight ? archiveSearchPageRequest(request) : request;
   const publicResponse = servePublicRequest(pageRequest, {
     fetchAsset,
     getPublishedPage: (pageId) => env.CMS_API.getPublishedPage(pageId),
@@ -250,22 +277,20 @@ async function serve(
     waitUntil: (task) => ctx.waitUntil(task),
   });
   const served = await archiveAuthorResponse(request, publicResponse, {
-    readAuthor: target.environment === "development" ? (path) => env.CMS_API.getArchiveAuthor(path) : undefined,
+    readAuthor: spotlight ? (path) => env.CMS_API.getArchiveAuthor(path) : undefined,
     store: env.DURABLE_POST_WITHDRAWALS,
     fetchAsset,
     waitUntil: (task) => ctx.waitUntil(task),
   });
   const story = archiveStoryResponse(request, served, {
     rendererSha,
-    readStory: target.environment === "development" ? (path) => env.CMS_API.getArchiveStory(path) : undefined,
+    readStory: spotlight ? (path) => env.CMS_API.getArchiveStory(path) : undefined,
     render: renderPublishedPost,
   });
   const response = await archiveSearchResponse(
     request,
     story,
-    target.environment === "development"
-      ? (search, address) => env.CMS_API.searchSpotlight(search, address)
-      : undefined,
+    spotlight ? (search, address) => env.CMS_API.searchSpotlight(search, address) : undefined,
   );
   const author = await pendingAuthorResponse(request, response, {
     rendererSha,
@@ -273,7 +298,7 @@ async function serve(
     readStaff: (path) => env.CMS_API.getNoBuildPage(path, rendererSha, "HEAD"),
   });
   const page = await storyUnavailableResponse(request, author, fetchAsset);
-  if (target.environment !== "development") return page;
+  if (!spotlight) return page;
   const moved = await oldLinkResponse(request, page, {
     // The move changes this together with the check above: https://admin.njpbs.org on production.
     boardwalk: "https://dev-admin.example.org",

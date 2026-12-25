@@ -355,6 +355,7 @@
   /* Layout, spacing, and target sizes. */
   --wrap: 84rem;
   --reading-width: 48rem;
+  --page-title-size: clamp(2.25rem, 5vw, 3.75rem);
   --section-title-size: clamp(1.3rem, 2.4vw, 1.6rem);
   --gutter: clamp(1rem, 3vw, 1.5rem);
   --space-1: 0.25rem;

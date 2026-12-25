@@ -43,6 +43,7 @@ export interface BlockEditorApi {
   setHomeText: (id: string, field: HomeTextField, value: string) => void;
   setLiveBlogSidebar: (id: string, sidebar: boolean) => void;
   setBlockVisible: (id: string, visible: boolean, homeSection?: boolean) => void;
+  setHideAfter: (id: string, hideAfter: string | undefined) => void;
   undo: () => void;
   redo: () => void;
   clearError: () => void;
@@ -146,6 +147,12 @@ export function useBlockEditor(
     },
     [dispatch],
   );
+  const setHideAfter = useCallback(
+    (id: string, hideAfter: string | undefined) => {
+      dispatch({ kind: "setHideAfter", id, hideAfter });
+    },
+    [dispatch],
+  );
   const setBlockVisible = useCallback(
     (id: string, visible: boolean, homeSection = false) => {
       dispatch({ kind: "setVisible", id, visible, homeSection });
@@ -178,6 +185,7 @@ export function useBlockEditor(
     replaceBlock,
     setHomeText,
     setBlockVisible,
+    setHideAfter,
     setLiveBlogSidebar,
     undo,
     redo,

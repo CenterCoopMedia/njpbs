@@ -70,7 +70,7 @@ function hasWordTiming(segment: TranscriptSegment) {
       Number.isFinite(word.endSeconds) &&
       word.startSeconds >= previous &&
       word.startSeconds >= segment.startSeconds &&
-      word.endSeconds > word.startSeconds &&
+      word.endSeconds >= word.startSeconds &&
       word.endSeconds <= segment.endSeconds;
     previous = word.startSeconds;
     return valid;

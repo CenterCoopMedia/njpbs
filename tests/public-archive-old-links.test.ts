@@ -60,7 +60,9 @@ it("knows the address of each kind of list on the old site", () => {
     "/author/first-person/page/2": { author: "first-person" },
     "/author/nj-spotlight/page/2/": { page: "/njspotlight/" },
     "/author/njspotlight/": { page: "/njspotlight/" },
-    "/podcast/page/2/": { topic: "podcasts" },
+    "/category/podcast/": { topic: "podcasts" },
+    "/podcast/page/2/": { page: "/njspotlight/podcasts/" },
+    "/podcasts/election-exchange-2022/page/2/": { page: "/njspotlight/podcasts/election-exchange/" },
     "/video/page/2/": { page: "/watch/" },
     "/about/contact": { page: "/contact/" },
     "/special/": { page: "/search/spotlight-archive/" },
@@ -87,6 +89,19 @@ it("leads an old section, tag or author to its page here", async () => {
   expect(await leads("/tag/never-there/")).toBeUndefined();
   expect(await leads("/author/never-there/")).toBeUndefined();
   expect(await get("/politics/", async () => null, new Response("A page here"))).toBeNull();
+});
+
+it("leads the old feed of a section or tag to the feed of its topic", async () => {
+  const lead = async (path: string) => (await get(path, async () => null))?.headers.get("location");
+  expect(await lead("/politics/feed/")).toBe("/njspotlight/topics/politics/feed/");
+  expect(await lead("/category/energy-environment/feed")).toBe("/njspotlight/topics/energy-and-environment/feed/");
+  expect(await lead("/tag/n-j/feed/")).toBe("/njspotlight/topics/nj/feed/");
+  expect(await lead("/podcast/feed/")).toBe("/njspotlight/topics/podcasts/feed/");
+  const readers = { storyAt: async () => null, ...lists, topicOfTag: async (tag: string) => tag };
+  const named = await oldLinkResponse(new Request("https://example.org/tag/feed/"), missing(), readers);
+  expect(named!.headers.get("location")).toBe("/njspotlight/topics/feed/");
+  for (const path of ["/feed/", "/video/feed/", "/tag/never-there/feed/", "/author/first-person/feed/", "/about/team/feed/", "/unknown/feed/"])
+    expect(await lead(path), path).toBeUndefined();
 });
 
 it("leads an address that the old site sent on to the story it named", async () => {

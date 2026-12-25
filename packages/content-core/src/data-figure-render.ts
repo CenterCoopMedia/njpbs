@@ -6,6 +6,7 @@ import {
   MAX_BREAKDOWN_ROWS,
   MAX_BREAKDOWNS,
   MAX_DATASET_BYTES,
+  MAX_ROW_LABEL,
   datasetReleaseDownloadable,
   validDatasetId,
   type DatasetBreakdown,
@@ -24,6 +25,7 @@ import {
   type DataFigureOptions,
   type DatasetPublicProjection,
 } from "./data-figure.ts";
+import { censusDiffers } from "./data-hub-census.ts";
 import { datasetDownloadHref } from "./dataset-downloads.ts";
 import { pluginEmbedHref } from "./plugin-embed.ts";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
@@ -179,8 +181,11 @@ function isPoint(value: unknown, unit: unknown, previousPeriod: string): value i
 function isBreakdown(value: unknown, unit: unknown): value is DatasetBreakdown {
   return (
     isObject(value) &&
-    hasOnlyFields(value, ["title", "rows"]) &&
+    hasOnlyFields(value, ["title", "rowLabel", "order", "markValue", "rows"]) &&
     isText(value.title, 300) &&
+    (value.rowLabel === undefined || isText(value.rowLabel, MAX_ROW_LABEL)) &&
+    (value.order === undefined || value.order === "highest") &&
+    (value.markValue === undefined || value.markValue === true) &&
     Array.isArray(value.rows) &&
     value.rows.length >= 1 &&
     value.rows.length <= MAX_BREAKDOWN_ROWS &&
@@ -299,8 +304,14 @@ function matchesBlock(data: DataFigureData, projection: DatasetPublicProjection)
 // where garbage collection does not count it: one read of all public Posts made 135,000 of them and used 200 MB (#2220).
 const standardNumber = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 21, notation: "standard" });
 const scientificNumber = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 21, notation: "scientific" });
+const largeNumber = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  compactDisplay: "long",
+  maximumFractionDigits: 1,
+});
 const longDate = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 const shortMonth = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", timeZone: "UTC" });
+const shortDay = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 
 function formatNumber(value: number): string {
   return (value !== 0 && Math.abs(value) < 0.000001 ? scientificNumber : standardNumber).format(value);
@@ -336,6 +347,13 @@ export function formatDatasetValue(value: number, unit: DatasetUnit): string {
     default:
       return number;
   }
+}
+
+/** A value for text and charts: a dollar amount of a million or more is short, such as "$12.4 billion". The tables and
+ * the files keep every digit. */
+export function formatDatasetAmount(value: number, unit: DatasetUnit): string {
+  if (unit !== "usd" || Math.abs(value) < 1e6) return formatDatasetValue(value, unit);
+  return `${value < 0 ? "-" : ""}$${largeNumber.format(Math.abs(value))}`;
 }
 
 /** The size of a margin of error. The margin of a percent counts percentage points. */
@@ -385,9 +403,24 @@ function hasAnnualChartPeriods(release: PublicDatasetRelease): boolean {
   );
 }
 
-function formatChartPeriod(value: string, annual: boolean): string {
-  if (annual) return value.slice(0, 4);
-  return shortMonth.format(new Date(`${value}T00:00:00Z`));
+/** The year of an annual observation. A year that crosses January, such as a school year, shows the way the release
+ * writes its own period: "2025-26", or only its last year, as in "Class of 2025" and "Fiscal year 2027". */
+function formatYear(value: string, { start, end, label }: DatasetPeriod): string {
+  const year = Number(value.slice(0, 4));
+  const [first, last] = [start.slice(0, 4), end.slice(0, 4)];
+  if (first === last) return String(year);
+  const from = value.slice(5) < start.slice(5) ? year - 1 : year;
+  const range = /\b(\d{4})([-–])(\d{2})\b/.exec(label);
+  if (range?.[1] === first && range[3] === last.slice(2)) return `${from}${range[2]}${String(from + 1).slice(2)}`;
+  return String(label.includes(last) && !label.includes(first) ? from + 1 : year);
+}
+
+function formatChartPeriod(value: string, release: PublicDatasetRelease): string {
+  if (hasAnnualChartPeriods(release)) return formatYear(value, release.period);
+  // Observations are in date order. The month cannot tell them apart when they all fall in one.
+  const { 0: first, length, [length - 1]: last } = release.points;
+  const oneMonth = length > 1 && first.period.slice(0, 7) === last.period.slice(0, 7);
+  return (oneMonth ? shortDay : shortMonth).format(new Date(`${value}T00:00:00Z`));
 }
 
 function chartUnitLabel(unit: DatasetUnit): string {
@@ -438,11 +471,11 @@ function renderValueAxis(
   let labels: string;
   if (!hasValues) labels = '<span class="cms-data-figure__point-label">Missing</span>';
   else if (baselineOnly)
-    labels = `<span class="cms-data-figure__point-label"><span class="cms-data-figure__sr-only">Scale baseline: </span>${escapeHtml(formatDatasetValue(0, unit))}</span>`;
+    labels = `<span class="cms-data-figure__point-label"><span class="cms-data-figure__sr-only">Scale baseline: </span>${escapeHtml(formatChartValue(0, unit))}</span>`;
   else if (min === max)
-    labels = `<span class="cms-data-figure__point-label"><span class="cms-data-figure__sr-only">Value: </span>${escapeHtml(formatDatasetValue(min, unit))}</span>`;
+    labels = `<span class="cms-data-figure__point-label"><span class="cms-data-figure__sr-only">Value: </span>${escapeHtml(formatChartValue(min, unit))}</span>`;
   else
-    labels = `<span><span class="cms-data-figure__sr-only">Scale top: </span>${escapeHtml(formatDatasetValue(max, unit))}</span> <span><span class="cms-data-figure__sr-only">Scale bottom: </span>${escapeHtml(formatDatasetValue(min, unit))}</span>`;
+    labels = `<span><span class="cms-data-figure__sr-only">Scale top: </span>${escapeHtml(formatChartValue(max, unit))}</span> <span><span class="cms-data-figure__sr-only">Scale bottom: </span>${escapeHtml(formatChartValue(min, unit))}</span>`;
   return `<p class="cms-data-figure__value-axis${baselineOnly ? " cms-data-figure__value-axis--baseline" : min === max ? " cms-data-figure__value-axis--single" : ""}" id="${ids.chartRange}">${labels}</p>`;
 }
 
@@ -489,11 +522,139 @@ function renderChart(ids: FigureIds, release: PublicDatasetRelease): string {
   const valueAxis = renderValueAxis(ids, minValue, maxValue, values.length > 0, release.unit, baselineOnly);
   const firstPeriod = release.points[0].period;
   const lastPeriod = release.points[release.points.length - 1].period;
-  const singlePeriod = firstPeriod === lastPeriod;
-  const annual = hasAnnualChartPeriods(release);
-  const axisLabels = `<p class="cms-data-figure__axis-labels${singlePeriod ? " cms-data-figure__axis-labels--single" : ""}" id="${ids.chartAxis}"><span class="cms-data-figure__axis-start">${escapeHtml(formatChartPeriod(firstPeriod, annual))}</span>${singlePeriod ? "" : `<span class="cms-data-figure__axis-end">${escapeHtml(formatChartPeriod(lastPeriod, annual))}</span>`}</p>`;
+  const axisLabels = `<p class="cms-data-figure__axis-labels" id="${ids.chartAxis}"><span class="cms-data-figure__axis-start">${escapeHtml(formatChartPeriod(firstPeriod, release))}</span><span class="cms-data-figure__axis-end">${escapeHtml(formatChartPeriod(lastPeriod, release))}</span></p>`;
 
   return `<div class="cms-data-figure__chart"><p class="cms-data-figure__unit" id="${ids.chartUnit}">${escapeHtml(chartUnitLabel(release.unit))}</p><div class="cms-data-figure__plot">${valueAxis}<svg viewBox="0 0 ${CHART_WIDTH} ${CHART_HEIGHT}" preserveAspectRatio="none" role="img" aria-labelledby="${ids.chartTitle} ${ids.chartDescription}" aria-describedby="${ids.chartUnit} ${ids.chartRange} ${ids.chartAxis}"><title id="${ids.chartTitle}">${escapeHtml(release.label)} chart</title><desc id="${ids.chartDescription}">${escapeHtml(release.chartText)}</desc><path class="cms-data-figure__axis" d="M ${CHART_LEFT} ${CHART_TOP} V ${CHART_BOTTOM} H ${CHART_RIGHT}" />${paths.join("")}${points}</svg>${axisLabels}</div><p class="cms-data-figure__chart-text" id="${ids.chartText}">${escapeHtml(release.chartText)}</p></div>`;
+}
+
+const round = (value: number) => Number(value.toPrecision(12));
+
+/** The change between two observations as a sentence. A survey difference is a change only when it is outside both margins
+ * of error. */
+function changeSentence(
+  first: DatasetPoint & { value: number },
+  last: DatasetPoint & { value: number },
+  release: PublicDatasetRelease,
+): string {
+  const { unit } = release;
+  const [from, to] = [first, last].map(({ period }) => formatChartPeriod(period, release));
+  const difference = round(last.value - first.value);
+  const oneMarginMissing = (first.marginOfError === undefined) !== (last.marginOfError === undefined);
+  // Equal survey estimates do not prove that the measure stayed the same.
+  if (!difference)
+    return first.marginOfError || last.marginOfError || oneMarginMissing
+      ? `The estimates for ${from} and ${to} are the same, but the real values may differ.`
+      : `No change from ${from} to ${to}.`;
+  const size = Math.abs(difference);
+  const rate = unit === "percent" || unit === "percent_change";
+  const amount = rate
+    ? size === 1
+      ? "1 percentage point"
+      : formatDatasetValue(size, "percentage_points")
+    : formatDatasetAmount(size, unit);
+  const margins = [first, last].map(({ value, marginOfError = 0 }) => ({ value, moe: marginOfError }));
+  if ((margins[0].moe || margins[1].moe) && !censusDiffers(margins[0], margins[1]))
+    return `The difference of ${amount} between ${from} and ${to} is within the margins of error.`;
+  // Without one of the two margins, nobody can say that the difference is outside them.
+  if (oneMarginMissing)
+    return `The difference between ${from} and ${to} is ${amount}. The margin of error for ${first.marginOfError === undefined ? from : to} is not given, so this may not be a real change.`;
+  // A share of a rate, of a signed change or of a temperature says nothing.
+  const share = (size / first.value) * 100;
+  const relative =
+    rate || unit === "percentage_points" || unit === "fahrenheit" || first.value <= 0 || last.value < 0
+      ? ""
+      : ` (${share < 0.05 ? "less than 0.1" : formatNumber(Number(share.toFixed(1)))}%)`;
+  return `${difference > 0 ? "Up" : "Down"} ${amount}${relative} from ${from} to ${to}.`;
+}
+
+/** One or two observations are numbers, not a line. One that repeats the headline value is left out. */
+function renderNumbers(release: PublicDatasetRelease, { headline, exact }: HistoryOptions): string {
+  const { points, unit } = release;
+  if (headline && points.length === 1 && points[0].value === release.value) return "";
+  const numbers = points
+    .map((point) => {
+      const margin = point.marginOfError === undefined ? "" : ` ± ${formatDatasetMargin(point.marginOfError, unit)}`;
+      const value =
+        point.value === null
+          ? "Missing"
+          : (exact ? formatDatasetValue : formatDatasetAmount)(point.value, unit) + margin;
+      return `<div><dt>${escapeHtml(formatChartPeriod(point.period, release))}</dt><dd>${escapeHtml(value)}</dd></div>`;
+    })
+    .join("");
+  const [first, last] = points;
+  const change =
+    last && first.value !== null && last.value !== null
+      ? `<p class="cms-data-figure__change">${escapeHtml(changeSentence({ ...first, value: first.value }, { ...last, value: last.value }, release))}</p>`
+      : "";
+  return `<div class="cms-data-figure__numbers"><dl>${numbers}</dl>${change}</div>`;
+}
+
+/** What stands beside the history: the value of the release above it, and a table with the exact values. */
+type HistoryOptions = { headline: boolean; exact: boolean };
+
+/** The history of the measure: a line, or its numbers when there are too few for one. */
+function renderHistory(ids: FigureIds, release: PublicDatasetRelease, options: HistoryOptions): string {
+  if (release.points.length > 2) return renderChart(ids, release);
+  return `<div class="cms-data-figure__chart">${renderNumbers(release, options)}<p class="cms-data-figure__chart-text" id="${ids.chartText}">${escapeHtml(release.chartText)}</p></div>`;
+}
+
+/** A value on an axis or at the end of a bar. The unit stands once above the chart, unless a sign says it. */
+function formatChartValue(value: number, unit: DatasetUnit): string {
+  if (unit.startsWith("usd"))
+    return formatDatasetAmount(value, "usd").replace(/^\$-/, "-$") + (unit === "usd_billion" ? " billion" : "");
+  if (unit === "percent" || unit === "percent_change") return `${formatNumber(value)}%`;
+  return formatNumber(value) + (unit === "fahrenheit" ? "°F" : "");
+}
+
+/** The number of characters from which a name stands above its bar on a phone. */
+const LONG_NAME = 15;
+
+/**
+ * One list of categories as bars from zero, each with its value at the end. Signed values share a zero line and have
+ * their values in a column. A real list carries the names and values, so the chart needs no text of its own.
+ */
+function renderBars(breakdown: DatasetBreakdown, release: PublicDatasetRelease): string {
+  const { unit, geography } = release;
+  const mark = breakdown.markValue ? release.value : undefined;
+  const rows = breakdown.order === "highest" ? [...breakdown.rows].sort((a, b) => b.value - a.value) : breakdown.rows;
+  const values = [...rows.map((row) => row.value), ...(mark === undefined ? [] : [mark])];
+  const low = Math.min(0, ...values);
+  const span = Math.max(0, ...values) - low || 1;
+  const at = (value: number) => Math.round(((value - low) / span) * 10_000) / 100;
+  const signed = low < 0;
+  const zero = at(0);
+  const room = Math.max(...values.map((value) => formatChartValue(value, unit).length));
+  // Short rows keep the page small: a county chart has 22 of them, and a page has a limit for all its figures. The
+  // class keeps the space that a Post puts between plain list items out of the bars.
+  const item = (name: string, value: number, bar = true) => {
+    const end = at(value);
+    const size = Math.round(Math.abs(end - zero) * 100) / 100;
+    const position = signed ? `--from:${Math.min(zero, end)};--size:${size};--end:100` : `--end:${end}`;
+    const shape = bar ? `<i${value < 0 ? ' class="cms-data-figure__bar--below"' : ""}></i>` : "";
+    return `<li class="cms-data-figure__bar"><span>${escapeHtml(name)}</span> <span style="${position}">${shape}<b>${escapeHtml(formatChartValue(value, unit))}</b></span></li>`;
+  };
+  const classes = [
+    "cms-data-figure__bars",
+    ...(rows.some(({ label }) => label.length >= LONG_NAME) ? ["cms-data-figure__bars--long"] : []),
+    ...(signed ? ["cms-data-figure__bars--signed"] : []),
+    ...(mark === undefined ? [] : ["cms-data-figure__bars--marked"]),
+  ];
+  const unitName = ["usd", "usd_billion", "percent", "number"].includes(unit)
+    ? ""
+    : `<p class="cms-data-figure__bars-unit">${escapeHtml(chartUnitLabel(unit))}</p>`;
+  return (
+    `<div class="cms-data-figure__bar-chart"><p class="cms-data-figure__subheading">${escapeHtml(breakdown.title)}</p>${unitName}` +
+    `<ul class="${classes.join(" ")}" role="list" aria-label="${escapeHtml(breakdown.title)}" style="--room:${room};--zero:${zero}${mark === undefined ? "" : `;--mark:${at(mark)}`}">` +
+    (mark === undefined ? "" : item(geography.label, mark, false)) +
+    rows.map((row) => item(row.label, row.value)).join("") +
+    `</ul></div>`
+  );
+}
+
+/** The categories as bars. A temperature has no true zero, so the length of a bar from zero would say nothing. */
+function renderBarCharts(release: PublicDatasetRelease): string {
+  if (!release.breakdowns || release.unit === "fahrenheit") return "";
+  return `<div class="cms-data-figure__bar-charts">${release.breakdowns.map((item) => renderBars(item, release)).join("")}</div>`;
 }
 
 /** A table with more than two columns keeps a readable width and scrolls on a phone. */
@@ -505,12 +666,14 @@ function valuesStart(wide: boolean): string {
 
 function renderTable(release: PublicDatasetRelease): string {
   const hasNotes = release.points.some((point) => point.value === null);
+  const annual = hasAnnualChartPeriods(release);
   const margin = marginColumn(release.points, release.unit);
   const rows = release.points
     .map((point) => {
       const value = point.value === null ? "Missing" : formatDatasetValue(point.value, release.unit);
       const note = hasNotes ? `<td>${escapeHtml(point.missingReason ?? "")}</td>` : "";
-      return `<tr><th scope="row">${escapeHtml(formatDatasetDate(point.period))}</th><td>${escapeHtml(value)}</td>${margin.cell(point)}${note}</tr>`;
+      const period = annual ? formatYear(point.period, release.period) : formatDatasetDate(point.period);
+      return `<tr><th scope="row">${escapeHtml(period)}</th><td>${escapeHtml(value)}</td>${margin.cell(point)}${note}</tr>`;
     })
     .join("");
   const noteHeader = hasNotes ? '<th scope="col">Note</th>' : "";
@@ -536,7 +699,7 @@ function renderBreakdown(breakdown: DatasetBreakdown, unit: DatasetUnit): string
   return (
     valuesStart(Boolean(margin.header)) +
     `<div class="cms-data-figure__table-scroll" tabindex="0" role="region" aria-label="${title}">` +
-    `<table><caption>${title}</caption><thead><tr><th scope="col">Category</th><th scope="col">Value</th>${margin.header}</tr></thead>` +
+    `<table><caption>${title}</caption><thead><tr><th scope="col">${escapeHtml(breakdown.rowLabel ?? "Category")}</th><th scope="col">Value</th>${margin.header}</tr></thead>` +
     `<tbody>${rows}</tbody></table></div></div>`
   );
 }
@@ -608,8 +771,11 @@ function renderEmbed(ids: FigureIds, release: PublicDatasetRelease, data: DataFi
 function renderDetails(ids: FigureIds, release: PublicDatasetRelease, data: DataFigureData, origin: string): string {
   const { display, options = {} } = data;
   const { only } = options;
-  const chart =
-    only && only !== "chart" ? "" : data.embed ? renderEmbed(ids, release, data, origin) : renderChart(ids, release);
+  const history = data.embed
+    ? renderEmbed(ids, release, data, origin)
+    : renderHistory(ids, release, { headline: !only, exact: Boolean(only) });
+  const bars = data.embed || options.breakdowns === false ? "" : renderBarCharts(release);
+  const chart = only && only !== "chart" ? "" : history + bars;
   const categories = options.breakdowns === false ? [] : (release.breakdowns ?? []);
   const table =
     only && only !== "table"
@@ -642,7 +808,7 @@ export function renderDatasetChart(projection: DatasetPublicProjection): string 
     ...(release.breakdowns ?? []).map((breakdown) => renderBreakdown(breakdown, release.unit)),
   ];
   return (
-    renderChart(figureIds(datasetId), release) +
+    renderHistory(figureIds(datasetId), release, { headline: false, exact: false }) +
     `<details><summary>Values and dates</summary>` +
     `<p>${escapeHtml(release.period.label)}. Approved ${escapeHtml(formatDatasetDate(approvedAt))}.</p>${tables.join("")}</details>`
   );
@@ -672,6 +838,9 @@ export function renderDataFigure(
   const ownHeading = options.heading?.trim();
   const introduction = options.introduction?.trim();
   const showNumber = !options.only || options.only === "number";
+  // The figure has the exact value only in its table, and there only when an observation repeats it.
+  const inTable = !options.only && release.points.some((point) => point.value === release.value);
+  const headline = (inTable ? formatDatasetAmount : formatDatasetValue)(release.value, release.unit);
   const correction =
     release.changeKind === "correction"
       ? `<span>Corrected ${escapeHtml(formatDatasetDate(projection.approvedAt))}: ${escapeHtml(release.changeNote)}</span>`
@@ -700,7 +869,7 @@ export function renderDataFigure(
     `<figure class="cms-data-figure cms-data-figure--${data.display}" data-dataset-id="${escapeHtml(projection.datasetId)}" data-release-id="${escapeHtml(projection.releaseId)}">` +
     `<h${heading}>${escapeHtml(ownHeading || release.label)}</h${heading}>` +
     `${introduction ? `<p class="cms-data-figure__introduction">${escapeHtml(introduction)}</p>` : ""}` +
-    `${showNumber ? `<p class="cms-data-figure__value">${escapeHtml(formatDatasetValue(release.value, release.unit))}</p>` : ""}${margin}` +
+    `${showNumber ? `<p class="cms-data-figure__value">${escapeHtml(headline)}</p>` : ""}${margin}` +
     // An own heading does not replace the name of the measure.
     `<p class="cms-data-figure__context">${ownHeading ? `<span>${escapeHtml(release.label)}</span>` : ""}<span>${escapeHtml(release.period.label)}</span><span>${escapeHtml(release.geography.label)}</span><span>${escapeHtml(adjustmentLabel(release.adjustment))}</span></p>` +
     `${renderDetails(ids, release, data, downloadOrigin)}` +

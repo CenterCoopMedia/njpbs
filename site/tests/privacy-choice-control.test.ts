@@ -45,6 +45,14 @@ describe("privacy choice control", () => {
     );
   });
 
+  it("does not move into text that has a hide time", () => {
+    const timed = leaf("b", "<p>Until Friday.</p>");
+    timed.block.hideAfter = "2027-01-01T04:59:00.000Z";
+    expect(page([leaf("a", `${HEADING}<p>Ask.</p>`), timed])).toBe(
+      `${HEADING}<p>Ask.</p>[control]<p>Until Friday.</p>`,
+    );
+  });
+
   it("does not move into a different column", () => {
     const column = (index: number) => ({ layout: { rowId: "row", column: index } });
     expect(page([leaf("a", HEADING, "prose", column(0)), leaf("b", "<p>Other.</p>", "prose", column(1))])).toBe(

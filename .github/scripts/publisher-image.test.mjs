@@ -135,6 +135,27 @@ test("registry lookup verifies manifest bytes and treats only 404 as absent", as
   status = 200; header = digest; await assert.rejects(lookup(sha), /digest differs/);
 });
 
+test("a registry request is repeated after a temporary fault, and a refusal names its status and reason", async () => {
+  const refuse = (status, errors) => () => Response.json({ success: false, errors, secret: "withheld-body" }, { status });
+  const credential = () => Response.json({ success: true, result: { password: "synthetic-registry-token" } });
+  const read = async answers => {
+    let calls = 0;
+    const waits = [];
+    const request = async () => { const answer = answers[Math.min(calls++, answers.length - 1)]; return answer(); };
+    const result = await registryReader(account, "synthetic-api-token", imageName, request, ms => { waits.push(ms); })
+      .then(() => null, error => ({ message: error.message, cause: error.cause.message }));
+    return { result, calls, waits };
+  };
+  assert.deepEqual(await read([refuse(503, []), refuse(429, []), () => { throw new TypeError("fetch failed"); }, credential]),
+    { result: null, calls: 4, waits: [2_000, 4_000, 8_000] });
+  const forbidden = await read([refuse(403, [{ code: 10000, message: "Authentication error" }])]);
+  assert.deepEqual(forbidden, { calls: 1, waits: [],
+    result: { message: "Registry read credential refused (10000: Authentication error)", cause: "HTTP 403" } });
+  const down = await read([refuse(503, [{ code: 7003, message: "Service unavailable" }])]);
+  assert.equal(down.calls, 5);
+  assert.deepEqual(down.result, { message: "Registry read credential refused (7003: Service unavailable)", cause: "HTTP 503" });
+});
+
 test("receipt config matches release method 3372638c source/config comparison", () => {
   const source = JSON.parse(readFileSync(new URL("../../publisher/wrangler.json", import.meta.url), "utf8"));
   const checkout = "/tmp/example-source";

@@ -201,12 +201,6 @@
   line-height: 1.3;
 }
 
-.cms-data-figure__axis-labels--single {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "start";
-  text-align: center;
-}
-
 .cms-data-figure__axis-start {
   grid-area: start;
 }
@@ -214,6 +208,144 @@
 .cms-data-figure__axis-end {
   grid-area: end;
   text-align: right;
+}
+
+.cms-data-figure__numbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: last baseline;
+  gap: 0.5rem 2rem;
+}
+
+.cms-data-figure__numbers dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0;
+}
+
+.cms-data-figure__numbers dt {
+  color: var(--color-text-muted);
+}
+
+.cms-data-figure__numbers dd {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.cms-data-figure__bar-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 2rem;
+  align-items: start;
+}
+
+.cms-data-figure__bar-chart {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* The repeated class wins over the paragraph and list styles of a Post and of a Page. */
+.cms-data-figure .cms-data-figure__numbers.cms-data-figure__numbers p,
+.cms-data-figure .cms-data-figure__bar-chart.cms-data-figure__bar-chart :is(p, ul) {
+  margin: 0;
+  padding: 0;
+}
+
+.cms-data-figure__bars-unit {
+  color: var(--color-text-muted);
+}
+
+/* The names share one column, as wide as the longest of them. The bars and the values share the other. */
+.cms-data-figure__bars {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  column-gap: 0.75rem;
+  list-style: none;
+}
+
+.cms-data-figure__bars > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.cms-data-figure__bars > li > :first-child {
+  padding-block: 0.15rem;
+  line-height: 1.25;
+}
+
+/*
+ * The space for a bar and its value. The longest bar ends where the longest value still fits beside it.
+ * --room is a number of characters. It uses em, because ch is wider in bold text and would move the line and the values.
+ */
+.cms-data-figure__bars > li > :last-child {
+  --from: 0;
+  --size: var(--end);
+  --plot: calc(100% - var(--room) * 0.6em - 0.6rem);
+
+  position: relative;
+  display: block;
+  align-self: stretch;
+  align-content: center;
+  min-height: 1.75rem;
+}
+
+.cms-data-figure__bars i {
+  position: absolute;
+  inset-block: calc(50% - 0.6rem);
+  inset-inline-start: calc(var(--from) / 100 * var(--plot));
+  inline-size: calc(var(--size) / 100 * var(--plot));
+  border-radius: 0 4px 4px 0;
+  background: var(--color-data-hub-bar);
+  print-color-adjust: exact;
+}
+
+.cms-data-figure__bars .cms-data-figure__bar--below {
+  border-radius: 4px 0 0 4px;
+}
+
+.cms-data-figure__bars b {
+  position: relative;
+  z-index: 2;
+  margin-inline-start: calc(var(--end) / 100 * var(--plot) + 0.4rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The zero line of signed values, or the line of the marked value. */
+.cms-data-figure__bars--signed > li > :last-child::after,
+.cms-data-figure__bars--marked > li > :last-child::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: calc(var(--zero) / 100 * var(--plot) - 1px);
+  inline-size: 2px;
+  background: var(--color-data-hub-chart-axis);
+}
+
+/* The thin edge in the page color keeps the line clear where it crosses a bar. */
+.cms-data-figure__bars--marked > li > :last-child::before {
+  box-sizing: border-box;
+  inset-inline-start: calc(var(--mark) / 100 * var(--plot) - 2px);
+  inline-size: 4px;
+  border-inline: 1px solid var(--color-surface-page);
+  background: var(--color-text-on-surface);
+}
+
+.cms-data-figure__bars--marked b {
+  background: var(--color-surface-page);
+}
+
+.cms-data-figure__bars--marked > li:first-child {
+  font-weight: 750;
 }
 
 .cms-data-figure__chart-text,
@@ -318,6 +450,7 @@
 }
 
 .cms-data-figure__subheading {
+  text-wrap: balance;
   font-size: 1.1rem;
   font-weight: 750;
 }
@@ -353,6 +486,15 @@
 }
 
 @container (max-width: 34rem) {
+  .cms-data-figure__bars--long,
+  .cms-data-figure__bars--long > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cms-data-figure__bars--long > li > :first-child {
+    padding-block: 0.35rem 0;
+  }
+
   .cms-data-figure__scroll-cue {
     display: block;
   }
@@ -388,6 +530,18 @@
 
   .cms-data-figure__point {
     stroke: CanvasText;
+  }
+
+  .cms-data-figure__bars i {
+    background: CanvasText;
+  }
+
+  .cms-data-figure__bars--signed > li > :last-child::after {
+    background: GrayText;
+  }
+
+  .cms-data-figure__bars--marked > li > :last-child::before {
+    background: Highlight;
   }
 }
 

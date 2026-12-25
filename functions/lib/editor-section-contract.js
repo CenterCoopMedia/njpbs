@@ -217,6 +217,11 @@ function validateSection(section, blocks) {
       };
     }
     seen.add(block.id);
+    // parseBlocks checks the time itself. The same sentence as in editor-admin.ts.
+    if (section === "post" && block.hideAfter !== undefined) {
+      const reason = "A hide time is available only on Pages.";
+      return { reason, detail: `block at index ${index}: ${reason}` };
+    }
     if (!canPlaceBlock(section, block.type)) {
       return {
         reason:

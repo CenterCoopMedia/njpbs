@@ -512,7 +512,7 @@ const legalLinks: LayoutLink[] = [
   )}
 
   <footer class="site-foot" lang={language === "es" ? "en" : undefined}>
-    <div class="foot-cols">
+    <div class="foot-cols" style={`--foot-columns: ${footerCols.length}`}>
       {footerCols.map((col) => (
         <nav aria-label={col.heading}>
           <h2>{col.heading}</h2>
@@ -1005,7 +1005,11 @@ const legalLinks: LayoutLink[] = [
       max-width: 84rem;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      /* The page streams in. With a fixed number of columns, the first ones keep their place when the next ones arrive. */
+      grid-template-columns: repeat(
+        auto-fill,
+        minmax(max(150px, (100% - (var(--foot-columns) - 1) * 2rem) / var(--foot-columns) - 0.1px), 1fr)
+      );
       gap: 1.1rem 2rem;
     }
     .foot-cols h2 {
@@ -1469,4 +1473,13 @@ const legalLinks: LayoutLink[] = [
   installHtmlFrameControls(window);
   import { setupCoverageListDirectory } from "../lib/coverage-list-directory";
   document.querySelectorAll<HTMLElement>("[data-coverage-list]").forEach(setupCoverageListDirectory);
+  // The start of one audio player pauses the other one. A play event does not bubble.
+  document.addEventListener(
+    "play",
+    ({ target }) => {
+      if (!(target instanceof HTMLAudioElement)) return;
+      for (const audio of document.querySelectorAll("audio")) if (audio !== target) audio.pause();
+    },
+    true,
+  );
 </script>

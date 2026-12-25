@@ -634,7 +634,12 @@ async function registerClip(firestore, source, request, actor, uploader, now = D
   });
   if (!head) return null;
   if (head.VersionId === "null") throw problem(409, "The saved video copy is unavailable");
-  const asset = completedAsset(session, head, new Date(now).toISOString());
+  const asset = completedAsset(
+    session,
+    head,
+    new Date(now).toISOString(),
+    "The clip could not be saved. Save a new export of the range after this export expires, or change its export settings.",
+  );
   return firestore.runTransaction(async (tx) => {
     const replay = registered(await tx.get(ref));
     if (replay) return replay;
@@ -755,6 +760,7 @@ function clipHandler(action, deps = {}) {
       const wait = error?.details === WAIT_FOR_TURN;
       if (action === "register" && status >= 500 && !wait)
         logger.warn("Clip registration failed", safeStorageDiagnostic(error));
+      if (error?.reason) logger.warn("Clip request refused", { action, status, reason: error.reason });
       res.status(status).json({
         ...(wait ? WAIT_FOR_TURN : {}),
         error:

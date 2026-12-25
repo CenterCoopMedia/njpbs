@@ -4,6 +4,7 @@
 // its concept-to-concept .md links are rewritten by the rehype plugin.
 import WikiLayout from "../../layouts/WikiLayout.astro";
 import { getCollection, render } from "astro:content";
+import { formatEditorialDate } from "../../lib/editorial-date-format";
 import { idToSlug, slugToPath, dirOf, groupPublicPages, WIKI_SECTIONS } from "../../lib/wiki";
 
 export async function getStaticPaths() {
@@ -36,7 +37,9 @@ const { Content } = await render(entry);
 
 const slug = idToSlug(entry.id);
 const section = WIKI_SECTIONS.find((s) => s.dir === dirOf(entry.id));
-const verified = entry.data.verified ? new Date(entry.data.verified).toISOString().slice(0, 10) : null;
+const verified = entry.data.verified
+  ? formatEditorialDate(new Date(entry.data.verified).toISOString().slice(0, 10))
+  : null;
 const description = entry.data.description ?? `${entry.data.title ?? entry.id}, from the NJ PBS public record.`;
 ---
 

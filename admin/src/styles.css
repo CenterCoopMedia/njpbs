@@ -1557,7 +1557,8 @@
 }
 
 .media-category-list > li {
-  padding: var(--space-3);
+  padding: var(--box-padding);
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-surface);
 }
@@ -6582,6 +6583,15 @@
   min-width: 0;
 }
 
+.lifecycle-actions.panel {
+  padding: var(--box-padding);
+}
+
+/* The explanation belongs to the title, so its button stands beside it. */
+.lifecycle-actions-heading .editor-field-label-row {
+  width: fit-content;
+}
+
 .lifecycle-actions-heading {
   display: flex;
   flex-wrap: wrap;
@@ -7620,7 +7630,7 @@
 .record-editor > .assignment-panel {
   margin: 0;
   border-radius: var(--radius-control);
-  padding: var(--space-3);
+  padding: var(--box-padding);
   box-shadow: none;
 }
 

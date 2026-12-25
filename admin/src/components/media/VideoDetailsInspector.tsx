@@ -26,6 +26,7 @@ import { VideoClipSections } from "./VideoClipLinks";
 import { VideoRightsFields } from "./VideoRightsFields";
 import "./VideoDetailsInspector.css";
 import "./MediaViewerFrame.css";
+import { failureMessage } from "../../lib/upload-failure";
 
 export interface VideoDetailsEditableValues {
   name: string;
@@ -317,9 +318,7 @@ export function VideoDetailsInspector({
       setSaveMessage(
         current
           ? "This video changed. Reload its current details before saving."
-          : error instanceof Error
-            ? error.message
-            : "Video details could not be saved.",
+          : failureMessage(error, "Video details could not be saved. Your edits are still here."),
       );
     } finally {
       setSaving(false);

@@ -10,9 +10,16 @@
 // the element's state is right. Without scripting the build-time state shows. The first copy
 // on a page keeps one list and one timer, so every element changes in the same
 // pass at a boundary: a booking that ends hands its place to the next booking
-// in the same frame. Both policies allow the script by hash.
+// in the same frame. A page section with a hide time (section-hide.ts) carries
+// the script as its last child, marked data-hide-section; a passed section is
+// removed, not hidden, so neighbor styles see the page without it. One script
+// serves both because each hash takes room in the policy line, which Cloudflare
+// limits to 2,000 characters. Both policies allow the script by hash.
 export const SCHEDULE_SCRIPT = `(function () {
-  var element = document.currentScript.previousElementSibling;
+  var script = document.currentScript;
+  var section = script.hasAttribute('data-hide-section') && script.parentElement;
+  var element = section || script.previousElementSibling;
+  if (section) script.remove();
   var page = window.njpbsSchedule;
   if (!page) {
     var timer;
@@ -28,9 +35,10 @@ export const SCHEDULE_SCRIPT = `(function () {
       var next;
       page.elements.forEach(function (node) {
         var start = instant(node.dataset.startsAt);
-        var end = instant(node.dataset.endsAt);
+        var end = instant(node.dataset.hideAfter || node.dataset.endsAt);
         var valid = !Number.isNaN(start) && !Number.isNaN(end) && !(start !== undefined && end !== undefined && start >= end);
         node.hidden = !(valid && (start === undefined || now >= start) && (end === undefined || now < end));
+        if (node.hidden && node.dataset.hideAfter) node.remove();
         if (!valid) return;
         [start, end].forEach(function (time) {
           if (time !== undefined && time > now && (next === undefined || time < next)) next = time;
@@ -48,4 +56,4 @@ export const SCHEDULE_SCRIPT = `(function () {
   element.removeAttribute('data-schedule-pending');
 })();`;
 
-export const SCHEDULE_SCRIPT_HASH = "sha256-2iXQgK0tm/MZAdRGuIGYlPuE3zlK4/UiGOv/CJY676Y=";
+export const SCHEDULE_SCRIPT_HASH = "sha256-vxfP7lnMhKxc8CTP8VnBgOI+o3A2ORJMzp7aBM/SCe0=";

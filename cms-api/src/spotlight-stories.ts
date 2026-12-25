@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { archiveTitleKey } from "../../packages/content-core/src/archive-authors";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
 import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
+import { podcastShow } from "../../packages/content-core/src/spotlight-podcasts";
 import { hasServerCredential } from "./record-code";
 
 /** One published NJ Spotlight story or video. `body` is its plain text, for the search. */
@@ -63,6 +64,9 @@ export type SpotlightFeedStory = Pick<
 
 const PAGE_SIZE = 20;
 /** The years with stories, newest first, and the last change in each. */
+/** The feed of one topic. A topic without stories has no name. */
+export type SpotlightTopicFeed = { name: string; stories: SpotlightFeedStory[] };
+
 export type SpotlightSitemapYears = { year: string; modifiedAt: string }[];
 export type SpotlightSitemapStories = Pick<SpotlightStoryRow, "slug" | "modifiedAt">[];
 
@@ -86,6 +90,33 @@ export type SpotlightNewsPage = {
   lead: (Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "summary" | "image"> & { spanish: boolean })[];
   stories: (Pick<SpotlightStoryRow, "title" | "date" | "slug" | "byline" | "video"> & { spanish: boolean })[];
 };
+/** One episode as scripts/import-spotlight-podcasts.mjs saves it. */
+export type PodcastEpisodeRow = {
+  /** The ID of the podcast host. */
+  id: string;
+  /** The ID and the file size in the feed of the host. Null for an episode that this feed no longer lists. */
+  feedItem: { guid: string; bytes: number } | null;
+  title: string;
+  /** The calendar day in New Jersey. */
+  date: string;
+  /** ISO time. */
+  publishedAt: string;
+  seconds: number;
+  audio: string;
+  /** Plain text. */
+  notes: string;
+  /** The path of the episode's story on the old site. */
+  storyPath: string | null;
+};
+export type PodcastPage = {
+  total: number;
+  page: number;
+  pages: number;
+  /** `story` is the address name of the story about the episode. */
+  episodes: (Omit<PodcastEpisodeRow, "feedItem" | "storyPath"> & { story: string | null })[];
+};
+export type PodcastFeedEpisode = Omit<PodcastEpisodeRow, "feedItem" | "storyPath"> & { guid: string; bytes: number };
+const PODCAST_PAGE_SIZE = 20;
 
 /** A story as the Data Hub reads it. `labels` holds the requested topics that the story has. */
 export type SpotlightReportingStory = Pick<SpotlightStoryRow, "slug" | "title" | "publishedAt"> & {
@@ -108,6 +139,9 @@ const LEAD_SIZE = 4;
 const NEWS_PAGE_SIZE = 40;
 /** The newsroom puts each story in Spanish in this section, and no other story. */
 const SPANISH = "n IN (SELECT n FROM topic WHERE is_category AND topic = 'En Español') AS spanish";
+
+/** Takes the address name of a topic. */
+const IN_TOPIC = "n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)";
 
 /** The old feed had this many stories, and no videos. */
 const FEED_SIZE = 10;
@@ -159,6 +193,11 @@ export class SpotlightStories extends DurableObject<Env> {
       CREATE VIRTUAL TABLE IF NOT EXISTS story_text USING fts5(
         title, byline, summary, body, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2'
       );
+      CREATE TABLE IF NOT EXISTS podcast_episode (
+        show TEXT NOT NULL, id TEXT NOT NULL, guid TEXT, bytes INTEGER, title TEXT NOT NULL, date TEXT NOT NULL,
+        published_at TEXT NOT NULL, seconds INTEGER NOT NULL, audio TEXT NOT NULL, notes TEXT NOT NULL,
+        story_path TEXT, PRIMARY KEY (show, id)
+      ) WITHOUT ROWID;
     `);
   }
 
@@ -310,12 +349,14 @@ export class SpotlightStories extends DurableObject<Env> {
     return { total, pages: Math.ceil(total / PAGE_SIZE), stories, ...this.#filters };
   }
 
-  /** The newest stories, without videos. */
-  feed(): SpotlightFeedStory[] {
+  /** The newest stories, without videos: of the whole site, or of one topic. */
+  feed(slug?: string): SpotlightFeedStory[] {
     const { sql } = this.ctx.storage;
+    const inTopic = slug === undefined ? "" : `AND ${IN_TOPIC}`;
     const rows = sql.exec<Omit<SpotlightFeedStory, "topics" | "image"> & { n: number; image: string | null }>(
       `SELECT n, guid, slug, title, byline, summary, published_at AS publishedAt, modified_at AS modifiedAt, image
-        FROM story WHERE NOT video AND ${this.#double().listed} ORDER BY published_at DESC, id LIMIT ?`,
+        FROM story WHERE NOT video AND ${this.#double().listed} ${inTopic} ORDER BY published_at DESC, id LIMIT ?`,
+      ...(slug === undefined ? [] : [slug]),
       FEED_SIZE,
     );
     return [...rows].map(({ n, image, ...story }) => {
@@ -378,8 +419,7 @@ export class SpotlightStories extends DurableObject<Env> {
   /** A section and a tag with the same name are one topic. */
   topic(slug: string, page: number): SpotlightTopicPage {
     const { sql } = this.ctx.storage;
-    const from = `FROM story WHERE ${this.#double().listed}
-      AND n IN (SELECT n FROM topic JOIN topic_name USING (topic) WHERE topic_name.slug = ?)`;
+    const from = `FROM story WHERE ${this.#double().listed} AND ${IN_TOPIC}`;
     const { total } = sql.exec<{ total: number }>(`SELECT count(*) AS total ${from}`, slug).one();
     const stories = sql
       .exec<SpotlightTopicPage["stories"][number]>(
@@ -442,6 +482,12 @@ export class SpotlightStories extends DurableObject<Env> {
       .map((topic) => ({ number: numberFor(topic.slug), slug: topic.slug, name: this.#topicName(topic.slug) }));
   }
 
+  /** A topic has a feed when it has a page. A topic with only videos has an empty feed. */
+  topicFeed(slug: string): SpotlightTopicFeed {
+    const { name, total } = this.topic(slug, 1);
+    return total ? { name, stories: this.feed(slug) } : { name: "", stories: [] };
+  }
+
   /** The spelling of the section, or the most used spelling. */
   #topicName(slug: string): string {
     const [name] = this.ctx.storage.sql.exec<{ topic: string }>(
@@ -487,6 +533,56 @@ export class SpotlightStories extends DurableObject<Env> {
         `SELECT slug, modified_at AS modifiedAt FROM story WHERE substr(date, 1, 4) = ? AND ${this.#double().listed}
           ORDER BY published_at DESC, id`,
         year,
+      )
+      .toArray();
+  }
+
+  /** Replaces the episodes of one show, and returns their number. */
+  savePodcast(show: string, episodes: PodcastEpisodeRow[]): number {
+    const { sql } = this.ctx.storage;
+    this.ctx.storage.transactionSync(() => {
+      sql.exec("DELETE FROM podcast_episode WHERE show = ?", show);
+      for (const { id, feedItem, title, date, publishedAt, seconds, audio, notes, storyPath } of episodes)
+        sql.exec(
+          "INSERT INTO podcast_episode VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          ...[show, id, feedItem?.guid ?? null, feedItem?.bytes ?? null, title, date, publishedAt],
+          ...[seconds, audio, notes, oldStoryPath(storyPath)],
+        );
+    });
+    return episodes.length;
+  }
+
+  /** The number of episodes of each show. */
+  podcastTotals(): { show: string; total: number }[] {
+    return this.ctx.storage.sql
+      .exec<{ show: string; total: number }>("SELECT show, count(*) AS total FROM podcast_episode GROUP BY show")
+      .toArray();
+  }
+
+  /** One page of a show, newest episode first. */
+  podcast(show: string, page: number): PodcastPage {
+    const { sql } = this.ctx.storage;
+    const { total } = sql
+      .exec<{ total: number }>("SELECT count(*) AS total FROM podcast_episode WHERE show = ?", show)
+      .one();
+    const episodes = sql
+      .exec<PodcastPage["episodes"][number]>(
+        `SELECT e.id, e.title, e.date, e.published_at AS publishedAt, seconds, audio, notes, story.slug AS story
+          FROM podcast_episode AS e LEFT JOIN old_path ON path = story_path LEFT JOIN story USING (n)
+          WHERE show = ? ORDER BY e.published_at DESC, e.id LIMIT ? OFFSET ?`,
+        ...[show, PODCAST_PAGE_SIZE, (page - 1) * PODCAST_PAGE_SIZE],
+      )
+      .toArray();
+    return { total, page, pages: Math.ceil(total / PODCAST_PAGE_SIZE), episodes };
+  }
+
+  /** The episodes that the feed of the host lists, newest first. */
+  podcastFeed(show: string): PodcastFeedEpisode[] {
+    return this.ctx.storage.sql
+      .exec<PodcastFeedEpisode>(
+        `SELECT id, guid, bytes, title, date, published_at AS publishedAt, seconds, audio, notes
+          FROM podcast_episode WHERE show = ? AND guid IS NOT NULL ORDER BY published_at DESC, id`,
+        show,
       )
       .toArray();
   }
@@ -536,4 +632,18 @@ export async function readSpotlightStories(
     default:
       return null;
   }
+}
+
+/** scripts/import-spotlight-podcasts.mjs saves the episodes of one show here. */
+export async function handleSpotlightPodcast(
+  request: Request,
+  secret: string,
+  stories: DurableObjectNamespace<SpotlightStories>,
+): Promise<Response> {
+  if (request.method !== "POST" || !hasServerCredential(request, secret)) return new Response(null, { status: 403 });
+  const { show, episodes } = (await request.json()) as { show: string; episodes: PodcastEpisodeRow[] };
+  // An empty answer of the podcast host must not remove a show.
+  const refused = !podcastShow(show) || !episodes.length || episodes.some(({ date }) => !isDay(date));
+  const total = refused ? 0 : await stories.getByName("published").savePodcast(show, episodes);
+  return Response.json({ total }, { status: refused ? 422 : 200, headers: { "cache-control": "no-store" } });
 }

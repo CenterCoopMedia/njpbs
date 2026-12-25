@@ -840,6 +840,24 @@
   padding-inline: 0;
 }
 
+/* Live updates has no box of its own, so its parts start on the edge of the fields above it. */
+.editor-bento[data-document-outline="true"]
+  .editor-bento-card[data-panel-id="post-live-blog"]
+  > .editor-bento-card-header {
+  column-gap: 0;
+  padding-inline: 0;
+}
+.editor-bento[data-document-outline="true"]
+  .editor-bento-card[data-panel-id="post-live-blog"]
+  > .editor-bento-card-body {
+  padding-inline: 0;
+}
+.editor-bento[data-document-outline="true"]
+  .editor-bento-card[data-panel-id="post-live-blog"]
+  .editor-bento-card-body-content {
+  padding: 0;
+}
+
 .editor-bento[data-document-outline="true"] .editor-bento-card-title,
 .editor-bento[data-document-outline="true"] .editor-bento-card[data-panel-id="content"] .editor-bento-card-title {
   color: var(--color-ink);
@@ -2250,6 +2268,8 @@
   padding-top: 0;
 }
 .editor-workspace-pane-details .editor-bento-card-header {
+  /* The grip is hidden here, so a gap beside its empty column would move the title off the edge of the fields. */
+  column-gap: 0;
   padding: 0 0 8px;
 }
 .editor-workspace-pane-details .editor-bento-card-aside {
@@ -2275,9 +2295,10 @@
   padding-bottom: 0;
 }
 .editor-inspector-summary-row {
-  width: calc(100% + 12px);
-  margin-inline: -6px;
-  padding: 6px;
+  /* The label and the pencil stand on the edges of the fields; the hover box reaches past them. */
+  width: calc(100% + 24px);
+  margin-inline: -12px;
+  padding: 6px 11px;
   justify-content: flex-start;
   font-size: var(--cms-font-sm);
 }
@@ -2313,7 +2334,7 @@
 }
 .editor-field[data-toggle-presentation="inline"] {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   column-gap: 8px;
   margin: 0;

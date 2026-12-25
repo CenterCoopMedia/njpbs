@@ -211,7 +211,8 @@ file without a planned date does not have the column or the field.
 Some measures are also split into categories, such as jobs by industry. A measure can have
 up to 4 such lists. The CSV has one row for each category, with `breakdown` in the `series`
 column and the category in `label`. A `breakdown` column after `license` has the title of
-the list. The JSON has the title and the rows of each list in `release.breakdowns`. The categories do not always add up to the headline value.
+the list. The JSON has the title and the rows of each list in `release.breakdowns`. A list can also have `rowLabel`
+(what one row is, such as `County`), and `order` and `markValue`, which only change the chart on njpbs.org. The categories do not always add up to the headline value.
 A file without categories does not have these rows, the column or the field.
 
 Survey estimates can have a margin of error. The CSV then has a `margin_of_error_90` column

@@ -982,6 +982,14 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
     [editor.setBlockVisible, readOnly, homeCompositionVersion],
   );
 
+  const setHideAfter = useCallback(
+    (id: string, hideAfter: string | undefined) => {
+      if (!readOnly) editor.setHideAfter(id, hideAfter);
+    },
+    [editor.setHideAfter, readOnly],
+  );
+  const onHideAfter = section === "post" ? undefined : setHideAfter;
+
   const requestRemoveBlock = useCallback(
     (id: string, position: number) => {
       const block = blocksRef.current.find((candidate) => candidate.id === id);
@@ -1556,6 +1564,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
         onConfirmRemove={removeBlock}
         onCancelRemove={cancelRemoveBlock}
         onToggleVisible={toggleBlockVisible}
+        onHideAfter={onHideAfter}
       />
     );
   };
@@ -1631,6 +1640,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
       }}
       onRemove={(id) => requestRemoveBlock(id, editor.blocks.findIndex((block) => block.id === id) + 1)}
       onToggleVisible={toggleBlockVisible}
+      onHideAfter={onHideAfter}
     />
   );
   const pendingRowChildCount = editor.blocks.filter((block) => block.layout?.rowId === pendingRemovalId).length;

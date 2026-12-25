@@ -24,9 +24,9 @@
           "path": "site/worker-subdomain-redirects/njpbs-subdomain-redirects.js",
           "provider_sha256": "b258f17b2f356010cf2a38267fe6c2ac46edfd613219f289a8df14e7fa7ace51",
           "provider_bytes": 1180,
-          "committed_sha256": "b258f17b2f356010cf2a38267fe6c2ac46edfd613219f289a8df14e7fa7ace51",
-          "committed_bytes": 1180,
-          "recovery": "exact"
+          "committed_sha256": "8cb6547d72514c38327c17f186e945805995735a7a1f7e1a46ccf23060443f2a",
+          "committed_bytes": 1268,
+          "recovery": "reviewed-change"
         }
       ],
       "version_id": "2acb5bc1-26cd-4a0b-9bd5-523fd9f7bd9f"

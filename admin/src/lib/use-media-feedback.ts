@@ -17,6 +17,7 @@ import { HttpError } from "./functions";
 import type { MediaAssetRef } from "./media-identity";
 import { downloadMediaCommentsCsv } from "./media-comment-csv";
 import { COMMENT_FILTERS } from "./media-comment-threads";
+import { failureMessage } from "./upload-failure";
 
 const EMPTY_REVIEW: MediaReview = {
   moreLikeThis: false,
@@ -78,10 +79,6 @@ function requestId(): string {
 function mergeComments(...pages: MediaComment[][]): MediaComment[] {
   const byId = new Map(pages.flat().map((comment) => [comment.id, comment]));
   return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-}
-
-function message(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 export function useMediaFeedback(
@@ -197,7 +194,7 @@ export function useMediaFeedback(
             ...previous,
             key,
             loading: false,
-            error: message(error, "Your review could not be loaded."),
+            error: failureMessage(error, "Your review could not be loaded."),
           }));
         }
       }
@@ -266,7 +263,7 @@ export function useMediaFeedback(
             ...previous,
             key,
             loading: false,
-            loadError: message(error, "Staff comments could not be loaded."),
+            loadError: failureMessage(error, "Staff comments could not be loaded."),
           }));
         }
       }
@@ -343,7 +340,7 @@ export function useMediaFeedback(
             ? {
                 ...previous,
                 saving: false,
-                error: message(error, "Your review could not be saved."),
+                error: failureMessage(error, "Your review could not be saved."),
                 conflict: error instanceof HttpError && error.status === 409,
               }
             : previous,
@@ -396,7 +393,7 @@ export function useMediaFeedback(
             ? {
                 ...previous,
                 loadingMore: false,
-                moreError: message(error, "More comments could not be loaded."),
+                moreError: failureMessage(error, "More comments could not be loaded."),
               }
             : previous,
         );
@@ -411,7 +408,7 @@ export function useMediaFeedback(
       const result = await listMentionStaff(await getIdToken(), ref);
       setStaff({ list: result.staff, loading: false, error: "" });
     } catch (error) {
-      setStaff({ list: null, loading: false, error: message(error, "The staff list could not be loaded.") });
+      setStaff({ list: null, loading: false, error: failureMessage(error, "The staff list could not be loaded.") });
     }
   }
 
@@ -437,7 +434,7 @@ export function useMediaFeedback(
           key,
           pending: false,
           notice: "",
-          error: message(error, "Comments could not be exported. Try again."),
+          error: failureMessage(error, "Comments could not be exported. Try again."),
         });
       }
     } finally {
@@ -592,7 +589,7 @@ export function useMediaFeedback(
                   action,
                   ...(comment ? { commentId: comment.id } : {}),
                   ...(options.parentId ? { parentId: options.parentId } : {}),
-                  message: message(
+                  message: failureMessage(
                     error,
                     action === "delete"
                       ? "The comment could not be deleted."

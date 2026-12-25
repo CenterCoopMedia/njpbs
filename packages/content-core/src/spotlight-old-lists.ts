@@ -1,4 +1,5 @@
 import { archiveTopicSlug } from "./archive-topics.ts";
+import { PODCAST_SHOWS, PODCASTS_PATH } from "./spotlight-podcasts.ts";
 
 /** The sections of the old NJ Spotlight site whose topic page here has the same address name. */
 const SECTIONS = new Set(
@@ -20,7 +21,6 @@ const RENAMED_SECTIONS = new Map([
   ["espanol", "en-espanol"],
   ["hazardnj", "hazard-nj"],
   ["law-public-safety", "law-and-public-safety"],
-  // The list of all episodes.
   ["podcast", "podcasts"],
   ["science-technology", "science-and-technology"],
   ["weather-category", "weather"],
@@ -50,6 +50,11 @@ export const OLD_PAGES: ReadonlyMap<string, string> = new Map([
   ["frequently-asked-questions", "/faq/"],
   ["member-benefits", "/support/"],
   ["most-read", "/njspotlight/"],
+  ["podcast", PODCASTS_PATH],
+  ["podcasts", PODCASTS_PATH],
+  ...PODCAST_SHOWS.flatMap(({ slug, oldPaths }) =>
+    oldPaths.map((path): [string, string] => [path, `${PODCASTS_PATH}${slug}/`]),
+  ),
   ["special", "/search/spotlight-archive/"],
   ["special-report", "/search/spotlight-archive/"],
   ["video", "/watch/"],

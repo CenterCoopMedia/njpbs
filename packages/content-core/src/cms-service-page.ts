@@ -19,9 +19,9 @@ export interface CmsServiceAction extends LaunchLink {
 
 /** One part of a page that follows the saved block order. Other blocks use the shared block renderer. */
 export type CmsServiceBodyPart =
-  | { kind: "copy" | "section" | "note"; id: string; html: string }
-  | { kind: "links"; id: string; actions: CmsServiceAction[] }
-  | { kind: "cards"; id: string; cards: CmsServiceCard[] }
+  | { kind: "copy" | "section" | "note"; id: string; hideAfter?: string; html: string }
+  | { kind: "links"; id: string; hideAfter?: string; actions: CmsServiceAction[] }
+  | { kind: "cards"; id: string; hideAfter?: string; cards: CmsServiceCard[] }
   | { kind: "blocks"; blocks: PageBlock[]; preceding: PageBlock[] };
 
 export interface CmsServicePageProjection {
@@ -30,6 +30,7 @@ export interface CmsServicePageProjection {
   /** The buttons at the top of the page: the first visible block, when it is a row of buttons. */
   actions: CmsServiceAction[];
   actionsBlockId?: string;
+  actionsHideAfter?: string;
   body: CmsServiceBodyPart[];
 }
 
@@ -85,20 +86,21 @@ const sectionTextOptions = { externalLinksNewTab: true, standaloneLinkClass: "pu
 function serviceBodyParts(blocks: PageBlock[], { frame, assets }: CmsServicePageInput): CmsServiceBodyPart[] {
   const parts: CmsServiceBodyPart[] = [];
   for (const [index, block] of blocks.entries()) {
+    const owner = { id: block.id, ...(block.hideAfter === undefined ? {} : { hideAfter: block.hideAfter }) };
     if (block.type === "prose" && !block.layout) {
       if (block.data.content.content[0]?.type === "heading") {
-        parts.push({ kind: "section", id: block.id, html: renderRichText(block.data.content, sectionTextOptions) });
+        parts.push({ kind: "section", ...owner, html: renderRichText(block.data.content, sectionTextOptions) });
       } else {
         parts.push({
           kind: parts.length === 0 ? "copy" : "note",
-          id: block.id,
+          ...owner,
           html: renderRichText(block.data.content),
         });
       }
     } else if (block.type === "cta_row" && !block.layout) {
-      parts.push({ kind: "links", id: block.id, actions: actionLinks(block) });
+      parts.push({ kind: "links", ...owner, actions: actionLinks(block) });
     } else if (block.type === "card_grid" && !block.layout && frame.destinationCards) {
-      parts.push({ kind: "cards", id: block.id, cards: serviceCards(block, assets) });
+      parts.push({ kind: "cards", ...owner, cards: serviceCards(block, assets) });
     } else {
       const last = parts.at(-1);
       if (last?.kind === "blocks") last.blocks.push(block);
@@ -126,6 +128,7 @@ export function projectCmsServicePage(input: CmsServicePageInput): CmsServicePag
     summary: input.description,
     actions,
     ...(lead ? { actionsBlockId: lead.id } : {}),
+    ...(lead?.hideAfter ? { actionsHideAfter: lead.hideAfter } : {}),
     body: serviceBodyParts(lead ? blocks.slice(1) : blocks, input),
   };
 }

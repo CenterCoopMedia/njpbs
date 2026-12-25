@@ -2,6 +2,10 @@
    colors are the public site's underwriting plate values for each theme
    (site/src/styles/design-tokens.css, --color-underwriting-light-* and
    --color-underwriting-dark-*). */
+/* Without a booking there are no fields beside the list, so the list takes the whole width. */
+.underwriting-settings__no-booking {
+  grid-column: 1 / -1;
+}
 .underwriting-settings__spots {
   display: flex;
   flex-wrap: wrap;
