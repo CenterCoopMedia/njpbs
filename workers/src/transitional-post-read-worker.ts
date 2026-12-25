@@ -935,6 +935,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     const olderMarker = (gone: string) =>
       verifiedVisible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, gone);
     let currentAbsence = false;
+    let republished = false;
+    let failure = "render";
     try {
       let authority = await withdrawalAuthority(path, withdrawal, slug, verifiedVisible);
       let absenceSeen = authority.absenceSeen;
@@ -966,6 +968,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         receipt.ownedSlugs.includes(slug);
       const visible = visibleAfterWithdrawal(reply, withdrawal, slug);
       if (!visible && !currentAbsence) return olderMarker("post-tombstone-conflict");
+      republished = visible;
       const worker = createNoBuildPostWorker({
         ...dependencies,
         target,
@@ -1009,7 +1012,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (response && (visible ? [200, 301, 302, 308].includes(response.status) : response.status === 410))
         return response;
     } catch {
-      /* An accepted visible revision never falls back to an older 410. */
+      // An accepted visible revision never falls back to an older 410.
+      failure = "withdrawal-read";
+    }
+    // The CMS says that this Post is public, so one failed render or marker read is no answer yet (#1018).
+    if (republished) {
+      console.warn("republished-post-failed", { path, failure, again: !verifiedVisible });
+      if (!verifiedVisible) return resolvePostTombstone(request, path, slug, withdrawal, true);
     }
     return currentAbsence
       ? olderMarker("post-tombstone-confirmed")

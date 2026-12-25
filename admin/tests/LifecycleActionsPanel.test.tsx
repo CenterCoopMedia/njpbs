@@ -175,6 +175,26 @@ describe("LifecycleActionsPanel", () => {
     );
   });
 
+  it("asks about a hide time after a page with a dated notice is published", async () => {
+    render(<SuccessNoticeProvider routeKey="schedule">
+      <LifecycleActionsPanel
+        baseVersion={9} collection="cmsPages" documentId="schedule" status="approved"
+        canPublish canArchive canRestore canUnpublish publicationSupported
+        onPublish={async () => ({
+          document: {
+            id: "schedule",
+            version: 10,
+            blocks: [{ id: "b1", type: "headline", visible: true, data: { text: "Tonight's schedule change, Nov. 3" } }],
+          },
+          buildQueued: true,
+        })} />
+    </SuccessNoticeProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent(
+      'queued for a public build. This page says "Tonight" with the date Nov. 3. Set a time to hide it?',
+    ));
+  });
+
   it("counts only published manual Home hero slides with no description in the reminder", async () => {
     function Editor() {
       const [reloading, setReloading] = useState(false);

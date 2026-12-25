@@ -219,7 +219,7 @@ export function useReorder({
       "aria-keyshortcuts": "ArrowUp ArrowDown Escape",
       "aria-pressed": dragging === id,
       title: disabled
-        ? "Reordering is unavailable while this surface is read-only or busy."
+        ? "You cannot move items while this is read-only or busy."
         : !item || item.disabled
           ? "This item has a fixed position."
           : "Drag to move. Use Up or Down when focused.",

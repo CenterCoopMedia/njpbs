@@ -1,5 +1,11 @@
 import { formatDatasetMargin, formatDatasetValue } from "../../../packages/content-core/src/data-figure-render";
-import type { DatasetRelease, DatasetUnit } from "../../../packages/content-core/src/datasets";
+import {
+  isTableRelease,
+  type AnyDatasetRelease,
+  type DatasetRelease,
+  type DatasetTableRelease,
+  type DatasetUnit,
+} from "../../../packages/content-core/src/datasets";
 
 export interface DatasetChange {
   field: string;
@@ -13,7 +19,11 @@ export interface DatasetChange {
  * earlier version. The next dates are plans, not data, so they stay. Permission belongs to the source, so what staff
  * recorded last for the same source stays too: an earlier version must not open a file that was closed after it.
  */
-export function putBackRelease(latest: DatasetRelease, earlier: DatasetRelease, changeNote: string): DatasetRelease {
+export function putBackRelease<Release extends AnyDatasetRelease>(
+  latest: Pick<AnyDatasetRelease, "nextReviewOn" | "nextReleaseOn" | "source" | "reuse">,
+  earlier: Release,
+  changeNote: string,
+): Release {
   const { nextReviewOn, nextReleaseOn } = latest;
   return {
     ...earlier,
@@ -25,40 +35,20 @@ export function putBackRelease(latest: DatasetRelease, earlier: DatasetRelease, 
   };
 }
 
-function measured(value: number | null, unit: DatasetUnit, margin?: number): string {
+export function measured(value: number | null, unit: DatasetUnit, margin?: number): string {
   // A draft can hold an empty number.
   if (value === null || Number.isNaN(value)) return "";
   return formatDatasetValue(value, unit) + (margin === undefined ? "" : ` ± ${formatDatasetMargin(margin, unit)}`);
 }
 
-/** Every public or permission field as a name and a text, in the order of the form. Names are unique. */
-function shownFields(release: DatasetRelease): Map<string, string> {
-  const { unit, period, geography, source, reuse } = release;
-  const rows = new Map<string, string>();
-  const add = (name: string, text: string | undefined) => {
-    let key = name;
-    for (let copy = 2; rows.has(key); copy += 1) key = `${name} (${copy})`;
-    rows.set(key, text?.trim() ?? "");
-  };
-  const addPeriod = (prefix: string, value: DatasetRelease["period"]) => {
-    add(`${prefix}period`, value.label);
-    add(`${prefix}period dates`, [value.start, value.end].filter(Boolean).join(" to "));
-  };
-  const addSource = (prefix: string, value: DatasetRelease["source"]) => {
-    add(`${prefix}source`, [value.publisher, value.title].filter(Boolean).join(", "));
-    add(`${prefix}source address`, value.url);
-    add(`${prefix}source series`, value.seriesId);
-  };
-  add("Measure label", release.label);
-  add("Value", measured(release.value, unit, release.marginOfError));
-  add("Adjustment", release.adjustment.replaceAll("_", " "));
-  addPeriod("Reporting ", period);
-  add("Place", geography.label);
-  add("Place code", `${geography.level} ${geography.code}`);
-  addSource("Data ", source);
-  add("Released on", release.releasedOn);
-  add("Verified on", release.verifiedOn);
-  add("Next release date", release.nextReleaseOn);
+/** The fields of a measure alone. A table lists its own fields, and its rows are compared by code (`tableNumberChanges`). */
+function addMeasure(
+  release: DatasetRelease,
+  add: (name: string, text: string | undefined) => void,
+  addPeriod: (prefix: string, value: DatasetRelease["period"]) => void,
+  addSource: (prefix: string, value: DatasetRelease["source"]) => void,
+) {
+  const { unit } = release;
   for (const point of release.points)
     add(
       `Observation ${point.period}`,
@@ -80,6 +70,51 @@ function shownFields(release: DatasetRelease): Map<string, string> {
     add(`${prefix}note`, item.comparisonNote);
   }
   add("Chart text", release.chartText);
+}
+function addTable(release: DatasetTableRelease, add: (name: string, text: string | undefined) => void) {
+  add("Row title", release.rowLabel);
+  add("Group title", release.groupLabel);
+  release.columns.forEach((column, index) => {
+    add(`Column ${index + 1}`, `${column.label} (${column.unit.replaceAll("_", " ")})`);
+    if (release.total) add(`Total, ${column.label}`, measured(release.total.values[index], column.unit));
+    for (const group of release.groups ?? [])
+      add(`${group.name}, ${column.label}`, measured(group.values[index], column.unit));
+  });
+}
+
+/** Every public or permission field as a name and a text, in the order of the form. Names are unique. */
+function shownFields(release: AnyDatasetRelease): Map<string, string> {
+  const { period, geography, source, reuse } = release;
+  const rows = new Map<string, string>();
+  const add = (name: string, text: string | undefined) => {
+    let key = name;
+    for (let copy = 2; rows.has(key); copy += 1) key = `${name} (${copy})`;
+    rows.set(key, text?.trim() ?? "");
+  };
+  const addPeriod = (prefix: string, value: DatasetRelease["period"]) => {
+    add(`${prefix}period`, value.label);
+    add(`${prefix}period dates`, [value.start, value.end].filter(Boolean).join(" to "));
+  };
+  const addSource = (prefix: string, value: DatasetRelease["source"]) => {
+    add(`${prefix}source`, [value.publisher, value.title].filter(Boolean).join(", "));
+    add(`${prefix}source address`, value.url);
+    add(`${prefix}source series`, value.seriesId);
+  };
+  if (isTableRelease(release)) add("Table title", release.label);
+  else {
+    add("Measure label", release.label);
+    add("Value", measured(release.value, release.unit, release.marginOfError));
+    add("Adjustment", release.adjustment.replaceAll("_", " "));
+  }
+  addPeriod("Reporting ", period);
+  add("Place", geography.label);
+  add("Place code", `${geography.level} ${geography.code}`);
+  addSource("Data ", source);
+  add("Released on", release.releasedOn);
+  add("Verified on", release.verifiedOn);
+  add("Next release date", release.nextReleaseOn);
+  if (isTableRelease(release)) addTable(release, add);
+  else addMeasure(release, add, addPeriod, addSource);
   add("Method note", release.methodNote);
   add("Display rights", reuse.display);
   add("Export rights", reuse.exports);
@@ -89,7 +124,7 @@ function shownFields(release: DatasetRelease): Map<string, string> {
 }
 
 /** What readers would see change between two versions of one release, in the order of the form. */
-export function datasetChanges(from: DatasetRelease, to: DatasetRelease): DatasetChange[] {
+export function datasetChanges(from: AnyDatasetRelease, to: AnyDatasetRelease): DatasetChange[] {
   const before = shownFields(from);
   const after = shownFields(to);
   return [...new Set([...after.keys(), ...before.keys()])]
