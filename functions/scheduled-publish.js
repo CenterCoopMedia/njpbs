@@ -863,7 +863,9 @@ const onScheduledPublish = onSchedule(
     // It publishes the same records as cmsSaveContent, so it needs the same memory.
     memory: "512MiB",
   },
-  async (event) => createScheduledPublishRunner()(event),
+  async () => {
+    await createScheduledPublishRunner()();
+  },
 );
 
 module.exports = {
