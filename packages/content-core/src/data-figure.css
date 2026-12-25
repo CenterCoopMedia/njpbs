@@ -340,8 +340,11 @@
   background: var(--color-text-on-surface);
 }
 
+/* The values share one column after the plot, so the line never passes behind a value. */
 .cms-data-figure__bars--marked b {
-  background: var(--color-surface-page);
+  display: block;
+  margin-inline-start: calc(var(--plot) + 0.4rem);
+  text-align: end;
 }
 
 .cms-data-figure__bars--marked > li:first-child {
