@@ -648,11 +648,6 @@ describe("ContentTab", () => {
           ],
         },
       });
-      expect(screen.getByText("Draft autosaved.")).toBeTruthy();
-      fireEvent.change(screen.getByDisplayValue("Autosaved headline"), {
-        target: { value: "Another edit" },
-      });
-      await act(async () => { await vi.advanceTimersByTimeAsync(500); });
       expect(screen.queryByText("Draft autosaved.")).toBeNull();
     } finally {
       cleanup();
@@ -2876,6 +2871,25 @@ describe("ContentTab records (cmsPosts)", () => {
     expect(
       functionsMocks.cmsSaveContent.mock.calls[1]![1].baseVersion,
     ).toBe(4);
+  });
+
+  it("lists only the fields that differ in the review of a Post with empty fields", async () => {
+    // Fields that the form fills in, such as the editorial date, are no difference.
+    const block = createBlock("prose", "story-1");
+    const original = { id: "post-1", type: "post", title: "Original Post", status: "draft", version: 3,
+      blocks: [block] };
+    mockFoundContent(original);
+    functionsMocks.cmsSaveContent.mockRejectedValue(new HttpError(409, "This document changed since you opened it.", { versionConflict: true }));
+    render(<MemoryRouter><ContentTab principal={siteWideEditor} surface={{ kind: "record", record: "post", id: "post-1" }} /></MemoryRouter>);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Post title" }), { target: { value: "Local title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText(/Someone else saved this record/);
+    // The store returns the keys of a block in another order.
+    mockFoundContent({ ...original, version: 4,
+      blocks: [Object.fromEntries(Object.entries(block).reverse())] });
+    fireEvent.click(screen.getByRole("button", { name: "Save anyway, overwriting their changes" }));
+    const review = await screen.findByRole("dialog", { name: "This content changed while you were editing" });
+    expect(within(review).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Post title"]);
   });
 
   it.each(["draft", "published"] as const)("keeps local Post text when the latest %s became a live blog", async location => {

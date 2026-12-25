@@ -674,7 +674,7 @@ function AuthorProfilesSurface() {
           </div>
 
           {conflict ? (
-            <InlineMessage tone="warning" title="Someone else changed this profile">
+            <InlineMessage tone="warning" title="This profile changed after you opened it">
               Your copy is out of date, so nothing was saved. Reload the list and open the profile again to see the
               current text.
               <div className="author-profile-conflict-actions">

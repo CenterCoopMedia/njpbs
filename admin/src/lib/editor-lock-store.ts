@@ -225,6 +225,7 @@ export const editorLockClient: EditorLockClient = {
       return await runTransaction(db, async (transaction) => {
         const reference = lockRef(surfaceKey);
         const snapshot = await transaction.get(reference);
+        let replacesOwnSession = false;
         if (snapshot.exists()) {
           const current = parseEditorLock(snapshot.data());
           if (
@@ -240,16 +241,20 @@ export const editorLockClient: EditorLockClient = {
             current.surfaceKey === surfaceKey &&
             !(current.ownerId === actor.id && current.sessionId === sessionId)
           ) {
-            if (options?.force !== true && options?.observedStale !== true) {
+            replacesOwnSession = current.ownerId === actor.id && current.sessionId === options?.endedSessionId;
+            if (options?.force !== true && options?.observedStale !== true && !replacesOwnSession) {
               return { status: "blocked" as const, lock: current };
             }
             // A non-forced stale replacement is still authorized against request.time by the
             // Firestore rule. Retain the fresh transaction read so a denied write can return to
             // the blocked state instead of degrading the whole presence service to fail-open.
-            if (options?.force !== true) serverRejectedLock = current;
+            if (options?.force !== true && !replacesOwnSession) serverRejectedLock = current;
           }
         }
-        transaction.set(reference, lockWrite(surfaceKey, actor, sessionId, options?.force));
+        transaction.set(
+          reference,
+          lockWrite(surfaceKey, actor, sessionId, options?.force === true || replacesOwnSession),
+        );
         return {
           status: "acquired" as const,
           lock: localLock(surfaceKey, actor, sessionId, wallNowMs, observedAtMs),

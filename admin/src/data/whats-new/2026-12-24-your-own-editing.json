@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Your own editing comes back after a reload",
+  "body": "When you reload a page that you are editing, Boardwalk opens it for you again and does not ask you to take over from yourself, also when the connection was lost. The notice about recovered changes says that the changes are your own. If you continue in another tab or on another device, Boardwalk says so and names no other person. The page stays still when Boardwalk saves your draft. When you review a save that would replace a newer version, the list shows only the fields that differ.",
+  "prs": []
+}

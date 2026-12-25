@@ -4940,7 +4940,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     expect(locks.client.claim).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByText(
-        "Save is disabled until this tab reserves the editor.",
+        "You can save in a moment, when this is ready for you to edit.",
       ),
     ).toBeNull();
   });
@@ -5029,7 +5029,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     );
     expect(await screen.findByRole("textbox", { name: "Post title" })).toBeInTheDocument();
     expect(locks.client.subscribe).toHaveBeenCalled();
-    expect(screen.queryAllByText("Editing presence is unavailable")).toHaveLength(warnings);
+    expect(screen.queryAllByText("We cannot see whether someone else is editing this")).toHaveLength(warnings);
   });
 
   it("keeps a dirty lease across an actor display-name refresh", async () => {
@@ -5088,9 +5088,9 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
         surface={{ kind: "page", pageId: "home", section: "home" }}
       />,
     );
-    expect(await screen.findByLabelText("Reserving this editor")).toBeInTheDocument();
-    expect(screen.queryByText("The previous editing session expired")).toBeNull();
-    expect(await screen.findByText("The previous editing session expired", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByLabelText("Opening this for you to edit")).toBeInTheDocument();
+    expect(screen.queryByText("Nobody is editing this any more")).toBeNull();
+    expect(await screen.findByText("Nobody is editing this any more", {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
   it("does not let a stale claim release a newer lease after returning", async () => {
@@ -5314,7 +5314,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     ).toBeNull();
     expect(
       screen.getByText(
-        "Your role cannot take another editor’s active session, so asking is the way in.",
+        "Your role cannot take over from someone who is still editing. Ask them to hand it over.",
       ),
     ).toBeTruthy();
   });
@@ -5374,7 +5374,8 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       } else {
         expect(saveRecord.mock.calls[1]![1]).toMatchObject({ title: "Retained unsaved work", version: 4 });
       }
-      expect(await screen.findByText("Draft autosaved.")).toBeVisible();
+      // The save reports itself. A line above the editor moved the text under the cursor.
+      expect(screen.queryByText("Draft autosaved.")).toBeNull();
     } finally {
       cleanup();
       intervals.mockRestore();
@@ -5535,7 +5536,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     );
 
     expect(
-      await screen.findByText("You are editing this in another tab or window"),
+      await screen.findByText("You are editing this in another tab, window or device"),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Take over editing" }),
@@ -5559,7 +5560,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("You are editing this in another tab or window")).toBeTruthy();
+    expect(await screen.findByText("You are editing this in another tab, window or device")).toBeTruthy();
     const band = await screen.findByLabelText("Publication status");
     expect(band).toHaveTextContent("Version 4 · Draft");
     expect(within(band).getByText("Public site")).toBeTruthy();
@@ -5595,7 +5596,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     expect(screen.getByText("Checking whether someone else is editing")).toBeTruthy();
 
     act(() => answer?.(courtesyLock("c", "Casey Contributor")));
-    expect(await screen.findByText("You are editing this in another tab or window")).toBeTruthy();
+    expect(await screen.findByText("You are editing this in another tab, window or device")).toBeTruthy();
     expect(screen.getAllByLabelText("Publication status")).toHaveLength(1);
   });
 
@@ -5694,7 +5695,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     act(() => locks.emit(courtesyLock("fixture-editor", "Jordan Editor")));
     expect(
       await screen.findByText(
-        /another session took over while this tab’s save is finishing/i,
+        /Editing moved to another place while your save is finishing here/,
       ),
     ).toBeTruthy();
     expect(screen.getByDisplayValue("Unsaved local headline")).toBeTruthy();
@@ -5872,7 +5873,7 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     await waitFor(() => expect(locks.client.release).toHaveBeenCalledTimes(1));
     clickWorkspaceAction("Home page");
     expect(
-      await screen.findByText("You are editing this in another tab or window"),
+      await screen.findByText("You are editing this in another tab, window or device"),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Take over editing" }));
     await waitFor(() => expect(claim.mock.calls.length).toBeGreaterThan(1));
@@ -6077,8 +6078,37 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
     expect(
       screen.getByText("Recovered your unsaved changes"),
     ).toBeTruthy();
+    expect(screen.getByText(/These are your own changes.*when Jordan Editor took over/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss this notice" }));
     expect(screen.queryByText("Recovered your unsaved changes")).toBeNull();
+  });
+
+  it("does not name a person as somebody else when they continued on another device", async () => {
+    globalThis.localStorage.clear();
+    const locks = fakeEditorLockClient();
+    const workspace = () => (
+      <MemoryRouter>
+        <EditorWorkspace
+          principal={admin}
+          editorLockActor={lockActor}
+          editorLockClient={locks.client}
+          loadPage={storedPage}
+          surface={{ kind: "page", pageId: "home", section: "home" }}
+        />
+      </MemoryRouter>
+    );
+    const first = render(workspace());
+    fireEvent.change(await findHeadingField(), { target: { value: "Typed at the desk" } });
+    await waitFor(() => expect(locks.currentLock()?.ownerId).toBe(lockActor.id));
+    act(() => locks.emit(courtesyLock(lockActor.id, lockActor.name)));
+    expect(await screen.findByText("You continued this in another tab, window or device")).toBeTruthy();
+    await act(async () => { first.unmount(); });
+    render(workspace());
+
+    expect(await screen.findByDisplayValue("Typed at the desk")).toBeTruthy();
+    const notice = screen.getByText(/These are your own changes/);
+    expect(notice).toHaveTextContent("when you continued in another tab, window or device");
+    expect(notice).not.toHaveTextContent(lockActor.name);
   });
 
   it("recovers displaced page metadata without blanking the page's blocks", async () => {

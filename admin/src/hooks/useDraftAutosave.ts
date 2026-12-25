@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-
-type AutosaveState = "idle" | "saving" | "saved" | "error";
+import { useEffect, useRef } from "react";
 
 export function useDraftAutosave({
   identity,
@@ -19,10 +17,9 @@ export function useDraftAutosave({
   draftKey(): string | null;
   save(): Promise<boolean>;
   intervalMs?: number;
-}): AutosaveState {
+}): void {
   const current = useRef({ enabled, saving, savedVersion, draftKey, save });
   current.current = { enabled, saving, savedVersion, draftKey, save };
-  const [state, setState] = useState<AutosaveState>("idle");
 
   useEffect(() => {
     let stopped = false;
@@ -40,7 +37,6 @@ export function useDraftAutosave({
     };
     window.addEventListener("offline", offline);
     window.addEventListener("online", reconnected);
-    setState("idle");
     const timer = setInterval(() => {
       const editor = current.current;
       if (stopped || inFlight || !online || navigator.onLine === false || !editor.enabled || editor.saving) return;
@@ -60,15 +56,11 @@ export function useDraftAutosave({
       const attempt = { key, version: editor.savedVersion, connection, failed: false };
       attempted = attempt;
       inFlight = true;
-      setState("saving");
       void (async () => {
         try {
-          const saved = await editor.save();
-          attempt.failed = !saved;
-          if (!stopped) setState(saved ? "saved" : "error");
+          attempt.failed = !(await editor.save());
         } catch {
           attempt.failed = true;
-          if (!stopped) setState("error");
         } finally {
           inFlight = false;
         }
@@ -81,6 +73,4 @@ export function useDraftAutosave({
       window.removeEventListener("online", reconnected);
     };
   }, [identity, intervalMs]);
-
-  return state;
 }
