@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { firebaseAdminRuntime } from "../../site/scripts/firebase-admin-runtime";
 import { readPublicArtifactContentFromDatabase } from "../../site/src/lib/cms-loader";
+import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 
 const commitSha = "a".repeat(40);
 const operationId = "11111111111111111111";
@@ -20,7 +21,10 @@ beforeAll(() => {
 });
 afterAll(async () => { if (app) await firebaseAdminRuntime.deleteApp(app); });
 beforeEach(async () => {
-  await firestore.recursiveDelete(firestore.collection("cmsPages"));
+  await clearEmulatorFirestore(
+    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${firestore.projectId}/databases/(default)/documents`,
+    { method: "DELETE" }, firestore,
+  );
   const created = await firestore.doc("cmsPages/home").set({ title: "Retained source", status: "draft", version: 7, blocks: [] });
   cutoffAt = created.writeTime;
   reservation = { schemaVersion: 1, buildBatchId, generation: 279, commitSha, status: "reserved",
@@ -40,6 +44,21 @@ it.each([60_001, 10 * 60_000, 60 * 60_000])("reads the same background reservati
   expect(read.pages).toEqual([{ id: "home", title: "Retained source", status: "draft", version: 7, blocks: [] }]);
   const retained = (await firestore.doc(`cmsPublishQueue/${operationId}/backgroundPreparation/${contextDigest}`).get()).data()!;
   expect(retained.reservation.cutoffAt.isEqual(cutoffAt)).toBe(true);
+});
+
+it("reads the small files of a photo from its library record, and nothing else of that record", async () => {
+  const hash = "e".repeat(64), folder = "https://media.njpbs.org/cms-media/general/photo";
+  const photo = { url: `${folder}/${hash}.webp`, mimeType: "image/webp", width: 1920, height: 1080, altText: "" };
+  const thumbnails = [{ url: `${folder}/thumbs/${hash}-w480.webp`, width: 480, height: 270 }];
+  await firestore.doc("media_assets_public/photo").set(photo);
+  await firestore.doc("media_assets/photo").set({ ...photo, animated: false, thumbnails, note: "Private note" });
+  const publishedAt = "2026-08-14T19:00:00.000Z";
+  const saved = await firestore.doc("cmsPosts/story").set({ status: "published", publishAt: publishedAt, published: { blocks: [], publishedAt,
+    publishedBy: "editor", sourceVersion: 1, metadata: { type: "post", title: "Story", slug: "story", locale: "en", tags: [], credits: [],
+      editorialDateSource: "firstPublish", firstPublishedAt: publishedAt, heroImage: "photo", heroImageAlt: "A photo" } } });
+  await firestore.doc(`cmsPublishQueue/${operationId}/backgroundPreparation/${contextDigest}`).update({ "reservation.cutoffAt": saved.writeTime,
+    "reservation.reservedAt": saved.writeTime });
+  expect((await readBackground(60_001)).assets).toEqual([{ id: "photo", ...photo, thumbnails }]);
 });
 
 it("refuses an expired or future background cutoff", async () => {

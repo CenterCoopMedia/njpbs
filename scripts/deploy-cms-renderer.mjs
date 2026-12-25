@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { cmsTarget } from "./lib/cms-target.mjs";
 import { prepareDevPreviewRenderer, preparePreviewRenderer } from "./prepare-preview-renderer.mjs";
 import { repeatNetworkFault } from "./lib/network-fault.mjs";
@@ -98,6 +99,8 @@ try {
       config.containers[0].image = registryImage;
       delete config.containers[0].image_build_context;
       writeFileSync(prepared.configPath, JSON.stringify(config));
+      // deploy-cms.mjs builds the image early and answers when the steps before the renderer succeeded.
+      if ((await text(process.stdin)) !== "deploy") throw new Error("Not deployed: an earlier step failed");
     },
     async deploy() {
       const secrets = join(prepared.directory, "secrets.json");

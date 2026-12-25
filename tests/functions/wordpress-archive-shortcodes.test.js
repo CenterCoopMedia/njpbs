@@ -24,15 +24,16 @@ const photo = (postId, path, fields = {}) => ({
   excerpt: "", guid: "", parentPostId: null, meta: {}, ...fields,
 });
 
-function convert(target, others = [], more = {}) {
+function convert(target, others = [], { oldFiles, ...more } = {}) {
   const rows = [target, ...others];
   const stories = rows.filter(row => row.kind === "story");
   const media = mediaIndex(rows.filter(row => row.kind === "attachment").map(row => ({
     assetId: `asset-${row.postId}`, kind: "image", sourceUrl: row.attachmentUrl,
     publicUrl: `https://media.example.org/${row.postId}.jpg`, altText: "", description: row.excerpt,
   })));
-  const links = linkIndex({ stories, slugs: new Map(stories.map(row => [row.postId, row.slug])), media });
-  return convertStory(target, { source: "example-news", lookup: storyLookup(rows), media, links, ...more });
+  const lookup = storyLookup(rows);
+  const links = linkIndex({ stories, slugs: new Map(stories.map(row => [row.postId, row.slug])), media, lookup, oldFiles });
+  return convertStory(target, { source: "example-news", lookup, media, links, ...more });
 }
 
 it("turns NJ Spotlight shortcodes into the blocks their page shows", () => {
@@ -131,6 +132,31 @@ it("reads the first row of a table head as its column names", () => {
   }));
   expect(report.issues).toEqual([]);
   expect(blocks[0]).toMatchObject({ type: "data_table", data: { csv: '"Household","Income"\n"1","$1,775"' } });
+});
+
+it("shows the player of an old YouTube code", () => {
+  const { blocks, report } = convert(story("1", {
+    html: '<strong>WATCH VIDEO:</strong>\n\n[youtube src="-AbC123xYz_#!"] \n\n<em>A rehearsal.</em>\n[youtube src="AbC123xYz_0"]',
+  }));
+  expect(report.issues).toEqual([]);
+  expect(blocks.map(({ type, data }) => [type, data.url])).toEqual([
+    ["prose", undefined],
+    ["embed", "https://www.youtube-nocookie.com/embed/-AbC123xYz_"],
+    ["prose", undefined],
+    ["embed", "https://www.youtube-nocookie.com/embed/AbC123xYz_0"],
+  ]);
+});
+
+it("leaves out a player in the text that repeats the page's own video", () => {
+  const html = '<p>Text.</p><iframe src="http://video.pbs.org/partnerplayer/v1LIcZ2-mdm8vCLI_oa-rw%3D%3D/?start=0"></iframe>' +
+    '\n\n[youtube src="Dkl1GdUPcmg"]';
+  const types = (own) => convert(story("1", { postType: "njt_video", html, meta: { _coveam_cove_player_id: own } }))
+    .blocks.map(({ type }) => type);
+  expect(types("2365407926")).toEqual(["prose", "embed"]);
+  expect(types("2315761060")).toEqual(["prose", "embed"]);
+  // Another video, or none, at the top: the text keeps both.
+  expect(types("3000000001")).toEqual(["prose", "embed", "embed"]);
+  expect(types(undefined)).toEqual(["prose", "embed", "embed"]);
 });
 
 it("shows a link in place of a player that publishing refuses", () => {
@@ -366,6 +392,20 @@ it("says in one line that a chart of the old site is gone when the story has not
   const text = (html) => JSON.stringify(convert(story("1", { html, permalink: "https://www.njspotlightnews.org/2017/11/results/" })).blocks).match(/"text":"[^"]*"/g);
   expect(text(chart)).toEqual(['"text":"This chart is no longer available."']);
   expect(text(`<p>Results by county.</p>${chart}`)).toEqual(['"text":"Results by county."']);
+});
+
+it("leads a file address of the site before 2020 to a copy, and keeps only the words when no copy exists", () => {
+  const copy = "https://web.archive.org/web/20120105000000/http://www.njspotlight.com/assets/12/0104/2";
+  const file = (number, words) => `<a href="/assets/12/0104/${number}">${words}</a>`;
+  const { blocks } = convert(story("1", { permalink: "https://www.njspotlightnews.org/2012/01/a-bill/", html:
+    `<p>${file(1, "our copy")} ${file(2, "web archive")} ${file(3, "lost")} ${file(4, "unknown")} <a href="https://assets.njspotlight.com/assets/12/0104/1">other host</a></p>` }),
+  [photo("9", "2012/01/bill.pdf", { guid: "/assets/12/0104/1" })],
+  { oldFiles: new Map([["/assets/12/0104/2", copy], ["/assets/12/0104/3", null]]) });
+  const { content } = blocks[0].data.content.content[0];
+  expect(content.map(({ text }) => text).join("")).toBe("our copy web archive lost unknown other host");
+  expect(content.filter(({ marks }) => marks).map(({ text, marks }) => [text, marks[0].attrs.href])).toEqual([
+    ["our copy", "https://media.example.org/9.jpg"], ["web archive", copy],
+    ["unknown", "https://www.njspotlightnews.org/assets/12/0104/4"], ["other host", "https://media.example.org/9.jpg"]]);
 });
 
 it("drops a first line that only repeats the byline", () => {

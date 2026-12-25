@@ -1078,6 +1078,7 @@ connectVideoTransfers({
       });
     return hidden.length ? JSON.stringify(hidden) : "";
   },
+  landedVideos: (sourceId) => receipts.filter((receipt) => receipt.asset && receipt.sourceId === sourceId).length,
   loadShellRows: () => shellRows.catch(() => (shellRows = importShellRows())),
   hasUnsavedWork: () =>
     [...queues.values()].some((queue) => queue.hasUnsavedWork()) ||

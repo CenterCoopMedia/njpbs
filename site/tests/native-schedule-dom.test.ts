@@ -11,7 +11,7 @@ import {
   resolveScheduleToolbarSticky,
   updateScheduleDateGridVisibility,
   updateScheduleSearch,
-  updateScheduleNowLine,
+  updateScheduleNow,
 } from "../src/lib/native-schedule-dom.ts";
 
 function activateInitialScheduleState(
@@ -68,8 +68,6 @@ function mount(): HTMLElement {
         <section data-schedule-day-panel data-schedule-date="2026-07-10">
           <div data-schedule-timeline>
             <button data-program-details data-program-title="Stale listing">Stale listing</button>
-            <div data-schedule-now-line aria-hidden="true" hidden><span data-schedule-now-label></span></div>
-            <div data-schedule-primetime></div>
           </div>
           <div data-schedule-empty-state hidden>Listings temporarily unavailable</div>
           <ol class="schedule-kids__list"><li>Kids listing</li></ol>
@@ -84,8 +82,6 @@ function mount(): HTMLElement {
       </section>
       <template data-schedule-day-template data-schedule-date="2026-07-10" data-schedule-date-label="Friday, July 10" data-schedule-count="39 programs">
         <section data-schedule-day-panel data-schedule-date="2026-07-10">
-          <div data-schedule-now-line aria-hidden="true" hidden><span data-schedule-now-label></span></div>
-          <div data-schedule-primetime></div>
           <button
             class="schedule-program"
             data-program-details
@@ -103,8 +99,6 @@ function mount(): HTMLElement {
       </template>
       <template data-schedule-day-template data-schedule-date="2026-07-11" data-schedule-date-label="Saturday, July 11" data-schedule-count="40 programs">
         <section data-schedule-day-panel data-schedule-date="2026-07-11">
-          <div data-schedule-now-line aria-hidden="true" hidden><span data-schedule-now-label></span></div>
-          <div data-schedule-primetime></div>
           <button
             class="schedule-program"
             data-program-details
@@ -460,30 +454,56 @@ describe("native schedule DOM adapter", () => {
     );
   });
 
-  it("shows the visual now line only on the active Eastern date", () => {
+  const mountRows = () => {
     const root = mount();
-    const line = root.querySelector<HTMLElement>("[data-schedule-now-line]")!;
+    // Times in minutes after midnight, with ten minutes of nothing before 8 p.m.
+    const rows = [
+      ["news", 1140, 1190, ""],
+      ["nature", 1200, 1260, "data-schedule-primetime"],
+      ["nova", 1260, 1320, "data-schedule-primetime"],
+    ] as const;
+    for (const panel of [
+      root.querySelector("[data-schedule-panel-host] [data-schedule-day-panel]")!,
+      ...Array.from(root.querySelectorAll("template"), (day) =>
+        day.content.querySelector("[data-schedule-day-panel]")!,
+      ),
+    ])
+      panel.innerHTML = `<ol>${rows
+        .map(
+          ([id, start, end, prime]) =>
+            `<li data-start="${start}" data-end="${end}" ${prime}><button id="${id}" data-program-details></button></li>`,
+        )
+        .join("")}</ol>`;
+    return root;
+  };
+  const current = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll('[data-schedule-panel-host] [aria-current="time"]'), ({ id }) => id);
 
-    expect(updateScheduleNowLine(root, "2026-07-10", new Date("2026-07-11T00:17:00Z"))).toBe(true);
-    expect(line.hidden).toBe(false);
-    expect(line.getAttribute("aria-hidden")).toBe("true");
-    expect(line.style.getPropertyValue("--schedule-now-minute")).toBe("");
-    expect(line.style.getPropertyValue("--start")).toBe("1217.0");
-    expect(line.querySelector("[data-schedule-now-label]")?.textContent).toBe("8:17 p.m. · Now");
+  it("marks only the program on air, and only on the active Eastern date", () => {
+    const root = mountRows();
+    expect(updateScheduleNow(root, "2026-07-10", new Date("2026-07-11T00:17:00Z"))?.id).toBe("nature");
+    expect(current(root)).toEqual(["nature"]);
+    // The next program takes the mark at the minute it starts.
+    expect(updateScheduleNow(root, "2026-07-10", new Date("2026-07-11T01:00:00Z"))?.id).toBe("nova");
+    expect(current(root)).toEqual(["nova"]);
+    // Between two programs nothing is on air, and the last one is still the place to look.
+    expect(updateScheduleNow(root, "2026-07-10", new Date("2026-07-10T23:55:00Z"))?.id).toBe("news");
+    expect(current(root)).toEqual([]);
 
-    expect(updateScheduleNowLine(root, "2026-07-11", new Date("2026-07-11T00:17:00Z"))).toBe(false);
-    expect(line.hidden).toBe(true);
+    updateScheduleNow(root, "2026-07-10", new Date("2026-07-11T00:17:00Z"));
+    expect(updateScheduleNow(root, "2026-07-11", new Date("2026-07-11T00:17:00Z"))).toBeNull();
+    expect(current(root)).toEqual([]);
   });
 
-  it("chooses the current day now target and selected-day primetime target", () => {
-    const root = mount();
-    const nowTarget = resolveJumpToNowTarget(root, ["2026-07-10", "2026-07-11"], new Date("2026-07-11T00:17:00Z"));
+  it("chooses the program on air and the first primetime program as targets", () => {
+    const root = mountRows();
+    const nowTarget = resolveJumpToNowTarget(root, ["2026-07-10", "2026-07-11"], new Date("2026-07-11T01:05:00Z"));
     expect(nowTarget?.date).toBe("2026-07-10");
-    expect(nowTarget?.element.matches("[data-schedule-now-line]")).toBe(true);
+    expect(nowTarget?.element.id).toBe("nova");
 
     const primeTarget = resolvePrimetimeTarget(root, "2026-07-11");
     expect(primeTarget?.date).toBe("2026-07-11");
-    expect(primeTarget?.element.matches("[data-schedule-primetime]")).toBe(true);
+    expect(primeTarget?.element.querySelector("button")?.id).toBe("nature");
   });
 
   it("uses smooth scrolling only when motion is allowed", () => {

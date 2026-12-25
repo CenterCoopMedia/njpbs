@@ -6,12 +6,10 @@ import type {
 import {
   PRIMETIME_END_MINUTE,
   PRIMETIME_START_MINUTE,
-  buildScheduleHourMarks,
   buildScheduleRows,
   formatScheduleDateLabel,
   formatScheduleRange,
   formatScheduleTime,
-  scheduleDayLengthMinutes,
   scheduleLocalHourMinute,
 } from "../lib/schedule-timeline";
 import {
@@ -31,8 +29,6 @@ const kidsListings = filterKidsListings(kidsDay.entries);
 const hasListings = dayState.kind === "ready" && rows.length > 0;
 const hasKidsListings = kidsListings.length > 0;
 const dateLabel = formatScheduleDateLabel(broadcastDay.date);
-const hourMarks = buildScheduleHourMarks(broadcastDay.date);
-const dayLengthMinutes = scheduleDayLengthMinutes(broadcastDay.date);
 const primetimeStartMinute =
   scheduleLocalHourMinute(broadcastDay.date, PRIMETIME_START_MINUTE / 60);
 const primetimeEndMinute =
@@ -44,20 +40,10 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
   ...(listing.closedCaptions ? ["CC"] : []),
 ].join(" · ");
 
-// Every page carries 31 copies of this panel, about 1,100 program slots in all
-// (#1480). Slots therefore carry minutes only (--start, --length, and --gap to
-// the next start when one follows) and no class names below the button. The
-// NativeSchedule styles turn minutes into desktop and mobile pixels and select
-// the slot parts by position.
-const minutes = (value: number) => String(Math.round(value * 100) / 100);
-const slotStyle = (startMinute: number, durationMinutes: number, nextStartMinute: number | null) =>
-  [
-    `--start:${minutes(startMinute)}`,
-    `--length:${minutes(durationMinutes)}`,
-    ...(nextStartMinute !== null && nextStartMinute > startMinute
-      ? [`--gap:${minutes(nextStartMinute - startMinute)}`]
-      : []),
-  ].join(";");
+// Every page carries a copy of this panel for each day, about 1,100 program
+// slots in all (#1480). Slots therefore carry only their minutes (data-start and
+// data-end, which mark the program on air) and no class names below the button.
+// The NativeSchedule styles select the slot parts by position.
 ---
 
 <section
@@ -75,77 +61,49 @@ const slotStyle = (startMinute: number, durationMinutes: number, nextStartMinute
     class="schedule-timeline"
     data-schedule-timeline
     aria-label={`NJ PBS schedule timeline for ${dateLabel}`}
-    style={`--day-length:${minutes(dayLengthMinutes)}`}
     hidden={!hasListings}
   >
-    <div class="schedule-time-rail" aria-hidden="true">
+    <ol class="schedule-program-list">
       {
-        hourMarks.map((mark) => (
-          <div
-            class="schedule-hour-mark"
-            style={`--start:${minutes(mark.minute)}`}
-          >
-            <span>{mark.label}</span>
-          </div>
-        ))
+        rows.map(({ listing, startMinute, durationMinutes }) => {
+          const range = formatScheduleRange(listing);
+          const meta = programMeta(listing, durationMinutes);
+          return (
+            <li
+              data-start={startMinute}
+              data-end={startMinute + durationMinutes}
+              data-schedule-primetime={startMinute < primetimeEndMinute && startMinute + durationMinutes > primetimeStartMinute ? "" : undefined}
+            >
+              <button
+                class="schedule-program"
+                type="button"
+                data-program-details
+                data-program-title={listing.title}
+                data-program-episode={listing.episodeTitle}
+                data-program-time={range}
+                data-program-meta={meta}
+                data-program-description={listing.description}
+                data-program-episode-description={listing.episodeDescription}
+                aria-label={`Program details for ${listing.title}, ${range}`}
+              >
+                <span>
+                  <time datetime={listing.startsAt}>{formatScheduleTime(listing.startsAt)}</time>{" "}
+                  <span>{durationMinutes} min</span>
+                </span>
+                {" "}<span>
+                  <strong>{listing.title}</strong>{" "}
+                  {listing.episodeTitle && <span>{listing.episodeTitle}</span>}
+                </span>
+                <span aria-label="Program features" data-pagefind-ignore>
+                  {listing.hd && <span>HD</span>}
+                  {listing.closedCaptions && <span>CC</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })
       }
-    </div>
-    <div class="schedule-lane">
-      <div
-        class="schedule-primetime-band"
-        data-schedule-primetime
-        aria-hidden="true"
-        style={`--start:${minutes(primetimeStartMinute)};--length:${minutes(primetimeEndMinute - primetimeStartMinute)}`}
-      >
-        <span>Primetime</span>
-      </div>
-      <ol class="schedule-program-list">
-        {
-          rows.map(({ listing, startMinute, durationMinutes }, index) => {
-            const nextStartMinute = rows[index + 1]?.startMinute ?? null;
-            const range = formatScheduleRange(listing);
-            const meta = programMeta(listing, durationMinutes);
-            return (
-              <li style={slotStyle(startMinute, durationMinutes, nextStartMinute)}>
-                <button
-                  class="schedule-program"
-                  type="button"
-                  data-program-details
-                  data-program-title={listing.title}
-                  data-program-episode={listing.episodeTitle}
-                  data-program-time={range}
-                  data-program-meta={meta}
-                  data-program-description={listing.description}
-                  data-program-episode-description={listing.episodeDescription}
-                  aria-label={`Program details for ${listing.title}, ${range}`}
-                >
-                  <span>
-                    <time datetime={listing.startsAt}>{formatScheduleTime(listing.startsAt)}</time>{" "}
-                    <span>{durationMinutes} min</span>
-                  </span>
-                  {" "}<span>
-                    <strong>{listing.title}</strong>{" "}
-                    {listing.episodeTitle && <span>{listing.episodeTitle}</span>}
-                  </span>
-                  <span aria-label="Program features" data-pagefind-ignore>
-                    {listing.hd && <span>HD</span>}
-                    {listing.closedCaptions && <span>CC</span>}
-                  </span>
-                </button>
-              </li>
-            );
-          })
-        }
-      </ol>
-    </div>
-    <div
-      class="schedule-now-line"
-      data-schedule-now-line
-      aria-hidden="true"
-      hidden
-    >
-      <span data-schedule-now-label>Now</span>
-    </div>
+    </ol>
   </div>
 
   <div

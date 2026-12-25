@@ -178,11 +178,14 @@ const publishRefuses = (data) => publishedBlockResourceError([{ type: "html", vi
 /**
  * The player of an address. Old stories hold some with "http:", and WordPress shows a player there too.
  * PBS plays a video by its numeric id only at the widget address, and shows an error at the old ones.
+ * Its first player host, video.pbs.org, plays nothing now. The same addresses work at player.pbs.org.
  */
 const oldPlayer = (url) =>
   embedPlayer(
     url
       .replace(/^http:/, "https:")
+      .replace(/^https:\/\/video\.pbs\.org\//, "https://player.pbs.org/")
+      .replace(/^(https:\/\/player\.pbs\.org\/partnerplayer\/[\w+-]+)%3D%3D/i, "$1==")
       .replace(
         /^(https:\/\/player\.pbs\.org)\/(?:partner|portal|viral)player\/(?=\d+\/?(?:[?#]|$))/,
         "$1/widget/partnerplayer/",
@@ -278,7 +281,9 @@ function convertWordPressStory({
       flag("closed_service", node.sourceCodeLocation);
       return null;
     }
-    return linkByUrl.get(href) ?? href;
+    // Null marks an address that leads nowhere: the words stay without a link.
+    const address = linkByUrl.get(href);
+    return address === undefined ? href : address;
   }
   function block(blockType, data, node) {
     return { blockType, data, location: node.sourceCodeLocation };

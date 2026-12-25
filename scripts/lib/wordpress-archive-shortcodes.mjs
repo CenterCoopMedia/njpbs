@@ -63,6 +63,13 @@ function replaceShortcode(html, name, paired, render) {
   return html.replace(pattern, (match, args = "", body) => render(attributes(args), body, args) ?? match);
 }
 
+/** The players of old YouTube codes. */
+const youtubePlayers = (html) =>
+  replaceShortcode(html, "youtube", false, ({ src }) => {
+    const [id] = /^[\w-]{11}(?=#!$|$)/.exec(src ?? "") ?? [];
+    return id ? `<iframe src="https://www.youtube.com/embed/${id}"></iframe>` : null;
+  });
+
 export const letters = (text) => (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** Many photo records hold a file label ("essayHighlands", "Lobbying 2016 table") as their caption. */
@@ -532,5 +539,5 @@ export function storyBodyHtml(story, lookup) {
   if (transcript) after.push(`<h2>Transcript</h2>\n\n${transcript}`);
   for (const card of authorCards(story, lookup)) after.push(insert("bio_card", card));
   const parts = [...before, candidateFacts(story), html, ...after, specialContents(story, lookup)];
-  return { html: wordpressTypography(parts.filter(Boolean).join("\n\n")), inserts };
+  return { html: wordpressTypography(youtubePlayers(parts.filter(Boolean).join("\n\n"))), inserts };
 }

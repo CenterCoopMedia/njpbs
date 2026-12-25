@@ -61,6 +61,7 @@ const filters = archive
       </fieldset>}
       <p data-search-filter-status role="status"></p>
     </form>
+    <script is:inline src="/search-address.js"></script>
     <p class="search-status" role="status" aria-atomic="true"></p>
     <p data-search-recovery hidden><a href={searchPath}>{spanish ? "Volver a cargar la búsqueda" : "Reload search"}</a>{!spanish && " to try again, or use the browse links below."}</p>
     <ol class="search-results" aria-label={spanish ? "Resultados de búsqueda" : "Search results"}></ol>

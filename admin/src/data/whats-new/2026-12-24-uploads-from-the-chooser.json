@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Videos uploaded from a story appear in the open media window",
+  "body": "When you upload several videos from a story and close the upload window early, the media window behind it now lists each video as soon as its upload finishes. The upload window stays in front when you turn your phone or change the size of the browser window. Videos in a scroll story no longer use up places for images in a gallery of the same story.",
+  "prs": []
+}

@@ -49,6 +49,9 @@ published Post has. It leaves out stories that are already Posts.
   The election charts at `/static/` on the old site are gone too. They need no id in the list.
 - `--linked-videos linked.json` is a JSON object with the ids and titles of Vimeo videos that play only
   on vimeo.com. The story shows the title and a link "Watch on Vimeo" in place of the player.
+- `--old-files old-files.json` is a JSON object for links to files that were lost before WordPress, such as
+  `/assets/12/0104/1`. The value is the address of a copy in a web archive, and the link goes there. With the
+  value `null` no copy exists: the words stay without the link. A link that the file does not name stays as it is.
 - `--tables tables.json` puts small data tables into their stories. The search tables of the old site
   are not in the WordPress export: a story has only the code `[datatable slug="hospice"]`. The file is a
   JSON list of `{ "slug", "title", "csv" }`, with the old name of the table and CSV text with a header
@@ -106,6 +109,8 @@ published Post has. It leaves out stories that are already Posts.
 - The lead of a video is its player: the public YouTube copy, or the PBS
   player, with the featured photo as the poster. The lead of another story is
   its featured photo. A copy of that photo in the body is dropped, unless it has a link.
+- A video in the text shows its player, also from an old `[youtube src="..."]` code or an address at
+  `video.pbs.org`, the first PBS player host. A copy of the video at the top of the page stays out.
 - A `special` is an event or a report with parts. Each page ends with the list of all pages. A part
   shows the title of its special as the summary, and takes its section. It also takes the date of the special
   when that is earlier, because WordPress gave most parts the day of an old import.

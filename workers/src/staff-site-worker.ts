@@ -20,10 +20,7 @@ const TOKEN = /^[A-Za-z0-9._-]{1,3500}$/;
 
 interface Dependencies {
   validateAccess(token: string): Promise<number>;
-  validatePreviewAccess?(
-    token: string,
-    target: { schemaVersion: 1; queueId: string; persistent: false },
-  ): Promise<number>;
+  validatePreviewAccess?(token: string, target: { schemaVersion: 1; queueId: string }): Promise<number>;
   serve(request: Request): Promise<Response>;
   rollbackWorker?: string;
   dev?: {
@@ -125,8 +122,6 @@ export async function serveStaffSite(request: Request, dependencies: Dependencie
           ? await dependencies.validatePreviewAccess!(token, {
               schemaVersion: 1,
               queueId: target!.queueId,
-              // The API of the last release still requires this field.
-              persistent: false,
             })
           : await dependencies.validateAccess(token);
     const admittedAt = Date.now();
