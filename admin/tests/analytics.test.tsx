@@ -17,6 +17,7 @@ import {
   exportRows,
   exportUnderwritingProofOfPerformance,
   underwritingMonthComplete,
+  underwritingMonthReady,
   filterPages,
   insights,
   isPostPath,
@@ -324,6 +325,25 @@ it("shows a source notice only on the tabs that use the source, and a booking ID
 it("counts the last day of a month as a complete month", () => {
   expect(underwritingMonthComplete("2026-12", "2026-12-30")).toBe(false);
   expect(underwritingMonthComplete("2026-12", "2026-12-31")).toBe(true);
+});
+
+it("calls a month ready for a sponsor on the third day of the next month", async () => {
+  // The report ends on the day before it is made.
+  expect(underwritingMonthReady("2026-12", "2027-01-01")).toBe(false);
+  expect(underwritingMonthReady("2026-12", "2027-01-02")).toBe(true);
+  expect(underwritingMonthReady("2026-01", "2026-02-02")).toBe(true);
+
+  const early = structuredClone(report());
+  const data = early.ga4.data!.underwriting!;
+  data.period.end = "2026-08-31";
+  data.rows = data.rows.filter((row) => row.month === "2026-08");
+  render(<AnalyticsSurface load={vi.fn().mockResolvedValue(early)} initialDays={30} />);
+  await screen.findByRole("heading", { name: "Your audience at a glance" });
+  fireEvent.click(screen.getByRole("tab", { name: "Underwriting" }));
+  expect(screen.getByText("Google can still change the counts of August 2026. Download the file for a sponsor on Sep 3, 2026 or later.")).toBeInTheDocument();
+  expect(String(exportUnderwritingProofOfPerformance(early, data.rows)[1][12])).toContain("NOT FINAL (counts can still change: August 2026)");
+  data.period.end = "2026-09-02";
+  expect(String(exportUnderwritingProofOfPerformance(early, data.rows)[1][12])).not.toContain("NOT FINAL");
 });
 
 it("shows unavailable dashes instead of zeros in underwriting KPI cards when GA4 is unavailable", async () => {

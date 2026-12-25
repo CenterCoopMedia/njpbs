@@ -374,7 +374,7 @@ export function exportRows(report: AnalyticsReport): CsvValue[][] {
       );
     ga.notes.forEach((note) => put("Notes", "", "note", note));
     if (ga.underwriting) {
-      const uwScope = underwritingExportScope(report, ga);
+      const uwScope = underwritingExportScope(report, ga, ga.underwriting.rows);
       ga.underwriting.rows.forEach((row) => {
         const item = `${row.month} | ${row.bookingId} | ${row.site} | ${row.spot}`;
         add("GA4", ga.underwriting!.period, uwScope, "Underwriting", item, "impressions", row.impressions);
@@ -504,6 +504,19 @@ export function underwritingClickRate(rate: number | null, missing: string): str
   return rate === null ? missing : clickRateFormat.format(rate);
 }
 
+/** Google can change its counts for two days, so the file of a month is ready on the third day of the next month. */
+export function underwritingReadyDate(month: string): string {
+  const ready = new Date(`${month}-03T12:00:00Z`);
+  ready.setUTCMonth(ready.getUTCMonth() + 1);
+  return ready.toISOString().slice(0, 10);
+}
+export function underwritingMonthReady(month: string, periodEnd: string): boolean {
+  const today = new Date(`${periodEnd}T12:00:00Z`);
+  if (!month || !Number.isFinite(today.getTime())) return false;
+  today.setUTCDate(today.getUTCDate() + 1);
+  return today.toISOString().slice(0, 10) >= underwritingReadyDate(month);
+}
+
 /** A month is complete when the report reaches past its last day. */
 export function underwritingMonthComplete(month: string, periodEnd: string): boolean {
   const next = new Date(`${periodEnd}T12:00:00Z`);
@@ -594,10 +607,17 @@ export function underwritingMetrics(rows: readonly AnalyticsUnderwritingRow[] | 
   return metrics.map((metric) => ({ ...metric, period: underwritingMonthLabel(month) }));
 }
 
-function underwritingExportScope(report: AnalyticsReport, audience: AnalyticsAudience | null): string {
+function underwritingExportScope(
+  report: AnalyticsReport,
+  audience: AnalyticsAudience | null,
+  rows: readonly AnalyticsUnderwritingRow[],
+): string {
   const parts = [`Public hosts: ${report.hosts.join(", ")}`, UNDERWRITING_MINIMUM_NOTE, UNDERWRITING_COUNT_RULE];
   const ruleNote = audience?.underwriting && underwritingRuleNote(audience.underwriting);
   if (ruleNote) parts.push(ruleNote);
+  const periodEnd = audience?.underwriting?.period.end ?? "";
+  const open = [...new Set(rows.map((row) => row.month))].filter((month) => !underwritingMonthReady(month, periodEnd));
+  if (open.length) parts.push(`NOT FINAL (counts can still change: ${open.map(underwritingMonthLabel).join(", ")})`);
   if (audience?.underwriting?.truncated) {
     parts.push("TRUNCATED (GA4 row limit reached; older rows may be omitted)");
   }
@@ -614,7 +634,7 @@ export function exportUnderwritingProofOfPerformance(
 ): CsvValue[][] {
   const audience = ready(report.ga4);
   const period = audience?.underwriting?.period ?? audience?.period;
-  const scope = underwritingExportScope(report, audience);
+  const scope = underwritingExportScope(report, audience, rows);
   return [
     [
       "Month",

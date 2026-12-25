@@ -38,6 +38,8 @@ import {
   underwritingMetrics,
   underwritingClickRate,
   underwritingMonthComplete,
+  underwritingMonthReady,
+  underwritingReadyDate,
   underwritingMonthLabel,
   underwritingRuleNote,
   underwritingSiteLabel,
@@ -1170,7 +1172,9 @@ export class AnalyticsDashboard extends React.Component<AnalyticsDashboardProps,
             !data || !activeMonth
               ? "Choose a month to download the file for a sponsor."
               : complete
-                ? `${underwritingMonthLabel(activeMonth)} is complete. Download the file to send to a sponsor.`
+                ? underwritingMonthReady(activeMonth, data.period.end)
+                  ? `${underwritingMonthLabel(activeMonth)} is complete. Download the file to send to a sponsor.`
+                  : `Google can still change the counts of ${underwritingMonthLabel(activeMonth)}. Download the file for a sponsor on ${dateLabel(underwritingReadyDate(activeMonth))} or later.`
                 : `${underwritingMonthLabel(activeMonth)} is not complete. It has counts through ${dateLabel(data.period.end)}.`
           }
           source="GA4"
