@@ -178,7 +178,9 @@ work and exact success/failure. When the active list fills, a new request can
 take the place of an already-failed alias. That alias keeps its original queue
 and failure. An explicit retry can rejoin the matching runtime, context and
 output set for exact proof. Completed aliases retire without rewriting queue
-receipts. Newer context supersedes only waiting work. Waiting queues have no
+receipts. Newer context supersedes only waiting work. A settings, card, Program
+or Event update that it supersedes shows as pending in Boardwalk, and continues
+by itself when the newer context is complete. Waiting queues have no
 family tasks. A withdrawal can preempt a pure aggregate cohort, but unfinished
 settings/library/record consumer proof retains its original frozen operation.
 Late writers are fenced by selected preparation/task, revision and renderer.

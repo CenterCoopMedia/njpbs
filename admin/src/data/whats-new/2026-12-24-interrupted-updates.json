@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Card and Program updates continue after a newer site update",
+  "body": "When two updates came close together, Boardwalk could say that the first one failed, although nothing was wrong. Sponsor and newsletter cards then waited for Retry card update. These updates now show as pending and continue by themselves when the newer site update is complete. The same text is corrected for Programs and Events.",
+  "prs": []
+}

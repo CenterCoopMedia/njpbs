@@ -434,6 +434,7 @@ async function prepareSettingsRetry({ firestore, transaction, accepted }) {
 module.exports = {
   PUBLIC_SETTINGS_IDS,
   PUBLICATION_BUDGET_MS,
+  contextSuperseded,
   REQUIRED_CONSUMERS,
   settingsOperationId,
   settingsPublicationReceipt,

@@ -6,6 +6,11 @@ import { createCmsSaveHandler } from "../../functions/save.js";
 import { publicationMetadata } from "../../functions/get-content.js";
 import { initialPublicDeploymentPointer } from "../../functions/lib/public-deployment.js";
 import cards from "../../functions/lib/no-build-library-card-publication.js";
+import confirmations from "../../functions/lib/no-build-page-settings-confirmation.js";
+import { enqueuePublicContextInTransaction } from "../../functions/lib/public-context-publication.js";
+import { proofKey } from "../../functions/lib/page-consumer-proof.js";
+import { publicationTarget } from "../../functions/lib/publication-target.js";
+import { Timestamp } from "firebase-admin/firestore";
 import { exportRecordCards } from "../../site/src/lib/record-card-resolution";
 import { approvedLibraryRecord } from "../../site/tests/fixtures/approved-library-record";
 const db = isolatedFirestore("library-card-publication.test.ts");
@@ -49,7 +54,120 @@ beforeEach(async () => {
   for (const kind of ["sponsor", "newsletter"] as const) await db.doc(`cmsPosts/${kind}`).set(document(kind));
 });
 
+/** Finishes the present site update, as the publisher does. */
+async function completeContext() {
+  const selected = (await db.doc("system/publicDeployment/aggregateContexts/current").get()).data()!;
+  const receipt = { rendererSha: selected.runtime.release, contextRevision: selected.contextRevision,
+    contextDigest: selected.contextDigest, verifiedAt: Date.now() };
+  await db.doc(`cmsPublishQueue/${selected.preparationOperationId}/backgroundPreparation/${selected.contextDigest}`).set({
+    schemaVersion: 1, status: "verified", runtime: selected.runtime, contextDigest: selected.contextDigest,
+    preparedDigest: "d".repeat(64), admissionRevision: null,
+    reservation: { commitSha: selected.runtime.release, buildBatchId: "batch-1", generation: 1, cutoffAt: Timestamp.fromMillis(1) } });
+  const outputs = await db.collection("cmsBackgroundOutputs").get();
+  for (const output of outputs.docs) await output.ref.update({ status: "verified", receipt: { ...receipt, revision: output.data().revision } });
+  await db.doc(`cmsPublishQueue/${selected.operationId}`).update({ status: "success", aggregateReceipt: { runtime: selected.runtime,
+    contextRevision: selected.contextRevision, contextDigest: selected.contextDigest,
+    outputs: Object.fromEntries(outputs.docs.map(output => [output.id, receipt])) } });
+}
+const scan = () => confirmations.confirmPendingContextConsumers({ firestore: db, target: publicationTarget("development"), log: quiet,
+  headers: { "cf-access-client-id": "fixture-id", "cf-access-client-secret": "fixture-secret" },
+  fetchPublic: async () => { throw new Error("The public site has no answer yet"); }, deadline: Date.now() + 30_000 });
+const cardRow = async (queueId: string) => (await db.doc(`cmsPublishQueue/${queueId}`).get()).data()!;
+
 describe("build-free approved library publication", () => {
+  it.each(["a newer site update", "a release"])("continues card updates that %s interrupted, without a person", async cause => {
+    await db.doc("cmsPosts/partner").set({ ...document("sponsor"), id: "partner" });
+    const ids: string[] = [];
+    for (const card of ["sponsor", "newsletter", "partner"]) ids.push((await invoke(card)).body.publication.queueId);
+    const [first, second, last] = ids;
+    for (const id of [first, second]) {
+      const row = await cardRow(id);
+      expect(row).toMatchObject({ status: "cancelled", error: "public_context_superseded" });
+      const receipt = cards.libraryCardReceipt(row);
+      expect(receipt).toMatchObject({ status: "pending", waitingForNewerContext: true });
+      expect(receipt.warning).toBeUndefined();
+      expect(cards.libraryCardReceipt(row, row.completedAt.toMillis() + 5 * 60_000).warning).toContain("newer site update interrupted");
+    }
+    expect(await publicationMetadata(db, (await db.doc("cmsPosts/sponsor").get()).data(), "cmsPosts", "sponsor"))
+      .toMatchObject({ queueStatus: "pending", publicUpdatePending: true });
+
+    // The newer update still runs, so nothing starts and the cards stay on the scan.
+    await scan();
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(3);
+    for (const id of [first, second]) expect((await cardRow(id)).consumerConfirmationPendingAt).toBeDefined();
+
+    await completeContext();
+    if (cause === "a release") {
+      const next = "b".repeat(40);
+      await db.doc("system/publicDeployment").update({ activeCommitSha: next });
+      await db.doc("system/cmsPublicationRuntime").update({ commitSha: next });
+      await scan();
+      expect((await db.collection("cmsPublishQueue").get()).size).toBe(3);
+      await db.runTransaction(async transaction => {
+        const context = await enqueuePublicContextInTransaction({ firestore: db, transaction, operationId: "R".repeat(20),
+          runtime: { owner: "cloudflare", release: next }, reason: "context", contextRevision: 10 });
+        context.write();
+      });
+      await completeContext();
+    }
+    const waiting = cause === "a release" ? ids : [first, second];
+    await scan();
+    for (const id of waiting) {
+      const { successorOperationId } = await cardRow(id);
+      expect(await cardRow(successorOperationId)).toMatchObject({ status: "pending", consumerConfirmationPendingAt: expect.anything(),
+        libraryCardPublication: { originalOperationId: id, contextRevision: 10, rendererSha: cause === "a release" ? "b".repeat(40) : release } });
+    }
+    expect((await cardRow(last)).status).toBe("success");
+    const rows = (await db.collection("cmsPublishQueue").get()).size;
+    expect(rows).toBe(ids.length + waiting.length + (cause === "a release" ? 1 : 0));
+
+    await scan();
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(rows);
+    for (const id of waiting) expect((await cardRow(id)).consumerConfirmationPendingAt).toBeUndefined();
+    expect((await db.doc("system/publicDeployment/contexts/public").get()).data()?.revision).toBe(10);
+  }, 60_000);
+
+  it.each(["pending", "failed"])("continues a %s card whose page proof passed before a newer update replaced its files", async status => {
+    const first = (await invoke("sponsor")).body.publication.queueId;
+    const { rendererSha, contextRevision, contextDigest } = (await cardRow(first)).libraryCardPublication;
+    const receipt = { rendererSha, contextRevision, contextDigest, verifiedAt: Date.now() };
+    await db.doc(`cmsPublishQueue/${first}`).update({ status, consumerReceipts: { pages: receipt, home: receipt, posts: receipt } });
+    await db.doc(`cmsPublishQueue/${first}/confirmation/page-consumers`).set({ key: proofKey(await cardRow(first)), status: "verified" });
+    await scan();
+    expect(await cardRow(first)).toMatchObject({ status, consumerConfirmationPendingAt: expect.anything() });
+    await invoke("newsletter");
+    expect(await cardRow(first)).toMatchObject({ status: "cancelled", error: "public_context_superseded" });
+    await completeContext();
+    await scan();
+    const { successorOperationId } = await cardRow(first);
+    expect(await cardRow(successorOperationId)).toMatchObject({ status: "pending", libraryCardPublication: { originalOperationId: first } });
+  }, 60_000);
+
+  it("lets a card with complete files finish its own page proof after a newer site update", async () => {
+    const first = (await invoke("sponsor")).body.publication.queueId;
+    await completeContext();
+    await invoke("newsletter");
+    await completeContext();
+    expect(cards.libraryCardReceipt(await cardRow(first)).status).toBe("pending");
+    await scan();
+    expect((await cardRow(first)).successorOperationId).toBeUndefined();
+    expect(await cardRow(first)).toMatchObject({ status: "success", consumerConfirmationPendingAt: expect.anything() });
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
+  }, 60_000);
+
+  it("keeps an interrupted card on the scan while publishing is paused", async () => {
+    const first = (await invoke("sponsor")).body.publication.queueId;
+    await invoke("newsletter");
+    await completeContext();
+    await db.doc("system/billing").set({ disabled: true });
+    await scan();
+    expect((await cardRow(first)).successorOperationId).toBeUndefined();
+    expect((await cardRow(first)).consumerConfirmationPendingAt).toBeDefined();
+    await db.doc("system/billing").delete();
+    await scan();
+    expect((await cardRow(first)).successorOperationId).toBeDefined();
+  }, 60_000);
+
   it("retains the existing publication metadata defaults for an unversioned library import", async () => {
     const imported = { type: "newsletter", ...fields.newsletter };
     await db.doc("cmsPosts/newsletter").set(imported);

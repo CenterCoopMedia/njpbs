@@ -134,6 +134,30 @@ it("retries only the current accepted source and resets exhausted work without a
   expect((await db.doc(`cmsPosts/${id}`).get()).data()?.version).toBe(10);
   await expect(retry.default.existingNoBuildRecordPublication({ firestore: db, changes: [{ ...changes[0], sourceVersion: 9 }], retry: true, baseVersion: 10 })).rejects.toThrow("existing publication");
 });
+it("reports a record that a newer site update interrupted as pending, and keeps its live page in the next attempt", async () => {
+  const retry = await import("../../functions/lib/no-build-record-retry.js");
+  await accept(document());
+  const ref = db.doc(`cmsPublishQueue/${operationId}`), identity = (await ref.get()).data()!.recordPublication;
+  const recordPageLive = { sourceVersion: identity.sourceVersion, generation: identity.generation, snapshotDigest: identity.snapshotDigest };
+  const completedAt = Timestamp.now();
+  await ref.update({ status: "cancelled", error: "public_context_superseded", completedAt, recordPageLive });
+  const queue = (await ref.get()).data();
+  const soon = publication.recordPublicationReceipt(queue);
+  expect(soon).toMatchObject({ status: "pending", waitingForNewerContext: true, pageLive: true });
+  expect(soon.warning).toBeUndefined();
+  expect(publication.recordPublicationReceipt(queue, completedAt.toMillis() + 5 * 60_000)).toMatchObject({ status: "pending",
+    waitingForNewerContext: true, pageLive: true, warning: expect.stringContaining("newer site update interrupted") });
+  // Another reason to cancel is still a failure.
+  expect(publication.recordPublicationReceipt({ ...queue, error: "record_regeneration_superseded" }))
+    .toMatchObject({ status: "failed", warning: expect.stringContaining("Retry publication") });
+
+  await db.doc("system/publicDeployment/contexts/public").update({ revision: 6 });
+  const result = await retry.default.existingNoBuildRecordPublication({ firestore: db,
+    changes: [{ collection: "cmsPosts", id, sourceVersion: 10 }], retry: true, baseVersion: 10 });
+  expect(result.queueId).not.toBe(operationId);
+  expect((await publication.readRecordPublication({ firestore: db, operationId })).publication)
+    .toMatchObject({ queueId: result.queueId, status: "pending", pageLive: true });
+});
 it("creates one successor for a newer context and renderer while retaining the original record operation", async () => {
   const retry = await import("../../functions/lib/no-build-record-retry.js");
   await accept(document());
