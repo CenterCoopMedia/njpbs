@@ -20,7 +20,8 @@ import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { ShellProvider } from "../src/routes/ShellContext";
 import { PublicContentStatusProvider } from "../src/context/PublicContentStatusContext";
-import type { AdminBlock } from "../src/lib/block-factory";
+import { createBlock, type AdminBlock } from "../src/lib/block-factory";
+import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import type {
   RecordKind,
   SectionId,
@@ -5412,6 +5413,45 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       cleanup();
       intervals.mockRestore();
       network.mockRestore();
+    }
+  });
+
+  it.each([
+    ["field of a Post", { contentLinkMode: "custom", contentLinkUrl: "www.example.org/story" }, "Review fields"],
+    ["block of a Post", { blocks: [{ ...createBlock("bio_card", "b1"), data: { ...createBlock("bio_card", "b1").data, name: "Sam", sourceUrl: "www.example.org" } }] }, "Review content"],
+    ["block of a page", null, "Review content"],
+  ])("leaves the cursor in the text when autosave refuses a %s, and goes there when staff choose it", async (_name, fields, review) => {
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    const save = vi.fn();
+    const blocks: AdminBlock[] = [
+      { id: "s1", type: "headline", order: 0, visible: true, data: { text: "Original headline", level: 2 } },
+      { ...createBlock("bio_card", "s2"), order: 1, data: { ...createBlock("bio_card", "s2").data, name: "Sam", sourceUrl: "www.example.org" } },
+    ];
+    try {
+      render(<MemoryRouter><SuccessNoticeProvider routeKey="editor"><EditorWorkspace principal={admin} autoSaveEnabled savePage={save} saveRecord={save}
+        loadPage={async () => ({ status: "draft", version: 4, blocks })}
+        loadRecord={async () => ({ status: "ready", record: { id: "story-1", type: "post", title: "Original title", slug: "story", status: "draft", version: 4, ...fields } })}
+        surface={fields ? { kind: "record", record: "post", id: "story-1" } : { kind: "page", pageId: "home", section: "home" }}
+      /></SuccessNoticeProvider></MemoryRouter>);
+      const text = fields ? await screen.findByRole("textbox", { name: "Post title" }) : await findHeadingField();
+      const tick = intervals.mock.calls.find(([, delay]) => delay === 60_000)![0] as () => void;
+      act(() => text.focus());
+      fireEvent.change(text, { target: { value: "A new headline that I am ty" } });
+      const marks = () => document.querySelectorAll('[aria-invalid="true"], .error-text, .block-card-errors').length;
+      const before = marks();
+      await act(async () => tick());
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+      expect(text).toHaveFocus();
+      expect(marks()).toBe(before);
+      const notices = screen.getByRole("region", { name: "Notifications" });
+      expect(notices).toHaveTextContent("Save stopped.");
+      fireEvent.click(within(notices).getByRole("button", { name: review }));
+      await waitFor(() => expect(text).not.toHaveFocus());
+      expect(marks()).toBeGreaterThan(before);
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      intervals.mockRestore();
     }
   });
 

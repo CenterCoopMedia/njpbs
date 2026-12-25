@@ -32,6 +32,7 @@ import { CardPublicationStatus, LifecycleVersionState } from "./LifecycleVersion
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { usePublicationMetadata } from "../context/PublicContentStatusContext";
 import { focusIsLost } from "../lib/focus-lost";
+import { failureMessage, requestUnanswered, unansweredChange } from "../lib/upload-failure";
 
 interface LifecycleActionsPanelProps {
   collection: "cmsPages" | "cmsPosts";
@@ -344,7 +345,8 @@ export function LifecycleActionsPanel({
     tone: "success" | "error";
     title: string;
     message: string;
-    conflict?: boolean;
+    /** The panel shows an old version, or cannot know the current one. */
+    outdated?: boolean;
     reloadPublishedVersion?: boolean;
   } | null>(null);
 
@@ -564,9 +566,15 @@ export function LifecycleActionsPanel({
       }
       onChanged?.(document);
     } catch (error) {
-      const conflict = isConflictError(error);
       const reloadPublishedVersion = didPublicationCommitBeforeError(error);
-      successNotice.show(`${definition.errorTitle}. ${error instanceof Error ? error.message : "Try again."}`, {
+      const unanswered = !reloadPublishedVersion && requestUnanswered(error);
+      const failure = unanswered
+        ? unansweredChange(definition.label)
+        : {
+            title: definition.errorTitle,
+            message: failureMessage(error, "The request failed. Try again."),
+          };
+      successNotice.show(`${failure.title}. ${failure.message}`, {
         tone: "error",
         action: {
           label: "Review details",
@@ -586,9 +594,8 @@ export function LifecycleActionsPanel({
       }
       setResult({
         tone: "error",
-        title: definition.errorTitle,
-        message: error instanceof Error ? error.message : "The lifecycle request failed. Try again.",
-        conflict,
+        ...failure,
+        outdated: isConflictError(error) || unanswered,
         reloadPublishedVersion,
       });
       // Reloading here unmounts the error before the person can read it.
@@ -873,7 +880,7 @@ export function LifecycleActionsPanel({
       {result ? (
         <InlineMessage tone={result.tone} title={result.title}>
           <span>{result.message}</span>
-          {(result.conflict || result.reloadPublishedVersion) && onReload ? (
+          {(result.outdated || result.reloadPublishedVersion) && onReload ? (
             <Button onClick={onReload}>
               {result.reloadPublishedVersion ? "Reload published version" : "Reload content"}
             </Button>
