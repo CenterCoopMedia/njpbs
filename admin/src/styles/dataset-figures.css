@@ -198,7 +198,8 @@
   max-width: none;
   max-height: calc(100dvh - (2 * var(--space-4)));
   overflow: auto;
-  margin: auto;
+  /* The top edge stays in place while the list and the values load. */
+  margin: var(--space-4) auto auto;
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-surface);
   padding: var(--space-5);

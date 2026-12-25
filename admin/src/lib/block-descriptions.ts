@@ -24,7 +24,7 @@ export const BLOCK_DESCRIPTIONS: Readonly<Record<BlockType, string>> = Object.fr
   faq_item: "A question with its answer, for help and policy pages.",
   coverage_list: "A legacy group of outside articles. Existing lists remain editable.",
   data_hub_section: "A reviewed Data Hub section with an editable heading and introduction.",
-  data_figure: "An approved shared measure with a chart, source values and description.",
+  data_figure: "An approved dataset: a measure with a chart, or a table where readers find their town or district.",
   county_comparison: "County maps, results and turnout comparing the 2020 and 2024 federal elections.",
   town_lookup: "Past election results and turnout for all 564 New Jersey municipalities, with a town map.",
   election_results: "Race results with candidates, sources and editorial approval.",

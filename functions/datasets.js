@@ -496,6 +496,7 @@ function createDatasetsHandler({ firestore = db, requirePrincipalFn = requirePri
                 transaction,
                 datasetId: request.id,
                 version: request.version,
+                tables: true,
               }),
             };
           if (["refresh", "retry"].includes(request.action)) {

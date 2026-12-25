@@ -4,6 +4,10 @@ import { isDatasetPublicProjection, renderDataFigure } from "./data-figure-rende
 import { renderTableLookup } from "./table-lookup-render.ts";
 export { renderDataFigure };
 
+export function isPublicFigureRelease(value: unknown): value is PublicFigureRelease {
+  return isDatasetPublicProjection(value) || isPublicTableRelease(value);
+}
+
 export type DatasetFigureBinding =
   | {
       blockId: string;
@@ -38,8 +42,7 @@ export function isDatasetFigures(value: unknown): value is DatasetFigures {
     return false;
   const releases = new Set<string>();
   for (const release of value.releases) {
-    if (!(isDatasetPublicProjection(release) || isPublicTableRelease(release)) || releases.has(key(release)))
-      return false;
+    if (!isPublicFigureRelease(release) || releases.has(key(release))) return false;
     releases.add(key(release));
   }
   const blocks = new Set<string>();

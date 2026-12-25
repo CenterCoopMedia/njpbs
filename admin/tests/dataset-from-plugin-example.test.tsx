@@ -425,7 +425,7 @@ it("forgets the last file when the next release of a table starts", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   fireEvent.click(await screen.findByRole("button", { name: "Approve release" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Start next reporting release" })).toBeEnabled());
-  expect(screen.getByText("This table is ready for a lookup on a page. No page shows it yet.")).toBeInTheDocument();
+  expect(screen.getByText("No published figures use this record.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Start next reporting release" }));
   expect(await screen.findByText("The table has no rows.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Read the rows" })).toBeNull();

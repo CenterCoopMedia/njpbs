@@ -111,6 +111,7 @@ export function ScrollStoryEditor({
                 <InlineDataFigure
                   block={{ ...block, id, type: "data_figure", data: { ...item.figure } }}
                   readOnly={readOnly}
+                  tables={false}
                   generatedHeadingLevel={generatedHeadingLevel}
                   onChange={(figure) => update((current) => (current.figure ? { ...current, figure } : current))}
                 />

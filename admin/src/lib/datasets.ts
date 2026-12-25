@@ -1,4 +1,4 @@
-import type { DataFigureVersion, DatasetPublicProjection } from "../../../packages/content-core/src/data-figure";
+import type { DataFigureVersion, PublicFigureRelease } from "../../../packages/content-core/src/data-figure";
 import type { AnyDatasetRelease, DatasetRecord, DatasetRelease } from "../../../packages/content-core/src/datasets";
 import { postFunction } from "./functions";
 
@@ -50,7 +50,7 @@ export interface DiscardedDatasetDraft {
 export interface DatasetApi {
   refresh(id: string): Promise<{ refresh: DatasetRefreshSummary | null }>;
   retry(id: string): Promise<{ refresh: DatasetRefreshSummary | null }>;
-  figure(input: { id: string; version: DataFigureVersion }): Promise<DatasetPublicProjection>;
+  figure(input: { id: string; version: DataFigureVersion }): Promise<PublicFigureRelease>;
   list(cursor?: string, approvedOnly?: boolean): Promise<{ datasets: DatasetSummary[]; nextCursor: string | null }>;
   get(
     id: string,
@@ -105,7 +105,7 @@ export function datasetApi(getToken: () => Promise<string>): DatasetApi {
     refresh: (id) => request({ action: "refresh", id }),
     retry: (id) => request({ action: "retry", id }, true),
     figure: (input) =>
-      request<{ figure: DatasetPublicProjection }>({ action: "figure", ...input }).then((result) => result.figure),
+      request<{ figure: PublicFigureRelease }>({ action: "figure", ...input }).then((result) => result.figure),
     list: (cursor, approvedOnly = false) => request({ action: "list", approvedOnly, ...(cursor ? { cursor } : {}) }),
     get: (id) => request({ action: "get", id }),
     releases: (id, cursor) => request({ action: "releases", id, ...(cursor ? { cursor } : {}) }),

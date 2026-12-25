@@ -137,8 +137,9 @@ and select **Start next reporting release**. The columns stay, and the rows star
 If a row or a column is new, missing or renamed, Boardwalk lists it. Approval then needs the
 reason in the **Change note**.
 
-A data figure shows one measure, so you cannot choose a table for it. The files of a table
-follow the same rules as those of any dataset.
+To show a table on a page, add a **Data figure** and choose the table. Readers get a search
+where they find their town or district. See **Show a table with a search** below. The files
+of a table follow the same rules as those of any dataset.
 
 ## Approve a release
 
@@ -219,6 +220,23 @@ dataset**. The figure gets exactly the version you reviewed.
    Write your own heading and introduction. Clear a box to hide the comparisons, the
    categories, the method note or the download line. The preview shows the result.
 7. Save, preview and publish the page as usual.
+
+### Show a table with a search
+
+A data figure with a table shows a search, a card and the full list. The card has the first
+five numbers of the town that a reader chooses, beside its county and the state.
+
+1. In the page editor, select **Add**, then **Data figure**, then **Choose dataset**.
+2. Find the table, select **Review values**, then **Use this approved dataset**.
+3. Under **More options**, write a heading, such as "Find your property tax".
+4. In the preview, type the name of a town and check its numbers against the source.
+
+- The full list is closed at first. It has every row and every number. Readers whose browser
+  runs no scripts use this list.
+- The order of the columns in the table decides which five numbers the card shows.
+- To link to one town, choose it on the public page and copy the address. The address then
+  ends with the town, for example `?town=absecon-city-atlantic`.
+- A step of a scroll story cannot show a table.
 
 ### Use a chart that the plugin draws
 

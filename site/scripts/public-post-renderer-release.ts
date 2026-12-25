@@ -102,7 +102,7 @@ export function publicWorkerCandidateRendererContract(rendererRelease: unknown, 
     NO_BUILD_POST_FAMILIES: "posts",
     NO_BUILD_POST_RENDERER_SHA: commitSha,
     NO_BUILD_PAGE_RENDERER_SHA: commitSha,
-    DATA_FIGURE_VERSION: "1",
+    DATA_FIGURE_VERSION: "2",
     ELECTION_RESULTS_VERSION: electionResults ? String(electionResults) : "0",
     // Explicit zero clears a retained feature marker when --keep-vars is used.
     LIVE_BLOG_VERSION: liveBlog ? "1" : "0",
