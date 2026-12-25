@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Election results headings are readable in dark mode",
+  "body": "In a story, readers who use dark mode saw almost white headings on the white election results block. The title, the race names and the status heading are now dark, as they are in light mode. You do not have to change a story.",
+  "prs": []
+}

@@ -69,6 +69,17 @@ it("election filter control edges meet the 3:1 non-text contrast requirement", (
   }
 });
 
+// A Post colors headings and hovered links with --text and draws its own focus
+// ring. On the white block these must not keep the values of the dark page.
+it("keeps Post text and the focus ring readable on the white results block", () => {
+  const rule = resultsStyleSource.match(/\.election-results:not\(\.election-map\)\s*\{([^}]+)\}/)?.[1] ?? "";
+  const color = (name: string) => token(rule.match(new RegExp(`${name}:[^;]*var\\(--([\\w-]+)\\)`))?.[1] ?? "");
+  for (const surface of ["color-nj-decides-paper", "color-nj-decides-field"]) {
+    expect(contrastRatio(color("--text"), token(surface))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(color("--focus-outline"), token(surface))).toBeGreaterThanOrEqual(3);
+  }
+});
+
 function token(name: string, seen = new Set<string>()): string {
   if (seen.has(name)) throw new Error(`CSS token cycle at --${name}`);
   seen.add(name);
