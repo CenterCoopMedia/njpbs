@@ -270,6 +270,8 @@ export function MediaReplaceButton({
       {needsReload ? (
         <Button
           ref={reload}
+          disabled={disabled}
+          title={disabled ? "Save or cancel your changes first." : undefined}
           onClick={() => {
             focusAfterReload.current = true;
             setNeedsReload(false);

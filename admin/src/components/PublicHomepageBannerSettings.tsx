@@ -1,3 +1,4 @@
+import { LoadSavedVersion } from "./LoadSavedVersion";
 import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import { SettingsBannerPreview } from "./SettingsBannerPreview";
 import { EditorFrameHeader } from "./EditorFrameHeader";
@@ -1150,9 +1151,14 @@ export function PublicHomepageBannerSettings({
           {actionState.type === "conflict" ? (
             <InlineMessage tone="error">
               <p>This setting changed after you opened it.</p>
-              <Button type="button" onClick={() => setAttempt((value) => value + 1)}>
+              <LoadSavedVersion
+                unsaved={dirty || !isValid(dateDraftErrors)}
+                draft={draftValues}
+                saved={loadState.values}
+                onLoad={() => setAttempt((value) => value + 1)}
+              >
                 Reload saved banner
-              </Button>
+              </LoadSavedVersion>
             </InlineMessage>
           ) : null}
           {actionState.type === "save-error" ? (

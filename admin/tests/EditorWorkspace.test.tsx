@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { StrictMode } from "react";
 import { expectReadOnlyControl } from "./helpers/read-only";
 import { afterEach, describe, it, expect, vi } from "vitest";
@@ -1716,6 +1717,37 @@ describe("EditorWorkspace record assignment", () => {
       assignee: "editor-2",
       version: 4,
     });
+  });
+
+  it("asks before a reload from the assignment panel drops unsaved text", async () => {
+    const loadRecord = vi.fn(async () => ({ status: "ready" as const, record: storedSponsor }));
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          assignRecord={vi.fn(async () => { throw Object.assign(new Error("Conflict"), { status: 409 }); })}
+          canAssignRecords
+          loadAssignableUsers={loadAssignableUsers}
+          loadRecord={loadRecord}
+          principal={admin}
+          saveRecord={vi.fn()}
+          surface={surface}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.change(await screen.findByRole("combobox", { name: "Assigned staff member" }), { target: { value: "editor-2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update assignment" }));
+    const reload = await screen.findByRole("button", { name: "Reload record" });
+    fireEvent.change(await screen.findByLabelText(/^Name/), { target: { value: "Acme Foundation and Partners" } });
+
+    fireEvent.click(reload);
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText(/^Name/)).toHaveValue("Acme Foundation and Partners");
+    expect(loadRecord).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload record" }));
+    confirmLoadSaved("Acme Foundation and Partners");
+    await waitFor(() => expect(loadRecord).toHaveBeenCalledTimes(2));
+    expect(await screen.findByLabelText(/^Name/)).toHaveValue("Acme Foundation");
   });
 
   it("normalizes callable Timestamp JSON before assignment remounts the record form", async () => {

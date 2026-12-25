@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Link, MemoryRouter, RouterProvider, createMemoryRouter } from "react-router";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
@@ -603,10 +604,12 @@ describe("author profile route", () => {
     expect(unload.defaultPrevented).toBe(true);
     const loads = mocks.cmsGetAuthorProfile.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Load the saved version" }));
+    confirmLoadSaved("Senior director");
     fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
     expect(mocks.cmsGetAuthorProfile).toHaveBeenCalledTimes(loads);
     expect(screen.getByText(/will be added when the save finishes/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load the saved version" }));
+    confirmLoadSaved("Senior director");
     fireEvent.click(await screen.findByRole("button", { name: "Leave without the photo" }));
     await waitFor(() => expect(mocks.cmsGetAuthorProfile).toHaveBeenCalledTimes(loads + 1));
   });

@@ -66,6 +66,7 @@ import {
   type PageWorkspaceRevisions,
 } from "./EditorWorkspacePagePanels";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
+import { LoadSavedQuestion } from "./LoadSavedVersion";
 import { Button, InlineMessage, Panel, StatusLabel } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { EditorFormSkeleton, holdsVersionBand, VersionBandHold } from "./EditorSkeleton";
@@ -934,6 +935,9 @@ function EditorWorkspaceContent({
   // A readable name per draft key, recorded when the draft is, so an exit can say which work is
   // still unsaved without reverse-engineering a surface out of its key.
   const draftLabels = useRef(new Map<string, string>());
+  const [reloadQuestion, setReloadQuestion] = useState<{ draft: unknown; saved: unknown; load: () => void } | null>(
+    null,
+  );
   const pageBlocksEditorRef = useRef<BlockEditorHandle>(null);
   const pageMetadataEditorRef = useRef<RecordFormHandle>(null);
   const recordEditorRef = useRef<RecordFormHandle>(null);
@@ -2319,6 +2323,30 @@ function EditorWorkspaceContent({
     setRecordReloadCount((count) => count + 1);
   }
 
+  // The assignment, publishing and version history panels offer a reload after a conflict. Their buttons do
+  // not say that the reload drops unsaved work, so they ask first. The editor's own conflict message says it.
+  function askBeforeReload(load: () => void) {
+    if (!surfaceHasDraft(surface)) return load();
+    const key = surfaceKey(surface);
+    const draft = drafts.current.get(key);
+    const metadataKey = surface.kind === "page" ? pageMetadataKey(surface) : "";
+    setReloadQuestion({
+      draft: {
+        record: draft?.kind === "record" ? draft.record : undefined,
+        blocks: draft?.kind === "page" ? draft.blocks : undefined,
+        metadata: pageMetadataDrafts.current.get(metadataKey)?.metadata,
+      },
+      saved: {
+        record: recordBaselines.current.get(key),
+        blocks: pageBaselines.current.get(key),
+        metadata: pageMetadataBaselines.current.get(metadataKey),
+      },
+      load,
+    });
+  }
+  const askReloadPage = () => askBeforeReload(reloadPage);
+  const askReloadRecord = () => askBeforeReload(reloadRecord);
+
   // The content on screen was read before somebody else could save it. When their session ends, or
   // when this tab lost its own lease (a closed laptop) and nobody holds it now, read again before
   // the first edit. Otherwise a handed-over story shows the old text and the first save is refused.
@@ -2737,7 +2765,7 @@ function EditorWorkspaceContent({
                 }
               : undefined
           }
-          onReload={reloadRecord}
+          onReload={askReloadRecord}
           onSubmittingChange={onLifecycleChanging}
           onTransition={
             transitionContent
@@ -2799,7 +2827,7 @@ function EditorWorkspaceContent({
             setRecordHistoryRevision((revision) => revision + 1);
             refreshDirty();
           }}
-          onReload={reloadRecord}
+          onReload={askReloadRecord}
           onSubmittingChange={onAssignmentSavingChange}
           recordId={persistedRecordId}
         />
@@ -3169,7 +3197,7 @@ function EditorWorkspaceContent({
             loadRevisions={loadRevisions}
             loadRevision={loadRevision}
             onRestored={reloadRecord}
-            onReload={reloadRecord}
+            onReload={askReloadRecord}
             receiptHolder={restoreReceipt}
             onRestoringChange={onRevisionRestoringChange}
             refreshKey={recordHistoryRevision}
@@ -3721,6 +3749,7 @@ function EditorWorkspaceContent({
         }
         preview={savedPreviewFor("cmsPages", pageSurface.pageId, canSavePage)}
         reloadPage={reloadPage}
+        askReloadPage={askReloadPage}
         lifecycle={lifecycle}
         revisions={revisions}
       />
@@ -4096,6 +4125,17 @@ function EditorWorkspaceContent({
           </Panel>
         </div>
       </section>
+      {reloadQuestion ? (
+        <LoadSavedQuestion
+          draft={reloadQuestion.draft}
+          saved={reloadQuestion.saved}
+          onCancel={() => setReloadQuestion(null)}
+          onLoad={() => {
+            setReloadQuestion(null);
+            reloadQuestion.load();
+          }}
+        />
+      ) : null}
     </EditorActionsProvider>
   );
 }

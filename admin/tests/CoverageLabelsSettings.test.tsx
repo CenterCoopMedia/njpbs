@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -126,6 +127,7 @@ describe("Coverage labels settings", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Keep my draft");
     expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Reload saved labels" }));
+    confirmLoadSaved("Keep my draft");
     await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue("NJ Decides 2026"));
   });
   it("bounds creation and makes an unavailable publication retryable without discarding a draft", async () => {

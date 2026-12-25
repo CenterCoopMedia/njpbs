@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -169,6 +170,7 @@ describe("in-editor video rights (#3674)", () => {
     expect(dialog.getByRole("textbox", { name: "License" })).toHaveValue("Station owned");
     expect(dialog.getByRole("button", { name: "Save rights" })).toBeDisabled();
     fireEvent.click(dialog.getByRole("button", { name: "Reload current rights" }));
+    confirmLoadSaved("Station owned");
     await waitFor(() => expect(dialog.getByRole("textbox", { name: "Credit" })).toHaveValue("Another editor"));
     api.writeStatus = 200; fill(dialog);
     fireEvent.click(dialog.getByRole("button", { name: "Save rights" }));

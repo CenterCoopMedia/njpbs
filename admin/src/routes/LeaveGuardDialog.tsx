@@ -36,6 +36,7 @@ export function LeaveGuardDialog({
   description,
   confirmLabel = "Discard and leave",
   cancelLabel = "Keep editing",
+  children,
 }: {
   onConfirm: () => void;
   onDiscard?: () => void;
@@ -45,6 +46,8 @@ export function LeaveGuardDialog({
   description?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  /** What the person can read or copy before the answer. The focus still starts on the safe choice. */
+  children?: ReactNode;
 }) {
   const inheritedRoot = useOverlayRoot();
   // A route or sign-out guard can be owned above the active native editor.
@@ -57,6 +60,7 @@ export function LeaveGuardDialog({
       : null;
   const overlayRoot = activeModal ?? inheritedRoot;
   const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveReport, setSaveReport] = useState<ExitSaveOutcome | null>(null);
@@ -66,8 +70,7 @@ export function LeaveGuardDialog({
     mounted.current = true;
     // The element focused when the exit was attempted; focus returns here on close.
     triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusables = focusableWithin(dialogRef.current);
-    (focusables[0] ?? dialogRef.current)?.focus();
+    cancelRef.current?.focus();
     return () => {
       mounted.current = false;
       triggerRef.current?.focus?.();
@@ -151,8 +154,9 @@ export function LeaveGuardDialog({
             {describeUnsavedElsewhere(saveReport.items)}
           </InlineMessage>
         ) : null}
+        {children}
         <div className="button-row">
-          <Button disabled={saving} onClick={onCancel}>
+          <Button ref={cancelRef} disabled={saving} onClick={onCancel}>
             {cancelLabel}
           </Button>
           {/* The one choice here that destroys work, styled like every other destructive action

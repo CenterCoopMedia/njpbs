@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { fireEvent, render, screen, waitFor, within, } from "@testing-library/react";
 import { MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -750,6 +751,17 @@ describe("staff profiles admin route", () => {
     expect(
       await screen.findByText("This profile changed after you opened it"),
     ).toBeInTheDocument();
+
+    // The question shows the typed text, and the saved version of the same profile then opens.
+    mocks.cmsListAuthorProfiles.mockResolvedValueOnce({
+      success: true,
+      profiles: [adminProfile({ jobTitle: "News director" })],
+      nextCursor: null,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reload staff profiles" }));
+    confirmLoadSaved("Interim director");
+    expect(await screen.findByLabelText("Job title")).toHaveValue("News director");
+    expect(screen.queryByText("Someone else changed this profile")).not.toBeInTheDocument();
   });
 
   it("shows a staff member's photo in the roster and initials without one", async () => {

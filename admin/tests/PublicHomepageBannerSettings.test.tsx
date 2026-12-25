@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { settingsPublicationFixture } from "./settings-publication-fixture";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -572,6 +573,16 @@ describe("Public homepage banner settings", () => {
     expect(await screen.findByText(/Updating the site/)).toBeVisible();
   });
 
+  it("asks before the saved banner replaces unsaved text", async () => {
+    const props = transport({ save: vi.fn().mockRejectedValue({ status: 409 }) });
+    render(<PublicHomepageBannerSettings {...props} />);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Message" }), { target: { value: "A local unsaved message" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload saved banner" }));
+    expect(props.load).toHaveBeenCalledTimes(1);
+    confirmLoadSaved("A local unsaved message");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(values().message));
+  });
   it("preserves local values after save and publish conflicts", async () => {
     const save = vi.fn().mockRejectedValue({ status: 409 });
     const first = transport({ save });

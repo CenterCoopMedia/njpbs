@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { settingsPublicationFixture } from "./settings-publication-fixture";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -127,6 +128,17 @@ describe("Site navigation settings", () => {
     expect(container.querySelector("[data-skeleton]")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Site navigation" })).toBeInTheDocument();
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks before the saved navigation replaces unsaved text", async () => {
+    const props = await renderPanel({ save: vi.fn().mockRejectedValue({ status: 409 }) });
+    const heading = within(footerArea()).getAllByRole("textbox", { name: "Column heading" })[0]!;
+    fireEvent.change(heading, { target: { value: "My column" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload saved navigation" }));
+    expect(props.load).toHaveBeenCalledTimes(1);
+    confirmLoadSaved("My column");
+    await waitFor(() => expect(props.load).toHaveBeenCalledTimes(2));
   });
 
   it("opens duplicate stored headings for correction while preserving the published copy", async () => {

@@ -11,6 +11,7 @@ import {
 } from "../lib/source-media";
 import { useOptionalShell } from "../routes/ShellContext";
 import { VideoRightsFields, type VideoRightsValues } from "./media/VideoRightsFields";
+import { LoadSavedVersion } from "./LoadSavedVersion";
 import { AsyncActionButton, Button, InlineMessage } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import "./content-picker.css";
@@ -291,7 +292,14 @@ export function VideoRightsDialog({
             <InlineMessage tone="error" role="alert" title="Video rights save was not confirmed">
               <p>{error}</p>
               {conflict ? (
-                <Button onClick={() => setAttempt((value) => value + 1)}>Reload current rights</Button>
+                <LoadSavedVersion
+                  unsaved={dirty}
+                  draft={values}
+                  saved={loaded && valuesOf(loaded.asset)}
+                  onLoad={() => setAttempt((value) => value + 1)}
+                >
+                  Reload current rights
+                </LoadSavedVersion>
               ) : null}
             </InlineMessage>
           ) : null}

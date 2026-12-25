@@ -1,3 +1,4 @@
+import { LoadSavedVersion } from "./LoadSavedVersion";
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ContextType, type FormEvent } from "react";
 import {
   STORY_CTAS_SETTINGS_ID,
@@ -730,7 +731,14 @@ function StoryCtaSettingsEditor({ load, save, publish }: Omit<StoryCtaSettingsTr
           {conflict ? (
             <div>
               <p>Your local changes are still here. Reloading replaces them with the saved rules.</p>
-              <Button onClick={() => setAttempt((value) => value + 1)}>Reload saved story CTA rules</Button>
+              <LoadSavedVersion
+                unsaved={dirty}
+                draft={draft}
+                saved={ready.values}
+                onLoad={() => setAttempt((value) => value + 1)}
+              >
+                Reload saved story CTA rules
+              </LoadSavedVersion>
             </div>
           ) : null}
         </div>

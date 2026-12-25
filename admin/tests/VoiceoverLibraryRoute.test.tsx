@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -361,6 +362,7 @@ describe("voiceover library route", () => {
     const refreshed = deferred<ReturnType<typeof library>>();
     mocks.list.mockReturnValueOnce(refreshed.promise);
     fireEvent.click(within(row).getByRole("button", { name: "Reload saved review" }));
+    confirmLoadSaved(null);
     fireEvent.change(within(row).getByRole("textbox", { name: "Notes" }), {
       target: { value: "Keep this newer note." },
     });

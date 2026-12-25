@@ -17,6 +17,7 @@ import {
   useRegisterContentQuickEditGuard,
   type ContentQuickActionsApi,
 } from "../context/ContentQuickActionsContext";
+import { LoadSavedVersion } from "./LoadSavedVersion";
 import { AsyncActionButton, Button, InlineMessage, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 
@@ -604,9 +605,15 @@ export function ContentQuickEdit({
         <InlineMessage tone={message.tone} title={message.title}>
           <span>{message.copy}</span>
           {message.conflict ? (
-            <Button disabled={busy} onClick={() => setReload((value) => value + 1)}>
+            <LoadSavedVersion
+              disabled={busy}
+              unsaved={dirty}
+              draft={values}
+              saved={baseline}
+              onLoad={() => setReload((value) => value + 1)}
+            >
               Reload quick edit
-            </Button>
+            </LoadSavedVersion>
           ) : null}
         </InlineMessage>
       ) : null}

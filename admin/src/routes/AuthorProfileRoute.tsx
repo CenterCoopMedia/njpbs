@@ -8,6 +8,7 @@ import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { AuthorPageControls } from "../components/AuthorPageControls";
 import { useAuthorPagePosts } from "../lib/author-page-posts";
 import { ArchiveAuthorQuestion, archiveAuthorQuestion } from "../components/ArchiveAuthorQuestion";
+import { LoadSavedVersion } from "../components/LoadSavedVersion";
 import { AsyncActionButton, Button, InlineMessage, Panel } from "../components/ui/Primitives";
 import {
   authorProfileFormChanged,
@@ -497,9 +498,14 @@ function EditableAuthorProfileRoute() {
             Your copy is out of date, so it was not saved. Load the saved version to see the current text, or keep your
             version and save over it.
             <div className="author-profile-conflict-actions">
-              <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
+              <LoadSavedVersion
+                unsaved={dirty}
+                draft={values}
+                saved={baseline}
+                onLoad={() => heldPhoto.guard(() => void load())}
+              >
                 Load the saved version
-              </Button>
+              </LoadSavedVersion>
               <Button onClick={() => void submit(true)} variant="secondary">
                 Save my version anyway
               </Button>
@@ -630,9 +636,14 @@ function EditableAuthorProfileRoute() {
                 : "Your copy is out of date, so your profile was not unpublished."}{" "}
               Load the saved version to see where it stands, or try the same change again against the saved version.
               <div className="author-profile-conflict-actions">
-                <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
+                <LoadSavedVersion
+                  unsaved={dirty}
+                  draft={values}
+                  saved={baseline}
+                  onLoad={() => heldPhoto.guard(() => void load())}
+                >
                   Load the saved version
-                </Button>
+                </LoadSavedVersion>
                 <Button
                   disabled={conflict.visibility === "published" && (!canPublish || !AUTHOR_PAGES_LIVE)}
                   onClick={() => void setVisibility(conflict.visibility, true)}

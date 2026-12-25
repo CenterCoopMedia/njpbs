@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { settingsPublicationFixture } from "./settings-publication-fixture";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -551,6 +552,8 @@ describe("Admin settings route", () => {
     expect(mocks.cmsSaveSettings).toHaveBeenCalledTimes(1);
     fireEvent.click(reload);
 
+
+    confirmLoadSaved("Keep this local correction");
     await waitFor(() =>
       expect(
         mocks.cmsGetSettings.mock.calls.filter(

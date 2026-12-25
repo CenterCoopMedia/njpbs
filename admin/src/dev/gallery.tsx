@@ -182,6 +182,7 @@ import { HomeHeroEditor } from "../components/HomeHeroEditor";
 import type { HomeHeroConfig } from "../../../packages/content-core/src/home-hero";
 import { FocalPointControl } from "../components/FocalPointControl";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
+import { LoadSavedQuestion } from "../components/LoadSavedVersion";
 import guideLandscape from "../../../site/public/brand/spotlight/energy-environment.jpg";
 import { ContentShelfSources } from "../components/ContentShelfPicker";
 import { PostCorrectionsEditor } from "../components/PostCorrectionsEditor";
@@ -3808,6 +3809,22 @@ export const SHOTS: Shot[] = [
     note: "The real leave warning, isolated for a staff guide screenshot. It contains no staff record and cannot save or discard CMS data.",
     render: () => (
       <LeaveGuardDialog onCancel={() => {}} onConfirm={() => {}} onSave={async () => ({ status: "saved" })} />
+    ),
+  },
+  {
+    id: "load-saved-version",
+    title: "Load the saved version — question with the typed text",
+    note: "The question that every form asks before the saved version replaces unsaved changes.",
+    render: () => (
+      <LoadSavedQuestion
+        draft={{
+          title: "Interim news director",
+          bio: "Sam Morgan leads the newsroom and edits the evening broadcast.\nBefore this, Sam covered the State House for nine years.",
+        }}
+        saved={{ title: "News director", bio: "Sam Morgan leads the newsroom." }}
+        onCancel={() => {}}
+        onLoad={() => {}}
+      />
     ),
   },
   {

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { LoadSavedVersion } from "../LoadSavedVersion";
 import { ActionGroup, DangerZone } from "../ui/ActionGroup";
 import { Inspector, InspectorSection } from "../ui/Inspector";
 import type { Token } from "../ui/TokenInput";
@@ -216,6 +217,7 @@ export function VideoDetailsInspector({
     JSON.stringify(currentTags) !== JSON.stringify(asset.tags) ||
     tagDraft.trim() !== "" ||
     rightsStatus !== asset.rightsStatus;
+  const draftDetails = { name, description, steward, shootLocation, credit, license, tags: currentTags, tagDraft };
   const feedbackDirty = feedback.reviewDirty || commentDirty;
   const dirty = detailsDirty || feedbackDirty || hasOtherDirty;
   const busy = disabled || saving || deleting || feedback.pending;
@@ -371,8 +373,11 @@ export function VideoDetailsInspector({
       <>
         {saveMessage ? <p role={conflict ? "alert" : "status"}>{saveMessage}</p> : null}
         {conflict ? (
-          <Button
-            onClick={() => {
+          <LoadSavedVersion
+            unsaved={detailsDirty}
+            draft={draftDetails}
+            saved={asset}
+            onLoad={() => {
               loadDetails(conflict);
               onUpdated(conflict);
               setConflict(undefined);
@@ -380,7 +385,7 @@ export function VideoDetailsInspector({
             }}
           >
             Reload details
-          </Button>
+          </LoadSavedVersion>
         ) : null}
       </>
     ) : null;
@@ -613,8 +618,11 @@ export function VideoDetailsInspector({
         <InlineMessage tone="error" title="Video deletion needs attention">
           {deleteError}
           {deleteConflict ? (
-            <Button
-              onClick={() => {
+            <LoadSavedVersion
+              unsaved={detailsDirty}
+              draft={draftDetails}
+              saved={asset}
+              onLoad={() => {
                 loadDetails(deleteConflict);
                 onUpdated(deleteConflict);
                 setDeleteConflict(undefined);
@@ -622,7 +630,7 @@ export function VideoDetailsInspector({
               }}
             >
               Reload details
-            </Button>
+            </LoadSavedVersion>
           ) : null}
         </InlineMessage>
       ) : null}

@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../packages/content-core/src/cms-settings";
@@ -56,6 +57,7 @@ describe("UnderwritingSettings", () => {
     await screen.findByText("Another editor saved first.");
     load.mockResolvedValueOnce(loaded({ label: "Underwriting", items: [{ ...booking, excludedTags: ["Saved tag"] }] }));
     fireEvent.click(screen.getByRole("button", { name: "Reload saved bookings" }));
+    confirmLoadSaved("Local tag");
     await waitFor(() => expect((screen.getByLabelText("Keep off stories tagged") as HTMLInputElement).value).toBe("Saved tag"));
   });
 

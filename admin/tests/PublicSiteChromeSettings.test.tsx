@@ -1,3 +1,4 @@
+import { confirmLoadSaved } from "./helpers/load-saved";
 import { settingsPublicationFixture } from "./settings-publication-fixture";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -80,6 +81,18 @@ function transport(
 }
 
 describe("Public-site chrome settings", () => {
+  it("asks before the saved header replaces unsaved text", async () => {
+    const props = transport({ save: vi.fn().mockRejectedValue({ status: 409 }) });
+    render(<PublicSiteChromeSettings {...props} />);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Label" }), { target: { value: "My label" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload saved header" }));
+    expect(props.load).toHaveBeenCalledTimes(1);
+    confirmLoadSaved("My label");
+    await waitFor(() => expect(props.load).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("textbox", { name: "Label" })).not.toHaveValue("My label");
+  });
+
   it("refuses a malformed stored document", async () => {
     render(<PublicSiteChromeSettings {...transport({
       load: vi.fn(async () => ({

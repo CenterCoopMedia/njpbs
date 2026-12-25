@@ -33,6 +33,7 @@ import { mediaLabels } from "../../lib/media-labels";
 import "./MediaViewerFrame.css";
 import type { Token } from "../ui/TokenInput";
 import { MediaTagInput } from "./MediaTagInput";
+import { LoadSavedVersion } from "../LoadSavedVersion";
 import { Icon } from "../ui/Icon";
 import { AsyncActionButton, Button, InlineMessage, Textarea, TextInput } from "../ui/Primitives";
 import { formatMediaBytes } from "../../lib/media-display";
@@ -254,6 +255,11 @@ function MediaInspectorContent({
     approvalVersions?.original,
   );
   const [commentDirty, setCommentDirty] = useState(false);
+  const commentText = useRef<readonly string[]>([]);
+  const rememberComment = useCallback((changed: boolean, text: readonly string[]) => {
+    setCommentDirty(changed);
+    commentText.current = text;
+  }, []);
   const feedbackDirty = feedback.reviewDirty || commentDirty;
   const maySave = canEdit || feedback.enabled;
   // Beside the image, the column shows one part at a time. Each part stays mounted, so no edit is lost.
@@ -610,6 +616,22 @@ function MediaInspectorContent({
       });
     }
   }, []);
+  // The reload replaces this whole panel, so the question also covers a comment and a review.
+  const reloadAsset = (
+    <LoadSavedVersion
+      unsaved={dirty || feedbackDirty}
+      draft={() => ({
+        details: { name, originalName, description, altText, license, credit, steward, shootLocation },
+        tags: [...currentTags, tagDraft],
+        notes: feedback.review.draft.notes,
+        comment: commentText.current,
+      })}
+      saved={{ details: asset, tags: asset.tags, notes: feedback.review.saved.notes }}
+      onLoad={onReload}
+    >
+      Reload asset
+    </LoadSavedVersion>
+  );
   const iconSave = useControlPresentation() === "icons" && headerSave;
   const cancelAction = (
     <Button
@@ -662,7 +684,7 @@ function MediaInspectorContent({
         {error ? (
           <InlineMessage tone="error" title="Media details were not saved">
             <span>{error}</span>
-            {conflict ? <Button onClick={onReload}>Reload asset</Button> : null}
+            {conflict ? reloadAsset : null}
           </InlineMessage>
         ) : null}
         {showSavedNotice ? (
@@ -691,7 +713,7 @@ function MediaInspectorContent({
       context={inParts ? { view, id: partsId } : undefined}
       feedback={feedback}
       locked={locked || saving || deleting}
-      onCommentDirtyChange={setCommentDirty}
+      onCommentDirtyChange={rememberComment}
       reviewSaveMode="combined"
     />
   );
@@ -1133,7 +1155,7 @@ function MediaInspectorContent({
                 {deleteError ? (
                   <InlineMessage tone="error" title="Media was not deleted">
                     <span>{deleteError}</span>
-                    {deleteConflict ? <Button onClick={onReload}>Reload asset</Button> : null}
+                    {deleteConflict ? reloadAsset : null}
                   </InlineMessage>
                 ) : null}
                 <Button

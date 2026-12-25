@@ -139,6 +139,8 @@ interface EditorWorkspacePagePanelsProps {
   } | null;
   preview: ReactNode;
   reloadPage: () => void;
+  /** The same, and it asks first when the page has unsaved changes. */
+  askReloadPage: () => void;
   lifecycle: PageWorkspaceLifecycle | null;
   revisions: PageWorkspaceRevisions | null;
 }
@@ -186,6 +188,7 @@ export function EditorWorkspacePagePanels({
   pageUpdate,
   preview,
   reloadPage,
+  askReloadPage,
   lifecycle,
   revisions,
 }: EditorWorkspacePagePanelsProps) {
@@ -472,7 +475,7 @@ export function EditorWorkspacePagePanels({
             publicUpdatePending={content.publishBuildPending === true}
             pendingSourceVersion={content.publishedSourceVersion}
             onChanged={reloadPage}
-            onReload={reloadPage}
+            onReload={askReloadPage}
             scheduledPublishFailure={content.scheduledPublishFailure}
             status={content.pageStatus}
             workspaceActions={workspaceActionsAvailable}
@@ -498,7 +501,7 @@ export function EditorWorkspacePagePanels({
           currentVersion={pageCurrentVersion}
           documentId={pageSurface.pageId}
           onRestored={reloadPage}
-          onReload={reloadPage}
+          onReload={askReloadPage}
           headless
         />
       ),

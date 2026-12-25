@@ -25,6 +25,7 @@ import { SettingsVersions } from "./SettingsVersions";
 import { ActionControl } from "./ui/ActionControl";
 import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
+import { LoadSavedVersion } from "./LoadSavedVersion";
 import { SettingsActions, SettingsInspector, useSettingsDirty } from "./SettingsWorkspace";
 import "../../../packages/content-core/src/post-branding.css";
 import "./CoverageLabelsSettings.css";
@@ -309,7 +310,14 @@ export function CoverageLabelsSettings({ load, save, publish }: CoverageLabelsSe
           {conflict ? (
             <div>
               <p>Your local changes are still here. Reloading replaces them with the saved labels.</p>
-              <Button onClick={() => setAttempt((value) => value + 1)}>Reload saved labels</Button>
+              <LoadSavedVersion
+                unsaved={dirty}
+                draft={draft}
+                saved={ready.values}
+                onLoad={() => setAttempt((value) => value + 1)}
+              >
+                Reload saved labels
+              </LoadSavedVersion>
             </div>
           ) : null}
         </div>
