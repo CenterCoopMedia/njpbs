@@ -22,7 +22,7 @@ import { readRegularFile } from "./lib/wordpress-archive-staging.mjs";
 const require = createRequire(import.meta.url);
 const { assertBillingEnabled } = require("../functions/lib/billing-state.js");
 const { ARCHIVE_MEDIA } = require("../functions/lib/spotlight-archive-media.js");
-const { DEFAULT_MAX_UPLOAD_BYTES } = require("../functions/lib/media-contract.js");
+const { DEFAULT_MAX_UPLOAD_BYTES, publicMediaUrl } = require("../functions/lib/media-contract.js");
 const media = require("../functions/media.js");
 
 /** The cost that was approved for development covers this much. */
@@ -37,9 +37,40 @@ const TYPES = {
   ".gif": "image/gif",
   ".pdf": "application/pdf",
 };
+/**
+ * The media library refuses a PDF that is write-protected or large, and each MP3. A story can link
+ * to such a file, so the archive keeps it unchanged. Its first bytes must fit its type.
+ */
+const MAX_LINKED_BYTES = 50 * 1024 ** 2;
+const LINKED_TYPES = {
+  ".pdf": { mimeType: "application/pdf", kind: "document", begins: /^%PDF-/ },
+  ".mp3": { mimeType: "audio/mpeg", kind: "audio", begins: /^(?:ID3|\xff[\xe2-\xff])/ },
+};
 
 /** The same file always gets the same claim, so a rerun accepts an object that it stored before. */
 const attemptFor = (hash) => hash.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*/, "$1-$2-$3-$4-$5");
+const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+function describeLinked({ assetId, sourceRef }, row, bytes, type) {
+  const path = uploadPath(row.attachmentUrl);
+  if (!type.begins.test(bytes.toString("latin1", 0, 5))) return { reason: "invalid-media-content" };
+  const contentHash = digest(bytes);
+  const { mimeType, kind } = type;
+  const file = { contentHash, mimeType, sizeBytes: bytes.length };
+  const finalKey = `cms-media/general/${assetId}/${contentHash}${extname(path).toLowerCase()}`;
+  return {
+    claim: { ...file, assetId, attemptId: attemptFor(contentHash), finalKey },
+    linked: {
+      ...file,
+      id: assetId,
+      kind,
+      originalName: basename(path),
+      storageKey: finalKey,
+      lifecycle: "active",
+      archiveImport: { ...sourceRef, revisionSha256: row.revision.sha256, originalSha256: contentHash },
+    },
+  };
+}
 
 async function describe(firestore, source, row, bytes, now) {
   const path = uploadPath(row.attachmentUrl);
@@ -48,7 +79,7 @@ async function describe(firestore, source, row, bytes, now) {
   const entry = {
     postId: row.postId,
     revisionSha256: row.revision.sha256,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
+    sha256: digest(bytes),
     originalName: basename(path),
     mimeType,
     title: (termLabel(row.title) || basename(path)).slice(0, TITLE_MAX),
@@ -61,6 +92,23 @@ async function describe(firestore, source, row, bytes, now) {
   if (!proof) return { reason };
   const target = withImportProof(targetFor(firestore, source, entry), proof);
   return { claim: { ...registrationClaim(target, proof, now), attemptId: attemptFor(entry.sha256) } };
+}
+
+/** What the archive keeps about one file: as the library would, or else as a file that a story links to. */
+async function describeFile(firestore, source, row, bytes, now, linkedType) {
+  const file = bytes.length > DEFAULT_MAX_UPLOAD_BYTES ? {} : await describe(firestore, source, row, bytes, now);
+  if (file.claim || !linkedType) return file;
+  return describeLinked(targetFor(firestore, source, { postId: row.postId }), row, bytes, linkedType);
+}
+
+function archiveEntry({ claim, linked }, publicOrigin, nowIso) {
+  if (linked) return { record: { ...linked, url: publicMediaUrl(publicOrigin, claim.finalKey), createdAt: nowIso } };
+  const { contentHash } = claim;
+  // The library makes the small copies when "Edit" adds the file.
+  return {
+    record: media.uploadRecordFromClaim({ contentHash, claim, publicOrigin, nowIso, thumbnailAttempt: true }),
+    claim,
+  };
 }
 
 export async function copySpotlightArchiveMedia({
@@ -91,8 +139,14 @@ export async function copySpotlightArchiveMedia({
   // An older story can carry `wp-image` numbers of other files, so only the address counts there.
   const shownPaths = new Set(
     published.flatMap(({ html }) =>
-      [...html.matchAll(/\/uploads\/(?:sites\/\d+\/)?[^\s"'<>)\\]+/g)].flatMap(([address]) => uploadKeys(address)),
+      [...html.matchAll(/\/uploads\/(?:sites\/\d+\/)?(?:(?!&quot;)[^\s"'<>)\\])+/g)].flatMap(([address]) =>
+        uploadKeys(address),
+      ),
     ),
+  );
+  // Before 2020 a story named a file by a short address, which WordPress kept as the guid of the file.
+  const shownGuids = new Set(
+    published.flatMap(({ html, meta }) => JSON.stringify([html, meta]).match(/\/assets\/\d+\/\d+\/\d+/g) ?? []),
   );
   const statuses = new Map(rows.filter(({ kind }) => kind === "story").map((row) => [row.postId, row.sourceStatus]));
   const isPublic = ({ postId, attachmentUrl, sourceStatus, parentPostId }) =>
@@ -126,10 +180,13 @@ export async function copySpotlightArchiveMedia({
       return;
     }
     if (size === undefined) return review("missing-original");
-    const bytes = await readRegularFile(path, DEFAULT_MAX_UPLOAD_BYTES);
+    const isLinked = shownPaths.has(uploadPath(row.attachmentUrl)) || shownGuids.has(row.guid);
+    const linkedType = isLinked && LINKED_TYPES[extname(path).toLowerCase()];
+    const bytes = await readRegularFile(path, linkedType ? MAX_LINKED_BYTES : DEFAULT_MAX_UPLOAD_BYTES);
     if (!bytes) return review("empty-or-too-large");
     const now = new Date();
-    const { claim, reason } = await describe(firestore, source, row, bytes, now);
+    const file = await describeFile(firestore, source, row, bytes, now, linkedType);
+    const { claim, reason } = file;
     if (reason) return review(reason);
     // The stored original cannot be replaced, and a second one would not count toward the limit.
     if (held && held.contentHash !== claim.contentHash) return review("original-changed");
@@ -150,11 +207,10 @@ export async function copySpotlightArchiveMedia({
           metadata: media.objectMetadata(claim),
           expected: claim,
         });
+        if (file.linked && digest(await storage.get(finalKey)) !== contentHash)
+          throw new Error(`The stored copy of file ${row.postId} differs from its source.`);
       }
-      const nowIso = now.toISOString();
-      // The library makes the small copies when "Edit" adds the file.
-      const record = media.uploadRecordFromClaim({ contentHash, claim, publicOrigin, nowIso, thumbnailAttempt: true });
-      await firestore.doc(`${ARCHIVE_MEDIA}/${assetId}`).set({ record, claim });
+      await firestore.doc(`${ARCHIVE_MEDIA}/${assetId}`).set(archiveEntry(file, publicOrigin, now.toISOString()));
     }
     counts.copied++;
   }
