@@ -77,10 +77,9 @@ The smoke uses local emulators to publish a fixture Post, restore its original
 revision and verify the restored Headline in a fresh browser session.
 
 `npm run test:root` runs every root `tests/*.test.*` file that no named CI step
-runs, after `npm run functions:build` and the `site` install. A new root test
-needs no list entry: Firebase CI runs it through this command.
-`scripts/run-root-tests.mjs` lists the files that other steps own and stops when
-an owner no longer names its file.
+runs, after `npm run functions:build` and the `site` install. There is no list to
+edit: `scripts/run-root-tests.mjs` reads the CI steps, the npm scripts they call
+and their Vitest configs. It stops when a step names a test that does not exist.
 
 CI selects Docs, Site, Admin and Firebase checks from the exact pull request diff.
 Admin and Firebase run as reusable workflows. Merge queue entries check all four
