@@ -265,7 +265,7 @@ export function MediaLibrarySurface({
   const prepareFilterUndo = useClearFilterUndo(routeKey, locationKey, (before) => {
     setSearchParams(new URLSearchParams(before), { replace: true });
   });
-  const linkFailure = useLinkFailure(routeKey);
+  const linkFailure = useLinkFailure(routeKey, locationKey);
   const mediaIdentity = JSON.stringify(principal);
   const browseQuery = useMemo(() => ({ ...location.query, page: 1 }), [location.query]);
   const [perPage, setPerPage] = useItemsPerPage(IMAGES_PER_PAGE_KEY, IMAGE_PAGE_SIZES);

@@ -58,15 +58,16 @@ export function sessionTokenGetter(getIdToken: GetIdToken, message: string): Get
 /**
  * Adds or removes up to 30 items. The change does not depend on the other items, so after a
  * conflict it goes again on the version that the server sent. A repeat changes nothing.
+ * `retried` says that the collection had other changes, so a list on screen is out of date.
  */
 export async function setCollectionRefs(
   getIdToken: GetIdToken,
   change: Parameters<typeof setMediaCollectionItems>[1],
-): Promise<Awaited<ReturnType<typeof setMediaCollectionItems>>> {
+): Promise<Awaited<ReturnType<typeof setMediaCollectionItems>> & { retried: boolean }> {
   let request = change;
   for (;;) {
     try {
-      return await setMediaCollectionItems(await getIdToken(), request);
+      return { ...(await setMediaCollectionItems(await getIdToken(), request)), retried: request !== change };
     } catch (error) {
       const version = conflictVersion(error);
       if (version === null || version === request.baseMembershipVersion) throw error;

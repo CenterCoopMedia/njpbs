@@ -1667,7 +1667,7 @@ export function SourceMediaLibrary({
       return;
     if (writeVideoQuery(next)) searchDraft.current = "";
   }
-  const linkFailure = useLinkFailure(routeKey);
+  const linkFailure = useLinkFailure(routeKey, routeParams.toString());
   const appliedLink = useRef("");
   const internalNavigation = useRef<string>();
   const prepareFilterUndo = useClearFilterUndo(routeKey, routeParams.toString(), (before) => {

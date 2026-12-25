@@ -1241,8 +1241,6 @@ export function MediaCollectionsLibrary({
       });
       if (accountGeneration.current !== account || viewIdentity.current !== view) return false;
       if (result.collectionId !== collection.id) throw new Error("Collection response identity mismatch");
-      // Other files came in or left since this page read its items, so the first page is read again.
-      if (result.membershipVersion > collection.membershipVersion + 1) shownAdditions.current = -1;
       removeOperation.current = undefined;
       const changedRefs = confirmedCollectionChangedRefs(result, refs);
       const hiddenCount =
@@ -1270,6 +1268,8 @@ export function MediaCollectionsLibrary({
               },
             },
       );
+      // Other files came in or left since this page read its items.
+      if (result.retried) refreshDetail();
       if (movedTo) {
         notice.show(`${itemCountLabel(refs.length)} moved to ${movedTo}.`);
       } else if (changedRefs) {
