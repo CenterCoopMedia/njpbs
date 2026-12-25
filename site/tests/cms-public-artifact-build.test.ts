@@ -99,6 +99,7 @@ function databaseFixture({
   storedReservation = reservation(),
   posts = [],
   assets = {},
+  library = {},
   authors = [],
   history = posts.flatMap(({ id, data }) =>
     data.approvedLibraryVersion
@@ -126,6 +127,7 @@ function databaseFixture({
   storedReservation?: Record<string, unknown>;
   posts?: { id: string; data: Record<string, unknown> }[];
   assets?: Record<string, Record<string, unknown>>;
+  library?: Record<string, Record<string, unknown>>;
   authors?: { id: string; data: Record<string, unknown> }[];
   history?: { id: string; data: Record<string, unknown> }[];
   setting?: Record<string, unknown>;
@@ -183,6 +185,11 @@ function databaseFixture({
           }
           if (refs.every(({ path }) => path.startsWith("media_assets_public/"))) {
             return refs.map(({ id }) => snapshot(id, assets[id]));
+          }
+          const [options] = refs.splice(-1) as unknown as { fieldMask?: string[] }[];
+          if (options.fieldMask && refs.every(({ path }) => path.startsWith("media_assets/"))) {
+            expect(options.fieldMask).toEqual(["animated", "thumbnails"]);
+            return refs.map(({ id }) => snapshot(id, library[id]));
           }
           throw new Error(`Unexpected read batch: ${refs.map(({ path }) => path).join(",")}`);
         },
@@ -328,6 +335,89 @@ describe("public artifact Firestore build read", () => {
     ]);
     expect(JSON.stringify(artifact)).not.toMatch(/Draft|Private|draft\.example|draft-logo|draft-image/);
     expect(assertPublicArtifactBundle({ schemaVersion: 3, ...artifact }).recordCards).toEqual(artifact.recordCards);
+  });
+
+  // The public record of a photo has no thumbnails, so the list loaded each original (#2241).
+  it("gives each list photo the small files that its library record names", async () => {
+    const hash = (character: string) => character.repeat(64);
+    const original = (id: string, character: string) =>
+      `https://media.njpbs.org/cms-media/general/${id}/${hash(character)}.webp`;
+    const small = (id: string, character: string, width: number) => ({
+      url: `https://media.njpbs.org/cms-media/general/${id}/thumbs/${hash(character)}-w${width}.webp`,
+      width,
+      height: (width * 9) / 16,
+      storageKey: "private/key",
+    });
+    const asset = (id: string, character: string) => ({
+      url: original(id, character),
+      mimeType: "image/webp",
+      width: 1920,
+      height: 1080,
+      altText: "",
+    });
+    const publishedAt = "2026-08-14T19:00:00.000Z";
+    const post = (id: string) => ({
+      id,
+      data: {
+        status: "published",
+        publishAt: publishedAt,
+        published: {
+          blocks: [],
+          metadata: {
+            type: "post",
+            title: id,
+            slug: `${id}-story`,
+            locale: "en",
+            tags: [],
+            editorialDateSource: "firstPublish",
+            firstPublishedAt: publishedAt,
+            credits: [],
+            heroImage: id,
+            heroImageAlt: "A photo",
+          },
+          publishedAt,
+          publishedBy: "editor-one",
+          sourceVersion: 1,
+        },
+      },
+    });
+    const { database, readBatches } = databaseFixture({
+      posts: ["still", "moving", "foreign", "none"].map(post),
+      assets: {
+        still: asset("still", "a"),
+        moving: asset("moving", "b"),
+        foreign: asset("foreign", "c"),
+        none: asset("none", "d"),
+      },
+      library: {
+        still: {
+          animated: false,
+          thumbnails: [small("still", "a", 480), small("still", "a", 960)],
+          note: "Private note",
+        },
+        moving: { animated: true, thumbnails: [small("moving", "b", 480)] },
+        foreign: { animated: false, thumbnails: [small("foreign", "e", 480)] },
+      },
+    });
+    const read = await readPublicArtifactContentFromDatabase(
+      database as never,
+      { buildBatchId: "build-one", commitSha: COMMIT_SHA },
+      new Date(CUTOFF_MILLIS + 30_000),
+    );
+    expect(readBatches.at(-1)?.slice(0, -1)).toEqual(
+      ["foreign", "moving", "none", "still"].map((id) => `media_assets/${id}`),
+    );
+    const { posts } = projectPublicArtifactContent(read);
+    const files = Object.fromEntries(
+      posts.map(({ postId, heroImage }) => [postId, heroImage?.thumbnails?.map(({ url }) => url)]),
+    );
+    expect(files).toEqual({
+      still: [small("still", "a", 480).url, small("still", "a", 960).url],
+      moving: undefined,
+      foreign: undefined,
+      none: undefined,
+    });
+    expect(JSON.stringify(read.assets)).not.toMatch(/private\/key|Private note/);
   });
 
   it("reads approval history at the reserved cutoff and ignores a forged working projection", async () => {
