@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { ActionControl } from "./ui/ActionControl";
 import { InspectorResizeHandle } from "./ui/InspectorResizeHandle";
 import { Menu } from "./ui/Menu";
@@ -42,6 +43,9 @@ export function EditorWorkspacePane({ pane }: { pane: "outline" | "details" }) {
     }
     modalState.current = modal;
   }, [visible, modal, pane, view?.outlineTrigger, view?.detailsTrigger]);
+  const backdropClose = useBackdropClose(() => {
+    if (modal) view?.closePane(pane);
+  });
   if (!view) return null;
   const documentLabel = view.kind === "post" ? "Post" : "Page";
   const selectionLabel = view.kind === "post" ? "Block" : "Section";
@@ -64,18 +68,7 @@ export function EditorWorkspacePane({ pane }: { pane: "outline" | "details" }) {
         event.preventDefault();
         view.closePane(pane);
       }}
-      onClick={(event) => {
-        if (modal && event.target === event.currentTarget) {
-          const box = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < box.left ||
-            event.clientX > box.right ||
-            event.clientY < box.top ||
-            event.clientY > box.bottom
-          )
-            view.closePane(pane);
-        }
-      }}
+      {...backdropClose}
     >
       {visible && !view.phone ? (
         <InspectorResizeHandle

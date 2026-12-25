@@ -406,6 +406,12 @@ describe("PagesDirectory", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Create page" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That URL is already in use.");
+    // The form keeps its fields over a close, so the retry must keep its key too.
+    const form = screen.getByRole("dialog");
+    fireEvent.pointerDown(form, { clientX: 10 });
+    fireEvent.click(form, { clientX: 10 });
+    expect(form).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByRole("button", { name: "Add page" }));
     fireEvent.click(screen.getByRole("button", { name: "Create page" }));
 
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
@@ -423,6 +429,32 @@ describe("PagesDirectory", () => {
         "/content/pages/page-33333333333333333333333333333333/edit",
       );
     });
+  });
+
+  it("keeps a new page's fields when the form closes, until Cancel", () => {
+    const api: PageDirectoryApi = { canCreate: true, sections, create: vi.fn(), load: vi.fn(async () => []) };
+    render(<MemoryRouter><PagesDirectory api={api} /></MemoryRouter>);
+    const add = screen.getByRole("button", { name: "Add page" });
+    fireEvent.click(add);
+    const title = screen.getByRole("textbox", { name: "Page title" });
+    fireEvent.change(title, { target: { value: "Station events" } });
+
+    // The test page has no layout, so any point but 0,0 is beside the form.
+    const form = screen.getByRole("dialog");
+    fireEvent.pointerDown(title);
+    fireEvent.click(form, { clientX: 10 });
+    expect(form).toHaveAttribute("open");
+    fireEvent.pointerDown(form, { clientX: 10 });
+    fireEvent.click(form, { clientX: 10 });
+    expect(form).not.toHaveAttribute("open");
+
+    fireEvent.click(add);
+    expect(title).toHaveValue("Station events");
+    expect(screen.getByRole("textbox", { name: "URL slug" })).toHaveValue("station-events");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(add);
+    expect(title).toHaveValue("");
   });
 
   it("blocks duplicate create requests and explains when another editor draft disables creation", async () => {

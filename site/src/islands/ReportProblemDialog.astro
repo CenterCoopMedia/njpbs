@@ -285,13 +285,19 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
       }
     });
 
+    function showCount() {
+      countEl.textContent = `${descEl.value.length} / ${MAX_DESCRIPTION_LENGTH}`;
+    }
+
+    // Runs on every open. It keeps what the reader typed: only a sent report
+    // clears that, so no way of closing the dialog can lose it.
     function resetForm() {
-      reportForm.reset();
+      hpEl.value = "";
       submitEl.textContent = submitLabel;
       sending = false;
       turnstileToken = "";
       turnstileStatusActive = false;
-      countEl.textContent = `0 / ${MAX_DESCRIPTION_LENGTH}`;
+      showCount();
       descEl.setAttribute("aria-invalid", "false");
       descEl.setAttribute("aria-describedby", descriptionDescriptions);
       descriptionErrorEl.hidden = true;
@@ -416,8 +422,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
     }
 
     descEl.addEventListener("input", () => {
-      const len = descEl.value.length;
-      countEl.textContent = `${len} / ${MAX_DESCRIPTION_LENGTH}`;
+      showCount();
       validateDescription();
       refreshSubmitState();
     });
@@ -502,6 +507,8 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
       sending = true;
       refreshSubmitState();
       const submitGen = openGeneration;
+      const readDraft = () => JSON.stringify([new FormData(form).get("category"), descEl.value, emailEl.value]);
+      const sentDraft = readDraft();
       submitEl.textContent = "Sending...";
       setStatus("", "");
 
@@ -512,10 +519,24 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
           body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
+        const accepted = Boolean(res.ok && data && data.success);
+        // A sent report must not come back, also when the reader closed or reopened
+        // the dialog during the send. A draft that changed since then was not sent.
+        const sent = accepted && readDraft() === sentDraft;
+        if (sent) {
+          reportForm.reset();
+          showCount();
+        }
         // The dialog was closed or reopened while this request was in flight:
-        // ignore the stale response so it cannot write into a new report session.
-        if (submitGen !== openGeneration) return;
-        if (res.ok && data && data.success) {
+        // a stale response says only that the text it cleared was sent.
+        if (submitGen !== openGeneration) {
+          if (sent) {
+            setStatus("Your report was sent.", "success");
+            refreshSubmitState();
+          }
+          return;
+        }
+        if (accepted) {
           setStatus(
             payload.email
               ? "Thanks. We will email a confirmation and a final update about your report."

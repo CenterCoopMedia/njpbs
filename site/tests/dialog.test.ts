@@ -286,6 +286,21 @@ describe("createModalDialog", () => {
     expect(dialog.open).toBe(false);
   });
 
+  it("stays open when a press begins inside the dialog and ends on the backdrop", () => {
+    const { dialog, trigger } = mount();
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 100, 200, 200));
+    const modal = createModalDialog(dialog);
+    modal.open(trigger);
+    const outside = { bubbles: true, clientX: 10, clientY: 150 };
+    // The browser sends the click of such a drag to the dialog, at the release point.
+    dialog.querySelector("#email")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    dialog.dispatchEvent(new MouseEvent("click", outside));
+    expect(dialog.open).toBe(true);
+    dialog.dispatchEvent(new PointerEvent("pointerdown", outside));
+    dialog.dispatchEvent(new MouseEvent("click", outside));
+    expect(dialog.open).toBe(false);
+  });
+
   it("skips a control inside a display:none panel when choosing initial focus", () => {
     // A focusable field nested in a CSS-hidden (display:none) panel before the
     // real control cannot take focus -- .focus() no-ops there -- so it must not

@@ -152,6 +152,9 @@ describe("ReportProblemDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The response was lost.");
+    // The form keeps the text over a close, so the retry must keep its ID too.
+    fireEvent.click(screen.getByRole("button", { name: "Close problem report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 
     expect(await screen.findByText("Report received")).toBeVisible();
@@ -159,6 +162,24 @@ describe("ReportProblemDialog", () => {
     expect(mocks.cmsSubmitBugReport.mock.calls[1][2]).toBe(
       mocks.cmsSubmitBugReport.mock.calls[0][2],
     );
+  });
+
+  it("sends changed text with a new request ID after a failed send", async () => {
+    mocks.cmsSubmitBugReport
+      .mockRejectedValueOnce(new Error("The response was lost."))
+      .mockResolvedValueOnce({ success: true, created: true, report: { id: `br_${"a".repeat(32)}` } });
+    render(<MemoryRouter><ReportProblemDialog currentPath="/media" getIdToken={async () => "id-token"} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
+    for (const label of ["What were you trying to do?", "Tell us what happened", "What did you expect?"])
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "The first problem" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await screen.findByRole("alert");
+    fireEvent.change(screen.getByLabelText("Tell us what happened"), { target: { value: "Another problem" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await screen.findByText("Report received");
+    const [first, second] = mocks.cmsSubmitBugReport.mock.calls;
+    expect(second[1].happened).toBe("Another problem");
+    expect(second[2]).not.toBe(first[2]);
   });
 
   it("does not attach a submitted screenshot to the next report", async () => {
@@ -249,6 +270,35 @@ it("resets the category when reopening a canceled report", () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
   expect(screen.getByLabelText("Bug or error")).toBeChecked();
+});
+
+it("closes only when the whole click is beside the window, and keeps the report until Cancel", () => {
+  render(<MemoryRouter><ReportProblemDialog currentPath="/media" /></MemoryRouter>);
+  const launch = screen.getByRole("button", { name: "Report a problem" });
+  fireEvent.click(launch);
+  const dialog = screen.getByRole("dialog");
+  vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 100, 200, 200));
+  const beside = { clientX: 10, clientY: 150 };
+  const happened = screen.getByLabelText("Tell us what happened");
+  fireEvent.change(happened, { target: { value: "The save button did nothing." } });
+  fireEvent.change(screen.getByLabelText(/Screenshot/), { target: { files: [new File(["image"], "screen.png", { type: "image/png" })] } });
+
+  // The browser sends the click of a text selection that ends beside the window to the dialog.
+  fireEvent.pointerDown(happened);
+  fireEvent.click(dialog, beside);
+  expect(dialog).toHaveAttribute("open");
+
+  fireEvent.pointerDown(dialog, beside);
+  fireEvent.click(dialog, beside);
+  expect(dialog).not.toHaveAttribute("open");
+  fireEvent.click(launch);
+  expect(happened).toHaveValue("The save button did nothing.");
+  expect(screen.getByText("screen.png")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(launch);
+  expect(happened).toHaveValue("");
+  expect(screen.queryByText("screen.png")).not.toBeInTheDocument();
 });
 
 it("returns a limited-staff receipt outside the router without an inaccessible detail link", async () => {

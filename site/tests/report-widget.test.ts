@@ -426,9 +426,11 @@ describe("report dialog shipped lifecycle", () => {
     trigger.click();
     expect(dialog.open).toBe(true);
     firstSend.resolve(successResponse());
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(status.textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(2500);
+    // The reader must not send the same text again, and the dialog stays open for the next report.
+    expect(status.textContent).toBe("Your report was sent.");
+    expect(description.value).toBe("");
+    expect(submit.disabled).toBe(true);
     expect(dialog.open).toBe(true);
 
     description.value = "The live stream button does not respond.";
@@ -447,6 +449,90 @@ describe("report dialog shipped lifecycle", () => {
     trigger.click();
     await vi.advanceTimersByTimeAsync(2500);
     expect(dialog.open).toBe(true);
+  });
+});
+
+describe("report dialog typed text", () => {
+  const typed = "The schedule page shows the wrong program for Tuesday evening.";
+
+  function openWithText() {
+    vi.useFakeTimers();
+    vi.stubGlobal("FormData", window.FormData);
+    const mounted = mountReportDialog();
+    runReportScript();
+    const email = mounted.form.querySelector<HTMLInputElement>("[data-report-email]")!;
+    const count = mounted.form.querySelector<HTMLElement>("[data-report-count]")!;
+    mounted.trigger.click();
+    mounted.description.value = typed;
+    mounted.description.dispatchEvent(new Event("input", { bubbles: true }));
+    email.value = "reader@example.org";
+    const send = async () => {
+      await vi.advanceTimersByTimeAsync(MIN_DWELL_MS + 50);
+      mounted.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    };
+    return { ...mounted, email, count, send };
+  }
+
+  const accepted = () => new Response(JSON.stringify({ success: true }));
+
+  it.each([
+    ["Escape", (dialog: HTMLElement) => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))],
+    ["an outside click", (dialog: HTMLElement) => dialog.dispatchEvent(new MouseEvent("click"))],
+    ["a close button", (dialog: HTMLElement) => dialog.querySelector<HTMLElement>("[data-dialog-close]")!.click()],
+  ])("keeps what the reader typed after %s", (_name, close) => {
+    const { trigger, dialog, description, email, count } = openWithText();
+    close(dialog);
+    expect(dialog.open).toBe(false);
+    trigger.click();
+    expect(description.value).toBe(typed);
+    expect(email.value).toBe("reader@example.org");
+    expect(count.textContent).toBe(`${typed.length} / ${MAX_DESCRIPTION_LENGTH}`);
+  });
+
+  it("clears the text after a successful send", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(accepted()));
+    const { trigger, dialog, description, email, count, status, send } = openWithText();
+    await send();
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(status.textContent).toContain("Thanks");
+    expect(dialog.open).toBe(false);
+    trigger.click();
+    expect([description.value, email.value]).toEqual(["", ""]);
+    expect(count.textContent).toBe(`0 / ${MAX_DESCRIPTION_LENGTH}`);
+  });
+
+  it.each([
+    ["clears", "an accepted", true, ""],
+    ["keeps", "a refused", false, typed],
+  ])("%s the text when %s send finishes after the dialog closed", async (_verb, _result, ok, expected) => {
+    const sending = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => sending.promise),
+    );
+    const { trigger, description, cancel, send } = openWithText();
+    await send();
+    cancel.click();
+    sending.resolve(ok ? accepted() : new Response("{}", { status: 503 }));
+    await vi.advanceTimersByTimeAsync(0);
+    trigger.click();
+    expect(description.value).toBe(expected);
+  });
+
+  it("keeps a draft whose email address changed during an accepted send", async () => {
+    const sending = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => sending.promise),
+    );
+    const { trigger, dialog, description, email, send } = openWithText();
+    await send();
+    email.value = "other@example.org";
+    sending.resolve(accepted());
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(dialog.open).toBe(false);
+    trigger.click();
+    expect([description.value, email.value]).toEqual([typed, "other@example.org"]);
   });
 });
 
@@ -492,7 +578,7 @@ describe("report dialog fail-safe defaults", () => {
 describe("report dialog async safety", () => {
   it("ignores a stale submit response after the dialog is closed or reopened", () => {
     // A per-open generation is captured at send time; a response from a previous
-    // dialog session must not write status or close a freshly reopened dialog.
+    // dialog session must not report on other text or close a freshly reopened dialog.
     expect(source).toContain("openGeneration");
     expect(source).toMatch(/submitGen !== openGeneration/);
   });

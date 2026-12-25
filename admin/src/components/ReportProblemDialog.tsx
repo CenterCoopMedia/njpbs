@@ -8,6 +8,7 @@ import {
   type BugReportSeverity,
   type BugReportSubmission,
 } from "../lib/functions";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { parseContentPath, reportsPath } from "../lib/routes";
 import { getConsoleLogs } from "../lib/console-capture";
 import { collectReportDiagnostics } from "../lib/report-diagnostics";
@@ -75,6 +76,19 @@ export function ReportProblemDialog({
     if (receipt) dialogRef.current?.querySelector<HTMLButtonElement>('[aria-label="Close problem report"]')?.focus();
   }, [receipt]);
 
+  const backdropClose = useBackdropClose(() => {
+    if (dialogRef.current && !pending) closeModal(dialogRef.current);
+  });
+
+  // Only Cancel and a sent report clear the form. Escape, the close button and a click beside the
+  // window can be an accident, so they keep it.
+  function clearDraft() {
+    setCategory("bug");
+    setScreenshots([]);
+    requestIdRef.current = null;
+    dialogRef.current?.querySelector<HTMLFormElement>("form")?.reset();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -120,10 +134,7 @@ export function ReportProblemDialog({
         requestId,
         screenshots,
       );
-      requestIdRef.current = null;
-      setScreenshots([]);
-      formElement.reset();
-      setCategory("bug");
+      clearDraft();
       setReceipt({
         id: response.report.id,
         storedOnly: response.report.environment?.deploymentEnvironment === "development",
@@ -140,14 +151,10 @@ export function ReportProblemDialog({
       <Button
         className="report-problem-launch"
         onClick={() => {
-          setCategory("bug");
           setError(null);
           setReceipt(null);
-          setScreenshots([]);
-          requestIdRef.current = null;
           const dialog = dialogRef.current;
           if (dialog) {
-            dialog.querySelector<HTMLFormElement>("form")?.reset();
             openModal(dialog);
             queueMicrotask(() => dialog.querySelector<HTMLTextAreaElement>("textarea")?.focus());
           }
@@ -168,13 +175,8 @@ export function ReportProblemDialog({
         onClose={() => {
           setError(null);
           setReceipt(null);
-          setScreenshots([]);
-          requestIdRef.current = null;
-          dialogRef.current?.querySelector<HTMLFormElement>("form")?.reset();
         }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget && !pending) closeModal(event.currentTarget);
-        }}
+        {...backdropClose}
       >
         <div className="report-problem-dialog-panel">
           <div className="report-problem-dialog-head">
@@ -210,7 +212,14 @@ export function ReportProblemDialog({
               ) : null}
             </InlineMessage>
           ) : (
-            <form className="report-problem-form" onSubmit={submit}>
+            <form
+              className="report-problem-form"
+              // The server answers a known ID with the report it already has, so changed text needs a new one.
+              onChange={() => {
+                requestIdRef.current = null;
+              }}
+              onSubmit={submit}
+            >
               <p className="report-problem-intro">
                 Found something broken, or have a suggestion? Tell us what happened and we will look into it.
               </p>
@@ -354,7 +363,10 @@ export function ReportProblemDialog({
                 />
                 <Button
                   disabled={pending}
-                  onClick={() => dialogRef.current && closeModal(dialogRef.current)}
+                  onClick={() => {
+                    clearDraft();
+                    if (dialogRef.current) closeModal(dialogRef.current);
+                  }}
                   variant="secondary"
                 >
                   Cancel
