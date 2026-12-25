@@ -1569,3 +1569,103 @@ it.each(["GET", "HEAD"])("keeps a republished custom-link Post visible through i
   const restored = (await worker.fetch(new Request(origin + path, { method })))!;
   expect(restored.status).toBe(200); expect(restored.headers.has("location")).toBe(false);
 });
+
+describe("a catalog that only a publication changes", () => {
+  const lasting: NoBuildPostReply = { ...catalog, catalogLasts: true };
+  const inventory = { schemaVersion: 1, commitSha: rendererSha, generation: 1, buildBatchId: "cms-A1b2C3d4E5f6G7h8I9j0",
+    routes: [{ path: "/", source: "site" }] };
+  const catalogReads = (h: ReturnType<typeof harness>) =>
+    h.calls.filter(call => ["/_publication.json", "/_content-status.json"].includes(call.path)).length;
+  function site(reply = lasting) {
+    const h = harness();
+    h.catalog(reply);
+    const worker = createTransitionalPostReadWorker({ target: publicationTarget("production"), rendererSha,
+      cache: h.cache, now: () => h.clock, waitUntil: () => {}, render: async () => "<!doctype html><html></html>",
+      getDecision: async (pathname, method) => {
+        h.calls.push({ path: pathname, method });
+        return structuredClone(["/_publication.json", "/_content-status.json"].includes(pathname) ? current.reply : post);
+      },
+      fetchAsset: async request => ["/_publication.json", "/_content-status.json"].includes(new URL(request.url).pathname)
+        ? Response.json(inventory) : new Response("Not found", { status: 404 }) });
+    const current = { reply };
+    const status = async (changedAt?: number) => {
+      const query = changedAt ? `?cms-status=${changedAt.toString(36)}` : "";
+      const answers = await Promise.all(["/_publication.json", "/_content-status.json"].map(file => h.request(worker, file + query)));
+      expect(answers.map(answer => answer?.status)).toEqual([200, 200]);
+      return answers.map(answer => answer!.headers.get("x-njpbs-publication-refresh"));
+    };
+    return { h, worker, current, status };
+  }
+
+  it("answers both status files for hours from one read, and reads again after a purge", async () => {
+    const { h, status } = site();
+    for (let hour = 0; hour < 12; hour += 1) {
+      await status();
+      h.advance(60 * 60_000);
+    }
+    expect(catalogReads(h)).toBe(1);
+    h.cache.purge(publicationPostCacheTag(publicationTarget("production"), "background"));
+    await status();
+    expect(catalogReads(h)).toBe(2);
+  });
+
+  it("keeps the ten-second life of a catalog that something else can change", async () => {
+    const { h, status } = site(catalog);
+    await status();
+    h.advance(10_000);
+    await status();
+    expect(catalogReads(h)).toBe(2);
+  });
+
+  it("reads again for an address that it does not list, but not for one that it lists", async () => {
+    const { h, worker, current } = site();
+    expect((await h.request(worker))?.status).toBe(200);
+    h.advance(60 * 60_000);
+    expect((await h.request(worker))?.status).toBe(200);
+    expect(catalogReads(h)).toBe(1);
+    // The purge of this publication has not come yet.
+    current.reply = { ...lasting, catalog: { ...catalog.catalog!, posts: [{ ...receipt, ownedSlugs: [...receipt.ownedSlugs, "new-address"] }] } };
+    expect((await h.request(worker, "/posts/new-address/"))?.status).not.toBe(404);
+    expect(catalogReads(h)).toBe(2);
+  });
+
+  it("reads once past the change that Boardwalk names, also right after another read", async () => {
+    const { h, status } = site();
+    await status();
+    h.advance(3_000);
+    const changedAt = h.clock - 1_000;
+    expect(await status(changedAt)).toEqual([null, null]);
+    expect(catalogReads(h)).toBe(2);
+    h.advance(60 * 60_000);
+    await status(changedAt);
+    expect(catalogReads(h)).toBe(2);
+  });
+
+  it("marks the kept answer when the read past a change fails", async () => {
+    const { h, status, current } = site();
+    await status();
+    h.advance(20_000);
+    current.reply = { kind: "broken" } as unknown as NoBuildPostReply;
+    expect(await status(h.clock)).toEqual(["pending", "pending"]);
+    h.advance(2_000);
+    current.reply = lasting;
+    expect(await status(h.clock - 1_000)).toEqual([null, null]);
+  });
+});
+
+it.each([
+  ["/pagefind/index/en_1a2b3c4.pf_index", 1],
+  ["/pagefind/pagefind.en_1a2b3c4.pf_meta", 1],
+  ["/pagefind/pagefind-entry.json", 2],
+  ["/pagefind/fragment/en_1a2b3c4.pf_fragment", 2],
+])("keeps only search files named by their content: %s", async (pathname, reads) => {
+  const h = harness();
+  h.route({ kind: "background", status: 200, bytes: btoa("words"), headers: {
+    "content-type": "application/octet-stream", "x-njpbs-background-state": "current" } });
+  const worker = h.worker();
+  await h.request(worker, pathname);
+  h.advance(10_000);
+  await h.request(worker, pathname);
+  await h.drain();
+  expect(h.calls.filter(call => call.path === pathname)).toHaveLength(reads);
+});

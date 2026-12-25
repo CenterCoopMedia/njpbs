@@ -386,7 +386,7 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await answerPlugins(page, 650);
     let releasePublicStatus!: () => void;
     const publicStatus = new Promise<void>(resolve => { releasePublicStatus = resolve; });
-    await page.route(/^https:\/\/njpbs\.org\/_(publication|content-status)\.json\?cms-status=/, async route => {
+    await page.route(/^https:\/\/njpbs\.org\/_(publication|content-status)\.json(?:\?|$)/, async route => {
       await publicStatus;
       await route.fulfill({ status: 503, json: {} });
     });

@@ -91,6 +91,7 @@ import {
   isGuideOnly,
 } from "../lib/access";
 import { PublicContentStatusProvider } from "../context/PublicContentStatusContext";
+import { watchPublicChanges } from "../lib/public-changes";
 import { ShellUploadDialog } from "../components/media/ShellUploadDialog";
 import { ShellUploadTray } from "../components/media/ShellUploadTray";
 
@@ -994,7 +995,7 @@ function ShellLayoutContents({ announcement }: { announcement: string }) {
   );
   return (
     <ExitGuardProvider>
-      <PublicContentStatusProvider key={user.uid} getIdToken={getIdToken}>
+      <PublicContentStatusProvider key={user.uid} getIdToken={getIdToken} watchChanges={watchPublicChanges}>
         <SuccessNoticeProvider routeKey={`${user.uid}:${noticeScope}`}>
           <OwnAuthorPhotoProvider value={{ photo: ownPhoto, setPhoto: publishOwnPhoto }}>
             <WorkspaceActionsProvider

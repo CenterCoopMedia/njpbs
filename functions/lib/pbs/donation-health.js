@@ -67,7 +67,8 @@ function createDonationHealthHandler({ fetchImpl = fetch, now = Date.now, timeou
         });
       await pending;
     }
-    return res.status(200).json({ status: cached.status });
+    // The public Worker keeps the answer for the same time, so it does not ask for one that cannot differ.
+    return res.status(200).json({ status: cached.status, validMs: Math.max(0, cached.expiresAt - now()) });
   };
 }
 

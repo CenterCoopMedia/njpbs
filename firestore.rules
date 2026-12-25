@@ -1107,6 +1107,13 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // Boardwalk reads its public status again when this record of the newest
+    // public change moves. Cloud Functions write it with each publication.
+    match /system/publicDeployment/contexts/public {
+      allow get: if isAdmittedStaff();
+      allow list, write: if false;
+    }
+
     // Other system documents are server-only.
     match /system/staffAccessActivation {
       allow read: if isAdmittedStaff();

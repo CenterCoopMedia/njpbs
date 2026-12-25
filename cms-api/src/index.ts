@@ -250,6 +250,8 @@ export interface NoBuildPostReply {
     posts: NonNullable<NoBuildPostReply["receipt"]>[];
     refusedPosts?: { postId: string; ownedSlugs: string[] }[];
   };
+  /** Only a publication changes this catalog, so the edge keeps it until the purge of the next one. */
+  catalogLasts?: true;
   staticFile?: { path: string; bytes: number; digest: string } | null;
   published?: unknown;
   location?: string;
@@ -965,6 +967,9 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         throw new PublicContentRpcError("Invalid admission receipt");
       }
     }
+    delete value.catalogLasts;
+    if (value.kind === "receipts" && value.catalog && response.headers.get("x-njpbs-public-catalog-lasts") === "1")
+      value.catalogLasts = true;
     return value;
   }
 

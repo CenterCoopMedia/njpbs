@@ -47,7 +47,7 @@ describe("donation-form health boundary", () => {
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     }));
     const result = await run(createDonationHealthHandler({ fetchImpl, timeoutMs: 10 }));
-    expect(result.body).toEqual({ status: "timeout" });
+    expect(result.body).toMatchObject({ status: "timeout" });
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
@@ -93,18 +93,18 @@ describe("donation-form health boundary", () => {
     const concurrent = run(handler);
     release(new Response(null, { status: 403 }));
     for (const result of await Promise.all([first, concurrent])) {
-      expect(result.body).toEqual({ status: "forbidden" });
+      expect(result.body).toEqual({ status: "forbidden", validMs: 10_000 });
     }
     now = 9_999;
-    expect((await run(handler)).body).toEqual({ status: "forbidden" });
+    expect((await run(handler)).body).toEqual({ status: "forbidden", validMs: 1 });
     expect(fetchImpl).toHaveBeenCalledOnce();
     now = 10_000;
-    expect((await run(handler)).body).toEqual({ status: "reachable" });
+    expect((await run(handler)).body).toEqual({ status: "reachable", validMs: 60_000 });
     now = 69_999;
-    expect((await run(handler)).body).toEqual({ status: "reachable" });
+    expect((await run(handler)).body).toEqual({ status: "reachable", validMs: 1 });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     now = 70_000;
-    expect((await run(handler)).body).toEqual({ status: "reachable" });
+    expect((await run(handler)).body).toMatchObject({ status: "reachable" });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 });

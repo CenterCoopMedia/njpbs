@@ -115,7 +115,7 @@ function createPublicDecisionCache({
       if (gzip.length > maxBytes) return;
       // A decision ends at the Page's next clock change, so a scheduled Post or banner shows on time.
       const expiresAt = Math.min(clock() + (postCatalog ? POST_CATALOG_TTL_MS : ttlMs), reuseUntil ?? Infinity);
-      const entry = { validatorKey, gzip, expiresAt, reuseUntil, removalDigest };
+      const entry = { validatorKey, gzip, expiresAt, reuseUntil, removalDigest, postCatalog };
       entries.set(requestKey, entry);
       bytes += gzip.length;
       while (entries.size > maxEntries || bytes > maxBytes) remove(entries.keys().next().value);

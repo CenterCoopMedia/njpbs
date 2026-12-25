@@ -163,25 +163,33 @@ function requestOptions(signal: AbortSignal): RequestInit {
   return { signal, credentials: "omit", cache: "no-store" };
 }
 
-async function readPublicJson(path: string, nonce: string, signal: AbortSignal) {
-  const response = await fetchStaffSiteRead(`${publicSiteOrigin}/${path}?cms-status=${nonce}`, requestOptions(signal));
+async function readPublicJson(path: string, signal: AbortSignal) {
+  const response = await fetchStaffSiteRead(`${publicSiteOrigin}/${path}`, requestOptions(signal));
   if (!response.ok) throw new Error("Public status is unavailable.");
   const bytes = await response.text();
   if (bytes.length > 2_000_000) throw new Error("Public status is too large.");
-  return JSON.parse(bytes) as unknown;
+  return {
+    value: JSON.parse(bytes) as unknown,
+    behind: response.headers.get("x-njpbs-publication-refresh") === "pending",
+  };
 }
 
+/** All readers share one stored answer. `changedAt` is the time of the newest public change that this
+ * reader knows. `onBehind` says that the public site could not read past that change yet. */
 export async function loadPublicContentStatus(
   signal: AbortSignal,
   previous?: PublicContentInventory,
+  changedAt = 0,
+  onBehind?: () => void,
 ): Promise<PublicContentInventory> {
-  const nonce = Date.now().toString(36);
+  const query = changedAt ? `?cms-status=${changedAt.toString(36)}` : "";
   const [publication, status] = await Promise.all([
-    readPublicJson("_publication.json", nonce, signal),
-    readPublicJson("_content-status.json", nonce, signal),
+    readPublicJson(`_publication.json${query}`, signal),
+    readPublicJson(`_content-status.json${query}`, signal),
   ]);
-  const identity = readPublicContentIdentity(publication);
-  const routes = readPublicContentStatus(status, publication);
+  const identity = readPublicContentIdentity(publication.value);
+  const routes = readPublicContentStatus(status.value, publication.value);
+  if (publication.behind || status.behind) onBehind?.();
   // A pair can publish a new route inventory under the same release identity.
   if (
     previous &&

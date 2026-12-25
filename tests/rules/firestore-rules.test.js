@@ -2553,8 +2553,7 @@ describe("public change-log enrollment", () => {
   });
 });
 
-describe("publishing state", () => {
-  const path = "system/publishingStatus";
+describe.each(["system/publishingStatus", "system/publicDeployment/contexts/public"])("publishing state %s", path => {
   it("admitted staff read it, and nobody else does", async () => {
     await assertSucceeds(getDoc(doc(db("regular"), path)));
     for (const uid of ["inactive-regular", "not-admitted", undefined]) {

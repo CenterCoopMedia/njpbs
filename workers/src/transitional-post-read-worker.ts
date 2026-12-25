@@ -49,8 +49,15 @@ import {
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
+/** An answer that only a publication changes stays until the purge of that publication. This limit
+ * only bounds its storage: an address that it does not list, or a reader that names a newer change,
+ * still needs an answer that is younger than TTL_MS. */
+const LASTING_MS = 24 * 60 * 60_000;
 const SEARCH_ENTRY_PATH = "/pagefind/pagefind-entry.json";
 const MEANING_INDEX_PATH = "/search/meaning-index.json";
+/** Search files whose name is the hash of their bytes. They hold words and page numbers, no page text or address. */
+const isHashedSearchFile = (path: string) =>
+  /^\/pagefind\/(?:index\/[\w-]+\.pf_index|filter\/[\w-]+\.pf_filter|pagefind\.[\w-]+\.pf_meta)$/.test(path);
 /** Files that hold text of other pages. This Worker filters them by the source of the text. */
 const isSearchTextPath = (path: string) => path === MEANING_INDEX_PATH || path.startsWith("/pagefind/");
 const DTO_BYTES_MAX = 2 * 1024 * 1024;
@@ -86,6 +93,10 @@ type Entry = (
       expiresAt: number;
       staleUntil: number;
       retryAt?: number;
+      /** Only a publication changes this answer, and its purge ends the entry. */
+      lasting?: true;
+      /** When the CMS read began. It can miss a change that came later. */
+      readAt?: number;
       catalogId: string;
       state: "ready";
       reply: NoBuildPostReply;
@@ -248,6 +259,22 @@ function observedWithdrawal(entry: Entry): ObservedWithdrawal | undefined {
       entry.reply.headers?.["x-njpbs-background-withdrawal-revision"] !== undefined)
     ? "list"
     : undefined;
+}
+function lastsUntilPurge(path: string, reply: NoBuildPostReply): boolean {
+  if (path === "/_publication.json") return reply.kind === "receipts" && reply.catalogLasts === true;
+  return (
+    isHashedSearchFile(path) &&
+    reply.kind === "background" &&
+    reply.status === 200 &&
+    reply.withdrawn === undefined &&
+    reply.headers?.["x-njpbs-background-withdrawal-revision"] === undefined &&
+    reply.headers?.["x-njpbs-background-state"] === "current"
+  );
+}
+/** The time of the newest public change that Boardwalk knows, or 0. */
+function namedChange(url: URL): number {
+  const value = url.searchParams.get("cms-status") ?? "";
+  return /^[0-9a-z]{1,9}$/.test(value) ? parseInt(value, 36) : 0;
 }
 function catalogPosts(reply: NoBuildPostReply) {
   if (reply.kind === "pass") return [];
@@ -491,7 +518,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           !Number.isSafeInteger(value.staleUntil) ||
           Number(value.staleUntil) < deadline ||
           Number(value.staleUntil) <= now() ||
-          Number(value.staleUntil) > now() + TTL_MS + STALE_MS ||
+          Number(value.staleUntil) > now() + (value.lasting === true ? LASTING_MS : TTL_MS + STALE_MS) ||
+          (value.lasting === true && !Number.isSafeInteger(value.readAt)) ||
           (value.retryAt !== undefined &&
             (!Number.isSafeInteger(value.retryAt) ||
               Number(value.retryAt) > now() + FAILURE_TTL_MS ||
@@ -536,7 +564,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     requestedAt = ++authority.order,
     join = true,
     background = false,
+    since = 0,
   ): Promise<Entry> {
+    const before = (entry: Entry) => entry.state === "ready" && (entry.readAt ?? 0) < since;
     const existing = join ? refreshes.get(key.url) : undefined;
     if (existing)
       return (async () => {
@@ -546,11 +576,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           const present = await fencePresent(key, existing.purgeFence);
           if (present !== true) {
             if (present === false && refreshes.get(key.url) === existing) refreshes.delete(key.url);
-            return refresh(key, path, method, catalogId, requestedAt, present === false, background);
+            return refresh(key, path, method, catalogId, requestedAt, present === false, background, since);
           }
         }
         const entry = await existing.task;
-        if (!entry.purgeFence) return refresh(key, path, method, catalogId, requestedAt, false, background);
+        if (!entry.purgeFence) return refresh(key, path, method, catalogId, requestedAt, false, background, since);
+        if (before(entry)) return refresh(key, path, method, catalogId, requestedAt, true, background, since);
         // A withdrawal read started before this request could predate a republish.
         if (
           entry.state === "ready" &&
@@ -569,6 +600,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let cached = await read(key);
       if (
         cached &&
+        !before(cached) &&
         ((cached.state === "ready" && (cached.retryAt ?? 0) > now()) ||
           ((cached.state !== "ready" || cached.reply.kind !== "gone") && cached.expiresAt > now())) &&
         (!catalogId || cached.catalogId === catalogId)
@@ -584,7 +616,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
             new Response("1", {
               headers: {
                 "Cache-Tag": purgeTag,
-                "cache-control": `public, max-age=${(AUTHORITY_TIMEOUT_MS + TTL_MS + STALE_MS) / 1000}`,
+                // The witness is written before the answer is known, so it must outlive a lasting one.
+                "cache-control": `public, max-age=${(AUTHORITY_TIMEOUT_MS + (path === "/_publication.json" || isHashedSearchFile(path) ? LASTING_MS : TTL_MS + STALE_MS)) / 1000}`,
               },
             }),
           ),
@@ -601,6 +634,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let fresh = false;
       try {
         running.readOrder = ++authority.order;
+        const readAt = now();
         const options: NoBuildPostReadOptions | undefined = isIndependentPostBackgroundPath(path)
           ? {
               ...(usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs ? { withdrawalCatalog: true } : {}),
@@ -629,7 +663,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         entry = {
           schemaVersion: 1,
           expiresAt: now() + TTL_MS,
-          staleUntil: now() + TTL_MS + STALE_MS,
+          ...(lastsUntilPurge(path, reply)
+            ? { staleUntil: now() + LASTING_MS, lasting: true }
+            : { staleUntil: now() + TTL_MS + STALE_MS }),
+          readAt,
           state: "ready",
           catalogId: catalogId || (await digest(serialized)),
           reply: JSON.parse(serialized),
@@ -681,7 +718,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (cached.state === "ready" && cached.reply.kind === "pass" && cached.expiresAt <= now()) {
         return refresh(key, path, method, catalogId);
       }
-      if (cached.expiresAt <= now() && (cached.state !== "ready" || (cached.retryAt ?? 0) <= now())) {
+      if (
+        cached.expiresAt <= now() &&
+        (cached.state !== "ready" || (!cached.lasting && (cached.retryAt ?? 0) <= now()))
+      ) {
         refresh(key, path, method, catalogId, undefined, true, true);
       }
       return cached;
@@ -1340,12 +1380,17 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         slug &&
         catalog.state === "ready" &&
         catalog.expiresAt <= now() &&
-        !catalogPosts(catalog.reply).some((post) => post.ownedSlugs.includes(slug))
+        (!withdrawalKnown || !catalogPosts(catalog.reply).some((post) => post.ownedSlugs.includes(slug)))
       ) {
         // A healthy refresh may add this slug. Await it before either Assets
         // or refusal answers an unowned route; join the in-flight revalidation.
         catalog = await refresh(catalogKey, "/_publication.json", "GET");
       }
+      // Boardwalk names the newest change that it knows. An older catalog is read again, and stays marked when
+      // that read fails.
+      const change = slug || independent ? 0 : Math.min(namedChange(url), now());
+      const older = () => catalog.state === "ready" && (catalog.readAt ?? 0) < change;
+      if (older()) catalog = await refresh(catalogKey, "/_publication.json", "GET", "", undefined, true, false, change);
       if (catalog.state === "ready") clearTimeout(budgetTimer);
       // A Post's own decision does not need the whole-site catalog, which can
       // fail for minutes after a release switch (#1061). Only Assets need it.
@@ -1369,7 +1414,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         }
       }
       // GET supplies complete bytes for the shared GET/HEAD render entry.
-      const routeKey = independent ? authorityKey : path === "/_publication.json" ? catalogKey : keyFor(path, "GET");
+      // Both status files are made from the one catalog.
+      const fromCatalog =
+        path === "/_publication.json" ||
+        (path === "/_content-status.json" && catalog.state === "ready" && catalog.reply.catalog !== undefined);
+      const routeKey = independent ? authorityKey : fromCatalog ? catalogKey : keyFor(path, "GET");
       // At the limit a stored route still answers. An unfinished route read
       // still stores its answer for the next request.
       const route =
@@ -1557,6 +1606,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       }
       if (!response || useAssetsForUnavailablePost(response.status)) {
         return withdrawn ? unavailableWithoutCopy(request, "post-withdrawn-unrendered") : copy(false);
+      }
+      if (older()) {
+        response = new Response(response.body, response);
+        response.headers.set("x-njpbs-publication-refresh", "pending");
+        response.headers.set("access-control-expose-headers", "x-njpbs-publication-refresh");
       }
       return response;
     },

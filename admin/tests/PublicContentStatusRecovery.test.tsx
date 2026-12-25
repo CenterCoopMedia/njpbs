@@ -90,12 +90,12 @@ describe("public receipt recovery", () => {
     await act(async () => {});
     expect(screen.getByLabelText("Status")).toHaveTextContent("current: /");
     stalled = true;
-    await advance(10_000);
+    await focus();
     await advance(8_000);
     expect(signals.every(signal => signal.aborted)).toBe(true);
     expect(screen.getByLabelText("Status")).toHaveTextContent("unavailable");
     stalled = false;
-    await advance(2_000);
+    await advance(10_000);
     expect(screen.getByLabelText("Status")).toHaveTextContent("current: /");
     await act(async () => { pending.forEach(resolve => resolve()); });
     expect(screen.getByLabelText("Status")).toHaveTextContent("current: /");
@@ -124,25 +124,64 @@ describe("public receipt recovery", () => {
     expect(screen.getByLabelText("Status")).toHaveTextContent("current: /");
   });
 
-  it("starts a hidden tab on visibility and keeps polling after repeated visibility changes", async () => {
+  it("starts a hidden tab on visibility and reads again only after a public change", async () => {
     await visibility("hidden");
     let paths = routes;
     const fetchMock = vi.fn(async (url: string) => response(url, paths));
     vi.stubGlobal("fetch", fetchMock);
-    render(<PublicContentStatusProvider><Watcher /></PublicContentStatusProvider>);
+    let change: (changedAt: number) => void = () => {};
+    const end = vi.fn();
+    const watchChanges = (onChange: typeof change) => { change = onChange; return end; };
+    const view = render(<PublicContentStatusProvider watchChanges={watchChanges}><Watcher /></PublicContentStatusProvider>);
     await advance(30_000);
     expect(fetchMock).not.toHaveBeenCalled();
     for (let cycle = 0; cycle < 2; cycle += 1) {
       await visibility("visible");
       expect(screen.getByLabelText("Status")).toHaveTextContent("current");
+      const read = fetchMock.mock.calls.length;
+      await advance(600_000);
+      expect(fetchMock).toHaveBeenCalledTimes(read);
       paths = [{ path: `/cycle-${cycle}/`, source: "site" }];
-      await advance(10_000);
+      const changedAt = 1_000 + cycle;
+      await act(async () => { change(changedAt); change(changedAt); });
+      expect(fetchMock.mock.calls.slice(read).map(([url]) => new URL(url).search))
+        .toEqual(Array(2).fill(`?cms-status=${changedAt.toString(36)}`));
       expect(screen.getByLabelText("Status")).toHaveTextContent(`current: /cycle-${cycle}/`);
       await visibility("hidden");
       const calls = fetchMock.mock.calls.length;
       await advance(30_000);
       expect(fetchMock).toHaveBeenCalledTimes(calls);
     }
+    view.unmount();
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  it("reads again for a change that came during a read, and while the public site is behind", async () => {
+    let behind = false;
+    const waiting: Array<() => void> = [];
+    let hold = true;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (hold) await new Promise<void>(resolve => { waiting.push(resolve); });
+      const answer = response(url);
+      if (behind) answer.headers.set("x-njpbs-publication-refresh", "pending");
+      return answer;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    let change: (changedAt: number) => void = () => {};
+    const watchChanges = (onChange: typeof change) => { change = onChange; return () => {}; };
+    render(<PublicContentStatusProvider watchChanges={watchChanges}><Watcher /></PublicContentStatusProvider>);
+    await act(async () => { change(1_000); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    hold = false;
+    behind = true;
+    await act(async () => { waiting.forEach(resolve => resolve()); });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(screen.getByLabelText("Status")).toHaveTextContent("current: /");
+    behind = false;
+    await advance(10_000);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    await advance(600_000);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 
   it("shares polling across rows, stops at zero watchers and revalidates when rows return", async () => {
