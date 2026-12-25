@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Open election results pages put less load on the site",
+  "body": "A page with live election results still checks for new results every minute. The check now uses the page copy that all readers share, so each open page asks the site for less work.",
+  "prs": []
+}

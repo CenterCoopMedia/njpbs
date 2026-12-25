@@ -257,7 +257,9 @@ describe("Published election result refresh", () => {
     const [url, options] = fetchPage.mock.calls[0];
     expect(new URL(url).origin).toBe(window.location.origin);
     expect(new URL(url).search).toBe("");
-    expect(options).toMatchObject({ credentials: "omit", cache: "no-cache", mode: "same-origin", redirect: "error" });
+    expect(options).toMatchObject({ credentials: "omit", mode: "same-origin", redirect: "error" });
+    // Each cache mode that reads past the browser copy also reads past the shared page copy.
+    expect(options).not.toHaveProperty("cache");
     expect(content.firstElementChild).toBe(race);
     expect(document.querySelector("[data-election-live-text]")?.textContent).toBe("Live updates");
     expect(document.querySelector("[data-election-update-time]")?.textContent).toBe("");
