@@ -371,7 +371,7 @@ it("qualifies the active Worker release before observing a new Post catalog", as
 });
 
 it.each([
-  ["a Post or Page withdrawal", "system/publicDeployment/contexts/public", { revision: 4, withdrawalRevision: 1 }],
+  ["a Post or Page withdrawal", "system/publicDeployment/contexts/public", { revision: 5, withdrawalRevision: 1 }],
   [
     "a record removal during a pause",
     "system/publicDeployment/contexts/public",
@@ -407,7 +407,7 @@ it.each([
     expect(first).toBeGreaterThan(0);
     const reads = calls.length;
     // A publication without a withdrawal moves the revision and cannot change a list.
-    data.get("system/publicDeployment/contexts/public").revision = 3;
+    data.get("system/publicDeployment/contexts/public").revision = 4;
     await publish();
     expect(queries()).toBe(first);
     expect(calls).toHaveLength(reads + 1);

@@ -70,7 +70,7 @@ it("reports maintenance failure and closes its Firestore listeners", async () =>
   expect((await firestore.doc("runtimeLifecycleTests/failure").get()).data()).toEqual({ attempted: true });
 });
 
-it("wakes when another Post owner or the shared renderer capability changes", async () => {
+it("wakes when a publication or the shared renderer capability changes", async () => {
   const started = deferred();
   const ownerObserved = deferred();
   const capabilityObserved = deferred();
@@ -84,7 +84,11 @@ it("wakes when another Post owner or the shared renderer capability changes", as
   } });
   try {
     await started.promise;
-    await owner.set({ wakeRevision: 1 });
+    // A publication writes its Post owner and the public context together.
+    const publication = firestore.batch();
+    publication.set(owner, { wakeRevision: 1 });
+    publication.set(firestore.doc("system/publicDeployment/contexts/public"), { revision: 1 });
+    await publication.commit();
     await ownerObserved.promise;
     await capability.set({ schemaVersion: 2, rendererSha: "b".repeat(40), servingEnabled: true, generation: 2 });
     await capabilityObserved.promise;
