@@ -353,7 +353,8 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
     html: "<p>Text</p>", authorLogin: "reporter", postDate: "2020-06-01T08:00:00", postDateUtc: "2020-06-01T12:00:00Z",
     featuredAttachmentId: "63" } });
   const again = () => copySpotlightArchiveMedia({ firestore, file, originals: uploads, apply: true,
-    getStorage: () => storage, publicOrigin: "https://media.njpbs.org" });
+    getStorage: () => ({ putFinal: () => { throw new Error("The store already has this file."); } }),
+    publicOrigin: "https://media.njpbs.org" });
   const load = async () => {
     await importSpotlightArchive({ firestore, file, apply: true });
     return (await firestore.doc("spotlightArchiveStories/wp-example-news-64/mediaUsage/published").get()).data().assetIds;
@@ -367,7 +368,9 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   expect(await again()).toMatchObject({ copied: 1, review: {} });
   expect(await load()).toEqual([asset.id]);
   // A photo that staff removed stays removed.
-  await asset.ref.update({ lifecycle: "trashed" });
+  await firestore.doc(`spotlightArchiveMedia/${asset.id}`).delete();
+  await asset.ref.update({ lifecycle: "purged" });
+  expect(await again()).toMatchObject({ copied: 0, alreadyStored: 1 });
   expect(await load()).toEqual([]);
   await rm(uploads, { recursive: true });
 });

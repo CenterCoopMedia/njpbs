@@ -115,9 +115,11 @@ export async function copySpotlightArchiveMedia({
       return report({ postId: row.postId, action: "review", reason });
     };
     if (!isPublic(row)) return review("not-public");
-    const held = stored.get(assetId) ?? inLibrary.get(assetId);
+    const own = inLibrary.get(assetId);
+    const held = stored.get(assetId) ?? own;
     if (
-      inLibrary.get(assetId)?.archiveImport.revisionSha256 === row.revision.sha256 ||
+      // Staff removed this file, or the library has this version of it.
+      (own && (own.lifecycle !== "active" || own.archiveImport.revisionSha256 === row.revision.sha256)) ||
       (held && held.sizeBytes === size && held.archiveImport.revisionSha256 === row.revision.sha256)
     ) {
       counts.alreadyStored++;
@@ -131,21 +133,24 @@ export async function copySpotlightArchiveMedia({
     if (reason) return review(reason);
     // The stored original cannot be replaced, and a second one would not count toward the limit.
     if (held && held.contentHash !== claim.contentHash) return review("original-changed");
-    const added = stored.has(assetId) ? 0 : size;
+    const added = held ? 0 : size;
     if (counts.bytes + added > maxTotalBytes) throw new ArchiveInputError("The copy would pass the storage limit.");
     counts.bytes += added;
     if (apply) {
-      await assertBillingEnabled(firestore);
       const { contentHash, finalKey, mimeType } = claim;
-      await media.putOrConfirm({
-        storage,
-        method: "putFinal",
-        key: finalKey,
-        body: bytes,
-        mimeType,
-        metadata: media.objectMetadata(claim),
-        expected: claim,
-      });
+      // The store already has a file of the library, so only its record here changes.
+      if (!own) {
+        await assertBillingEnabled(firestore);
+        await media.putOrConfirm({
+          storage,
+          method: "putFinal",
+          key: finalKey,
+          body: bytes,
+          mimeType,
+          metadata: media.objectMetadata(claim),
+          expected: claim,
+        });
+      }
       const nowIso = now.toISOString();
       // The library makes the small copies when "Edit" adds the file.
       const record = media.uploadRecordFromClaim({ contentHash, claim, publicOrigin, nowIso, thumbnailAttempt: true });
