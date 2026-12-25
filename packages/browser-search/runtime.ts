@@ -26,7 +26,7 @@ const ERROR_CODES = new Set([
 type Entry = { id: string; text: string; vector?: Float32Array };
 
 /** The rows that search can use. A bad or repeated row is left out and does not stop the others. */
-function usableDocuments(documents: MeaningDocument[]): Entry[] {
+export function usableDocuments(documents: MeaningDocument[]): Entry[] {
   if (!Array.isArray(documents) || documents.length > MAX_DOCUMENTS) throw new Error("invalid_documents");
   const entries = new Map<string, Entry>();
   for (const document of documents) {
