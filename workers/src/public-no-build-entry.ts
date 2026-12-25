@@ -33,6 +33,8 @@ import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } fro
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { createDatasetDownloadReader } from "./public-dataset-download";
 import { createFeedImageReader } from "./public-feed-image";
+import { captionsResponse } from "./public-captions";
+import { cmsMediaOrigin } from "../../packages/content-core/src/media-origin";
 import { createPluginEmbedReader } from "./public-plugin-embed";
 import { admitReleaseAuthority, admitReleaseIngress } from "./public-release-rate-control";
 import { storyUnavailableResponse } from "./public-story-unavailable";
@@ -118,6 +120,10 @@ async function archivePages(
   );
 }
 
+/** Reads a public file from the media host. */
+const readMedia = (address: string, method: "GET" | "HEAD") =>
+  fetch(address, { method, redirect: "manual", signal: AbortSignal.timeout(method === "HEAD" ? 3_000 : 10_000) });
+
 async function serve(
   request: Request,
   env: PublicEnv,
@@ -130,33 +136,33 @@ async function serve(
     await admitReleaseIngress(viewerRequest, env.CMS_API, deadline);
     await admitReleaseAuthority(env.CMS_API, deadline);
   };
-  const embed = await createPluginEmbedReader({
+  const shared = {
     origin: target.origin,
     cache: caches.default,
+    waitUntil: (task: Promise<unknown>) => ctx.waitUntil(task),
+  };
+  const embed = await createPluginEmbedReader({
+    ...shared,
     admit,
     read: (wanted) => env.CMS_API.getPluginEmbed(wanted, target.environment),
-    waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (embed) return embed;
   const download = await createDatasetDownloadReader({
-    origin: target.origin,
-    cache: caches.default,
+    ...shared,
     admit,
     read: (wanted) => env.CMS_API.getDatasetDownload(wanted, target.environment),
     list: () => env.CMS_API.getDatasetList(target.environment),
-    waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (download) return download;
   const feedImage = await createFeedImageReader({
-    origin: target.origin,
-    cache: caches.default,
+    ...shared,
     admit: (viewerRequest) => admitReleaseIngress(viewerRequest, env.CMS_API, performance.now() + 3_000),
-    readMedia: (address, method) =>
-      fetch(address, { method, redirect: "manual", signal: AbortSignal.timeout(method === "HEAD" ? 3_000 : 10_000) }),
+    readMedia,
     images: env.IMAGES,
-    waitUntil: (task) => ctx.waitUntil(task),
   })(request);
   if (feedImage) return feedImage;
+  const captions = await captionsResponse(request, cmsMediaOrigin(target.environment), readMedia);
+  if (captions) return captions;
   const spotlight = spotlightMoved(target.environment);
   if (spotlight) {
     const list = await archiveListResponse(

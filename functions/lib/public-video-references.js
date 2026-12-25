@@ -3,7 +3,13 @@ const { liveBlogVideoBlocks } = require("./live-blog");
 
 const { leadVideoBlocks } = require("./post-lead-media");
 const { visibleLayoutBlocks } = require("./content-layout");
-const { blockVideoSelections, isPublicVideoData, isPublicVideoUrl, VIDEO_BLOCK_SOURCE_ID } = require("./video-block");
+const {
+  blockVideoSelections,
+  isPublicVideoData,
+  isPublicVideoUrl,
+  publicVideoUrls,
+  VIDEO_BLOCK_SOURCE_ID,
+} = require("./video-block");
 
 function publiclyVisible(document) {
   return (
@@ -17,7 +23,7 @@ function validCopy(copy) {
   return (
     typeof copy?.assetId === "string" &&
     /^[A-Za-z0-9_-]{1,128}$/.test(copy.assetId) &&
-    (isPublicVideoUrl(copy.url, "mp4") || isPublicVideoUrl(copy.url, "jpg")) &&
+    ["mp4", "jpg", "vtt"].some((extension) => isPublicVideoUrl(copy.url, extension)) &&
     new URL(copy.url).pathname.startsWith(`/cms-media/video/${copy.assetId}/`)
   );
 }
@@ -29,7 +35,7 @@ function videoCopies(blocks) {
     .flatMap((data) => {
       const media = data.public;
       if (!isPublicVideoData(media)) return [];
-      const copies = [media.url, media.posterUrl].map((url) => ({
+      const copies = publicVideoUrls(media).map((url) => ({
         assetId: data.assetId,
         url,
       }));
