@@ -15,6 +15,7 @@ const { assertPublicDeploymentPointer } = require("./lib/public-deployment-point
 const { mayUseMedia, setPrivateNoStore } = require("./list-media");
 const { mayReadTemplate } = require("./lib/post-templates");
 const { STORIES, maySearchArchive } = require("./lib/spotlight-archive");
+const { isLibraryCard } = require("./lib/approved-library-records");
 
 const MAX_USAGE_SCAN = 500;
 const MAX_USAGE_JSON_BYTES = 4 * 1024;
@@ -140,12 +141,16 @@ function savedFile(usage, assetId, currentOriginal) {
 function usageRow(owner, stored, query, deployment, currentOriginal) {
   const usage = owner.usage;
   const profile = owner.ownerPath.startsWith("cmsAuthorProfiles/");
-  const sourceVersion = query.state === "published" && !profile ? stored.published?.sourceVersion : stored.version;
+  // The public copy of a sponsor or newsletter card is its approved version in the history.
+  const card = isLibraryCard(stored);
+  const sourceVersion =
+    query.state === "published" && !profile && !card ? stored.published?.sourceVersion : stored.version;
   // Content-free lifecycle transitions advance the owner version without
   // rewriting working usage. Keep that indexed version; it is not a stale
   // reference merely because the owner's status changed after its last save.
+  // A save after the approval of a card does the same to its published usage.
   const matchesMutableVersion =
-    query.state === "working"
+    query.state === "working" || card
       ? Number.isSafeInteger(sourceVersion) && usage.sourceVersion <= sourceVersion
       : usage.sourceVersion === sourceVersion;
   const matchesSource =
@@ -161,7 +166,8 @@ function usageRow(owner, stored, query, deployment, currentOriginal) {
   ) {
     throw new MediaUsageReadError(503, "The media usage index needs to be refreshed.");
   }
-  const label = profile ? stored.displayName : owner.collection === "cmsPostTemplates" ? stored.name : stored.title;
+  const named = owner.collection === "cmsPostTemplates" || stored.type === "sponsor";
+  const label = profile ? stored.displayName : named ? stored.name : stored.title;
   // occurrenceCount belongs to ALL assets on this owner. It cannot answer how
   // many times the selected asset occurs, so it is deliberately not projected.
   return {

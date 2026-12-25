@@ -313,7 +313,7 @@ describe("MediaReplaceButton", () => {
       show({ loadUsage: async () => Promise.reject(new HttpError(500, "Usage failed")) });
       choose();
       const dialog = within(screen.getByRole("dialog"));
-      expect(await dialog.findByText("All content that uses this image will show the new file.")).toBeVisible();
+      expect(await dialog.findByText(/^What uses this image could not be checked\. If published content uses it, the file is not replaced\./)).toBeVisible();
       expect(dialog.getByRole("button", { name: "Confirm replacement" })).toBeEnabled();
     });
   });

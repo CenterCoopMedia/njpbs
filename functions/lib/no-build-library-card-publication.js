@@ -6,6 +6,7 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { startedActivity, continuedActivity } = require("./publish-activity-record");
 const { prepareLibraryCardContextInTransaction } = require("./library-card-context");
 const { shapeJoinedRecord } = require("./joined-records");
+const { isLibraryCard } = require("./approved-library-records");
 const { readPublicationPrerequisites, REQUIRED_CONSUMERS, PUBLICATION_BUDGET_MS } = require("./settings-publication");
 const {
   enqueuePublicContextInTransaction,
@@ -16,7 +17,6 @@ const {
 const { publicContextDigest, bumpPublicContextRevision } = require("./public-context-revision");
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const isLibraryCard = (document) => ["sponsor", "newsletter"].includes(document?.type);
 const operationIdFor = (id, version, action) => hash(["library-card-publication-v1", id, version, action]).slice(0, 20);
 const successorIdFor = (identity) =>
   hash([identity.originalOperationId, identity.contextRevision, identity.rendererSha]).slice(0, 20);
