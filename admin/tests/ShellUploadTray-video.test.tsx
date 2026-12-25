@@ -203,7 +203,7 @@ describe("video transfers in the shell upload tray", () => {
 
     await waitFor(() => expect(listSourceMedia).toHaveBeenCalled());
     await act(async () => { answerStatus(); });
-    expect(await screen.findByText("Clip uploaded. Its viewing copy could not be prepared. Check the video in Videos.")).toBeInTheDocument();
+    expect(await screen.findByText("Clip uploaded. Its viewing copy could not be prepared. Open the video in Videos and choose Make a new viewing copy.")).toBeInTheDocument();
     expect(listSourceMedia).toHaveBeenCalledWith("token", { sourceId: "video-library", pendingIds: ["video-new"] });
   });
 

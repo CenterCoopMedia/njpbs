@@ -153,6 +153,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   "media.video.rollback": "Previous video file restored",
   "media.video.discard": "New video file discarded before use",
   "media.video.public_copy.expire": "Previous public video copy deleted after its 14 days",
+  "media.video.viewing_copy.request": "Viewing copy requested",
   "media.video.viewing_copy.replace": "New viewing copy put in use",
   "media.video.viewing_copy.rollback": "Previous viewing copy restored",
   "media.video.viewing_copy.discard": "New viewing copy discarded before use",

@@ -112,6 +112,9 @@ export function deleteFailureMessage(failure: unknown, item: "image" | "audio fi
   return "Could not confirm deletion. Try again to check its status.";
 }
 
+export const VIEWING_COPY_STOPPED =
+  " Its viewing copy was not finished. Open the video and choose Make a new viewing copy.";
+
 /** The notice after a video Undo, with the bin's notes about the original and viewing copy. */
 export function videoRestoredMessage(
   name: string,
@@ -126,7 +129,7 @@ export function videoRestoredMessage(
       : originalState === "restoring"
         ? " The archived original is still being retrieved."
         : "";
-  const viewing = viewingCopyUnavailable ? " The viewing copy is unavailable because processing stopped." : "";
+  const viewing = viewingCopyUnavailable ? VIEWING_COPY_STOPPED : "";
   return `${name} restored.${original}${viewing}`;
 }
 

@@ -704,9 +704,24 @@ describe("new viewing copy", () => {
     expect(requests.some(row => row.endpoint === COPY_ENDPOINT)).toBe(false);
   });
 
-  it("is unavailable until the video has a viewing copy", () => {
+  it("is off while the viewing copy is being made", () => {
     show({ asset: { ...current, viewingCopy: { state: "processing" } } });
     expect(screen.getByRole("button", { name: "Make a new viewing copy" })).toBeDisabled();
+    expect(screen.getByText("The viewing copy is being made.")).toBeVisible();
+  });
+
+  it.each(["failed", "not_prepared"] as const)("makes the first copy of a video whose copy is %s", async (state) => {
+    const without = { ...current, viewingCopy: { state } };
+    const making = { ...current, viewingCopy: { state: "processing" as const } };
+    answer = endpoint => Response.json(endpoint === COPY_ENDPOINT ? { asset: making } : status({ state: "none", asset: without, history: [] }));
+    show({ asset: without }); await act(async () => {});
+    expect(screen.getByText("This video has no viewing copy. You can make one from the original file.")).toBeVisible();
+    open();
+    expect(screen.getByRole("dialog")).toHaveTextContent("You can watch the video and make clips from it when the copy is ready.");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("current viewing copy");
+    confirm();
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(making));
+    expect(screen.queryByText(/The current (one|viewing copy) stays available/)).toBeNull();
   });
 
   it.each([

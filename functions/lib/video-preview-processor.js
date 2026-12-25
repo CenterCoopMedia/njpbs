@@ -9,6 +9,11 @@ const { createOriginalStorage } = require("./source-originals");
 const { assertOriginalReadable } = require("./source-original-state");
 const { parseSourceMediaRendition } = require("./source-media-rendition");
 
+/** The conversion ended without a usable viewing copy. Any other error of a check says nothing about the conversion. */
+function conversionEnded(message, errorCode) {
+  return Object.assign(new Error(message), { conversionEnded: errorCode });
+}
+
 function executionName(job) {
   return `${job.id.slice(0, 32)}-${job.attemptId}`;
 }
@@ -36,6 +41,14 @@ function samePreviewExecution(job, execution, workflowArn) {
     return isDeepStrictEqual(JSON.parse(execution.input), workflowInput(job));
   } catch {
     return false;
+  }
+}
+
+function workflowOutput(execution) {
+  try {
+    return JSON.parse(execution.output ?? "null");
+  } catch {
+    return null;
   }
 }
 
@@ -80,15 +93,24 @@ function createVideoPreviewProcessor(config, deps = {}) {
       await save({ phase: "running", executionArn: arn }, renditionState(job, "processing"));
       return;
     }
-    if (job.phase !== "running" || job.executionArn !== arn) throw new Error("workflow_identity_invalid");
-    const result = await client.send(new DescribeExecutionCommand({ executionArn: arn }));
+    if (job.phase !== "running" || job.executionArn !== arn)
+      throw conversionEnded("workflow_identity_invalid", "processing_failed");
+    let result;
+    try {
+      result = await client.send(new DescribeExecutionCommand({ executionArn: arn }));
+    } catch (error) {
+      if (error?.name !== "ExecutionDoesNotExist") throw error;
+      // The start never arrived, or the end is so old that the service forgot it. Nothing runs.
+      throw conversionEnded("workflow_unknown", "conversion_failed");
+    }
     if (result.status === "RUNNING" || result.status === "PENDING_REDRIVE") return;
     if (result.status !== "SUCCEEDED") {
       await save({ phase: "failed", active: false }, renditionState(job, "failed", { errorCode: "conversion_failed" }));
       return;
     }
-    const output = JSON.parse(result.output ?? "null");
-    if (output?.id !== job.id || output.attemptId !== job.attemptId) throw new Error("workflow_output_invalid");
+    const output = workflowOutput(result);
+    if (output?.id !== job.id || output.attemptId !== job.attemptId)
+      throw conversionEnded("workflow_output_invalid", "processing_failed");
     const rendition = renditionState(job, "ready", { web: output.web, poster: output.poster });
     const asset = {
       id: job.assetId,
@@ -97,9 +119,16 @@ function createVideoPreviewProcessor(config, deps = {}) {
       objectVersionId: job.sourceObjectVersionId,
       sizeBytes: job.sourceSizeBytes,
     };
-    if (!parseSourceMediaRendition(rendition, asset)) throw new Error("rendition_output_invalid");
+    if (!parseSourceMediaRendition(rendition, asset))
+      throw conversionEnded("rendition_output_invalid", "processing_failed");
     await save({ phase: "ready", active: false }, rendition);
   };
 }
 
-module.exports = { executionName, executionArn, workflowInput, samePreviewExecution, createVideoPreviewProcessor };
+module.exports = {
+  executionName,
+  executionArn,
+  workflowInput,
+  samePreviewExecution,
+  createVideoPreviewProcessor,
+};
