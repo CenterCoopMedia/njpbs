@@ -11,6 +11,7 @@ import {
   fallbackPageRead,
   fallbackPageIds,
 } from "../tests/fixtures/published-pages/fixtures";
+import { prose } from "../tests/fixtures/shadow-posts/fixtures";
 import { encodePageWithdrawalManifest, pageWithdrawalManifestKey } from "../../workers/src/durable-page-withdrawals";
 import { asyncR2Bucket, asyncR2Worker } from "../../tests/helpers/async-r2";
 
@@ -59,6 +60,20 @@ const replies = pageIds.map((pageId, index) => {
       : {}),
   };
 });
+const story = {
+  ...prose.document,
+  id: "story",
+  published: {
+    ...prose.document.published,
+    metadata: {
+      ...prose.document.published.metadata,
+      slug: "story",
+      spotlightNews: true,
+      categories: ["Water"],
+      tags: ["Clean Rivers"],
+    },
+  },
+};
 const bundle = await build({
   stdin: {
     resolveDir: repo,
@@ -119,6 +134,10 @@ const authority = `import { WorkerEntrypoint } from 'cloudflare:workers';
       else if (path !== reply.receipt.path) {reply.kind='alias';reply.location=reply.receipt.path;delete reply.published;}
       return reply;
     }
+    getSpotlightMainStory() { return null; }
+    getArchiveStory(path) {
+      return path === '/njspotlight/story/' ? ${JSON.stringify({ ...prose, document: story })} : null;
+    }
     getNoBuildPost() {
       postCalls++;
       if (mode !== 'nonempty') return {kind:'pass'};
@@ -153,6 +172,7 @@ const runtime = new Miniflare({
             type: "fetcher",
             handler: (request: Request) => {
               const path = new URL(request.url).pathname;
+              if (path.startsWith("/njspotlight/")) return new WorkerResponse(null, { status: 404 });
               return new WorkerResponse(
                 path === "/_publication.json"
                   ? JSON.stringify({ schemaVersion: 1, ...sources.publication })
@@ -212,6 +232,12 @@ try {
       } else assert.equal(response.headers.get("location"), reply.receipt.path);
     }
   }
+  // Where the NJ Spotlight section is on, the topics under a labeled story open the topic pages of the section.
+  const storyPage = await runtime.dispatchFetch("https://dev-public.example.org/njspotlight/story/");
+  assert.equal(storyPage.status, 200);
+  const storyHtml = await storyPage.text();
+  assert.match(storyHtml, /href="\/njspotlight\/topics\/water\/"/);
+  assert.match(storyHtml, /href="\/njspotlight\/topics\/clean-rivers\/"/);
   const head = await runtime.dispatchFetch("https://dev-public.example.org/contact/", { method: "HEAD" });
   assert.equal(head.status, 200);
   assert.equal(await head.text(), "");
