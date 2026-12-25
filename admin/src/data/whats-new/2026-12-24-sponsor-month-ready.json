@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The sponsor report says when a month is ready to send",
+  "body": "Google can change its counts for two days after a month ends. On the first two days of a month, the Underwriting tab in Analytics now names the day on which you can send last month's file. A file that you download before that day says that its counts are not final.",
+  "prs": []
+}
