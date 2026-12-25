@@ -14,7 +14,7 @@ function mediaClaimRuns(claim, now = Date.now()) {
 
 /** True when the attempt that reserved a file ended without a result. A purge never ends this way: it needs its receipt. */
 function mediaReservationEnded(owner, now) {
-  return ["reserved", "object_ready"].includes(owner.state) && !mediaClaimRuns(owner, now);
+  return ["reserved", "object_ready", "capacity_cleanup"].includes(owner.state) && !mediaClaimRuns(owner, now);
 }
 
 /**

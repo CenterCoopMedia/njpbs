@@ -931,6 +931,13 @@ describe("cmsReplaceMediaBinary", () => {
       expect((await claimRef().get()).exists).toBe(false);
     });
 
+    it.each(["reserved", "object_ready", "capacity_cleanup"])("takes the file of an upload that stopped as %s", async (state) => {
+      await seedAsset();
+      await db.doc(`system/media/hashOwners/${NEW_HASH}`).set({ state, assetId: "asset-two", attemptId: "upload-attempt", leaseExpiresAt: "2026-08-14T11:59:00.000Z" });
+      expect((await invoke(handler().run)).statusCode).toBe(200);
+      expect(await asset()).toMatchObject({ contentHash: NEW_HASH, version: 3 });
+    });
+
     it("takes another file, and later the first one", async () => {
       await seedAsset();
       const storage = memoryStorage({ failFinal: true });
