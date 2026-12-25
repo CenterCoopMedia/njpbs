@@ -1629,16 +1629,28 @@ describe("a catalog that only a publication changes", () => {
     expect(catalogReads(h)).toBe(2);
   });
 
-  it("reads once past the change that Boardwalk names, also right after another read", async () => {
+  it("reads once past the change that Boardwalk names, and marks an answer that is too new to read again", async () => {
     const { h, status } = site();
     await status();
     h.advance(3_000);
     const changedAt = h.clock - 1_000;
+    expect(await status(changedAt)).toEqual(["pending", "pending"]);
+    expect(catalogReads(h)).toBe(1);
+    h.advance(7_000);
     expect(await status(changedAt)).toEqual([null, null]);
     expect(catalogReads(h)).toBe(2);
     h.advance(60 * 60_000);
     await status(changedAt);
     expect(catalogReads(h)).toBe(2);
+  });
+
+  it.each(["cms-status=zzzzzzzzz", "cms-code=anything"])("reads no more than once in ten seconds for ?%s", async (query) => {
+    const { h, worker } = site();
+    for (let second = 0; second < 30; second += 1) {
+      await h.request(worker, `/_publication.json?${query}`);
+      h.advance(1_000);
+    }
+    expect(catalogReads(h)).toBe(3);
   });
 
   it("marks the kept answer when the read past a change fails", async () => {

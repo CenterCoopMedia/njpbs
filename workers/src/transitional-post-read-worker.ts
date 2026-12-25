@@ -564,9 +564,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     requestedAt = ++authority.order,
     join = true,
     background = false,
-    since = 0,
   ): Promise<Entry> {
-    const before = (entry: Entry) => entry.state === "ready" && (entry.readAt ?? 0) < since;
     const existing = join ? refreshes.get(key.url) : undefined;
     if (existing)
       return (async () => {
@@ -576,12 +574,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           const present = await fencePresent(key, existing.purgeFence);
           if (present !== true) {
             if (present === false && refreshes.get(key.url) === existing) refreshes.delete(key.url);
-            return refresh(key, path, method, catalogId, requestedAt, present === false, background, since);
+            return refresh(key, path, method, catalogId, requestedAt, present === false, background);
           }
         }
         const entry = await existing.task;
-        if (!entry.purgeFence) return refresh(key, path, method, catalogId, requestedAt, false, background, since);
-        if (before(entry)) return refresh(key, path, method, catalogId, requestedAt, true, background, since);
+        if (!entry.purgeFence) return refresh(key, path, method, catalogId, requestedAt, false, background);
         // A withdrawal read started before this request could predate a republish.
         if (
           entry.state === "ready" &&
@@ -600,7 +597,6 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let cached = await read(key);
       if (
         cached &&
-        !before(cached) &&
         ((cached.state === "ready" && (cached.retryAt ?? 0) > now()) ||
           ((cached.state !== "ready" || cached.reply.kind !== "gone") && cached.expiresAt > now())) &&
         (!catalogId || cached.catalogId === catalogId)
@@ -1388,12 +1384,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         // or refusal answers an unowned route; join the in-flight revalidation.
         catalog = await refresh(catalogKey, "/_publication.json", "GET");
       }
-      // Boardwalk names the newest change that it knows. An older catalog is read again, and stays marked when
-      // that read fails. A release proof always reads again: its release can build the commit of the kept catalog.
+      // Boardwalk names the newest change that it knows, and a release proof reads past a kept catalog, because its
+      // release can build the same commit. Anyone can name a change, so a catalog younger than TTL_MS still answers.
+      // It stays marked while it is older than the change.
       const change =
-        slug || independent ? 0 : url.searchParams.has("cms-code") ? now() : Math.min(namedChange(url), now());
+        slug || independent ? 0 : url.searchParams.has("cms-code") ? now() - TTL_MS : Math.min(namedChange(url), now());
       const older = () => catalog.state === "ready" && (catalog.readAt ?? 0) < change;
-      if (older()) catalog = await refresh(catalogKey, "/_publication.json", "GET", "", undefined, true, false, change);
+      if (older()) catalog = await refresh(catalogKey, "/_publication.json", "GET");
       if (catalog.state === "ready") clearTimeout(budgetTimer);
       // A Post's own decision does not need the whole-site catalog, which can
       // fail for minutes after a release switch (#1061). Only Assets need it.
