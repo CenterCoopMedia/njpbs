@@ -93,7 +93,8 @@ export async function publishPageWithdrawalCatalog(
     store: options.store,
     key: pageWithdrawalManifestKey(options.target.workerName),
     read: (object, signal) => readPageWithdrawalObject(object, options.target.workerName, signal),
-    observe: (signal) => (observe ? observe() : observeWithdrawalCatalog({ ...options, family: "page", signal })),
+    observe: (signal, provenRevision) =>
+      observe ? observe() : observeWithdrawalCatalog({ ...options, family: "page", signal, provenRevision }),
     merge: (previous, observation) => mergePageWithdrawalCatalog(previous, observation, options.target.workerName),
     encode: (value) => encodePageWithdrawalManifest(value, options.target.workerName),
   });

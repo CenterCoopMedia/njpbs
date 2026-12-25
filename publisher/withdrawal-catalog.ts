@@ -201,18 +201,29 @@ const RECORD_MASK = [
 ];
 const RECORD_NAMESPACE_PATH = "system/publicDeployment/noBuildRecordFamilies/current";
 
+type ObservationOptions = {
+  account: string;
+  commitSha: string;
+  target: PublicationTarget;
+  signal?: AbortSignal;
+  family?: "page" | "record";
+};
 /** One read-only Firestore snapshot pins the catalog, operation and proof.
- * R2's expected ETag is read before this snapshot, never after stale input. */
+ * R2's expected ETag is read before this snapshot, never after stale input.
+ * The answer is null when the public context is still at `provenRevision`, the
+ * revision that the stored catalog already covers. */
+export function observeWithdrawalCatalog(
+  options: ObservationOptions,
+  request?: typeof fetch,
+): Promise<CatalogObservation>;
+export function observeWithdrawalCatalog(
+  options: ObservationOptions & { family?: "page"; provenRevision: number | undefined },
+  request?: typeof fetch,
+): Promise<CatalogObservation | null>;
 export async function observeWithdrawalCatalog(
-  options: {
-    account: string;
-    commitSha: string;
-    target: PublicationTarget;
-    signal?: AbortSignal;
-    family?: "page" | "record";
-  },
+  options: ObservationOptions & { provenRevision?: number },
   request: typeof fetch = fetch,
-): Promise<CatalogObservation> {
+): Promise<CatalogObservation | null> {
   const target = targets.assertPublicationTarget(options.target);
   const pages = options.family === "page",
     records = options.family === "record";
@@ -287,6 +298,9 @@ export async function observeWithdrawalCatalog(
     // the publisher. install-dev-publisher also requires an idle pointer at
     // this commit before it uploads the publisher.
     if (!pages && !records && pointer.activeCommitSha !== options.commitSha) refuse();
+    // Each Post and Page withdrawal advances the context in its own transaction,
+    // so the same revision has the same withdrawals.
+    if (context.revision === options.provenRevision) return null;
     // A visible owner can retain a withdrawal made before its current operation.
     // Read that marker along with older invisible and static owners (#1140).
     const ownerCollection = ownerPath.split("/").at(-1)!;
@@ -596,7 +610,8 @@ export async function mergeWithdrawalCatalog(
   )
     refuse();
   const entries = new Map((previous?.withdrawals ?? []).map((entry) => [entry.postId, entry]));
-  let complete = true;
+  let complete = true,
+    staticProven = true;
   const retain = (entry: Withdrawal) => {
     const old = entries.get(entry.postId);
     if (old && old.revision > entry.revision) return;
@@ -638,6 +653,8 @@ export async function mergeWithdrawalCatalog(
           verifiedAt,
         });
     }
+    // The deployment state can make this proof valid later at the same revision.
+    if (owner.mode === "static" && !proof) staticProven = false;
     // An old, still-invisible owner remains its own withdrawal proof. New
     // withdrawals preserve their proof even when another operation takes over.
     const marker =
@@ -669,7 +686,8 @@ export async function mergeWithdrawalCatalog(
   const value = {
     schemaVersion: 1,
     workerName,
-    contextRevision: observation.contextRevision,
+    // The last revision with every owner proven. The next observation reads all owners again until then.
+    contextRevision: complete && staticProven ? observation.contextRevision : (previous?.contextRevision ?? 1),
     withdrawalRevision: complete ? observedWithdrawal : priorWithdrawal,
     withdrawals: [...entries.values()],
   };
@@ -686,18 +704,20 @@ export async function publishWithdrawalCatalog(
     store: options.store,
     key: withdrawalManifestKey(options.target.workerName),
     read: (object, signal) => readWithdrawalObject(object, options.target.workerName, signal),
-    observe: (signal) => (observe ? observe() : observeWithdrawalCatalog({ ...options, signal })),
+    observe: (signal, provenRevision) =>
+      observe ? observe() : observeWithdrawalCatalog({ ...options, signal, provenRevision }),
     merge: (previous, observed) => mergeWithdrawalCatalog(previous, observed, options.target.workerName),
     encode: (value) => encodeWithdrawalManifest(value, options.target.workerName),
   });
 }
 
 /** Page and Post manifests use the same ETag-before-observation and bounded CAS protocol. */
-export async function publishWithdrawalCatalogObject<Manifest>(options: {
+export async function publishWithdrawalCatalogObject<Manifest extends { contextRevision: number }>(options: {
   store: CatalogStore | undefined;
   key: string;
   read(object: WithdrawalObject, signal: AbortSignal): Promise<Manifest>;
-  observe(signal: AbortSignal): Promise<CatalogObservation>;
+  /** Null when the stored catalog already covers the current public context. */
+  observe(signal: AbortSignal, provenRevision: number | undefined): Promise<CatalogObservation | null>;
   merge(previous: Manifest | null, observation: CatalogObservation): Promise<Manifest>;
   encode(value: Manifest): string;
 }): Promise<void> {
@@ -717,7 +737,9 @@ export async function publishWithdrawalCatalogObject<Manifest>(options: {
         }
         return { current, previous: current ? await options.read(current, signal) : null };
       }, signal);
-      const candidate = await options.merge(previous, await bounded(() => options.observe(signal), signal));
+      const observation = await bounded(() => options.observe(signal, previous?.contextRevision), signal);
+      if (!observation) return;
+      const candidate = await options.merge(previous, observation);
       const text = options.encode(candidate);
       if (previous && text === options.encode(previous)) return;
       const written = await bounded(

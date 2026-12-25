@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { observeWithdrawalCatalog, mergeWithdrawalCatalog } from "./withdrawal-catalog";
+import { observeWithdrawalCatalog, mergeWithdrawalCatalog, publishWithdrawalCatalog } from "./withdrawal-catalog";
 import { mergePageWithdrawalCatalog } from "./page-withdrawal-catalog";
 import { mergeRecordWithdrawalCatalog } from "./record-withdrawal-catalog";
 import background from "../functions/lib/post-background-outputs.js";
@@ -362,6 +362,62 @@ it("qualifies the active Worker release before observing a new Post catalog", as
 
   pointer.activeCommitSha = sha;
   await expect(observe()).resolves.toMatchObject({ withdrawalRevision: 0 });
+});
+
+it.each([undefined, "page"] as const)(
+  "reads only the control records while the public context has not moved (%s)",
+  async (family) => {
+    const { request, calls, data } = fixture();
+    const observe = (provenRevision: number) =>
+      observeWithdrawalCatalog({ target, account, commitSha: sha, family, provenRevision }, request);
+    await expect(observe(3)).resolves.toBeNull();
+    expect(calls.map((call) => call.url.pathname.split(":").at(-1))).toEqual([
+      "beginTransaction",
+      "batchGet",
+      "rollback",
+    ]);
+    // The publisher still has to be the admitted one.
+    data.get("system/cmsPublicationRuntime").cloud.commitSha = "b".repeat(40);
+    await expect(observe(3)).rejects.toThrow("Durable withdrawal publication");
+  },
+);
+
+it("takes the revision to skip from the stored catalog and picks up the next withdrawal", async () => {
+  const { request, calls, data } = fixture();
+  let stored: { text: string; version: number } | null = null;
+  const store = {
+    get: async () =>
+      stored && {
+        etag: `v${stored.version}`,
+        size: stored.text.length,
+        body: new Response(stored.text).body!,
+      },
+    put: vi.fn(async (_key: string, text: string) => (stored = { text, version: (stored?.version ?? 0) + 1 })),
+  };
+  const queries = () => calls.filter((call) => call.url.pathname.endsWith(":runQuery")).length;
+  const publish = () => publishWithdrawalCatalog({ store, target, account, commitSha: sha });
+  vi.stubGlobal("fetch", request);
+  try {
+    await publish();
+    const first = queries();
+    expect(first).toBeGreaterThan(0);
+    await publish();
+    expect(queries()).toBe(first);
+    expect(store.put).toHaveBeenCalledTimes(1);
+    data.get("system/publicDeployment/contexts/public").revision = 4;
+    await publish();
+    expect(queries()).toBeGreaterThan(first);
+    expect(JSON.parse(stored!.text)).toMatchObject({ contextRevision: 4, withdrawals: [{ operationId }] });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("reads the owners again as soon as the public context moves", async () => {
+  const { request, calls } = fixture();
+  const observed = await observeWithdrawalCatalog({ target, account, commitSha: sha, provenRevision: 2 }, request);
+  expect(observed!.owners).toHaveLength(1);
+  expect(calls.some((call) => call.url.pathname.endsWith(":runQuery"))).toBe(true);
 });
 
 it("observes a withdrawal marker on a visible native owner", async () => {

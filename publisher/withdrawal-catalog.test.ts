@@ -132,11 +132,20 @@ it("advances withdrawal coverage only after every invisible candidate is verifie
   const post = next.posts.get(postId)!;
   post.published.sourceVersion += 1;
   await publishWithdrawalCatalog(options(), async () => next);
-  expect((await current()).withdrawalRevision).toBe(1);
+  // The stored revision stays, so the next observation does not skip the unproven owner.
+  expect(await current()).toMatchObject({ contextRevision: 3, withdrawalRevision: 1 });
 
   post.published.sourceVersion -= 1;
   await publishWithdrawalCatalog(options(), async () => next);
-  expect(await current()).toMatchObject({ withdrawalRevision: 2, withdrawals: [{ revision: 4 }] });
+  expect(await current()).toMatchObject({ contextRevision: 4, withdrawalRevision: 2, withdrawals: [{ revision: 4 }] });
+});
+
+it("does not call a revision proven while a static owner waits for its deployment", async () => {
+  await publishWithdrawalCatalog(options(), async () => observation(true, 3));
+  const next = observation(true, 4);
+  next.owners[0].mode = "static";
+  await publishWithdrawalCatalog(options(), async () => next);
+  expect((await current()).contextRevision).toBe(3);
 });
 
 it("stores verified absence permanently through unconfirmed and verified republishing", async () => {
