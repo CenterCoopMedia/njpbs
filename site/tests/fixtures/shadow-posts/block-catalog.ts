@@ -4,6 +4,7 @@
 // contract test checks that this list covers the editor's Post catalog (#3409).
 import prose from "./post.json";
 import { electionRace } from "../../../../tests/fixtures/election-results";
+import type { DatasetPublicProjection } from "../../../../packages/content-core/src/data-figure";
 import type { DatasetFigures } from "../../../../packages/content-core/src/dataset-figures";
 import { uploadedImageUrl, videoUrl } from "./fixtures";
 
@@ -18,7 +19,7 @@ const assets = [
   { id: "portrait", url: portraitUrl, mimeType: "image/webp", width: 800, height: 800 },
 ];
 
-export const figureProjection: DatasetFigures["releases"][number] = {
+export const figureProjection: DatasetPublicProjection = {
   datasetId: "jobs-rate",
   releaseId: "september-2026",
   revision: 1,

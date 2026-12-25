@@ -25,15 +25,15 @@ const dependencies = require("../../functions/lib/dataset-dependencies.js");
 
 const datasetId = "tax-by-town";
 const data: DataFigureData = { datasetId, version: { mode: "latestApproved" }, display: "expanded" };
+const release = () => datasetTable() as DatasetTableRelease;
 function projection(change: Partial<DatasetTableRelease> = {}): PublicTableRelease {
-  const release = { ...datasetTable(), ...change } as DatasetTableRelease;
   return publicTableRelease({
     datasetId,
     releaseId: "year-2025",
     revision: 1,
     digest: "a".repeat(64),
     approvedAt: "2026-02-03T14:00:00.000Z",
-    release,
+    release: { ...release(), ...change },
   });
 }
 function figures(table = projection()): DatasetFigures {
@@ -81,7 +81,7 @@ describe("a table dataset as a figure", () => {
   });
 
   it("follows the choices of the block and links the files of the revision", () => {
-    const reuse = { ...datasetTable().reuse, exports: "allowed", license: "Public domain" } as const;
+    const reuse = { ...release().reuse, exports: "allowed", license: "Public domain" } as const;
     document.body.innerHTML = draw(projection({ reuse }), { heading: "Find your bill", introduction: "In 2025." });
     expect(text("h2")).toEqual(["Find your bill"]);
     expect(text(".cms-data-figure__context span")).toEqual(["Synthetic tax by town", "2025", "New Jersey"]);
