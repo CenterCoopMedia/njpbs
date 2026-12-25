@@ -302,7 +302,7 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
   .author-portrait figcaption {
     margin-top: 0.65rem;
     color: var(--text-quiet);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     line-height: 1.4;
   }
 
@@ -311,7 +311,7 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
   .featured-post__eyebrow {
     margin: 0;
     color: var(--color-link);
-    font-size: 0.78rem;
+    font-size: 0.8125rem;
     font-weight: 800;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -349,7 +349,7 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
   .author-work {
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(3rem, 7vw, 6rem) var(--gutter) clamp(4rem, 9vw, 8rem);
+    padding: 2rem var(--gutter) clamp(4rem, 9vw, 8rem);
   }
 
   .author-work__head {
@@ -620,13 +620,14 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
   }
 
   @media (max-width: 780px) {
-    .author-hero__grid,
-    .featured-post__link {
-      grid-template-columns: 1fr;
+    .author-hero__grid {
+      grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+      gap: 2rem;
+      align-items: start;
     }
 
-    .author-portrait {
-      max-width: 18rem;
+    .featured-post__link {
+      grid-template-columns: 1fr;
     }
 
     .featured-post__media {
@@ -636,6 +637,14 @@ const recent = featured ? listings.filter((item) => item.postId !== featured.pos
   }
 
   @media (max-width: 560px) {
+    .author-hero__grid {
+      grid-template-columns: 1fr;
+    }
+
+    .author-portrait {
+      max-width: 18rem;
+    }
+
     .author-work__head {
       align-items: start;
       flex-direction: column;
