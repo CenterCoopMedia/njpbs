@@ -580,8 +580,12 @@ export function InlineDataFigure({
             Shared values change in the dataset. This block keeps only the dataset and the choices above.
           </p>
           <div
+            // A Post keeps its blocks in a form, and a browser drops a form that it reads inside another one. A new
+            // element is filled before it joins the page, so the search of a table keeps its own form.
+            key={preview}
             ref={previewBox}
             className="dataset-figure-preview"
+            data-readonly-allowed
             role="group"
             aria-label="Data figure preview"
             dangerouslySetInnerHTML={{ __html: preview }}

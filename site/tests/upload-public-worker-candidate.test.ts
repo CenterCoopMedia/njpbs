@@ -61,7 +61,7 @@ it("projects the renderer seal into the Post candidate and private pair capabili
     rendererSha: sha,
     enabled: true,
     authoritative: true,
-    dataFigureVersion: 1,
+    dataFigureVersion: 2,
     electionResultsVersion: 3,
     liveBlogVersion: 1,
     spanishPostVersion: 1,

@@ -200,6 +200,35 @@ it("shows a table with a search that works in the preview, and only the choices 
   expect(location.href).toBe(address);
 });
 
+it("keeps the search of the preview inside a Post's form, also after a change of the block", async () => {
+  figure.mockResolvedValue(structuredClone(table));
+  const save = vi.fn((event: Event) => event.preventDefault());
+  const draw = (heading: string) => <form onSubmit={event => save(event.nativeEvent)}>
+    <InlineDataFigure block={{ ...block, data: { ...block.data, options: { heading } } }} onChange={vi.fn()} />
+  </form>;
+  const { container, rerender } = render(draw("Find your bill"));
+  await screen.findByText("Table with 3 rows");
+  rerender(draw("Find your tax bill"));
+  expect(container.querySelector(".table-lookup h2")).toHaveTextContent("Find your tax bill");
+  fireEvent.input(screen.getByLabelText("Find your town"), { target: { value: "absecon" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  expect(container.querySelector(".table-lookup__card caption")).toHaveTextContent("Absecon City, Atlantic County");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("lets a person who cannot edit search the preview", async () => {
+  figure.mockResolvedValue(structuredClone(table));
+  const { container } = render(<EditorReadOnlyBoundary readOnly><InlineDataFigure readOnly block={structuredClone(block)} onChange={vi.fn()} /></EditorReadOnlyBoundary>);
+  await screen.findByText("Table with 3 rows");
+  const search = screen.getByLabelText("Find your town");
+  expect(search).not.toHaveAttribute("readonly");
+  expect(fireEvent(search, new InputEvent("beforeinput", { bubbles: true, cancelable: true }))).toBe(true);
+  fireEvent.input(search, { target: { value: "absecon" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  expect(container.querySelector(".table-lookup__card caption")).toHaveTextContent("Absecon City, Atlantic County");
+  expect(screen.getByRole("checkbox", { name: "Method note" })).toHaveAttribute("aria-disabled", "true");
+});
+
 it("lets a data figure choose a table, but not a step of a story", async () => {
   figure.mockResolvedValue(structuredClone(table));
   const list = vi.fn().mockResolvedValue({ datasets: [{ id, title: "Tax by town", kind: "table", state: "approved", ownerName: "Example", approvedReleaseId: "wage-2026" }], nextCursor: null });
