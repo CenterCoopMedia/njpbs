@@ -1178,8 +1178,9 @@ checks an authorized staff request.
 
 - If the library says **Video library unavailable**, select **Try again**.
 - If ready playback fails, select **Refresh preview**.
-- If the card says **Preview unavailable**, download the original and report the
-  preview error reference under **File information**.
+- If the card says **Preview unavailable**, open the video and select **Make a new
+  viewing copy** under **File versions**. If it fails again, report the preview
+  error reference under **File information**.
 - If a transfer says **Transfer interrupted**, select the resume control and
   provide the original file when asked.
 - If uploads are unavailable, check for another open Boardwalk tab. If the
