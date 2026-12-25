@@ -144,7 +144,6 @@ beforeAll(() => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") || !/^demo-njpbs(?:-[a-z0-9-]+)?$/.test(process.env.GCLOUD_PROJECT ?? "")) throw new Error("Use a local demo Firestore emulator");
 });
 beforeEach(async () => {
-  vi.stubEnv("CMS_PUBLISH_TRANSPORT", "serializer");
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${process.env.GCLOUD_PROJECT}/databases/(default)/documents`, { method: "DELETE" });
   await db.doc(admission.ADMISSION_PATH).set({ schemaVersion: 1, revision: 1, enabled: true,
     postId: config.postId, backgroundBucket: "fixture-bucket" });
@@ -1061,7 +1060,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     // The refusal a build-free Post removal throws when it needs the retired build's repair.
     const refusal = fullBuildRetiredRefusal(retainedWithdrawal.WITHDRAWAL_REPAIR_MESSAGE);
     expect(refusal).toMatchObject({ status: 409, code: "serializer_publication_unavailable",
-      message: "This Post's public removal needs a background repair that the retired full-site build used to do. Ask an administrator." });
+      message: "Boardwalk could not finish removing this Post from the public site. Ask an administrator to finish the removal." });
     const firestore = { collection: db.collection.bind(db),
       runTransaction: async () => { throw refusal; } };
 
@@ -1071,7 +1070,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
 
     expect(response.code).toBe(200);
     expect(response.body.outcomes).toEqual([{ id: config.postId, status: "failed",
-      message: "This Post's public removal needs a background repair that the retired full-site build used to do. Ask an administrator." }]);
+      message: "Boardwalk could not finish removing this Post from the public site. Ask an administrator to finish the removal." }]);
   });
 
   it("does not hide a legacy copied card behind a source-bound hero with the same block id", async () => {

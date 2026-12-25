@@ -5,37 +5,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import reportConfig from "../../functions/lib/bug-report-github-config.js";
 import app from "../../functions/lib/cms-dev-publish-app.js";
-import dispatch from "../../functions/lib/cms-publish-dispatch.js";
 
 afterEach(() => vi.unstubAllEnvs());
-
-describe("configured publication actors", () => {
-  const production = { eventName: "repository_dispatch", action: "cms_publish", ref: "refs/heads/main",
-    sender: "fixture-user", actor: "fixture-user", payload: { queueId: "A".repeat(20) } };
-  const development = { ...production, action: "cms_dev_publish", sender: "fixture-dev[bot]", actor: "fixture-dev[bot]",
-    payload: { ...production.payload, environment: "development", projectId: "njpbs-site-dev", transport: "github" } };
-
-  it.each([undefined, "", "[]", "{}", "not-json", '["fixture-user",null]', '["invalid/actor"]'])(
-    "denies development dispatch with invalid or empty actor configuration: %s", (value) => {
-      vi.stubEnv("CMS_PUBLISH_GITHUB_TRUSTED_ACTORS", value);
-      expect(() => dispatch.assertPublishDispatch(development, "development", "fixture-dev[bot]")).toThrow();
-    },
-  );
-
-  it("admits the development App and keeps actor identity and environment fences", () => {
-    vi.stubEnv("CMS_PUBLISH_GITHUB_TRUSTED_ACTORS", JSON.stringify(["fixture-user", "fixture-reviewer"]));
-    expect(() => dispatch.assertPublishDispatch(production, "production", "fixture-dev[bot]")).toThrow();
-    expect(() => dispatch.assertPublishDispatch(development, "development", "fixture-dev[bot]")).not.toThrow();
-    for (const value of [
-      { ...development, actor: "fixture-reviewer" },
-      { ...development, actor: "unknown", sender: "unknown" },
-      { ...development, ref: "refs/heads/other" },
-      { ...development, payload: production.payload },
-    ]) expect(() => dispatch.assertPublishDispatch(value, "development", "fixture-dev[bot]")).toThrow();
-    expect(() => dispatch.assertPublishDispatch({ ...development, sender: "fixture-user", actor: "fixture-user" },
-      "development", "fixture-user")).toThrow();
-  });
-});
 
 describe("private report destination", () => {
   it.each([undefined, "", " \n\t ", "owner/repo/extra", "https://example.org/repo"])(
@@ -106,16 +77,16 @@ describe("publication App identity", () => {
   `], { cwd: directory, env: { ...env, CMS_PUBLISH_GITHUB_APP_ID: configured }, encoding: "utf8" });
 
   it.each(["", "invalid", "999"])("fails closed for missing, malformed or mismatched App identity: %s", value => {
-    expect(check(value, 'assert.throws(() => credentials.readDevAppCredentials(), /App credentials are not configured/);')).toBe("");
+    expect(check(value, 'assert.throws(() => credentials.readPublisherAppCredentials(), /App credentials are not configured/);')).toBe("");
   });
 
   it("pins the configured identity at cold start while keeping App credentials in secret params", () => {
     expect(check("1234567", `
-      assert.deepEqual(credentials.readDevAppCredentials(), { appId: "1234567", privateKey: "synthetic-key" });
+      assert.deepEqual(credentials.readPublisherAppCredentials(), { appId: "1234567", privateKey: "synthetic-key" });
       process.env.CMS_PUBLISH_GITHUB_APP_ID = "999";
-      assert.deepEqual(credentials.readDevAppCredentials(), { appId: "1234567", privateKey: "synthetic-key" });
+      assert.deepEqual(credentials.readPublisherAppCredentials(), { appId: "1234567", privateKey: "synthetic-key" });
       process.env.CMS_DEV_PUBLISH_APP_ID = "999";
-      assert.throws(() => credentials.readDevAppCredentials(), /App credentials are not configured/);
+      assert.throws(() => credentials.readPublisherAppCredentials(), /App credentials are not configured/);
     `)).toBe("");
   });
 });

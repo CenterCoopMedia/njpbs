@@ -33,7 +33,6 @@ async function requireContentDeletion(req) {
 const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
 const { CONTENT_LIBRARY_PAGE_SIZE, RECORD_KINDS } = require("./lib/content-library");
 const { mediaUsageDocument } = require("./lib/media-usage");
-const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 const { addressedPublishChanges } = require("./lib/publish-build-state");
 const { CmsPublicationRuntimeControlError } = require("./lib/cms-publication-runtime-control");
 const { DISABLED_MESSAGE, buildFreeRefusalMessage } = require("./lib/build-free-refusal");
@@ -384,10 +383,7 @@ function createCmsBulkArchiveHandler(deps = {}) {
   };
 }
 
-const cmsBulkArchiveContent = cmsOnRequest(
-  { cors: true, secrets: [...publishSecretBindings] },
-  createCmsBulkArchiveHandler(),
-);
+const cmsBulkArchiveContent = cmsOnRequest({ cors: true }, createCmsBulkArchiveHandler());
 
 module.exports = {
   MAX_RECORD_ID_BYTES,

@@ -12,7 +12,6 @@ import previewOwner from "../../functions/preview.js";
 import snapshots from "../../functions/lib/publish-snapshot.js";
 import { completeReceipt } from "../../scripts/lib/cms-component-receipt.mjs";
 import { execFileSync } from "node:child_process";
-import queueOwner from "../../functions/lib/publish-build-state.js";
 import scheduler from "../../functions/scheduled-publish.js";
 // Staff-facing refusal text, copied from what production shows; never import it.
 const PAGE_REFUSAL =
@@ -250,28 +249,6 @@ it.each(["public", "preview", "api", "api-releasing", "api-changed", "preview-sh
     expect((await db.doc("cmsPages/contact").get()).data()).toEqual(before);
   },
 );
-it("checks legacy serializer queue admission and retains its original pending source on refusal", async () => {
-  await db
-    .doc("cmsPages/contact")
-    .update({
-      status: "published",
-      publiclyVisible: true,
-      publishBuildPending: true,
-      published: { sourceVersion: 1, blocks: [ap] },
-    });
-  const mark = () =>
-    db.runTransaction((transaction) =>
-      queueOwner.markBuildEnqueuedInTransaction(db, transaction, {
-        queueId: "reader-window-queue",
-        changes: [{ collection: "cmsPages", id: "contact", sourceVersion: 1 }],
-      }),
-    );
-  await expect(mark()).rejects.toMatchObject({ code: "page_reader_contract_unavailable" });
-  expect((await db.doc("cmsPages/contact").get()).data()?.publishBuildQueueId).toBeUndefined();
-  await ready();
-  expect(await mark()).toBe(1);
-  expect((await db.doc("cmsPages/contact").get()).data()?.publishBuildQueueId).toBe("reader-window-queue");
-});
 it("fails a legacy scheduled Page with the build-free refusal instead of a full build", async () => {
   const before = {
     id: "contact",

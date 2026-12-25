@@ -202,7 +202,7 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
       ) &&
       queue.data()?.homeFallback?.schemaVersion === 1
     ) {
-      homeWarning = require("./lib/no-build-home-withdrawal").HOME_FALLBACK_WARNING;
+      homeWarning = require("./lib/transitional-post-withdrawal").HOME_FALLBACK_WARNING;
     } else if (
       ["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(
         status,
@@ -210,7 +210,7 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
       queue.data()?.homeFullBuild?.schemaVersion === 1 &&
       queue.data()?.homeFullBuild?.reason !== "post_withdrawal_safety"
     ) {
-      homeWarning = require("./lib/no-build-home-withdrawal").HOME_WITHDRAWAL_WARNING;
+      homeWarning = require("./lib/transitional-post-withdrawal").HOME_WITHDRAWAL_WARNING;
     }
     canResumeReservation =
       status === "reserved" && Array.isArray(queue.data()?.changes) && queue.data().changes.length === 1;

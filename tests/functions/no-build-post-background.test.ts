@@ -451,7 +451,7 @@ it("makes the same number of Firestore calls with 2 and with 40 withdrawn Posts"
   expect(await passReads()).toEqual(few);
 });
 
-it("still starts a reserved withdrawal build and records the first Home failure", async () => {
+it("records the refusal of a reserved withdrawal build and the first Home failure", async () => {
   await withdrawnOwners(0, 3);
   const [reserved, failedHome, plain] = [0, 1, 2].map((index) => firestore.doc(`cmsPublishQueue/gone${String(index).padStart(16, "0")}`));
   const build = (queueId: string, status: string) => ({ homeFullBuild: { schemaVersion: 1, queueId, status } });
@@ -465,7 +465,6 @@ it("still starts a reserved withdrawal build and records the first Home failure"
   } finally {
     errors.mockRestore();
   }
-  // The fixture has no deployment, so the start is refused and that refusal is recorded.
   expect((await reserved.get()).data()).toMatchObject({ homeFullBuildError: "home_withdrawal_full_build_enqueue_failed" });
   expect((await failedHome.get()).data()?.homeFallback).toMatchObject({ reason: "first_home_generation_failed" });
   expect((await firestore.doc(`cmsPublishQueue/${"q".repeat(20)}`).get()).data()?.homeFallback).toBeDefined();

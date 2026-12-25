@@ -1,11 +1,9 @@
 "use strict";
 
-const { FieldValue } = require("firebase-admin/firestore");
-const { adminLogEntry, AUDIT_COLLECTIONS } = require("./audit");
 const { can, canEditContent } = require("./rbac");
 const { contentResourceSection } = require("./content-authorization");
 const { addressedPublishChanges } = require("./publish-build-state");
-const { fullBuildRetiredRefusal } = require("./build-free-refusal");
+const { DISABLED_MESSAGE, fullBuildRetiredRefusal } = require("./build-free-refusal");
 
 function reject(status, message) {
   const error = new Error(message);
@@ -13,40 +11,15 @@ function reject(status, message) {
   throw error;
 }
 
-function createPublicationReservation(firestore, { actor, changes, source, transport }) {
-  const queueRef = firestore.collection("cmsPublishQueue").doc();
-  const auditRef = firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc();
-  const queue = {
-    status: "reserved",
-    transport,
-    triggeredBy: actor.uid,
-    triggeredByEmail: actor.email ?? null,
-    triggeredAt: FieldValue.serverTimestamp(),
-    completedAt: null,
-    error: null,
-    changes,
-  };
-  const audit = adminLogEntry({
-    actorUid: actor.uid,
-    actorEmail: actor.email ?? null,
-    action: "cms.publicationRequested",
-    target: queueRef.id,
-    after: { status: "reserved", transport, changes },
-    source,
-  });
-  return { queueRef, auditRef, queue, audit };
-}
-
-// A retry requeues an immutable public snapshot or its withdrawal. It never
-// saves the working copy. Reserve the queue with its owner in one transaction,
-// so two requests cannot create two independently owned publication jobs.
-async function reservePublicationRetry({
+// A retry names one exact public snapshot or its withdrawal. An owner that can
+// carry it answers before this. The rest is refused with the first cause staff
+// can act on: a stale version, missing authority, or no publication path.
+async function refusePublicationRetry({
   firestore,
   actor,
   changes,
   baseVersion,
-  source,
-  transport,
+  message = DISABLED_MESSAGE,
   assertInTransactionFn = null,
   authorizeInTransactionFn = null,
 }) {
@@ -62,7 +35,6 @@ async function reservePublicationRetry({
   }
   const change = addressed[0];
   const contentRef = firestore.collection(change.collection).doc(change.id);
-  const reservation = createPublicationReservation(firestore, { actor, changes: addressed, source, transport });
   return firestore.runTransaction(async (transaction) => {
     const currentPrincipal = authorizeInTransactionFn
       ? await authorizeInTransactionFn({ firestore, transaction })
@@ -89,49 +61,9 @@ async function reservePublicationRetry({
     ) {
       reject(409, "Publication changed. Reload its status before retrying.");
     }
-    const existingId = stored.publishBuildQueueId;
-    const writeRetry = assertInTransactionFn ? await assertInTransactionFn({ transaction, stored, reservation }) : null;
-    if (existingId) {
-      if (typeof existingId !== "string" || existingId.includes("/"))
-        reject(409, "The existing publication needs recovery.");
-      const existing = await transaction.get(firestore.collection("cmsPublishQueue").doc(existingId));
-      if (existing.exists) {
-        const queue = existing.data();
-        if (["reserved", "pending", "publishing"].includes(queue.status)) {
-          const matching = addressedPublishChanges(queue.changes).some(
-            (entry) =>
-              entry.collection === change.collection &&
-              entry.id === change.id &&
-              entry.sourceVersion === change.sourceVersion &&
-              entry.operation === change.operation,
-          );
-          if (queue.transport === "serializer") throw fullBuildRetiredRefusal();
-          if (
-            !matching ||
-            queue.transport !== "github" ||
-            typeof queue.triggeredBy !== "string" ||
-            !queue.triggeredBy
-          ) {
-            reject(409, "The existing publication does not match this version. Contact an administrator.");
-          }
-          // Only an exact single-change reservation can be resumed by this
-          // endpoint. A shared scheduled batch stays owned by its batch runner.
-          if (writeRetry) writeRetry();
-          return {
-            queueId: existingId,
-            reserved: queue.status === "reserved" && queue.changes.length === 1,
-            transport: queue.transport,
-            existing: true,
-            actor: { uid: queue.triggeredBy, email: queue.triggeredByEmail ?? null },
-          };
-        }
-        if (!["success", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(queue.status)) {
-          reject(409, "The existing publication needs recovery.");
-        }
-      }
-    }
-    throw fullBuildRetiredRefusal();
+    if (assertInTransactionFn) await assertInTransactionFn({ transaction, stored });
+    throw fullBuildRetiredRefusal(message);
   });
 }
 
-module.exports = { createPublicationReservation, reservePublicationRetry };
+module.exports = { refusePublicationRetry };

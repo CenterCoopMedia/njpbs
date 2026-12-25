@@ -887,7 +887,7 @@
     {"id":"pub-publisher-runtime","kind":"release","sources":["publisher/worker.ts"],"states":["stopped","running","healthy","unhealthy"]},
     {"id":"pub-family-admission","kind":"release","sources":["functions/lib/no-build-family-admission.js"],"states":["invalid_closed","disabled","selected_enabled","not_selected"]},
     {"id":"pub-withdrawal-proof","kind":"release","sources":["functions/lib/no-build-post-withdrawal.js"],"states":["pending","failed","latched"]},
-    {"id":"pub-withdrawal-build","kind":"release","sources":["functions/lib/transitional-post-withdrawal.js"],"states":["reserved","queued","superseded","retry_reserved"]},
+    {"id":"pub-withdrawal-build","kind":"release","sources":["functions/lib/transitional-post-withdrawal.js"],"states":["reserved","queued","superseded"]},
     {"id":"pub-live-session","kind":"app","sources":["functions/lib/live-production-store.js"],"states":["draft","ready","active","ended"]},
     {"id":"pub-live-mapping","kind":"app","sources":["functions/lib/live-production-journal.js","functions/lib/live-production-store.js"],"states":["uncommissioned","commissioned"]},
     {"id":"pub-live-command","kind":"app","sources":["functions/lib/live-production-journal.js"],"states":["accepted","delivered","started","succeeded","failed","outcome_unknown","expired","superseded"]},

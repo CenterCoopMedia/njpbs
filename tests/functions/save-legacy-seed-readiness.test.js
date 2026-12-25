@@ -29,7 +29,6 @@ beforeEach(async () => {
     `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
     { method: "DELETE" }, db,
   );
-  vi.stubEnv("CMS_PUBLISH_TRANSPORT", "serializer");
   await db.collection("cmsPages").doc(legacyPage.id).set(legacyPage);
 });
 
@@ -107,18 +106,8 @@ describe("legacy seed publication readiness", () => {
     await expectNoSave();
   });
 
-  it("refuses a legacy seed with an invalid publish transport without saving state", async () => {
-    vi.stubEnv("CMS_PUBLISH_TRANSPORT", "invalid-test-transport");
-
-    const res = await savePage();
-
-    expect(res.statusCode).toBe(503);
-    expect(res.body).toEqual({ error: "publish pipeline is not fully configured: publish transport is invalid" });
-    await expectNoSave();
-  });
-
   it("refuses a caller without publication authority before disclosing readiness", async () => {
-    vi.stubEnv("CMS_PUBLISH_TRANSPORT", "invalid-test-transport");
+    await db.doc("system/billing").set({ disabled: true });
 
     const res = await savePage({ role: "contributor" });
 
@@ -132,7 +121,6 @@ describe("legacy seed publication readiness", () => {
     async (role, status) => {
       await db.collection("cmsPages").doc(legacyPage.id).update({ status });
       await db.doc("system/billing").set({ disabled: true });
-      vi.stubEnv("CMS_PUBLISH_TRANSPORT", "invalid-test-transport");
 
       const res = await savePage({ role });
 
@@ -188,7 +176,6 @@ describe("legacy seed publication readiness", () => {
 
   it("keeps ordinary draft creates available while publication is stopped", async () => {
     await db.doc("system/billing").set({ disabled: true });
-    vi.stubEnv("CMS_PUBLISH_TRANSPORT", "invalid-test-transport");
 
     const res = await savePage({ role: "contributor", seed: false });
 

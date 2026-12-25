@@ -461,7 +461,6 @@ describe("public Post decisions", () => {
     now: () => "2026-10-11T12:00:00.000Z", enablePublishSnapshot: true, log: quiet,
     assertPublishReadyFn: async () => { throw new Error("Full-build dispatch is outside this publication"); } });
   beforeEach(async () => {
-    vi.stubEnv("CMS_PUBLISH_TRANSPORT", "serializer");
     await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${db.projectId}/databases/(default)/documents`, { method: "DELETE" });
     await db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
       families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });

@@ -15,7 +15,6 @@ export function devFunctionsEnvironment(targets, root = new URL("../../", import
     .map(line => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
   Object.assign(fields, {
     CMS_DEPLOYMENT_ENVIRONMENT: "development", CMS_DEV_REPORT_INTAKE_MODE: "stored-only",
-    CMS_WRITEBACK_CONFIGURED: "true", CMS_PUBLISH_TRANSPORT: "github",
     CMS_PUBLISH_GITHUB_REPOSITORY: repositoryFixture.CANONICAL_GITHUB_REPOSITORY,
     CMS_PUBLISH_GITHUB_APP_ID: devDeploymentEnvironment.CMS_PUBLISH_GITHUB_APP_ID,
     CMS_PUBLISH_GITHUB_INSTALLATION_ID: devDeploymentEnvironment.CMS_PUBLISH_GITHUB_INSTALLATION_ID,

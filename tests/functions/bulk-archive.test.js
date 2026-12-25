@@ -266,7 +266,7 @@ describe("cmsBulkArchiveContent", () => {
   });
 
   it("keeps the specific withdrawal repair message and hides a spoofed serializer message", async () => {
-    const repair = "This Post's public removal needs a background repair that the retired full-site build used to do. Ask an administrator.";
+    const repair = "Boardwalk could not finish removing this Post from the public site. Ask an administrator to finish the removal.";
     const privateDetail = "synthetic-provider-secret-do-not-disclose";
     const failures = [repair, privateDetail];
     const firestore = { collection: db.collection.bind(db),

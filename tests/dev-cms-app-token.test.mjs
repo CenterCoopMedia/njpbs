@@ -6,14 +6,12 @@ import { spawnSync } from "node:child_process";
 
 const require = createRequire(import.meta.url);
 const { createInstallationTokenProvider } = require("../functions/lib/cms-dev-publish-app.js");
-const { dispatchPublish, defaultDispatchUrl } = require("../functions/publish.js");
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const key = privateKey.export({ type: "pkcs8", format: "pem" });
 const installationId = "67890";
 const TOKEN_URL = "https://api.github.com/app/installations/67890/access_tokens";
 const credentials = { appId: "12345", privateKey: key };
 const repository = "fixture-org/publication-target";
-const dispatchUrl = `https://api.github.com/repos/${repository}/dispatches`;
 const previousRepository = process.env.CMS_PUBLISH_GITHUB_REPOSITORY;
 
 before(() => { process.env.CMS_PUBLISH_GITHUB_REPOSITORY = repository; });
@@ -22,7 +20,7 @@ after(() => {
   else process.env.CMS_PUBLISH_GITHUB_REPOSITORY = previousRepository;
 });
 
-test("dev exchange signs bounded RS256 claims and scopes its token to the configured dispatch repository", async () => {
+test("dev exchange signs bounded RS256 claims and scopes its token to the configured repository", async () => {
   const now = Date.UTC(2026, 9, 9, 12);
   let exchangeCount = 0;
   const provider = createInstallationTokenProvider({ installationId, now: () => now, fetchImpl: async (url, options) => {
@@ -43,20 +41,10 @@ test("dev exchange signs bounded RS256 claims and scopes its token to the config
   } });
   const token = await provider(credentials);
   assert.equal(token, "installation-token");
-  const payload = { event_type: "cms_dev_publish", client_payload: { queueId: "q" } };
-  assert.equal(defaultDispatchUrl(), dispatchUrl);
-  const dispatch = await dispatchPublish({ token, payload,
-    fetchImpl: async (url, options) => {
-      assert.equal(url, dispatchUrl);
-      assert.equal(options.headers.Authorization, "Bearer installation-token");
-      assert.deepEqual(JSON.parse(options.body), payload);
-      return { ok: true, status: 204 };
-    } });
-  assert.deepEqual(dispatch, { dispatched: true, status: 204 });
   assert.equal(exchangeCount, 1);
 });
 
-test("dev token exchange and dispatch refuse missing or invalid repository configuration", async () => {
+test("dev token exchange refuses missing or invalid repository configuration", async () => {
   let exchanges = 0;
   const provider = createInstallationTokenProvider({ installationId, fetchImpl: async () => {
     exchanges++;
@@ -69,7 +57,6 @@ test("dev token exchange and dispatch refuse missing or invalid repository confi
       if (value === undefined) delete process.env.CMS_PUBLISH_GITHUB_REPOSITORY;
       else process.env.CMS_PUBLISH_GITHUB_REPOSITORY = value;
       await assert.rejects(provider(credentials), /Publish dispatch repository is not approved/);
-      assert.throws(defaultDispatchUrl, /Publish dispatch repository is not approved/);
     }
     assert.equal(exchanges, 1);
   } finally {
@@ -112,7 +99,7 @@ test("dev installation token is cached and refreshed five minutes before expiry"
   assert.equal(exchanges, 2);
 });
 
-test("dev exchange and dispatch failures reveal no credentials or response body", async () => {
+test("dev exchange failures reveal no credentials or response body", async () => {
   const secret = "fixture-private-key-or-token";
   const failed = createInstallationTokenProvider({ installationId, fetchImpl: async () => ({ ok: false, status: 403,
     text: async () => secret }) });
@@ -126,16 +113,10 @@ test("dev exchange and dispatch failures reveal no credentials or response body"
   await assert.rejects(createInstallationTokenProvider({ installationId, fetchImpl: async () => {
     throw new Error(secret);
   } })(credentials), /Development publication App token unavailable/);
-  const rejected = await dispatchPublish({ token: secret, payload: {},
-    fetchImpl: async () => ({ ok: false, status: 403, text: async () => secret }) });
-  assert.deepEqual(rejected, { dispatched: false, status: 403,
-    error: "Development GitHub dispatch rejected" });
-  await assert.rejects(dispatchPublish({ token: secret, payload: {},
-    fetchImpl: async () => { throw new Error(secret); } }), /Development GitHub dispatch unavailable/);
 });
 
 test("dev credential reader refuses a mismatched App identity", () => {
-  const script = 'require("./functions/lib/cms-publish-credentials").readDevAppCredentials()';
+  const script = 'require("./functions/lib/cms-publish-credentials").readPublisherAppCredentials()';
   const base = { ...process.env, CMS_DEPLOYMENT_ENVIRONMENT: "development", GCLOUD_PROJECT: "njpbs-site-dev",
     CMS_PUBLISH_GITHUB_APP_ID: "1234567", CMS_DEV_PUBLISH_APP_ID: "1234567", CMS_DEV_PUBLISH_APP_PRIVATE_KEY: key };
   const run = spawnSync(process.execPath, ["-e", script], { cwd: new URL("../", import.meta.url),

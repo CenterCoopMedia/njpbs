@@ -103,51 +103,6 @@ function restoreUnconfirmedArtifactUpdate(rollback) {
   };
 }
 
-async function markBuildEnqueuedInTransaction(firestore, transaction, { queueId, changes }) {
-  if (typeof queueId !== "string" || queueId.length === 0) return 0;
-  const addressed = addressedContentChanges(changes);
-  if (addressed.length === 0) return 0;
-
-  const current = [];
-  for (const change of addressed) {
-    const ref = firestore.collection(change.collection).doc(change.id);
-    current.push({
-      change,
-      ref,
-      snapshot: await transaction.get(ref),
-    });
-  }
-  let marked = 0;
-  for (const item of current) {
-    if (
-      item.change.collection === "cmsPages" &&
-      item.change.operation !== "withdraw" &&
-      item.snapshot.exists &&
-      isPendingPublishChange(item.snapshot.data(), item.change)
-    ) {
-      await require("./page-reader-compatibility").assertInstalledPageReaders({
-        firestore,
-        transaction,
-        pageId: item.change.id,
-        blocks: item.snapshot.data().published?.blocks,
-        scheduleCopy: item.snapshot.data().published?.metadata?.scheduleCopy,
-        publishing: true,
-      });
-    }
-  }
-  for (const item of current) {
-    if (!item.snapshot.exists) continue;
-    const document = item.snapshot.data();
-    if (isPendingPublishChange(document, item.change)) {
-      transaction.update(item.ref, {
-        [PUBLISH_BUILD_QUEUE_FIELD]: queueId,
-      });
-      marked += 1;
-    }
-  }
-  return marked;
-}
-
 async function settleBuildQueue(
   firestore,
   { queueId, status, queueUpdate, acceptQueue = null, preflight = null, returnResult = false },
@@ -305,7 +260,6 @@ module.exports = {
   addressedPublishChanges,
   isConfirmedPublishChange,
   isPendingPublishChange,
-  markBuildEnqueuedInTransaction,
   settleBuildQueue,
   settleBuildQueueInTransaction,
 };

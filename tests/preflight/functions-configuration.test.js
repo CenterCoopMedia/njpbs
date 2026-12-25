@@ -164,7 +164,7 @@ describe("Functions configuration contract", () => {
     const list = `${"a".repeat(64)},${"b".repeat(64)}`;
     const named = { ...input(), CMS_STAFF_EMAIL_FROM: "sender@example.org",
       CMS_STAFF_EMAIL_REPLY_TO: "reply@example.org" };
-    const dev = { ...named, CMS_PUBLISH_TRANSPORT: "github", CMS_STAFF_EMAIL_ONLY_TO_SHA256: list };
+    const dev = { ...named, CMS_STAFF_EMAIL_ONLY_TO_SHA256: list };
     const build = (values, environment) => runtimeParameters(values, discovery(), { ...cmsTarget(), environment });
     // Production sends to all staff. A list that it ignores would look like a limit that works.
     expect(build(named, "production").CMS_STAFF_EMAIL_ONLY_TO_SHA256).toBe("");

@@ -71,7 +71,6 @@ describe("direct live blog updates on a published live blog Post", () => {
     db = isolatedFirestore("live-blog-direct-update.test.js");
   });
   beforeEach(async () => {
-    vi.stubEnv("CMS_PUBLISH_TRANSPORT", "serializer");
     await clearEmulatorFirestore(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" }, db);
     await db.doc("sections/news").set({ label: "News" });
     await db.doc("cmsPosts/post-one").set({ id: "post-one", type: "post", title: "Election night", summary: "Live results coverage.",

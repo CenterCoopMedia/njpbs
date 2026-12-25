@@ -8,8 +8,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { createRequire } from "node:module";
-import { declaredParams } from "firebase-functions/params";
 import adminPkg from "../helpers/firebase-admin.js";
 import { initializeApp as initClient, deleteApp } from "firebase/app";
 import {
@@ -25,12 +23,9 @@ const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 20
 
 const {
   createCmsPublishHandler,
-  INVALID_PUBLISH_TRANSPORT_ERROR,
-  PUBLISH_TRANSPORT,
 } = publish;
 const { tryRuntimePublication } = runtimePublication;
 
-const nodeRequire = createRequire(import.meta.url);
 const admin = adminPkg;
 const PROJECT = "demo-njpbs";
 const REGION = "us-central1";
@@ -96,43 +91,6 @@ function makeRes() {
   return res;
 }
 
-async function withPublishEnv(env, callback) {
-  const keys = [
-    "CMS_PUBLISH_GITHUB_REPOSITORY",
-    "CMS_PUBLISH_TRANSPORT",
-  ];
-  const previous = new Map(keys.map((key) => [key, process.env[key]]));
-  const modulePath = nodeRequire.resolve("../../functions/publish.js");
-
-  for (const key of keys) {
-    if (Object.prototype.hasOwnProperty.call(env, key)) {
-      const value = env[key];
-      if (value === undefined) {
-        delete process.env[key];
-      } else {
-        process.env[key] = value;
-      }
-    }
-  }
-
-  delete nodeRequire.cache[modulePath];
-  const isolatedPublish = nodeRequire(modulePath);
-
-  try {
-    await callback(isolatedPublish);
-  } finally {
-    for (const key of keys) {
-      const value = previous.get(key);
-      if (value === undefined) {
-        delete process.env[key];
-      } else {
-        process.env[key] = value;
-      }
-    }
-    delete nodeRequire.cache[modulePath];
-  }
-}
-
 async function queueDocs() {
   const snap = await db.collection("cmsPublishQueue").get();
   return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
@@ -185,38 +143,6 @@ function publicSiteSeedImage(assetId) {
     privateSiteSeedImage(assetId);
   return { url, altText, mimeType, width, height };
 }
-
-describe("cms publish deploy parameters", () => {
-  it("declares the transport selector as a runtime parameter", () => {
-    expect(
-      declaredParams.map((param) => param.toSpec?.() ?? param),
-    ).toContainEqual({
-      name: "CMS_PUBLISH_TRANSPORT",
-      type: "string",
-      default: "serializer",
-    });
-    expect(PUBLISH_TRANSPORT.toSpec()).toMatchObject({
-      name: "CMS_PUBLISH_TRANSPORT",
-      default: "serializer",
-    });
-  });
-
-  it("uses the serializer when the production transport parameter is absent", async () => {
-    await withPublishEnv({ CMS_PUBLISH_TRANSPORT: "" }, (isolatedPublish) => {
-      expect(isolatedPublish.defaultPublishTransport()).toBe("serializer");
-    });
-  });
-
-  it("declares the writeback guard as a runtime parameter", () => {
-    expect(
-      declaredParams.map((param) => param.toSpec?.() ?? param),
-    ).toContainEqual({
-      name: "CMS_WRITEBACK_CONFIGURED",
-      type: "string",
-      default: "false",
-    });
-  });
-});
 
 describe("cms publish function", () => {
   beforeAll(() => {
@@ -617,28 +543,6 @@ describe("cms publish function", () => {
     expect(enqueuePublishBuildFn).toHaveBeenCalledOnce();
   });
 
-  it.each(["unknown", "github"])("refuses production transport %s before credential access or queue mutation", async transport => {
-    const getDevCredentials = vi.fn();
-    const fetchImpl = vi.fn();
-    const handler = createCmsPublishHandler({
-      firestore: db,
-      requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      getTransport: () => transport,
-      getDevCredentials,
-      fetchImpl,
-    });
-    const res = makeRes();
-
-    await handler(makeReq({ body: { changes: [] } }), res);
-
-    expect(res.statusCode).toBe(503);
-    expect(res.body.error).toBe(INVALID_PUBLISH_TRANSPORT_ERROR);
-    expect(getDevCredentials).not.toHaveBeenCalled();
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(await queueDocs()).toHaveLength(0);
-    expect(await adminLogs()).toHaveLength(0);
-  });
-
   it("keeps inline reconciliation until the scheduled replacement is enabled", async () => {
     const now = Date.parse("2026-07-09T16:00:00.000Z");
     const oneDay = 24 * 60 * 60 * 1000;
@@ -667,7 +571,7 @@ describe("cms publish function", () => {
     ]);
 
     await expect(publish.assertPublishReady({ firestore: db }, { now: () => now }))
-      .resolves.toMatchObject({ transport: "serializer", reconciledCount: 1 });
+      .resolves.toEqual({ reconciledCount: 1 });
     expect((await stalePublishingRef.get()).data()).toMatchObject({
       status: "failed",
       error:
@@ -681,7 +585,7 @@ describe("cms publish function", () => {
     });
   });
 
-  it("refuses dispatch when an admitted legacy snapshot uses an uploaded asset", async () => {
+  it("refuses publication when an admitted legacy snapshot uses an uploaded asset", async () => {
     await Promise.all([
       db
         .collection("cmsPages")
@@ -693,11 +597,9 @@ describe("cms publish function", () => {
         mimeType: "image/png",
       }),
     ]);
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
     const handler = createCmsPublishHandler({
       firestore: db,
       requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      fetchImpl: fetchMock,
       now: () => Date.parse("2026-08-14T20:00:00.000Z"),
     });
     const res = makeRes();
@@ -707,7 +609,6 @@ describe("cms publish function", () => {
     expect(res.statusCode).toBe(409);
     expect(res.body.error).toMatch(/legacy-upload.*cannot enter public content/i);
     expect(res.body.code).toBe("media_publication_unavailable");
-    expect(fetchMock).not.toHaveBeenCalled();
     expect(await queueDocs()).toHaveLength(0);
     expect(await adminLogs()).toHaveLength(0);
   });
@@ -724,11 +625,9 @@ describe("cms publish function", () => {
         mimeType: "image/png",
       }),
     ]);
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
     const handler = createCmsPublishHandler({
       firestore: db,
       requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      fetchImpl: fetchMock,
       now: () => Date.parse("2026-08-14T20:00:00.000Z"),
     });
     const res = makeRes();
@@ -736,7 +635,6 @@ describe("cms publish function", () => {
     await handler(makeReq({ body: { changes: [] } }), res);
 
     expect(res.statusCode).toBe(409);
-    expect(fetchMock).not.toHaveBeenCalled();
     expect(await queueDocs()).toHaveLength(0);
   });
 
@@ -757,11 +655,9 @@ describe("cms publish function", () => {
       db.collection("media_assets").doc("launch-home").set(privateSiteSeedImage("launch-home")),
       ...extraAssets.map(([collection, data]) => db.collection(collection).doc("launch-home").set(data)),
     ]);
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
     const handler = createCmsPublishHandler({
       firestore: db,
       requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      fetchImpl: fetchMock,
       now: () => Date.parse("2026-08-14T20:00:00.000Z"),
     });
     const res = makeRes();
@@ -770,12 +666,10 @@ describe("cms publish function", () => {
 
     expect(res.statusCode).toBe(409);
     expect(res.body.error).toMatch(/launch-home.*projection.*not ready/i);
-    expect(fetchMock).not.toHaveBeenCalled();
     expect(await queueDocs()).toHaveLength(0);
   });
 
   it("refuses to publish when the billing kill switch is engaged", async () => {
-    const fetchMock = vi.fn();
     const handler = createCmsPublishHandler({
       firestore: db,
       requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
@@ -784,14 +678,12 @@ describe("cms publish function", () => {
           code: "failed-precondition",
         });
       },
-      fetchImpl: fetchMock,
     });
     const res = makeRes();
 
     await handler(makeReq({ body: { changes: [] } }), res);
 
     expect(res.statusCode).toBe(503);
-    expect(fetchMock).not.toHaveBeenCalled();
     expect(await queueDocs()).toHaveLength(0);
   });
 });

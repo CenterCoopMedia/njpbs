@@ -5,11 +5,8 @@ work recovery. A CMS save, accepted queue, uploaded candidate or process health
 200 is not a public publication receipt. Read current identities from the live
 provider deployments.
 
-The production CMS workflow pins `CMS_PUBLISH_TRANSPORT=serializer`. The Nov. 18
-rollout used the serializer. [Hosted deployment evidence](https://github.com/CenterCoopMedia/njpbs/actions/runs/44337773774/job/134922602302)
-
-Development sends GitHub dispatches through the development App. Production
-Functions enqueue publication work for the serializer.
+Development and production publish the same way. No GitHub workflow carries a
+publication.
 
 ## Source and session
 

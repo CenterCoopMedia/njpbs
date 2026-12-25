@@ -7,139 +7,35 @@ const { fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
 const { existingNoBuildPagePublication } = require("./lib/no-build-page-recovery");
 
 const { cmsOnRequest } = require("./lib/cms-edge");
-const { isDeepStrictEqual } = require("node:util");
-const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
-const { admin, db } = require("./lib/firebase");
-const { FieldValue: FirestoreFieldValue } = require("firebase-admin/firestore");
+const { db } = require("./lib/firebase");
 const { requireCurrentPrincipalInTransaction, requirePrincipal } = require("./lib/auth");
 const { can } = require("./lib/rbac");
 const { contentResourceSection } = require("./lib/content-authorization");
 const { assertBillingEnabled } = require("./lib/billing-state");
-const { logAdminAction } = require("./lib/audit");
 const {
   addressedPublishChanges,
   isConfirmedPublishChange,
   isPendingPublishChange,
-  markBuildEnqueuedInTransaction,
-  settleBuildQueue,
 } = require("./lib/publish-build-state");
 const { reconcileStalePublishRows } = require("./lib/publish-reconcile");
 const { assertPublishedMediaSafe } = require("./lib/published-media-safety");
 const { runtimeCandidate, tryRuntimePublication } = require("./lib/public-runtime-publication");
-const { reservePublicationRetry } = require("./lib/publication-recovery");
-const { readCmsPublicationRuntimeControlInTransaction } = require("./lib/cms-publication-runtime-control");
-
-const FieldValue = admin.firestore.FieldValue || FirestoreFieldValue;
-const { publishSecretBindings, readDevAppCredentials } = require("./lib/cms-publish-credentials");
-const { AppTokenError, createInstallationTokenProvider } = require("./lib/cms-dev-publish-app");
-const { publishGithubRepository } = require("./lib/cms-publish-repository");
-const getInstallationToken = createInstallationTokenProvider();
-const PUBLISH_TRANSPORT = defineString("CMS_PUBLISH_TRANSPORT", {
-  default: "serializer",
-});
-const CMS_WRITEBACK_CONFIGURED = defineString("CMS_WRITEBACK_CONFIGURED", {
-  default: "false",
-});
-const GITHUB_TRANSPORT = "github";
-const SERIALIZER_TRANSPORT = "serializer";
-
-function defaultDispatchUrl() {
-  return `https://api.github.com/repos/${publishGithubRepository()}/dispatches`;
-}
-
-const { buildDispatchPayload } = require("./lib/cms-publish-dispatch");
-const QUEUE_COLLECTION = "cmsPublishQueue";
-const WRITEBACK_NOT_CONFIRMED_ERROR = "publish pipeline is not fully configured: writeback credential not confirmed";
-const PUBLISH_TOKEN_NOT_CONFIGURED_ERROR = "publish pipeline is not fully configured: publish token not configured";
-const INVALID_PUBLISH_TRANSPORT_ERROR = "publish pipeline is not fully configured: publish transport is invalid";
-
-function defaultPublishTransport() {
-  return PUBLISH_TRANSPORT.value() || SERIALIZER_TRANSPORT;
-}
-
-function resolvePublishTransport(value) {
-  const transport = typeof value === "function" ? value() : value;
-  const requiredTransport =
-    process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? GITHUB_TRANSPORT : SERIALIZER_TRANSPORT;
-  if (transport === requiredTransport) {
-    return transport;
-  }
-  throw failedPrecondition(INVALID_PUBLISH_TRANSPORT_ERROR);
-}
-
-function defaultWritebackConfigured() {
-  return CMS_WRITEBACK_CONFIGURED.value() === "true";
-}
-
-function resolveWritebackConfigured(value) {
-  return typeof value === "function" ? value() : value;
-}
+const { refusePublicationRetry } = require("./lib/publication-recovery");
 
 function getClientIp(req) {
   return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
-}
-
-async function dispatchPublish({ token, url, payload, fetchImpl = fetch }) {
-  if (!token) throw new Error("Development publication App token unavailable");
-  url ??= defaultDispatchUrl();
-
-  let response;
-  try {
-    response = await fetchImpl(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json",
-        "User-Agent": "njpbs-cms-publish",
-      },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    throw new Error("Development GitHub dispatch unavailable");
-  }
-
-  if (!response.ok) {
-    return {
-      dispatched: false,
-      status: response.status,
-      error: "Development GitHub dispatch rejected",
-    };
-  }
-
-  return { dispatched: true, status: response.status };
-}
-
-function failedPrecondition(message) {
-  const err = new Error(message);
-  err.code = "failed-precondition";
-  return err;
 }
 
 async function assertPublishReady(fields = {}, deps = {}) {
   const {
     firestore = fields.firestore ?? db,
     assertBillingEnabledFn = assertBillingEnabled,
-    getDevCredentials = readDevAppCredentials,
-    getTransport = defaultPublishTransport,
-    isWritebackConfigured = defaultWritebackConfigured,
     log = logger,
     now = () => Date.now(),
   } = deps;
 
-  const transport = resolvePublishTransport(getTransport);
-  // GitHub admission must precede reconciliation and credential reads.
-  if (transport === GITHUB_TRANSPORT && deps.dispatchUrl === undefined) defaultDispatchUrl();
-  if (
-    process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
-    [process.env.GCLOUD_PROJECT, process.env.GOOGLE_CLOUD_PROJECT].includes("njpbs-site-dev")
-  ) {
-    buildDispatchPayload({ queueId: "preflight", triggeredBy: "preflight" });
-  }
-
-  // The transport is metered and the queue requires terminal writeback, so all
-  // readiness gates run before a caller mutates lifecycle state or creates a row.
+  // Both gates run before a caller mutates lifecycle state or creates a row.
   await assertBillingEnabledFn(firestore);
   const reconciledCount = await reconcileStalePublishRows({ firestore, now });
   if (reconciledCount > 0) {
@@ -147,220 +43,20 @@ async function assertPublishReady(fields = {}, deps = {}) {
       count: reconciledCount,
     });
   }
-
-  if (transport === SERIALIZER_TRANSPORT) {
-    return { transport, reconciledCount };
-  }
-
-  try {
-    getDevCredentials();
-  } catch {
-    throw failedPrecondition(PUBLISH_TOKEN_NOT_CONFIGURED_ERROR);
-  }
-  if (!resolveWritebackConfigured(isWritebackConfigured)) {
-    throw failedPrecondition(WRITEBACK_NOT_CONFIRMED_ERROR);
-  }
-  return { transport, reconciledCount };
+  return { reconciledCount };
 }
 
-class PublishDispatchError extends Error {
-  constructor(message, { status = 500, queueId = null, publicMessage } = {}) {
-    super(message);
-    this.name = "PublishDispatchError";
-    this.status = status;
-    this.queueId = queueId;
-    this.publicMessage = publicMessage ?? message;
-  }
-}
-
-async function enqueuePublishBuild(fields, deps = {}) {
-  const {
-    firestore = db,
-    logAdminActionFn = logAdminAction,
-    fetchImpl = fetch,
-    dispatchUrl,
-    log = logger,
-    assertPublishedMediaSafeFn = assertPublishedMediaSafe,
-  } = deps;
-  const {
-    actor,
-    changes = [],
-    source = null,
-    readiness: providedReadiness,
-    queueId = null,
-    queueReserved = false,
-    assertInTransactionFn = null,
-    authorizeInTransactionFn = null,
-  } = fields;
+// No owner accepted this publication, so no job can carry it. The caller's
+// authorization and the media fence still answer before the refusal does.
+async function enqueuePublishBuild({ actor, authorizeInTransactionFn = null }, deps = {}) {
+  const { firestore = db, assertPublishedMediaSafeFn = assertPublishedMediaSafe } = deps;
   if (!actor?.uid) throw new Error("enqueuePublishBuild requires an actor");
-  if (queueId !== null && (typeof queueId !== "string" || queueId.length === 0)) {
-    throw new Error("enqueuePublishBuild queueId must be a non-empty string");
-  }
-  if (queueReserved && queueId === null) {
-    throw new Error("enqueuePublishBuild requires queueId for a reserved queue");
-  }
-
-  const readiness = providedReadiness ?? (await assertPublishReady({ firestore }, { ...deps, firestore }));
-  // The build reads every admitted public page, not only the revisions named in
-  // this request. Check the bounded canonical registry before creating a queue
-  // row so a snapshot stored before the seed-only source fence cannot leak an
-  // uploaded asset through an unrelated later dispatch.
+  await assertPublishReady({ firestore }, deps);
   await assertPublishedMediaSafeFn({ firestore });
-  const transport = resolvePublishTransport(readiness.transport ?? defaultPublishTransport);
-  // Only an exact retained development reservation can still finish. Every
-  // other request keeps its authorization and admission fences before refusal.
-  if (transport === SERIALIZER_TRANSPORT || !queueReserved) {
-    await firestore.runTransaction(async (transaction) => {
-      if (authorizeInTransactionFn) await authorizeInTransactionFn({ firestore, transaction });
-    });
-    throw fullBuildRetiredRefusal();
+  if (authorizeInTransactionFn) {
+    await firestore.runTransaction((transaction) => authorizeInTransactionFn({ firestore, transaction }));
   }
-  const githubDispatchUrl = dispatchUrl ?? defaultDispatchUrl();
-  let queueRef;
-  let queueOwned = false;
-  let terminalFailureWritten = false;
-
-  try {
-    queueRef = firestore.collection(QUEUE_COLLECTION).doc(queueId);
-    const payload = buildDispatchPayload({
-      queueId: queueRef.id,
-      triggeredBy: actor.email ?? actor.uid,
-    });
-    const queue = {
-      status: "pending",
-      transport: GITHUB_TRANSPORT,
-      triggeredBy: actor.uid,
-      triggeredByEmail: actor.email ?? null,
-      triggeredAt: FieldValue.serverTimestamp(),
-      completedAt: null,
-      error: null,
-      changes: Array.isArray(changes) ? changes : [],
-    };
-    queueOwned = await firestore.runTransaction(async (transaction) => {
-      if (authorizeInTransactionFn) {
-        await authorizeInTransactionFn({ firestore, transaction });
-      }
-      // Exact prior reservations can finish across a runtime-pin pause.
-      await readCmsPublicationRuntimeControlInTransaction({
-        firestore,
-        transaction,
-      });
-      const snapshot = await transaction.get(queueRef);
-      const existing = snapshot.exists ? snapshot.data() : null;
-      if (!existing || existing.transport !== queue.transport || !isDeepStrictEqual(existing.changes, queue.changes)) {
-        throw new PublishDispatchError("The reserved publication does not match this request.", { status: 409 });
-      }
-      if (existing.status !== "reserved") return false;
-      await assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes });
-      const writeReserved = assertInTransactionFn ? await assertInTransactionFn({ transaction, queue }) : null;
-      await markBuildEnqueuedInTransaction(firestore, transaction, { queueId: queueRef.id, changes });
-      if (writeReserved) writeReserved();
-      transaction.update(queueRef, queue);
-      return true;
-    });
-    if (!queueOwned)
-      return {
-        success: true,
-        queueId: queueRef.id,
-        dispatched: false,
-        status: "pending",
-        transport,
-        existingBuild: true,
-        message: "This publication is already queued.",
-      };
-    await logAdminActionFn({
-      actorUid: actor.uid,
-      actorEmail: actor.email ?? null,
-      action: "cms.publish",
-      target: queueRef.id,
-      // This append precedes the irreversible external dispatch, so it records
-      // the request. The queue row records the outcome.
-      after: {
-        status: "pending",
-        dispatchRequested: true,
-        changesCount: Array.isArray(changes) ? changes.length : 0,
-      },
-      source,
-    });
-
-    let dispatchToken;
-    try {
-      const getDevCredentials = deps.getDevCredentials ?? readDevAppCredentials;
-      dispatchToken = await (deps.getDevAppTokenFn ?? getInstallationToken)(getDevCredentials());
-    } catch (error) {
-      throw new Error(error instanceof AppTokenError ? error.message : "Development publication App token unavailable");
-    }
-    const result = await dispatchPublish({
-      token: dispatchToken,
-      url: githubDispatchUrl,
-      payload,
-      fetchImpl,
-    });
-    if (!result.dispatched) {
-      const detail = `GitHub dispatch failed: ${result.status} ${result.error ?? ""}`.trim();
-      await settleBuildQueue(firestore, {
-        queueId: queueRef.id,
-        status: "failed",
-        queueUpdate: {
-          status: "failed",
-          error: detail,
-          completedAt: FieldValue.serverTimestamp(),
-        },
-      });
-      terminalFailureWritten = true;
-      log.error("cmsPublish: dispatch failed", {
-        queueId: queueRef.id,
-        status: result.status,
-      });
-      throw new PublishDispatchError(detail, {
-        status: 502,
-        queueId: queueRef.id,
-        publicMessage: "Failed to trigger publish build",
-      });
-    }
-
-    try {
-      await firestore.runTransaction(async (transaction) => {
-        const current = await transaction.get(queueRef);
-        if (current.exists && current.data()?.status === "pending") {
-          transaction.update(queueRef, { status: "publishing" });
-        }
-      });
-    } catch (error) {
-      // The external dispatch is irreversible. Keep the queue claim and let
-      // reconciliation repair the stale pending row.
-      log.error("cmsPublish: failed to mark accepted queue publishing", error);
-    }
-    return {
-      success: true,
-      queueId: queueRef.id,
-      dispatched: true,
-      status: "publishing",
-      transport: GITHUB_TRANSPORT,
-      message: "Publish triggered.",
-    };
-  } catch (error) {
-    if (queueRef && queueOwned && !terminalFailureWritten) {
-      try {
-        await settleBuildQueue(firestore, {
-          queueId: queueRef.id,
-          status: "failed",
-          queueUpdate: {
-            status: "failed",
-            completedAt: FieldValue.serverTimestamp(),
-            error: error?.message || "Failed to trigger publish",
-          },
-        });
-      } catch (updateError) {
-        log.error("cmsPublish: failed to mark queue doc failed", updateError);
-      }
-    }
-    if (error instanceof PublishDispatchError) throw error;
-    if (queueRef && error && typeof error === "object") {
-      error.queueId = queueRef.id;
-    }
-    throw error;
-  }
+  throw fullBuildRetiredRefusal();
 }
 
 /**
@@ -590,40 +286,19 @@ function createCmsPublishHandler(deps = {}) {
           assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes }),
         );
       }
-      let retryReservation = null;
-      let retryReadiness = null;
       if (req.body?.retry === true) {
-        retryReadiness = await (deps.assertPublishReadyFn ?? assertPublishReady)({ firestore }, deps);
+        await (deps.assertPublishReadyFn ?? assertPublishReady)({ firestore }, deps);
         await (deps.assertPublishedMediaSafeFn ?? assertPublishedMediaSafe)({ firestore });
-        retryReservation = await reservePublicationRetry({
+        await refusePublicationRetry({
           firestore,
           actor: user,
           changes,
           baseVersion: req.body.baseVersion,
-          source: getClientIp(req),
-          transport: retryReadiness.transport,
           authorizeInTransactionFn: authorizePublishInTransaction,
         });
-        if (!retryReservation.reserved) {
-          res.status(200).json({
-            success: true,
-            queueId: retryReservation.queueId,
-            dispatched: false,
-            status: "pending",
-            transport: retryReservation.transport,
-            existingBuild: true,
-            message: "This publication is already queued.",
-          });
-          return;
-        }
-        if (retryReservation.transport !== retryReadiness.transport) {
-          const error = new Error("The reserved publication uses a different transport. Contact an administrator.");
-          error.status = 409;
-          throw error;
-        }
       }
       let runtimeResult = null;
-      if (req.body?.runtimeFirst === true && !retryReservation) {
+      if (req.body?.runtimeFirst === true) {
         if (runtimeCandidateFn(changes)) {
           await assertBillingEnabledFn(firestore);
         }
@@ -664,18 +339,10 @@ function createCmsPublishHandler(deps = {}) {
       }
       const result = await enqueuePublishBuildFn(
         {
-          actor: retryReservation?.actor ?? user,
+          actor: user,
           changes,
           source: getClientIp(req),
-          requireExactPendingChanges: !retryReservation && decision?.requireExactPendingChanges === true,
           authorizeInTransactionFn: authorizePublishInTransaction,
-          ...(retryReservation
-            ? {
-                queueId: retryReservation.queueId,
-                queueReserved: true,
-                readiness: retryReadiness,
-              }
-            : {}),
         },
         deps,
       );
@@ -697,7 +364,7 @@ function createCmsPublishHandler(deps = {}) {
   };
 }
 
-const cmsPublish = cmsOnRequest({ cors: true, secrets: [...publishSecretBindings] }, createCmsPublishHandler());
+const cmsPublish = cmsOnRequest({ cors: true }, createCmsPublishHandler());
 
 module.exports = {
   cmsPublish,
@@ -706,19 +373,5 @@ module.exports = {
   authorizePublishRequest,
   reconcileStalePublishRows,
   enqueuePublishBuild,
-  buildDispatchPayload,
-  dispatchPublish,
-  PUBLISH_TRANSPORT,
-  CMS_WRITEBACK_CONFIGURED,
-  defaultDispatchUrl,
-  QUEUE_COLLECTION,
-  defaultWritebackConfigured,
-  defaultPublishTransport,
-  resolvePublishTransport,
   tryRuntimePublication,
-  WRITEBACK_NOT_CONFIRMED_ERROR,
-  PUBLISH_TOKEN_NOT_CONFIGURED_ERROR,
-  INVALID_PUBLISH_TRANSPORT_ERROR,
-  GITHUB_TRANSPORT,
-  SERIALIZER_TRANSPORT,
 };

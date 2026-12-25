@@ -135,7 +135,6 @@ export function assertDevConfigs(root = new URL("../", import.meta.url), deploym
     firebase.firestore?.indexes !== "firestore.indexes.json" ||
     functionVars.CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
     functionVars.CMS_DEV_REPORT_INTAKE_MODE !== "stored-only" ||
-    functionVars.CMS_WRITEBACK_CONFIGURED !== "true" ||
     functionVars.CMS_PREVIEW_SERIALIZER_READY !== "false" ||
     functionVars.CMS_PREVIEW_RENDERER_SHA !== "" ||
     functionVars.CMS_MEDIA_R2_BUCKET !== DEV_TARGETS.CMS_MEDIA_BUCKET ||
