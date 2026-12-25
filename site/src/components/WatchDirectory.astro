@@ -136,8 +136,8 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
               <tr data-watch-option-id={option.id}>
                 <td>
                   <span class="watch-type">
-                    <strong>{delivery?.abbreviation}</strong>
-                    <span>{delivery?.label}</span>
+                    <strong>{delivery?.label}</strong>
+                    <span>{delivery?.abbreviation}</span>
                   </span>
                 </td>
                 <th scope="row">
@@ -168,8 +168,8 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
           <article class="watch-card" data-watch-option-id={option.id}>
             <div class="watch-card__heading">
               <span class="watch-type">
-                <strong>{delivery?.abbreviation}</strong>
-                <span>{delivery?.label}</span>
+                <strong>{delivery?.label}</strong>
+                <span>{delivery?.abbreviation}</span>
               </span>
               <span class="watch-card__channel">{option.channel}</span>
             </div>
@@ -240,7 +240,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
       {watchDeliveryTypes.map((delivery) => (
         <div>
           <dt>
-            {delivery.abbreviation}: {delivery.label}
+            {delivery.label} <span>{delivery.abbreviation}</span>
           </dt>
           <dd>{delivery.description}</dd>
         </div>
@@ -269,7 +269,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
   } from "../lib/watch-directory";
 
   const deliveryLabels = new Map(
-    watchDeliveryTypes.map((delivery) => [delivery.id, `${delivery.abbreviation}: ${delivery.label}`]),
+    watchDeliveryTypes.map((delivery) => [delivery.id, `${delivery.label} · ${delivery.abbreviation}`]),
   );
   const optionsById = new Map(watchOptions.map((option) => [option.id, option]));
 
@@ -503,7 +503,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
 
 <style>
   .watch-directory {
-    padding-block: clamp(3rem, 7vw, 6rem);
+    padding-block: 2rem;
   }
   .watch-directory__intro {
     display: flex;
@@ -516,7 +516,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
   .watch-detail__eyebrow {
     margin: 0 0 0.4rem;
     color: var(--color-map-text-accent);
-    font-size: 0.76rem;
+    font-size: 0.8125rem;
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -529,6 +529,9 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
   .watch-directory__note {
     color: var(--color-text-muted);
     line-height: 1.65;
+  }
+  .watch-directory__intro p:last-child {
+    margin-bottom: 0;
   }
   .watch-directory__intro-actions,
   .watch-detail__actions {
@@ -620,7 +623,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
     align-items: center;
     gap: 0.4rem;
     min-height: var(--target-comfortable);
-    padding: 0.45rem 0.75rem;
+    padding: 0.45rem 0.65rem;
     border: 1px solid var(--color-border-strong);
     border-radius: 16.5px;
     background: var(--color-surface-page);
@@ -631,8 +634,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
   }
   .watch-pill small {
     color: var(--color-text-quiet);
-    font-size: 0.68rem;
-    letter-spacing: 0.04em;
+    font-size: 0.8125rem;
   }
   .watch-pill[aria-pressed="true"] {
     border-color: var(--color-map-nj-edge);
@@ -648,7 +650,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
     gap: 0.8rem;
     margin-top: 1rem;
   }
-  .watch-mobile-sort {
+  .watch-selects .watch-mobile-sort {
     display: none;
   }
   .watch-directory__control-footer {
@@ -686,6 +688,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
     vertical-align: top;
   }
   .watch-table thead th {
+    vertical-align: middle;
     background: var(--color-surface-elevated);
     color: var(--color-text-on-surface);
   }
@@ -732,24 +735,29 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
   }
   .watch-type strong {
     color: var(--color-map-text-accent);
-    font-size: 0.75rem;
-    letter-spacing: 0.05em;
   }
-  .watch-type span {
+  .watch-type span,
+  .watch-glossary dt span {
     color: var(--color-text-quiet);
-    font-size: 0.76rem;
+    font-size: 0.8125rem;
+    font-weight: 400;
   }
   .watch-option-button {
-    padding: 0.25rem 0.45rem;
-    border-color: transparent;
+    padding: 0.65rem 0;
+    border: 0;
     background: transparent;
     color: var(--color-link);
     text-align: left;
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
+  /* With the padding of the button, the name lines up with the text beside it. */
+  .watch-table tbody th {
+    padding-block: 0.25rem;
+    line-height: 1.45;
+  }
   .watch-option-button:hover {
-    background: var(--color-surface-current);
+    text-decoration-thickness: 2px;
   }
   .watch-card-list {
     display: none;
@@ -788,7 +796,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
   }
   .watch-detail dt {
     color: var(--color-text-quiet);
-    font-size: 0.76rem;
+    font-size: 0.8125rem;
     font-weight: 800;
     text-transform: uppercase;
   }
@@ -819,8 +827,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
     background: var(--color-surface-panel);
   }
   .watch-glossary summary {
-    min-height: var(--target-comfortable);
-    padding: 0.9rem 1rem;
+    padding: 1rem;
     color: var(--color-text-on-surface);
     font-weight: 800;
     cursor: pointer;
@@ -880,7 +887,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
     .watch-selects {
       grid-template-columns: 1fr;
     }
-    .watch-mobile-sort {
+    .watch-selects .watch-mobile-sort {
       display: block;
     }
     .watch-table-wrap {
@@ -888,9 +895,14 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
     }
     .watch-card-list {
       display: grid;
-      gap: 0.75rem;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+      gap: 1rem;
+    }
+    .watch-card:not([hidden]) {
+      display: flex;
     }
     .watch-card {
+      flex-direction: column;
       padding: 1rem;
       border: 1px solid var(--color-border);
       border-radius: var(--radius-surface);
@@ -920,7 +932,7 @@ const deliveryById = new Map(watchDeliveryTypes.map((delivery) => [delivery.id, 
       font-size: 0.84rem;
     }
     .watch-card .watch-option-button {
-      margin-top: 0.65rem;
+      margin: auto 0 -0.65rem;
     }
     .watch-detail dl,
     .watch-glossary dl {

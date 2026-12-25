@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "A light coverage map and a clearer coverage page",
+  "body": "The coverage map now has its own light version for readers who use the light theme. It changes at once when a reader switches the theme, and the page always prints with the light map. The key names each neighbor station with its own line color. The station list shows each name and town without overlap. The guide to providers starts with plain names, such as Satellite, and its trade terms come second.",
+  "prs": []
+}

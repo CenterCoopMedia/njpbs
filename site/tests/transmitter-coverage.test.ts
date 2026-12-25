@@ -57,6 +57,22 @@ describe("transmitter coverage data", () => {
     expect(coverageMapSource).toMatch(/\.coverage-site text \{[\s\S]*?pointer-events:\s*auto;/);
   });
 
+  it("prints with the light colors and then gives the reader's theme back", () => {
+    const source = readFileSync("src/components/TransmitterCoverageMap.astro", "utf8");
+    document.body.innerHTML = `<div data-coverage-map data-sites="[]" data-category-labels="{}"><button data-map-fullscreen></button></div>`;
+    document.documentElement.dataset.theme = "dark";
+    new Function(source.match(/<script is:inline>([\s\S]*?)<\/script>/)![1]!)();
+
+    // Some browsers send the event again for each change in the print window.
+    window.dispatchEvent(new Event("beforeprint"));
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    window.dispatchEvent(new Event("afterprint"));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    delete document.documentElement.dataset.theme;
+    document.body.innerHTML = "";
+  });
+
   it("switches between co-located signals from their marker, and keeps a signal selected from its label", () => {
     const source = readFileSync("src/components/TransmitterCoverageMap.astro", "utf8");
     const script = source.match(/<script is:inline>([\s\S]*?)<\/script>/)![1]!;

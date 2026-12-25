@@ -22,6 +22,20 @@ describe("WatchDirectory", () => {
     expect(source).toContain("data-watch-card-list");
   });
 
+  it("hides the cards that a filter takes out of the list", () => {
+    expect(source).toContain("element.hidden = !visibleIds.has(");
+    const cardRules = [...source.matchAll(/^ *(\.watch-card(?![\w-])[^ ,{]*) \{([^}]*)\}/gm)];
+    const withDisplay = cardRules.filter(([, , body]) => /\bdisplay:/.test(body)).map(([, selector]) => selector);
+    expect(withDisplay).toEqual([".watch-card:not([hidden])"]);
+  });
+
+  it("puts the plain name of a delivery type before its trade term", () => {
+    expect(source.match(/<strong>\{delivery\?\.label\}<\/strong>\s*<span>\{delivery\?\.abbreviation\}/g)).toHaveLength(
+      2,
+    );
+    expect(source).toContain("{delivery.label} <span>{delivery.abbreviation}</span>");
+  });
+
   it("supports details, plain-language definitions, print, and shareable URL state", () => {
     expect(source).toContain("data-watch-detail");
     expect(source).toContain("watchDeliveryTypes.map");
