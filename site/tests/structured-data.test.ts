@@ -5,6 +5,7 @@
 // source so a refactor cannot quietly change what the builders claim.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import type { PostLeadMedia } from "../../packages/content-core/src/post-lead-media";
 import {
   breadcrumbJsonLd,
   jsonLdHtml,
@@ -76,6 +77,71 @@ describe("news article JSON-LD (#1044)", () => {
       { "@type": "Person", name: "NJ PBS staff" },
     ]);
     expect(data.url).toBe("https://njpbs.org/posts/trenton-budget-hearing/");
+  });
+
+  it("leads an archive author to their page, and names a newsroom as an organization", () => {
+    const data = newsArticleJsonLd({
+      title: "A story",
+      description: "",
+      canonicalPath: "/njspotlight/a-story/",
+      datePublished: "2019-03-15",
+      dateModified: null,
+      credits: [
+        { name: "Ada Reporter", href: "/authors/ada-reporter/" },
+        { name: "Bob Writer", href: "/posts/?by=Bob+Writer" },
+        { name: "NJ Spotlight News", href: null },
+      ],
+      site: SITE,
+    });
+    expect(data.author).toEqual([
+      { "@type": "Person", name: "Ada Reporter", url: "https://njpbs.org/authors/ada-reporter/" },
+      { "@type": "Person", name: "Bob Writer" },
+      { "@type": "Organization", name: "NJ Spotlight News" },
+    ]);
+  });
+
+  it("describes the opening video when it has a player and a picture", () => {
+    const article = (leadMedia: PostLeadMedia, imageUrl: string | null = "https://media.example/still.jpg") =>
+      newsArticleJsonLd({
+        title: "A story",
+        description: "What happened.",
+        canonicalPath: "/njspotlight/a-story/",
+        datePublished: "2019-03-15",
+        dateModified: null,
+        imageUrl,
+        leadMedia,
+        credits: [],
+        site: SITE,
+      }).video;
+    const embed = (url: string): PostLeadMedia => ({ kind: "embed", data: { url, title: "The hearing" } });
+    const details = {
+      "@type": "VideoObject",
+      name: "The hearing",
+      description: "What happened.",
+      thumbnailUrl: "https://media.example/still.jpg",
+      uploadDate: "2019-03-15",
+    };
+    expect(article(embed("https://player.pbs.org/viralplayer/2365296119/"))).toEqual({
+      ...details,
+      embedUrl: "https://player.pbs.org/widget/partnerplayer/2365296119/",
+    });
+    const copy = {
+      url: "https://media.example/copy.mp4",
+      posterUrl: "https://media.example/poster.jpg",
+      ...{ width: 1920, height: 1080, mimeType: "video/mp4" as const, durationSeconds: 95 },
+    };
+    const library = { sourceId: "video-library" as const, assetId: "clip", title: "The hearing" };
+    expect(article({ kind: "library-video", data: { ...library, public: copy } }, null)).toEqual({
+      ...details,
+      thumbnailUrl: copy.posterUrl,
+      contentUrl: copy.url,
+      duration: "PT95S",
+    });
+    // Nothing to list: no picture, no public copy, a link that has no player, or a photo.
+    expect(article(embed("https://player.pbs.org/viralplayer/2365296119/"), null)).toBeUndefined();
+    expect(article({ kind: "library-video", data: library })).toBeUndefined();
+    expect(article({ kind: "linked-video", data: { url: "https://example.org/watch", title: "A" } })).toBeUndefined();
+    expect(article({ kind: "image", data: { assetId: "photo", alt: "A room" } })).toBeUndefined();
   });
 
   it("states each correction with its day, and nothing when there is none", () => {
