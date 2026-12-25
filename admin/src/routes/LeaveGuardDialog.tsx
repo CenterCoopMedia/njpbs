@@ -101,6 +101,8 @@ export function LeaveGuardDialog({
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    // The keys stay in the question. A viewer that opened it uses the arrow keys for its next file.
+    event.stopPropagation();
     if (event.key === "Escape") {
       event.preventDefault();
       // Escape is the cancel gesture, but never mid-save: the save is already on its way to the

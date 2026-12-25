@@ -57,7 +57,7 @@ export function LoadSavedQuestion({
           <label className="editor-field-label" htmlFor={id}>
             Your unsaved text
           </label>
-          <Textarea id={id} readOnly rows={Math.min(8, Math.max(3, text.split("\n").length))} value={text} />
+          <Textarea id={id} readOnly rows={Math.min(8, Math.max(4, text.split("\n").length))} value={text} />
           <div className="load-saved-text-copy">
             <Button onClick={() => void copy()}>Copy my text</Button>
             <span role="status">{message}</span>

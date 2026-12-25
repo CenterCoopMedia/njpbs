@@ -50,6 +50,18 @@ describe("LoadSavedVersion", () => {
     expect(question()).toBeNull();
   });
 
+  it("keeps its keys away from the surface that opened it", () => {
+    const onKeyDown = vi.fn();
+    render(
+      <div onKeyDown={onKeyDown}>
+        <LoadSavedVersion unsaved draft="My typed text" saved="" onLoad={vi.fn()}>Reload asset</LoadSavedVersion>
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reload asset" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Keep editing" }), { key: "ArrowRight" });
+    expect(onKeyDown).not.toHaveBeenCalled();
+  });
+
   it("selects the text when the browser refuses to copy", async () => {
     clipboard(async () => { throw new Error("Refused"); });
     show(true);
