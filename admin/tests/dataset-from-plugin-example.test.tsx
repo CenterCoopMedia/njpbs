@@ -287,6 +287,37 @@ it("opens a dataset from the list when its public update status cannot be read",
   expect(screen.getByText(/This dataset has 2 published figures/)).toBeVisible();
 });
 
+it.each(["save", "count"])("counts the figures of a correction again after its draft is saved (%s)", async (changed) => {
+  // One figure is pinned to this release, so a new release updates none and a correction updates it.
+  let dataset = { id: "rates", title: "Electricity rates", workingRelease: { ...templateFeed.data, changeKind: "new_release" }, workingReleaseId: "release-1",
+    approvedReleaseId: "release-1", version: 5, state: "approved", archived: false, canEdit: true, canApprove: true };
+  let pinned = 1;
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action === "releases") return { releases: [{ id: "release-1", label: "Price", period: templateFeed.data.period, releasedOn: "2026-10-15", approvedRevision: 1 }], hasMore: false };
+    if (body.action === "release") return { release: templateFeed.data };
+    if (body.action === "save") dataset = { ...dataset, workingRelease: body.release, version: 6, state: "draft" };
+    if (body.action === "approve") dataset = { ...dataset, state: "approved" };
+    return { dataset, useCount: pinned, affectedUseCount: dataset.workingRelease.changeKind === "correction" ? pinned : 0, uses: [] };
+  });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=rates"] })} />);
+  expect(await screen.findByText("This dataset has 1 published figure.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Correct a reporting release" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Correct this release" }));
+  fireEvent.change(await screen.findByLabelText(/Change note/), { target: { value: "Fixed value" } });
+  expect(screen.getByText("This dataset has 1 published figure.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  const approve = await screen.findByRole("button", { name: "Approve correction and update 1 use" });
+  expect(screen.getByText("This dataset has 1 published figure. Approval updates 1 of them.")).toBeVisible();
+  await waitFor(() => expect(approve).toBeEnabled());
+  if (changed === "count") pinned = 2;
+  fireEvent.click(approve);
+  if (changed === "count")
+    expect(await screen.findByText(/changed from 1 to 2\. Check it, then approve again\./)).toBeVisible();
+  else await waitFor(() => expect(actions()).toContain("approve"));
+  expect(actions().filter((action) => action === "approve")).toHaveLength(changed === "count" ? 0 : 1);
+});
+
 it("closes at once after changes are discarded, while the list loads", async () => {
   const dataset = { id: "rates", title: "Electricity rates", workingRelease: templateFeed.data, workingReleaseId: "release-1",
     approvedReleaseId: null, version: 1, state: "draft", archived: false, canEdit: true, canApprove: false };

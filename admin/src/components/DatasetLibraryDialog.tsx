@@ -241,6 +241,17 @@ export function DatasetLibraryDialog({
     } else errorBox.current?.focus();
   }, [error, errorId]);
 
+  function showUses(result: Awaited<ReturnType<typeof api.get>>) {
+    setUseCount(result.affectedUseCount ?? result.useCount);
+    setTotalUseCount(result.useCount);
+    setUses(result.uses ?? []);
+  }
+  /** A new release and a correction update different figures, so a stored change of the draft needs its own count. */
+  async function recount(id: string) {
+    // The change is stored, also when this read fails. The next approval reads the count again.
+    const fresh = await api.get(id).catch(() => null);
+    if (fresh) showUses(fresh);
+  }
   function accept(next: DatasetRecord) {
     setRecord(next);
     setTitle(next.title);
@@ -324,9 +335,7 @@ export function DatasetLibraryDialog({
           if (!current) return;
           accept(result.dataset);
           setCorrected(approved);
-          setUseCount(result.affectedUseCount ?? result.useCount);
-          setTotalUseCount(result.useCount);
-          setUses(result.uses ?? []);
+          showUses(result);
           if (result.dataset.refreshJobId) {
             const nextRefresh = (await api.refresh(result.dataset.id)).refresh;
             if (current) setRefresh(nextRefresh);
@@ -423,9 +432,7 @@ export function DatasetLibraryDialog({
       // The dataset opens even when its update status cannot be read.
       accept(result.dataset);
       setCorrected(approved);
-      setUseCount(result.affectedUseCount ?? result.useCount);
-      setTotalUseCount(result.useCount);
-      setUses(result.uses ?? []);
+      showUses(result);
       setRefresh(null);
       return result.dataset.refreshJobId ? (await api.refresh(result.dataset.id)).refresh : null;
     }, setRefresh);
@@ -448,6 +455,7 @@ export function DatasetLibraryDialog({
       const result = await api.save({ ...body, requestId: key(body) });
       if (!record && !leaving) createdRecordAddress.current = result.dataset.id;
       accept(result.dataset);
+      if (record && !leaving) await recount(result.dataset.id);
       setNotice("Draft saved. Approved values stay in use until approval.");
     }, "save");
   }
@@ -508,13 +516,15 @@ export function DatasetLibraryDialog({
       if (action === "approve" || action === "archive") {
         const fresh = await api.get(record.id);
         const affected = fresh.affectedUseCount ?? fresh.useCount;
-        setUseCount(affected);
-        setTotalUseCount(fresh.useCount);
-        if (
-          fresh.dataset.version !== record.version ||
-          (action === "approve" ? affected !== useCount : fresh.useCount !== totalUseCount)
-        )
-          throw new Error("This dataset or its uses changed. Reload it, then review approval again.");
+        showUses(fresh);
+        if (fresh.dataset.version !== record.version)
+          throw new Error("This dataset changed. Reload it, then review it again.");
+        if (action === "approve" ? affected !== useCount : fresh.useCount !== totalUseCount)
+          throw new Error(
+            action === "approve"
+              ? `The number of figures that this approval updates changed from ${useCount} to ${affected}. Check it, then approve again.`
+              : `The number of figures that use this dataset changed from ${totalUseCount} to ${fresh.useCount}. Check it, then archive again.`,
+          );
       }
       const body = {
         action,
@@ -527,6 +537,7 @@ export function DatasetLibraryDialog({
       };
       const result = await api.transition({ ...body, requestId: key(body) });
       accept(result.dataset);
+      await recount(result.dataset.id);
       setRefresh(result.dataset.refreshJobId ? (await api.refresh(result.dataset.id)).refresh : null);
       setNotice(
         action === "discard"
@@ -830,7 +841,8 @@ export function DatasetLibraryDialog({
             </div>
             {totalUseCount > 0 ? (
               <p className="dataset-use-summary">
-                This dataset has {totalUseCount} published figures. This approval will update {useCount} uses.
+                This dataset has {totalUseCount} published {totalUseCount === 1 ? "figure" : "figures"}.
+                {record?.state !== "approved" && !unsaved ? ` Approval updates ${useCount} of them.` : ""}
               </p>
             ) : (
               <p className="dataset-use-summary">
@@ -861,18 +873,11 @@ export function DatasetLibraryDialog({
                   <Button
                     disabled={busy}
                     onClick={() =>
-                      void read(
-                        async (current) => {
-                          const { refresh } = await api.refresh(record!.id);
-                          if (current()) setRefresh(refresh);
-                          return api.get(record!.id);
-                        },
-                        (fresh) => {
-                          setTotalUseCount(fresh.useCount);
-                          setUseCount(fresh.affectedUseCount ?? fresh.useCount);
-                          setUses(fresh.uses ?? []);
-                        },
-                      )
+                      void read(async (current) => {
+                        const { refresh } = await api.refresh(record!.id);
+                        if (current()) setRefresh(refresh);
+                        return api.get(record!.id);
+                      }, showUses)
                     }
                   >
                     Check public update

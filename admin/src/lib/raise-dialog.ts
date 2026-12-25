@@ -12,7 +12,13 @@ export function lostModality(dialog: HTMLDialogElement): boolean {
 /** The dialog opens again at once, so its own close handler, which can erase a draft, must not run. */
 function showAgain(dialog: HTMLDialogElement): void {
   if (dialog.open) {
-    dialog.addEventListener("close", (event) => event.stopImmediatePropagation(), { capture: true, once: true });
+    const skip = (event: Event) => {
+      // The close of a dialog inside this one passes here too.
+      if (event.target !== dialog) return;
+      dialog.removeEventListener("close", skip, true);
+      event.stopImmediatePropagation();
+    };
+    dialog.addEventListener("close", skip, true);
     dialog.close();
   }
   dialog.showModal();
