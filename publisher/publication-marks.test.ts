@@ -21,11 +21,12 @@ const aggregateId = "D".repeat(20);
 beforeEach(() => void vi.spyOn(Date, "now").mockReturnValue(NOW));
 afterEach(() => vi.restoreAllMocks());
 
-function wire(value: any): any {
+const fieldsOf = (value: object): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(value).map(([key, item]) => [key, wire(item)]));
+function wire(value: unknown): unknown {
   if (value === null) return { nullValue: null };
   if (Array.isArray(value)) return { arrayValue: { values: value.map(wire) } };
-  if (typeof value === "object")
-    return { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([key, item]) => [key, wire(item)])) } };
+  if (typeof value === "object") return { mapValue: { fields: fieldsOf(value) } };
   if (typeof value === "boolean") return { booleanValue: value };
   return typeof value === "number" ? { integerValue: String(value) } : { stringValue: value };
 }
@@ -62,16 +63,16 @@ function fixture() {
       receipt: { rendererSha: commitSha },
     };
   // What the three open-work queries return, by collection.
-  const open: Record<string, any[]> = {};
+  const open: Record<string, object[]> = {};
   const metrics = { reads: 0 };
-  const request = vi.fn(async (input: any, init?: RequestInit) => {
+  const request = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
     if (url.hostname === "oauth2.googleapis.com")
       return Response.json({ access_token: "synthetic-token", token_type: "Bearer" });
     // Firestore gives a record a new update time for each write; here the content stands for it.
     const found = (name: string, path: string) => ({
       name,
-      fields: wire(docs[path]).mapValue.fields,
+      fields: fieldsOf(docs[path]),
       updateTime: `t-${JSON.stringify(docs[path])}`,
     });
     const root = `projects/${target.projectId}/databases/(default)/documents/`;
@@ -92,7 +93,7 @@ function fixture() {
     }
     const path = url.pathname.split("/documents/")[1];
     return docs[path] ? Response.json(found(`${root}${path}`, path)) : new Response(null, { status: 404 });
-  }) as unknown as typeof fetch;
+  });
   const full = () =>
     readNoBuildPublicationWork({ account, commitSha, serializerId: target.serializerId, target }, request);
   return { docs, open, metrics, request, full };
@@ -155,7 +156,7 @@ it.each([
   open[collection] = [
     {
       name: `projects/${target.projectId}/databases/(default)/documents/${path}`,
-      fields: wire(value).mapValue.fields,
+      fields: fieldsOf(value),
     },
   ];
   expect(await still()).toBe(false);
@@ -172,9 +173,9 @@ it("does not name a state from an incomplete answer", async () => {
   const versions = await readPublicationVersions({ account, target }, request);
   expect(withdrawalMark(commitSha, versions)).toContain(commitSha);
   expect(withdrawalMark(commitSha, { ...versions, [context]: null })).toBeNull();
-  const partial = (async (url: any, init: any) => {
+  const partial: typeof fetch = async (url, init) => {
     const response = await request(url, init);
     return String(url).endsWith(":batchGet") ? Response.json((await response.json()).slice(1)) : response;
-  }) as typeof fetch;
+  };
   await expect(readPublicationVersions({ account, target }, partial)).rejects.toThrow("incomplete");
 });
