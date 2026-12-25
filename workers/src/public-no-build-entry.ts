@@ -1,3 +1,4 @@
+import { withoutEndedSections } from "./ended-sections";
 import { spotlightMoved } from "../../packages/content-core/src/spotlight-move";
 import { publicRecordFamily, readDurableRecordAuthority } from "./durable-record-withdrawals";
 import { servePublicRequest } from "./public-worker";
@@ -63,11 +64,13 @@ export default {
     const probe = request.headers.get(rollbackProbe);
     if (!read || !probe || request.headers.get("cache-control") !== rollbackCacheControl) {
       return attributeUnavailable(
-        await serveDonationDocument(
-          request,
-          (document) => serve(document, env, ctx, target, false),
-          donationHealth[target.environment],
-          ctx,
+        withoutEndedSections(
+          await serveDonationDocument(
+            request,
+            (document) => serve(document, env, ctx, target, false),
+            donationHealth[target.environment],
+            ctx,
+          ),
         ),
       );
     }

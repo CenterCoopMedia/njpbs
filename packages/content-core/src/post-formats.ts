@@ -54,6 +54,14 @@ export function publicPostCategories(categories: readonly string[]): string[] {
   return categories.map((category) => category.trim()).filter(Boolean);
 }
 
+/** The labels of a story in a list: its categories, or its first three tags when it has none. The story lists them all. */
+export function postCardTopics(categories: readonly string[], tags: readonly string[]) {
+  const labels = publicPostCategories(categories);
+  return labels.length
+    ? { filter: "category" as const, labels }
+    : { filter: "tag" as const, labels: publicPostTopics(tags).slice(0, 3) };
+}
+
 /** The first public topic, used only where a format needs a subject label. */
 export function primaryPostTopic(tags: readonly string[]): string {
   return publicPostTopics(tags)[0] ?? "New Jersey";

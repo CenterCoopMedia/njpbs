@@ -1,4 +1,5 @@
 import { escapeHtml, type PageBlock } from "./content-model";
+import { hideAfterAttributesHtml, hideAfterScriptHtml } from "./section-hide";
 import { groupContentRows, isRowData } from "./content-layout";
 
 interface RenderedContent {
@@ -15,7 +16,7 @@ export interface RenderedContentGroup extends RenderedContent {
 
 export function contentBlockHtml({ block, html, id }: RenderedContentGroup): string {
   const anchor = id === undefined ? "" : ` id="${escapeHtml(id)}"`;
-  return `<div class="cms-block cms-block--${block.type}"${anchor} data-block-id="${escapeHtml(block.id)}" data-block-type="${block.type}">${html}</div>`;
+  return `<div class="cms-block cms-block--${block.type}"${anchor} data-block-id="${escapeHtml(block.id)}" data-block-type="${block.type}"${hideAfterAttributesHtml(block)}>${html}${hideAfterScriptHtml(block)}</div>`;
 }
 
 /** Splits two columns that hold one photo and one text at each level, so that each photo stays with its own text on a phone. */

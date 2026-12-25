@@ -41,7 +41,7 @@ describe("election banner schedule and public context", () => {
       if (window.endsAt !== undefined) element.dataset.endsAt = window.endsAt;
       document.body.append(element);
       const shim = {
-        currentScript: { previousElementSibling: element },
+        currentScript: { hasAttribute: () => false, previousElementSibling: element },
         get hidden() {
           return document.hidden;
         },

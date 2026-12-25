@@ -21,6 +21,8 @@ import type { RecordKind } from "./record-kinds.ts";
 // `image`, `image_gallery`, `cta_row`, `card_grid`, `faq_item`, `embed`,
 // `content_shelf`, `divider`), with the six contract gaps from issue #392.
 
+import type { BlockLayout } from "./content-layout.ts";
+import { hideAfterError } from "./section-hide.ts";
 import { GOOGLE_FORM_DEFAULT_HEIGHT, GOOGLE_FORM_HEIGHT_LIMITS } from "./google-form.ts";
 import {
   BLOCK_TYPES,
@@ -369,6 +371,8 @@ export interface EditorBlock {
   type: BlockType;
   order: number;
   section?: string;
+  layout?: BlockLayout;
+  hideAfter?: string;
 }
 
 // Reconcile each block's persisted `order` with its array index. `order` is the envelope's
@@ -480,6 +484,10 @@ export function validateSection(
       };
     }
     seen.add(b.id);
+    if (b.hideAfter !== undefined) {
+      const hideError = section === "post" ? "A hide time is available only on Pages." : hideAfterError(b);
+      if (hideError) return { reason: hideError, detail: `block at index ${i}: ${hideError}` };
+    }
     if (!canPlaceBlock(section, b.type)) {
       return {
         reason:

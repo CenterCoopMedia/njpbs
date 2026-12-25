@@ -4,7 +4,7 @@ import { dataHubPageEnabled } from "../src/lib/build-target.ts";
 import { RENDERED_POST_ROUTES } from "../../packages/content-core/src/post-slugs.ts";
 
 // Raise this only after the deployed CMS accepts the new version (#500).
-const PUBLIC_PAGE_READER_SEAL_VERSION = 3;
+const PUBLIC_PAGE_READER_SEAL_VERSION = 4;
 
 export function publicPostRendererRelease(
   rendererSha: string,

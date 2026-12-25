@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { parseFragment } = require("parse5");
-const { embedPlayer } = require("../../functions/lib/embed-player.js");
+const { apResultsLayoutSrc, embedPlayer } = require("../../functions/lib/embed-player.js");
 const { mediaFrame } = require("../../functions/lib/media-frame.js");
 const { archiveAuthorSlug } = require("../../functions/lib/archive-authors-contract.js");
 const { SECTION_BLOCK_MAX } = require("../../functions/lib/editor-section-contract.js");
@@ -19,6 +19,8 @@ const LINK_SUMMARY_MAX = 500;
 // Advertising, sharing, search and tracking slots of the WordPress page, and names that
 // no plugin registers. They hold no story content. The list for "toc" comes after the text of a special.
 const DROPPED = "inline-support|subscribe|share|search|ad|spotlight-ad-\\d+|propublica|inbar-end|related|mc-survey|toc";
+const AP_FRAME =
+  /^(<iframe\b[^>]*>\s*<\/iframe>)\s*<script\b[^>]*"https:\/\/interactives\.apelections\.org\/[^>]*>\s*<\/script>$/i;
 const ACTIVE_MARKUP = /<(?:script|iframe|style|object|embed|form|svg|canvas|audio|video)\b/i;
 
 const escape = (value) =>
@@ -337,14 +339,15 @@ export function storyBodyHtml(story, lookup) {
   const insert = (type, data) => `<!--archive-block:${inserts.push({ type, data }) - 1}-->`;
 
   function customHtml(source) {
-    const html = source.trim();
+    // Our pages size AP results themselves. AP's script beside other markup sends the block to the converter.
+    const html = source.trim().replace(AP_FRAME, "$1");
     // Styles alone show nothing, and they do not reach the page from inside the block.
     if (/^(?:<style\b[^>]*>[^<]*<\/style>\s*)*$/i.test(html)) return "";
     // The live blog 24liveblog loads with a script, which the sandboxed block refuses.
     if (/ id="24lb_thread"/.test(html)) return "";
     if (!ACTIVE_MARKUP.test(html)) return html;
     const lone = /^<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/iframe>$/i.exec(html);
-    if (lone && (embedPlayer(lone[1], false) || mediaFrame(lone[1]))) return html;
+    if (lone && (embedPlayer(lone[1], false) || apResultsLayoutSrc(lone[1]) || mediaFrame(lone[1]))) return html;
     return html.length <= HTML_BLOCK_MAX ? insert("html", { html, title: "Embedded content" }) : null;
   }
   const sidebar = (id, title) => {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Word timing works for corrected transcripts",
+  "body": "Align corrected words often failed because of one short word, such as \"the\", in one passage. Now short words keep their place, and one difficult passage no longer stops the others. If you saw that word timing could not be estimated, try it again.",
+  "prs": []
+}

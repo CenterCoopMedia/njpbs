@@ -894,8 +894,8 @@ unconfirmed request needs an explicit retry. When the timing candidate is ready,
 clears the earlier review record. Check the entire transcript and its estimated
 word timing against the audio, then use **Mark transcript and timing reviewed**.
 Only that second review makes the aligned Premiere result available. A later text
-edit clears it. If a passage cannot be aligned safely, the message explains why
-Premiere export is unavailable;
+edit clears it. If a passage cannot be aligned safely, the other passages keep
+their times, and the message explains why Premiere export is unavailable;
 **Download text** and **Download soundbite log** still work. Speaker names
 include saved titles or affiliations. Check the result in your Premiere
 version after import.

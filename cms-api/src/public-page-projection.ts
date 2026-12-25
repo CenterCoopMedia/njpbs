@@ -309,6 +309,7 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
     ...(block.layout !== undefined ? { layout: { rowId: block.layout.rowId, column: block.layout.column } } : {}),
     order: block.order,
     visible: block.visible,
+    ...(block.hideAfter !== undefined ? { hideAfter: block.hideAfter } : {}),
     data,
   };
 }

@@ -2,6 +2,7 @@
 import type { RenderedContentGroup } from "../../../packages/content-core/src/content-row-render";
 import type { RecordCardPayload } from "../lib/record-card-resolution";
 import { cmsBlockGroupVisible } from "../lib/cms-block-visibility";
+import { hideAfterAttributes, hideAfterScriptHtml } from "../../../packages/content-core/src/section-hide";
 import CmsBlockLeaf from "./CmsBlockLeaf.astro";
 
 interface Props {
@@ -16,7 +17,13 @@ const widths =
 
 {group.columns ? (
   hasVisibleChild ? (
-    <div class="cms-block cms-block--row" id={group.id} data-block-id={group.block.id} data-block-type="row">
+    <div
+      class="cms-block cms-block--row"
+      id={group.id}
+      data-block-id={group.block.id}
+      data-block-type="row"
+      {...hideAfterAttributes(group.block)}
+    >
       <div class="cms-row" style={`--cms-columns: ${widths}`}>
         {group.columns.map((column) => (
           <div class="cms-row__column">
@@ -26,6 +33,7 @@ const widths =
           </div>
         ))}
       </div>
+      <Fragment set:html={hideAfterScriptHtml(group.block)} />
     </div>
   ) : null
 ) : (
