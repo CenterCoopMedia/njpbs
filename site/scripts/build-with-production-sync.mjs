@@ -164,10 +164,9 @@ export async function writeSearchFiles(directory, files) {
  *
  * Pagefind numbers pages in the order it receives them, and its own directory
  * read follows the order on the disk. The pages go in one at a time in address
- * order, so equal pages give equal files (#316). Pagefind 1.5 still writes the
- * values of each filter in a random order: the filter files, and the two files
- * that name them (pf_meta and pagefind-entry.json), can differ between equal
- * builds. The page numbers in them do not, so readers get the same results.
+ * order, so equal pages give equal files (#316). Pagefind before 1.6 wrote the
+ * values of each filter in a random order; tests/search-index-order.test.ts
+ * fails if a version does that again.
  */
 export async function buildSearchIndex(directory = distDir) {
   const pagefind = await import("pagefind");
