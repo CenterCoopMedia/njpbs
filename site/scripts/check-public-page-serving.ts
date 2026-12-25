@@ -135,6 +135,7 @@ const authority = `import { WorkerEntrypoint } from 'cloudflare:workers';
       return reply;
     }
     getSpotlightMainStory() { return null; }
+    getDonationHealth() { return { status: 'forbidden', validMs: 60_000 }; }
     getArchiveStory(path) {
       return path === '/njspotlight/story/' ? ${JSON.stringify({ ...prose, document: story })} : null;
     }
@@ -185,15 +186,7 @@ const runtime = new Miniflare({
           },
         },
       },
-      dev: {
-        outboundService: {
-          type: "fetcher",
-          handler: (request: Request) =>
-            new URL(request.url).pathname === "/donationHealth"
-              ? WorkerResponse.json({ status: "forbidden" })
-              : new WorkerResponse(null, { status: 502 }),
-        },
-      },
+      dev: { outboundService: { type: "fetcher", handler: () => new WorkerResponse(null, { status: 502 }) } },
     },
     {
       config: {

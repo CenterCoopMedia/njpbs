@@ -13,6 +13,15 @@ export interface ConsumeResult {
   retryAfterSeconds: number;
 }
 
+/** The last answer of the donationHealth function and the time left before it ends. */
+export interface DonationHealth {
+  status: string | null;
+  validMs: number;
+}
+
+const DONATION_HEALTH_KEY = "donation-health";
+const DONATION_HEALTH_FAILURE_MS = 5_000;
+
 interface BucketRow {
   [key: string]: SqlStorageValue;
   tokens: number;
@@ -24,6 +33,8 @@ function finitePositive(value: number): boolean {
 }
 
 export class CmsRateLimiter extends DurableObject<Env> {
+  #donationHealthRead?: Promise<DonationHealth>;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ctx.storage.sql.exec(`
@@ -74,5 +85,35 @@ export class CmsRateLimiter extends DurableObject<Env> {
       remaining: Math.max(0, Math.floor(remainingTokens)),
       retryAfterSeconds,
     };
+  }
+
+  /** One named object asks for the whole site, and only when a page request needs a new answer. */
+  async donationHealth(): Promise<DonationHealth> {
+    const held = this.ctx.storage.kv.get<{ status: string | null; validUntil: number }>(DONATION_HEALTH_KEY);
+    const validMs = held ? held.validUntil - Date.now() : 0;
+    if (held && validMs > 0) return { status: held.status, validMs };
+    this.#donationHealthRead ??= this.#readDonationHealth().finally(() => {
+      this.#donationHealthRead = undefined;
+    });
+    return this.#donationHealthRead;
+  }
+
+  async #readDonationHealth(): Promise<DonationHealth> {
+    let health: DonationHealth = { status: null, validMs: DONATION_HEALTH_FAILURE_MS };
+    try {
+      const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/donationHealth`, {
+        headers: { Accept: "application/json" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(2_000),
+      });
+      const answer = response.ok ? await response.json<Partial<DonationHealth>>() : undefined;
+      if (typeof answer?.status === "string") {
+        health = { status: answer.status, validMs: Number(answer.validMs) || DONATION_HEALTH_FAILURE_MS };
+      }
+    } catch {
+      // An unavailable health service supplies no observation of the PBS form.
+    }
+    this.ctx.storage.kv.put(DONATION_HEALTH_KEY, { status: health.status, validUntil: Date.now() + health.validMs });
+    return health;
   }
 }
