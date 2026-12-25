@@ -29,6 +29,13 @@
 .election-results [hidden] {
   display: none !important;
 }
+/* Scripts show these controls. Keep their space from the first paint, so the page does not move. */
+html[data-theme]
+  .election-results
+  > :is([data-election-live], [data-election-filters], [data-election-download])[hidden] {
+  display: flex !important;
+  visibility: hidden;
+}
 .election-results__sr-only {
   position: absolute;
   width: 1px;
@@ -205,6 +212,10 @@
   color: var(--results-muted);
   font-size: 0.9rem;
   padding-block: 0.65rem;
+}
+/* An invisible character holds the line until the script writes the count. */
+.election-results__filter-count:empty::before {
+  content: "\200b";
 }
 .election-results__no-matches {
   padding-inline: 1.5rem;

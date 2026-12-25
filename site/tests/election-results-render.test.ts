@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderElectionResults } from "../../packages/content-core/src/election-results-render";
 import { parseBlocks } from "../../packages/content-core/src/content-model";
@@ -208,4 +209,14 @@ describe("Published hub election results contract", () => {
     expect(others.querySelector(".election-results__winner")).toBeNull();
     expect(Array.from(others.querySelectorAll("time"), (time) => time.dateTime)).toEqual([later.asOf, certified.asOf]);
   });
+});
+
+it("keeps the space of every control that scripts show", () => {
+  const css = readFileSync("../packages/content-core/src/election-results.css", "utf8");
+  const kept = css.match(
+    /html\[data-theme\]\s+\.election-results\s+> :is\(([^)]+)\)\[hidden\] \{\s+display: flex !important/,
+  )![1];
+  const waiting = [...renderHub().querySelectorAll(":scope > [hidden]:not([data-election-no-matches])")];
+  expect(waiting).toHaveLength(3);
+  expect(waiting.filter((control) => !control.matches(kept))).toEqual([]);
 });

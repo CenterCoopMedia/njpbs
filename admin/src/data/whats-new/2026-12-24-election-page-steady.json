@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "The election results page no longer jumps while it loads",
+  "body": "On pages with election results, the update line, the search field and the Download CSV button appeared after the results and pushed them down. Their place is now kept from the start, so the results stay where readers see them first.",
+  "prs": []
+}
