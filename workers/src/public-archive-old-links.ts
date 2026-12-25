@@ -42,8 +42,8 @@ async function newPath(
   const storyPath = oldStoryPath(pathname);
   if (storyPath) {
     const slug = await storyAt(SENT_ON.get(storyPath) ?? storyPath);
-    // The feed of the podcasts looks like the address of a story.
-    if (slug || !section) return slug && `/njspotlight/${slug}/`;
+    // The feed of the podcasts and the list of a day look like the address of a story.
+    if (slug) return `/njspotlight/${slug}/`;
   }
   // A tag can have the name "feed" itself.
   const whole = oldListPath(pathname);
@@ -97,7 +97,7 @@ export async function oldLinkResponse(
   try {
     const path = await newPath(pathname, readers);
     if (!path) return null;
-    headers.set("location", `${path}${search}`);
+    headers.set("location", `${path}${path.includes("?") ? search.replace("?", "&") : search}`);
     return new Response(null, { status: 301, headers });
   } catch {
     // The page may exist, so a "not found" answer would be wrong.
