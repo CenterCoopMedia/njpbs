@@ -10,6 +10,7 @@ const {
   scheduledVideoAssetIds,
 } = require("./public-video-references");
 const { PUBLIC_VIDEO_COLLECTION, PUBLIC_VIDEO_OPERATION_MS, PublicVideoError } = require("./public-video");
+const { publicVideoUrls } = require("./video-block");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
 const { RECHECK_MS, retiredCopies } = require("./retired-video-copies");
 const { queuePublicVideoCopyAlert } = require("./staff-access-notification");
@@ -131,7 +132,7 @@ async function claimWithdrawal({ firestore, assetId, urls, now, scan, queueAlert
     // older withdrawn versions and already-revoked copies remain candidates.
     const deferred =
       scheduledUse && record.revoked !== true
-        ? [record.media?.url, record.media?.posterUrl].filter((url) => candidates.delete(url))
+        ? (record.media ? publicVideoUrls(record.media) : []).filter((url) => candidates.delete(url))
         : [];
     const selected = [...candidates].slice(0, maxUrls);
     const remainingUrls = outstanding.filter((url) => !selected.includes(url));

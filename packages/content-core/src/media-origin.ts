@@ -10,8 +10,9 @@ const deploymentEnvironment =
     : typeof process !== "undefined"
       ? process.env.CMS_DEPLOYMENT_ENVIRONMENT
       : undefined;
-export const CMS_MEDIA_ORIGIN =
-  deploymentEnvironment === "development" ? "https://dev-media.example.org" : "https://media.njpbs.org";
+export const cmsMediaOrigin = (environment: string | undefined): string =>
+  environment === "development" ? "https://dev-media.example.org" : "https://media.njpbs.org";
+export const CMS_MEDIA_ORIGIN = cmsMediaOrigin(deploymentEnvironment);
 
 function cleanHttpsUrl(url: URL): boolean {
   return (
