@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Publish a built-in page after its first edit",
+  "body": "When you edited a built-in page such as Kids for the first time, Boardwalk could refuse to publish it with the message \"title is required\", although Details showed a title. Boardwalk now saves that title with your first edit. If you already have a draft with this problem, edit and save it once, then publish.",
+  "prs": []
+}
