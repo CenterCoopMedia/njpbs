@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import {
   emulatorCliArgs,
+  emulatorFolderEnv,
   firebaseEmulatorEnv,
   functionsEmulatorEnv,
   resolveFirebaseEmulatorConfig,
@@ -58,6 +59,8 @@ export async function fetchEmulators(names, { download, wait } = {}) {
 
 async function run() {
   const requested = invocation(process.argv.slice(2));
+  // Set before firebase-tools loads: it reads the folder once, here for the download and again in the child.
+  Object.assign(process.env, emulatorFolderEnv());
   if (requested.mode === "start" || requested.only?.split(",").includes("functions")) {
     prepareEmulatorEnv();
   }

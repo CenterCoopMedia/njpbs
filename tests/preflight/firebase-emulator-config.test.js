@@ -1,7 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   emulatorCliArgs,
+  emulatorFolderEnv,
   firebaseEmulatorEnv,
   functionsEmulatorEnv,
   resolveFirebaseEmulatorConfig,
@@ -181,6 +185,27 @@ describe("Firebase emulator process handling", () => {
     expect(
       firebaseEmulatorEnv({ METADATA_SERVER_DETECTION: "ping-only" }),
     ).toMatchObject({ METADATA_SERVER_DETECTION: "ping-only" });
+  });
+
+  it("keeps this repository's emulator files apart from other projects, and leaves the folder of a GitHub job alone", () => {
+    const own = { FIREBASE_EMULATORS_PATH: join(homedir(), ".cache", "firebase", "emulators-njpbs") };
+    expect(emulatorFolderEnv({})).toEqual(own);
+    // The local Admin run and the restore drills set CI themselves.
+    expect(emulatorFolderEnv({ CI: "true" })).toEqual(own);
+    expect(emulatorFolderEnv({ CI: "true", GITHUB_ACTIONS: "true" })).toEqual({});
+    expect(emulatorFolderEnv({ GITHUB_ACTIONS: "true", FIREBASE_EMULATORS_PATH: "/chosen" })).toEqual({
+      FIREBASE_EMULATORS_PATH: "/chosen",
+    });
+  });
+
+  it("gives that folder to every script that starts Firebase", () => {
+    const starters = execFileSync("git", ["grep", "-lE", "firebase-tools.*bin.*firebase\\.js", "--", "scripts"], {
+      encoding: "utf8",
+    })
+      .trim()
+      .split("\n");
+    expect(starters).toContain("scripts/run-firebase-emulators.mjs");
+    for (const path of starters) expect(readFileSync(path, "utf8"), path).toContain("emulatorFolderEnv()");
   });
 
   it("lets the inherited Windows console signal reach Firebase without force-killing it", () => {

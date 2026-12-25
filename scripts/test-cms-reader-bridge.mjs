@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { emulatorFolderEnv } from "./firebase-emulator-config.mjs";
 
 // Isolated auxiliary ports avoid disturbing other live CI/emulator sessions.
 // Functions starts only with the explicit option for focused HTTP tests.
@@ -56,6 +57,7 @@ const child = spawn(
     stdio: "inherit",
     env: {
       ...process.env,
+      ...emulatorFolderEnv(),
       JAVA_TOOL_OPTIONS: process.env.JAVA_TOOL_OPTIONS ?? "-Xmx768m",
       METADATA_SERVER_DETECTION: "none",
       ...(withFunctions ? { FUNCTIONS_EMULATOR_HOST: `127.0.0.1:${port + 5}` } : {}),
