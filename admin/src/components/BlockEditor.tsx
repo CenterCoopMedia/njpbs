@@ -73,7 +73,6 @@ import {
   SECTION_BLOCK_TOTAL_MAX,
   blockTotalMax,
   editorFieldsForBlock,
-  imageGalleryMax,
   apResultsEditorFields,
   googleFormEditorFields,
   mediaFrameEditorFields,
@@ -1580,7 +1579,6 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(funct
         onPasteTables={block.section === undefined && palette.includes("data_table") ? pasteTables : undefined}
         coverageCardCapacity={coverageCardCapacity}
         usedMediaIds={usedMediaIds}
-        galleryMax={imageGalleryMax(section)}
         removalPrompt={pendingRemovalId === block.id ? blockRemovalPrompt(block, index + 1) : null}
         onDuplicate={editor.duplicateContent}
         onRemove={requestRemoveBlock}

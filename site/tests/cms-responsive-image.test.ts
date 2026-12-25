@@ -176,6 +176,46 @@ describe("CMS responsive image adapter", () => {
     expect(responsiveImageKey("hero", "grid")).not.toBe(responsiveImageKey("hero", "content"));
   });
 
+  it("shows a page gallery from the media library and still builds the other pictures", async () => {
+    const folder = "https://media.njpbs.org/cms-media/general/asset/";
+    const hash = "d".repeat(64);
+    const photo = { url: `${folder}${hash}.jpg`, mimeType: "image/jpeg", width: 4000, height: 3000 };
+    const thumbnails = [480, 960].map((width) => ({
+      url: `${folder}thumbs/${hash}-w${width}.webp`,
+      width,
+      height: (width * 3) / 4,
+    }));
+    const parsed = parseBlocks([
+      { id: "image", type: "image", order: 0, visible: true, data: { assetId: "photo", alt: "Photo" } },
+      {
+        id: "gallery",
+        type: "image_gallery",
+        order: 1,
+        visible: true,
+        data: {
+          images: [
+            { assetId: "photo", alt: "Photo" },
+            { assetId: "old", alt: "No small files" },
+          ],
+        },
+      },
+    ]);
+    if (!parsed.ok) throw new Error(parsed.error);
+    optimizer.mockClear();
+    const images = await resolveCmsResponsiveAssets(
+      parsed.blocks,
+      { photo: { ...photo, thumbnails }, old: photo },
+      optimizer,
+    );
+    expect(images.get("grid:photo")).toMatchObject({
+      url: thumbnails[1].url,
+      srcset: `${thumbnails[0].url} 480w, ${thumbnails[1].url} 960w`,
+    });
+    expect(images.get("content:photo")).toMatchObject({ url: "/_astro/jpeg-1280.image" });
+    expect(images.get("grid:old")).toMatchObject({ url: "/_astro/jpeg-640.image" });
+    expect(optimizer).toHaveBeenCalledTimes(6);
+  });
+
   it("resolves bio portraits at grid size and skips hidden or imageless bios", () => {
     const data = {
       profileId: "sample-person",

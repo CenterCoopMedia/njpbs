@@ -81,18 +81,11 @@ describe("the Functions section contract mirrors the canonical admin editor", ()
     expect(validateSectionCjs(section, blocks)).toEqual(validateSectionTs(section, blocks));
   });
 
-  it("keeps a page gallery at 12 images and gives a post gallery more, in both readers", () => {
-    const gallery = (count: number) => [
-      { ...block("gallery", "image_gallery"), data: { images: Array.from({ length: count }, () => ({})) } },
-    ];
-    for (const validate of [validateSectionTs, validateSectionCjs]) {
-      expect(validate("post", gallery(100))).toBeNull();
-      expect(validate("home", gallery(12))).toBeNull();
-      expect(validate("home", gallery(13))?.reason).toBe(
-        "An image gallery on a page can hold at most 12 images. Remove 1 to save.",
-      );
-    }
-    expect(validateSectionCjs("home", gallery(13))).toEqual(validateSectionTs("home", gallery(13)));
+  it("takes a gallery of 100 images on a page and in a post, in both readers", () => {
+    const images = Array.from({ length: 100 }, () => ({}));
+    for (const validate of [validateSectionTs, validateSectionCjs])
+      for (const section of ["post", "home"] as const)
+        expect(validate(section, [{ ...block("gallery", "image_gallery"), data: { images } }])).toBeNull();
   });
 
   it("allows 60 blocks on the Data Hub Page only", () => {
