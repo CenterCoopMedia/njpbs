@@ -22,6 +22,7 @@ const countedUnderwritingClicks = new WeakMap<Document, Set<string>>();
 type ConsentDecision = "granted" | "denied" | null;
 type Gtag = (...args: unknown[]) => void;
 type AnalyticsWindow = Window & {
+  ResizeObserver?: typeof ResizeObserver;
   BroadcastChannel?: new (name: string) => BroadcastChannel;
   IntersectionObserver?: typeof IntersectionObserver;
   MutationObserver?: typeof MutationObserver;
@@ -426,10 +427,20 @@ function setBannerState(root: HTMLElement, gpcEnabled: boolean): void {
   }
 }
 
+/** The open panel covers the bottom of the screen. Give the page end the same space, so a reader can scroll all of it into view. */
+function keepPageEndClear(root: HTMLElement, windowRef: AnalyticsWindow): void {
+  if (typeof windowRef.ResizeObserver !== "function") return;
+  // The observer also runs when the panel opens or closes.
+  new windowRef.ResizeObserver(() => {
+    windowRef.document.documentElement.style.setProperty("--consent-panel-height", `${root.offsetHeight}px`);
+  }).observe(root);
+}
+
 export function initAnalyticsConsent(root: HTMLElement, windowRef: AnalyticsWindow = window): void {
   const measurementId = root.dataset.measurementId;
   if (!isGa4MeasurementId(measurementId)) return;
 
+  keepPageEndClear(root, windowRef);
   const documentRef = windowRef.document;
   const navigatorRef = windowRef.navigator;
   const gpcEnabled = isGlobalPrivacyControlEnabled(navigatorRef);

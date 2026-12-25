@@ -179,6 +179,7 @@ export function publicRichText(node: RichTextNode): RichTextNode {
 export { escapeHtml, isSafeHref, safeHref } from "./safe-href.ts";
 
 import { escapeHtml, safeHref } from "./safe-href.ts";
+import { hideAfterError, type TimedBlock } from "./section-hide.ts";
 
 // Inline marks, applied outermost-last so a link wraps the outside and its escaped
 // href is never split by a formatting tag.
@@ -866,6 +867,10 @@ export type BlockType = (typeof BLOCK_TYPES)[number];
 
 const BLOCK_TYPE_SET: ReadonlySet<string> = new Set(BLOCK_TYPES);
 export const NESTED_MEDIA_COLLECTION_MAX = 12;
+/** The save takes at most 100 different media files for each post (`MAX_MEDIA_USAGE_ASSETS`, functions/lib/media-usage.js). */
+export const IMAGE_GALLERY_MAX = 100;
+/** A build of the public pages copies every full-size gallery image and stops at 96 MiB, so a page takes fewer. */
+export const PAGE_IMAGE_GALLERY_MAX = 12;
 
 /**
  * The envelope every catalog block shares. `id` is the immutable, server-generated
@@ -881,6 +886,8 @@ export interface BlockEnvelope<T extends BlockType, D> {
   layout?: BlockLayout;
   order: number;
   visible: boolean;
+  /** Page sections only: readers stop seeing the section at this UTC instant (#2305). */
+  hideAfter?: string;
   data: D;
 }
 
@@ -1762,6 +1769,8 @@ export function parseBlocks(
     if (block.section !== undefined && typeof block.section !== "string") {
       return { ok: false, error: `blocks[${i}] has a non-string section` };
     }
+    const hideError = hideAfterError(block as unknown as TimedBlock);
+    if (hideError) return { ok: false, error: `blocks[${i}]: ${hideError}` };
     if (!isRecord(block.data)) {
       return { ok: false, error: `blocks[${i}] is missing a data object` };
     }

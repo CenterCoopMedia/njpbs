@@ -111,7 +111,8 @@ function scanWrittenActions(name, source, literal, composedFiles) {
 // until it has a label.
 const COMPOSED_CODES = {
   "election-source-connections.js": electionConnections.MUTATION_ACTIONS.map(action => `election_source.${action}`),
-  "plugin-connections.js": pluginConnections.PLUGIN_CONNECTION_ACTIONS.map(action => `plugin.connection.${action}`),
+  "plugin-connections.js": [...pluginConnections.PLUGIN_CONNECTION_ACTIONS, ...pluginConnections.PLUGIN_FEED_DECISIONS]
+    .map(action => `plugin.connection.${action}`),
   "bug-report-nudge.js": reportNudge.NUDGE_DECISIONS.map((decision) => `bug_report.nudge_${decision}`),
   "story-lists.js": storyLists.MUTATION_ACTIONS.map(action => `story_list_${action}`),
   "post-templates.js": postTemplates.MUTATION_ACTIONS.map(action => `post_template_${action}`),

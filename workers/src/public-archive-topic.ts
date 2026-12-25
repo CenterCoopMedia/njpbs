@@ -1,6 +1,7 @@
 import type { SpotlightNewsPage, SpotlightTopicPage, SpotlightTopicSection } from "../../cms-api/src/spotlight-stories";
 import { archiveTopicSlug } from "../../packages/content-core/src/archive-topics";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { PODCASTS_PATH } from "../../packages/content-core/src/spotlight-podcasts";
 import { archiveAuthorHtml, escapeHtml } from "./public-archive-author";
 import { newsPage } from "./public-archive-news";
 import { renderInShell, siteShell, type ShellPage } from "./public-shell";
@@ -41,7 +42,7 @@ function sectionsPage(sections: readonly SpotlightTopicSection[]): Omit<ShellPag
   return {
     title: "NJ Spotlight News topics",
     description: "All topics of NJ Spotlight News, with their stories.",
-    body: `<section class="page-hero"><div class="wrap page-hero__inner"><p class="page-hero__kicker">NJ Spotlight News</p><h1>Topics</h1></div></section><div class="wrap archive-author">${line("/search/spotlight-archive/", "Search all stories")}<ul class="archive-author__stories">${items.join("")}</ul></div>`,
+    body: `<section class="page-hero"><div class="wrap page-hero__inner"><p class="page-hero__kicker">NJ Spotlight News</p><h1>Topics</h1></div></section><div class="wrap archive-author">${line("/search/spotlight-archive/", "Search all stories")}${line(PODCASTS_PATH, "Podcasts")}<ul class="archive-author__stories">${items.join("")}</ul></div>`,
     index: true,
   };
 }

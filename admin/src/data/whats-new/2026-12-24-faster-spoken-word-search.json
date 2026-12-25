@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "Video search finds spoken words faster",
+  "body": "The first search for words that are said in a video no longer waits until all transcripts are loaded in your browser. Boardwalk searches all videos at once and shows the exact matches first. Search by meaning still loads behind it and can add more results.",
+  "prs": []
+}

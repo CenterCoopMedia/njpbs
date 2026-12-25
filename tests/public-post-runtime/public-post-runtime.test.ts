@@ -31,7 +31,7 @@ it("serves immediate, scheduled, uploaded and live-blog Posts in one compiled re
   // The compiled seal carries the release script's feature versions. The Page
   // reader version is a release lock (#500, #508): the deployed CMS must accept
   // a version before the seal advertises it, so raising it also changes this line.
-  expect(release).toEqual({ ...publicPostRendererRelease(rendererSha, target.environment, process.env), pageReaderVersion: 3 });
+  expect(release).toEqual({ ...publicPostRendererRelease(rendererSha, target.environment, process.env), pageReaderVersion: 4 });
   const secondPost = { ...video, document: { ...video.document, id: "runtime-video" } };
   const spanishPost = { ...prose, alternatePath: postRoutePath(prose.document.published.metadata.slug, false),
     document: { ...prose.document, id: "runtime-spanish", published: { ...prose.document.published,

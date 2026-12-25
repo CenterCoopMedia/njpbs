@@ -5,7 +5,7 @@ const { parseFragment } = require("parse5");
 const { EMBED_HEIGHT_LIMITS } = require("./lib/content-blocks");
 const { isDataTableData } = require("./lib/data-table");
 const { SECTION_BLOCK_MAX, validateSection } = require("./lib/editor-section-contract");
-const { embedPlayer, xVideoLink } = require("./lib/embed-player");
+const { apResultsLayoutSrc, embedPlayer, xVideoLink } = require("./lib/embed-player");
 const { mediaFrame } = require("./lib/media-frame");
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
 const { escapeHtml, safeHref } = require("./lib/safe-href");
@@ -190,9 +190,10 @@ const oldPlayer = (url) =>
     false,
   );
 
-/** A link in place of a frame or audio file that publishing refuses. */
-function playerLink(href, title) {
-  const text = `${title} (${new URL(href).hostname})`;
+/** A link in place of a frame or audio file that publishing refuses. `copy` is our own copy of the file. */
+function playerLink(address, title, copy) {
+  const href = copy ?? address;
+  const text = copy ? title : `${title} (${new URL(address).hostname})`;
   return { type: "paragraph", content: [{ type: "text", text, marks: [{ type: "link", attrs: { href } }] }] };
 }
 
@@ -369,6 +370,9 @@ function convertWordPressStory({
     }
     const player = canUseUrl && oldPlayer(url);
     if (player) return [block("embed", { url: player.src }, node)];
+    // AP shows results only on a page that names its address, which the sandboxed block does not.
+    const results = canUseUrl && apResultsLayoutSrc(url);
+    if (results) return [block("embed", { url: results }, node)];
     const frame = canUseUrl && mediaFrame(url);
     if (frame) {
       const height = Number(attr(node, "height"));
@@ -576,7 +580,9 @@ function convertWordPressStory({
         resolveHref(attr(item, "src")),
       );
       const file = sources.find((href) => /^https?:/.test(href));
-      return file && tag !== "source" ? [playerLink(file, tag === "audio" ? "Listen" : "Watch")] : [];
+      return file && tag !== "source"
+        ? [playerLink(file, tag === "audio" ? "Listen" : "Watch", linkByUrl.get(file))]
+        : [];
     }
     if (tag === "table") return table(node);
     if (tag === "figure" && hasClass(node, "wp-block-gallery")) return paragraphs(gallery(figure(node, marks)));

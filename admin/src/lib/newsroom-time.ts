@@ -8,3 +8,7 @@ export function newsroomDay(date: Date): string {
 export function newsroomTime(date: Date): string {
   return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
+
+export function newsroomMonth(monthIndex: number): string {
+  return MONTHS[monthIndex];
+}

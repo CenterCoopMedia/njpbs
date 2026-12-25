@@ -505,7 +505,14 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
 
     root.querySelectorAll(".coverage-contour, [data-site-control], [data-map-marker]").forEach(function (control) {
       control.addEventListener("click", function () {
-        selectSite(control.getAttribute("data-site-id"), true);
+        var id = control.getAttribute("data-site-id");
+        // Two stations can share one marker, so another tap on it selects the other station.
+        if (control.hasAttribute("data-map-marker") && id === selectedId && hasExplicitSelection) {
+          var site = siteById.get(id);
+          var other = sites.find(function (item) { return item.id !== id && item.x === site.x && item.y === site.y; });
+          if (other) id = other.id;
+        }
+        selectSite(id, true);
       });
     });
 
@@ -546,10 +553,9 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
 
 <style>
   .coverage {
-    width: min(calc(100% - 2rem), var(--wrap));
+    max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(1.25rem, 3vw, 2.5rem) 0 clamp(3rem, 7vw, 6rem);
-    box-sizing: border-box;
+    padding: clamp(1.25rem, 3vw, 2.5rem) var(--gutter) clamp(3rem, 7vw, 6rem);
   }
 
   .coverage__guide,
@@ -708,7 +714,7 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
   .coverage-map__places circle { fill: var(--color-map-place); }
   .coverage-map__places text {
     fill: var(--color-map-label-quiet);
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 650;
   }
 
@@ -777,9 +783,9 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
   .coverage-site text {
     fill: var(--color-map-label);
     stroke: var(--color-map-label-shadow);
-    stroke-width: 4;
+    stroke-width: 5;
     paint-order: stroke fill;
-    font-size: 14px;
+    font-size: 18px;
     font-weight: 850;
     letter-spacing: 0.025em;
     /* Co-located signals share a marker, so each offset label must remain its
@@ -1176,14 +1182,25 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
   }
 
   @media (max-width: 42rem) {
-    .coverage { width: min(calc(100% - 1.25rem), var(--wrap)); }
     .coverage__toolbar { align-items: stretch; flex-direction: column; }
     .coverage__guide ol { grid-template-columns: 1fr; }
     .coverage__filters { flex-wrap: wrap; }
     .coverage__zoom { justify-content: flex-end; }
-    .coverage__map { height: 68dvh; min-height: 0; }
-    .coverage-site text { font-size: 20px; stroke-width: 5; }
-    .coverage-map__places text { font-size: 16px; }
+    .coverage__map { height: auto; min-height: 0; aspect-ratio: 850 / 980; }
+    /* The map is drawn at 0.4 of its size here, so 30 units read as 12 to 13 px. That
+       leaves room for the full-power names. The list below the map names the
+       other stations, and the map names each one when a reader selects it. */
+    .coverage-site text { font-size: 30px; stroke-width: 7; }
+    .coverage-map__places text { font-size: 26px; }
+    .coverage-site:is(.coverage-tone--nj-low, .coverage-tone--nj-coming):not([data-selected]) text,
+    .coverage__map:has(.coverage-site[data-selected]:is(.coverage-tone--nj-low, .coverage-tone--nj-coming))
+      .coverage-site:not([data-selected]) text { display: none; }
+    /* At this size, five names need another place beside their markers. */
+    .coverage-site[data-site-id="wnet"] text { transform: translateY(-20px); }
+    .coverage-site[data-site-id="lehigh-valley"] text { text-anchor: middle; transform: translate(60px, 36px); }
+    .coverage-site[data-site-id="coming-yardville"] text { transform: translateY(4px); }
+    .coverage-site[data-site-id="coming-barnegat"] text { text-anchor: end; transform: translateX(-34px); }
+    .coverage-site[data-site-id="coming-shrewsbury"] text { text-anchor: end; transform: translate(-10px, -24px); }
     .coverage__site-list,
     .coverage__key { grid-template-columns: 1fr; }
     .coverage__selected dl div { align-items: baseline; }

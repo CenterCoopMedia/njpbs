@@ -68,7 +68,7 @@ export function leadImagePreviewFrames(
   }));
   const home = renderHomeEditorialHero([lead, ...supports]);
   const style = placedLeadImageStyle(placement);
-  // The Posts page's width and card text set the card height, which the image fills.
+  // The Posts page card shows the image in a 16:9 frame above its text.
   const listCard = `<div style="max-width: var(--wrap); margin: 0 auto; padding: 1rem var(--gutter);"><ol class="post-index__list"><li><article class="post-index-card">
     <span class="post-index-card__media"><img src="${escapeHtml(image.url)}" alt="" width="${image.width ?? 640}" height="${image.height ?? 360}"${style ? ` style="${style}"` : ""} /></span>
     <div class="post-index-card__body"><h2>${escapeHtml(lead.title)}</h2>${summary ? `<p class="post-index-card__summary">${escapeHtml(summary)}</p>` : ""}

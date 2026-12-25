@@ -438,7 +438,8 @@ const expectedDonationCarrierReferences: Readonly<Record<string, number>> = {
   "components/HomeHero.astro": 3,
   "components/PublicSubpage.astro": 56,
   "shared/launch-fallback.ts": 4,
-  "layouts/PublicSiteLayout.astro": 4,
+  // One of the five only counts the footer columns for their layout. It renders no link.
+  "layouts/PublicSiteLayout.astro": 5,
   "shared/cms-service-page.ts": 5,
   // The public context frame resolves the same launch fallback through three additional bindings.
   "pages/[...slug].astro": 18,

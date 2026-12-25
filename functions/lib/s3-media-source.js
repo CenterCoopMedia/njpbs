@@ -109,24 +109,23 @@ function objectRequest(target) {
   };
 }
 
-async function verifyTarget(client, target, options) {
+const VIEWING_COPY_MISSING = "The viewing copy of this video is not available. Reload the video.";
+
+async function verifyTarget(client, target, options, missing = VIEWING_COPY_MISSING) {
   let head;
   try {
     head = await client.send(new HeadObjectCommand(objectRequest(target)), options);
   } catch (error) {
     if (missingObject(error)) {
       if (target.kind === "original") {
-        throw new SourceObjectError(404, "This video is no longer in the library.");
+        throw new SourceObjectError(404, "The original file of this video is not available.");
       }
-      throw new SourceObjectError(409, "The requested rendition is not available");
+      throw new SourceObjectError(409, missing);
     }
     throw mapOriginalStorageError(error);
   }
   if (head.VersionId !== target.objectVersionId || head.ContentLength !== target.sizeBytes) {
-    const message =
-      target.kind === "original"
-        ? "The indexed media version is no longer available"
-        : "The requested rendition is not available";
+    const message = target.kind === "original" ? "The original file of this video changed. Reload the video." : missing;
     throw new SourceObjectError(409, message);
   }
   return head;

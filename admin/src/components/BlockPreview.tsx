@@ -367,7 +367,7 @@ export function BlockPreview({
       const images = items(data.images);
       content = (
         <>
-          <p>{images.length} images</p>
+          <p>{images.length === 1 ? "1 image" : `${images.length} images`}</p>
           <div className="block-preview-collection">
             {firstItems(images, 3, complete).map((item, index) => (
               <div key={index}>{image(item.assetId, text(item.caption) || text(item.alt), text(item.alt))}</div>

@@ -180,6 +180,10 @@ only after you search. Filtered cards show the number on the current page.
 **All media** under the search box matches whole words in video names,
 descriptions, tags and the place where a video was shot, and also shows matching images and audio.
 
+Boardwalk first finds the exact words in all videos with one request. Search by
+meaning loads behind it on your device and can add more passages. The line above
+the results says what has been searched.
+
 Transcript results are grouped by video. Each group shows its poster, file name
 and match count. Passages show their start time and nearby words, with the search
 text highlighted. Select a passage to open the file at that time. Select the
@@ -718,7 +722,8 @@ Open **Transcript** or **Create a clip** to see the last confirmed status:
 | Finalizing | The service is checking and saving the result. |
 | Ready | The saved result is available. |
 | Failed | Processing stopped. Follow the help shown with the status. |
-| Needs attention | The result needs an administrator's check before another run. |
+| Needs attention | The transcript result needs an administrator's check before another run. |
+| Checking the result | Boardwalk could not confirm yet how a clip export ended. It checks again every 15 minutes. |
 | Expired | The clip is no longer available. Export the range again if needed. |
 
 Boardwalk shows only stages reported by the service. Some jobs do not report
@@ -890,8 +895,8 @@ unconfirmed request needs an explicit retry. When the timing candidate is ready,
 clears the earlier review record. Check the entire transcript and its estimated
 word timing against the audio, then use **Mark transcript and timing reviewed**.
 Only that second review makes the aligned Premiere result available. A later text
-edit clears it. If a passage cannot be aligned safely, the message explains why
-Premiere export is unavailable;
+edit clears it. If a passage cannot be aligned safely, the other passages keep
+their times, and the message explains why Premiere export is unavailable;
 **Download text** and **Download soundbite log** still work. Speaker names
 include saved titles or affiliations. Check the result in your Premiere
 version after import.
@@ -1049,11 +1054,13 @@ resolution and quality. Selecting the same range and settings reuses its cached
 export. Different settings create a separate export. An expired clip can be
 requested again.
 
-One export per person can run at a time. The daily limits are 30 new attempts
-per person and 120 across the library. They reset at midnight UTC: 8 p.m.
-EDT or 7 p.m. EST. Only confirmed
-failures offer **Retry clip**. If the job's result is uncertain, report its
-reference so an administrator can check it before another conversion starts.
+You can request several exports, one after another. Boardwalk starts up to five
+of yours at a time. The others stay queued and start by themselves, the oldest
+first. The daily limits for web MP4 clips are 300 per person and 1,200 across
+the library. They reset at midnight UTC: 8 p.m. EDT or 7 p.m. EST. Only confirmed
+failures offer **Retry clip**. If the result is uncertain, the clip shows
+**Checking the result**. Boardwalk checks it again every 15 minutes, and you do
+not need to do anything. Then the clip is ready, or you can retry it.
 **Retry clip** uses that failed export's saved range, resolution and quality,
 even if you changed the current selection. To use different settings, select
 **Export clip** for a new export.

@@ -17,8 +17,11 @@ import {
 import {
   loadVideoSearchShards,
   checkVideoSearchLease,
+  searchVideoWords,
   SEARCH_FRESHNESS_MS,
+  WORD_SEARCH_LENGTH,
   type SearchLease,
+  type VideoWordResult,
 } from "../lib/video-search-shards";
 import { forgetVideoSearchShards, forgetVideoSearchShard } from "../lib/video-search-shard-cache";
 import { Icon } from "./ui/Icon";
@@ -51,7 +54,42 @@ const emptyCoverage = (): Coverage => ({
 });
 const MAX_ENTRIES = 10000;
 const MAX_TEXT = 10 * 1024 * 1024;
+const LOADING = "Loading video search.";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The list order of the loaded library, so a passage from the server stays in its place when the rest arrives.
+function libraryOrder(a: Entry, b: Entry) {
+  if (a.asset.id !== b.asset.id) return a.asset.id < b.asset.id ? -1 : 1;
+  return (
+    (a.chunk?.segmentIndex ?? -1) - (b.chunk?.segmentIndex ?? -1) ||
+    (a.chunk?.partIndex ?? 0) - (b.chunk?.partIndex ?? 0)
+  );
+}
+
+const transcriptOf = (chunk: Chunk) => `${chunk.assetId}/${chunk.transcriptId}/${chunk.editRevision}`;
+
+/**
+ * Text the browser has not loaded yet, also the rest of a video that the browser limit cut off.
+ * A video that is loaded with another version of its transcript keeps its own text.
+ */
+function withWords(loaded: Map<string, Entry>, words: VideoWordResult | undefined) {
+  const missing = words?.items.filter(
+    ({ asset, passages }) => !loaded.has(`asset/${asset.id}`) || passages.some((chunk) => !loaded.has(chunk.id)),
+  );
+  if (!missing?.length) return loaded;
+  const all = [...loaded.values()];
+  const transcripts = new Map(all.flatMap(({ chunk }) => (chunk ? [[chunk.assetId, transcriptOf(chunk)]] : [])));
+  for (const { asset, passages, reviewed, languageCode } of missing) {
+    if (!loaded.has(`asset/${asset.id}`)) all.push({ id: `asset/${asset.id}`, text: assetText(asset), asset });
+    for (const chunk of passages)
+      if (!loaded.has(chunk.id) && (transcripts.get(asset.id) ?? transcriptOf(chunk)) === transcriptOf(chunk))
+        all.push({ id: chunk.id, text: chunk.text, asset, chunk, reviewed, languageCode: languageCode ?? undefined });
+  }
+  return new Map(all.sort(libraryOrder).map((entry) => [entry.id, entry]));
+}
+
+const assetText = (asset: SourceMediaAssetSummary) =>
+  [asset.name, asset.description, ...asset.tags].filter(Boolean).join(" ");
 
 type VideoFilters = Pick<SourceMediaQuery, "tag" | "createdBy" | "rightsStatus" | "metadataUpdateRequested"> &
   MediaMetadataBounds;
@@ -92,7 +130,8 @@ export function VideoMeaningSearch({
   const [refresh, setRefresh] = useState(0);
   const [version, setVersion] = useState(0);
   const [coverage, setCoverage] = useState(emptyCoverage);
-  const [status, setStatus] = useState("Loading video search.");
+  const [status, setStatus] = useState(LOADING);
+  const [words, setWords] = useState<{ query: string; result?: VideoWordResult; validUntil?: number }>();
   const [preparedCount, setPreparedCount] = useState(0);
   const [semanticReady, setSemanticReady] = useState(false);
   const [matches, setMatches] = useState<string[]>([]);
@@ -155,7 +194,7 @@ export function VideoMeaningSearch({
     setMatches([]);
     setPreparedCount(0);
     setSemanticReady(false);
-    setStatus("Loading video search.");
+    setStatus(LOADING);
     setRetryAvailable(false);
     let local: ReturnType<typeof createMeaningSearch> | undefined;
     let started = Promise.resolve();
@@ -257,7 +296,7 @@ export function VideoMeaningSearch({
             if (!item.asset) continue;
             capped = !add({
               id: `asset/${item.asset.id}`,
-              text: [item.asset.name, item.asset.description, ...item.asset.tags].filter(Boolean).join(" "),
+              text: assetText(item.asset),
               asset: item.asset,
             });
             for (const chunk of item.chunks) {
@@ -284,7 +323,7 @@ export function VideoMeaningSearch({
             ? capped
               ? "Browser search limit reached; coverage is partial."
               : "Library scan finished."
-            : "Loading video search.";
+            : LOADING;
           cacheVideoSearchCorpus(
             userId,
             sourceId,
@@ -332,6 +371,7 @@ export function VideoMeaningSearch({
       entries.current.clear();
       invalidateVideoSearchCorpus(sourceId);
       if (forget) {
+        setWords((value) => value && { query: value.query });
         disposeSessionMeaningSearch("video");
         void forgetVideoSearchShards(userId);
       }
@@ -403,7 +443,7 @@ export function VideoMeaningSearch({
             initializeSearch(realm);
             let capped = !add({
               id: `asset/${item.asset.id}`,
-              text: [item.asset.name, item.asset.description, ...item.asset.tags].filter(Boolean).join(" "),
+              text: assetText(item.asset),
               asset: item.asset,
             });
             for (const chunk of item.chunks) {
@@ -527,9 +567,48 @@ export function VideoMeaningSearch({
     };
   }, [query, version, semanticReady]);
 
+  // One request finds the exact words in all videos. The library loads behind it, for the search by meaning.
+  useEffect(() => {
+    const text = query.trim();
+    if (document.hidden || text.length < WORD_SEARCH_LENGTH.min || text.length > WORD_SEARCH_LENGTH.max) {
+      setWords(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const search = async () => {
+      const checkedAt = Date.now();
+      try {
+        const result = await searchVideoWords(sourceId, text, getIdToken, controller.signal);
+        if (controller.signal.aborted) return;
+        const validUntil = checkedAt + SEARCH_FRESHNESS_MS;
+        setWords(Date.now() < validUntil ? { query: text, result, validUntil } : { query: text });
+      } catch {
+        if (controller.signal.aborted) return;
+        // Loading the library reports a refusal and finds the same words later.
+        setWords({ query: text });
+      }
+      // Access and text can change while the results are open, and a failure can pass, so ask again.
+      timer = setTimeout(() => void search(), SEARCH_FRESHNESS_MS - 15_000);
+    };
+    timer = setTimeout(() => void search(), 200);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, sourceId, getIdToken, refresh]);
+
+  // Private text stays only as long as its access check, also while staff type or the next request hangs.
+  useEffect(() => {
+    if (!words?.validUntil) return;
+    const expiry = setTimeout(() => setWords({ query: words.query }), Math.max(0, words.validUntil - Date.now()));
+    return () => clearTimeout(expiry);
+  }, [words]);
+
   const needle = query.trim().toLocaleLowerCase("en-US");
   const showLocal = hasLocalCorpus.current && localIdentity.current === `${userId}:${sourceId}`;
-  const visibleEntries = showLocal ? entries.current : new Map<string, Entry>();
+  // Words found for the text before this keystroke stay until the new answer comes; the match below checks them again.
+  const visibleEntries = withWords(showLocal ? entries.current : new Map<string, Entry>(), words?.result);
   const visibleCoverage = coverage;
   const visibleStatus = status;
   const literal = needle
@@ -546,6 +625,11 @@ export function VideoMeaningSearch({
     .filter(Boolean);
 
   const groups = groupVideoSearchResults(results);
+  const found = words?.query === query.trim() ? words : undefined;
+  const searching = !found && needle.length >= WORD_SEARCH_LENGTH.min && needle.length <= WORD_SEARCH_LENGTH.max;
+  const foundCounts = new Map(found?.result?.items.map((item) => [item.asset.id, item.matches]));
+  for (const group of groups)
+    group.passageCount = Math.max(group.passageCount, foundCounts.get(group.entry.asset.id) ?? 0);
   const corpus = [...visibleEntries.values()];
 
   async function open(entry: Entry) {
@@ -576,6 +660,7 @@ export function VideoMeaningSearch({
       if (mounted.current && allowed(asset, latestFilters.current)) onOpen(asset, entry.chunk?.startSeconds ?? 0);
     } catch (error) {
       if (!mounted.current) return;
+      setWords((value) => value && { query: value.query });
       if (error instanceof HttpError && [401, 403].includes(error.status)) void forgetVideoSearchShards(userId);
       else if (error instanceof HttpError && [404, 410].includes(error.status))
         void forgetVideoSearchShard(userId, sourceId, entry.asset.id);
@@ -598,15 +683,25 @@ export function VideoMeaningSearch({
     }
   }
 
+  const count = (value: number, word: string) => `${value} ${word}${value === 1 ? "" : "s"}`;
+  const statusText =
+    searching && visibleStatus === LOADING
+      ? "Searching the words in all videos."
+      : found?.result && !visibleStatus.startsWith("Library scan finished.")
+        ? [
+            `Searched the words in ${count(found.result.videos, "video")} · ${count(found.result.transcripts, "transcript")}.`,
+            found.result.more ? "Many videos have these words. Add a word to find fewer." : "",
+            visibleStatus === LOADING ? "Search by meaning is loading." : visibleStatus,
+          ].join(" ")
+        : `${visibleStatus} ${count(visibleCoverage.assetsScanned, "video")} checked · ${count(visibleCoverage.assetsIndexed, "transcript")} · ${count(preparedCount, "passage")} ready.`;
+
   return hasQuery ? (
     <section aria-label="Video text search" className="media-meaning-results">
       <p role="status">
-        {visibleStatus} {visibleCoverage.assetsScanned} {visibleCoverage.assetsScanned === 1 ? "video" : "videos"}{" "}
-        checked · {visibleCoverage.assetsIndexed} {visibleCoverage.assetsIndexed === 1 ? "transcript" : "transcripts"} ·{" "}
-        {preparedCount} {preparedCount === 1 ? "passage" : "passages"} ready.
+        {statusText}
         <InfoTooltip
           label="video text search"
-          content={`Search runs on this device with an English model. Exact text matching also supports Spanish transcripts. ${visibleCoverage.assetsWithoutTranscript} videos have no current transcript; ${visibleCoverage.assetsUnavailable} could not be indexed; ${visibleCoverage.truncatedAssets} have partial transcript coverage. Check transcript wording against the recording.`}
+          content={`Exact words are found in all videos, in any language. Search by meaning runs on this device with an English model. ${visibleCoverage.assetsWithoutTranscript} videos have no current transcript; ${visibleCoverage.assetsUnavailable} could not be indexed; ${visibleCoverage.truncatedAssets} have partial transcript coverage. Check transcript wording against the recording.`}
         />
       </p>
       {retryAvailable ? (
@@ -676,7 +771,13 @@ export function VideoMeaningSearch({
               ))}
             </ol>
           ) : (
-            <p>No matches in the text indexed so far.</p>
+            <p>
+              {searching
+                ? "No matches yet."
+                : found?.result && !found.result.more
+                  ? "No matching videos."
+                  : "No matches in the text indexed so far."}
+            </p>
           )}
         </>
       ) : null}

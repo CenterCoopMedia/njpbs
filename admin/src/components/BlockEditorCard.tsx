@@ -9,7 +9,7 @@ import { RetainedEditorHost } from "./RetainedEditorHost";
 import { EditorOverlayOwner } from "./EditorOverlayOwner";
 import { EditorInlineWriting } from "../context/EditorInlineWriting";
 import { BLOCK_TYPE_ICONS } from "./ContentPicker";
-import { Menu, type MenuItem } from "./ui/Menu";
+import type { MenuItem } from "./ui/Menu";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { outlineSummary, outlineTypeLabel } from "../lib/content-outline";
@@ -27,6 +27,7 @@ import { blockHasSettings } from "../lib/block-settings";
 import type { RemovalPrompt } from "../lib/destructive-actions";
 import type { MediaCategoryDefinition } from "../lib/functions";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
+import { HideAfterLabel, HideAfterMenu } from "./HideAfterControl";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
 import { Button, InlineMessage, Panel } from "./ui/Primitives";
@@ -110,12 +111,15 @@ export const BlockCard = memo(function BlockCard({
   onHomeText,
   onConvertCoverage,
   coverageCardCapacity,
+  usedMediaIds,
+  galleryMax,
   onRemove,
   onDuplicate,
   onCancelRemove,
   onConfirmRemove,
   removalPrompt,
   onToggleVisible,
+  onHideAfter,
   textLinkActions = false,
   homeShelf = false,
   arrangeHomeSection = false,
@@ -125,6 +129,8 @@ export const BlockCard = memo(function BlockCard({
   loadHomeSources,
 }: {
   block: AdminBlock;
+  /** Pages only: set or clear the time after which readers stop seeing the section. */
+  onHideAfter?: (id: string, hideAfter: string | undefined) => void;
   onLiveBlogSidebar?: (id: string, sidebar: boolean) => void;
   onReportingSelectionChange?: BlockReportingSelectionHandler;
   placementControls?: ReactNode;
@@ -153,6 +159,8 @@ export const BlockCard = memo(function BlockCard({
   onHomeText?: (value: string) => void;
   onConvertCoverage?: (id: string, entries: CoverageEntry[]) => void;
   coverageCardCapacity: number;
+  usedMediaIds: ReadonlySet<string>;
+  galleryMax: number;
   onRemove: (id: string, position: number) => void;
   onDuplicate: (id: string) => void;
   onCancelRemove: () => void;
@@ -294,6 +302,9 @@ export const BlockCard = memo(function BlockCard({
       else view.openPane("details", "selection");
     } else setOpen(true);
   }
+  const hideAfterLabel = block.hideAfter ? (
+    <HideAfterLabel hideAfter={block.hideAfter} className="block-card-hidden-flag" />
+  ) : null;
   const menuItems: MenuItem[] = [
     {
       key: "details",
@@ -503,6 +514,7 @@ export const BlockCard = memo(function BlockCard({
             </>
           ) : undefined
         }
+        note={hideAfterLabel}
         actions={
           <ControlSizingProvider size={view?.kind ? "compact" : "legacy"}>
             {view?.kind ? (
@@ -527,8 +539,10 @@ export const BlockCard = memo(function BlockCard({
               onClick={beginEditing}
             />
             {view?.kind ? (
-              <Menu
-                variant="ghost"
+              <HideAfterMenu
+                block={block}
+                name={actionName}
+                onHideAfter={customHtmlLocked ? undefined : onHideAfter}
                 label={`${actionName} actions`}
                 items={menuItems}
                 disabled={readOnly}
@@ -663,6 +677,8 @@ export const BlockCard = memo(function BlockCard({
                       onResolvedDataFigureLabel={resolveFigureLabel}
                       onConvertCoverage={onConvertCoverage ? convertCoverage : undefined}
                       coverageCardCapacity={coverageCardCapacity}
+                      usedMediaIds={usedMediaIds}
+                      galleryMax={galleryMax}
                       hasError={Boolean(errors)}
                       errorId={errorId}
                       showPageSeedAssets={showPageSeedAssets}

@@ -158,6 +158,49 @@ describe("frozen dataset figure projection", () => {
     expect(Object.isFrozen(content.pages[0].datasetFigures)).toBe(true);
   });
 
+  it("drops the figure of an ended section, and its release, from a Page artifact that still passes", async () => {
+    const hideAfter = "2027-01-01T04:59:00.000Z";
+    const input = publishedPageRead("contact") as ReturnType<typeof publishedPageRead> & {
+      page: { blocks: PageBlock[]; datasetFigures?: DatasetFigures };
+    };
+    const release = projection();
+    const other = { ...release, datasetId: "rent-rate" };
+    const binding = figures().figures[0];
+    input.page.blocks = [
+      { ...block, hideAfter },
+      { ...block, id: "figure-rent", order: 1, data: { ...block.data, datasetId: "rent-rate" } } as PageBlock,
+    ];
+    input.page.datasetFigures = {
+      figures: [binding, { ...binding, blockId: "figure-rent", datasetId: "rent-rate" } as typeof binding],
+      releases: [release, other],
+    };
+    const at = async (time: Date) =>
+      (await projectPublishedPageRead(structuredClone(input), "contact", "a".repeat(40), time)).pages[0];
+    const bundle = (page: object) => ({
+      schemaVersion: 3,
+      pages: [page],
+      posts: [],
+      programs: [],
+      authors: [],
+      settings: [],
+      receipt: {},
+    });
+    // The bundle check reads the figures first. This small bundle then stops at its empty receipt.
+    const pastFigures = "inventory receipt is invalid";
+    const before = await at(now);
+    expect(before.datasetFigures).toEqual(input.page.datasetFigures);
+    const after = await at(new Date(hideAfter));
+    expect(after.blocks.map((item) => item.id)).toEqual(["figure-rent"]);
+    expect(after.datasetFigures).toEqual({ figures: [input.page.datasetFigures.figures[1]], releases: [other] });
+    for (const page of [before, after]) expect(() => assertPublicArtifactBundle(bundle(page))).toThrow(pastFigures);
+
+    input.page.blocks = [{ ...block, hideAfter }];
+    input.page.datasetFigures = figures();
+    const none = await at(new Date(hideAfter));
+    expect(none.datasetFigures).toBeUndefined();
+    expect(() => assertPublicArtifactBundle(bundle(none))).toThrow(pastFigures);
+  });
+
   it("matches a scroll story figure to its frozen step and keeps withdrawn steps readable", () => {
     const story = post();
     const snapshot = story.published as { blocks: PageBlock[]; datasetFigures?: DatasetFigures };

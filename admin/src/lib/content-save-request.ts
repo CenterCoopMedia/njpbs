@@ -72,6 +72,8 @@ export interface PageBlocksSaveInput {
   createOnly?: boolean;
   seedFromLegacyPage?: { id: SectionId; version?: number };
   saveGroupId?: string;
+  /** Metadata that the form shows but the stored page does not hold yet. */
+  unsavedMetadata?: Record<string, unknown>;
 }
 
 /** The cmsSaveContent body for a Page block save. */
@@ -84,6 +86,7 @@ export function pageBlocksSaveRequest(input: PageBlocksSaveInput) {
     collection: "cmsPages" as const,
     id: pageId,
     document: {
+      ...input.unsavedMetadata,
       blocks: completeBlocks,
       template: section,
       ...(pageId === "data-hub" ? { dataHubCompositionVersion: 1 } : {}),

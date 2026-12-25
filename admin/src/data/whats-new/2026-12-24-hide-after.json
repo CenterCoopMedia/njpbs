@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "title": "Hide a page section after a date and time",
+  "body": "In the \"...\" menu of a section or a row on a Page, Hide after sets a date and time in Eastern time. Publish once, and readers stop seeing the section at that time. A label in the editor shows the time.",
+  "prs": []
+}

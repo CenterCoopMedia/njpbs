@@ -221,6 +221,21 @@ it("lists the stories of a topic, and the topics with at least ten stories", asy
   expect(drums).toMatchObject({ name: "Drums", total: 9, listed: false });
   expect((drums as { stories: { slug: string }[] }).stories[0].slug).toBe("topic-18");
   expect(await topic("drums", 2)).toMatchObject({ total: 9, stories: [] });
+  // The feed has the ten newest stories of the topic and no videos.
+  await post([
+    { id: "topic-20", row: { ...story(20, ["Arts & Sound"]).row, video: true } },
+    story(21, ["Another topic"]),
+    { id: "topic-22", row: { ...story(22, ["Only videos"]).row, video: true } },
+  ]);
+  const feed = (slug: string) => reader().getSpotlightTopicFeed(slug, "192.0.2.7");
+  const sound = await feed("arts-and-sound");
+  if (!sound || !("name" in sound)) throw new Error("No answer");
+  expect(sound.name).toBe("Arts & Sound");
+  expect(sound.stories.map(({ slug }) => slug)).toEqual(Array.from({ length: 10 }, (_, n) => `topic-${19 - n}`));
+  expect(await feed("only-videos")).toEqual({ name: "Only videos", stories: [] });
+  expect(await feed("never-there")).toEqual({ name: "", stories: [] });
+  expect(await reader({ SPOTLIGHT_STORIES: undefined }).getSpotlightTopicFeed("drums", "192.0.2.7")).toBeNull();
+  await post([20, 21, 22].map((n) => ({ id: `topic-${n}`, row: null })));
   const slugs = await reader().getSpotlightTopicSlugs("192.0.2.7");
   expect(slugs).toContain("arts-and-sound");
   expect(slugs).not.toContain("drums");
@@ -401,4 +416,50 @@ it("limits the searches of one connection, and has no answer outside development
     ADMIN_ORIGIN: "https://admin.njpbs.org",
   };
   expect(await reader(production).searchSpotlight(all, "192.0.2.4")).toBeNull();
+});
+
+it("replaces the episodes of one show, and lists them with their stories", async () => {
+  const send = (body: unknown, headers: HeadersInit = { "x-njpbs-cms-edge": "fixture-edge" }) =>
+    createCmsApiHandler().fetch(
+      new Request("https://api.example.org/_internal/spotlight-podcasts", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      }),
+      { ...workerEnv, CMS_EDGE_ORIGIN_SECRET: "fixture-edge", SPOTLIGHT_STORIES } as unknown as CmsApiEnv,
+    );
+  const episode = (n: number) => ({
+    id: `e${n}`,
+    feedItem: n > 1 ? { guid: `old-${n}`, bytes: 430 } : null,
+    title: `Episode ${n}`,
+    date: "2025-05-02",
+    publishedAt: `2025-05-02T04:${String(n).padStart(2, "0")}:00.000Z`,
+    seconds: 1790,
+    audio: `https://audio.example.org/${n}.mp3`,
+    notes: "",
+    storyPath: n === 22 ? "/podcast/rail/" : null,
+  });
+  await post([{ id: "rail", row: { ...row("rail", "Rail"), oldPaths: ["/podcast/rail/"] } }]);
+  const episodes = Array.from({ length: 22 }, (_, index) => episode(index + 1));
+  expect((await send({ show: "hey-nj", episodes }, {})).status).toBe(403);
+  expect(await (await send({ show: "hey-nj", episodes: [episode(30), ...episodes] })).json()).toEqual({ total: 23 });
+  expect(await (await send({ show: "hey-nj", episodes })).json()).toEqual({ total: 22 });
+  // None of these may remove the saved episodes.
+  for (const body of [
+    { show: "hey-nj", episodes: [] },
+    { show: "other", episodes },
+    { show: "hey-nj", episodes: [{ ...episode(1), date: "2025-02-30" }] },
+  ])
+    expect((await send(body)).status).toBe(422);
+  const stories = SPOTLIGHT_STORIES.getByName("published");
+  expect(await stories.podcastTotals()).toEqual([{ show: "hey-nj", total: 22 }]);
+  const first = await stories.podcast("hey-nj", 1);
+  expect(first).toMatchObject({ total: 22, page: 1, pages: 2 });
+  expect(first.episodes.map(({ id, story }) => [id, story]).slice(0, 2)).toEqual([
+    ["e22", "rail"],
+    ["e21", null],
+  ]);
+  expect((await stories.podcast("hey-nj", 2)).episodes.map(({ id }) => id)).toEqual(["e2", "e1"]);
+  const feed = await stories.podcastFeed("hey-nj");
+  expect([feed.length, feed[0].guid, feed.at(-1)?.guid]).toEqual([21, "old-22", "old-2"]);
 });

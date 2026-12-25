@@ -1,5 +1,6 @@
 import { escapeHtml, safeHref } from "./content-model";
 import { ctaVariantClass, renderResolvedImage } from "./content-render";
+import { hideAfterAttributesHtml, hideAfterScriptHtml } from "./section-hide";
 import type { LaunchFallbackPage, LaunchLink } from "./launch-fallback";
 import type {
   CmsServiceAction,
@@ -17,25 +18,31 @@ function link(action: LaunchLink, className?: string): string {
   return `<a href="${escapeHtml(href)}"${className ? ` class="${className}"` : ""}${external ? ' rel="noopener" target="_blank"' : ""}>${escapeHtml(action.label)}${external ? externalNotice : ""}</a>`;
 }
 
-function blockId(id: string | undefined): string {
-  return id ? ` data-block-id="${escapeHtml(id)}"` : "";
+interface PartOwner {
+  id?: string;
+  hideAfter?: string;
+}
+
+function ownerAttributes(owner: PartOwner): string {
+  return `${owner.id ? ` data-block-id="${escapeHtml(owner.id)}"` : ""}${hideAfterAttributesHtml(owner)}`;
 }
 
 export function renderServiceActions(service: CmsServicePageProjection, below = false): string {
   if (service.actions.length === 0) return "";
-  return `<div class="public-page__actions${below ? " public-page__actions--below" : ""}"${blockId(service.actionsBlockId)}>${service.actions.map((action) => link(action, `btn ${ctaVariantClass(action.variant)}`)).join("")}</div>`;
+  const owner = { id: service.actionsBlockId, hideAfter: service.actionsHideAfter };
+  return `<div class="public-page__actions${below ? " public-page__actions--below" : ""}"${ownerAttributes(owner)}>${service.actions.map((action) => link(action, `btn ${ctaVariantClass(action.variant)}`)).join("")}${hideAfterScriptHtml(owner)}</div>`;
 }
 
 export function renderServiceIntroduction(service: CmsServicePageProjection, below = false): string {
   return `<p${below ? ' class="public-page__summary"' : ""}>${escapeHtml(service.summary)}</p>${renderServiceActions(service, below)}`;
 }
 
-function renderServiceSection(id: string, html: string): string {
-  return `<section class="public-page__section public-page__cms-section"${blockId(id)}>${html}</section>`;
+function renderServiceSection(owner: PartOwner, html: string): string {
+  return `<section class="public-page__section public-page__cms-section"${ownerAttributes(owner)}>${html}${hideAfterScriptHtml(owner)}</section>`;
 }
 
-function renderServiceLinks(id: string, actions: readonly CmsServiceAction[]): string {
-  return `<p class="public-page__section-links"${blockId(id)}>${actions.map((action) => link(action)).join("")}</p>`;
+function renderServiceLinks(owner: PartOwner, actions: readonly CmsServiceAction[]): string {
+  return `<p class="public-page__section-links"${ownerAttributes(owner)}>${actions.map((action) => link(action)).join("")}${hideAfterScriptHtml(owner)}</p>`;
 }
 
 function renderServiceCards(cards: readonly CmsServiceCard[]): string {
@@ -59,17 +66,19 @@ type FramedPart = Exclude<CmsServiceBodyPart, BlockRun>;
 interface FramedRun {
   className: "public-page__copy" | "public-page__side";
   html: string;
+  /** Holds a section with a hide time, so the frame can go when it is empty. */
+  timed?: true;
 }
 
 function renderFramedPart(part: FramedPart): string {
-  if (part.kind === "section") return renderServiceSection(part.id, part.html);
-  if (part.kind === "links") return renderServiceLinks(part.id, part.actions);
+  if (part.kind === "section") return renderServiceSection(part, part.html);
+  if (part.kind === "links") return renderServiceLinks(part, part.actions);
   if (part.kind === "cards") {
     const className = `public-page__cards${part.cards.length === 4 ? " public-page__cards--four" : ""}`;
-    return `<div class="${className}"${blockId(part.id)}>${renderServiceCards(part.cards)}</div>`;
+    return `<div class="${className}"${ownerAttributes(part)}>${renderServiceCards(part.cards)}${hideAfterScriptHtml(part)}</div>`;
   }
   const className = part.kind === "copy" ? "public-page__cms-copy" : "public-page__note public-page__cms-note";
-  return `<div class="${className}"${blockId(part.id)}>${part.html}</div>`;
+  return `<div class="${className}"${ownerAttributes(part)}>${part.html}${hideAfterScriptHtml(part)}</div>`;
 }
 
 /** Join neighboring text and neighboring cards; other blocks stay in place for the shared renderer. */
@@ -87,6 +96,8 @@ export function renderServiceBody(service: CmsServicePageProjection): Array<Fram
     const last = runs.at(-1);
     if (last && "html" in last && last.className === className) last.html += renderFramedPart(part);
     else runs.push({ className, html: renderFramedPart(part) });
+    const run = runs.at(-1);
+    if (part.hideAfter !== undefined && run && "html" in run) run.timed = true;
   }
   return runs;
 }

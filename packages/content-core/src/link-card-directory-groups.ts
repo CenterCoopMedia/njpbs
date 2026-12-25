@@ -19,17 +19,22 @@ export interface ConsecutiveLinkCardYearGroup {
   groups: RenderedContentGroup[];
 }
 
+/** A card with a hide time stays on its own: a directory counts and sorts its cards. */
+function joinsDirectory({ block }: RenderedContentGroup): boolean {
+  return block.type === "link_card" && block.hideAfter === undefined;
+}
+
 /** Group only consecutive top-level link cards. Cards inside rows stay independent. */
 export function groupLinkCardDirectories(groups: readonly RenderedContentGroup[]): PublicContentGroup[] {
   const result: PublicContentGroup[] = [];
   for (let index = 0; index < groups.length;) {
-    if (groups[index].block.type !== "link_card") {
+    if (!joinsDirectory(groups[index])) {
       result.push({ kind: "block", group: groups[index] });
       index += 1;
       continue;
     }
     let end = index + 1;
-    while (end < groups.length && groups[end].block.type === "link_card") end += 1;
+    while (end < groups.length && joinsDirectory(groups[end])) end += 1;
     const run = groups.slice(index, end);
     if (run.length >= 2) result.push({ kind: "link-card-directory", groups: run });
     else result.push({ kind: "block", group: run[0] });

@@ -1,3 +1,5 @@
+import { spotlightMoved } from "./spotlight-move.ts";
+
 // The deployment environment is a build input, never a CMS field or a URL
 // override. Dev retains production URLs from seeded records. Its only additional
 // origin matches CMS_MEDIA_ORIGIN in cms-dev-deploy.yml.
@@ -22,9 +24,10 @@ function cleanHttpsUrl(url: URL): boolean {
   );
 }
 
-/** The home of NJ Spotlight News. Production uses the old site until the move (#1395). */
-export const SPOTLIGHT_HOME: string =
-  deploymentEnvironment === "development" ? "/njspotlight/" : "https://www.njspotlightnews.org/";
+/** The home of NJ Spotlight News: the old site until the move (#1395). */
+export const SPOTLIGHT_HOME: string = spotlightMoved(deploymentEnvironment)
+  ? "/njspotlight/"
+  : "https://www.njspotlightnews.org/";
 /** A shelf that staff saved before the move keeps the old address, and readers get the current one. */
 export const isSpotlightHome = (href: unknown): boolean =>
   href === SPOTLIGHT_HOME || href === "https://www.njspotlightnews.org/";

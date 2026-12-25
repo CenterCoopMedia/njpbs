@@ -31,7 +31,7 @@ const connection = (datasetKey: string, patch: object) => ({
   paused: false, lastCheckAt: "2026-12-03T15:10:00Z", lastSourceSuccessAt: "2026-12-03T15:10:00Z", lastGoodAt: null,
   lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10), pendingDigest: "5c".repeat(32),
   pendingGeneratedAt: "2026-12-03T14:55:00Z", pendingPointCount: 24,
-  pendingRelease: feedFigures(0.4), currentRelease: null, ...patch,
+  pendingRelease: feedFigures(0.4), currentRelease: null, reviewFeeds: false, declined: null, ...patch,
 });
 const PLUGINS = [
   status("electricity", "NJ electricity", true, [
@@ -98,6 +98,15 @@ export async function answerPlugins(page: Page, delay = 0) {
       const commit = plugins.find(({ plugin }) => plugin.id === body.pluginId)?.activeVersion.commit;
       return route.fulfill({ json: { success: true, update: body.pluginId === "electricity" && commit !== UPDATE_COMMIT
         ? update : { state: "current", release: UPDATE, commit } } });
+    }
+    if (body.action === "reviewFeeds" || body.action === "decline") {
+      const { datasetKey, reason, reviewFeeds } = body as { datasetKey?: string; reason?: string; reviewFeeds?: boolean };
+      const row = plugins.findIndex(({ plugin }) => plugin.id === body.pluginId);
+      plugins[row] = { ...plugins[row], connections: plugins[row].connections.map((item) =>
+        (item as { datasetKey: string }).datasetKey !== datasetKey ? item : { ...item, ...(body.action === "decline"
+          ? { pendingCommit: null, pendingDigest: null, pendingRelease: undefined, declined: { reason, at: "2026-12-03T16:00:00Z", byName: "Sample Publisher" } }
+          : { reviewFeeds }) }) };
+      return route.fulfill({ json: { success: true, connection: {} } });
     }
     if (body.action === "startUpdateBuild") {
       if (body.commit !== UPDATE_COMMIT) throw new Error("Build must use the reviewed commit.");

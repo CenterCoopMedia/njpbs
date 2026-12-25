@@ -1,7 +1,10 @@
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
+import { readsPublicCopy } from "./public-copy-request";
 import { publicationTarget, type PublicationTarget } from "../../functions/lib/publication-target";
 
+/** The withdrawal after which the CMS confirmed this Post public again. */
+export const REPUBLISHED_AFTER_HEADER = "x-njpbs-republished-after";
 const MAX_HTML_BYTES = 4 * 1024 * 1024;
 const LAST_GOOD_WORKERS = new Set([
   publicationTarget("production").workerName,
@@ -254,9 +257,9 @@ export function createPublicContentLastGood({
     const url = new URL(request.url);
     if (
       url.origin !== target.origin ||
-      url.search ||
       !["GET", "HEAD"].includes(request.method) ||
-      ["authorization", "cookie", "range"].some((header) => request.headers.has(header)) ||
+      !readsPublicCopy(request) ||
+      request.headers.has("range") ||
       !canRetainPath(url.pathname)
     )
       return null;
@@ -297,6 +300,7 @@ export function createPublicContentLastGood({
             ...(/^[1-9]\d*$/.test(seal.sourceVersion ?? "")
               ? { "x-njpbs-retained-source-version": seal.sourceVersion }
               : {}),
+            ...(seal.republishedAfter ? { [REPUBLISHED_AFTER_HEADER]: seal.republishedAfter } : {}),
           },
         });
       } catch {
@@ -320,6 +324,7 @@ export function createPublicContentLastGood({
       const generationHeader = response.headers.get("x-njpbs-code-generation") ?? "";
       // Orders this copy against a current decision; it certifies nothing.
       const sourceVersion = response.headers.get("x-njpbs-source-version") ?? "";
+      const republishedAfter = response.headers.get(REPUBLISHED_AFTER_HEADER) ?? undefined;
       const codeGeneration = Number(generationHeader);
       if (
         !/^[a-f0-9]{64}$/.test(expectedDigest ?? "") ||
@@ -341,7 +346,8 @@ export function createPublicContentLastGood({
           before.customMetadata.rendererSha === rendererSha &&
           before.customMetadata.codeGeneration === generationHeader &&
           before.customMetadata.path === path &&
-          before.customMetadata.bodyDigest === expectedDigest
+          before.customMetadata.bodyDigest === expectedDigest &&
+          before.customMetadata.republishedAfter === republishedAfter
         )
           return;
         const bytes = await readRetainedHtml(copy.body!, request.signal);
@@ -359,6 +365,7 @@ export function createPublicContentLastGood({
             path,
             bodyDigest,
             ...(/^[1-9]\d*$/.test(sourceVersion) ? { sourceVersion } : {}),
+            ...(republishedAfter ? { republishedAfter } : {}),
           },
         });
       } finally {

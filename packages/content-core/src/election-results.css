@@ -463,7 +463,7 @@
   font-weight: 800;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .election-results__total > p:last-child,
 .election-results__reporting {
@@ -604,7 +604,7 @@
   .election-results__panel {
     grid-column: 1;
     grid-row: 1;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(min-content, 0.8fr) minmax(0, 1.2fr);
     gap: 1rem;
     padding: 1rem;
   }

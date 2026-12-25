@@ -255,7 +255,6 @@ const sidebarGroups = groupLinkCardDirectories(
     class:list={[
       "post-content",
       {
-        "post-content--full-width-updates": post.liveBlog && hideSidebar,
         "post-content--underwriting-rail": underwritingRail,
       },
     ]}
@@ -343,7 +342,6 @@ const sidebarGroups = groupLinkCardDirectories(
 
     {(categories.length > 0 || tags.length > 0) && (
       <footer class="post-topics" data-pagefind-ignore>
-        <p class="post-topics__kicker">Filed under</p>
         {categories.length > 0 && (
           <>
             <h2>Categories</h2>
@@ -561,7 +559,7 @@ const sidebarGroups = groupLinkCardDirectories(
     justify-content: start;
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(2rem, 3vw, 3.5rem) var(--gutter) clamp(4rem, 9vw, 8rem);
+    padding: clamp(2rem, 3vw, 3.5rem) var(--gutter);
   }
 
   .post-underwriting-rail {
@@ -597,9 +595,8 @@ const sidebarGroups = groupLinkCardDirectories(
     }
   }
 
-  .post-content--full-width-updates > :global(.live-blog) {
-    max-inline-size: none;
-    margin-inline: 0;
+  .post-body + :global(:is(.live-blog, .post-live-blog-layout)) {
+    margin-top: var(--space-8);
   }
 
   .post-body {
@@ -796,32 +793,25 @@ const sidebarGroups = groupLinkCardDirectories(
 
   .post-topics {
     width: 100%;
-    margin: clamp(2.5rem, 6vw, 4.5rem) 0 0;
-    padding-top: 1.4rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .post-topics__kicker {
-    margin: 0;
-    color: var(--color-link);
-    font-size: 0.74rem;
-    font-weight: 800;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
+    margin: var(--space-6) 0 0;
   }
 
   .post-topics h2 {
-    margin: 0.4rem 0 0;
+    margin: 0;
     color: var(--text);
-    font-size: 1.15rem;
+    font-size: 1rem;
     line-height: 1.2;
+  }
+
+  .post-topics ul + h2 {
+    margin-top: var(--space-4);
   }
 
   .post-topics ul {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.55rem;
-    margin: 0.9rem 0 0;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
     padding: 0;
     list-style: none;
   }

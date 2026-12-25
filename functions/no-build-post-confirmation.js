@@ -19,6 +19,7 @@ const {
 
 const { publicationTarget } = require("./lib/publication-target");
 const { CMS_EDGE_ORIGIN_SECRET } = require("./lib/cms-edge");
+const SPOTLIGHT_MOVED = require("./lib/spotlight-move").spotlightMoved(process.env.CMS_DEPLOYMENT_ENVIRONMENT);
 const DEVELOPMENT = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
 
 const PURGE_TOKEN = defineSecret("CMS_MEDIA_CACHE_PURGE_TOKEN");
@@ -47,9 +48,8 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
     firestore = db,
     config = purgeConfigFn,
     readback = readbackOptions,
-    // The author pages of the NJ Spotlight archive are on development only (#1395).
-    archiveAuthors = DEVELOPMENT,
-    saveStories = DEVELOPMENT
+    archiveAuthors = SPOTLIGHT_MOVED,
+    saveStories = SPOTLIGHT_MOVED
       ? (changes) => require("./lib/spotlight-stories").saveStories(changes, { secret: CMS_EDGE_ORIGIN_SECRET.value() })
       : null,
     ...network
@@ -167,7 +167,7 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       return;
     }
     if (queue?.transport === TRANSPORT && queue.status === "success" && before?.status !== "success") {
-      // Loaded here: production does not use them. A failure repeats this event.
+      // Loaded here: production does not use them before the move (#1395). A failure repeats this event.
       const { postId } = queue.noBuildPost;
       if (archiveAuthors) await require("./lib/spotlight-authors").followStory(firestore, postId);
       if (saveStories) await require("./lib/spotlight-stories").followStoryRow(firestore, postId, saveStories);

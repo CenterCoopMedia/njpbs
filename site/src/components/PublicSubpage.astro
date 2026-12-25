@@ -706,9 +706,9 @@ const articleClass = [
   {cmsService && cmsEntry ? <section class="public-page__body public-page__body--ordered" aria-label={`${page.title} details`}>
     {renderServiceBody(cmsService).map((run) =>
       "html" in run ? (
-        <div class={run.className} set:html={run.html} />
+        <div class={run.className} data-timed-sections={run.timed ? "" : undefined} set:html={run.html} />
       ) : (
-        <div class="public-page__blocks">
+        <div class="public-page__blocks" data-timed-sections={run.blocks.some((block) => block.hideAfter !== undefined) ? "" : undefined}>
           <CmsBlocks entry={{ ...cmsEntry, data: { ...cmsEntry.data, blocks: run.blocks } }} precedingBlocks={run.preceding} contained={false} />
         </div>
       )

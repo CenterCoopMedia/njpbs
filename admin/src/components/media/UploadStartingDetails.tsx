@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { focusIsLost } from "../../lib/focus-lost";
 import { MAX_UPLOAD_CREDIT_LENGTH, MAX_UPLOAD_LICENSE_LENGTH, type UploadDefaults } from "../../lib/upload-defaults";
 import { AsyncActionButton, Button, TextInput } from "../ui/Primitives";
+import { failureMessage } from "../../lib/upload-failure";
 
 function startingLine(collection: string, value: UploadDefaults, webp: boolean): string {
   const missing = [collection ? "" : "collection", value.credit ? "" : "credit", value.license ? "" : "license"].filter(
@@ -73,7 +74,7 @@ export function UploadStartingDetails({
       await onSave(value);
     } catch (failure) {
       justSaved.current = false;
-      setError((failure as Error).message);
+      setError(failureMessage(failure, "These details could not be saved. Try again."));
     } finally {
       setSaving(false);
     }

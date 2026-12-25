@@ -35,11 +35,11 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-/** The fixture with changes to its stories, by their WordPress ids. */
+/** The fixture with changes to its stories and files, by their WordPress ids. */
 async function writeChanged(path, changes) {
   const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n").map(line => {
     const { revision, ...row } = JSON.parse(line);
-    if (row.kind !== "story" || !changes[row.postId]) return line;
+    if (!["story", "attachment"].includes(row.kind) || !changes[row.postId]) return line;
     const story = { ...row, ...changes[row.postId] };
     const canonical = JSON.stringify(Object.fromEntries(Object.entries(story).sort(([a], [b]) => (a < b ? -1 : 1))));
     return JSON.stringify({ ...story, revision: { ...revision, sha256: createHash("sha256").update(canonical).digest("hex") } });
@@ -246,6 +246,30 @@ it("puts small tables in their stories and names what a person must look at", as
   await rm(folder, { recursive: true });
 });
 
+it("links to a video that plays only on vimeo.com", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "spotlight-archive-"));
+  const file = join(folder, "linked-video.ndjson");
+  const player = (video) => `<iframe src="https://player.vimeo.com/video/${video}"></iframe>`;
+  const by = '<a href="https://vimeo.com/user1">Ann</a> on <a href="https://vimeo.com">Vimeo</a>.</p>';
+  const credited = `<!-- wp:html -->${player("7600003?h=77c76bed21")}\n<p><a href="https://vimeo.com/7600003">Vote</a> from ${by}<!-- /wp:html -->`;
+  // Vimeo's credit line keeps the address as it is, with the key in any position.
+  const captioned = `<figure>${player("7600001?h=aB12cd34ef")}<figcaption>The first forum</figcaption></figure><!-- wp:html -->${player("7600001?color=fff&amp;h=aB12cd34ef")}\n<p><a href="https://vimeo.com/7600001">Forum</a> from ${by}<!-- /wp:html -->`;
+  await writeChanged(file, { 62: { meta: {}, html: captioned + player(7600002) + credited } });
+  await importSpotlightArchive({ firestore, file, apply: true, gonePlayers: new Set(["7600003"]),
+    linkedVideos: new Map([["7600001", "Water forum"]]) });
+  const { published } = (await firestore.doc(`spotlightArchiveStories/${id}`).get()).data();
+  const [first, second, other, ...rest] = published.blocks;
+  expect(rest).toEqual([]);
+  const line = [
+    { type: "text", text: "Water forum: " },
+    { type: "text", text: "Watch on Vimeo", marks: [{ type: "link", attrs: { href: "https://vimeo.com/7600001/aB12cd34ef" } }] },
+  ];
+  expect(first.data.content.content.map(({ content }) => content)).toEqual([line, [{ type: "text", text: "The first forum" }]]);
+  expect(second.data.content.content.map(({ content }) => content)).toEqual([line]);
+  expect(other.data.url).toContain("7600002");
+  await rm(folder, { recursive: true });
+});
+
 it("splits the search rows below the document size limit", () => {
   const rows = Array.from({ length: 4_100 }, (_, n) =>
     [`wp-example-news-${n}`, "Título ".repeat(30), "2020-01-01", "Ann Writer, ".repeat(20), `a-slug-${n}`]);
@@ -322,6 +346,52 @@ it("shows a photo that only the archive holds, and Edit adds it to the media lib
   expect(await call({ action: "edit", id })).toEqual({ code: 200, value: { id, created: true } });
   const [asset] = (await firestore.collection("media_assets").get()).docs;
   expect(asset.data()).toMatchObject({ id: assets[0].id, lifecycle: "active", thumbnailStatus: "retryable" });
+  await rm(uploads, { recursive: true });
+});
+
+const oldUploads = "https://example.org/wp-content/uploads";
+it.each([
+  ["report.pdf", "application/pdf", "%PDF-1.5 write-protected", `<p>Read <a href="${oldUploads}/report.pdf">it</a>.</p>`],
+  ["bird.mp3", "audio/mpeg", "ID3 a bird", `<figure class="wp-block-audio"><audio src="${oldUploads}/bird.mp3"></audio></figure>`],
+  ["old.pdf", "application/pdf", "%PDF-1.4 write-protected", '<p>Read [spotlight-asset asset="/assets/18/0906/2259" title="it"].</p>'],
+])("stores %s, which the library refuses, unchanged for the story that links to it", async (name, type, text, html) => {
+  const uploads = await mkdtemp(join(tmpdir(), "archive-linked-"));
+  const file = join(uploads, "linked.ndjson");
+  const link = { html };
+  const attachment = { attachmentUrl: `${oldUploads}/${name}`, guid: "/assets/18/0906/2259" };
+  await writeChanged(file, { 62: link, 63: attachment });
+  await writeFile(join(uploads, name), text);
+  const objects = new Map();
+  let body = (key) => objects.get(key).body;
+  const storage = {
+    putFinal: async (object) => ({ created: Boolean(objects.set(object.key, object)) }),
+    get: async (key) => body(key),
+  };
+  const copy = (options) => copySpotlightArchiveMedia({ firestore, file, originals: uploads, apply: true,
+    getStorage: () => storage, publicOrigin: "https://media.njpbs.org", ...options });
+
+  body = () => Buffer.from("other");
+  await expect(copy()).rejects.toThrow("differs from its source");
+  expect((await firestore.collection("spotlightArchiveMedia").get()).size).toBe(0);
+  body = (key) => objects.get(key).body;
+  expect(await copy()).toMatchObject({ copied: 1, review: {} });
+  expect(await copy()).toMatchObject({ copied: 0, alreadyStored: 1 });
+  const [[key, stored]] = objects;
+  expect([stored.mimeType, String(stored.body)]).toEqual([type, text]);
+
+  await importSpotlightArchive({ firestore, file, apply: true });
+  expect(await call({ action: "edit", id })).toEqual({ code: 200, value: { id, created: true } });
+  const { blocks } = (await firestore.doc(`cmsPosts/${id}`).get()).data();
+  expect(JSON.stringify(blocks)).toContain(`"https://media.njpbs.org/${key}"`);
+  expect((await firestore.collection("media_assets").get()).size).toBe(0);
+
+  // A file that no story links to, or that is not what its name says, is not stored.
+  const other = { firestore: isolatedFirestore("spotlight-archive-linked"), apply: false };
+  await writeChanged(file, { 63: attachment });
+  expect(await copy(other)).toMatchObject({ copied: 0 });
+  await writeChanged(file, { 62: link, 63: attachment });
+  await writeFile(join(uploads, name), "<html>");
+  expect(await copy(other)).toMatchObject({ copied: 0, review: { "invalid-media-content": 1 } });
   await rm(uploads, { recursive: true });
 });
 

@@ -822,7 +822,8 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       // Every compared input that no export fingerprint covers, for functions-deploy-selection.mjs: shared and unattributed
       // files without the modules that export closures reach (each export fingerprint covers those), Functions modules
       // that nothing reaches (the graph refuses dynamic loads, so none runs), type declarations, the configuration table
-      // (its contract is compared) and the development inputs (each rendered file's fingerprint covers its inputs).
+      // (its contract is compared), the development inputs (each rendered file's fingerprint covers its inputs), the
+      // list of compiled contracts (each compiled module has its own fingerprint) and the example environment file.
       deploySharedFingerprint: digest(
         [...new Set([...shared, ...comparedPaths])].filter(
           (path) =>
@@ -830,7 +831,12 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
             (startup.has(path) || !reachable.has(path)) &&
             !path.endsWith(".d.ts") &&
             !(path.startsWith("functions/") && /\.(?:js|mjs|cjs)$/.test(path) && !reachable.has(path)) &&
-            ![FUNCTIONS_CONFIGURATION_TABLE, "config/development-inputs.json"].includes(path),
+            ![
+              FUNCTIONS_CONFIGURATION_TABLE,
+              "config/development-inputs.json",
+              contractRecipe,
+              "functions/.env.example",
+            ].includes(path),
         ),
       ),
       configurationContract: stableObjectFingerprint({ parameters, secrets, provider }),

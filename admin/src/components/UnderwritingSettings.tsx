@@ -33,6 +33,7 @@ import {
   type SaveSettingsRequest,
 } from "../lib/functions";
 import { FieldRenderer } from "./FieldRenderer";
+import { EditorFrameHeader } from "./EditorFrameHeader";
 import type { MediaChooserLoader } from "./media/MediaChooserDialog";
 import { SettingsPublicationStatus } from "./SettingsPublicationStatus";
 import { SettingsVersions } from "./SettingsVersions";
@@ -398,7 +399,7 @@ export function UnderwritingSettings({
             />
           </label>
           <div className="coverage-labels-settings__layout">
-            <div>
+            <div className={selected ? undefined : "underwriting-settings__no-booking"}>
               <div className="coverage-labels-settings__list-heading">
                 <h3>Bookings</h3>
                 <ActionControl
@@ -605,6 +606,21 @@ export function UnderwritingSettings({
           ) : null}
         </div>
         <SettingsInspector label="Underwriting publication">
+          <EditorFrameHeader scope="panel" title="Publication" />
+          <dl className="public-banner-status" aria-label="Underwriting status">
+            <div>
+              <dt>Edit state</dt>
+              <dd>{dirty || dateDraft ? "Unsaved changes" : "No unsaved changes"}</dd>
+            </div>
+            <div>
+              <dt>Saved draft</dt>
+              <dd>{ready.version === null ? "Draft not saved" : `Saved draft version ${ready.version}`}</dd>
+            </div>
+            <div>
+              <dt>Published</dt>
+              <dd>{ready.published ? "Published" : "Not published"}</dd>
+            </div>
+          </dl>
           <SettingsVersions
             settingsId={PUBLIC_UNDERWRITING_SETTINGS_ID}
             savedVersion={ready.version}

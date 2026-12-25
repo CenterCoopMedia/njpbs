@@ -27,6 +27,8 @@ export interface SelectionCap {
 export interface SelectionRules<T> {
   /** Rejects the whole change, keeping the previous items, when the result would pass max. */
   cap?: SelectionCap;
+  /** Rejects the whole change, keeping the previous items, when it returns a message for the result. */
+  refuse?: (items: readonly T[]) => string | null;
   /** Skips candidates this surface does not own, such as a video from another source. */
   accepts?: (item: T) => boolean;
 }
@@ -67,7 +69,10 @@ export function changeSelection<T extends SelectableMedia>(
     else map.delete(item.id);
   }
   if (rules.cap && map.size > rules.cap.max) return { ...selection, error: rules.cap.message };
-  return { items: [...map.values()], anchor: selection.anchor, error: "" };
+  const items = [...map.values()];
+  const refusal = rules.refuse?.(items);
+  if (refusal) return { ...selection, error: refusal };
+  return { items, anchor: selection.anchor, error: "" };
 }
 
 /** Flips one item and makes it the anchor. Off-page items stay selected. */

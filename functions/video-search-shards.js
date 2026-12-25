@@ -4,6 +4,7 @@ const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { db } = require("./lib/firebase");
 const { SEARCH_SHARDS, enqueueVideoSearchShard } = require("./lib/video-search-outbox");
 const { buildVideoSearchShard, assetStamp, stampCurrent, bootstrapSearchShards } = require("./lib/video-search-shards");
+const { updateVideoSearchWords } = require("./lib/video-search-words");
 const { createVideoSearchShardStorage } = require("./lib/video-search-shard-storage");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const { readAssetCorpus } = require("./video-search-corpus");
@@ -14,15 +15,29 @@ function createSearchShardWorker(dependencies = {}) {
   const firestore = dependencies.firestore ?? db;
   let storage, processor;
   return async (event) => {
-    if (!event.data?.after.data()?.pending) return;
+    if (!event.data) return;
+    const shard = event.data.after.data();
+    if (shard && !shard.pending && !shard.wordsPending) return;
     const config = (dependencies.configFn ?? transcriptConfig)();
     const source = (dependencies.registryFn ?? runtimeRegistry)().get("video-library");
+    storage ??= dependencies.storage ?? createVideoSearchShardStorage(config);
+    if (!shard?.pending) {
+      if (source)
+        await updateVideoSearchWords({
+          firestore,
+          source,
+          config,
+          storage,
+          removed: shard ? [] : [event.data.before.id],
+        });
+      return;
+    }
     await buildVideoSearchShard({
       firestore,
       ref: event.data.after.ref,
       source,
       config,
-      storage: dependencies.storage ?? (storage ??= createVideoSearchShardStorage(config)),
+      storage,
       processor: dependencies.processor ?? (processor ??= createVideoTranscriptProcessor(config, { firestore })),
       readCorpus: dependencies.readCorpus ?? readAssetCorpus,
       getJob: dependencies.getJob,

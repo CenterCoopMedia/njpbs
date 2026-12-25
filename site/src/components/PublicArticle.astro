@@ -110,8 +110,8 @@ if (!title || description === undefined) {
   h1 {
     margin: 0;
     color: var(--text);
-    font-size: clamp(2.6rem, 6vw, 4.8rem);
-    line-height: 0.98;
+    font-size: var(--page-title-size);
+    line-height: 1.05;
   }
   .public-article__head-inner > span {
     display: block;
@@ -127,7 +127,7 @@ if (!title || description === undefined) {
   .public-article__body {
     max-width: var(--wrap);
     margin-inline: auto;
-    padding: clamp(2.5rem, 5vw, 5rem) var(--gutter) clamp(4rem, 8vw, 6rem);
+    padding: clamp(2rem, 3vw, 3.5rem) var(--gutter);
     color: var(--text-dim);
     font-size: 1.02rem;
     line-height: 1.75;
@@ -150,6 +150,9 @@ if (!title || description === undefined) {
   .public-article__body :global(a:where(:not(.btn))) {
     color: var(--color-link);
     text-underline-offset: 0.22em;
+  }
+  .public-article__body :global(a[href^="tel:"]) {
+    white-space: nowrap;
   }
   .public-article__body :global(a:where(:not(.btn)):hover) {
     color: var(--color-text-on-surface);

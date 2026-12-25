@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeSelection, mergeSelections, selectFunctionDeploy, selectionRecord } from "../../scripts/lib/functions-deploy-selection.mjs";
+import { deploymentInputFingerprint } from "../../scripts/render-development-config.mjs";
 
 const head = "a".repeat(40), older = "b".repeat(40), oldest = "c".repeat(40);
 const names = ["cmsPreview", "cmsSaveContent", "health", "onBugReportGithubSync"];
@@ -93,32 +94,16 @@ describe("Functions deploy selection", () => {
   });
 });
 
-describe("Rendered Functions fingerprint", () => {
-  it("changes with a rendered Functions file and not with the runtime variable files", async () => {
-    const { execFileSync } = await import("node:child_process");
-    const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
-    const { renderedFunctionsFingerprint } = await import("../../scripts/lib/functions-deploy-selection.mjs");
-    const dir = mkdtempSync(join(tmpdir(), "rendered-functions-"));
-    try {
-      const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.test", ...args], { cwd: dir });
-      mkdirSync(join(dir, "functions/lib"), { recursive: true });
-      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "__CMS_GPU_WORKER_ID__";\n');
-      writeFileSync(join(dir, "functions/.env.project"), "A=1\n");
-      git("init", "-q"); git("add", "."); git("commit", "-qm", "source");
-      const committed = await renderedFunctionsFingerprint(dir);
-      writeFileSync(join(dir, "functions/.env.project"), "A=2\n");
-      expect(await renderedFunctionsFingerprint(dir)).toBe(committed);
-      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "gpu-one";\n');
-      const one = await renderedFunctionsFingerprint(dir);
-      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "gpu-two";\n');
-      expect(new Set([committed, one, await renderedFunctionsFingerprint(dir)]).size).toBe(3);
-      // A source edit elsewhere in the rendered file keeps the fingerprint of the same rendered value.
-      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "__CMS_GPU_WORKER_ID__";\nexport const id = 1;\n');
-      git("commit", "-qam", "edit");
-      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "gpu-one";\nexport const id = 1;\n');
-      expect(await renderedFunctionsFingerprint(dir)).toBe(one);
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+describe("Deployment input fingerprint", () => {
+  const input = (...files) => ({ CMS_GPU_WORKER_ID: { kind: "resource", placeholder: "gpu-worker-template", files } });
+  const hash = (value, ...files) =>
+    deploymentInputFingerprint(["functions"], { CMS_GPU_WORKER_ID: value }, { inputs: input(...files) });
+
+  it("follows the value and not the file that holds it", () => {
+    const one = hash("gpu-one", "functions/lib/worker.js");
+    expect(one).toMatch(/^[a-f0-9]{64}$/);
+    // v2.32.0 moved one such line to a new file, and all 193 Functions deployed.
+    expect(hash("gpu-one", "functions/lib/worker-reader.js", "site/src/worker.ts")).toBe(one);
+    expect(hash("gpu-two", "functions/lib/worker.js")).not.toBe(one);
   });
 });

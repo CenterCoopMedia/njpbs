@@ -1,6 +1,7 @@
 import { HttpError, postFunction } from "./functions";
 import { videoSearchShardStore, type SearchShard, type ShardStore } from "./video-search-shard-cache";
-import type { VideoSearchCoverage } from "./video-search-session-cache";
+import type { SourceMediaAssetSummary } from "./source-media";
+import type { VideoSearchChunk, VideoSearchCoverage } from "./video-search-session-cache";
 
 export type SearchLease = { epoch: string; identity: string; usersView: boolean; checkedAt: number };
 type Manifest = {
@@ -211,4 +212,35 @@ export async function checkVideoSearchLease(
       (typeof result.identity === "string" &&
         (result.identity !== lease.identity || result.usersView !== lease.usersView)),
   };
+}
+
+/** The words the server searches for. Shorter text matches almost every video, longer text is no search. */
+export const WORD_SEARCH_LENGTH = { min: 2, max: 200 };
+export type VideoWordMatch = {
+  asset: SourceMediaAssetSummary;
+  /** Passages with these words in the whole video; `passages` holds the ones to show and the text beside them. */
+  matches: number;
+  passages: VideoSearchChunk[];
+  reviewed: boolean;
+  languageCode: string | null;
+};
+export type VideoWordResult = { items: VideoWordMatch[]; more: boolean; videos: number; transcripts: number };
+
+/** Exact words from all videos in one answer. The server checks access and each found video before it answers. */
+export async function searchVideoWords(
+  sourceId: string,
+  query: string,
+  getIdToken: () => Promise<string>,
+  signal: AbortSignal,
+) {
+  const token = await getIdToken();
+  const result = await postFunction<VideoWordResult & { schema: 1 }>(
+    "cmsGetVideoSearchCorpus",
+    token,
+    { sourceId, action: "search", query },
+    {},
+    { appCheck: "unless-automation", signal },
+  );
+  if (result.schema !== 1 || !Array.isArray(result.items)) throw new Error("Invalid word search response");
+  return result;
 }

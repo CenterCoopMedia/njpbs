@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { libraryPlacement } from "../lib/media-focal-point";
 import { visibleLayoutBlocks, type LayoutBlock } from "../../../packages/content-core/src/content-layout";
 import { embedPlayer, xVideoLink } from "../../../packages/content-core/src/content-render";
+import { postCardTopics } from "../../../packages/content-core/src/post-formats";
 import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../packages/content-core/src/video-block";
 import { FieldRenderer } from "./FieldRenderer";
@@ -20,6 +21,8 @@ type Draft = { kind: string; data: Record<string, unknown>; posterAssetId?: stri
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const string = (value: unknown) => (typeof value === "string" ? value : "");
+const strings = (value: unknown) =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
 export function hasConflictingLeadImageAlt(record: Record<string, unknown>): boolean {
   const lead = record.leadMedia === undefined ? readPostLeadMedia(record) : record.leadMedia;
@@ -229,9 +232,7 @@ export function PostLeadMediaEditor({
       loadMedia={media.loadMedia}
       title={string(record.title)}
       summary={string(record.summary) || string(record.excerpt)}
-      topics={[record.categories, record.tags].flatMap((list) =>
-        Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : [],
-      )}
+      topics={postCardTopics(strings(record.categories), strings(record.tags)).labels}
       disabled={disabled}
       aside={aside}
       onChange={(next) => {

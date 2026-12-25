@@ -1,7 +1,7 @@
 // Functions test group: unit
 import { createHash } from "node:crypto";
-import { afterEach, expect, it, vi } from "vitest";
-import { createPublicContentLastGood, reportLastGoodRetentionFailure } from "../../workers/src/public-content-last-good";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPublicContentLastGood, lastGoodObjectKey, reportLastGoodRetentionFailure } from "../../workers/src/public-content-last-good";
 import { createNoBuildPageWorker } from "../../workers/src/no-build-page-worker";
 import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
@@ -115,8 +115,7 @@ it.each(["body", "digest", "path", "renderer", "schema", "generation"])("refuses
 });
 
 it.each([
-  { method: "POST" }, { headers: { authorization: "synthetic" } }, { headers: { cookie: "synthetic=1" } },
-  { headers: { range: "bytes=0-10" } },
+  { method: "POST" }, { headers: { authorization: "synthetic" } }, { headers: { range: "bytes=0-10" } },
 ])("does not retain or read unsafe requests (%j)", async init => {
   const { lastGood, entries } = setup();
   await lastGood.store(request(init), response());
@@ -132,6 +131,27 @@ it.each(["https://preview.example.test/contact/", `${target.origin}/contact/?pre
     expect(entries.size).toBe(0);
     expect(await lastGood.read(new Request(url), 1)).toBeNull();
   });
+
+// Consent and analytics cookies and referral queries do not change a public page (#1771).
+it("gives readers with a cookie or a referral query the copy, under the plain address", async () => {
+  const { lastGood, entries } = setup();
+  const campaign = () => new Request(`${target.origin}/contact/?utm_source=newsletter`, { headers: { cookie: "_ga=GA1.1.1.1" } });
+  await lastGood.store(campaign(), response());
+  expect([...entries.keys()]).toEqual([lastGoodObjectKey(target, rendererSha, 1, "/contact/")]);
+  expect(await (await lastGood.read(campaign(), 1))!.text()).toBe(html);
+  expect(await (await lastGood.read(request(), 1))!.text()).toBe(html);
+});
+
+it("gives such a reader the copy of a Post in an outage, and no copy of a withdrawn one", async () => {
+  const { lastGood } = setup();
+  await seedPost(lastGood);
+  const read = async (options = {}) => (await postWorker(lastGood, options).worker.fetch(
+    new Request(`${target.origin}${postPath}?utm_source=newsletter`, { headers: { cookie: "_ga=GA1.1.1.1" } })))!;
+  const kept = await read();
+  expect([kept.status, kept.headers.get("x-njpbs-content-source")]).toEqual([200, "r2-last-good"]);
+  const withdrawn = await read({ readWithdrawal: async () => postMarker });
+  expect([withdrawn.status, withdrawn.headers.get("x-njpbs-content-source")]).toEqual([503, null]);
+});
 
 it("keeps routes and renderer releases in separate storage identities", async () => {
   const { lastGood, store } = setup();
@@ -567,6 +587,110 @@ it.each(["before", "during"])("keeps a durable Post withdrawal ahead of R2 (%s s
   expect(result!.status).toBe(503);
   expect(result!.headers.get("x-njpbs-content-source")).toBeNull();
   expect(await result!.text()).toBe("Content is being updated.");
+});
+
+// #114: a copy answers for a Post that was withdrawn once only when the CMS confirmed the Post public again
+// after its newest withdrawal. The copy names that withdrawal.
+describe("a Post that was withdrawn once, while the CMS is silent", () => {
+  const second: Withdrawal = { ...postMarker, operationId: "C".repeat(20), sourceVersion: 10, revision: 1002 };
+  const page = (text: string) => `<!doctype html><html><body>${text}</body></html>`;
+  const publicAt = (generation: number, sourceVersion: number): NoBuildPostReply => {
+    const published = structuredClone(postFixture);
+    published.document.published.sourceVersion = sourceVersion;
+    return { kind: "post", receipt: { ...postReceipt, generation, sourceVersion }, published };
+  };
+  function story(overrides: Parameters<typeof postWorker>[1] = {}) {
+    const { lastGood, entries, store } = setup();
+    const state = { marker: null as Withdrawal | null, reply: null as NoBuildPostReply | null, text: "" };
+    const { worker, pending } = postWorker(lastGood, {
+      render: async () => page(state.text), readWithdrawal: async () => state.marker,
+      getDecision: async path => {
+        if (!state.reply) throw new Error("CMS unavailable");
+        return path === "/_publication.json" ? healthyPostDecision(path) : structuredClone(state.reply);
+      }, ...overrides });
+    const read = async (next: Partial<typeof state>) => {
+      Object.assign(state, next);
+      const result = (await worker.fetch(new Request(target.origin + postPath)))!;
+      const text = await result.text();
+      await Promise.all(pending.splice(0));
+      return { status: result.status, text, source: result.headers.get("x-njpbs-content-source") };
+    };
+    return { read, state, entries, store };
+  }
+  const refused = { status: 503, text: "Content is being updated.", source: null };
+  beforeEach(() => { vi.spyOn(console, "warn").mockImplementation(() => {}); });
+
+  it("shows the copy from after the republish, and refuses it after a new withdrawal", async () => {
+    const { read } = story();
+    expect(await read({ marker: postMarker, reply: publicAt(1001, 9), text: "Public again" }))
+      .toEqual({ status: 200, text: page("Public again"), source: "cms-no-build" });
+    expect(await read({ reply: null })).toEqual({ status: 200, text: page("Public again"), source: "r2-last-good" });
+    expect(await read({ marker: second })).toEqual(refused);
+  });
+
+  it("refuses a copy from before the withdrawal, also after a republish with an edit that it did not read", async () => {
+    const { read } = story();
+    expect((await read({ reply: publicAt(999, 7), text: "Before" })).status).toBe(200);
+    expect(await read({ marker: postMarker, reply: null })).toEqual(refused);
+    // The first read of the edit replaces the old copy.
+    expect((await read({ reply: publicAt(1001, 9), text: "Edited" })).text).toBe(page("Edited"));
+    expect(await read({ reply: null })).toEqual({ status: 200, text: page("Edited"), source: "r2-last-good" });
+  });
+
+  it("names the withdrawal also when the republished bytes did not change", async () => {
+    const { read, entries } = story();
+    await read({ reply: publicAt(999, 7), text: "Same" });
+    await read({ marker: postMarker, reply: publicAt(1001, 9) });
+    expect([...entries.values()].map(({ metadata }) => metadata.republishedAfter)).toEqual([postMarker.operationId]);
+    expect((await read({ reply: null })).source).toBe("r2-last-good");
+  });
+
+  it("refuses an answer from between two withdrawals that is stored after the second", async () => {
+    const { read, state, store } = story();
+    const put = store.put;
+    store.put = async (...args) => { state.marker = second; await put(...args); };
+    expect((await read({ marker: postMarker, reply: publicAt(1001, 9), text: "Between" })).status).toBe(200);
+    // The CMS still gives the answer from between the two withdrawals.
+    expect((await read({})).status).toBe(410);
+    expect(await read({ reply: null })).toEqual(refused);
+  });
+
+  it("refuses the copy when the CMS reported the Post gone in a read that another publication ended", async () => {
+    let ended = false;
+    const { read } = story({ cache: { async match() {}, async put() { if (!ended) throw new Error("Cache unavailable"); } } });
+    await read({ marker: postMarker, reply: publicAt(1001, 9), text: "Public again" });
+    ended = true;
+    // Every read now loses its fence. A public answer allows the copy; an absence does not.
+    expect((await read({})).source).toBe("r2-last-good");
+    expect(await read({ reply: { kind: "gone", receipt: { ...postReceipt, visible: false, generation: 1002 } } }))
+      .toEqual(refused);
+  });
+
+  it("answers 410 when the content record says unpublished before the new withdrawal has its entry", async () => {
+    let unpublished = false;
+    const { read } = story({ readAbsence: async () => unpublished });
+    await read({ marker: postMarker, reply: publicAt(1001, 9), text: "Public again" });
+    expect((await read({ reply: null })).source).toBe("r2-last-good");
+    unpublished = true;
+    expect(await read({})).toEqual({ status: 410, text: "", source: "current-owner-withdrawal" });
+  });
+
+  it("shows the copy when the page of a public Post cannot be built", async () => {
+    let broken = false;
+    const { read } = story({ render: async () => { if (broken) throw new Error("Renderer failed"); return page("Public again"); } });
+    await read({ marker: postMarker, reply: publicAt(1001, 9) });
+    broken = true;
+    expect((await read({})).source).toBe("r2-last-good");
+    expect(await read({ marker: second })).toMatchObject({ status: 410 });
+  });
+
+  it("refuses the copy when a withdrawal arrives during its read", async () => {
+    const { read, state, store } = story();
+    await read({ marker: postMarker, reply: publicAt(1001, 9), text: "Public again" });
+    const get = store.get;
+    store.get = async key => { const object = await get(key); state.marker = second; return object; };
+    expect(await read({ reply: null })).toEqual(refused);
+  });
 });
 
 it.each(["new artifact", "HEAD", "query", "credential"])("keeps the Post fallback boundary: %s", async mode => {

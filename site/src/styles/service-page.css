@@ -52,6 +52,11 @@
 .public-page--with-schedule .public-page__hero {
   padding-block: clamp(2.2rem, 5vw, 4.5rem) clamp(0.9rem, 2vw, 1.4rem);
 }
+/* A picture behind the title fills the window, and the title keeps the page edge. */
+.public-page__hero.cms-hero-surface {
+  max-width: none;
+  padding-inline: max(var(--gutter), calc((100% - var(--wrap)) / 2));
+}
 .public-page__hero::before {
   content: "";
   position: absolute;
@@ -64,8 +69,8 @@
 h1 {
   margin: 0;
   color: var(--text);
-  font-size: clamp(3rem, 8vw, 6rem);
-  line-height: 0.98;
+  font-size: var(--page-title-size);
+  line-height: 1.05;
 }
 .public-page__hero p {
   margin: 1.25rem 0 0;
@@ -129,7 +134,10 @@ h1 {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(2rem, 5vw, 4rem);
-  padding-block: 0 clamp(4rem, 8vw, 6rem);
+  padding-block: 0 clamp(2rem, 3vw, 3.5rem);
+}
+.public-page__hero.cms-hero-surface + .public-page__body {
+  padding-block-start: clamp(2rem, 3vw, 3.5rem);
 }
 .public-page--with-player .public-page__body,
 .public-page--with-schedule .public-page__body {

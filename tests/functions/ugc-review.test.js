@@ -618,6 +618,18 @@ describe("UGC review", () => {
     expect(storage.uploader.importStream).toHaveBeenCalledTimes(1);
   });
 
+  it("tells staff in plain words that a stored video does not match its submission", async () => {
+    const storage = stores();
+    const { id, key } = await pending(storage, VIDEO, "video/mp4");
+    storage.uploader.head.mockResolvedValue({ VersionId: "other", ContentLength: 1, Metadata: {} });
+    const result = response();
+    await handlers(storage).importSubmission(request({ submissionId: id, category: "general" }), result);
+    expect(result.statusCode).toBe(409);
+    expect(result.body).toEqual({ error: "This video could not be added to the library. Ask a CMS administrator." });
+    expect(storage.uploader.importStream).not.toHaveBeenCalled();
+    expect(storage.quarantine.has(key)).toBe(true);
+  });
+
   it("does not create a video asset after its submission claim changes", async () => {
     const storage = stores();
     const { id, key } = await pending(storage, VIDEO, "video/mp4");

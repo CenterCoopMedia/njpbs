@@ -152,9 +152,9 @@ it("keeps More options closed for a standard figure and shows each choice in the
   expect(summary.closest("details")).not.toHaveAttribute("open");
   summary.closest("details")!.open = true;
   const preview = () => container.querySelector(".dataset-figure-preview")!;
-  expect(preview().querySelector("svg")).not.toBeNull();
+  expect(preview().querySelector(".cms-data-figure__numbers")).not.toBeNull();
   fireEvent.change(screen.getByLabelText("Show"), { target: { value: "number" } });
-  expect(preview().querySelector("svg")).toBeNull();
+  expect(preview().querySelector(".cms-data-figure__numbers")).toBeNull();
   expect(screen.getByRole("radio", { name: "Compact" })).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Heading"), { target: { value: "What you earn" } });
   fireEvent.change(screen.getByLabelText("Introduction"), { target: { value: "One hour of work." } });

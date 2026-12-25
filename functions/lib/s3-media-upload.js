@@ -237,7 +237,12 @@ function createS3MediaUploader(config, deps = {}) {
     const options = { abortSignal: AbortSignal.timeout(100_000) };
     const from = { ...output, bucket: config.renditionBucket, expectedBucketOwner: source.expectedBucketOwner };
     if (!from.bucket || from.bucket === source.bucket) throw new SourceObjectError(503, "Clip storage is unavailable");
-    await verifyTarget(client, from, options);
+    await verifyTarget(
+      client,
+      from,
+      options,
+      "The exported clip file is not available. Save a new export of the range after this export expires, or change its export settings.",
+    );
     async function existingCopy() {
       try {
         return await client.send(new HeadObjectCommand(target), options);

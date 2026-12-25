@@ -31,6 +31,8 @@ export function withPrivacyChoiceControl(leaves: readonly RenderedContentGroup[]
   if (insertBeforeHeading(target, heading.lastIndex, level)) return { leaves: result, endHtml: "" };
 
   for (const leaf of result.slice(start + 1)) {
+    // Text with a hide time (#2305) would take the control with it.
+    if (leaf.block.hideAfter !== undefined) break;
     if (leaf.block.type !== "prose" || container(leaf.block) !== container(target.block)) break;
     if (nextHeading(leaf.html, 0, level) === 0) break;
     if (insertBeforeHeading(leaf, 0, level)) return { leaves: result, endHtml: "" };

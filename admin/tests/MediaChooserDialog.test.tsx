@@ -520,6 +520,21 @@ describe("choosing an image", () => {
     expect(await screen.findByText("Selected: Second")).toBeTruthy();
   });
 
+  it("keeps the one choice and the focus on the same card for every selection key", async () => {
+    stubVideoPages([]);
+    render(imageChooser(loader([image("one", "First"), image("two", "Second"), image("three", "Third")]), vi.fn(), "two"));
+    const second = await card(/^Second, image/);
+    act(() => second.focus());
+    fireEvent.keyDown(second, { key: "a", ctrlKey: true });
+    expect(screen.getByText("Selected: Second")).toBeTruthy();
+    fireEvent.keyDown(second, { key: "ArrowRight", shiftKey: true });
+    expect(screen.getByText("Selected: Third")).toBeTruthy();
+    expect(document.activeElement).toBe(await card(/^Third, image/));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft", shiftKey: true });
+    expect(screen.getByText("Selected: Second")).toBeTruthy();
+    expect(document.activeElement).toBe(await card(/^Second, image/));
+  });
+
   it("names the file behind the choice and when it replaced an earlier one", async () => {
     stubVideoPages([]);
     const replaced = {
@@ -582,6 +597,39 @@ describe("choosing an image", () => {
     expect(screen.getByText("Selected: Fresh upload")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Use this image" }));
     expect(onChoose).toHaveBeenCalledWith({ type: "image", asset: fresh });
+  });
+
+  it("returns several images in the order chosen, with uploads after them", async () => {
+    stubVideoPages([]);
+    const [one, two, three] = [image("one", "First"), image("two", "Second"), image("three", "Third")];
+    const onChooseMany = vi.fn();
+    render(
+      <ShellProvider value={shell}>
+        <MediaChooserDialog
+          open
+          title="Choose images"
+          confirmLabel="Add images"
+          types={["image"]}
+          loadMedia={loader([one, two, three])}
+          onClose={() => {}}
+          onChooseMany={onChooseMany}
+        />
+      </ShellProvider>,
+    );
+    fireEvent.click(await card(/^Third, image/));
+    fireEvent.click(await card(/^First, image/));
+    fireEvent.click(await card(/^Second, image/));
+    fireEvent.click(await card(/^First, image/));
+    expect(screen.getByText("2 images selected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Upload media" }));
+    act(() =>
+      (uploadDialogRequest()!.caller as { onUploaded: (assets: unknown[], result: { reused: never[] }) => void }).onUploaded(
+        [image("four", "Fourth"), image("five", "Fifth")],
+        { reused: [] },
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add 4 images" }));
+    expect(onChooseMany.mock.calls[0][0].map((asset: { id: string }) => asset.id)).toEqual(["three", "two", "four", "five"]);
   });
 
   it("uploads a PDF from the PDF chooser and chooses it", async () => {

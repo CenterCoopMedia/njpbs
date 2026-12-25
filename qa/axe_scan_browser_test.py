@@ -135,6 +135,12 @@ class VideoCatalogInteractions(BrowserChecks):
                 shore_image = page.get_by_role("link", name=re.compile(r"^Shore stories")).locator("img")
                 self.assert_artwork(shore_image, fallback_image, 640, 360)
                 self.assert_fits_viewport(page)
+                finder = page.get_by_role("searchbox", name="Find a program")
+                finder.fill("shore")
+                expect(program).to_be_hidden()
+                expect(shore_image).to_be_visible()
+                finder.fill("")
+                expect(program).to_be_visible()
                 program.press("Tab")
                 expect(page.get_by_role("link", name=re.compile(r"^Shore stories"))).to_be_focused()
                 page.keyboard.press("Shift+Tab")
@@ -160,7 +166,7 @@ class VideoCatalogInteractions(BrowserChecks):
                 expect(page).to_have_title("The river crossing — NJ PBS")
                 poster = page.get_by_role("button", name="Open PBS player", exact=True)
                 self.assert_artwork(poster.locator("img"), f"{episode_image}?format=webp&resize=960x540", 960, 540)
-                actual_width = 640 if width == 390 else 960
+                actual_width = 640 if width == 390 else 1280
                 self.assertTrue(poster.locator("img").evaluate("image => image.currentSrc").endswith(
                     f"resize={actual_width}x{actual_width * 9 // 16}"))
                 self.assert_fits_viewport(page)

@@ -214,6 +214,15 @@ beforeEach(async () => {
 });
 
 describe("video replacement HTTP contract and processing boundary", () => {
+  it("tells the browser the current version when a cancel has an old one, and cancels only with it", async () => {
+    const { sessionId } = (await start()).body.upload;
+    const signed = await call("sign", { sourceId: source.id, sessionId, version: 1,
+      parts: [{ partNumber: 1, sizeBytes: video.length, checksumSha256: checksum }] });
+    const refused = await call("cancel", { sourceId: source.id, sessionId, version: 1 });
+    expect(refused).toMatchObject({ statusCode: 409, body: { version: signed.body.version } });
+    expect((await db.doc(`mediaSourceUploads/${sessionId}`).get()).data().status).toBe("active");
+    expect((await call("cancel", { sourceId: source.id, sessionId, version: refused.body.version })).statusCode).toBe(200);
+  });
   it("commits a replacement candidate once after the Firestore SDK retries its callback", async () => {
     const started = await start();
     expect(started.statusCode).toBe(200);
@@ -291,6 +300,65 @@ describe("video replacement HTTP contract and processing boundary", () => {
     expect((await db.doc(`mediaSourceUploads/${sessionId}`).get()).data().status).toBe("canceled");
     expect((await db.doc(`mediaSourcePreviewJobs/hold-${sessionId}`).get()).data().active).toBe(false);
     expect(await supersededVersions()).toHaveLength(1);
+  });
+  async function stopInLastStep() {
+    const { sessionId } = (await start()).body.upload;
+    const signed = await call("sign", { sourceId: source.id, sessionId, version: 1,
+      parts: [{ partNumber: 1, sizeBytes: video.length, checksumSha256: checksum }] });
+    const head = uploader.head;
+    try {
+      uploader.head = async () => { throw Error("S3 response lost"); };
+      expect((await call("complete", { sourceId: source.id, sessionId, version: signed.body.version })).statusCode).toBe(500);
+    } finally { uploader.head = head; }
+    return { sessionId, version: signed.body.version };
+  }
+  it("cancels a replacement that stopped in its last step, and keeps a record of the finished file (#2340)", async () => {
+    const before = (await assetRef().get()).data();
+    const { sessionId, version } = await stopInLastStep();
+    const response = await call("cancel", { sourceId: source.id, sessionId, version });
+    expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+    expect((await db.doc(`mediaSourceUploads/${sessionId}`).get()).data().status).toBe("canceled");
+    expect((await db.doc(`mediaSourcePreviewJobs/hold-${sessionId}`).get()).data()).toMatchObject({ active: false, phase: "released" });
+    expect((await assetRef().get()).data()).toEqual(before);
+    expect((await replacementRef().get()).data().state).toBe("canceled");
+    expect(await supersededVersions()).toEqual([expect.objectContaining({ binary: expect.objectContaining({ objectVersionId: sessionId }) })]);
+    expect((await start()).statusCode).toBe(200);
+  });
+  it("finishes a replacement that stopped in its last step when the sweep runs (#2340)", async () => {
+    const { sessionId } = await stopInLastStep();
+    await expect(uploads.sweepAbandonedUploads({ firestore: db, registry: new Map([[source.id, source]]), uploader,
+      log: { warn() {}, info() {} }, nowFn: () => new Date(clock).toISOString() })).resolves.toEqual({ found: 1, canceled: 0, saved: 1 });
+    expect((await db.doc(`mediaSourceUploads/${sessionId}`).get()).data().status).toBe("completed");
+    expect((await replacementRef().get()).data()).toMatchObject({ sessionId, state: "processing" });
+  });
+  it.each(["the sweep", "the person"])("waits for a free place, then lets %s save a replacement whose file arrived after a failed last step (#2340)", async who => {
+    const { sessionId } = (await start()).body.upload;
+    const signed = await call("sign", { sourceId: source.id, sessionId, version: 1,
+      parts: [{ partNumber: 1, sizeBytes: video.length, checksumSha256: checksum }] });
+    const session = db.doc(`mediaSourceUploads/${sessionId}`);
+    await session.update({ status: "completing", version: signed.body.version + 1, finishRequestedAt: new Date(clock).toISOString() });
+    const run = () => uploads.sweepAbandonedUploads({ firestore: db, registry: new Map([[source.id, source]]), uploader,
+      log: { warn() {}, info() {} }, nowFn: () => new Date(clock).toISOString() });
+    const { head, complete } = uploader;
+    try {
+      uploader.complete = async () => { throw Error("S3 is not available"); };
+      uploader.head = async () => { throw Object.assign(Error("missing"), { name: "NotFound" }); };
+      await expect(run()).resolves.toEqual({ found: 1, canceled: 0, saved: 0 });
+    } finally { Object.assign(uploader, { head, complete }); }
+    const hold = db.doc(`mediaSourcePreviewJobs/hold-${sessionId}`);
+    expect((await hold.get()).data()).toMatchObject({ active: false, phase: "released" });
+    const { actorUid } = (await session.get()).data();
+    const busy = ["busy-1", "busy-2"].map(id => db.doc(`mediaSourcePreviewJobs/${id}`));
+    await Promise.all(busy.map(ref => ref.set({ active: true, actorUid })));
+    await expect(run()).resolves.toEqual({ found: 1, canceled: 0, saved: 0 });
+    expect((await session.get()).data().status).toBe("completing");
+    expect((await replacementRef().get()).data().state).toBe("uploading");
+    await Promise.all(busy.map(ref => ref.delete()));
+    if (who === "the sweep") await expect(run()).resolves.toEqual({ found: 1, canceled: 0, saved: 1 });
+    else expect((await call("resume", { sourceId: source.id, sessionId })).statusCode).toBe(200);
+    expect((await session.get()).data().status).toBe("completed");
+    expect((await replacementRef().get()).data()).toMatchObject({ sessionId, state: "processing" });
+    expect((await hold.get()).data()).toMatchObject({ active: false, phase: "consumed" });
   });
   it.each([null, "failed", "processing"])("refuses rollback to a retained viewing copy in state %s without locking the video", async state => {
     await replace();

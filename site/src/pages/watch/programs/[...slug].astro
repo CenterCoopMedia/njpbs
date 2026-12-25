@@ -40,6 +40,11 @@ export const getStaticPaths = (async () => {
 
 const props = Astro.props as Props;
 const programs = "programs" in props ? props.programs : undefined;
+// The catalog is in slug order, so a letter link opens the first program whose slug starts with that letter.
+const slugLetter = (slug: string) => (/^[a-z]/.test(slug) ? slug.charAt(0).toUpperCase() : "0–9");
+const letterStarts = new Map<string, string>();
+for (const { slug } of programs ?? [])
+  if (!letterStarts.has(slugLetter(slug))) letterStarts.set(slugLetter(slug), slug);
 const program = "program" in props ? props.program : undefined;
 const episode = "episode" in props ? props.episode : undefined;
 const title = episode?.title ?? program?.title ?? "Watch programs";
@@ -127,10 +132,10 @@ player?.searchParams.set("autoplay", "false");
             src={episode.image ? pbsImageAtWidth(episode.image, 960) : pbsArtworkFallback}
             srcset={
               episode.image
-                ? `${pbsImageAtWidth(episode.image, 640)} 640w, ${pbsImageAtWidth(episode.image, 960)} 960w`
+                ? `${pbsImageAtWidth(episode.image, 640)} 640w, ${pbsImageAtWidth(episode.image, 960)} 960w, ${pbsImageAtWidth(episode.image, 1280)} 1280w`
                 : undefined
             }
-            sizes="(max-width: 64rem) calc(100vw - 3rem), 61rem"
+            sizes="(max-width: 87rem) calc(100vw - 3rem), 84rem"
             data-fallback-src={episode.image ? pbsArtworkFallback : undefined}
             width="960"
             height="540"
@@ -193,24 +198,40 @@ player?.searchParams.set("autoplay", "false");
       ))}
     {programs &&
       (programs.length > 0 ? (
-        <ul class="grid video-page__grid">
-          {programs.map((item, index) => (
-            <li>
-              <Fragment
-                set:html={renderHomeProgramCard(
-                  {
-                    index,
-                    title: item.title,
-                    description: item.description,
-                    href: videoProgramPath(item.slug),
-                    image: item.image ?? pbsArtworkFallback,
-                  },
-                  { resizePbsArtwork: true },
-                )}
-              />
-            </li>
-          ))}
-        </ul>
+        <>
+          <div class="video-finder" data-pagefind-ignore>
+            <div class="video-finder__field">
+              <label for="video-finder-input">Find a program</label>
+              <input id="video-finder-input" type="search" data-video-finder />
+              <p role="status" data-video-finder-status>
+                {programs.length} programs
+              </p>
+            </div>
+            <nav aria-label="Programs by letter" data-video-finder-letters>
+              {[...letterStarts].map(([letter, slug]) => (
+                <a href={`#program-${slug}`}>{letter}</a>
+              ))}
+            </nav>
+          </div>
+          <ul class="grid video-page__grid video-page__grid--programs" data-video-finder-list>
+            {programs.map((item, index) => (
+              <li id={`program-${item.slug}`}>
+                <Fragment
+                  set:html={renderHomeProgramCard(
+                    {
+                      index,
+                      title: item.title,
+                      description: item.description,
+                      href: videoProgramPath(item.slug),
+                      image: item.image ?? pbsArtworkFallback,
+                    },
+                    { resizePbsArtwork: true },
+                  )}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
       ) : (
         <p>
           <a href="https://watch.njpbs.org/">Browse videos on the NJ PBS video portal</a>.
@@ -220,6 +241,8 @@ player?.searchParams.set("autoplay", "false");
 </PublicSiteLayout>
 
 <script>
+  import { installVideoProgramFinder } from "../../../lib/video-program-finder";
+
   const poster = document.querySelector<HTMLAnchorElement>("[data-video-poster]");
   const player = document.querySelector<HTMLTemplateElement>("[data-video-player]");
   const iframe = player?.content.querySelector("iframe");
@@ -238,11 +261,13 @@ player?.searchParams.set("autoplay", "false");
       iframe.focus({ preventScroll: true });
     });
   }
+
+  installVideoProgramFinder();
 </script>
 
 <style>
   .video-page {
-    max-width: 64rem;
+    max-width: var(--wrap);
     margin: auto;
     padding: clamp(2rem, 6vw, 4.5rem) var(--gutter);
     overflow-wrap: anywhere;
@@ -304,6 +329,86 @@ player?.searchParams.set("autoplay", "false");
   .video-page__grid :global(.card) {
     display: block;
     width: auto;
+  }
+  .video-page__grid--programs > li {
+    scroll-margin-top: var(--space-8);
+  }
+  .video-finder {
+    display: grid;
+    gap: var(--space-4);
+    margin-top: var(--space-6);
+  }
+  .video-finder__field {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) auto;
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+  }
+  .video-finder label {
+    grid-column: 1 / -1;
+    font-weight: 700;
+  }
+  .video-finder input {
+    width: 100%;
+    min-height: var(--target-comfortable);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--color-field-edge);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-panel);
+    color: var(--text);
+    font: inherit;
+  }
+  .video-finder input:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset);
+  }
+  .video-finder p {
+    margin: 0;
+    color: var(--text-dim);
+  }
+  .video-finder nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .video-finder nav[hidden] {
+    display: none;
+  }
+  .video-finder nav a {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 2.5rem;
+    min-height: var(--target-comfortable);
+    padding: 0 var(--space-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  @media (scripting: none) {
+    .video-finder__field {
+      display: none;
+    }
+  }
+  @media (max-width: 40rem) {
+    .video-finder__field {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* A phone shows each program as a row, so the list is a third as long. */
+    .video-page__grid--programs :global(.card) {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-rows: auto 1fr;
+      column-gap: var(--space-4);
+    }
+    .video-page__grid--programs :global(.card__image) {
+      grid-row: 1 / -1;
+      align-self: start;
+    }
+    .video-page__grid--programs :global(.card__title--below) {
+      margin-top: 0;
+    }
   }
   .video-page__grid :global(.card__title--below),
   .video-page__grid :global(.card__meta) {

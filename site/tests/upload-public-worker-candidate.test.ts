@@ -62,7 +62,7 @@ it("projects the renderer seal into the Post candidate and private pair capabili
     enabled: true,
     authoritative: true,
     dataFigureVersion: 1,
-    electionResultsVersion: 2,
+    electionResultsVersion: 3,
     liveBlogVersion: 1,
     spanishPostVersion: 1,
     spotlightRouteVersion: 1,
@@ -72,7 +72,7 @@ it("projects the renderer seal into the Post candidate and private pair capabili
   expect(pageReaderVersion).toBe(seal.pageReaderVersion);
   expect(privatePairReaderCapabilities(sha).post).toEqual({
     dataFigureVersion: 1,
-    electionResultsVersion: 2,
+    electionResultsVersion: 3,
     liveBlogVersion: 1,
     spanishPostVersion: 1,
   });
