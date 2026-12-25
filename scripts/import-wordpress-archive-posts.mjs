@@ -137,18 +137,18 @@ async function storiesInPosts(firestore, source, stories, held, replaced) {
     stories.filter((story) => !importExclusion(story, null)),
     (story) => archiveTitleKey(storyTitle(story)),
   );
-  const pairs = labeled.docs
+  const fits = labeled.docs
     .filter((doc) => doc.data().publiclyVisible && !STORY_ID.test(doc.id) && !taken.has(doc.id))
     .flatMap((doc) => {
       const { title, date } = doc.data().published.metadata;
-      const near = (byTitle.get(archiveTitleKey(title)) ?? []).filter(
-        (story) => Math.abs(Date.parse(story.postDate?.slice(0, 10)) - Date.parse(date)) <= DAY,
-      );
-      const id = near.length === 1 && archivePostId(source, near[0].postId);
-      return id && !held.has(id) ? [[id, doc.id]] : [];
+      return (byTitle.get(archiveTitleKey(title)) ?? [])
+        .filter((story) => Math.abs(Date.parse(story.postDate?.slice(0, 10)) - Date.parse(date)) <= DAY)
+        .map((story) => [archivePostId(source, story.postId), doc.id]);
     });
-  const claims = Map.groupBy(pairs, ([id]) => id);
-  return new Map(pairs.filter(([id]) => claims.get(id).length === 1));
+  const [ofStory, ofPost] = [0, 1].map((side) => Map.groupBy(fits, (pair) => pair[side]));
+  return new Map(
+    fits.filter(([id, post]) => !held.has(id) && ofStory.get(id).length === 1 && ofPost.get(post).length === 1),
+  );
 }
 
 /**

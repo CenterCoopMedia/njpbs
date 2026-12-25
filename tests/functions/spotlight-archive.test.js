@@ -591,9 +591,9 @@ it("joins a story with the Post that staff published here with the label", async
   await post("other-title", { title: "Transit" });
   await post("removed", {}, { publiclyVisible: false });
   expect(await joins()).toEqual([]);
-  // Two stories fit, also when a load takes only one of them.
+  // Two stories fit one Post, and one of them also fits another Post. A load of one story does not decide it either.
   const twins = join(await mkdtemp(join(tmpdir(), "spotlight-twins-")), "twins.ndjson");
-  await writeChanged(twins, { 67: { title, postDate: "2020-05-01T12:00:00", postDateUtc: "2020-05-01T16:00:00Z" } });
+  await writeChanged(twins, { 67: { title, postDate: "2020-05-03T12:00:00", postDateUtc: "2020-05-03T16:00:00Z" } });
   await post("first", {});
   expect(await joins({ file: twins })).toEqual([]);
   expect(await joins({ file: twins, only: new Set(["62"]) })).toEqual([]);
