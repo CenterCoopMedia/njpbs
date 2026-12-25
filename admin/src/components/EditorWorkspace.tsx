@@ -69,13 +69,7 @@ import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { Button, InlineMessage, Panel, StatusLabel } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { EditorFormSkeleton, holdsVersionBand, VersionBandHold } from "./EditorSkeleton";
-import {
-  WorkspaceActions,
-  WorkspaceFeedback,
-  WorkspaceStatus,
-  WorkspaceTitle,
-  useWorkspaceActionsAvailable,
-} from "./WorkspaceActions";
+import { WorkspaceStatus, WorkspaceTitle, useWorkspaceActionsAvailable } from "./WorkspaceActions";
 import { canManageAuthorProfiles, canManageSettings, canSaveContent } from "../lib/access";
 import { adminPerf, registerAdminPerfEditorLeaseRelease } from "../lib/perf-receipts";
 import type { ExitSaveOutcome } from "../lib/exit-save";
@@ -1025,7 +1019,7 @@ function EditorWorkspaceContent({
       if (isSameSurface(value, surface) && surfaceHasDraft(value)) {
         pendingSnapshot.current = {
           key: snapshotKey,
-          write: () => syncWorkspaceSnapshot(value, editorLock.displacedBy ?? undefined),
+          write: () => syncWorkspaceSnapshot(value, editorLock.displacedBy),
         };
       } else {
         if (pendingSnapshot.current?.key === snapshotKey) pendingSnapshot.current = undefined;
@@ -1167,7 +1161,11 @@ function EditorWorkspaceContent({
     canSave && editorLockEnabled && !editorLock.lockUnavailable && !editorLock.ownsLock
       ? editorLock.yielded
         ? "You handed this record over. Take it back before saving."
-        : "Save is disabled until this tab reserves the editor."
+        : editorLock.blockingLock
+          ? editorLock.blockingLock.ownerId === editorLockActor?.id
+            ? "You are editing this somewhere else. Take it over here to save."
+            : `${editorLock.blockingLock.ownerName} is editing this. You can save here after they hand it over.`
+          : "You can save in a moment, when this is ready for you to edit."
       : undefined;
   // A clean tab may claim the lease inside a lifecycle action. Keep the action
   // available long enough to reach reserveEditorForSave; a real blocking lock,
@@ -1177,7 +1175,9 @@ function EditorWorkspaceContent({
   async function reserveEditorForSave() {
     if (!editorLockEnabled || editorLock.lockUnavailable || editorLock.ownsLock) return;
     if (await editorLock.reserveForSave()) return;
-    throw new Error("Another editing session reserved this content before the save began.");
+    throw new Error(
+      "This was opened for editing somewhere else before your save began. Your changes are still here and have not been saved.",
+    );
   }
 
   const restoreReceipt: RestoreReceiptHolder = useRef(null);
@@ -1225,7 +1225,7 @@ function EditorWorkspaceContent({
     };
   }, [discardRecoveryRef, recoveryStorage]);
 
-  function syncWorkspaceSnapshot(value: Surface, displacedBy?: string) {
+  function syncWorkspaceSnapshot(value: Surface, displacedBy: { name: string; self: boolean } | null = null) {
     const key = editorLockSurfaceKey(value);
     if (
       !recoveryStorage ||
@@ -1249,7 +1249,7 @@ function EditorWorkspaceContent({
       actorId: recoveryOwner,
       surfaceKey: key,
       label: labelForSurface(value),
-      displacedBy,
+      ...(displacedBy ? { displacedBy: displacedBy.name, displacedBySelf: displacedBy.self } : {}),
       savedAtMs: Date.now(),
       // Each dirty panel retains the version its changes were composed against.
       payload: { draft, metadataDraft },
@@ -1278,7 +1278,7 @@ function EditorWorkspaceContent({
     if (editorLock.displacedBy || (editorLock.ownsLock && previous && previous.displacedBy)) {
       // A lease change supersedes any queued label for this surface.
       pendingSnapshot.current = undefined;
-      syncWorkspaceSnapshot(activeSurfaceRef.current, editorLock.displacedBy ?? undefined);
+      syncWorkspaceSnapshot(activeSurfaceRef.current, editorLock.displacedBy);
     }
   }, [activeEditorLockSurfaceKey, editorLock.displacedBy, editorLock.ownsLock]);
 
@@ -2213,7 +2213,9 @@ function EditorWorkspaceContent({
       : surface.kind === "record" &&
         surface.record === "post" &&
         (surface.id === null || (recordLoad.status === "ready" && recordLoad.record.status === "draft"));
-  const autosave = useDraftAutosave({
+  // The save itself reports its result: the header says "Saving…" and "Draft saved", and a refused
+  // save keeps a floating notice open. A line above the editor moved the text under the cursor.
+  useDraftAutosave({
     identity: surfaceKey(surface),
     enabled:
       autoSaveEnabled &&
@@ -3832,17 +3834,6 @@ function EditorWorkspaceContent({
     >
       <section className="content-studio" aria-label="Content studio">
         {recordAwaited ? <VersionBandHold surface={surface} /> : null}
-        {autoSaveEnabled && autosave !== "idle" && !(autosave === "saved" && activeSurfaceDirty) ? (
-          <WorkspaceFeedback>
-            <p role="status">
-              {autosave === "saving"
-                ? "Saving draft…"
-                : autosave === "saved"
-                  ? "Draft autosaved."
-                  : "Autosave did not finish. Check the editor and save again."}
-            </p>
-          </WorkspaceFeedback>
-        ) : null}
         <div className="content-studio-layout">
           {!controlledSurface
             ? renderIsolatedSurfacePicker(surface, saving, selectIsolatedSurface, isSameSurface)
@@ -3875,7 +3866,7 @@ function EditorWorkspaceContent({
                   <div className="editor-loading">
                     <LoadingIndicator
                       label="Checking whether someone else is editing"
-                      stages={["Reading the editor lease for this surface", "Comparing it with your session"]}
+                      stages={["Looking up who has this open", "Comparing with your other tabs"]}
                     />
                   </div>
                 </>
@@ -3897,15 +3888,16 @@ function EditorWorkspaceContent({
                       saving,
                     })
                   ) : editorLockCanGateActiveEditor && activeSurfaceMayMutate && editorLock.lockUnavailable ? (
-                    <InlineMessage tone="warning" title="Editing presence is unavailable">
-                      The courtesy lock could not be checked. Version conflict protection still guards every save.
+                    <InlineMessage tone="warning" title="We cannot see whether someone else is editing this">
+                      You can still edit and save. If someone else saves first, you choose what to keep before anything
+                      is replaced.
                     </InlineMessage>
                   ) : editorLockCanGateActiveEditor && editorLock.yielded ? (
                     yieldedMessage(editorLock)
                   ) : editorLockClaimSlow && editorLock.staleLock ? (
-                    <InlineMessage tone="info" title="The previous editing session expired">
-                      Nobody has renewed that session, so this tab is reserving the record now. The existing version
-                      check still protects content saved from another session.
+                    <InlineMessage tone="info" title="Nobody is editing this any more">
+                      Whoever had this open has gone, so we are opening it for you to edit. Everything that was saved is
+                      still in the record.
                     </InlineMessage>
                   ) : editorLockClaiming ? (
                     <div
@@ -3914,8 +3906,8 @@ function EditorWorkspaceContent({
                       }
                     >
                       <LoadingIndicator
-                        label="Reserving this editor"
-                        stages={["Claiming the editor lease for your session", "Confirming no one else holds it"]}
+                        label="Opening this for you to edit"
+                        stages={["Showing others that you are editing this", "Checking that nobody else is"]}
                       />
                     </div>
                   ) : null}

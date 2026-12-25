@@ -73,6 +73,7 @@ import { contentSectionForPublicPage } from "../../../packages/content-core/src/
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
 import type { ExitSaveOutcome } from "../lib/exit-save";
 import { recordsEqual } from "../lib/record-equality";
+import { openedRecord } from "../lib/record-seed";
 import { can, hasCapability, type Principal } from "../../../packages/content-core/src/rbac";
 import type { PageDirectoryApi } from "./PagesDirectory";
 import { pageCompositionSeed } from "../../../packages/content-core/src/page-composition-seeds";
@@ -253,6 +254,8 @@ export function ContentTab({
       collection: "cmsPages" | "cmsPosts",
       id: string,
       proposal: Record<string, unknown> | ((document: Record<string, unknown>) => Record<string, unknown>),
+      // What a save of the unedited document sends. The review compares the draft with this.
+      unedited: (document: Record<string, unknown>) => Record<string, unknown>,
       loadedPage?: StoredPageContent,
     ) => {
       if (conflictReviewInFlight.current)
@@ -299,7 +302,7 @@ export function ContentTab({
           setConflictReview({
             title: String(document.title ?? document.name ?? "Untitled content"),
             version,
-            document,
+            document: unedited(document),
             proposed,
             kind: collection === "cmsPages" ? "page" : (document.type as RecordKind),
             pageId: id,
@@ -673,18 +676,25 @@ export function ContentTab({
       let unsavedMetadata = unsavedPageMetadata.current.get(pageId);
       let assertReviewActive: (() => void) | undefined;
       if (baseVersion === undefined && createOnly !== true) {
+        const pageSave = (document: Record<string, unknown>, edited?: AdminBlock[]) => {
+          const latest = storedPageContentFromDocument(pageId, document);
+          const shown = enforcePublicPageOwnership
+            ? editableBlocksForPublicPage(pageId, latest.blocks, latest.homeCompositionVersion)
+            : latest.blocks;
+          return pageBlocksSaveRequest({
+            pageId,
+            section,
+            blocks: edited ?? shown,
+            enforcePublicPageOwnership,
+            storedPage: latest,
+            unsavedMetadata: metadataMissingFromUntitledPage(pageId, document),
+          }).document;
+        };
         const reviewed = await reviewCurrentSaveVersion(
           "cmsPages",
           pageId,
-          (document) =>
-            pageBlocksSaveRequest({
-              pageId,
-              section,
-              blocks,
-              enforcePublicPageOwnership,
-              storedPage: storedPageContentFromDocument(pageId, document),
-              unsavedMetadata: metadataMissingFromUntitledPage(pageId, document),
-            }).document,
+          (document) => pageSave(document, blocks),
+          (document) => pageSave(document),
           storedPage,
         );
         baseVersion = reviewed.version;
@@ -728,13 +738,22 @@ export function ContentTab({
       }
       let assertReviewActive: (() => void) | undefined;
       if (baseVersion === undefined && createOnly !== true) {
+        const metadataSave = (values: Record<string, unknown>) => ({
+          ...pageMetadataSaveDocument(values),
+          ...(pageId !== "home" && typeof values.slug === "string" ? { slug: values.slug } : {}),
+        });
         const reviewed = await reviewCurrentSaveVersion(
           "cmsPages",
           pageId,
-          {
-            ...pageMetadataSaveDocument(metadata),
-            ...(pageId !== "home" && typeof metadata.slug === "string" ? { slug: metadata.slug } : {}),
-          },
+          metadataSave(metadata),
+          (document) =>
+            metadataSave(
+              openedRecord(
+                "page",
+                pageMetadataFromDocument(pageId, metadataDocumentWithSeed(pageId, document)),
+                pageId,
+              ),
+            ),
           storedPage,
         );
         baseVersion = reviewed.version;
@@ -1059,11 +1078,14 @@ export function ContentTab({
       const creating = typeof record.id !== "string";
       let assertReviewActive: (() => void) | undefined;
       if (options?.force && !creating) {
-        const proposal = recordSaveRequest(kind, record);
-        const reviewed = await reviewCurrentSaveVersion("cmsPosts", record.id as string, {
-          ...proposal.document,
-          ...(proposal.slug === undefined ? {} : { slug: proposal.slug }),
-        });
+        const id = record.id as string;
+        const recordSave = (values: Record<string, unknown>) => {
+          const request = recordSaveRequest(kind, values);
+          return { ...request.document, ...(request.slug === undefined ? {} : { slug: request.slug }) };
+        };
+        const reviewed = await reviewCurrentSaveVersion("cmsPosts", id, recordSave(record), (document) =>
+          recordSave(openedRecord(kind, normalizeEditorRecordDates(kind, { ...document, id }))),
+        );
         record = { ...record, version: reviewed.document.version };
         assertReviewActive = reviewed.assertActive;
       }

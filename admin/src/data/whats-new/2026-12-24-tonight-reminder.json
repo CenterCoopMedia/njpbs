@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "title": "A reminder for pages that say \"tonight\"",
+  "body": "After you publish a page that says \"today\" or \"tonight\" next to a date, Boardwalk asks if you want to set a time to hide it. It asks only when that section has no hide time.",
+  "prs": []
+}

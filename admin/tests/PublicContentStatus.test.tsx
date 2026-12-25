@@ -66,7 +66,7 @@ describe("public version evidence", () => {
     render(<PublishedVersionStatus collection="cmsPosts" documentId="post-one" workingVersion={30} contentVersion={30}
       publishedSourceVersion={29} publishedContentVersion={29} workingStatus="draft"
       documentBar={{ kind: "post", draftState: "saved" }} loadPublicationMetadata={false} watchPublicReceipts={false} />);
-    expect(screen.getByText("Captured draft")).toBeVisible();
+    expect(screen.getByText("Draft saved")).toBeVisible();
     expect(screen.queryByText("v29 live")).not.toBeInTheDocument();
   });
 

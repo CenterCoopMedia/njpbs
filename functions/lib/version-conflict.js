@@ -39,6 +39,8 @@ async function currentVersionChange({ firestore, collection, id, version, log })
     return {
       kind: kind ?? "changed",
       by: await staffName(firestore, row),
+      // The editor compares this with its own user: it can be the same person in another tab.
+      ...(typeof row.userId === "string" ? { byId: row.userId } : {}),
       ...(kind === "restored" && Number.isSafeInteger(row.sourceContentVersion)
         ? { restoredVersion: row.sourceContentVersion }
         : {}),

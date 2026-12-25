@@ -49,6 +49,9 @@ export interface EditorLockClient {
       // The store preserves its monotonic age only if the transaction reads that same unchanged
       // lease; a newer heartbeat is a fresh observation and resets normally.
       observedLock?: EditorLock;
+      // The same person's earlier session, whose page is known to be gone. The claim replaces that
+      // lease and no other.
+      endedSessionId?: string;
     },
   ) => Promise<EditorLockClaim>;
   heartbeat: (surfaceKey: string, actorId: string, sessionId: string) => Promise<boolean>;

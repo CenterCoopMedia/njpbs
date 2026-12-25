@@ -376,7 +376,7 @@ describe("author profile route", () => {
     );
 
     expect(
-      await screen.findByText(/Someone else changed this profile photo/),
+      await screen.findByText(/This profile photo changed while/),
     ).toBeInTheDocument();
     expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1);
   });
@@ -504,7 +504,7 @@ describe("author profile route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
     expect(
-      await screen.findByText("Someone else changed this profile"),
+      await screen.findByText("This profile changed after you opened it"),
     ).toBeInTheDocument();
 
     // Saving over it reads the stored version first, so the overwrite is deliberate
@@ -528,7 +528,7 @@ describe("author profile route", () => {
       );
     });
     expect(
-      screen.queryByText("Someone else changed this profile"),
+      screen.queryByText("This profile changed after you opened it"),
     ).not.toBeInTheDocument();
   });
 
@@ -586,7 +586,7 @@ describe("author profile route", () => {
 
     fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
-    await screen.findByText("Someone else changed this profile");
+    await screen.findByText("This profile changed after you opened it");
 
     finishUpload({
       success: true,
@@ -594,7 +594,7 @@ describe("author profile route", () => {
     });
     expect(await screen.findByText(/will be added when the save finishes/)).toBeInTheDocument();
     // The conflict stays, and the photo does not save over the other person's version.
-    expect(screen.getByText("Someone else changed this profile")).toBeInTheDocument();
+    expect(screen.getByText("This profile changed after you opened it")).toBeInTheDocument();
     expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1);
 
     // Leaving would drop the held photo, so the browser and the reload both ask first.

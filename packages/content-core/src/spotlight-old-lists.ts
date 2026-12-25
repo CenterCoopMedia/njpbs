@@ -82,6 +82,8 @@ export function oldListPath(
 ): { topic: string } | { tag: string } | { author: string } | { page: string } | null {
   const [, kind, names] = OLD_LIST_PATH.exec(path) ?? [];
   if (!names || path.length > 512) return null;
+  // The old site was the author of stories without the name of a person. The section page is their list here.
+  if (kind === "author" && /^nj-?spotlight$/.test(names)) return { page: "/njspotlight/" };
   if (kind === "author") return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(names) ? { author: names } : null;
   if (kind === "tag") {
     try {

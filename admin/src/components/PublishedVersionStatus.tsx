@@ -541,9 +541,7 @@ export function PublishedVersionStatus({
           : documentBar.draftState === "dirty"
             ? "Unsaved changes"
             : draft
-              ? documentBar.kind === "post"
-                ? "Captured draft"
-                : "Draft saved"
+              ? "Draft saved"
               : displayContentStatus(workingStatus);
     const live =
       publicState === "live" && typeof confirmedContentVersion === "number"

@@ -53,7 +53,7 @@ test("headline wraps as one single-line value with independent URL and browser u
   await summary.press("Control+z"); await expect(summary).toHaveValue(initialSummary);
   await summary.press("Control+y"); await expect(summary).toHaveValue("First line Second line");
   await summary.press("Enter");
-  await expect(page.locator(".editor-document-save-state")).toHaveText("Captured draft");
+  await expect(page.locator(".editor-document-save-state")).toHaveText("Draft saved");
   expect(await headline.evaluate(element => element.clientHeight >= element.scrollHeight - 1)).toBe(true);
 });
 

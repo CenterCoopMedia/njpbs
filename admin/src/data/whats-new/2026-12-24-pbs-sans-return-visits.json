@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Public pages show PBS Sans again",
+  "body": "The public site often showed a plain system font because the PBS Sans files arrived just after the page appeared. From the second page of a visit on, pages now start with PBS Sans.",
+  "prs": []
+}

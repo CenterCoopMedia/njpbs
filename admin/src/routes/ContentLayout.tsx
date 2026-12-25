@@ -347,7 +347,7 @@ export function ContentLayout() {
       <>
         <NotFoundBody
           heading="That content page doesn't exist"
-          message="This address isn't a content surface the editor can open. It may be mistyped."
+          message="The editor has no page or record at this address. It may be mistyped."
         >
           <Button onClick={() => navigate(canBrowsePages ? contentPagesPath() : contentLibraryPath())}>
             {canBrowsePages ? "Go to pages" : "Go to All content"}
