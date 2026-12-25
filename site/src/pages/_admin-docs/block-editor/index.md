@@ -346,6 +346,8 @@ divider that would then stand next to another divider also hides. **Preview**
 shows the page as readers see it now. To show the section again, open **Hide
 after…**, select **Remove time** or choose a later time, and publish.
 
+- After you publish or schedule a page, Boardwalk asks if you want to set a hide
+  time when a paragraph or heading has "today" or "tonight" and a date.
 - For content inside a row, set the time on the row. Remove the time of a section
   before you move it into a row.
 - Only people who can publish can change the hide time of custom HTML.
