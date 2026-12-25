@@ -1,5 +1,6 @@
 import { withUnavailableReason } from "./public-unavailable-reason";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { archiveOrganization } from "../../packages/content-core/src/archive-authors";
 import { oldStoryPath } from "../../packages/content-core/src/spotlight-archive-paths";
 import { oldListPath, oldPageStandIn } from "../../packages/content-core/src/spotlight-old-lists";
 
@@ -42,8 +43,8 @@ async function newPath(
   const storyPath = oldStoryPath(pathname);
   if (storyPath) {
     const slug = await storyAt(SENT_ON.get(storyPath) ?? storyPath);
-    // The feed of the podcasts looks like the address of a story.
-    if (slug || !section) return slug && `/njspotlight/${slug}/`;
+    // The feed of the podcasts and the list of a day look like the address of a story.
+    if (slug) return `/njspotlight/${slug}/`;
   }
   // A tag can have the name "feed" itself.
   const whole = oldListPath(pathname);
@@ -69,7 +70,10 @@ async function newPath(
     const path = `/authors/${list.author}/`;
     const author = (await readAuthor(path)) as { moved?: string; temporary?: true } | null;
     // A temporary move belongs to a staff page, which answers at its own address.
-    return author && (author.temporary ? path : (author.moved ?? path));
+    if (author) return author.temporary ? path : (author.moved ?? path);
+    // An organization has no page. The search finds its name in the bylines.
+    const name = archiveOrganization(list.author);
+    return name ? `/search/spotlight-archive/?q=${encodeURIComponent(`"${name}"`)}` : null;
   }
   const topic = "topic" in list ? list.topic : await topicOfTag(list.tag);
   return topic && `/njspotlight/topics/${topic}/${isFeed ? "feed/" : ""}`;
@@ -97,7 +101,7 @@ export async function oldLinkResponse(
   try {
     const path = await newPath(pathname, readers);
     if (!path) return null;
-    headers.set("location", `${path}${search}`);
+    headers.set("location", `${path}${path.includes("?") ? search.replace("?", "&") : search}`);
     return new Response(null, { status: 301, headers });
   } catch {
     // The page may exist, so a "not found" answer would be wrong.

@@ -398,12 +398,12 @@ export function linkIndex({ stories, archive = stories, slugs, media, lookup, ol
         if (path) return `${path}${page.hash}`;
       }
       // Our site knows the sections, tags and authors of the old site by their old paths.
-      const { hostname, pathname } = URL.canParse(href) ? new URL(href) : {};
+      const { hostname, pathname, search } = URL.canParse(href) ? new URL(href) : {};
       // The site before 2020 named a file by a short address, which WordPress kept as the guid of the file.
       // Some files were lost before WordPress. `oldFiles` has their copy in a web archive, or null for no copy.
       const guid = FIRST_SITE.test(hostname) && /^\/assets\/\d+\/\d+\/\d+/.exec(pathname)?.[0];
       if (guid) return media.find(lookup.byGuid(guid)?.attachmentUrl ?? "")?.publicUrl ?? oldFiles.get(guid);
-      if (OLD_SITE.test(hostname) && oldListPath(pathname)) return pathname;
+      if (OLD_SITE.test(hostname) && oldListPath(pathname)) return `${pathname}${search}`;
       // One old link ends with a quotation mark that is not part of the file name.
       return /\/wp-content\/uploads\//.test(href) ? media.find(href.replace(/%22$/, ""))?.publicUrl : undefined;
     },
