@@ -24,7 +24,8 @@ export interface UploadDialogResult {
  * A surface that needs the uploaded files back, such as a post editor picker. Each scope takes one
  * kind of file and refuses the rest. The dialog stays open until the batch ends. `onUploaded` is
  * called once, with every asset that uploaded: when the whole batch has uploaded, or, after a
- * partial batch, when staff close the dialog (discarding the files that failed). A reused asset
+ * partial batch, when staff close the dialog (discarding the files that failed). A video that still
+ * runs then goes on in the Uploads list, and `landedVideos` reports its end. A reused asset
  * carries the details typed for its file, when they could be saved. Its files count as unsaved
  * work until they upload, so leaving the page warns.
  */

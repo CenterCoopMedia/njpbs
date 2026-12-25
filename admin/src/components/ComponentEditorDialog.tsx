@@ -6,6 +6,7 @@ import { Button } from "./ui/Primitives";
 import { Icon } from "./ui/Icon";
 import { ActionControl } from "./ui/ActionControl";
 import { EditorOverlayOwner } from "./EditorOverlayOwner";
+import { lostModality, raiseDialog } from "../lib/raise-dialog";
 export { useOverlayOwner } from "./EditorOverlayOwner";
 import "./ComponentEditorDialog.css";
 import "./ComponentPhonePreview.css";
@@ -265,19 +266,16 @@ function ComponentEditorDialogContent({
         if (variant === "media" && target && dialog.contains(target)) target.setAttribute("autofocus", "");
         dialog.showModal();
         if (target instanceof HTMLElement && dialog.contains(target)) target.focus();
-      } else if (typeof CSS !== "undefined" && CSS.supports?.("selector(:modal)") && !dialog.matches(":modal")) {
+      } else if (lostModality(dialog)) {
         // Moving a row's existing DOM host removes its dialog from the top layer
         // without clearing `open`. Restore modality without replacing the editor.
         const innerFocus = dialog.contains(document.activeElement) ? focusedElement() : null;
         // A dialog nested inside this one (a chooser over its editor) was raised before this
         // one, since child effects run first; raise it again so it stays on top.
-        const nested = [...dialog.querySelectorAll("dialog")].filter((child) => child.open);
-        dialog.close();
-        dialog.showModal();
-        for (const child of nested) {
-          child.close();
-          child.showModal();
-        }
+        raiseDialog(
+          dialog,
+          [...dialog.querySelectorAll("dialog")].filter((child) => child.open),
+        );
         if (innerFocus?.isConnected) innerFocus.focus({ preventScroll: true });
       }
     } else {

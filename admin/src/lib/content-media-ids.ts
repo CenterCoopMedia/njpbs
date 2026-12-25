@@ -25,11 +25,18 @@ function addAssetIds(ids: Set<string>, value: unknown): void {
   }
 }
 
+/** The files of one block. A video in a scroll story step is in the video library, which has no such count. */
+function countedData({ type, data }: AdminBlock): unknown {
+  if (!COUNTED_BLOCKS.has(type)) return { assetId: data.backgroundImageAssetId };
+  if (type === "scroll_story" && Array.isArray(data.steps)) return data.steps.map(({ assetId }) => ({ assetId }));
+  return data;
+}
+
 /** The different library files one post or page uses, in its blocks and its fields, in a stable order. */
 export function contentMediaIds(blocks: readonly AdminBlock[], fields: Record<string, unknown> = {}): string[] {
   const ids = new Set<string>();
   for (const block of blocks) {
-    addAssetIds(ids, COUNTED_BLOCKS.has(block.type) ? block.data : { assetId: block.data.backgroundImageAssetId });
+    addAssetIds(ids, countedData(block));
   }
   addAssetIds(ids, [
     fields.social,
