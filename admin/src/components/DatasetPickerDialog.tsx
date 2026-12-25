@@ -25,6 +25,7 @@ interface Candidate {
 
 function availability(record: DatasetSummary): { available: boolean; label: string } {
   if (record.archived) return { available: false, label: "Archived. This dataset cannot be selected." };
+  if (record.kind === "table") return { available: false, label: "Table. A data figure shows one measure." };
   if (!record.approvedReleaseId) {
     return record.canApprove
       ? { available: true, label: "Draft. Your choice approves this version." }

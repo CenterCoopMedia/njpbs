@@ -17,8 +17,12 @@ export const DATA_TABLE_FIELD_LIMITS = Object.freeze({
   sourceHref: 2000,
 } as const);
 
-/** CSV with quoted commas, escaped quotes and quoted newlines. No formulas execute. */
-function csvRows(csv: string, preserveCellText = false): string[][] {
+/** CSV with quoted commas, escaped quotes and quoted newlines. No formulas execute. `maxRows` counts the header row. */
+export function csvRows(
+  csv: string,
+  preserveCellText = false,
+  { maxColumns = 12, maxRows = 101 }: { maxColumns?: number; maxRows?: number } = {},
+): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -53,13 +57,13 @@ function csvRows(csv: string, preserveCellText = false): string[][] {
     row.push(preserveCellText ? cell : cell.trim());
     cell = "";
     closedQuote = false;
-    if (row.length > 12) throw new Error("Use at most 12 columns.");
+    if (row.length > maxColumns) throw new Error(`Use at most ${maxColumns} columns.`);
     if (newline) {
       rows.push(row);
       row = [];
       if (char === "\r" && csv[i + 1] === "\n") i += 1;
     }
-    if (rows.length > 101) throw new Error("Use at most 100 data rows.");
+    if (rows.length > maxRows) throw new Error(`Use at most ${(maxRows - 1).toLocaleString("en-US")} data rows.`);
   }
   if (quoted) throw new Error("Close the quotation marks in the CSV.");
   if (cell || closedQuote || row.length) {

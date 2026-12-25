@@ -64,6 +64,7 @@ import {
 import {
   datasetReleaseDownloadable,
   isDatasetDownloadRequest,
+  isPublicTableRelease,
   isDatasetList,
   type DatasetDownloadRequest,
   type DatasetListEntry,
@@ -474,13 +475,14 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     const value = (await boundedJson(response, 1024 * 1024)) as { kind?: unknown; projection?: unknown };
     if (value?.kind === "missing" || value?.kind === "gone") return { kind: value.kind };
     const projection = value?.projection;
+    const table = isPublicTableRelease(projection);
     if (
       value?.kind !== "download" ||
-      !isDatasetPublicProjection(projection) ||
+      !(table || isDatasetPublicProjection(projection)) ||
       projection.datasetId !== request.datasetId ||
       (request.releaseId !== null && projection.releaseId !== request.releaseId) ||
       (request.revision !== null && projection.revision !== request.revision) ||
-      !datasetReleaseDownloadable(projection.release.reuse)
+      !datasetReleaseDownloadable(table ? projection.reuse : projection.release.reuse)
     )
       throw new PublicContentRpcError("Invalid dataset download reply");
     return { kind: "download", projection };

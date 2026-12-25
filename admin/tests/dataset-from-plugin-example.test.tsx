@@ -1,10 +1,14 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 import ConnectedDatasetLibrary, { DatasetLibraryDialog } from "../src/components/DatasetLibraryDialog";
+import { ContentQuickActionsBoundary, useContentQuickEditGuard } from "../src/context/ContentQuickActionsContext";
 import { datasetApi } from "../src/lib/datasets";
+import { emptyDatasetTableRelease } from "../../packages/content-core/src/datasets";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import templateFeed from "../../tests/fixtures/plugins/electricity-feed.json";
+// @ts-expect-error The shared fixture is plain JavaScript.
+import { datasetTable, TOWN_CSV } from "../../tests/fixtures/dataset-table.js";
 
 const publisher: Principal = { id: "pu", grants: [{ role: "editor", tier: "publisher" }] };
 const mocks = vi.hoisted(() => ({ post: vi.fn(), getIdToken: async () => "token" }));
@@ -400,4 +404,104 @@ it("shows an approver what a saved correction changes, and hides the table for a
   openReleases("review", { ...latestRelease, value: 5 });
   expect(await screen.findByLabelText("Dataset title")).toBeVisible();
   expect(screen.queryByRole("region", { name: "Changed values" })).toBeNull();
+});
+
+it("forgets the last file when the next release of a table starts", async () => {
+  let record = { id: "tax", title: "Tax", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined }, workingReleaseId: "r1", approvedReleaseId: null as string | null,
+    version: 1, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action === "release") return { release: record.workingRelease };
+    if (body.action === "save") record = { ...record, workingRelease: JSON.parse(JSON.stringify(body.release)), version: record.version + 1 };
+    if (body.action === "approve") record = { ...record, state: "approved", approvedReleaseId: "r1", version: record.version + 1 };
+    return { dataset: record, useCount: 0, affectedUseCount: 0, uses: [] };
+  });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  await screen.findByLabelText("Table title");
+  const file = new File([TOWN_CSV], "towns.csv");
+  Object.defineProperty(file, "text", { value: async () => TOWN_CSV });
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
+  expect(await screen.findByRole("button", { name: "Read the rows" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Approve release" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start next reporting release" })).toBeEnabled());
+  expect(screen.getByText("This table is ready for a lookup on a page. No page shows it yet.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Start next reporting release" }));
+  expect(await screen.findByText("The table has no rows.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Read the rows" })).toBeNull();
+  expect(screen.getByText("The changes show here after you choose a file.")).toBeInTheDocument();
+});
+
+it("holds a save while a table file is read", async () => {
+  const record = { id: "tax", title: "Tax", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined }, workingReleaseId: "r1", approvedReleaseId: null,
+    version: 1, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async () => ({ dataset: record, useCount: 0, affectedUseCount: 0, uses: [] }));
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  fireEvent.change(await screen.findByLabelText("Table title"), { target: { value: "Tax by town" } });
+  let finish: (text: string) => void = () => {};
+  const file = new File([""], "towns.csv");
+  Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled());
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  await new Promise((resolve) => setTimeout(resolve));
+  finish(TOWN_CSV);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled());
+  expect(screen.getByText(/^The table has 3 rows/)).toBeInTheDocument();
+});
+
+it("lets a person who cannot edit a table try to read the approved release again", async () => {
+  let reads = 0;
+  const record = { id: "tax", title: "Tax", workingRelease: datasetTable(), workingReleaseId: "r2", approvedReleaseId: "r1",
+    version: 3, state: "draft", archived: false, canEdit: false, canApprove: false };
+  mocks.post.mockImplementation(async (_name, _token, body) => {
+    if (body.action !== "release") return { dataset: record, useCount: 0, affectedUseCount: 0, uses: [] };
+    reads += 1;
+    if (reads === 1) throw new Error("No answer.");
+    return { release: datasetTable() };
+  });
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ConnectedDatasetLibrary principal={publisher} /> }], {
+    initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled());
+  expect(screen.getByLabelText("Table title")).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("The rows and columns are the same.")).toBeInTheDocument();
+});
+
+const refused = TOWN_CSV.replace("Average Value", "Mean value");
+const columnless = { ...emptyDatasetTableRelease(), label: "Tax" };
+it.each([
+  ["the file fills the table", TOWN_CSV, "saved", false, {}],
+  ["the file is refused", refused, "failed", false, {}],
+  ["the file is refused before the answer", refused, "failed", true, {}],
+  ["the columns are not chosen yet", TOWN_CSV, "failed", true, columnless],
+])("waits for a table file before a save made to leave: %s", async (_name, csv, outcome, early, changes) => {
+  const record = { id: "tax", title: "Tax", workingRelease: { ...datasetTable(), rows: [], groups: undefined, total: undefined, ...changes }, workingReleaseId: "r1", approvedReleaseId: null,
+    version: 1, state: "draft", archived: false, canEdit: true, canApprove: true };
+  mocks.post.mockImplementation(async () => ({ dataset: record, useCount: 0, affectedUseCount: 0, uses: [] }));
+  let guard!: ReturnType<typeof useContentQuickEditGuard>;
+  const Guard = () => ((guard = useContentQuickEditGuard()), null);
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: (
+    <ContentQuickActionsBoundary value={null}><Guard /><ConnectedDatasetLibrary principal={publisher} /></ContentQuickActionsBoundary>
+  ) }], { initialEntries: ["/content/library?panel=datasets&dataset=tax"] })} />);
+  await waitFor(() => expect(screen.getByLabelText("Table title")).toBeEnabled());
+  let finish: (text: string) => void = () => {};
+  const file = new File([""], "towns.csv");
+  Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve) => (finish = resolve)) });
+  expect(guard.dirty).toBe(false);
+  fireEvent.change(screen.getByLabelText("Choose a CSV file", { selector: "input" }), { target: { files: [file] } });
+  expect(guard.dirty).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve));
+  if (early) {
+    await act(async () => finish(csv));
+    expect(guard.dirty).toBe(true);
+  }
+  const left = guard.save();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(actions()).not.toContain("save");
+  if (!early) finish(csv);
+  expect(await left).toEqual({ status: outcome });
+  const saves = mocks.post.mock.calls.filter(([, , body]) => body.action === "save");
+  expect(saves.map(([, , body]) => body.release.rows.length)).toEqual(outcome === "saved" ? [3] : []);
 });
