@@ -62,7 +62,7 @@ it("election filter control edges meet the 3:1 non-text contrast requirement", (
   const rule = resultsStyleSource.match(/\.election-results__filters :is\(input, select\)\s*\{([^}]+)\}/)?.[1] ?? "";
   const borderToken = rule.match(/border:\s*1px solid var\((--[\w-]+)\)/)?.[1];
   expect(borderToken).toBeTruthy();
-  const border = resultsStyleSource.match(new RegExp(`${borderToken}:\\s*(#[0-9a-fA-F]+);`))?.[1] ?? "";
+  const border = token(resultsStyleSource.match(new RegExp(`${borderToken}:\\s*var\\(--([\\w-]+)\\);`))?.[1] ?? "");
   expect(border).toMatch(/^#/);
   for (const surface of ["#ffffff", token("color-nj-decides-paper")]) {
     expect(contrastRatio(border, surface)).toBeGreaterThanOrEqual(3);
@@ -503,7 +503,7 @@ describe("theme maps set every role for both themes", () => {
   }));
   const rolesOf = (match: (selector: string) => boolean) => rules.find((rule) => match(rule.selector))!.roles;
   const dark = rolesOf((selector) => selector.startsWith('html:not([data-theme="light"])'));
-  const light = rolesOf((selector) => selector === 'html[data-theme="light"]');
+  const light = rolesOf((selector) => selector.startsWith('html[data-theme="light"],'));
 
   it("names the same roles in both maps", () => {
     expect([...light.keys()].sort()).toEqual([...dark.keys()].sort());
@@ -517,6 +517,13 @@ describe("theme maps set every role for both themes", () => {
       .filter(Boolean);
     expect(lists).toHaveLength(3);
     expect(new Set(lists).size).toBe(1);
+  });
+
+  // The blocks printed on white read the light map in dark mode: a heading that a
+  // Post colors with --text stays dark on the paper.
+  it("keeps the paper frame light in each rule that sets theme colors", () => {
+    const paper = rules.filter((rule) => rule.selector.includes(":where(.election-results:not(.election-map))"));
+    expect(paper).toHaveLength(3);
   });
 
   const navy = rolesOf((selector) => /^html\[data-theme="light"\] :is\(/.test(selector));

@@ -78,7 +78,7 @@
   width: 100%;
   height: var(--embed-height);
   border: 0;
-  background: #fff;
+  background: var(--color-paper);
 }
 
 .cms-data-figure__embed--small {

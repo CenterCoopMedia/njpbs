@@ -383,7 +383,9 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
     padding: clamp(1.25rem, 2.5vw, 1.75rem);
     border: 1px solid var(--line);
     border-radius: var(--radius-accent);
-    background: linear-gradient(150deg, rgba(77, 94, 232, 0.12), transparent 55%), var(--color-surface-panel);
+    background:
+      linear-gradient(150deg, color-mix(in srgb, var(--pbs-blue-bright) 12%, transparent), transparent 55%),
+      var(--color-surface-panel);
   }
 
   .post-index__browse-kicker {

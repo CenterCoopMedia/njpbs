@@ -65,7 +65,7 @@ const { title, items } = Astro.props as Props;
 
   .post-index-browse-group a:hover {
     color: var(--text);
-    background: rgba(255, 255, 255, 0.06);
+    background: color-mix(in srgb, var(--color-tint) 6%, transparent);
   }
 
   .post-index-browse-group a:focus-visible {

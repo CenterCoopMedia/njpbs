@@ -5,8 +5,8 @@
   overflow: hidden;
   border-bottom: 1px solid var(--line);
   background:
-    radial-gradient(68% 130% at 88% -14%, rgba(77, 94, 232, 0.42), transparent 63%),
-    radial-gradient(70% 105% at 2% 112%, rgba(0, 172, 0, 0.13), transparent 68%),
+    radial-gradient(68% 130% at 88% -14%, color-mix(in srgb, var(--pbs-blue-bright) 42%, transparent), transparent 63%),
+    radial-gradient(70% 105% at 2% 112%, color-mix(in srgb, var(--color-nj-green) 13%, transparent), transparent 68%),
     linear-gradient(148deg, var(--bg-1), var(--bg-0));
 }
 

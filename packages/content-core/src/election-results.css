@@ -1,18 +1,18 @@
 .election-results {
-  --results-navy: var(--color-nj-decides-navy, #011375);
-  --results-red: var(--color-nj-decides-red, #840000);
+  --results-navy: var(--color-nj-decides-navy);
+  --results-red: var(--color-nj-decides-red);
   --results-font: var(--font-nj-decides, "PBS Sans", sans-serif);
-  --results-paper: var(--color-nj-decides-field, #f2f4f7);
-  --results-surface: var(--color-nj-decides-paper, #fff);
-  --results-text: var(--color-nj-decides-ink, #172033);
+  --results-paper: var(--color-nj-decides-field);
+  --results-surface: var(--color-nj-decides-paper);
+  --results-text: var(--color-nj-decides-ink);
   --results-ink: var(--results-text);
-  --results-muted: #4b5563;
-  --results-border: #cbd1da;
+  --results-muted: var(--color-results-muted);
+  --results-border: var(--color-results-border);
   --results-focus: var(--results-navy);
-  --results-action: var(--color-nj-decides-link, #011375);
-  --results-photo-surface: #e3e7ed;
-  --results-neutral: #334155;
-  --results-called: var(--progress-track, #183126);
+  --results-action: var(--color-nj-decides-link);
+  --results-photo-surface: var(--color-results-photo-surface);
+  --results-neutral: var(--color-results-neutral);
+  --results-called: var(--progress-track);
   --color-link: var(--results-action);
   display: grid;
   gap: 1.5rem;
@@ -400,7 +400,7 @@
   width: 1.5rem;
   height: 1.5rem;
   background: var(--results-called);
-  color: var(--color-white, #fff);
+  color: var(--color-white);
   border-radius: 0.15rem;
 }
 .election-results__winner-check svg {

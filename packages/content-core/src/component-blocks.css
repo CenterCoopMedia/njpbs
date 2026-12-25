@@ -30,7 +30,7 @@
     inset-inline-end: 0;
     width: 33.333%;
     opacity: 0.45;
-    mask-image: linear-gradient(to right, transparent, black 45%);
+    mask-image: linear-gradient(to right, transparent, var(--color-black) 45%);
     pointer-events: none;
     overflow: hidden;
   }

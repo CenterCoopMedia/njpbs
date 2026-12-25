@@ -1,6 +1,5 @@
 /* Scoped kit styles serve the public renderer and the staff preview. */
 .nj-decides-band {
-  --color-nj-decides-paper: white;
   position: relative;
   isolation: isolate;
   display: grid;

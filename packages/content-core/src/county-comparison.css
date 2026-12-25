@@ -1,9 +1,9 @@
 .county-comparison {
-  --color-link: var(--color-nj-decides-link, #011375);
-  color: var(--color-nj-decides-ink, #172033);
-  background: var(--color-nj-decides-paper, #fff);
+  --color-link: var(--color-nj-decides-link);
+  color: var(--color-nj-decides-ink);
+  background: var(--color-nj-decides-paper);
   padding: 1.25rem;
-  border: 1px solid var(--color-light-line-strong, #b9c2e6);
+  border: 1px solid var(--color-light-line-strong);
   border-radius: var(--radius-md, 0.5rem);
   min-width: 0;
   container-type: inline-size;
@@ -40,7 +40,7 @@
 .county-comparison__map figcaption,
 .cms-block.cms-block--county_comparison .county-comparison__map figcaption {
   font-weight: 700;
-  color: var(--color-nj-decides-ink, #172033);
+  color: var(--color-nj-decides-ink);
 }
 .county-comparison__map p {
   font-size: 0.875rem;
@@ -51,27 +51,27 @@
   max-height: 34rem;
 }
 .county-comparison__county {
-  stroke: var(--color-nj-decides-paper, #fff);
+  stroke: var(--color-nj-decides-paper);
   stroke-width: 1.5;
 }
 .county-comparison__county--democratic {
-  fill: var(--color-nj-decides-navy, #011375);
-  background: var(--color-nj-decides-navy, #011375);
+  fill: var(--color-nj-decides-navy);
+  background: var(--color-nj-decides-navy);
 }
 .county-comparison__county--democratic-close {
-  fill: #89adc9;
-  background: #89adc9;
+  fill: var(--color-results-lean-democratic);
+  background: var(--color-results-lean-democratic);
 }
 .county-comparison__county--republican-close {
-  fill: #e7a399;
-  background: #e7a399;
+  fill: var(--color-results-lean-republican);
+  background: var(--color-results-lean-republican);
 }
 .county-comparison__county--republican {
-  fill: var(--color-nj-decides-red, #840000);
-  background: var(--color-nj-decides-red, #840000);
+  fill: var(--color-nj-decides-red);
+  background: var(--color-nj-decides-red);
 }
 .county-comparison__map a:is(:hover, :focus) path {
-  stroke: var(--color-nj-decides-ink, #172033);
+  stroke: var(--color-nj-decides-ink);
   stroke-width: 5;
 }
 .county-comparison__legend {
@@ -114,11 +114,11 @@
 .county-comparison :is(th, td) {
   padding: 0.65rem 0.5rem;
   text-align: left;
-  border-bottom: 1px solid var(--color-light-line-strong, #b9c2e6);
+  border-bottom: 1px solid var(--color-light-line-strong);
   vertical-align: top;
 }
 .county-comparison thead th {
-  background: var(--color-nj-decides-field, #f2f4f7);
+  background: var(--color-nj-decides-field);
 }
 .county-comparison small {
   display: block;
@@ -127,10 +127,10 @@
 }
 .county-comparison tfoot {
   font-weight: 700;
-  background: var(--color-nj-decides-field, #f2f4f7);
+  background: var(--color-nj-decides-field);
 }
 .county-comparison tr:target {
-  outline: 3px solid var(--color-nj-decides-navy, #011375);
+  outline: 3px solid var(--color-nj-decides-navy);
   outline-offset: -3px;
 }
 .county-comparison button {
@@ -152,7 +152,7 @@
   margin-top: 0.4rem;
 }
 .county-comparison__dot path {
-  stroke: var(--color-light-line-strong, #b9c2e6);
+  stroke: var(--color-light-line-strong);
   fill: none;
 }
 .county-comparison__dot circle {
@@ -172,7 +172,7 @@
   font-size: 0.875rem;
 }
 .county-comparison :is(button, a, summary, [tabindex]):focus-visible {
-  outline: 3px solid var(--color-nj-decides-navy, #011375);
+  outline: 3px solid var(--color-nj-decides-navy);
   outline-offset: 3px;
 }
 @media (max-width: 800px) {
@@ -203,13 +203,13 @@
 }
 
 .county-comparison a {
-  color: var(--color-nj-decides-link, #011375);
+  color: var(--color-nj-decides-link);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
 .cms-block--county_comparison .county-comparison a:hover {
-  color: var(--color-nj-decides-link, #011375);
+  color: var(--color-nj-decides-link);
   text-decoration-thickness: 2px;
 }
 

@@ -3,7 +3,11 @@
 .announcement {
   background: var(
     --announcement-background,
-    linear-gradient(180deg, rgba(38, 56, 196, 0.22), rgba(38, 56, 196, 0.08)),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--pbs-blue) 22%, transparent),
+      color-mix(in srgb, var(--pbs-blue) 8%, transparent)
+    ),
     var(--color-announcement-surface)
   );
   border-bottom: 1px solid var(--line);

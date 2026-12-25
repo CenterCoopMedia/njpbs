@@ -2,7 +2,7 @@
   min-width: 0;
   max-width: 100%;
   contain: inline-size;
-  color: var(--color-text-on-surface, #172033);
+  color: var(--color-text-on-surface);
 }
 .cms-data-table [hidden] {
   display: none !important;
@@ -10,7 +10,7 @@
 .cms-data-table .cms-data-table__scroll {
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--color-border-strong, #bac4d4);
+  border: 1px solid var(--color-border-strong);
 }
 .cms-data-table .cms-data-table__scroll table {
   display: table;
@@ -29,7 +29,7 @@
 }
 .cms-data-table :is(th, td) {
   padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--color-border, #d6deea);
+  border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -37,7 +37,7 @@
   max-width: 28rem;
 }
 .cms-data-table th {
-  background: var(--color-surface-panel, #f1f4f8);
+  background: var(--color-surface-panel);
 }
 .cms-data-table th button {
   color: inherit;
@@ -67,14 +67,14 @@
   width: 100%;
   box-sizing: border-box;
   padding: 0.7rem;
-  border: 1px solid var(--color-border-strong, #bac4d4);
+  border: 1px solid var(--color-border-strong);
   border-radius: 3px;
-  background: var(--color-surface-page, #fff);
+  background: var(--color-surface-page);
   color: inherit;
   font: inherit;
 }
 .cms-data-table :is(button, input, [tabindex]):focus-visible {
-  outline: var(--focus-outline, 3px solid #284bff);
+  outline: var(--focus-outline);
   outline-offset: 3px;
 }
 .cms-data-table .cms-data-table__source,
