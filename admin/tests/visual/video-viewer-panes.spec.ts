@@ -514,6 +514,16 @@ for (const width of [1280, 390]) {
     const reload = notices.getByRole("button", { name: "Reload details", exact: true });
     await expect(reload).toBeInViewport();
     await reload.click();
+    // The question holds the typed title. Escape closes only the question, and the viewer stays open.
+    const question = page.getByRole("dialog", { name: "Load the saved version?", exact: true });
+    await expect(question.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
+    await expect(question.getByRole("textbox", { name: "Your unsaved text", exact: true })).toHaveValue("A local draft that conflicts");
+    await expect(question.getByRole("button", { name: "Load the saved version", exact: true })).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(question).toHaveCount(0);
+    await expect(reload).toBeFocused();
+    await reload.click();
+    await question.getByRole("button", { name: "Load the saved version", exact: true }).click();
     await watch(page);
     await page.getByRole("tab", { name: "Details", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Newer server title");
