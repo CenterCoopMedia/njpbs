@@ -1836,8 +1836,8 @@ describe("BlockEditor component fields", () => {
     expect(screen.getByRole("button", { name: "Add 2 images" })).toBeEnabled();
   });
 
-  it("says how many images a gallery on a page holds when it is full", () => {
-    const images = Array.from({ length: 12 }, (_, index) => ({ assetId: `photo-${index}`, itemId: `item-${index}` }));
+  it("says how many images a gallery holds when it is full", () => {
+    const images = Array.from({ length: 100 }, (_, index) => ({ assetId: `photo-${index}`, itemId: `item-${index}` }));
     render(
       <BlockEditor
         section="home"
@@ -1845,11 +1845,10 @@ describe("BlockEditor component fields", () => {
         loadMedia={vi.fn()}
       />,
     );
-    editBlock("Edit image gallery 1");
-    expect(screen.getByRole("button", { name: "Add images" })).toBeDisabled();
-    expect(
-      screen.getByText(/A gallery on a page holds 12 images\. A gallery in a post holds 100\./),
-    ).toBeVisible();
+    // A role query computes the name of every control of the 100 images, which takes seconds.
+    fireEvent.click(document.querySelector('[aria-label="Edit image gallery 1"]')!);
+    expect(screen.getByText("Add images").closest("button")).toBeDisabled();
+    expect(screen.getByText(/A gallery holds 100 images\./)).toBeVisible();
   });
 
   it("offers the same chooser upload path for a Post gallery image", async () => {
