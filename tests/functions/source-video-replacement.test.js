@@ -1602,6 +1602,24 @@ describe("a new viewing copy of the same original", () => {
     } finally { providers.close(); }
   });
 
+  it("keeps the approved captions, because the original file is the same", async () => {
+    const providers = publicCopyProviders();
+    try {
+      const { objectVersionId } = (await assetRef().get()).data(), media = await providers.seed((await assetRef().get()).data());
+      const captions = [{ url: `https://media.njpbs.org/cms-media/video/${assetId}/${"d".repeat(64)}.vtt`, language: "en-US" }];
+      const captionSources = { originalVersionId: objectVersionId, languages: { "en-US": { approvedAt: "2026-10-08T12:00:00.000Z" } } };
+      const publicRef = db.doc(`cmsPublicVideos/${assetId}`);
+      await publicRef.set({ schemaVersion: 1, media: { ...media, captions }, captionSources });
+      await request(); await processPreview(); await promoteChosen(providers.prepareCopy);
+      const record = (await publicRef.get()).data();
+      expect(record.media.url).not.toBe(media.url);
+      expect(record).toMatchObject({ media: { captions }, captionSources });
+      // Their addresses are in use, so neither the 14 days nor a withdrawal ends them.
+      expect((await retiredCopies()).map(row => row.urls)).toEqual([[media.url, media.posterUrl]]);
+      expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
+    } finally { providers.close(); }
+  });
+
   it("keeps a replaced file restorable: undo the viewing copy first, then the file", async () => {
     const original = (await assetRef().get()).data();
     const { current: replaced } = await replace(); clock++;
@@ -1668,6 +1686,8 @@ describe("the public copy that a replacement leaves behind", () => {
     await postRef().set(post(await media()));
     const { from, to } = await swap();
     expect(to.captions).toBeUndefined();
+    // The caption worker looks for approvals of the file that is public now.
+    expect((await db.doc(`cmsPublicVideoCaptions/${assetId}`).get()).data()).toMatchObject({ compare: true });
     const [{ urls, expiresAt }] = await retiredCopies();
     expect(urls).toEqual([from.url, from.posterUrl, url]);
     clock = expiresAt - 1; await expire();

@@ -57,6 +57,7 @@ import {
 import { loadAssignableUsers as loadAssignmentStaff } from "../lib/assignments";
 import {
   newLiveBlogVideoBlocks,
+  captionsReminder,
   saveContentWithPublicVideos,
   type PublicationVideoOptions,
 } from "../lib/publication-videos";
@@ -865,6 +866,7 @@ export function ContentTab({
       if (saved.publication) {
         return {
           document: saved.document,
+          videosWithoutCaptions: saved.videosWithoutCaptions,
           publicReceipt: null,
           buildQueued:
             saved.publication.transport !== "post-no-build-v1" &&
@@ -891,6 +893,7 @@ export function ContentTab({
       }
       return {
         document: saved.document,
+        videosWithoutCaptions: saved.videosWithoutCaptions,
         publicReceipt: publication.publicReceipt ?? null,
         buildQueued:
           publication.queueId !== null &&
@@ -900,6 +903,7 @@ export function ContentTab({
         transport: publication.transport,
       } satisfies {
         document: Record<string, unknown>;
+        videosWithoutCaptions: string[];
         publicReceipt: PublicRuntimeReceipt | null;
         buildQueued: boolean;
         transport: typeof publication.transport;
@@ -927,7 +931,9 @@ export function ContentTab({
         },
         { blocks: newLiveBlogVideoBlocks(liveBlog, publishedLiveBlog) },
       );
-      return { warnings: saved.warnings, publicationRequested: Boolean(saved.publication) };
+      const captions = captionsReminder(saved.videosWithoutCaptions);
+      const warnings = [...(saved.warnings ?? []), ...(captions ? [captions] : [])];
+      return { warnings, publicationRequested: Boolean(saved.publication) };
     },
     [getIdToken],
   );

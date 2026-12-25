@@ -34,6 +34,29 @@ function withdrawalRequest(current, urls, now) {
   };
 }
 
+// Release only the URLs this copy queued in beforeCopy. A content withdrawal
+// queues only URLs that were already public, which beforeCopy never owns.
+function releaseWithdrawalOwnership(transaction, requestRef, snapshot, protectedUrls) {
+  if (!protectedUrls.length) return true;
+  const request = snapshot.data();
+  if (!Array.isArray(request?.urls) || !protectedUrls.every((url) => request.urls.includes(url))) {
+    // Restore durable intent in a committed transaction before the caller
+    // reports failure; throwing here would roll the repair back too.
+    transaction.set(
+      requestRef,
+      withdrawalRequest(Array.isArray(request?.urls) ? request : null, protectedUrls, Date.now()),
+    );
+    return false;
+  }
+  const remaining = request.urls.filter((url) => !protectedUrls.includes(url));
+  if (remaining.length) {
+    transaction.set(requestRef, { ...request, revision: randomUUID(), urls: remaining });
+  } else {
+    transaction.delete(requestRef);
+  }
+  return true;
+}
+
 // A separate record cannot be overwritten by an in-flight copy. Persist the
 // entire event's intent before attempting any provider configuration or claim.
 async function persistRequests({ firestore, removed, now, log }) {
@@ -451,6 +474,7 @@ function createPublicVideoWithdrawalHandler(deps) {
 
 module.exports = {
   REQUEST_COLLECTION,
+  releaseWithdrawalOwnership,
   withdrawalRequest,
   purgeCopies,
   createPublicVideoWithdrawalHandler,

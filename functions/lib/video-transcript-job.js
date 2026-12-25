@@ -719,6 +719,8 @@ async function commitCaptionApproval({
       approvedAt: new Date().toISOString(),
     };
     tx.update(ref, { captionApproval });
+    // Load after module initialization: the caption worker reads the transcript contract too.
+    require("./public-video-captions").markCaptions({ firestore, transaction: tx, assetId: asset.id });
     tx.create(
       firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
       audit({

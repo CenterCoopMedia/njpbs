@@ -350,20 +350,23 @@ export interface PublishedSourceVideo {
   mimeType: string;
 }
 
-/** Copies a video-library item's viewing copy and poster to the public media store (#2751). */
+/**
+ * Copies a video-library item's viewing copy and poster to the public media store (#2751).
+ * `approvedCaptions` says whether readers get captions with the video.
+ */
 export async function publishSourceVideo(
   token: string | null,
   assetId: string,
   content: { collection: "cmsPages" | "cmsPosts"; id: string },
 ) {
-  const response = await postFunction<{ success: true; media: PublishedSourceVideo }>(
+  const response = await postFunction<{ success: true; media: PublishedSourceVideo; approvedCaptions: boolean }>(
     "cmsPublishSourceVideo",
     token,
     { sourceId: "video-library", assetId, ...content },
     {},
     { operation: "publish" },
   );
-  return response.media;
+  return response;
 }
 
 export async function updateSourceMediaMetadata(
