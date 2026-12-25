@@ -1017,22 +1017,16 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     publicationValidationError.current = null;
     setSaveError(null);
     if (kind === "post" && presentationTagError) {
-      if (background) {
-        successNotice.show(presentationTagError, {
-          tone: "error",
-          action: { label: "Review presentation", onClick: background.review },
-        });
-        return false;
-      }
-      setSaveError(presentationTagError);
       const reviewPresentation = () => {
         revealPostPanel("post-body");
         setPendingFocusFieldId(`${formId}-presentation`);
       };
       successNotice.show(presentationTagError, {
         tone: "error",
-        action: { label: "Review presentation", onClick: reviewPresentation },
+        action: { label: "Review presentation", onClick: background?.review ?? reviewPresentation },
       });
+      if (background) return false;
+      setSaveError(presentationTagError);
       reviewPresentation();
       return false;
     }
