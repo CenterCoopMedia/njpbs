@@ -82,7 +82,31 @@ const description =
 
   @media (max-width: 40rem) {
     .api-reference :global(th:first-child) {
-      inline-size: 50%;
+      inline-size: 36%;
+    }
+
+    .api-reference :global(table:nth-of-type(3) th:first-child),
+    .api-reference :global(table:nth-of-type(5) th:first-child) {
+      inline-size: 27%;
+    }
+
+    /* An address needs the full width, so what it returns stands below it. */
+    .api-reference :global(table:is(:nth-of-type(1), :nth-of-type(4)) thead) {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+
+    .api-reference :global(table:is(:nth-of-type(1), :nth-of-type(4)) :is(tbody, tr, td)) {
+      display: block;
+    }
+
+    .api-reference :global(table:is(:nth-of-type(1), :nth-of-type(4)) td) {
+      padding-inline: 0;
+    }
+
+    .api-reference :global(table:is(:nth-of-type(1), :nth-of-type(4)) td:first-child) {
+      padding-block-end: 0;
+      border-block-end: 0;
     }
   }
 </style>

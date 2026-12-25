@@ -20,6 +20,8 @@ interface Props {
   } | null;
   heroBackgroundPosition?: "center" | "top" | "bottom";
   heroBackgroundFaded?: boolean;
+  /** The page starts with a list, so a lower picture leaves room for its first entries. */
+  startsWithList?: boolean;
 }
 
 const {
@@ -30,6 +32,7 @@ const {
   heroBackgroundImage,
   heroBackgroundPosition,
   heroBackgroundFaded,
+  startsWithList = false,
   pageTheme,
 } = Astro.props as Props;
 const title = entry?.data.title ?? suppliedTitle;
@@ -52,6 +55,7 @@ if (!title || description === undefined) {
         {
           "cms-hero-surface": Boolean(runtimePageId || (heroBackgroundImage && !fadedHero)),
           "public-article__head--faded": fadedHero,
+          "public-article__head--list": startsWithList,
         },
       ]}
       data-cms-runtime-hero-surface={runtimePageId}
@@ -106,6 +110,13 @@ if (!title || description === undefined) {
   }
   .public-article__head:not(.public-article__head--faded):has(.cms-hero-background__image) .public-article__head-inner {
     padding-block: clamp(2.5rem, 5vw, 4rem);
+  }
+  .public-article__head--list:not(.public-article__head--faded):has(.cms-hero-background__image) {
+    min-height: clamp(12rem, 18vw, 16rem);
+  }
+  .public-article__head--list:not(.public-article__head--faded):has(.cms-hero-background__image)
+    .public-article__head-inner {
+    padding-block: 2rem;
   }
   h1 {
     margin: 0;

@@ -14,6 +14,8 @@ const { entry } = Astro.props as Props;
 const heroBackgroundImage = entry.data.heroBackgroundImage
   ? cmsImageAsset(entry.data.assets[entry.data.heroBackgroundImage])
   : undefined;
+const [first, second] = entry.data.blocks;
+const startsWithList = first?.type === "link_card" && second?.type === "link_card";
 ---
 
 <div
@@ -30,6 +32,7 @@ const heroBackgroundImage = entry.data.heroBackgroundImage
     heroBackgroundImage={heroBackgroundImage}
     heroBackgroundPosition={entry.data.heroBackgroundPosition}
     heroBackgroundFaded={entry.data.family === "article" && entry.data.heroBackgroundFaded}
+    startsWithList={startsWithList}
   >
     <CmsBlocks entry={entry} contained={false} />
   </PublicArticle>

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "The page for a wrong address, the API page and long lists fit the screen better",
+  "body": "The page for a wrong address uses the full width, and its radio dial no longer moves the page while it loads. On a phone, the API page shows each address on one line with its explanation below. A page with a list of articles has a smaller top picture, so the first articles show right away, and the list no longer jumps when its search box appears.",
+  "prs": []
+}
