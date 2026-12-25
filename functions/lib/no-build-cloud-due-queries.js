@@ -10,6 +10,25 @@ function cloudDueQueries(firestore) {
       (
         await firestore.collection("cmsPublishQueue").where("homeFullBuild.status", "==", "reserved").select().get()
       ).docs.map((row) => row.id),
+    /** The Post operations that still name a full Home build. No new operation reserves one. */
+    listHomeBuilds: async () =>
+      (
+        await firestore.collection("cmsPublishQueue").where("homeFullBuild.status", "in", ["reserved", "queued"]).get()
+      ).docs.flatMap((row) => {
+        const { noBuildPost, homeFullBuild, homeAffected, backgroundRuntime } = row.data();
+        return noBuildPost
+          ? [
+              {
+                queueId: row.id,
+                postId: noBuildPost.postId,
+                status: homeFullBuild.status,
+                homeAffected: homeAffected === true,
+                visible: noBuildPost.visible !== false,
+                backgroundRuntime,
+              },
+            ]
+          : [];
+      }),
     listDuePreparations: async (contextDigest) =>
       (
         await firestore

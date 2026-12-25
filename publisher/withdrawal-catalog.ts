@@ -1,5 +1,5 @@
 import { accessToken, jsonResponse } from "./pending-work";
-import { withdrawalMark, type Versions } from "./publication-marks";
+import { WITHDRAWAL_FIELDS, withdrawalCount, withdrawalMark, type Versions } from "./publication-marks";
 import targets, { type PublicationTarget } from "../functions/lib/publication-target.js";
 import runtimeControl from "../functions/lib/cms-publication-runtime-control.js";
 import {
@@ -273,13 +273,16 @@ export async function observeWithdrawalCatalog(
     return result;
   };
   try {
-    const controls = await read([
-      CONTEXT_PATH,
-      "system/publicDeployment",
-      "system/cmsPublicationRuntime",
-      RECORD_NAMESPACE_PATH,
-      ...(records || pages ? [] : [LEGACY_PATH]),
-    ]);
+    const controls = await read(
+      [
+        CONTEXT_PATH,
+        "system/publicDeployment",
+        "system/cmsPublicationRuntime",
+        RECORD_NAMESPACE_PATH,
+        ...(records || pages ? [] : [LEGACY_PATH]),
+      ],
+      [...new Set([...readMask, ...WITHDRAWAL_FIELDS])],
+    );
     const context = controls.get(CONTEXT_PATH)!,
       pointer = controls.get("system/publicDeployment")!;
     const cloud = runtimeControl.cloudCmsPublicationRuntimeControl(controls.get("system/cmsPublicationRuntime"));
@@ -442,7 +445,7 @@ export async function observeWithdrawalCatalog(
     )
       refuse();
     return {
-      mark: withdrawalMark(options.commitSha, versions),
+      mark: withdrawalMark(options.commitSha, versions, withdrawalCount(context)),
       contextRevision: context.revision,
       withdrawalRevision: context.withdrawalRevision ?? 0,
       pointer,

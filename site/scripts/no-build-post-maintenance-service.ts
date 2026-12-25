@@ -57,18 +57,15 @@ export function startNoBuildPostMaintenanceService({
     requested = true;
     void drain();
   };
-  // Both detail changes and unrelated public-context changes need a pass.
+  // Every write of a Post owner also writes the public context, so no pass needs the whole owner collection.
   try {
     const sources = [
-      firestore.collection("system/publicDeployment/noBuildPostOwners"),
-      ...[
-        "system/publicDeployment/noBuildPosts/current",
-        "system/publicDeployment/noBuildPosts/capability",
-        "system/publicDeployment/contexts/public",
-        "system/publicDeployment/aggregateContexts/current",
-        "system/publicDeployment/externalRefresh/current",
-      ].map((document) => firestore.doc(document)),
-    ];
+      "system/publicDeployment/noBuildPosts/current",
+      "system/publicDeployment/noBuildPosts/capability",
+      "system/publicDeployment/contexts/public",
+      "system/publicDeployment/aggregateContexts/current",
+      "system/publicDeployment/externalRefresh/current",
+    ].map((document) => firestore.doc(document));
     for (const source of sources) {
       if (stopped) break;
       const detach = source.onSnapshot(wake, stop);

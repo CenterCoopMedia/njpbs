@@ -1,6 +1,7 @@
 import targets, { type PublicationTarget } from "../functions/lib/publication-target.js";
 import {
   accessToken,
+  decodeFields,
   jsonResponse,
   readDuePreparations,
   readReservedHomeBuilds,
@@ -13,20 +14,30 @@ export type Versions = Record<string, string | null>;
 export type SettledWork = { commitSha: string; contextDigest: string; until: number; versions: Versions };
 
 export const CONTEXT_PATH = "system/publicDeployment/contexts/public";
-// Every transaction that adds a withdrawal also writes the public context: Posts, Pages and records advance its
-// revision, a record removed during a pause counts in deferredRecordRemovals, and a release advances the revision.
-// The other three decide which release and which record families a list accepts.
+/** Every transaction that adds a withdrawal counts it in the public context: Posts, Pages and records in
+ * withdrawalRevision, a record removed during a pause in deferredRecordRemovals. */
+export const WITHDRAWAL_FIELDS = ["withdrawalRevision", "deferredRecordRemovals"];
+export function withdrawalCount({
+  withdrawalRevision = 0,
+  deferredRecordRemovals = {},
+}: {
+  withdrawalRevision?: number;
+  deferredRecordRemovals?: Record<string, number>;
+}): string {
+  return JSON.stringify([withdrawalRevision, Object.entries(deferredRecordRemovals).sort()]);
+}
+// These decide which release and which record families a list accepts. A release can also return a Post to a static copy.
 const CATALOG_PATHS = [
-  CONTEXT_PATH,
   "system/publicDeployment",
   "system/cmsPublicationRuntime",
   "system/publicDeployment/noBuildRecordFamilies/current",
 ];
 
-/** Names the state that a stored withdrawal list covers. Null when a version is unknown. */
-export function withdrawalMark(commitSha: string, versions: Versions): string | null {
+/** Names the state that a stored withdrawal list covers. A publication without a withdrawal keeps it. Null when a part
+ * is unknown. */
+export function withdrawalMark(commitSha: string, versions: Versions, count = versions.withdrawals): string | null {
   const parts = CATALOG_PATHS.map((path) => versions[path]);
-  return typeof parts[0] === "string" && !parts.includes(undefined as never) ? [commitSha, ...parts].join(" ") : null;
+  return count && !parts.includes(undefined as never) ? [commitSha, count, ...parts].join(" ") : null;
 }
 
 /** One request for the small records that move when there is something to do. */
@@ -36,7 +47,7 @@ export async function readPublicationVersions(
 ): Promise<Versions> {
   const target = targets.assertPublicationTarget(options.target);
   const root = `projects/${target.projectId}/databases/(default)/documents/`;
-  const paths = [...new Set([...CATALOG_PATHS, ...Object.keys(options.settled?.versions ?? {})])];
+  const paths = [...new Set([CONTEXT_PATH, ...CATALOG_PATHS, ...Object.keys(options.settled?.versions ?? {})])];
   const token = await accessToken(options.account, request, target.projectId);
   const rows = await jsonResponse(
     await request(`https://firestore.googleapis.com/v1/${root.slice(0, -1)}:batchGet`, {
@@ -44,7 +55,10 @@ export async function readPublicationVersions(
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
-      body: JSON.stringify({ documents: paths.map((path) => root + path), mask: { fieldPaths: ["schemaVersion"] } }),
+      body: JSON.stringify({
+        documents: paths.map((path) => root + path),
+        mask: { fieldPaths: ["schemaVersion", ...WITHDRAWAL_FIELDS] },
+      }),
     }),
   );
   const versions: Versions = {};
@@ -53,6 +67,8 @@ export async function readPublicationVersions(
     const version = row?.found ? row.found.updateTime : null;
     if (typeof name === "string" && (version === null || typeof version === "string"))
       versions[name.slice(root.length)] = version;
+    if (name === root + CONTEXT_PATH && row?.found)
+      versions.withdrawals = withdrawalCount(decodeFields(row.found.fields ?? {}));
   }
   if (paths.some((path) => versions[path] === undefined)) throw new Error("Cloud publication versions are incomplete");
   return versions;

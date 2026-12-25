@@ -61,6 +61,7 @@ async function listNoBuildPostOwners({
   firestore,
   transaction = undefined,
   slug = undefined,
+  mode = undefined,
   onMalformedOwner = undefined,
 }) {
   let query = firestore.collection(OWNER_COLLECTION);
@@ -68,6 +69,7 @@ async function listNoBuildPostOwners({
     if (!isPostRouteSlug(slug)) refuse();
     query = query.where("ownedSlugs", "array-contains", slug);
   }
+  if (mode !== undefined) query = query.where("mode", "==", mode);
   const legacyRef = firestore.doc(LEGACY_STATE_PATH);
   const [rows, legacyRow] = await Promise.all([readSnapshot(query, transaction), readSnapshot(legacyRef, transaction)]);
   const malformed = [];
@@ -98,7 +100,11 @@ async function listNoBuildPostOwners({
     }
   });
   const legacy = validateState(legacyRow.data());
-  if (legacy && (slug === undefined || legacy.ownedSlugs.includes(slug)))
+  if (
+    legacy &&
+    (slug === undefined || legacy.ownedSlugs.includes(slug)) &&
+    (mode === undefined || legacy.mode === mode)
+  )
     owners.push({ ref: legacyRef, state: legacy, updateTime: legacyRow.updateTime });
   const ids = [...owners.map((owner) => owner.state.postId), ...malformed.map((owner) => owner.postId)];
   if (new Set(ids).size !== ids.length) refuse("Two documents claim the same instant Post.");

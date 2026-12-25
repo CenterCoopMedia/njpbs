@@ -21,6 +21,7 @@ const { isPostRouteSlug, isSpanishPostSlug, postRoutePath, postSlugForPath } = r
 const { createPostBackgroundOutputs } = require("./post-background-outputs");
 const {
   bumpPublicContextRevision,
+  publicContextDigest,
   readPublicContextInTransaction,
   readPublicContextRevisionInTransaction,
   readPublicBackgroundContextInTransaction,
@@ -38,6 +39,7 @@ const {
   findNoBuildPostOwnersForSlug,
   CAPABILITY_PATH,
 } = require("./no-build-post-ownership");
+const { hasKeptCatalog, keepCatalog, refreshKeptCatalog } = require("./post-catalog-memory");
 const { deploymentPublicationTarget, assertPublicationTarget } = require("./publication-target");
 const {
   readCmsPublicationRuntimeControlInTransaction,
@@ -332,9 +334,7 @@ async function prepareNoBuildPostPublication({
   if (useFullBuildForPausedPost({ owned, admissionEnabled: config.enabled })) return null;
   if (
     !withdrawal &&
-    (await listNoBuildPostOwners({ firestore, transaction })).some(
-      (claim) => claim.state.mode === "static" && claim.state.visible,
-    )
+    (await listNoBuildPostOwners({ firestore, transaction, mode: "static" })).some((claim) => claim.state.visible)
   ) {
     refuse(
       "A retained static Post blocks family publication. Ask the operator to complete the approved Post cutover first.",
@@ -633,7 +633,8 @@ async function prepareNoBuildPostPublication({
     (operation.visible &&
       (snapshot.metadata.seo?.noindex !== true || snapshot.metadata.contentLinkMode === "custom")) ||
     affectedHomeSections.length > 0;
-  const nextOwner = { ...state, ...runtimeFields(runtime), ...operation, everListed };
+  // A catalog finds the Posts that changed since its last read by this number (readChangedOwners).
+  const nextOwner = { ...state, ...runtimeFields(runtime), ...operation, everListed, contextRevision };
   if (!operation.visible)
     nextOwner.durableWithdrawal = require("./no-build-post-ownership").postWithdrawalMarker(documentId, operation);
   if (!operation.datasetFiguresDigest) delete nextOwner.datasetFiguresDigest;
@@ -736,6 +737,21 @@ async function readCatalogFacts({ firestore, transaction, postIds }) {
   return current;
 }
 
+/** The controls of one decision, each read once in its transaction. */
+async function readDecisionControls({ firestore, transaction, rendererSha, readLease }) {
+  let home;
+  const { pointer, candidate } = await readLease();
+  const capability = await readNoBuildPostCapability({ firestore, transaction });
+  const readHome = () => (home ??= transaction.get(firestore.doc("cmsPages/home")));
+  return { firestore, transaction, pointer, candidate, capability, rendererSha, readHome };
+}
+async function readDecisionContext({ firestore, transaction }) {
+  const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
+  const revision = await readPublicContextRevisionInTransaction(transaction, firestore);
+  const readMedia = createPostMediaReader(firestore, transaction);
+  return { admission, revision, contextDigest: publicContextDigest(revision), readMedia };
+}
+
 /** Version and visibility are checked in the same read transaction as ownership.
  * Nothing here selects an older static baseline for an owned path. */
 async function readNoBuildPostDecision({ firestore, path, rendererSha, probe, log, authorityOnly = false }) {
@@ -823,6 +839,19 @@ async function readNoBuildPostDecisionInTransaction({
       backgroundBucket: admission.backgroundBucket,
     };
   }
+  let controls;
+  let shared;
+  if (!slug && hasKeptCatalog(firestore)) {
+    controls = await readDecisionControls({ firestore, transaction, rendererSha, readLease });
+    shared = await readDecisionContext({ firestore, transaction });
+    const catalog = await refreshKeptCatalog({ ...controls, ...shared }, readOwnedPostDecision);
+    const { backgroundBucket } = shared.admission;
+    if (catalog && background === "home") {
+      const homeState = (await transaction.get(firestore.doc("cmsBackgroundOutputs/home"))).data();
+      if (!lastGood(homeState)) return { kind: "pass" };
+    }
+    if (catalog) return background ? { kind: "background", catalog, backgroundBucket } : { kind: "receipts", catalog };
+  }
   const malformedOwners = [];
   const owners = (
     slug
@@ -835,32 +864,18 @@ async function readNoBuildPostDecisionInTransaction({
   ).filter((owner) => owner.state.operationId);
   if (!owners.length && !malformedOwners.length) return { kind: "pass" };
   if (slug && owners.length !== 1) refuse("Two Posts claim the same public route.");
-  const { pointer, candidate } = await readLease();
-  const capability = await readNoBuildPostCapability({ firestore, transaction });
+  controls ??= await readDecisionControls({ firestore, transaction, rendererSha, readLease });
+  const { pointer, candidate } = controls;
   if (background === "home") {
     if (!malformedOwners.length && owners.every((owner) => owner.state.mode === "static")) return { kind: "pass" };
     const homeState = (await transaction.get(firestore.doc("cmsBackgroundOutputs/home"))).data();
     // Without a verified Home manifest, keep the existing static copy.
     if (!lastGood(homeState)) return { kind: "pass" };
   }
-  const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
-  const contextDigest = await readPublicContextInTransaction(transaction, firestore);
-  // Every owner checks the same Home document of this one transaction.
-  let home;
-  const readHome = () => (home ??= transaction.get(firestore.doc("cmsPages/home")));
-  const readMedia = createPostMediaReader(firestore, transaction);
-  const context = {
-    firestore,
-    transaction,
-    pointer,
-    capability,
-    candidate,
-    rendererSha,
-    admission,
-    contextDigest,
-    readHome,
-    readMedia,
-  };
+  shared ??= await readDecisionContext({ firestore, transaction });
+  // Every owner checks the same Home document and media of this one transaction.
+  const context = { ...controls, ...shared };
+  const { admission, contextDigest, readMedia } = context;
   if (slug) return readOwnedPostDecision({ ...context, owner: owners[0], path, slug });
   // A held or reconciling lease changes nothing for the active renderer: it leaves out a
   // damaged Post, which keeps its route claim and answers 503. The leased candidate must
@@ -924,6 +939,7 @@ async function readNoBuildPostDecisionInTransaction({
     posts,
     ...(refusedPosts.length ? { refusedPosts } : {}),
   };
+  await keepCatalog(context, { owners, catalog });
   if (background) return { kind: "background", catalog, backgroundBucket: admission.backgroundBucket };
   // A distinct reply kind keeps deployed clients that do not understand the
   // omitted owners from mistaking their retained routes for unowned Assets.

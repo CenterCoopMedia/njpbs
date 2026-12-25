@@ -115,7 +115,7 @@ export async function accessToken(
 }
 
 /** Decode only bounded server-owned control fields. */
-function decodeFields(fields: Record<string, unknown>): Record<string, any> {
+export function decodeFields(fields: Record<string, unknown>): Record<string, any> {
   function value(raw: unknown): any {
     const field = record(raw);
     if (Object.hasOwn(field, "nullValue")) return null;

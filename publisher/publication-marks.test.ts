@@ -172,7 +172,7 @@ it("does not name a state from an incomplete answer", async () => {
   const { request } = fixture();
   const versions = await readPublicationVersions({ account, target }, request);
   expect(withdrawalMark(commitSha, versions)).toContain(commitSha);
-  expect(withdrawalMark(commitSha, { ...versions, [context]: null })).toBeNull();
+  expect(withdrawalMark(commitSha, { ...versions, withdrawals: null })).toBeNull();
   const partial: typeof fetch = async (url, init) => {
     const response = await request(url, init);
     return String(url).endsWith(":batchGet") ? Response.json((await response.json()).slice(1)) : response;

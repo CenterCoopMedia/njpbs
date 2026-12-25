@@ -176,6 +176,45 @@ describe("cloud publisher runtime health", () => {
       );
     },
   );
+  it("publishes the lists once for two wakes of one withdrawal, and again for a new withdrawal or a failure", async () => {
+    mocks.readPublicationWork.mockResolvedValue({ needsRuntime: false, healthy: true });
+    const overlap = async (versions: string[]) => {
+      const fixture = runtimeFixture();
+      const waiting: { resolve(): void; reject(error: Error): void }[] = [];
+      mocks.publishWithdrawalCatalog
+        .mockReset()
+        .mockImplementation(() => new Promise<void>((resolve, reject) => waiting.push({ resolve, reject })));
+      const checks: Promise<void>[] = [];
+      for (const context of versions) {
+        mocks.readPublicationVersions.mockResolvedValueOnce({ context });
+        checks.push(fixture.runtime.check());
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      return { fixture, waiting, checks };
+    };
+    const same = await overlap(["v1", "v1"]);
+    expect(same.waiting).toHaveLength(1);
+    same.waiting[0].resolve();
+    await Promise.all(same.checks);
+    expect(mocks.publishWithdrawalCatalog).toHaveBeenCalledOnce();
+    expect(same.fixture.storage.put.mock.calls.filter(([key]) => key === "health")).toEqual([
+      ["health", expect.objectContaining({ healthy: true })],
+      ["health", expect.objectContaining({ healthy: true })],
+    ]);
+
+    const newer = await overlap(["v1", "v2"]);
+    expect(newer.waiting).toHaveLength(2);
+    newer.waiting.forEach((list) => list.resolve());
+    await Promise.all(newer.checks);
+
+    // The second wake still makes its own attempt.
+    const failed = await overlap(["v1", "v1"]);
+    failed.waiting[0].reject(new Error("Fixture failure"));
+    await vi.waitFor(() => expect(failed.waiting).toHaveLength(2));
+    failed.waiting[1].resolve();
+    await Promise.all(failed.checks);
+    expect(failed.fixture.storage.put).toHaveBeenLastCalledWith("health", expect.objectContaining({ healthy: true }));
+  });
   it("still publishes Page markers when the independent Post catalog refuses", async () => {
     const fixture = runtimeFixture();
     fixture.env.CMS_DEPLOYMENT_ENVIRONMENT = "development";

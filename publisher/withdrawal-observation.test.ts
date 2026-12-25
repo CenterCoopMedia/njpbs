@@ -371,8 +371,12 @@ it("qualifies the active Worker release before observing a new Post catalog", as
 });
 
 it.each([
-  ["a Post or Page withdrawal", "system/publicDeployment/contexts/public", { revision: 4 }],
-  ["a record removal during a pause", "system/publicDeployment/contexts/public", { deferredRecordRemovals: 1 }],
+  ["a Post or Page withdrawal", "system/publicDeployment/contexts/public", { revision: 4, withdrawalRevision: 1 }],
+  [
+    "a record removal during a pause",
+    "system/publicDeployment/contexts/public",
+    { deferredRecordRemovals: { programs: 1 } },
+  ],
   ["a release", "system/publicDeployment", { state: "deploying" }],
 ])("reads the owners again in the first check after %s", async (_name, path, change) => {
   const { request, calls, data } = fixture();
@@ -402,6 +406,8 @@ it.each([
     const first = queries();
     expect(first).toBeGreaterThan(0);
     const reads = calls.length;
+    // A publication without a withdrawal moves the revision and cannot change a list.
+    data.get("system/publicDeployment/contexts/public").revision = 3;
     await publish();
     expect(queries()).toBe(first);
     expect(calls).toHaveLength(reads + 1);
