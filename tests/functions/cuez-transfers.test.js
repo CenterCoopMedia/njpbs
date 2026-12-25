@@ -196,6 +196,21 @@ describe("default-off StoryDesk endpoints", () => {
     expect((await ok("operations")).operations).toEqual([]);
     expect(provider.calls).toHaveLength(0);
   });
+  it("says that the draft is in the Recycle bin when the same story is imported again", async () => {
+    const importStory = async () => {
+      const preview = await ok("preview", { storyId: "external-story" });
+      return (await ok("confirm", { operationId: preview.operation.operationId, confirmed: true })).operation;
+    };
+    const first = await importStory();
+    expect(first).toMatchObject({ state: "complete", message: null });
+    const draft = fixture.ref("cmsPosts", first.draftId);
+    await draft.update({ status: "archived" });
+    const before = (await draft.get()).data();
+    expect(await importStory()).toMatchObject({ state: "complete", message: expect.stringContaining("Recycle bin") });
+    provider.objects.stories.find((story) => story.id === "external-story").description = "Changed description";
+    expect(await importStory()).toMatchObject({ state: "conflict", message: expect.stringContaining("Recycle bin") });
+    expect((await draft.get()).data()).toEqual(before);
+  });
   it("preserves the authenticated actor's email in import audit rows", async () => {
     const preview = await ok("preview", { storyId: "external-story" });
     const result = await ok("confirm", { operationId: preview.operation.operationId, confirmed: true });

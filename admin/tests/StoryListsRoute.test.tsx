@@ -22,7 +22,10 @@ function api(over: Partial<StoryListsApi> = {}) {
       const found = id === other.id ? other : list();
       return { list: found, stories: rows(found.postIds) };
     }),
-    search: vi.fn(async (query: string) => STORIES.filter((item) => item.title.toLowerCase().includes(query.toLowerCase()))),
+    search: vi.fn(async (query: string) => {
+      const found = STORIES.filter((item) => item.title.toLowerCase().includes(query.toLowerCase()));
+      return { stories: found, total: found.length };
+    }),
     change: vi.fn(async (body) =>
       body.action === "remove" ? {} : {
         list: list({
@@ -100,6 +103,13 @@ describe("Story lists page", () => {
     fireEvent.change(search, { target: { value: "school" } });
     expect(await screen.findByText("In the list “Schools”. A story can be in one list.")).toBeInTheDocument();
     expect(button("Add School year")).toBeDisabled();
+  });
+
+  it("tells the number of all matches when it shows only a part of them", async () => {
+    open(api({ search: vi.fn(async () => ({ stories: STORIES, total: 60 })) }));
+    await nameField();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Add a story" }), { target: { value: "water" } });
+    expect(await screen.findByText("60 stories found. The 5 changed last are shown.")).toBeInTheDocument();
   });
 
   it("creates a list and keeps the form open at its own address", async () => {
