@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "title": "Keep your text when collection details change",
+  "body": "If someone else saves collection details first, your text stays in the form. You can save your edits or load the saved version. Before Boardwalk replaces your text, it gives you a chance to copy it.",
+  "prs": []
+}

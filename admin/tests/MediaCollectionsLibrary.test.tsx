@@ -267,7 +267,7 @@ describe("MediaCollectionsLibrary", () => {
     fireEvent.change(name, { target: { value: "My revision" } });
     fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
 
-    expect(await screen.findByText(/saving it replaces their change/)).toBeInTheDocument();
+    expect(await screen.findByText(/apply your edits over the saved details/)).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("My revision");
     fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
     await waitFor(() => expect(mocks.mutate).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseVersion: 2, name: "My revision" })));
@@ -283,7 +283,16 @@ describe("MediaCollectionsLibrary", () => {
 
     await waitFor(() => expect(name).toHaveValue("Election package from another editor"));
     expect(screen.getByLabelText("Description")).toHaveValue("My description");
-    expect(screen.getByText("Someone else changed this collection. Your text is still here. Save again to keep it.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Load the saved version" }));
+    const question = screen.getByRole("dialog", { name: "Load the saved version?" });
+    expect(within(question).getByLabelText("Your unsaved text")).toHaveValue("My description");
+    fireEvent.click(within(question).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Description")).toHaveValue("My description");
+    fireEvent.click(screen.getByRole("button", { name: "Load the saved version" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Load the saved version?" }))
+      .getByRole("button", { name: "Load the saved version" }));
+    expect(screen.getByLabelText("Description")).toHaveValue(detail(2).collection.description);
+    expect(screen.getByRole("button", { name: "Save collection details" })).toBeDisabled();
   });
 
   it("stays on a collection when an in-flight edit conflicts after navigation", async () => {
@@ -297,9 +306,32 @@ describe("MediaCollectionsLibrary", () => {
     await act(async () => { await router.navigate("/media/collections"); });
     await act(async () => { failEdit(new HttpError(409, "Conflict")); });
 
-    expect(await screen.findByText(/saving it replaces their change/)).toBeInTheDocument();
+    expect(await screen.findByText(/apply your edits over the saved details/)).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("My revision");
     expect(router.state.location.pathname).toBe(`/media/collections/${collectionId}`);
+  });
+
+  it("keeps the draft and returns focus to the name after retrying a failed conflict reload", async () => {
+    mocks.listItems.mockResolvedValueOnce(detail(1))
+      .mockRejectedValueOnce(new Error("Connection lost"))
+      .mockResolvedValueOnce(detail(2));
+    mocks.mutate.mockRejectedValueOnce(new HttpError(409, "Conflict"));
+    renderLibrary(`/media/collections/${collectionId}`);
+    const name = await openDetails();
+    fireEvent.change(name, { target: { value: "My revision" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save collection details" }));
+
+    const reload = await screen.findByRole("button", { name: "Load current details" });
+    await waitFor(() => expect(reload).toBeEnabled());
+    expect(name).toHaveValue("My revision");
+    expect(screen.getByRole("button", { name: "Save collection details" })).toBeDisabled();
+    reload.focus();
+    fireEvent.click(reload);
+    expect(await screen.findByRole("button", { name: "Load the saved version" })).toBeEnabled();
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveValue("My revision");
+    expect(mocks.listItems).toHaveBeenCalledTimes(3);
+    expect(mocks.mutate).toHaveBeenCalledOnce();
   });
 
   it("keeps unsaved details when loading another item page", async () => {
@@ -2084,12 +2116,12 @@ describe("shared collections", () => {
     await shareWith("staff-b", { ...owned(3, true), name: "Renamed by a colleague" });
     expect(screen.getByLabelText("Name")).toHaveValue("Renamed by a colleague");
     expect(screen.getByLabelText(/^Description/)).toHaveValue("My draft");
-    expect(screen.queryByText(/Someone else changed a detail/)).toBeNull();
+    expect(screen.queryByText("This collection changed")).toBeNull();
 
     mocks.readSharing.mockResolvedValue({ success: true, version: 4, ownerName: "Sam Ortiz", sharing: [], inherited: [], staff });
     await shareWith("staff-c", { ...owned(5, true), name: "Renamed by a colleague", description: "Their text" });
     expect(screen.getByLabelText(/^Description/)).toHaveValue("My draft");
-    expect(screen.getByText(/Someone else changed a detail that you are editing/)).toBeVisible();
+    expect(screen.getByText(/apply your edits over the saved details/)).toBeVisible();
   });
 
   it("shows access from the collections above, and says when it stays after a removal", async () => {

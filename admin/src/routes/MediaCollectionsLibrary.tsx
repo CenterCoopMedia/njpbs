@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import { useBeforeUnload, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { CollectionColorField } from "../components/CollectionColorField";
+import { LoadSavedVersion } from "../components/LoadSavedVersion";
 import { Icon } from "../components/ui/Icon";
 import {
   AsyncActionButton,
@@ -76,6 +77,7 @@ import {
 } from "../lib/upload-collections";
 import { routeChosenFiles } from "../lib/upload-router";
 import { focusAfterReply } from "../lib/focus-after-reply";
+import { focusIsLost } from "../lib/focus-lost";
 import { MediaCollectionItems } from "./MediaCollectionItems";
 import { CollectionAudienceBadge, MediaCollectionCards } from "./MediaCollectionCards";
 import { CollectionDestinationDialog } from "../components/media/CollectionDestinationDialog";
@@ -306,12 +308,14 @@ export function MediaCollectionsLibrary({
   const [editColor, setEditColor] = useState<MediaCollectionColor>("slate");
   const [editPending, setEditPending] = useState(false);
   const [editError, setEditError] = useState("");
+  const [editConflictVersion, setEditConflictVersion] = useState<number | null>(null);
   const editOperation = useRef<{ fingerprint: string; requestId: string }>();
   const editBaseline = useRef<MediaCollectionSummary>();
   const editForm = useRef({ name: editName, description: editDescription, color: editColor });
   editForm.current = { name: editName, description: editDescription, color: editColor };
   const [editOpen, setEditOpen] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const editNameLabelRef = useRef<HTMLLabelElement>(null);
   const [statusAction, setStatusAction] = useState<CollectionStatusAction | null>(null);
   const [archivePending, setArchivePending] = useState(false);
   const [archiveError, setArchiveError] = useState("");
@@ -475,6 +479,7 @@ export function MediaCollectionsLibrary({
     setViewerSaving(false);
     setCreatePending(false);
     setEditError("");
+    setEditConflictVersion(null);
     setEditOpen(false);
     setArchiveError("");
     setStatusAction(null);
@@ -772,9 +777,7 @@ export function MediaCollectionsLibrary({
     ].filter((field) => !same || field.before !== field.now);
     for (const field of fields) if (!same || field.shown === field.before) field.show();
     if (same && fields.some((field) => field.shown !== field.before && field.shown !== field.now)) {
-      setEditError(
-        "Someone else changed a detail that you are editing. Your text is still here; saving it replaces their change.",
-      );
+      setEditConflictVersion(before.version);
     }
   }
 
@@ -827,13 +830,15 @@ export function MediaCollectionsLibrary({
         clearOpened();
       syncEditForm(page.collection);
       setDetailMoreError("");
+      return page.collection.version;
     } catch (error) {
       if (generation.current === current) {
         const message =
           error instanceof HttpError && [401, 403, 404].includes(error.status)
             ? unavailableMediaMessage
             : collectionFailureMessage(error, "This collection could not be loaded.");
-        if (append) setDetailMoreError(message);
+        if (append || (editDirtyRef.current && !(error instanceof HttpError && [401, 403, 404].includes(error.status))))
+          setDetailMoreError(message);
         else setDetailState({ status: "error", message, deleted: deletedCollection(error) });
       }
     }
@@ -971,6 +976,7 @@ export function MediaCollectionsLibrary({
       setEditDescription(result.collection.description);
       setEditColor(result.collection.color ?? "slate");
       setEditOpen(false);
+      setEditConflictVersion(null);
       if (blockerRef.current.state !== "blocked") focusAfterReply(() => editButtonRef.current);
       releaseNavigation("edit");
     } catch (error) {
@@ -978,8 +984,8 @@ export function MediaCollectionsLibrary({
       if (blockerRef.current.state === "blocked") blockerRef.current.reset();
       if (isCollectionConflict(error)) {
         editOperation.current = undefined;
-        setEditError("Someone else changed this collection. Your text is still here. Save again to keep it.");
-        refreshDetail();
+        setEditConflictVersion(collection.version);
+        await refreshDetail();
       } else {
         setEditError(collectionFailureMessage(error, "Collection details could not be saved. Try again."));
       }
@@ -1483,7 +1489,29 @@ export function MediaCollectionsLibrary({
     // Staff may have loaded more items: read the same pages again, so none of them disappear.
     const shown = detailStateRef.current;
     const pages = shown.status === "ready" && shown.page.collection.id === collectionId ? shown.pages : 1;
-    void listMediaCollectionItemsFromSession(collectionId, undefined, current, false, pages);
+    return listMediaCollectionItemsFromSession(collectionId, undefined, current, false, pages);
+  }
+
+  async function reloadCollectionDetails() {
+    if (editPending) return;
+    const view = viewIdentity.current;
+    const account = accountGeneration.current;
+    const trigger = document.activeElement;
+    setEditPending(true);
+    try {
+      const version = await refreshDetail();
+      if (
+        version !== undefined &&
+        version !== editConflictVersion &&
+        viewIdentity.current === view &&
+        accountGeneration.current === account &&
+        (document.activeElement === trigger || focusIsLost())
+      ) {
+        focusAfterReply(() => editNameLabelRef.current?.control);
+      }
+    } finally {
+      if (viewIdentity.current === view && accountGeneration.current === account) setEditPending(false);
+    }
   }
 
   const listPagingWaits = Boolean(listLoadingScope) || (listState.status === "ready" && Boolean(listState.refreshing));
@@ -1636,14 +1664,19 @@ export function MediaCollectionsLibrary({
     </form>
   );
 
-  function closeEdit() {
+  function loadSavedDetails() {
     if (!collection) return;
-    setEditOpen(false);
     setEditName(collection.name);
     setEditDescription(collection.description);
     setEditColor(collection.color ?? "slate");
     setEditError("");
+    setEditConflictVersion(null);
     editOperation.current = undefined;
+  }
+
+  function closeEdit() {
+    setEditOpen(false);
+    loadSavedDetails();
     requestAnimationFrame(() => editButtonRef.current?.focus());
   }
 
@@ -1833,7 +1866,7 @@ export function MediaCollectionsLibrary({
                 aria-label={`Edit ${collection.name}`}
                 onSubmit={saveDetails}
               >
-                <label>
+                <label ref={editNameLabelRef}>
                   Name
                   <TextInput
                     autoFocus
@@ -1871,6 +1904,37 @@ export function MediaCollectionsLibrary({
                     setEditError("");
                   }}
                 />
+                {editConflictVersion !== null ? (
+                  <InlineMessage tone="warning" title="This collection changed">
+                    <span>
+                      {collection.version === editConflictVersion
+                        ? "Your text is still here. Load the current details before saving again."
+                        : "Your text is still here. Save again to apply your edits over the saved details, or load the saved version."}
+                    </span>
+                    {collection.version === editConflictVersion ? (
+                      <Button disabled={editPending} onClick={() => void reloadCollectionDetails()}>
+                        Load current details
+                      </Button>
+                    ) : (
+                      <LoadSavedVersion
+                        disabled={editPending}
+                        unsaved={editDirty}
+                        draft={editForm.current}
+                        saved={{
+                          name: collection.name,
+                          description: collection.description,
+                          color: collection.color ?? "slate",
+                        }}
+                        onLoad={() => {
+                          loadSavedDetails();
+                          focusAfterReply(() => editNameLabelRef.current?.control);
+                        }}
+                      >
+                        Load the saved version
+                      </LoadSavedVersion>
+                    )}
+                  </InlineMessage>
+                ) : null}
                 {editError ? (
                   <InlineMessage tone="error" title="Collection details were not saved">
                     {editError}
@@ -1883,7 +1947,7 @@ export function MediaCollectionsLibrary({
                     label="Save collection details"
                     pending={editPending}
                     pendingLabel="Saving"
-                    disabled={!editDirty}
+                    disabled={!editDirty || collection.version === editConflictVersion}
                   />
                   <Button disabled={editPending} onClick={closeEdit}>
                     Cancel
