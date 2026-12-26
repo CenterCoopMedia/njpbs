@@ -107,6 +107,17 @@ describe("Firebase ID-token verification", () => {
     ).resolves.toMatchObject({ uid: "vmix_device-1", deviceIdentity: true });
   });
 
+  it("reads the view-only mark and ignores every other value", async () => {
+    const verify = async (agentAccess: unknown) =>
+      verifyFirebaseIdToken(await token({ claims: { agentAccess } }), PROJECT, {
+        currentDate: new Date(NOW_SECONDS * 1_000),
+        keySet,
+      });
+    await expect(verify("view")).resolves.toEqual({ uid: "editor-1", authTime: NOW_SECONDS - 60, viewOnly: true });
+    for (const value of [null, "", "View", "edit", true, ["view"], { view: true }])
+      await expect(verify(value)).resolves.toEqual({ uid: "editor-1", authTime: NOW_SECONDS - 60 });
+  });
+
   it("rejects a token that uses an unapproved signing algorithm", async () => {
     await expect(
       verifyFirebaseIdToken(await hmacToken(), PROJECT, {

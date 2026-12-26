@@ -41,6 +41,12 @@ service cloud.firestore {
       return hasValidStaffSession();
     }
 
+    // Every rule that lets a browser write calls this first. cms-api/src/view-only.ts holds
+    // the same limit for the CMS API. Any other value of the claim means a normal account.
+    function mayWrite() {
+      return request.auth.token.get('agentAccess', null) != 'view';
+    }
+
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
@@ -526,7 +532,7 @@ service cloud.firestore {
 
       // Client profile fields only; privilege changes use audited functions.
       // Evaluate shared navigation validation once, including for either admin tier.
-      allow update: if hasValidStaffSession() &&
+      allow update: if mayWrite() && hasValidStaffSession() &&
         (isOwner(userId) || effectiveAdminRole(get(currentUserPath()).data) in ['admin', 'super_admin']) &&
         touchesOnlyClientProfileKeys() && !touchesPrivilegeKeys() && emailChangeAllowed(userId) && navigationChangeAllowed(userId) && homeShortcutsChangeAllowed(userId);
 
@@ -545,7 +551,7 @@ service cloud.firestore {
 
     match /mediaCollectionPins/{userId} {
       allow get: if isOwner(userId) && hasValidStaffSession();
-      allow create, update: if isOwner(userId) && hasValidStaffSession() && validCollectionPins(request.resource.data);
+      allow create, update: if isOwner(userId) && mayWrite() && hasValidStaffSession() && validCollectionPins(request.resource.data);
     }
 
     // Shared rail items (#2593). Staff read active shares with one query and fetch
@@ -624,7 +630,7 @@ service cloud.firestore {
             )
           )
         );
-      allow create: if canUseEditorLock(request.resource.data, lockId) &&
+      allow create: if mayWrite() && canUseEditorLock(request.resource.data, lockId) &&
         validEditorLockData(lockId) &&
         !request.resource.data.keys().hasAny(editorLockRequestKeys()) &&
         request.resource.data.acquiredAt == request.time &&
@@ -636,7 +642,7 @@ service cloud.firestore {
       // A takeover request is the only write a non-holder may make to a live lease, and it moves
       // nothing but the request triple. Split it out first so the two paths stay independent and
       // neither has to be evaluated to decide the other.
-      allow update: if editorLockUnchangedExceptRequest()
+      allow update: if mayWrite() && (editorLockUnchangedExceptRequest()
         ? isEditorLockRequestChange(lockId)
         : (
       // Addressed writes cannot match either legacy schema. Do not spend their
@@ -734,7 +740,7 @@ service cloud.firestore {
         request.resource.data.releasedAt == request.time
       )
       )
-      );
+      ));
       allow delete: if false;
     }
 

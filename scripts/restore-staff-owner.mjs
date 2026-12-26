@@ -14,12 +14,12 @@ import activation from "../functions/lib/access-tier-activation.js";
 import principal from "../functions/lib/principal.js";
 
 class Refused extends Error {}
-const refuse = (message) => {
+export const refuse = (message) => {
   throw new Refused(message);
 };
 const isOwner = (profile) => principal.administrativeRoleFromUserDoc(profile, true) === "super_admin";
 
-async function readAccount(firestore, transaction, uid) {
+export async function readAccount(firestore, transaction, uid) {
   const users = firestore.collection("users");
   const [active, target, owners] = await Promise.all([
     activation.accessTierReadsActive(firestore, transaction),
@@ -39,13 +39,18 @@ async function readAccount(firestore, transaction, uid) {
   };
 }
 
-export async function restoreStaffOwner({ firestore, auth, email, confirm = false }) {
+export async function readSignIn(auth, email) {
   const user = await auth.getUserByEmail(email).catch((error) => {
     if (error?.code === "auth/user-not-found") return refuse("no sign-in has this address");
     throw error;
   });
   if (user.disabled) refuse("the sign-in is disabled");
   if (user.emailVerified !== true) refuse("the address is not verified");
+  return user;
+}
+
+export async function restoreStaffOwner({ firestore, auth, email, confirm = false }) {
+  const user = await readSignIn(auth, email);
   const before = await firestore.runTransaction(async (transaction) => {
     const { profile, ref, otherOwners } = await readAccount(firestore, transaction, user.uid);
     const changed = confirm && !isOwner(profile);
@@ -105,30 +110,37 @@ export function options(args, env = process.env) {
   return { project, email, confirm };
 }
 
-async function main() {
-  const { project, email, confirm } = options(process.argv.slice(2));
-  let key;
+// Runs one account change for scripts/set-agent-view-only.mjs too.
+export async function runAccountCommand({ args, change, unchanged }) {
   try {
-    key = JSON.parse(readFileSync(0, "utf8"));
-  } catch {
-    refuse("the service account JSON is required on stdin");
-  }
-  if (key.type !== "service_account" || key.project_id !== project) refuse("the credential is for another project");
-  const app = initializeApp({ credential: cert(key), projectId: project }, "restore-staff-owner");
-  try {
-    const result = await restoreStaffOwner({ firestore: getFirestore(app), auth: getAuth(app), email, confirm });
-    console.log(JSON.stringify({ project, ...result }));
-    if (!confirm) console.log("Nothing was changed. Add --confirm to set this account to Owner.");
-  } finally {
-    await deleteApp(app);
-  }
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((error) => {
+    const { project, email, confirm } = options(args);
+    let key;
+    try {
+      key = JSON.parse(readFileSync(0, "utf8"));
+    } catch {
+      refuse("the service account JSON is required on stdin");
+    }
+    if (key.type !== "service_account" || key.project_id !== project) refuse("the credential is for another project");
+    const app = initializeApp({ credential: cert(key), projectId: project }, "staff-account-command");
+    try {
+      const result = await change({ firestore: getFirestore(app), auth: getAuth(app), email, confirm });
+      console.log(JSON.stringify({ project, ...result }));
+      if (!confirm) console.log(`Nothing was changed. ${unchanged}`);
+    } finally {
+      await deleteApp(app);
+    }
+  } catch (error) {
     // A provider error can quote the address, so only its code is printed.
     const reason = error instanceof Refused ? error.message : `error ${error?.code ?? error?.name ?? "unknown"}`;
     console.error(`Stopped: ${reason}. Run without --confirm to see the present state.`);
     process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await runAccountCommand({
+    args: process.argv.slice(2),
+    change: restoreStaffOwner,
+    unchanged: "Add --confirm to set this account to Owner.",
   });
 }
