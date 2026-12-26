@@ -250,7 +250,7 @@ function adoptDraft(tx, firestore, job, actor, now) {
 async function requestTranscript({
   firestore,
   source,
-  request,
+  request: staffRequest,
   actor,
   now = Date.now(),
   audit = adminLogEntry,
@@ -258,22 +258,33 @@ async function requestTranscript({
   paidFallbackEnabled = false,
   operatorCanaryId,
 }) {
-  if (request.provider === "local" && !localEnabled) {
+  if (staffRequest.provider === "local" && !localEnabled) {
     throw new SourceMediaValidationError("Local transcription is unavailable", 503);
   }
-  const useLocal = request.provider ? request.provider === "local" : localEnabled;
-  if (request.provider) paidFallbackEnabled = false;
+  const useLocal = staffRequest.provider ? staffRequest.provider === "local" : localEnabled;
+  if (staffRequest.provider) paidFallbackEnabled = false;
   if (operatorCanaryId !== undefined && !/^[a-f0-9]{64}$/.test(operatorCanaryId))
     throw new Error("transcript_canary_invalid");
   const outstandingLimitRef = firestore.collection(TRANSCRIPT_LIMITS).doc("outstanding");
   return firestore.runTransaction(async (tx) => {
     await assertTranscriptAuthority(tx, firestore, actor.uid);
-    const asset = activeAsset(await tx.get(firestore.collection("mediaSourceAssets").doc(request.assetId)), source);
-    const attempt = await transcriptAttempt(tx, firestore, asset, source, request.newAttemptOf, request.attemptKey);
-    const identity = { ...request, ...(request.provider ? { requestedProvider: request.provider, ...attempt } : {}) };
-    const id = transcriptId(asset, source.bucket, identity);
-    const ref = firestore.collection(TRANSCRIPT_JOBS).doc(id);
-    const previous = (await tx.get(ref)).data();
+    const asset = activeAsset(
+      await tx.get(firestore.collection("mediaSourceAssets").doc(staffRequest.assetId)),
+      source,
+    );
+    const readRequest = async (wanted) => {
+      const attempt = await transcriptAttempt(tx, firestore, asset, source, wanted.newAttemptOf, wanted.attemptKey);
+      const identity = { ...wanted, ...(wanted.provider ? { requestedProvider: wanted.provider, ...attempt } : {}) };
+      const id = transcriptId(asset, source.bucket, identity);
+      const ref = firestore.collection(TRANSCRIPT_JOBS).doc(id);
+      return { request: wanted, attempt, id, ref, previous: (await tx.get(ref)).data() };
+    };
+    let found = await readRequest(staffRequest);
+    // Staff cannot see an automatic draft that ended without a transcript, so their first request is a new attempt.
+    if (found.previous?.automatic && !found.previous.active && found.previous.phase !== "ready") {
+      found = await readRequest({ ...staffRequest, newAttemptOf: found.id });
+    }
+    const { request, attempt, id, ref, previous } = found;
     if (previous) return { job: adoptDraft(tx, firestore, previous, actor, now), cached: true };
     if (request.provider === "local") {
       const ready = await readReadyLocalAttempt(tx, firestore, asset, source, request);

@@ -217,6 +217,20 @@ describe('automatic draft transcripts', () => {
     expect(await read('video')).toBeNull();
   });
 
+  it('gives staff a new request after a draft that ended without a transcript', async () => {
+    const id = await upload('video');
+    const claimed = await claim();
+    await claim(legion);
+    await worker.failLocalJob({ firestore, source, worker: halo, now: now + 1500, fallbackEnabled: true,
+      request: { jobId: id, leaseToken: claimed.localLeaseToken, errorCode: 'language_unsupported' } });
+    const draft = (await jobRef(id).get()).data();
+    const { job, cached } = await ask('video', { provider: 'local' });
+    expect(cached).toBe(false);
+    expect(job).toMatchObject({ active: true, requestedBy: actor.uid, previousTranscriptId: id, attemptGeneration: 1 });
+    expect(await ask('video', { provider: 'local' })).toMatchObject({ job: { id: job.id }, cached: true });
+    expect((await jobRef(id).get()).data()).toEqual(draft);
+  });
+
   it('marks a doubtful draft until a person has checked it', async () => {
     await upload('missed');
     const missed = (await finish(await claim(), { missedSpeechSeconds: 10 })).after;
@@ -243,6 +257,8 @@ describe('queue-transcript-drafts command', () => {
     expect(await waiting()).toEqual([]);
     expect(await markWaiting({ firestore, source, apply: true })).toEqual({ ...counts, apply: true });
     expect(await waiting()).toEqual(['one', 'two']);
+    // The write of the switch wakes the queue and leaves the switch as it was.
+    expect((await firestore.doc(drafts.DRAFT_SWITCH).get()).data()).toEqual({ enabled: false, markedAt: expect.any(String) });
     expect(await markWaiting({ firestore, source, apply: true })).toMatchObject({ alreadyWaiting: 2, toMark: 0 });
   });
 

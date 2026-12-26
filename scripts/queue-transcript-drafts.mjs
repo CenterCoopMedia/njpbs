@@ -7,6 +7,7 @@
 //   node scripts/queue-transcript-drafts.mjs --project <id> --switch on|off < service-account.json
 //
 // A second --apply changes nothing for a video that already waits.
+// While the queue is on, --apply also starts the first draft.
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -61,6 +62,11 @@ export async function markWaiting({ firestore, source, apply = false }) {
     }
   }
   await writer?.close();
+  if (counts.toMark && apply) {
+    // A write of the switch starts the next draft. Without it the queue waits for the next upload or transcript.
+    const found = await firestore.doc(DRAFT_SWITCH).get();
+    if (found.exists) await found.ref.update({ markedAt: new Date().toISOString() });
+  }
   counts.hours = Math.round(seconds / 360) / 10;
   return { ...counts, apply };
 }
