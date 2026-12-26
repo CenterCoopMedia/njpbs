@@ -84,7 +84,16 @@ async function requeueLocalFallback(tx, firestore, ref, job, now) {
   );
   return true;
 }
+/** Ends an unfinished automatic draft: staff chose a paid service or replaced the viewing copy. */
+function cancelDraft(tx, firestore, job, now) {
+  releaseLocalQueue(tx, firestore, job);
+  tx.update(
+    firestore.collection("mediaSourceTranscriptJobs").doc(job.id),
+    processingChanges(job, { active: false, phase: "cancelled", localLeaseToken: null, localLeaseUntil: 0 }, now),
+  );
+}
 module.exports = {
+  cancelDraft,
   LOCAL_OUTSTANDING_LIMIT,
   readLocalQueue,
   reserveLocalQueue,

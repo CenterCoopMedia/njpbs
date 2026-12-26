@@ -179,6 +179,8 @@ function clipSettingsLabel(clip: VideoClip) {
   const settings = savedClipSettings(clip);
   return `${settings.resolution === "source" ? "Match web copy" : settings.resolution} · ${clipQualityLabels[settings.quality]}`;
 }
+const transcriptQueryKey = (asset: SourceMediaAssetSummary, settings: TranscriptSettings) =>
+  `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}/${settings.languageCode}/${settings.maxSpeakers}/${settings.transcriptId ?? "default"}`;
 const activeTranscript = (state?: string) => state === "queued" || state === "processing";
 const activeClip = (state?: string) => state === "queued" || state === "processing";
 
@@ -456,7 +458,7 @@ export function useVideoProductionTools({
     let current = true;
     const generation = ++transcriptGeneration.current;
     let timer: ReturnType<typeof setTimeout>;
-    const query = `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}/${settings.languageCode}/${settings.maxSpeakers}/${settings.transcriptId ?? "default"}`;
+    const query = transcriptQueryKey(asset, settings);
     if (transcriptQuery.current !== query) {
       transcriptQuery.current = query;
       setTranscript(undefined);
@@ -473,6 +475,18 @@ export function useVideoProductionTools({
         setTranscript(response);
         setTranscriptCheckedAt(Date.now());
         setTranscriptError("");
+        const { id, languageCode, maxSpeakers = settings.maxSpeakers } = response.transcript;
+        if (!settings.transcriptId && id && languageCode && languageCode !== settings.languageCode) {
+          // The worker heard another language in an automatic draft. Select that draft, so the page names its language.
+          const heard = {
+            languageCode: languageCode as TranscriptSettings["languageCode"],
+            maxSpeakers,
+            transcriptId: id,
+          };
+          transcriptQuery.current = transcriptQueryKey(asset, heard);
+          setSettings(heard);
+          return;
+        }
         const previousState = observedTranscriptStates.current.get(query);
         observedTranscriptStates.current.set(query, response.transcript.state);
         if (response.transcript.state === "ready") {
@@ -1156,8 +1170,21 @@ export function useVideoProductionTools({
     .filter((item): item is MenuItem => item !== undefined)
     .map((item) => ({ ...item, group: undefined }));
   const transcriptContent =
-    transcriptOpen && transcriptState === "ready" && transcript ? (
+    transcriptLoaded && transcript.transcript.totalSegments === 0 ? (
+      <div className="video-transcript-empty">
+        <h3>No speech found</h3>
+        <p>
+          Boardwalk found no spoken words in this video. If you hear speech, request another transcript in Transcript
+          settings.
+        </p>
+      </div>
+    ) : transcriptLoaded ? (
       <>
+        {transcript.transcript.doubtful ? (
+          <InlineMessage tone="warning" className="video-transcript-doubt">
+            Some words in this draft may be wrong or missing, so listen to the video before you use it.
+          </InlineMessage>
+        ) : null}
         <TranscriptEditor
           playbackSeconds={workspace ? playbackSeconds : undefined}
           commentThreads={commentThreads}
@@ -1427,7 +1454,9 @@ export function useVideoProductionTools({
           </div>
           {transcriptState === "ready" ? (
             <>
-              <p>Saved transcript ready. Review speaker labels and wording before use.</p>
+              {transcript?.transcript.totalSegments === 0 ? null : (
+                <p>Saved transcript ready. Review speaker labels and wording before use.</p>
+              )}
               <details
                 ref={exportOptions}
                 className="video-transcript-export-options"

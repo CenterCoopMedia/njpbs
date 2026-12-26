@@ -207,7 +207,7 @@ class CompletionDiagnosticsTest(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stderr(output), contextlib.redirect_stdout(io.StringIO()), \
                 patch.object(worker, 'download'), \
-                patch.object(worker, 'transcribe_in_process', return_value=[]) as inference:
+                patch.object(worker, 'transcribe_in_process', return_value={'segments': []}) as inference:
             with self.assertRaises(TimeoutError):
                 worker.run_job(broker, job, args, deadline=attempt[1], attempt_state=attempt[2])
             recovered = worker.resume_attempt(job, attempt)

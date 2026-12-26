@@ -315,7 +315,7 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
         child.terminate.assert_called_once()
         child.kill.assert_called_once()
         settings = context.Process.call_args.kwargs['args'][2]
-        self.assertEqual(set(settings), {'languageCode', 'maxSpeakers', 'durationSeconds'})
+        self.assertEqual(set(settings), {'languageCode', 'maxSpeakers', 'durationSeconds', 'detectLanguage'})
         receive.close.assert_called_once()
 
     def test_busy_gpu_holds_the_job_and_pauses_its_time_budget(self):
@@ -521,7 +521,7 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
         job = fixture()
         attempt = worker.resume_attempt(job)
         args = Mock(work_dir=None, asr_model=None, diarization_model=None)
-        with patch.object(worker, 'download'), patch.object(worker, 'transcribe_in_process', return_value=[]) as inference:
+        with patch.object(worker, 'download'), patch.object(worker, 'transcribe_in_process', return_value={'segments': []}) as inference:
             with self.assertRaises(TimeoutError):
                 worker.run_job(broker, job, args, deadline=attempt[1], attempt_state=attempt[2])
             recovered = worker.resume_attempt(job, attempt)
@@ -543,7 +543,7 @@ print(json.dumps({'codecs': codecs, 'sourceAudio': source_audio,
                 broker.call.side_effect = call
                 state = {}
                 args = Mock(work_dir=None, asr_model=None, diarization_model=None)
-                with patch.object(worker, 'download'), patch.object(worker, 'transcribe_in_process', return_value=[]):
+                with patch.object(worker, 'download'), patch.object(worker, 'transcribe_in_process', return_value={'segments': []}):
                     worker.run_job(broker, fixture(), args, attempt_state=state)
                 self.assertIn('Complete', calls)
                 self.assertNotIn('Fail', calls)
@@ -555,7 +555,7 @@ class JobLogTests(unittest.TestCase):
         args = Mock(work_dir=None, asr_model=None, diarization_model=None)
         output = io.StringIO()
         with patch.object(worker, 'download'), redirect_stdout(output), \
-             patch.object(worker, 'transcribe_in_process', return_value=list(result), **transcribe):
+             patch.object(worker, 'transcribe_in_process', return_value={'segments': list(result)}, **transcribe):
             worker.run_job(broker or Mock(), job or fixture(), args)
         lines = output.getvalue().splitlines()
         self.assertEqual(len(lines), 1, lines)

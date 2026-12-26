@@ -40,6 +40,7 @@ const {
   transcriptLogMetadata,
 } = require("./lib/video-transcript-job");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
+const { DRAFT_SWITCH, draftOnJobWrite, draftOnVideoWrite, startNextDraft } = require("./lib/video-transcript-drafts");
 const { PAID_FALLBACK_POLICY } = require("./lib/video-transcript-fallback-policy");
 const { routePaidFallback } = require("./lib/video-transcript-paid-fallback");
 
@@ -510,6 +511,15 @@ const onVideoTranscriptTick = onSchedule(
   },
 );
 
+function draftContext() {
+  const config = transcriptConfig();
+  return {
+    firestore: db,
+    source: config.source,
+    localEnabled: Boolean(config.enabled && configured(config) && config.localEnabled),
+  };
+}
+
 // An owner job that may have become final marks its audio uses, so the tick
 // cleanup reads only marked uses. It does not need the audio configuration.
 const markAudioOwner = (collection, event) =>
@@ -523,7 +533,22 @@ const markAudioOwner = (collection, event) =>
   });
 const onTranscriptAudioOwnerWrite = onDocumentWritten(
   { document: "mediaSourceTranscriptJobs/{jobId}", region: "us-central1", retry: true },
-  (event) => markAudioOwner("mediaSourceTranscriptJobs", event),
+  async (event) => {
+    await markAudioOwner("mediaSourceTranscriptJobs", event);
+    await draftOnJobWrite({
+      ...draftContext(),
+      before: event.data?.before?.data(),
+      after: event.data?.after?.data(),
+    });
+  },
+);
+const draftTrigger = { region: "us-central1", retry: true, serviceAccount: FUNCTION_SERVICE_ACCOUNT };
+const onTranscriptDraftVideoWrite = onDocumentWritten(
+  { ...draftTrigger, document: "mediaSourceAssets/{assetId}" },
+  (event) => draftOnVideoWrite({ ...draftContext(), before: event.data?.before, after: event.data?.after }),
+);
+const onTranscriptDraftSwitchWrite = onDocumentWritten({ ...draftTrigger, document: DRAFT_SWITCH }, () =>
+  startNextDraft(draftContext()),
 );
 const onAlignmentAudioOwnerWrite = onDocumentWritten(
   { document: "mediaSourceTranscriptAlignmentJobs/{jobId}", region: "us-central1", retry: true },
@@ -538,6 +563,8 @@ module.exports = {
   onVideoTranscriptTick,
   onTranscriptAudioOwnerWrite,
   onAlignmentAudioOwnerWrite,
+  onTranscriptDraftVideoWrite,
+  onTranscriptDraftSwitchWrite,
   createTranscriptHandler,
   processTranscriptTick,
   transcriptConfig,

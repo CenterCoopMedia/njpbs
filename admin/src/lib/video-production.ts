@@ -98,6 +98,8 @@ export interface VideoTranscript {
   maxSpeakers?: number;
   durationSeconds?: number;
   totalSegments?: number;
+  /** Many words have a low confidence, or a long part with speech has no words. A review ends the mark. */
+  doubtful?: true;
   errorCode?: string;
   /** A free retry that stopped with the same error as the attempt before it. */
   repeatedFailure?: true;

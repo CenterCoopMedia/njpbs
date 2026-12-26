@@ -33,6 +33,7 @@ const {
   finishedAttempt,
   assertAttemptProvider,
 } = require("./lib/video-transcript-attempt");
+const { cancelDraft } = require("./lib/video-transcript-local-queue");
 const CAPABILITY = {
   id: PROVIDER,
   model: MODEL,
@@ -239,7 +240,8 @@ async function admit({
     // The automatic paid fallback runs inside its own active parent, so it does not take the attempt slot.
     const attemptSlot = parentRef ? null : await readAttemptSlot(tx, firestore, asset, source, request);
     const usedCredential = { id: credential.id, revision: request.credentialRevision };
-    if (attemptSlot?.job) {
+    const draft = attemptSlot?.job?.automatic ? attemptSlot.job : null;
+    if (attemptSlot?.job && !draft) {
       assertAttemptProvider(attemptSlot.job, PROVIDER, usedCredential);
       return { job: attemptSlot.job, cached: true };
     }
@@ -272,6 +274,7 @@ async function admit({
         reservedAudioSeconds: value.reservedAudioSeconds + seconds,
       });
     }
+    if (draft) cancelDraft(tx, firestore, draft, now);
     tx.create(ref, job);
     if (attemptSlot) tx.set(attemptSlot.ref, { activeId: job.id });
     if (parentRef) tx.update(parentRef, { paidFallbackState: "waiting", fallbackTranscriptId: job.id });
@@ -341,7 +344,8 @@ async function listFor({ firestore, source, request, settings }) {
         },
         renditionBucket: settings.bucket,
       });
-      if (job?.id === row.id) transcripts.push(transcriptSummary(job));
+      // An automatic draft shows only when it is ready.
+      if (job?.id === row.id && !(job.automatic && job.phase !== "ready")) transcripts.push(transcriptSummary(job));
     } catch (error) {
       if (![404, 409].includes(error.status)) throw error;
     }

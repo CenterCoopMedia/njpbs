@@ -78,7 +78,7 @@ def check_fixture(path, args):
     duration = len(decode_audio(str(path), sampling_rate=16000)) / 16000
     lease = LocalLease()
     transcript = worker.transcribe(path, {'durationSeconds': duration, 'languageCode': 'en-US', 'maxSpeakers': 2},
-        lease, args.asr_model, args.diarization_model)
+        lease, args.asr_model, args.diarization_model)['segments']
     words = [word for segment in transcript for word in segment['words']]
     transcript_text = ' '.join(segment['text'] for segment in transcript)
     expected_transcript = TEXT if path.suffix == '.wav' else AAC_TRANSCRIPT

@@ -443,7 +443,8 @@ function transcriptId(asset, bucket, settings) {
         asset.objectVersionId,
         asset.sizeBytes,
         ENGINE_REVISION,
-        settings.languageCode,
+        // The worker can change the language of an automatic draft. The ID keeps the first language.
+        settings.requestedLanguageCode ?? settings.languageCode,
         settings.maxSpeakers,
         ...(settings.requestedProvider
           ? [settings.requestedProvider, settings.attemptGeneration ?? 0, settings.previousTranscriptId ?? null]
@@ -534,6 +535,8 @@ function transcriptSummary(job) {
     maxSpeakers: job.maxSpeakers,
     durationSeconds: job.durationSeconds,
     totalSegments: job.totalSegments ?? 0,
+    // The mark ends when a person has checked the transcript.
+    ...(job.doubtful && job.reviewedRevision !== revision ? { doubtful: true } : {}),
     editRevision: job.editRevision ?? 0,
     speakerNames: job.speakerNames ?? {},
     speakerRoles: job.speakerRoles ?? {},

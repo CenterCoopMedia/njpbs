@@ -92,6 +92,7 @@ const STORY_FIELDS = [
   "scheduledPublishFailure.reason",
 ];
 const TRANSCRIPT_FIELDS = [
+  "automatic",
   "assetId",
   "sourceId",
   "sourceObjectKey",
@@ -128,7 +129,9 @@ function shownRows(rows, nowMs, { firstForMs = Infinity, places = ROWS_PER_GROUP
 // One video can have several jobs. A finished transcript answers the question for the person;
 // after that, work under way; after that, a failure.
 function transcriptState(jobs) {
-  const pick = (test) => jobs.filter(test).sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];
+  // Nobody asked for an automatic draft, so it is not work of a person and gives no notice.
+  const pick = (test) =>
+    jobs.filter((job) => !job.automatic && test(job)).sort((a, b) => time(b.createdAt) - time(a.createdAt))[0];
   const ready = pick((job) => job.phase === "ready");
   if (ready) return { state: "transcript_ready", at: isoString(ready.createdAt) };
   const working = pick((job) => job.active === true && ["pending", "starting", "running"].includes(job.phase));
@@ -189,8 +192,8 @@ async function openUploads({ firestore, uid, sources, now }) {
 async function videoRows({ firestore, uid, sources, mayRequestTranscript }) {
   const jobs = firestore.collection("mediaSourceTranscriptJobs");
   const [recentJobs, ...pages] = await Promise.all([
-    // The newest jobs of everybody, then this person's. It needs no index of its own.
     jobs
+      .where("requestedBy", "==", uid)
       .orderBy("createdAt", "desc")
       .limit(RECENT_TRANSCRIPTS)
       .select(...TRANSCRIPT_FIELDS)
@@ -212,7 +215,7 @@ async function videoRows({ firestore, uid, sources, mayRequestTranscript }) {
     if (asset) videos.set(asset.id, asset);
   }
 
-  const ownJobs = recentJobs.docs.map((row) => row.data()).filter((job) => job.requestedBy === uid);
+  const ownJobs = recentJobs.docs.map((row) => row.data());
   const otherIds = [...new Set(ownJobs.map((job) => job.assetId))].filter(
     (id) => typeof id === "string" && id && !videos.has(id),
   );
@@ -264,7 +267,9 @@ async function videoRows({ firestore, uid, sources, mayRequestTranscript }) {
           state: "uploaded",
           at: asset.createdAt,
           // Offer a transcript only when the read proves that there is none.
-          ...(mayRequestTranscript.has(asset.sourceId) && !jobsForAsset.length && !fullPage
+          ...(mayRequestTranscript.has(asset.sourceId) &&
+          jobsForAsset.every((job) => job.automatic && job.phase !== "ready") &&
+          !fullPage
             ? { canRequestTranscript: true }
             : {}),
         }),

@@ -38,6 +38,30 @@ def assert_primitives(test, value):
             assert_primitives(test, item)
 
 
+class DraftCheckTest(unittest.TestCase):
+    def test_measures_the_longest_speech_without_words(self):
+        word = lambda start, end: {'start': start, 'end': end}
+        speech = [(0, 40), (50, 60)]
+        # The gaps are 0 to 1, 3 to 30 and 31 to the end, which has 9 and 10 seconds of speech.
+        self.assertEqual(worker.missed_speech_seconds([word(1, 3), word(30, 31)], speech), 27)
+        # The model stretched the first word over the part that it skipped.
+        self.assertEqual(worker.missed_speech_seconds([word(1, 30), word(30, 31)], speech), 27)
+        self.assertEqual(worker.missed_speech_seconds([], speech), 50)
+        self.assertEqual(worker.missed_speech_seconds([word(0, 1)], [(0, 1)]), 0)
+
+    def test_hears_english_or_spanish_and_refuses_another_language(self):
+        self.assertEqual(worker.heard_language([('es', .9), ('en', .1)]), 'es-US')
+        # Noise: another language is first, but the model is not sure.
+        self.assertEqual(worker.heard_language([('cy', .3), ('en', .2), ('es', .1)]), 'en-US')
+        with self.assertRaisesRegex(ValueError, '^language_unsupported$'):
+            worker.heard_language([('pt', .9), ('es', .05), ('en', .01)])
+
+    def test_names_the_language_only_when_the_job_asked_for_it(self):
+        self.assertEqual(worker.transcript([], {'languageCode': 'en-US'}), {'segments': [], 'missedSpeechSeconds': 0})
+        self.assertEqual(worker.transcript([], {'languageCode': 'es-US', 'detectLanguage': True}, 2.5),
+                         {'segments': [], 'missedSpeechSeconds': 2.5, 'spokenLanguage': 'es-US'})
+
+
 class ResultPrimitiveTest(unittest.TestCase):
     def test_numeric_subclasses_become_builtin_values(self):
         class ModelFloat(float):

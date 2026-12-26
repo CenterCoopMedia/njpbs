@@ -1624,6 +1624,18 @@ describe("a new viewing copy of the same original", () => {
     expect(await record()).not.toHaveProperty("errorCode");
   });
 
+  it("ends an automatic draft of the old copy, so staff do not wait", async () => {
+    const before = (await assetRef().get()).data();
+    await request(); await processPreview();
+    const parsed = transcriptContract.parseTranscriptRequest({ sourceId: source.id, assetId });
+    const { job } = await transcriptJobs.requestTranscript({ firestore: db, source, request: parsed, actor, now: clock });
+    const ref = db.doc(`${transcriptJobs.TRANSCRIPT_JOBS}/${job.id}`);
+    await ref.update({ automatic: true });
+    expect(attempt(await promote())).not.toBe(attempt(before));
+    expect(await record()).toMatchObject({ state: "complete" });
+    expect((await ref.get()).data()).toMatchObject({ active: false, phase: "cancelled" });
+  });
+
   it("does not switch when work starts while the public copy is prepared", async () => {
     const before = (await assetRef().get()).data();
     await request(); await processPreview();

@@ -750,6 +750,14 @@
           "module": "functions/video-transcripts.js"
         },
         {
+          "name": "onTranscriptDraftSwitchWrite",
+          "module": "functions/video-transcripts.js"
+        },
+        {
+          "name": "onTranscriptDraftVideoWrite",
+          "module": "functions/video-transcripts.js"
+        },
+        {
           "name": "onVideoClipTick",
           "module": "functions/video-clips.js"
         },

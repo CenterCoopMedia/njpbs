@@ -45,3 +45,45 @@ the validated provider ID from the original completed response, it can retrieve
 that transcript with the original credential revision and verify it before
 creating the normalized result. Recovery reuses the original request and usage
 record. Access, media version and billing checks still apply.
+
+## Automatic drafts
+
+The server makes a draft transcript for each library video that has no transcript
+request. `functions/lib/video-transcript-drafts.js` explains the queue. In short:
+
+- A video waits in `mediaTranscriptDraftQueue` when its viewing copy becomes ready.
+  The newest video goes first.
+- One draft runs at a time, and only while no other job for our own workers is open.
+  A job at a paid service does not hold the queue. When staff requests need the
+  worker of a running draft, the draft goes back to the queue.
+- When staff replace the viewing copy, an unfinished draft of the old copy ends and
+  the new copy gets a draft of its own.
+- A draft uses the local worker only. A failed draft never goes to a paid provider.
+- The worker detects English or Spanish. A video in another language gets no draft.
+- Boardwalk shows a draft when it is ready. Before that, or after a failure, the
+  video looks like one without a transcript, and staff can request one. A staff
+  request for the local worker takes over the unfinished draft. A paid request ends it.
+- Drafts give no email, no notice and no activity log line.
+
+A finished local transcript keeps `lowConfidenceShare` and `missedSpeechSeconds`.
+Boardwalk marks it as doubtful when more than 15% of its words have a confidence
+below 0.5, or when 10 seconds of speech or more between two words have no words.
+Check both limits after the first 100 drafts. A review by staff ends the mark.
+
+### Start and stop
+
+Use a service account of the project on standard input:
+
+```bash
+node scripts/queue-transcript-drafts.mjs --project <project>               # counts only
+node scripts/queue-transcript-drafts.mjs --project <project> --apply       # marks the older videos
+node scripts/queue-transcript-drafts.mjs --project <project> --switch on   # or off
+```
+
+The switch stops new drafts. A draft that already runs finishes.
+
+First release: deploy the Firestore index of `mediaSourceTranscriptJobs`
+(`requestedBy`, `createdAt`) and wait until it is ready, then deploy Functions and
+Boardwalk, then update each worker, and turn the switch on last. A worker with the
+new version cannot finish a job with the older Functions. The new Functions refuse
+an automatic draft from a worker with the older version.
