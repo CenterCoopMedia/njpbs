@@ -1041,7 +1041,7 @@ describe("LifecycleActionsPanel", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    expect(screen.getByText(/^This content is scheduled\. If you edit it now, its publication time is removed/)).toBeInTheDocument();
+    expect(screen.getByText(/^This content is scheduled\. Editing cancels the scheduled publication/)).toBeInTheDocument();
     expect(transition).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel schedule and edit" }));
 
@@ -1062,20 +1062,23 @@ describe("LifecycleActionsPanel", () => {
   });
 
   it.each([
-    ["Sam Rivera", "Ask Sam Rivera or another Publisher to cancel the schedule before you edit it."],
-    [undefined, "Ask a Publisher to cancel the schedule before you edit it."],
-  ])("tells a person without the publish right whom to ask about scheduled content (%s)", (scheduledByName, ask) => {
+    ["Sam Rivera", undefined],
+    [undefined, "Save is disabled until this tab reserves the editor."],
+  ])("tells a person without the publish right whom to ask about scheduled content (%s)", (scheduledByName, disabledReason) => {
     const transition = vi.fn();
     render(
-      <LifecycleActionsPanel baseVersion={4} canApprove canEdit canArchive={false} canRestore={false}
+      <LifecycleActionsPanel baseVersion={4} canApprove canEdit canArchive canRestore={false}
         canUnpublish={false} collection="cmsPosts" documentId="post-1" onTransition={transition}
-        briefDisabledReason disabledReason="Save is disabled until this tab reserves the editor."
+        briefDisabledReason disabledReason={disabledReason}
         publicationSupported scheduledByName={scheduledByName} status="scheduled" />,
     );
-    const reason = screen.getByText(`This content is scheduled. ${ask}`);
+    const ask = "This content is scheduled. Ask a Publisher to cancel the schedule before you edit it.";
+    const reason = screen.getByText(scheduledByName ? `${ask} Sam Rivera scheduled it.` : ask);
     expect(reason).not.toHaveClass("sr-only");
     const edit = screen.getByRole("button", { name: "Edit" });
     expect(edit).toBeDisabled();
+    expect(edit).toHaveAccessibleDescription(reason.textContent);
+    if (!disabledReason) expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
     fireEvent.click(edit);
     expect(screen.queryByRole("button", { name: "Cancel schedule and edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel scheduled publication" })).not.toBeInTheDocument();

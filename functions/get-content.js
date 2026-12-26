@@ -34,6 +34,7 @@ const { resolveEditorTarget } = require("./lib/boardwalk-open-target");
 const { requirePrincipal } = require("./lib/auth");
 const { contentVersion } = require("./lib/content-version");
 const { PAGE_EDITOR_TEMPLATES } = require("./lib/public-page-contract");
+const { can, canEditContent } = require("./lib/rbac");
 const { staffNames } = require("./lib/source-media-uploader");
 const {
   authorizeContentRead,
@@ -392,10 +393,8 @@ function createCmsGetContentHandler(deps = {}) {
       // editor for a page in their own area and create it; an absent record
       // states none, and the gate above has already limited that answer to
       // callers who may be told the id names nothing.
-      const decision = authorizeContentRead(user.principal, {
-        exists: snapshot.exists,
-        resource: contentResource({ collection, documentId: id, stored }),
-      });
+      const resource = contentResource({ collection, documentId: id, stored });
+      const decision = authorizeContentRead(user.principal, { exists: snapshot.exists, resource });
       if (!decision.allowed) {
         log.warn("cmsGetContent refused a read", {
           uid: user.uid,
@@ -431,11 +430,13 @@ function createCmsGetContentHandler(deps = {}) {
         collection === "cmsPosts" && stored?.locale === "es"
           ? await spanishSourceStatus(firestore, user.principal, stored, log)
           : undefined;
-      // Whom to ask about the schedule, for a person who may not cancel it. The last writer of a
-      // scheduled record set the schedule, or is an admin who assigned the record. Both can cancel it.
+      // Only editors who cannot cancel a schedule see the name of the person who set it.
       const scheduledByName =
-        stored?.status === "scheduled"
-          ? (await staffNames(firestore, [stored.updatedBy])).get(stored.updatedBy)
+        stored?.status === "scheduled" &&
+        stored.scheduledBy &&
+        canEditContent(user.principal, resource) &&
+        !can(user.principal, "content.publish", resource)
+          ? (await staffNames(firestore, [stored.scheduledBy])).get(stored.scheduledBy)
           : undefined;
       // The addressed id wins over any `id` the document carries: an older
       // record can still hold a conflicting one, and the client keys its editor

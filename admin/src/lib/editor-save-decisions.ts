@@ -30,9 +30,8 @@ const CANCEL_SCHEDULE_FIRST = "Cancel scheduled publication before editing.";
 
 /** What a person who may edit but not publish reads about scheduled content: whom to ask. */
 export function scheduledEditReason(scheduledByName: unknown): string {
-  const whom =
-    typeof scheduledByName === "string" && scheduledByName ? `${scheduledByName} or another Publisher` : "a Publisher";
-  return `This content is scheduled. Ask ${whom} to cancel the schedule before you edit it.`;
+  const scheduler = typeof scheduledByName === "string" && scheduledByName ? ` ${scheduledByName} scheduled it.` : "";
+  return `This content is scheduled. Ask a Publisher to cancel the schedule before you edit it.${scheduler}`;
 }
 
 function frozenReason(
@@ -92,9 +91,9 @@ export function readOnlyNotice(input: {
     const publicationTime = typeof input.publishAt === "string" ? formatPublicationTime(input.publishAt) : null;
     const next =
       input.canPublish === false
-        ? `You can read this ${input.noun} but not change it while it is scheduled.`
+        ? `This ${input.noun} is read-only while scheduled.`
         : publicationTime
-          ? "Cancel scheduled publication to change the time. Edit removes the publication time and returns the content to draft."
+          ? "Cancel scheduled publication to change the time. Edit cancels the schedule and returns the content to draft."
           : CANCEL_SCHEDULE_FIRST;
     return {
       title: `This ${input.noun} is scheduled`,

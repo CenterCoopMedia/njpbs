@@ -375,7 +375,7 @@ function createCmsTransitionContentHandler(deps = {}) {
         if (
           action === "edit" &&
           current.status === "scheduled" &&
-          !can(currentPrincipal, LIFECYCLE_TRANSITIONS.unschedule.capability, resource)
+          !canTransition(currentPrincipal, LIFECYCLE_TRANSITIONS.unschedule, resource)
         ) {
           throw new LifecycleTransitionRejection(403, SCHEDULED_EDIT_MESSAGE);
         }
@@ -540,6 +540,7 @@ function createCmsTransitionContentHandler(deps = {}) {
         // scheduled-publish failure, so clear it on the changed document.
         if (["unschedule", "edit", "unpublish", "archive"].includes(action)) {
           delete changed.scheduledPublishFailure;
+          delete changed.scheduledBy;
         }
         if (
           action === "revise" ||
