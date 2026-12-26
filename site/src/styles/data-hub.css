@@ -376,7 +376,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
   gap: 0 clamp(2.5rem, 5vw, 5rem);
-  padding: clamp(2rem, 3.5vw, 3.5rem) 0;
+  padding: var(--space-8) 0 0;
 }
 .data-hub .measure h3 {
   margin: 0;
@@ -2394,6 +2394,7 @@
 }
 .data-hub .measure-group > .measure {
   border-top: 1px solid var(--soft-line);
+  padding-bottom: var(--space-8);
 }
 .data-hub .measure-group > .measure:first-of-type {
   border-top: 0;
@@ -2724,6 +2725,13 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-surface);
   background: var(--color-surface-panel);
+}
+.data-hub--composed .cms-page__blocks[data-cms-page-blocks] {
+  gap: var(--space-8);
+  padding-block: 0 var(--space-8);
+}
+.data-hub--composed :is(.summary, .explore) {
+  padding: 0;
 }
 .data-hub--composed .cms-page__blocks > .cms-block {
   width: min(calc(100% - 2 * var(--gutter)), var(--page-width));
