@@ -2249,7 +2249,7 @@ describe("private video library", () => {
     expect(screen.getByRole("grid", { name: "Videos" })).toBeInTheDocument();
     const held = screen.getByRole("row", { name: "Uploads in progress" });
     expect(within(held).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["storm.mp4"]);
-    expect(within(held).getByText("Uploaded")).toBeInTheDocument();
+    expect(within(held).getByRole("button", { name: "Open storm.mp4" })).toBeEnabled();
     await act(async () => {
       finishList({ success: true, records: [asset], nextCursor: null, hasMore: false, total: 1 } as never);
     });
@@ -3394,6 +3394,35 @@ describe("video permalinks", () => {
     fireEvent.loadedMetadata(player);
     expect(player.currentTime).toBe(72);
   });
+  it.each(["Try again", "the same link"])("opens the video with %s after a lost connection", async way => {
+    let offline = true;
+    vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
+      if (query.assetId && offline) throw new TypeError("Failed to fetch");
+      return { success: true, records: query.assetId ? [asset] : [], nextCursor: null, hasMore: false, total: 0 };
+    });
+    const router = renderLibrary(source, "/media?asset=video-1");
+    expect(await screen.findByText("This file could not be opened. Try again.")).toBeInTheDocument();
+    offline = false;
+    if (way === "Try again") fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    else await act(async () => { await router.navigate("/media?asset=video-1"); });
+    expect(await screen.findByLabelText("Preview News update")).toBeInTheDocument();
+    expect(screen.queryByText("This file could not be opened. Try again.")).toBeNull();
+  });
+  it("does not open a failed link over a later search", async () => {
+    let offline = true;
+    vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
+      if (query.assetId && offline) throw new TypeError("Failed to fetch");
+      return { success: true, records: query.assetId ? [asset] : [], nextCursor: null, hasMore: false, total: 0 };
+    });
+    const router = renderLibrary(source, "/media?asset=video-1");
+    await screen.findByText("This file could not be opened. Try again.");
+    offline = false;
+    await act(async () => { await router.navigate("/media?asset=video-1&q=election"); });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ q: "election" })));
+    await act(async () => {});
+    expect(screen.queryByLabelText("Preview News update")).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
   it("renders no player or download for denied linked assets", async () => {
     vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => {
       if (query.assetId) throw new HttpError(403, "private backend detail");
@@ -3575,5 +3604,46 @@ describe("processing completion refresh", () => {
     expect(screen.queryByText("Videos could not be loaded. Try again.")).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
     expect(listSourceMedia).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("an upload that lands while the list has no page", () => {
+  const land = () => act(() => transferStore.add({ id: "landed", fileName: "news.mp4", sourceId: "video-library", asset: asset as never }));
+  const canUpload = { ...source, canUpload: true };
+
+  it("shows the error with its next step when the list fails to load", async () => {
+    vi.mocked(listSourceMedia)
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderLibrary(canUpload);
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(1));
+    land();
+    expect(await screen.findByText("Videos could not be loaded. Try again.")).toBeInTheDocument();
+    expect(screen.queryByText("Loading videos")).toBeNull();
+  });
+
+  it("replaces an earlier error with the list that loaded", async () => {
+    vi.mocked(listSourceMedia).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderLibrary(canUpload);
+    await screen.findByText("Videos could not be loaded. Try again.");
+    land();
+    expect(await screen.findByRole("button", { name: card("News update") })).toBeInTheDocument();
+    expect(screen.queryByText("Videos could not be loaded. Try again.")).toBeNull();
+  });
+
+  it("opens an uploaded video from its card after the list fails to refresh", async () => {
+    renderLibrary(canUpload);
+    await screen.findByRole("button", { name: card("News update") });
+    vi.mocked(listSourceMedia).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const reads = vi.mocked(listSourceMedia).mock.calls.length;
+    land();
+    const open = await screen.findByRole("button", { name: "Open news.mp4" });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(reads + 1));
+    await act(async () => {});
+    expect(listSourceMedia).toHaveBeenCalledTimes(reads + 1);
+    fireEvent.click(open);
+    expect(await screen.findByLabelText("Preview News update")).toBeInTheDocument();
+    expect(listSourceMedia).toHaveBeenCalledTimes(reads + 2);
+    expect(listSourceMedia).toHaveBeenLastCalledWith(expect.anything(), { sourceId: canUpload.id, assetId: asset.id });
   });
 });

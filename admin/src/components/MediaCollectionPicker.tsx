@@ -18,6 +18,7 @@ import { HttpError } from "../lib/functions";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import "./MediaCollectionPicker.css";
 import { failureMessage } from "../lib/upload-failure";
+import { setCollectionRefs } from "../lib/upload-collections";
 
 const MAX_COLLECTION_BATCH = 30;
 
@@ -153,8 +154,7 @@ export function MediaCollectionPicker({
     if (!selected || pending || refs.length < 1 || refs.length > MAX_COLLECTION_BATCH) return;
     const current = generation.current;
     const next =
-      operation.current?.collectionId === selected.id &&
-      operation.current.baseMembershipVersion === selected.membershipVersion
+      operation.current?.collectionId === selected.id
         ? operation.current
         : {
             collectionId: selected.id,
@@ -165,14 +165,23 @@ export function MediaCollectionPicker({
     setPending(true);
     setError("");
     try {
-      const token = await getIdToken();
-      if (generation.current !== current) return;
-      const result = await setMediaCollectionItems(token, {
-        ...next,
-        present: true,
-        refs: [...refs],
-        ...(subclipAssetId ? { subclipAssetId } : {}),
-      });
+      const getCurrentToken = async () => {
+        const token = await getIdToken();
+        if (generation.current !== current) throw new Error("The account or the files changed.");
+        return token;
+      };
+      const result = await setCollectionRefs(
+        getCurrentToken,
+        {
+          ...next,
+          present: true,
+          refs: [...refs],
+          ...(subclipAssetId ? { subclipAssetId } : {}),
+        },
+        ({ collectionId, baseMembershipVersion, requestId }) => {
+          if (generation.current === current) operation.current = { collectionId, baseMembershipVersion, requestId };
+        },
+      );
       if (generation.current !== current) return;
       if (result.collectionId !== selected.id) throw new Error("Collection response identity mismatch");
       operation.current = undefined;

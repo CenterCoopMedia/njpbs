@@ -34,7 +34,7 @@ export function noteCollectionAddition(collectionId: string) {
 function conflictVersion(error: unknown): number | null {
   if (!(error instanceof HttpError) || error.data.code !== "media_collection_conflict") return null;
   const version = (error.data.collection as { membershipVersion?: unknown } | undefined)?.membershipVersion;
-  return typeof version === "number" ? version : null;
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 
 async function addToCollection(getIdToken: GetIdToken, collectionId: string, ref: MediaAssetRef) {
@@ -55,31 +55,46 @@ export function sessionTokenGetter(getIdToken: GetIdToken, message: string): Get
   };
 }
 
-/** Adds up to 30 items. An item that is already in the collection stays, so a repeat is safe. */
+/**
+ * Adds or removes up to 30 items. The change does not depend on the other items, so after a
+ * conflict it goes again on the version that the server sent. A repeat changes nothing.
+ * `retried` says that the collection had other changes, so a list on screen is out of date.
+ */
+export async function setCollectionRefs(
+  getIdToken: GetIdToken,
+  change: Parameters<typeof setMediaCollectionItems>[1],
+  saveRetry?: (request: Parameters<typeof setMediaCollectionItems>[1]) => void,
+): Promise<Awaited<ReturnType<typeof setMediaCollectionItems>> & { retried: boolean }> {
+  let request = change;
+  for (;;) {
+    try {
+      return { ...(await setMediaCollectionItems(await getIdToken(), request)), retried: request !== change };
+    } catch (error) {
+      const version = conflictVersion(error);
+      if (version === null || version <= request.baseMembershipVersion) throw error;
+      request = {
+        ...request,
+        requestId: crypto.randomUUID().replaceAll("-", ""),
+        baseMembershipVersion: version,
+      };
+      saveRetry?.(request);
+    }
+  }
+}
+
 export async function addRefsToCollection(
   getIdToken: GetIdToken,
   collectionId: string,
   refs: readonly MediaCollectionItemRef[],
   membershipVersion: number,
 ) {
-  let baseMembershipVersion = membershipVersion;
-  for (;;) {
-    try {
-      await setMediaCollectionItems(await getIdToken(), {
-        collectionId,
-        requestId: crypto.randomUUID().replaceAll("-", ""),
-        baseMembershipVersion,
-        present: true,
-        refs: [...refs],
-      });
-      break;
-    } catch (error) {
-      // An add does not depend on the other items, so it goes again on the version the server sent.
-      const version = conflictVersion(error);
-      if (version === null || version === baseMembershipVersion) throw error;
-      baseMembershipVersion = version;
-    }
-  }
+  await setCollectionRefs(getIdToken, {
+    collectionId,
+    requestId: crypto.randomUUID().replaceAll("-", ""),
+    baseMembershipVersion: membershipVersion,
+    present: true,
+    refs: [...refs],
+  });
   noteCollectionAddition(collectionId);
 }
 

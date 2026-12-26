@@ -140,6 +140,39 @@ describe("MediaCollectionPicker", () => {
     expect(retryRequest.requestId).toBe(firstRequest.requestId);
   });
 
+  it("adds the files on the version that a colleague's change left", async () => {
+    const onAdded = vi.fn();
+    mocks.setItems.mockRejectedValueOnce(new HttpError(409, "Conflict", {
+      code: "media_collection_conflict", collection: { ...collection("all_staff"), membershipVersion: 9 },
+    }));
+    render(<MediaCollectionPicker open userId="staff-a" refs={[refs[0]]} getIdToken={async () => "token-a"}
+      onClose={vi.fn()} onAdded={onAdded} onOpenCollections={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Election package/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to collection" }));
+    await waitFor(() => expect(onAdded).toHaveBeenCalledOnce());
+    expect(mocks.setItems).toHaveBeenLastCalledWith("token-a", expect.objectContaining({ baseMembershipVersion: 9, present: true }));
+    expect(mocks.list).toHaveBeenCalledTimes(3);
+  });
+
+  it("reuses the rebased add request when its answer was lost", async () => {
+    const onAdded = vi.fn();
+    mocks.setItems
+      .mockRejectedValueOnce(new HttpError(409, "Conflict", {
+        code: "media_collection_conflict", collection: { ...collection("all_staff"), membershipVersion: 9 },
+      }))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<MediaCollectionPicker open userId="staff-a" refs={[refs[0]]} getIdToken={async () => "token-a"}
+      onClose={vi.fn()} onAdded={onAdded} onOpenCollections={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Election package/ }));
+    const add = screen.getByRole("button", { name: "Add to collection" });
+    fireEvent.click(add);
+    await waitFor(() => expect(mocks.setItems).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    await waitFor(() => expect(onAdded).toHaveBeenCalledOnce());
+    expect(mocks.setItems.mock.calls[2]?.[1]).toEqual(mocks.setItems.mock.calls[1]?.[1]);
+  });
+
   it("reloads an authoritative conflict and requires a current selection", async () => {
     mocks.setItems.mockRejectedValueOnce(new HttpError(409, "Conflict"));
     render(<MediaCollectionPicker open userId="staff-a" refs={[refs[0]]} getIdToken={async () => "token-a"}

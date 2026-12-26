@@ -45,6 +45,7 @@ import { InfoTooltip } from "../components/ui/InfoTooltip";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
 import { useBaseLocationKey, useHistoryLayer } from "../lib/history-layers";
+import { useLinkFailure } from "../lib/use-link-failure";
 import { Sheet, type SheetSnap } from "../components/ui/Sheet";
 import { mediaLabels } from "../lib/media-labels";
 import { useMediaQuery } from "../components/ui/floating";
@@ -1667,7 +1668,7 @@ export function SourceMediaLibrary({
       return;
     if (writeVideoQuery(next)) searchDraft.current = "";
   }
-  const [linkError, setLinkError] = useState("");
+  const linkFailure = useLinkFailure(routeKey, routeParams.toString());
   const appliedLink = useRef("");
   const internalNavigation = useRef<string>();
   const prepareFilterUndo = useClearFilterUndo(routeKey, routeParams.toString(), (before) => {
@@ -1719,7 +1720,12 @@ export function SourceMediaLibrary({
   const viewerReturnSearch = useRef<string>();
   const linkedFileVersion = routeParams.get("file");
   const linkKey = `${userId}:${source.id}:${routeParams.get("asset") ?? ""}:${routeParams.get("t") ?? ""}:${linkedFileVersion ?? ""}`;
-  function writeVideoLocation(asset?: SourceMediaAssetSummary, seconds = 0, replace = false) {
+  function writeVideoLocation(
+    asset?: Pick<SourceMediaAssetSummary, "id">,
+    seconds = 0,
+    replace = false,
+    readLinkedAsset = false,
+  ) {
     if (asset && !replace) viewerReturnSearch.current = routeParams.toString() ? `?${routeParams}` : "";
     const next = new URLSearchParams(routeParams);
     next.delete("asset");
@@ -1730,7 +1736,8 @@ export function SourceMediaLibrary({
       next.set("asset", asset.id);
       if (seconds > 0) next.set("t", String(seconds));
     }
-    appliedLink.current = `${userId}:${source.id}:${next.get("asset") ?? ""}:${next.get("t") ?? ""}:`;
+    if (!readLinkedAsset)
+      appliedLink.current = `${userId}:${source.id}:${next.get("asset") ?? ""}:${next.get("t") ?? ""}:`;
     internalNavigation.current = next.toString() ? `?${next}` : "";
     setRouteParams(next, { replace });
   }
@@ -1748,6 +1755,8 @@ export function SourceMediaLibrary({
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const completionRefresh = useRef<string | null>(null);
+  const pageOnScreen = useRef(false);
+  pageOnScreen.current = loadedPageKey === queryKey && !loading && !error;
   const pageRefreshKey = useRef("");
   pageRefreshKey.current = `${userId}:${queryKey}`;
   const [refreshingCompletion, setRefreshingCompletion] = useState(false);
@@ -2103,7 +2112,9 @@ export function SourceMediaLibrary({
   }, []);
   useEffect(() => {
     let current = true;
-    const background = !paging.reloading && completionRefresh.current === `${userId}:${queryKey}`;
+    // Only a page that is on screen can stay there while the next one loads.
+    const background =
+      !paging.reloading && pageOnScreen.current && completionRefresh.current === `${userId}:${queryKey}`;
     completionRefresh.current = null;
     setRefreshingCompletion(background);
     if (!background) {
@@ -2252,7 +2263,7 @@ export function SourceMediaLibrary({
     let active = true;
     if (selectedRef.current) void closeVideo(false);
     else setSelected(undefined);
-    setLinkError(permalink.error ?? "");
+    linkFailure.say(permalink.error ?? "");
     if (!permalink.assetId) {
       appliedLink.current = linkKey;
       return;
@@ -2263,11 +2274,11 @@ export function SourceMediaLibrary({
         if (!active) return;
         const asset = result.records.find((item) => item.id === permalink.assetId && item.sourceId === source.id);
         if (!asset) {
-          setLinkError(unavailableMediaMessage);
+          linkFailure.say(unavailableMediaMessage);
           return;
         }
         if (linkedFileVersion !== null && asset.fileVersion !== linkedFileVersion) {
-          setLinkError("This range belongs to an earlier version of the original video.");
+          linkFailure.say("This range belongs to an earlier version of the original video.");
           return;
         }
         appliedLink.current = linkKey;
@@ -2275,13 +2286,13 @@ export function SourceMediaLibrary({
         setInitialSeek(permalink.seconds);
         setSelected(asset);
       })
-      .catch(() => {
-        if (active) setLinkError(unavailableMediaMessage);
+      .catch((error: unknown) => {
+        if (active) linkFailure.fail(error);
       });
     return () => {
       active = false;
     };
-  }, [linkKey, getIdToken, source.id]);
+  }, [linkKey, getIdToken, source.id, linkFailure.attempt, linkFailure.fail, linkFailure.say]);
 
   function openQuickLook(asset: SourceMediaAssetSummary) {
     if (cardsLocked || quickLook) return;
@@ -2723,9 +2734,9 @@ export function SourceMediaLibrary({
             .then((token) => listSourceMedia(token, { sourceId: source.id, assetId }))
             .then((result) => {
               if (result.records[0]) openVideo(result.records[0]);
-              else setLinkError("This video is no longer available.");
+              else linkFailure.say("This video is no longer available.");
             })
-            .catch(() => setLinkError("This video could not be opened. Try again."));
+            .catch(() => linkFailure.say("This video could not be opened. Try again."));
         }}
       />
       <SourceMediaLibraryBrowse
@@ -2754,7 +2765,8 @@ export function SourceMediaLibrary({
         }
         emptyResultsRef={setEmptyResults}
         searchError={searchError}
-        linkError={linkError}
+        linkError={linkFailure.message}
+        onRetryLink={linkFailure.retry}
         downloadNotice={downloads.notice}
         related={
           source.id === "video-library" ? (
@@ -2813,7 +2825,20 @@ export function SourceMediaLibrary({
           inert: gridInert,
           label: "Videos",
           layout: view,
-          leading: uploadCards.length > 0 ? <UploadProgressCards cards={uploadCards} /> : undefined,
+          leading:
+            uploadCards.length > 0 ? (
+              <UploadProgressCards
+                cards={uploadCards}
+                onOpen={
+                  cardsLocked
+                    ? undefined
+                    : (id) => {
+                        if (permalink.assetId === id && linkFailure.retry) linkFailure.retry();
+                        else writeVideoLocation({ id }, 0, false, true);
+                      }
+                }
+              />
+            ) : undefined,
           onEscape: escapeResults,
           onOpen: (asset) => openVideo(asset),
           onQuickLook: cardsLocked ? undefined : openQuickLook,

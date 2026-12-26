@@ -17,6 +17,11 @@
   overflow-wrap: anywhere;
 }
 
+.media-upload-card .media-tile-open {
+  color: var(--cms-ink);
+  text-decoration: underline;
+}
+
 /* The list layout: one row per upload, without the placeholder picture. */
 .media-grid[data-layout="list"] .media-upload-cards-hint {
   padding: var(--cms-space-2) var(--cms-space-3);
