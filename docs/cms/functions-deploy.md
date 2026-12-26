@@ -24,6 +24,9 @@ The comparison of two commits counts the `functions` directory, the import
 closure of each Function and the declared build and package inputs
 (`FUNCTION_BUILD_INPUTS`). A tool that configures or deploys Functions is
 compared by its output, so an edit that changes no output selects no Function.
+A Markdown file, a type declaration or a `tsconfig` file in `functions` selects
+no Function, unless a module that a Function loads names it. Any other file that
+no import closure reaches, such as an image, selects every Function.
 A renderer rollout selects the exports whose closure names the renderer pin
 (`CMS_PREVIEW_RENDERER_SHA`), unless the Functions already pin that renderer. A
 renderer receipt that a stopped run left in progress repeats that rollout and

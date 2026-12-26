@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { configurationFingerprint, fingerprintFunctionGraph, fingerprintInputs, fingerprintPaths, functionGraphSource, readCommittedBlobs, RECEIPT_INPUT_PATHS, startReceipt, completeReceipt } from "../../scripts/lib/cms-component-receipt.mjs";
+import { closureChanges, gitSelectionSource } from "../../scripts/lib/functions-deploy-selection.mjs";
 import { INDEPENDENT_INPUTS } from "../../scripts/lib/deployment-components.mjs";
 import { functionDeploymentPhase, selectedFunctionNames } from "../../scripts/deploy-cms-function-batches.mjs";
 import { contractInputs, contractRecipe } from "../../scripts/lib/functions-contracts.mjs";
@@ -372,6 +373,39 @@ describe("committed Functions module graph", () => {
     repo.write(path, '{"changed":true}');
     const { plan } = await releaseInputs(before, repo.commit(), repo.cwd);
     expect(decideRelease(plan)).toMatchObject({ functionDeployTargets: "all" });
+  });
+
+  it("ignores documentation and types that no Function reads, and counts one that a loaded module names", async () => {
+    const repo = repository(), files = ["functions/lib/pbs/README.md", "functions/lib/shared.d.ts", "functions/tsconfig.checkjs.json"];
+    const edit = async value => { files.forEach(path => repo.write(path, value)); return repo.commit(); };
+    const all = async (before, head) => (await closureChanges({ head, live: [{ name: "health", revision: before }],
+      ...gitSelectionSource({ cwd: repo.cwd }) })).all;
+    // The README of another folder.
+    repo.write("functions/preview.js", 'exports.cmsPreview = "See infrastructure/worker/README.md."; exports.cmsPreviewStatus = "CMS_PREVIEW_RENDERER_SHA";');
+    const before = await edit("{}"), after = await edit('{"changed":true}');
+    expect(await all(before, after)).toBeNull();
+    expect(decideRelease((await releaseInputs(before, after, repo.cwd)).plan)).toMatchObject({ functionDeployTargets: "" });
+    for (const name of ["pbs/README.md", "README.md"]) {
+      repo.write("functions/lib/shared.js", `module.exports = require("node:fs").readFileSync(require("node:path").join(__dirname, "${name}"));`);
+      const reading = repo.commit();
+      expect(await all(reading, await edit(name))).toBe("shared_inputs_changed");
+    }
+  });
+
+  // v2.33.1 to v2.33.2 changed one README beside its modules, and all 192 Functions deployed (#2527).
+  it("deploys the Functions that load a changed file in a real release, and every one for a shared module", async () => {
+    const changes = async (revision, head) => {
+      const source = gitSelectionSource({ cwd: process.cwd() }), { exports } = (await source.graphAt(head)).graph;
+      const names = Object.keys(exports);
+      return { names, ...(await closureChanges({ head, live: names.map(name => ({ name, revision })), ...source })) };
+    };
+    const release = await changes("213d18d7bf52438415282ce8b902687036c26b7c", "b6d1c1e694caadfb8a54d3f7d2393423f3e1260e");
+    expect(release.all).toBeNull();
+    expect([release.names.length, Object.keys(release.changed).length]).toEqual([192, 127]);
+    expect(Object.keys(release.changed)).toContain("cmsSaveContent");
+    // v2.32.0 to v2.33.0 changed functions/index.js, which every Function loads.
+    const shared = await changes("29844d7b27b1916fabaafe221e1aee34915d6bd0", "54c897e94166454bd72771ca2fb9482630f0a293");
+    expect([shared.names.length, shared.all]).toEqual([192, "shared_inputs_changed"]);
   });
 
   it("selects what a changed configuration output governs", async () => {

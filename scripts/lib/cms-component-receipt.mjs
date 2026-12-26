@@ -112,6 +112,9 @@ export const RECEIPT_INPUT_PATHS = Object.freeze({
   ]),
 });
 
+// Documentation, type declarations and type check settings: Node cannot load one as a module.
+const NOT_CODE = /^functions\/(?:.*\.(?:md|d\.[cm]?ts)|(?:.*\/)?tsconfig[^/]*\.json)$/;
+
 const SHA = /^[0-9a-f]{40}$/;
 const FINGERPRINT = /^[0-9a-f]{64}$/;
 const RUN_ID = /^[0-9]{1,20}$/;
@@ -808,8 +811,17 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     const shared = [...new Set([...globalPaths, ...startup])];
     const graph = { version: FUNCTION_GRAPH_VERSION, globalFingerprint: digest([...shared]), exports };
     if (!deps.includeRuntimeInputs) return graph;
+    // A README deployed all 192 Functions in v2.33.2 (#2527). A loaded module can still read such a file as data, so
+    // a file counts when a loaded module holds its name or the end of its path.
+    const loaded = (await Promise.all([...reachable].map(read))).join("\n");
+    const named = [...new Set(loaded.match(/[\w@./-]+\.(?:md|[cm]?ts|json)\b/g))].map((name) =>
+      name.replace(/^[./]+/, ""),
+    );
+    const neverRead = (path) => NOT_CODE.test(path) && !named.some((name) => `/${path}`.endsWith(`/${name}`));
     const comparedPath = (path) =>
-      path.startsWith("functions/") || reachable.has(path) || FUNCTION_BUILD_INPUTS.includes(path);
+      (path.startsWith("functions/") && !neverRead(path)) ||
+      reachable.has(path) ||
+      FUNCTION_BUILD_INPUTS.includes(path);
     const comparedPaths = receiptPaths.filter(comparedPath);
     const { parameters, secrets, provider } = JSON.parse(await read(FUNCTIONS_CONFIGURATION_TABLE));
     return {
@@ -821,7 +833,7 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       ),
       // Every compared input that no export fingerprint covers, for functions-deploy-selection.mjs: shared and unattributed
       // files without the modules that export closures reach (each export fingerprint covers those), Functions modules
-      // that nothing reaches (the graph refuses dynamic loads, so none runs), type declarations, the configuration table
+      // that nothing reaches (the graph refuses dynamic loads, so none runs), the configuration table
       // (its contract is compared), the development inputs (each rendered file's fingerprint covers its inputs), the
       // list of compiled contracts (each compiled module has its own fingerprint) and the example environment file.
       deploySharedFingerprint: digest(
@@ -829,7 +841,6 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
           (path) =>
             comparedPath(path) &&
             (startup.has(path) || !reachable.has(path)) &&
-            !path.endsWith(".d.ts") &&
             !(path.startsWith("functions/") && /\.(?:js|mjs|cjs)$/.test(path) && !reachable.has(path)) &&
             ![
               FUNCTIONS_CONFIGURATION_TABLE,
