@@ -100,7 +100,6 @@ export async function checkLiveSearch(
     const response = await fetch(new URL("/search/meaning-index.json", target.origin), {
       headers: publicationReadHeaders(publicationAccess),
       redirect: "error",
-      signal: AbortSignal.timeout(30_000),
     });
     return response.ok
       ? await checkSearchFile(await response.json())

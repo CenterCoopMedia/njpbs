@@ -24,6 +24,14 @@ describe("the check of a search file", () => {
     ["a repeated id", file([...good.passages, passage("about", 0)]), { leftOut: 1 }],
     ["a bad first row", file([{ ...passage("bad", 2), vector: "AAAA" }, ...good.passages]), { leftOut: 1 }],
     ["a first row without an id", file([{ ...passage("bad", 2), id: "" }, ...good.passages]), { leftOut: 1 }],
+    ["a null row", file([null, ...good.passages]), { leftOut: 1 }],
+    [
+      "a protected page only",
+      file([{ ...passage("private", 2), url: "/admin/private/" }]),
+      {
+        fault: "The search file has no public passages",
+      },
+    ],
     [
       "no usable passage",
       file([{ ...passage("give", 1), vector: "AAAA" }]),
