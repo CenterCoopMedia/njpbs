@@ -364,6 +364,8 @@ async function fileTranscriptSettings(tx, firestore, assetId, asset) {
     .map((row) => row.data())
     .filter(
       (job) =>
+        // The new file gets its own automatic draft. Staff did not ask for this one.
+        !job.automatic &&
         (job.active || job.phase === "ready") &&
         job.sourceObjectKey === asset.objectKey &&
         job.sourceObjectVersionId === asset.objectVersionId,

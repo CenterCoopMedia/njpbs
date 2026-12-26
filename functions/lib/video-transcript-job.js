@@ -27,6 +27,7 @@ const {
   reserveLocalQueue,
   releaseLocalQueue,
   requeueLocalFallback,
+  cancelDraft,
 } = require("./video-transcript-local-queue");
 const { admitAmazon } = require("./video-transcript-paid-budget");
 const {
@@ -203,6 +204,49 @@ async function readReadyLocalAttempt(tx, firestore, asset, source, request) {
   return null;
 }
 
+/** The first record of a transcript job. */
+function newTranscriptJob({ id, asset, source, input, settings, useLocal = true, now, fields }) {
+  return {
+    id,
+    assetId: asset.id,
+    sourceId: source.id,
+    sourceBucket: source.bucket,
+    sourceObjectKey: asset.objectKey,
+    sourceObjectVersionId: asset.objectVersionId,
+    sourceSizeBytes: asset.sizeBytes,
+    languageCode: settings.languageCode,
+    maxSpeakers: settings.maxSpeakers,
+    ...(settings.requestedProvider ? { requestedProvider: settings.requestedProvider } : {}),
+    engineRevision: ENGINE_REVISION,
+    provider: useLocal ? "local" : "amazon-transcribe",
+    ...(useLocal ? { localEngineRevision: LOCAL_ENGINE, localQueueSlot: true } : {}),
+    input,
+    durationSeconds: input.durationSeconds,
+    phase: "pending",
+    active: true,
+    createdAt: new Date(now).toISOString(),
+    leaseUntil: 0,
+    ...fields,
+  };
+}
+
+/** A staff request for a video whose automatic draft is not finished takes the draft over. */
+function adoptDraft(tx, firestore, job, actor, now) {
+  if (!job.automatic || !job.active) return job;
+  const changes = processingChanges(
+    job,
+    {
+      automatic: false,
+      requestedBy: actor.uid,
+      requesterDisplayName: requesterName(actor.displayName),
+      requestedAt: new Date(now).toISOString(),
+    },
+    now,
+  );
+  tx.update(firestore.collection(TRANSCRIPT_JOBS).doc(job.id), changes);
+  return { ...job, ...changes };
+}
+
 async function requestTranscript({
   firestore,
   source,
@@ -230,15 +274,16 @@ async function requestTranscript({
     const id = transcriptId(asset, source.bucket, identity);
     const ref = firestore.collection(TRANSCRIPT_JOBS).doc(id);
     const previous = (await tx.get(ref)).data();
-    if (previous) return { job: previous, cached: true };
+    if (previous) return { job: adoptDraft(tx, firestore, previous, actor, now), cached: true };
     if (request.provider === "local") {
       const ready = await readReadyLocalAttempt(tx, firestore, asset, source, request);
       if (ready) return { job: ready, cached: true };
     }
     const attemptSlot = await readAttemptSlot(tx, firestore, asset, source, request);
-    if (attemptSlot?.job) {
+    const draft = !useLocal && attemptSlot?.job?.automatic ? attemptSlot.job : null;
+    if (attemptSlot?.job && !draft) {
       assertAttemptProvider(attemptSlot.job, useLocal ? "local" : "amazon-transcribe");
-      return { job: attemptSlot.job, cached: true };
+      return { job: adoptDraft(tx, firestore, attemptSlot.job, actor, now), cached: true };
     }
     const finished = useLocal ? null : finishedAttempt(attemptSlot, request, "amazon-transcribe");
     if (finished) return { job: finished, cached: true };
@@ -311,38 +356,30 @@ async function requestTranscript({
         throw new SourceMediaValidationError("The transcript queue is full", 429);
       }
     }
-    const job = {
+    const job = newTranscriptJob({
       id,
-      assetId: asset.id,
-      sourceId: source.id,
-      sourceBucket: source.bucket,
-      ...(operatorCanaryId ? { operatorCanaryId } : {}),
-      sourceObjectKey: asset.objectKey,
-      sourceObjectVersionId: asset.objectVersionId,
-      sourceSizeBytes: asset.sizeBytes,
-      languageCode: request.languageCode,
-      maxSpeakers: request.maxSpeakers,
-      engineRevision: ENGINE_REVISION,
-      ...(request.provider ? { requestedProvider: request.provider, attemptGeneration: 0, ...attempt } : {}),
-      ...(previousErrorCode ? { previousErrorCode } : {}),
-      provider: useLocal ? "local" : "amazon-transcribe",
-      processingPolicy: paidFallbackEnabled ? PAID_FALLBACK_POLICY : useLocal ? "local-first-v1" : "amazon-only-v1",
-      ...(paidFallbackEnabled
-        ? {
-            requestedAuthTime: Number.isFinite(actor.authTime) ? actor.authTime : null,
-            ...(!useLocal ? { paidFallbackState: "pending" } : {}),
-          }
-        : {}),
-      ...(useLocal ? { localEngineRevision: LOCAL_ENGINE, localQueueSlot: true } : {}),
+      asset,
+      source,
       input,
-      durationSeconds: input.durationSeconds,
-      phase: "pending",
-      active: true,
-      requestedBy: actor.uid,
-      requesterDisplayName: requesterName(actor.displayName),
-      createdAt: new Date(now).toISOString(),
-      leaseUntil: 0,
-    };
+      settings: { ...request, requestedProvider: request.provider },
+      useLocal,
+      now,
+      fields: {
+        ...(operatorCanaryId ? { operatorCanaryId } : {}),
+        ...(request.provider ? { attemptGeneration: 0, ...attempt } : {}),
+        ...(previousErrorCode ? { previousErrorCode } : {}),
+        processingPolicy: paidFallbackEnabled ? PAID_FALLBACK_POLICY : useLocal ? "local-first-v1" : "amazon-only-v1",
+        ...(paidFallbackEnabled
+          ? {
+              requestedAuthTime: Number.isFinite(actor.authTime) ? actor.authTime : null,
+              ...(!useLocal ? { paidFallbackState: "pending" } : {}),
+            }
+          : {}),
+        requestedBy: actor.uid,
+        requesterDisplayName: requesterName(actor.displayName),
+      },
+    });
+    if (draft) cancelDraft(tx, firestore, draft, now);
     tx.create(ref, job);
     if (attemptSlot) tx.set(attemptSlot.ref, { activeId: id });
     if (useLocal) {
@@ -474,6 +511,8 @@ async function getTranscriptJob({ firestore, source, request, renditionBucket })
       for (const row of page.docs) {
         const candidate = row.data();
         if (candidate.languageCode !== request.languageCode || candidate.maxSpeakers !== request.maxSpeakers) continue;
+        // Nobody asked for an automatic draft, so its progress and its failure are not the state of the video.
+        if (candidate.automatic && candidate.phase !== "ready") continue;
         try {
           const result = await selected(candidate, row.id);
           if (result?.phase === "ready" || (!readyOnly && result?.active)) return result;
@@ -490,7 +529,24 @@ async function getTranscriptJob({ firestore, source, request, renditionBucket })
       }
     }
     // A failed fallback child must not hide its parent while Amazon is still running.
-    return legacy?.active ? legacy : (newest ?? legacy ?? null);
+    const current = legacy?.active ? legacy : (newest ?? legacy);
+    if (current) return current;
+    // The worker heard another language than the one of this read and changed the automatic draft to it.
+    const heard = await tx.get(
+      collection
+        .where("assetId", "==", asset.id)
+        .where("requestedLanguageCode", "==", request.languageCode)
+        .where("phase", "==", "ready")
+        .limit(20),
+    );
+    for (const row of heard.docs) {
+      try {
+        return await selected(row.data(), row.id);
+      } catch (error) {
+        if (![404, 409].includes(error.status)) throw error;
+      }
+    }
+    return null;
   });
 }
 
@@ -866,6 +922,7 @@ async function migratePendingTranscriptToLocal({
 }
 
 module.exports = {
+  newTranscriptJob,
   withTranscriptWriteLease,
   assertSameTranscriptOutputs,
   TRANSCRIPT_JOBS,

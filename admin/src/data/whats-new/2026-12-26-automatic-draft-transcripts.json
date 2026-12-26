@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "new",
+  "title": "Library videos get a draft transcript on their own",
+  "body": "Boardwalk now makes a draft transcript for each new video, and for the older videos that have none, one at a time. Drafts are free and in English or Spanish. Your own transcript requests always go first. A draft can have mistakes, so listen to the video before you quote it or approve captions. Boardwalk marks a draft when many words are doubtful or a part may be missing. A video without speech says \"No speech found\". Nothing is published, and transcripts you already have stay as they are.",
+  "prs": []
+}

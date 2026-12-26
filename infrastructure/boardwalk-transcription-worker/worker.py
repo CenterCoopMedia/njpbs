@@ -35,6 +35,8 @@ MAX_BYTES = 2_000_000_000
 MAX_RESULT = 16 * 1024 * 1024
 MAX_COMPLETION_ERROR = 4096
 MIN_WORD_DURATION_SECONDS = 0.01
+MAX_WORD_SECONDS = 2
+LANGUAGES = {'en': 'en-US', 'es': 'es-US'}
 # Measured peak on a 37 minute recording: 7.8 GiB of GPU memory and 7 GB of system memory.
 JOB_MEMORY_BYTES = 20 * 1024 ** 3
 TORCH_MEMORY_BYTES = 12 * 1024 ** 3
@@ -453,6 +455,25 @@ def assign_speakers(words, turns, max_speakers, regular_turns=None,
     return segments
 
 
+def missed_speech_seconds(words, speech):
+    """The most speech, in seconds, between two words that follow each other. The model can skip a part of the sound."""
+    # The model can stretch a word over the part that it skipped.
+    times = [(0, 0), *((word['start'], min(word['end'], word['start'] + MAX_WORD_SECONDS)) for word in words),
+             (math.inf, math.inf)]
+    # Native model numbers do not fit in the JSON result.
+    return float(max(sum(max(0, min(after, end) - max(before, start)) for start, end in speech)
+                     for (_, before), (after, _) in zip(times, times[1:])))
+
+
+def heard_language(probabilities):
+    """The Boardwalk language that the model hears."""
+    language, probability = probabilities[0]
+    if language not in LANGUAGES and probability > 0.5:
+        raise ValueError('language_unsupported')
+    # Noise can put another language first with a low probability.
+    return LANGUAGES[max(LANGUAGES, key=dict(probabilities).get)]
+
+
 def free_memory():
     """Free bytes as (system, GPU, whether both share one memory)."""
     # torch.cuda.mem_get_info() needs a GPU context, and on AMD it does not count what ordinary processes use.
@@ -504,6 +525,12 @@ def limit_torch_memory(torch):
     torch.cuda.set_per_process_memory_fraction(min(1.0, TORCH_MEMORY_BYTES / total))
 
 
+def transcript(segments, job, missed=0):
+    """The result of a job, as the broker reads it."""
+    return {'segments': segments, 'missedSpeechSeconds': missed,
+            **({'spokenLanguage': job['languageCode']} if job.get('detectLanguage') else {})}
+
+
 def transcribe(path, job, lease, asr_path, diarization_path):
     # Imports are lazy so protocol tests do not need a GPU or model installation.
     # Import torch before faster_whisper: CTranslate2 uses the ROCm libraries that torch loads.
@@ -514,9 +541,10 @@ def transcribe(path, job, lease, asr_path, diarization_path):
     # A source without an audio track has an empty transcript, not a paid retry.
     with av.open(str(path)) as container:
         if not container.streams.audio:
-            return []
+            return transcript([], job)
     from faster_whisper import WhisperModel
     from faster_whisper.audio import decode_audio
+    from faster_whisper.vad import get_speech_timestamps
     from pyannote.audio import Pipeline
     # ROCm uses PyTorch's and CTranslate2's 'cuda' device name.
     if not torch.cuda.is_available():
@@ -527,9 +555,16 @@ def transcribe(path, job, lease, asr_path, diarization_path):
     audio = decode_audio(str(path), sampling_rate=16000)
     if len(audio) / 16000 > job['durationSeconds'] + 1:
         raise ValueError('local_input_failed')
+    # The silence filter of the model. Without it, the model invents words for silence.
+    speech = [(part['start'] / 16000, part['end'] / 16000) for part in get_speech_timestamps(audio)]
+    if not speech:
+        return transcript([], job)
     model = WhisperModel(str(asr_path), device='cuda', compute_type='int8_float16', cpu_threads=4,
                          num_workers=1, local_files_only=True)
     try:
+        if job.get('detectLanguage'):
+            _, _, probabilities = model.detect_language(audio, vad_filter=True, language_detection_segments=4)
+            job = {**job, 'languageCode': heard_language(probabilities)}
         result, _ = model.transcribe(audio, language=job['languageCode'].split('-')[0],
             beam_size=5, word_timestamps=True, vad_filter=True)
         words = []
@@ -542,8 +577,9 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         del model
         gc.collect()
         torch.cuda.empty_cache()
+    missed = missed_speech_seconds(words, speech)
     if not words:
-        return []
+        return transcript([], job, missed)
     lease.checkpoint('diarizing')
     pipeline = Pipeline.from_pretrained(str(diarization_path))
     # MIOpen compiles LSTM dropout from a header that the PyTorch wheel lacks. Dropout does nothing at inference.
@@ -561,8 +597,8 @@ def transcribe(path, job, lease, asr_path, diarization_path):
         gc.collect()
         torch.cuda.empty_cache()
     lease.checkpoint('finalizing')
-    return assign_speakers(words, turns, job['maxSpeakers'], regular_turns,
-                           job['durationSeconds'])
+    return transcript(assign_speakers(words, turns, job['maxSpeakers'], regular_turns, job['durationSeconds']),
+                      job, missed)
 
 
 def unavailable_words(passage):
@@ -665,10 +701,11 @@ def inference_child(connection, path, settings, asr_path, diarization_path):
         def checkpoint(self, stage):
             connection.send(('stage', stage))
     try:
-        segments = transcribe(path, settings, Progress(), asr_path, diarization_path)
-        connection.send(('result', segments))
+        result = transcribe(path, settings, Progress(), asr_path, diarization_path)
+        connection.send(('result', result))
     except Exception as error:
-        connection.send(('memory', None) if out_of_gpu_memory(error) else ('error', 'local_processing_failed'))
+        code = 'language_unsupported' if str(error) == 'language_unsupported' else 'local_processing_failed'
+        connection.send(('memory', None) if out_of_gpu_memory(error) else ('error', code))
     finally:
         connection.close()
 
@@ -745,6 +782,7 @@ def run_inference(target, arguments, lease, failure):
 
 def transcribe_in_process(path, job, lease, asr_path, diarization_path):
     settings = {key: job[key] for key in ('languageCode', 'maxSpeakers', 'durationSeconds')}
+    settings['detectLanguage'] = job.get('detectLanguage') is True
     return run_inference(inference_child, (path, settings, asr_path, diarization_path), lease, 'local_processing_failed')
 
 
@@ -788,7 +826,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
                 lease.check()
                 completing = True
                 completion = ({**lease.identity, 'result': result} if alignment_job else
-                              {**lease.identity, 'engineRevision': ENGINE, 'segments': result})
+                              {**lease.identity, 'engineRevision': ENGINE, **result})
                 broker.call('Complete', completion)
             log_job('completed', job, started)
         except LeaseLost:
@@ -797,7 +835,8 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
             message = str(error) if isinstance(error, ValueError) else ''
             failures = (('alignment_processing_failed', 'alignment_model_unavailable', 'alignment_input_failed')
                         if job.get('kind') == 'alignment' else
-                        ('local_processing_failed', 'local_model_unavailable', 'local_input_failed'))
+                        ('local_processing_failed', 'local_model_unavailable', 'local_input_failed',
+                         'language_unsupported'))
             # Take the code from the fixed list, never from the exception.
             code = next((failure for failure in failures if failure == message), failures[0])
             # Log first: the Fail call can raise too.

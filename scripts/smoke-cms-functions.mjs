@@ -269,6 +269,8 @@ const BACKGROUND_FUNCTION_NAMES = Object.freeze([
   "onVideoTranscriptTick",
   "onTranscriptAudioOwnerWrite",
   "onAlignmentAudioOwnerWrite",
+  "onTranscriptDraftVideoWrite",
+  "onTranscriptDraftSwitchWrite",
   "onVideoTranscriptByokTick",
   "onStaffAccessNotificationCreated",
   "onMediaAlertCreated",

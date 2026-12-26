@@ -573,6 +573,9 @@
 .video-transcript-empty {
   padding: var(--cms-space-4);
 }
+.video-viewer-transcript > .video-transcript-doubt {
+  margin: var(--cms-space-3);
+}
 /* Transcript pane: language and cost, the saved transcript, then Transcribe, in one column. */
 .video-transcript-setup {
   display: grid;

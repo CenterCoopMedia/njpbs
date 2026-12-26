@@ -180,6 +180,7 @@ function createWorkerHandler(operation, dependencies = {}) {
           leaseUntil: job.localLeaseUntil,
           engineRevision: worker.LOCAL_ENGINE,
           languageCode: job.languageCode,
+          ...(job.automatic ? { detectLanguage: true } : {}),
           maxSpeakers: job.maxSpeakers,
           durationSeconds: job.durationSeconds,
           input,

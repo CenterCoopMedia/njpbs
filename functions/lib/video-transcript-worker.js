@@ -21,7 +21,20 @@ const LEASE_MS = 120_000;
 const WORKER_AWAY_MS = 5 * 60_000;
 const MAX_LOCAL_FAILURES = 3;
 const STAGES = new Set(["downloading", "preparing", "transcribing", "aligning", "diarizing", "finalizing"]);
-const FAILURES = new Set(["local_processing_failed", "local_model_unavailable", "local_input_failed"]);
+const UNSUPPORTED_LANGUAGE = "language_unsupported";
+const FAILURES = new Set([
+  "local_processing_failed",
+  "local_model_unavailable",
+  "local_input_failed",
+  UNSUPPORTED_LANGUAGE,
+]);
+const LANGUAGES = new Set(["en-US", "es-US"]);
+// A transcript is doubtful when more than this share of its words have a low confidence, or when it has no words
+// for this many seconds of speech in a row. The share comes from a trial of 20 videos: 22% in the one unusable
+// draft, 0% to 12% in the others. The seconds are an estimate. Each job keeps both numbers, to check the limits.
+const LOW_CONFIDENCE = 0.5;
+const DOUBTFUL_WORD_SHARE = 0.15;
+const DOUBTFUL_MISSED_SECONDS = 10;
 const invalid = (message = "Worker request is invalid", status = 400) => Object.assign(new Error(message), { status });
 const tokenHash = (token) => createHash("sha256").update(token).digest("hex");
 const slotRef = (firestore, workerId = WORKER_ID) => firestore.collection(WORKERS).doc(workerId);
@@ -88,7 +101,7 @@ function parseWorkerRequest(operation, body) {
   const fields = {
     claim: ["busy"],
     heartbeat: ["jobId", "leaseToken", "stage", "processedSeconds"],
-    complete: ["jobId", "leaseToken", "engineRevision", "segments"],
+    complete: ["jobId", "leaseToken", "engineRevision", "segments", "missedSpeechSeconds", "spokenLanguage"],
     fail: ["jobId", "leaseToken", "errorCode"],
   }[operation];
   if (
@@ -117,7 +130,14 @@ function parseWorkerRequest(operation, body) {
   )
     throw invalid();
   if (operation === "fail" && !FAILURES.has(body.errorCode)) throw invalid();
-  if (operation === "complete" && (body.engineRevision !== LOCAL_ENGINE || !Array.isArray(body.segments)))
+  if (
+    operation === "complete" &&
+    (body.engineRevision !== LOCAL_ENGINE ||
+      !Array.isArray(body.segments) ||
+      (body.missedSpeechSeconds !== undefined &&
+        (!Number.isFinite(body.missedSpeechSeconds) || body.missedSpeechSeconds < 0)) ||
+      (body.spokenLanguage !== undefined && !LANGUAGES.has(body.spokenLanguage)))
+  )
     throw invalid();
   return body;
 }
@@ -210,6 +230,17 @@ function validateWords(segment) {
   }
   return segment.words.length;
 }
+/** How far a person can trust the words. A word without a confidence counts as certain. */
+function transcriptQuality(segments, missedSpeechSeconds = 0) {
+  const words = segments.flatMap((segment) => segment.words ?? []);
+  const low = words.filter((word) => word.confidence < LOW_CONFIDENCE).length;
+  const lowConfidenceShare = words.length ? low / words.length : 0;
+  return {
+    lowConfidenceShare,
+    missedSpeechSeconds,
+    doubtful: lowConfidenceShare > DOUBTFUL_WORD_SHARE || missedSpeechSeconds >= DOUBTFUL_MISSED_SECONDS,
+  };
+}
 /**
  * True when no transcription is open, so a claim has nothing to find. A job is active from the transaction that creates
  * it, so these queries find each job that exists. The slot still says that this worker is alive.
@@ -240,7 +271,11 @@ async function claimLocalJob({
     .limit(100)
     .get();
   // Jobs that wait for the paid service must not hide the jobs behind them.
-  const claimable = candidates.docs.filter((doc) => canTry(doc.data(), worker.id)).slice(0, 10);
+  // An automatic draft goes behind every staff request.
+  const claimable = candidates.docs
+    .filter((doc) => canTry(doc.data(), worker.id))
+    .sort((a, b) => Number(Boolean(a.data().automatic)) - Number(Boolean(b.data().automatic)))
+    .slice(0, 10);
   return firestore.runTransaction(async (tx) => {
     const slots = await readSlots(tx, firestore);
     const slot = slots.find(({ id }) => id === worker.id);
@@ -408,6 +443,14 @@ async function failLocalJob(args) {
   return withLocalLease({
     ...args,
     mutate: async ({ tx, ref, job, now }) => {
+      // The recording is the reason, not the worker, so no other worker tries it.
+      if (args.request.errorCode === UNSUPPORTED_LANGUAGE) {
+        releaseLocalQueue(tx, args.firestore, job);
+        const ended = { phase: "failed", active: false, localLeaseToken: null, localLeaseUntil: 0 };
+        tx.update(ref, processingChanges(job, { ...ended, errorCode: UNSUPPORTED_LANGUAGE }, now));
+        setSlot(tx, args.firestore, worker, { lastSeenAt: now });
+        return { fallback: false };
+      }
       const attempts = {
         localFailureCount: (job.localFailureCount ?? 0) + 1,
         localFailedWorkers: failedWorkersWith(job, worker.id),
@@ -446,6 +489,9 @@ async function failLocalJob(args) {
 async function completeLocalJob(args) {
   const checked = await withLocalLease({ ...args, mutate: ({ job }) => ({ job }) });
   if (checked.completed) return { completed: true };
+  const { spokenLanguage, missedSpeechSeconds } = args.request;
+  // A worker that did not listen for the language can write a Spanish video with English settings.
+  if (checked.job.automatic && !spokenLanguage) throw invalid("Transcript result is invalid");
   const segments = validateSegments(args.request.segments, checked.job);
   await args.assertBillingEnabled();
   const outputs = await args.writeExports(checked.job, segments);
@@ -463,6 +509,10 @@ async function completeLocalJob(args) {
             active: false,
             outputs,
             totalSegments: segments.length,
+            ...transcriptQuality(segments, missedSpeechSeconds),
+            ...(spokenLanguage && spokenLanguage !== job.languageCode
+              ? { languageCode: spokenLanguage, requestedLanguageCode: job.languageCode }
+              : {}),
             actualEngineRevision: LOCAL_ENGINE,
             completedLocalLeaseHash: tokenHash(args.request.leaseToken),
             localLeaseToken: null,
@@ -538,6 +588,7 @@ module.exports = {
   LOCAL_ENGINE,
   LEASE_MS,
   WORKER_AWAY_MS,
+  localRetryChanges,
   slotRef,
   setSlot,
   triedOut,

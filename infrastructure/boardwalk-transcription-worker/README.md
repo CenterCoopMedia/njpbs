@@ -8,6 +8,14 @@ Run the adjacent focused tests before changing a template or worker. Deployment 
 
 Each GPU host runs one worker. `boardwalk-transcription-relay@.service` is a template: `boardwalk-transcription-relay@<name>` reads `<name>.json`, so one relay host can serve them all. Each worker needs its own token. Boardwalk finds the worker by its token in `system/videoTranscriptionWorkerAuth`, and gives each one its own lease slot and rank. The free worker with the lowest rank takes a job first. A failed or lost job goes to the next free worker, and a paid provider starts only when no free worker can take it. A worker counts as away after 5 minutes without contact.
 
+## Language and missing words
+
+A job with `detectLanguage` is an automatic draft. The worker listens to at most the first two minutes of speech, writes the draft in English or Spanish, and returns the language as `spokenLanguage`. It fails the job with `language_unsupported` when it hears another language. Other jobs use the language that staff chose.
+
+Each result has `missedSpeechSeconds`: the most seconds of speech between two words that follow each other. The speech comes from the silence filter. A recording without speech gives an empty transcript.
+
+Deploy Functions before you update a worker, because older Functions refuse these fields.
+
 ## Relay link
 
 The relay's `argv` connects straight to the GPU host over the tailnet, with no intermediate SSH hop. A hop makes transcription depend on a third host: if that host restarts, its connection dies without closing the worker's stdin, and the orphaned worker keeps the work-directory lock (#1463). Use this shape, with the operator's host alias and worker path:

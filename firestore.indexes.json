@@ -2087,6 +2087,20 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
+          "fieldPath": "requestedBy",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "mediaSourceTranscriptJobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
           "fieldPath": "assetId",
           "order": "ASCENDING"
         },

@@ -226,6 +226,8 @@ lazyExport("cmsCancelVideoTranscriptAlignment", "./video-transcript-alignment");
 lazyExport("onVideoTranscriptTick", "./video-transcripts");
 lazyExport("onTranscriptAudioOwnerWrite", "./video-transcripts");
 lazyExport("onAlignmentAudioOwnerWrite", "./video-transcripts");
+lazyExport("onTranscriptDraftVideoWrite", "./video-transcripts");
+lazyExport("onTranscriptDraftSwitchWrite", "./video-transcripts");
 lazyExport("videoTranscriptWorkerClaim", "./video-transcript-worker");
 lazyExport("videoTranscriptWorkerHeartbeat", "./video-transcript-worker");
 lazyExport("videoTranscriptWorkerComplete", "./video-transcript-worker");

@@ -189,6 +189,24 @@ describe("files in Your work", () => {
     expect(files.find((row) => row.id === "ready").canRequestTranscript).toBeUndefined();
   });
 
+  it("says nothing about automatic drafts, which nobody asked for", async () => {
+    await put("mediaSourceAssets", { drafted: asset("drafted"), failed: asset("failed") });
+    await put("mediaSourceTranscriptJobs", {
+      a: job("drafted", "ready", { requestedBy: null, automatic: true }),
+      b: job("failed", "failed", { requestedBy: null, automatic: true }),
+      // Newer drafts of other videos do not hide this person's own request.
+      ...Object.fromEntries(
+        Array.from({ length: 50 }, (_, n) => [`n${n}`, job(`other${n}`, "ready", { requestedBy: null, automatic: true, createdAt: ago(0) })]),
+      ),
+      c: job("asked", "ready", { createdAt: ago(9) }),
+    });
+    await put("mediaSourceAssets", { asked: asset("asked", { createdBy: "staff-2" }) });
+    const { files } = await read();
+    expect(states(files)).toEqual({ drafted: "uploaded", failed: "uploaded", asked: "transcript_ready" });
+    expect(files.find((row) => row.id === "drafted").canRequestTranscript).toBeUndefined();
+    expect(files.find((row) => row.id === "failed").canRequestTranscript).toBe(true);
+  });
+
   it("puts a new fault first and lets an old one give way to newer work", async () => {
     await put("mediaSourceAssets", {
       ...Object.fromEntries([1, 2, 3, 4].map((n) => [`new${n}`, asset(`new${n}`, { createdAt: ago(n) })])),

@@ -105,6 +105,38 @@ describe("review seek position", () => {
   });
 });
 
+describe("automatic draft transcripts", () => {
+  const draft = (changes: object) => ({ ...response("ready"), transcript: { ...response("ready").transcript, languageCode: "en-US", maxSpeakers: 10, totalSegments: 1,
+    segments: [{ index: 0, startSeconds: 0, endSeconds: 2, speaker: "spk_0", text: "Hello." }], ...changes } });
+  const open = async (transcript: object) => {
+    vi.mocked(postFunction).mockResolvedValue(transcript);
+    await act(async () => { render(<Harness frame workspace />); });
+  };
+  const doubt = /listen to the video before you use it/;
+
+  it("says that a video has no speech in place of an empty transcript", async () => {
+    await open(draft({ totalSegments: 0, segments: [] }));
+    expect(screen.getByRole("heading", { name: "No speech found" })).toBeVisible();
+    expect(screen.queryByText(/passages loaded/)).not.toBeInTheDocument();
+  });
+
+  it("warns about a doubtful draft only", async () => {
+    await open(draft({ doubtful: true }));
+    expect(screen.getByText(doubt)).toBeVisible();
+    cleanup();
+    await open(draft({}));
+    expect(screen.queryByText(doubt)).not.toBeInTheDocument();
+  });
+
+  it("selects the language that the worker heard, with one more read", async () => {
+    await open(draft({ languageCode: "es-US" }));
+    await act(async () => {});
+    const reads = vi.mocked(postFunction).mock.calls.filter(([endpoint]) => endpoint === "cmsGetVideoTranscript").map(([, , body]) => body);
+    expect(reads).toEqual([expect.objectContaining({ languageCode: "en-US" }), expect.objectContaining({ transcriptId: "saved-transcript" })]);
+    expect(screen.getByLabelText("Spoken language")).toHaveValue("es-US");
+  });
+});
+
 describe("shared header downloads", () => {
   it("keeps paid workspace actions paired with the visible transcript settings", async () => {
     vi.mocked(postFunction).mockResolvedValue({ ...response("not_requested"), requestPolicy: { enabled: true, provider: "amazon-transcribe", fallbackEnabled: false } });
