@@ -113,6 +113,7 @@ function parsedAsset(options) {
 function memoryFirestore(initial = {}) {
   const docs = new Map(Object.entries(initial));
   const reads = [];
+  const queries = [];
   const writes = [];
   const ref = (collection, id) => ({
     path: `${collection}/${id}`,
@@ -131,10 +132,13 @@ function memoryFirestore(initial = {}) {
     collection: (collection) => ({
       doc: (id) => ref(collection, id),
       where: (field, _operator, value) => ({
-        get: async () => ({
-          docs: [...docs].filter(([path, data]) => path.startsWith(`${collection}/`) && data[field] === value)
-            .map(([path, data]) => ({ id: path.slice(collection.length + 1), data: () => structuredClone(data) })),
-        }),
+        get: async () => {
+          queries.push({ collection, field, value });
+          return {
+            docs: [...docs].filter(([path, data]) => path.startsWith(`${collection}/`) && data[field] === value)
+              .map(([path, data]) => ({ id: path.slice(collection.length + 1), data: () => structuredClone(data) })),
+          };
+        },
       }),
     }),
   };
@@ -145,7 +149,7 @@ function memoryFirestore(initial = {}) {
     delete: (docRef) => docs.delete(docRef.path),
   };
   firestore.runTransaction = (callback) => callback(tx);
-  return { firestore, tx, docs, reads, writes };
+  return { firestore, tx, docs, reads, queries, writes };
 }
 
 function notFound() {
@@ -801,24 +805,36 @@ describe("cmsPublishSourceVideo handler", () => {
     await handler(request(body), res);
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ success: true, media: storedMedia(), approvedCaptions: false });
+    expect(memory.queries).toEqual([{ collection: "mediaSourceTranscriptJobs", field: "assetId", value: ASSET_ID }]);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(s3ClientFn).toHaveBeenCalledWith(expect.objectContaining({ id: "video-library" }), expect.anything());
     expect(memory.docs.get(`cmsPublicVideos/${ASSET_ID}`)).toMatchObject({ media: storedMedia(), publishedBy: "editor-1" });
   });
 
+  describePublicVideoCaptions({ setup, request, response, body });
+});
+
+function describePublicVideoCaptions({ setup, request, response, body }) {
   describe("with approved captions", () => {
     const MARK = `cmsPublicVideoCaptions/${ASSET_ID}`;
     const captions = [{ url: `${ORIGIN}/cms-media/video/${ASSET_ID}/${"d".repeat(64)}.vtt`, language: "en-US" }];
-    const captionSources = originalVersionId => ({ originalVersionId, languages: { "en-US": { approvedAt: "2026-09-14T17:00:00.000Z" } } });
+    const captionSources = originalVersionId => ({ originalKey: storedAsset().objectKey, originalVersionId,
+      languages: { "en-US": { approvedAt: "2026-09-14T17:00:00.000Z" } } });
     const transcript = (approvedAt, extra) => {
       const { sourceId, objectKey, objectVersionId, sizeBytes } = storedAsset();
       return { assetId: ASSET_ID, sourceId, sourceObjectKey: objectKey, sourceObjectVersionId: objectVersionId, sourceSizeBytes: sizeBytes,
         languageCode: "en-US", phase: "ready", captionApproval: { contentHash: "a".repeat(64), approvedAt }, ...extra };
     };
-    async function publish({ record, job }) {
+    async function publish({ record, job, lookupFails }) {
       const { handler, memory } = setup();
       if (record) memory.docs.set(`cmsPublicVideos/${ASSET_ID}`, record);
       if (job) memory.docs.set("mediaSourceTranscriptJobs/one", job);
+      if (lookupFails) {
+        const collection = memory.firestore.collection;
+        memory.firestore.collection = (name) => name === "mediaSourceTranscriptJobs"
+          ? { where: () => ({ get: async () => { throw new Error("Transcript lookup failed"); } }) }
+          : collection(name);
+      }
       const res = response();
       await handler(request(body), res);
       expect(res.statusCode).toBe(200);
@@ -837,6 +853,13 @@ describe("cmsPublishSourceVideo handler", () => {
       expect((await publish({})).mark).toBeUndefined();
       expect((await publish({ job: transcript("2026-09-14T17:00:00.000Z", { captionApproval: null }) })).mark).toBeUndefined();
       expect((await publish({ job: transcript("2026-09-14T17:00:00.000Z", { sourceObjectVersionId: "older" }) })).mark).toBeUndefined();
+    });
+
+    it("publishes the video and leaves an event when the approval lookup fails", async () => {
+      const published = await publish({ lookupFails: true });
+      expect(published.media).toEqual(storedMedia());
+      expect(published.approvedCaptions).toBeUndefined();
+      expect(published.mark).toMatchObject({ compare: true });
     });
 
     it("keeps the public captions at a new publication, also while a correction waits", async () => {
@@ -858,4 +881,4 @@ describe("cmsPublishSourceVideo handler", () => {
       expect(published.record.captionSources).toBeUndefined();
     });
   });
-});
+}

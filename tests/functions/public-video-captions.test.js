@@ -8,7 +8,7 @@ import renditions from "../../functions/lib/source-media-rendition.js";
 import withdrawal from "../../functions/lib/public-video-withdrawal.js";
 import publicVideo from "../../functions/lib/public-video.js";
 
-const { CAPTION_MARKS, markCaptions, processCaptionMarks } = captionsModule;
+const { CAPTION_MARKS, markCaptions, createPublicCaptionHandler } = captionsModule;
 const firestore = isolatedFirestore("public-video-captions.test.js");
 const ORIGIN = "https://media.njpbs.org";
 const HASH = /^https:\/\/media\.njpbs\.org\/cms-media\/video\/[^/]+\/[0-9a-f]{64}\.vtt$/;
@@ -32,8 +32,14 @@ async function approve(text, { id = "english", languageCode = "en-US", approvedA
   await setMark();
 }
 
-const work = options => processCaptionMarks({ firestore, log, publicOrigin: ORIGIN, r2, migrate,
-  readTranscript: async job => transcripts.get(job.id), ...options });
+const work = async (options = {}, { revision, previous } = {}) => {
+  const next = revision ?? (await mark())?.revision;
+  return createPublicCaptionHandler({ firestore, log, publicOrigin: ORIGIN, r2, migrate,
+    readTranscript: async job => transcripts.get(job.id), ...options })({
+    params: { assetId },
+    data: { before: { data: () => ({ revision: previous }) }, after: { data: () => ({ revision: next }) } },
+  });
+};
 
 beforeEach(async () => {
   for (const { ref: old } of (await firestore.collection(CAPTION_MARKS).get()).docs) await old.delete();
@@ -57,8 +63,8 @@ beforeEach(async () => {
   await ref("cmsPublicVideos").set({ media, publishedBy: "staff" });
   objects = new Map();
   transcripts = new Map();
-  log = { warn: vi.fn() };
-  migrate = vi.fn(async () => ({ pending: false, changed: 0, failedOwners: [] }));
+  log = { warn: vi.fn(), error: vi.fn() };
+  migrate = vi.fn(async () => ({ pending: false, deferred: false, changed: 0, failedOwners: [] }));
   r2 = vi.fn(() => ({ bucket: "public", client: { send: async ({ input }) => {
     // The cleanup owns the address before its first public byte.
     expect(await withdrawn()).toContain(`${ORIGIN}/${input.Key}`);
@@ -83,8 +89,11 @@ describe("captions of a public video", () => {
     expect(log.warn).not.toHaveBeenCalled();
   });
 
-  it("opens no storage in a minute without a mark", async () => {
+  it("opens no storage for a deleted mark or a delivery of the same revision", async () => {
     await work();
+    await approve("Welcome.");
+    const { revision } = await mark();
+    await work({}, { revision, previous: revision });
     expect(r2).not.toHaveBeenCalled();
     expect(migrate).not.toHaveBeenCalled();
   });
@@ -135,22 +144,23 @@ describe("captions of a public video", () => {
   it("publishes no text that differs from the approved one, and tries again", async () => {
     await approve("Welcome.");
     transcripts.set(`english-${assetId}`, passages("Something else."));
-    await work();
+    await expect(work()).rejects.toThrow("caption_delivery_retry");
     expect(objects.size).toBe(0);
     expect(await publicRecord()).toEqual({ media, publishedBy: "staff" });
     expect(await mark()).toMatchObject({ compare: true });
-    expect(log.warn).toHaveBeenCalledOnce();
+    expect(log.error).toHaveBeenCalledOnce();
     transcripts.set(`english-${assetId}`, passages("Welcome."));
     await work();
     expect((await publicRecord()).media.captions).toHaveLength(1);
   });
 
-  it("leaves the cleanup with its address when storage fails, and recovers at the next minute", async () => {
+  it("leaves the cleanup with its address when storage fails, and recovers on redelivery", async () => {
     await approve("Welcome.");
-    await work({ r2: () => ({ bucket: "public", client: { send: async () => { throw new Error("private detail"); } } }) });
+    await expect(work({ r2: () => ({ bucket: "public", client: { send: async () => { throw new Error("private detail"); } } }) }))
+      .rejects.toThrow("caption_delivery_retry");
     expect(await publicRecord()).toEqual({ media, publishedBy: "staff" });
     expect(await withdrawn()).toEqual([expect.stringMatching(HASH)]);
-    expect(log.warn).toHaveBeenCalledWith(expect.any(String), { assetId, reason: "caption_copy_failed" });
+    expect(log.error).toHaveBeenCalledWith("Public caption event will retry", { assetId });
     await work();
     expect((await publicRecord()).media.captions).toHaveLength(1);
     expect(await withdrawn()).toEqual([]);
@@ -200,17 +210,18 @@ describe("captions of a public video", () => {
   it("waits while another owner copies or withdraws the video", async () => {
     await approve("Welcome.");
     await ref("cmsPublicVideos").update({ operation: { id: "other", kind: "copy", expiresAt: Date.now() + 60_000 } });
-    await work();
+    await expect(work()).rejects.toThrow("caption_delivery_retry");
     expect(objects.size).toBe(0);
     expect(await mark()).toMatchObject({ compare: true });
   });
 
-  it("keeps the mark until every published page has the captions", async () => {
+  it("retries until the refresh of every affected page has an owner", async () => {
     await approve("Welcome.");
-    migrate.mockResolvedValueOnce({ pending: true, changed: 1, failedOwners: ["cmsPosts/one"] });
-    await work();
+    migrate.mockResolvedValueOnce({ pending: true, deferred: true, changed: 1, failedOwners: ["cmsPosts/one"] });
+    await expect(work()).rejects.toThrow("caption_delivery_retry");
     expect(await mark()).toMatchObject({ compare: false, refresh: true });
     expect(log.warn).toHaveBeenCalledWith(expect.any(String), { assetId, owners: ["cmsPosts/one"] });
+    migrate.mockResolvedValueOnce({ pending: true, deferred: false, changed: 1, failedOwners: [] });
     await work();
     expect(objects.size).toBe(1);
     expect(await mark()).toBeUndefined();

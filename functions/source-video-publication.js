@@ -40,7 +40,14 @@ const {
 const { registeredPrincipalFromUserDoc } = require("./lib/principal");
 const { leadVideoBlocks } = require("./lib/post-lead-media");
 const { blockVideoSelections, publicVideoUrls, VIDEO_BLOCK_SOURCE_ID } = require("./lib/video-block");
-const { currentApprovals, keptCaptions, markCaptions, newApprovals } = require("./lib/public-video-captions");
+const {
+  CAPTION_MARKS,
+  createPublicCaptionHandler,
+  currentApprovals,
+  keptCaptions,
+  markCaptions,
+  newApprovals,
+} = require("./lib/public-video-captions");
 const { FUNCTION_SERVICE_ACCOUNT, respondWithError } = require("./source-media");
 
 const R2_ACCESS_KEY_ID = defineSecret("CMS_MEDIA_R2_ACCESS_KEY_ID");
@@ -198,7 +205,8 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       let approvals;
       let ownedUrls = [];
       try {
-        approvals = await currentApprovals(firestore, asset);
+        // A transcript read failure must not block publication. The caption event can retry its own read.
+        approvals = await currentApprovals(firestore, asset).catch(() => null);
         result = await publishSourceVideo({
           firestore,
           asset,
@@ -256,7 +264,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
               );
               if (!releaseWithdrawalOwnership(tx, requestRef, currentRequest, ownedUrls)) return false;
               tx.set(copyRef, record);
-              if (newApprovals(record, asset, approvals).length)
+              if (!approvals || newApprovals(record, asset, approvals).length)
                 markCaptions({ firestore, transaction: tx, assetId: asset.id });
               return true;
             });
@@ -276,7 +284,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       res.status(200).json({
         success: true,
         media: result.media,
-        approvedCaptions: approvals.size > 0 || Boolean(result.media.captions),
+        ...(approvals ? { approvedCaptions: approvals.size > 0 || Boolean(result.media.captions) } : {}),
       });
     } catch (error) {
       respondWithError(res, log, "publish source video", error);
@@ -333,6 +341,32 @@ const onPublicVideoPageWithdrawal = onDocumentWritten(
   createPublicVideoWithdrawalHandler(),
 );
 
+// The mark names one video. The snapshot refresh uses the existing replacement
+// scan because lead, body and live blog videos share no reverse lookup.
+const onPublicVideoCaptionWrite = onDocumentWritten(
+  {
+    document: `${CAPTION_MARKS}/{assetId}`,
+    retry: true,
+    memory: "512MiB",
+    timeoutSeconds: withdrawalOptions.timeoutSeconds,
+    secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY],
+    serviceAccount: FUNCTION_SERVICE_ACCOUNT,
+  },
+  (event) =>
+    createPublicCaptionHandler({
+      firestore: db,
+      log: logger,
+      publicOrigin: require("./media").MEDIA_PUBLIC_ORIGIN.value(),
+      r2: defaultR2,
+      readTranscript: (job) => {
+        const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
+        return createVideoTranscriptProcessor(require("./video-transcripts").transcriptConfig(), {
+          firestore: db,
+        }).read(job);
+      },
+    })(event),
+);
+
 const onPublicVideoWithdrawalRecovery = onSchedule(
   {
     schedule: "every 15 minutes",
@@ -354,6 +388,7 @@ module.exports = {
   createPublicVideoWithdrawalHandler,
   createPublicVideoWithdrawalRecoveryHandler,
   onPublicVideoWithdrawalRecovery,
+  onPublicVideoCaptionWrite,
   onPublicVideoPostWithdrawal,
   onPublicVideoPageWithdrawal,
 };

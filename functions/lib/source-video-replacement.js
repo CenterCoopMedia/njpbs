@@ -590,8 +590,11 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       rollbackPreviousId: FieldValue.delete(),
       leaseUntil: 0,
     });
-    if (publicCopy?.record) tx.set(publicRef, publicCopy.record);
-    else if (publicCopy?.previous) tx.set(publicRef, publicCopy.previous);
+    if (publicCopy?.record) {
+      tx.set(publicRef, publicCopy.record);
+      // A restored original can have approved captions of its own.
+      require("./public-video-captions").markCaptions({ firestore, transaction: tx, assetId });
+    } else if (publicCopy?.previous) tx.set(publicRef, publicCopy.previous);
     else if (publicCopy) tx.delete(publicRef);
     if (withdrawal) {
       const published = publicVideoUrls(publicCopy.record.media);

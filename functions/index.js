@@ -74,6 +74,7 @@ lazyExport("cmsSourceMediaOriginal", "./source-media-originals");
 lazyExport("cmsSourceVideoBin", "./source-video-bin");
 lazyExport("cmsPublishSourceVideo", "./source-video-publication");
 lazyExport("onPublicVideoPostWithdrawal", "./source-video-publication");
+lazyExport("onPublicVideoCaptionWrite", "./source-video-publication");
 lazyExport("onPublicVideoPageWithdrawal", "./source-video-publication");
 lazyExport("onPublicVideoWithdrawalRecovery", "./source-video-publication");
 lazyExport("onNoBuildPostConfirmation", "./no-build-post-confirmation");

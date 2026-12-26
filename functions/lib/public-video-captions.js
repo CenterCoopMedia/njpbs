@@ -6,8 +6,8 @@
  * Staff approve the captions of a private transcript. Readers get them as a WebVTT file beside the public
  * MP4, and `cmsPublicVideos/{assetId}.media.captions` names one file for each language.
  *
- * An approval, a publication and a replacement only leave a mark in `cmsPublicVideoCaptions/{assetId}`.
- * The minute worker of source-video-replacement.js does the rest: it copies the file, records it, and
+ * An approval, a publication and a replacement leave a mark in `cmsPublicVideoCaptions/{assetId}`.
+ * The committed mark wakes the caption worker. It copies the file, records it, and
  * refreshes the published Posts and Pages with the video. So one owner writes caption files, and an
  * approval or a publication never waits for storage.
  *
@@ -35,7 +35,6 @@ const { approvedCaptionFile } = require("./video-transcript-contract");
 
 const CAPTION_MARKS = "cmsPublicVideoCaptions";
 const TRANSCRIPT_JOBS = "mediaSourceTranscriptJobs";
-const BATCH = 100;
 
 /** Asks the worker to compare the public captions with the approvals. Call it in the transaction of the change. */
 function markCaptions({ firestore, transaction, assetId }) {
@@ -67,7 +66,12 @@ async function currentApprovals(firestore, asset) {
 /** The captions of the present public copy that stay valid for `asset`, or none when its original differs. */
 function keptCaptions(record, asset) {
   const captions = record?.revoked === true ? undefined : record?.media?.captions;
-  if (!captions || record.captionSources?.originalVersionId !== asset.objectVersionId) return {};
+  if (
+    !captions ||
+    record.captionSources?.originalKey !== asset.objectKey ||
+    record.captionSources?.originalVersionId !== asset.objectVersionId
+  )
+    return {};
   return { captions, captionSources: record.captionSources };
 }
 
@@ -118,7 +122,8 @@ async function copyCaptions({ firestore, asset, revision, readTranscript, r2, pu
     if (!isPublicVideoData(media))
       throw new PublicVideoError("The public media origin is not configured for captions.", 503);
     const urls = added.map(({ url }) => url);
-    const replaced = publicVideoUrls(previous.media).filter((url) => !publicVideoUrls(media).includes(url));
+    const keptUrls = new Set(publicVideoUrls(media));
+    const replaced = publicVideoUrls(previous.media).filter((url) => !keptUrls.has(url));
     await firestore.runTransaction(async (tx) => {
       const [current, request] = await tx.getAll(copyRef, requestRef);
       if (current.data()?.operation?.id !== copy.operationId)
@@ -155,7 +160,7 @@ async function copyCaptions({ firestore, asset, revision, readTranscript, r2, pu
       tx.set(copyRef, {
         ...previous,
         media,
-        captionSources: { originalVersionId: asset.objectVersionId, languages },
+        captionSources: { originalKey: asset.objectKey, originalVersionId: asset.objectVersionId, languages },
       });
       // A newer approval changed the revision, so the worker compares again.
       tx.set(
@@ -172,7 +177,14 @@ async function copyCaptions({ firestore, asset, revision, readTranscript, r2, pu
   }
 }
 
-async function processCaptionMark({ firestore, assetId, now, migrate = migrateVideoReferences, ...deps }) {
+async function processCaptionMark({
+  firestore,
+  assetId,
+  revision,
+  now = Date.now(),
+  migrate = migrateVideoReferences,
+  ...deps
+}) {
   const markRef = firestore.collection(CAPTION_MARKS).doc(assetId);
   const read = async () => {
     const [mark, copy, asset] = await firestore.getAll(
@@ -187,38 +199,41 @@ async function processCaptionMark({ firestore, assetId, now, migrate = migrateVi
       if ((await tx.get(markRef)).data()?.revision === revision) tx.delete(markRef);
     });
   let state = await read();
-  // Another owner copies or withdraws this video now. The next minute looks again.
-  if (!state.mark || state.record?.operation?.expiresAt > now) return;
+  if (state.mark?.revision !== revision) return;
+  // Replay this delivery when the in-flight copy or withdrawal releases ownership.
+  if (state.record?.operation?.expiresAt > now) throw new Error("caption_public_copy_busy");
   const asset = state.asset.exists ? parseSourceMediaAsset(state.asset.id, state.asset.data()) : null;
   const gone = () => !state.record?.media || state.record.revoked === true || !asset;
   if (gone()) return finish(state.mark.revision);
   if (state.mark.compare) {
     await copyCaptions({ firestore, asset, revision: state.mark.revision, now, ...deps });
     state = await read();
-    if (!state.mark || gone()) return;
+    if (state.mark?.revision !== revision || gone()) return;
   }
   if (state.mark.refresh) {
     const { media } = state.record;
-    const { pending, failedOwners } = await migrate({ firestore, assetId, media });
+    const { deferred, failedOwners } = await migrate({ firestore, assetId, media });
     if (failedOwners.length)
       deps.log.warn("Captions wait for a publication that needs repair", { assetId, owners: failedOwners });
-    if (pending) return;
+    // The publish queues own work already enqueued. Retry only for a page
+    // that could not accept a refresh, including one with another pending publish.
+    if (deferred) throw new Error("caption_publication_deferred");
   }
   if (!state.mark.compare) await finish(state.mark.revision);
 }
 
-/** Copies approved captions to the public site, for each video with a mark. */
-async function processCaptionMarks({ firestore, now = Date.now(), log, ...deps }) {
-  const { docs } = await firestore.collection(CAPTION_MARKS).limit(BATCH).get();
-  for (const { id: assetId } of docs) {
+function createPublicCaptionHandler({ log, ...deps }) {
+  return async (event) => {
+    const revision = event.data?.after.data()?.revision;
+    if (!revision || event.data.before.data()?.revision === revision) return;
     try {
-      await processCaptionMark({ firestore, assetId, now, log, ...deps });
-    } catch (error) {
-      // Storage errors can include private text or addresses.
-      const known = Number.isInteger(error?.status) ? error.message : "caption_copy_failed";
-      log.warn("Public captions wait for the next minute", { assetId, reason: known });
+      await processCaptionMark({ ...deps, assetId: event.params.assetId, revision, log });
+    } catch {
+      // Provider errors may contain private addresses or transcript text.
+      log.error("Public caption event will retry", { assetId: event.params.assetId });
+      throw new Error("caption_delivery_retry");
     }
-  }
+  };
 }
 
 module.exports = {
@@ -229,5 +244,5 @@ module.exports = {
   markCaptions,
   newApprovals,
   processCaptionMark,
-  processCaptionMarks,
+  createPublicCaptionHandler,
 };

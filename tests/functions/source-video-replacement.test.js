@@ -652,7 +652,7 @@ describe("replacement through the real publication admission owner", () => {
       vi.unstubAllEnvs();
     }
 
-    expect(result).toEqual({ changed: 1, pending: true, failedOwners: [] });
+    expect(result).toEqual({ changed: 1, pending: true, deferred: false, failedOwners: [] });
     const updated = (await owner.get()).data();
     expect(updated).toMatchObject({ version: document.version, title: "Unpublished staff draft", blocks: [], publishBuildPending: true,
       published: { sourceVersion: document.published.sourceVersion, blocks: [{ data: { assetId, public: newMedia } }] } });
@@ -1699,9 +1699,10 @@ describe("a new viewing copy of the same original", () => {
   it("keeps the approved captions, because the original file is the same", async () => {
     const providers = publicCopyProviders();
     try {
-      const { objectVersionId } = (await assetRef().get()).data(), media = await providers.seed((await assetRef().get()).data());
+      const { objectKey, objectVersionId } = (await assetRef().get()).data(), media = await providers.seed((await assetRef().get()).data());
       const captions = [{ url: `https://media.njpbs.org/cms-media/video/${assetId}/${"d".repeat(64)}.vtt`, language: "en-US" }];
-      const captionSources = { originalVersionId: objectVersionId, languages: { "en-US": { approvedAt: "2026-10-08T12:00:00.000Z" } } };
+      const captionSources = { originalKey: objectKey, originalVersionId: objectVersionId,
+        languages: { "en-US": { approvedAt: "2026-10-08T12:00:00.000Z" } } };
       const publicRef = db.doc(`cmsPublicVideos/${assetId}`);
       await publicRef.set({ schemaVersion: 1, media: { ...media, captions }, captionSources });
       await request(); await processPreview(); await promoteChosen(providers.prepareCopy);
