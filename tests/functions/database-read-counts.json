@@ -20,6 +20,14 @@
     "publisher check": 69,
     "publisher container": 307
   },
+  "update": {
+    "cmsGetPublicPage": 165,
+    "cmsSave": 81,
+    "onNoBuildCloudState": 2,
+    "onNoBuildPostConfirmation": 200,
+    "publisher check": 69,
+    "publisher container": 307
+  },
   "unpublish": {
     "cmsGetPublicPage": 131,
     "cmsTransitionContent": 26,

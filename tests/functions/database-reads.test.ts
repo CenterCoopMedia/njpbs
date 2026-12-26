@@ -97,9 +97,14 @@ it("reads the database exactly as often as the committed counts", async () => {
   await world.sleep();
   await count("publisher check, idle", check);
   await world.sleep();
-  for (const action of ["publish", "unpublish"] as const) {
-    await count(action, async () => {
-      await world.change("story-7", action);
+  const actions = [
+    ["publish", "publish", {}],
+    ["update", "publish", { title: "Story 7 with a new title" }],
+    ["unpublish", "unpublish", {}],
+  ] as const;
+  for (const [operation, action, document] of actions) {
+    await count(operation, async () => {
+      await world.change("story-7", action, document);
       await world.drain();
     });
     await world.sleep();
