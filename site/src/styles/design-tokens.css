@@ -369,7 +369,7 @@
   --target-comfortable: 2.75rem;
 
   /* Optional Home presentations share these values with the staff preview. */
-  --home-section-gap: clamp(2rem, 4vw, 3.5rem);
+  --home-section-gap: var(--space-8);
   --home-content-gap: clamp(1.5rem, 3vw, 3rem);
   --home-lead-min-height: clamp(25rem, 42vw, 38rem);
   --home-lead-headroom: clamp(12rem, 24vw, 22rem);
