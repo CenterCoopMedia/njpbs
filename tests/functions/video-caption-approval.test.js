@@ -12,7 +12,7 @@ import handlers from "../../functions/video-transcripts.js";
 const source = { id: "video-library", bucket: "originals", prefix: "", writable: true, access: "active_staff" };
 const config = { source, bucket: "renditions", accountId: "123456789012", controlRoleArn: "role", dataRoleArn: "data-role", region: "us-east-2" };
 const segments = [{ text: "Welcome to the program.", speaker: "spk_0", startSeconds: 1, endSeconds: 3 }];
-let firestore, actor, identity, job, userRef, assetRef, jobRef, objects, processor;
+let firestore, actor, identity, job, userRef, assetRef, jobRef, markRef, objects, processor;
 
 beforeAll(() => {
   if (!/^(127\.0\.0\.1|localhost):\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) {
@@ -37,6 +37,7 @@ beforeEach(async () => {
   userRef = firestore.collection("users").doc(actor.uid);
   assetRef = firestore.collection("mediaSourceAssets").doc(identity.assetId);
   jobRef = firestore.collection(jobs.TRANSCRIPT_JOBS).doc(job.id);
+  markRef = firestore.collection("cmsPublicVideoCaptions").doc(identity.assetId);
   await Promise.all([userRef.set({ active: true, accessTier: "contributor" }), assetRef.set(asset), jobRef.set(job),
     firestore.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true })]);
   objects = new Map([[`${processorModule.resultKey(job, "segments.json")}/original-segments`, JSON.stringify(segments)]]);
@@ -60,7 +61,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   const audits = await approvalAudits();
-  await Promise.all([userRef.delete(), assetRef.delete(), jobRef.delete(), ...audits.docs.map(doc => doc.ref.delete())]);
+  await Promise.all([userRef.delete(), assetRef.delete(), jobRef.delete(), markRef.delete(), ...audits.docs.map(doc => doc.ref.delete())]);
 });
 
 function approvalAudits() {
@@ -95,6 +96,8 @@ describe("caption approval", () => {
     expect(approved.statusCode).toBe(200);
     expect(approved.body.transcript.captionApproval).toMatchObject({ contentHash: version, approvedBy: actor.uid });
     expect((await jobRef.get()).data()).toMatchObject({ editRevision: 0, captionApproval: { contentHash: version } });
+    // The caption worker copies the file to the public site when the video is public.
+    expect((await markRef.get()).data()).toMatchObject({ compare: true });
 
     const delivered = await downloadApproved();
     expect(delivered.statusCode).toBe(200);
@@ -131,6 +134,7 @@ describe("caption approval", () => {
     const result = await approve(stale);
     expect(result.statusCode).toBe(409);
     expect((await jobRef.get()).data().captionApproval).toBeUndefined();
+    expect((await markRef.get()).exists).toBe(false);
     expect((await approvalAudits()).size).toBe(0);
   });
 

@@ -652,7 +652,7 @@ describe("replacement through the real publication admission owner", () => {
       vi.unstubAllEnvs();
     }
 
-    expect(result).toEqual({ changed: 1, pending: true, failedOwners: [] });
+    expect(result).toEqual({ changed: 1, pending: true, deferred: false, failedOwners: [] });
     const updated = (await owner.get()).data();
     expect(updated).toMatchObject({ version: document.version, title: "Unpublished staff draft", blocks: [], publishBuildPending: true,
       published: { sourceVersion: document.published.sourceVersion, blocks: [{ data: { assetId, public: newMedia } }] } });
@@ -1696,6 +1696,33 @@ describe("a new viewing copy of the same original", () => {
     } finally { providers.close(); }
   });
 
+  it.each([false, true])("keeps the approved captions of the same original with pending withdrawal %s", async (pending) => {
+    const providers = publicCopyProviders();
+    try {
+      const { objectKey, objectVersionId } = (await assetRef().get()).data(), media = await providers.seed((await assetRef().get()).data());
+      const captions = [{ url: `https://media.njpbs.org/cms-media/video/${assetId}/${"d".repeat(64)}.vtt`, language: "en-US" }];
+      const captionSources = { originalKey: objectKey, originalVersionId: objectVersionId,
+        languages: { "en-US": { approvedAt: "2026-10-08T12:00:00.000Z" } } };
+      const publicRef = db.doc(`cmsPublicVideos/${assetId}`);
+      await publicRef.set({ schemaVersion: 1, media: { ...media, captions }, captionSources });
+      const withdrawalRef = db.doc(`cmsPublicVideoWithdrawals/${assetId}`);
+      await request(); await processPreview(); await promoteChosen(async (input) => {
+        const copy = await providers.prepareCopy(input);
+        if (pending) {
+          const current = (await withdrawalRef.get()).data();
+          await withdrawalRef.set(withdrawals.withdrawalRequest(current, captions.map(({ url }) => url), clock));
+        }
+        return copy;
+      });
+      const record = (await publicRef.get()).data();
+      expect(record.media.url).not.toBe(media.url);
+      expect(record).toMatchObject({ media: { captions }, captionSources });
+      // Their addresses are in use, so neither the 14 days nor a withdrawal ends them.
+      expect((await retiredCopies()).map(row => row.urls)).toEqual([[media.url, media.posterUrl]]);
+      expect((await withdrawalRef.get()).data()?.urls ?? []).toEqual(pending ? [captions[0].url] : []);
+    } finally { providers.close(); }
+  });
+
   it("keeps a replaced file restorable: undo the viewing copy first, then the file", async () => {
     const original = (await assetRef().get()).data();
     const { current: replaced } = await replace(); clock++;
@@ -1762,6 +1789,8 @@ describe("the public copy that a replacement leaves behind", () => {
     await postRef().set(post(await media()));
     const { from, to } = await swap();
     expect(to.captions).toBeUndefined();
+    // The caption worker looks for approvals of the file that is public now.
+    expect((await db.doc(`cmsPublicVideoCaptions/${assetId}`).get()).data()).toMatchObject({ compare: true });
     const [{ urls, expiresAt }] = await retiredCopies();
     expect(urls).toEqual([from.url, from.posterUrl, url]);
     clock = expiresAt - 1; await expire();

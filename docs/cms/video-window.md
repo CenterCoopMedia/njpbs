@@ -61,6 +61,10 @@ a post with a video block. A post can also use it as lead media or in a scroll
 story. Publishing that content makes the public copy of the video
 ([public-video.js](../../functions/lib/public-video.js)).
 
+Approved captions for that original file reach the public player's captions
+menu. A correction stays private until staff approve it. When a video has no
+approved captions, Boardwalk includes a reminder after publishing or scheduling.
+
 ## Rules for changes
 
 - Put an action beside the thing it changes, not in a general list of buttons.

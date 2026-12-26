@@ -79,6 +79,7 @@ async function* contentRows(firestore, transaction) {
 
 async function migrateVideoReferences({ firestore, assetId, media, maxOwners = 5 }) {
   let pending = false,
+    deferred = false,
     changed = 0;
   const failedOwners = [];
   for await (const row of contentRows(firestore)) {
@@ -96,6 +97,7 @@ async function migrateVideoReferences({ firestore, assetId, media, maxOwners = 5
     }
     if (changed >= maxOwners) {
       pending = true;
+      deferred = true;
       continue;
     }
     try {
@@ -107,6 +109,7 @@ async function migrateVideoReferences({ firestore, assetId, media, maxOwners = 5
           throw Error("video_public_copy_changed");
         if (current.publishBuildPending) {
           pending = true;
+          deferred = true;
           if ((await publicationNeedsRepair(firestore, current, transaction)) && failedOwners.length < 5)
             failedOwners.push(row.ref.path);
           return;
@@ -167,10 +170,11 @@ async function migrateVideoReferences({ firestore, assetId, media, maxOwners = 5
       });
     } catch {
       pending = true;
+      deferred = true;
       if (failedOwners.length < 5) failedOwners.push(row.ref.path);
     }
   }
-  return { pending, changed, failedOwners };
+  return { pending, deferred, changed, failedOwners };
 }
 
 module.exports = { refreshSnapshot, assertVideoReplacementRefresh, contentRows, migrateVideoReferences };

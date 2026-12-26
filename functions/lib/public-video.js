@@ -50,6 +50,8 @@ class PublicVideoError extends Error {
   }
 }
 
+class PublicVideoCopyBusyError extends PublicVideoError {}
+
 function versionName(versionId, publicGeneration) {
   const identity = publicGeneration > 0 ? JSON.stringify([versionId, publicGeneration]) : String(versionId);
   return createHash("sha256").update(identity).digest("hex");
@@ -204,6 +206,9 @@ async function publishSourceVideo({
   actorUid,
   pendingWithdrawalUrls = [],
   publicGeneration = 0,
+  // The captions of the present public copy that stay valid (public-video-captions.js).
+  captions = undefined,
+  captionSources = undefined,
   now = () => new Date().toISOString(),
   multipart = MULTIPART,
   beforeCopy = async () => {},
@@ -223,6 +228,7 @@ async function publishSourceVideo({
     ...(rendition.web.durationSeconds
       ? { durationSeconds: Math.max(1, Math.round(rendition.web.durationSeconds)) }
       : {}),
+    ...(captions ? { captions } : {}),
   };
   if (!isPublicVideoData(media)) {
     throw new PublicVideoError("The public media origin is not configured for video.", 503);
@@ -245,6 +251,7 @@ async function publishSourceVideo({
     publishedAt: now(),
     publishedBy: actorUid,
     ...(publicGeneration > 0 ? { publicGeneration } : {}),
+    ...(captions ? { captionSources } : {}),
     // Keep deferred withdrawal ownership even on an idempotent scheduled copy.
     // The reference transaction decides when those exact URLs can be removed.
     ...(pendingWithdrawalUrls.length ? { pendingWithdrawalUrls } : {}),
@@ -291,7 +298,7 @@ async function acquirePublicVideoCopy({ firestore, assetId, asset, freshGenerati
       throw new PublicVideoError("The video changed before its public copy was prepared. Publish again shortly.");
     }
     if (record?.operation?.expiresAt > now) {
-      throw new PublicVideoError("This video's public copy is changing. Publish again shortly.");
+      throw new PublicVideoCopyBusyError("This video's public copy is changing. Publish again shortly.");
     }
     const generation = record?.publicGeneration ?? 0;
     if (!Number.isSafeInteger(generation) || generation < 0 || generation >= Number.MAX_SAFE_INTEGER) {
@@ -521,13 +528,16 @@ async function previewVideosCurrent({ tx, firestore, state }) {
 }
 
 module.exports = {
+  IMMUTABLE_CACHE,
   PUBLIC_VIDEO_COLLECTION,
   PUBLIC_VIDEO_OPERATION_MS,
+  PublicVideoCopyBusyError,
   PublicVideoError,
   acquirePublicVideoCopy,
   publicVideoKeys,
   previewVideoState,
   previewVideosCurrent,
+  publicUrl,
   publishSourceVideo,
   samePublicVideoSource,
   withPreviewVideos,

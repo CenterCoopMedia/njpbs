@@ -36,6 +36,8 @@ const { migrateVideoReferences } = require("./lib/source-video-replacement-publi
 const { releaseRetiredCopies } = require("./lib/source-video-replacement-cleanup");
 const { acquirePublicVideoCopy, publishSourceVideo, PublicVideoError } = require("./lib/public-video");
 const { REQUEST_COLLECTION, withdrawalRequest } = require("./lib/public-video-withdrawal");
+const { publicVideoUrls } = require("./lib/video-block");
+const { keptCaptions } = require("./lib/public-video-captions");
 const R2_ACCESS_KEY_ID = defineSecret("CMS_MEDIA_R2_ACCESS_KEY_ID");
 const R2_SECRET_ACCESS_KEY = defineSecret("CMS_MEDIA_R2_SECRET_ACCESS_KEY");
 
@@ -206,6 +208,7 @@ async function preparePublicCopy({
     );
     r2 ??= require("./source-video-publication").defaultR2();
     let record;
+    const kept = keptCaptions(copy.previous, asset);
     await publishSourceVideo({
       firestore,
       asset,
@@ -218,6 +221,7 @@ async function preparePublicCopy({
       publicOrigin: require("./media").MEDIA_PUBLIC_ORIGIN.value(),
       pendingWithdrawalUrls: copy.pendingWithdrawalUrls,
       publicGeneration: copy.publicGeneration,
+      ...kept,
       beforeCopy: (media) =>
         firestore.runTransaction(async (tx) => {
           const publicRef = firestore.doc(`cmsPublicVideos/${asset.id}`);
@@ -229,7 +233,8 @@ async function preparePublicCopy({
           // Write ahead of any public bytes, including a partially failed copy.
           // The existing withdrawal owner is fenced by this copy operation; only
           // an atomic successful promotion removes its claim on the new URLs.
-          tx.set(requestRef, withdrawalRequest(request.data(), [media.url, media.posterUrl], Date.now()));
+          const added = publicVideoUrls({ ...media, captions: undefined });
+          tx.set(requestRef, withdrawalRequest(request.data(), added, Date.now()));
         }),
       writeRecord: async (value) => {
         record = value;
@@ -436,6 +441,7 @@ const options = {
   concurrency: 1,
   secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY],
 };
+
 const onSourceVideoReplacementTick = onSchedule({ ...options, schedule: "every 1 minutes", retryCount: 0 }, () =>
   processReplacements(),
 );

@@ -252,6 +252,7 @@ const BACKGROUND_FUNCTION_NAMES = Object.freeze([
   "onNoBuildPostConfirmationRecovery",
   "onPublicVideoPostWithdrawal",
   "onPublicVideoPageWithdrawal",
+  "onPublicVideoCaptionWrite",
   "onPublicVideoWithdrawalRecovery",
   "onScheduledPublish",
   "onStaffAccessEmailRetry",

@@ -14,6 +14,7 @@ const { deleteVideoVersionAlert, writeVideoVersionAlert } = require("./media-ale
 const { enqueueVideoSearchShard } = require("./video-search-outbox");
 const { REQUEST_COLLECTION } = require("./public-video-withdrawal");
 const { retirePublicCopy } = require("./retired-video-copies");
+const { publicVideoUrls } = require("./video-block");
 const { VIEWING_COPY, previewJobKey } = require("./video-preview-job");
 const { viewingCopyInUse } = require("./video-viewing-copy-use");
 
@@ -542,7 +543,11 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       tx.update(previousRef, { state: rollback ? "restored" : "superseded" });
     }
     if (publicCopy?.record) {
-      retirePublicCopy({ firestore, transaction: tx, assetId, sessionId, media: publicCopy.previous.media, now });
+      // A new viewing copy of the same file keeps its captions, so their addresses stay in use.
+      const { captions, ...replaced } = publicCopy.previous.media;
+      const left = (captions ?? []).filter(({ url }) => !publicVideoUrls(publicCopy.record.media).includes(url));
+      const media = left.length ? { ...replaced, captions: left } : replaced;
+      retirePublicCopy({ firestore, transaction: tx, assetId, sessionId, media, now });
     }
     tx.set(ref.collection("versions").doc(id), {
       ...scopeOf(record),
@@ -585,12 +590,17 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       rollbackPreviousId: FieldValue.delete(),
       leaseUntil: 0,
     });
-    if (publicCopy?.record) tx.set(publicRef, publicCopy.record);
-    else if (publicCopy?.previous) tx.set(publicRef, publicCopy.previous);
+    if (publicCopy?.record) {
+      tx.set(publicRef, publicCopy.record);
+      // A restored original can have approved captions of its own.
+      require("./public-video-captions").markCaptions({ firestore, transaction: tx, assetId });
+    } else if (publicCopy?.previous) tx.set(publicRef, publicCopy.previous);
     else if (publicCopy) tx.delete(publicRef);
     if (withdrawal) {
-      const media = publicCopy.record.media;
-      const remaining = withdrawal.urls.filter((url) => url !== media.url && url !== media.posterUrl);
+      // This copy reserved only its binary URLs. A retained caption can still
+      // have a withdrawal request from content that stopped using it.
+      const { url, posterUrl } = publicCopy.record.media;
+      const remaining = withdrawal.urls.filter((candidate) => candidate !== url && candidate !== posterUrl);
       if (remaining.length) tx.set(withdrawalRef, { ...withdrawal, revision: randomUUID(), urls: remaining });
       else tx.delete(withdrawalRef);
     }

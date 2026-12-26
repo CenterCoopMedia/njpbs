@@ -1,5 +1,8 @@
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { EditorActionSlot, useEditorActionsAvailable } from "./EditorActions";
+import { captionsReminder } from "../lib/publication-videos";
+import { mediaPermalink } from "../lib/media-permalink";
+import { mediaVideosPath } from "../lib/routes";
 import { altTextReminder, missingAltTextCount } from "../lib/alt-text-reminder";
 import { tonightReminder } from "../lib/tonight-reminder";
 import { Icon, type IconName } from "./ui/Icon";
@@ -77,6 +80,7 @@ interface LifecycleActionsPanelProps {
     onProgress?: (message: string) => void,
   ) => Promise<{
     document: Record<string, unknown>;
+    videosWithoutCaptions?: string[];
     publicReceipt?: PublicRuntimeReceipt | null;
     buildQueued?: boolean;
     transport?: PublishBuildResponse["transport"];
@@ -87,6 +91,7 @@ interface LifecycleActionsPanelProps {
     onProgress?: (message: string) => void,
   ) => Promise<{
     document: Record<string, unknown>;
+    videosWithoutCaptions?: string[];
   }>;
   onChanged?: (document: Record<string, unknown>) => void;
   onReload?: () => void;
@@ -481,9 +486,11 @@ export function LifecycleActionsPanel({
       let document: Record<string, unknown>;
       let successMessage: string;
       let removalDidNotStart = false;
+      let videosWithoutCaptions: string[] = [];
       if (action === "publish") {
         const response = await onPublish!(baseVersion, setProgress);
         document = response.document;
+        videosWithoutCaptions = response.videosWithoutCaptions ?? [];
         if (response.publicReceipt?.status === "confirmed") {
           successMessage = response.buildQueued
             ? `The saved version is published. ` +
@@ -515,6 +522,7 @@ export function LifecycleActionsPanel({
         }
         const response = await onSchedule!(baseVersion, selected.instant, setProgress);
         document = response.document;
+        videosWithoutCaptions = response.videosWithoutCaptions ?? [];
         successMessage = `Publication scheduled for ${formatPublicationTime(selected.instant)} (New York). The content appears when the site update finishes.`;
       } else {
         const request: TransitionContentRequest = {
@@ -552,6 +560,7 @@ export function LifecycleActionsPanel({
         const reminders = [
           altTextReminder(missingAltTextCount(collection, document)),
           tonightReminder(collection, document),
+          captionsReminder(videosWithoutCaptions),
         ];
         successMessage = [successMessage, ...reminders.filter(Boolean)].join(" ");
       }
@@ -572,7 +581,14 @@ export function LifecycleActionsPanel({
         action === "unpublish" ||
         (action === "edit" && editCancelsSchedule)
       ) {
-        successNotice.show(successMessage, removalDidNotStart ? { tone: "error" } : undefined);
+        const [video] = videosWithoutCaptions;
+        // A new tab, so the editor stays open.
+        const openVideo = () =>
+          window.open(mediaPermalink(mediaVideosPath("video-library"), video), "_blank", "noopener,noreferrer");
+        successNotice.show(successMessage, {
+          ...(removalDidNotStart ? { tone: "error" as const } : {}),
+          ...(video ? { action: { label: "Open the video in a new tab", onClick: openVideo } } : {}),
+        });
       }
       onChanged?.(document);
     } catch (error) {

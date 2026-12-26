@@ -1299,6 +1299,51 @@ describe("withdrawn public video HTTP reachability", () => {
     for (const url of [media.url, media.posterUrl, captions[0].url]) expect(stores.get(url).status).toBe(200);
   });
 
+  it("keeps current captions while a live page waits for its refresh, then removes the full copy", async () => {
+    const stores = providers();
+    const url = media.url.replace(/[.]mp4$/, ".vtt");
+    const current = { ...media, captions: [{ url, language: "en-US" }] };
+    stores.objects.set(new URL(url).pathname, "WEBVTT");
+    const publicRef = firestore.collection("cmsPublicVideos").doc(assetId);
+    await publicRef.update({ media: current, revoked: false });
+    await firestore.collection("cmsPosts").doc("one").set(record({ published: { blocks: [block(current)] } }));
+    await firestore.collection("cmsPages").doc("two").set(record({ publishBuildPending: true }));
+    const withdraw = consumer(stores);
+    await withdraw(await change("cmsPosts", "one", record({ publiclyVisible: false })));
+    expect(stores.get(url).status).toBe(200);
+    expect((await publicRef.get()).data()).toMatchObject({ revoked: false, media: current });
+
+    await withdraw(await change("cmsPages", "two", record({ publiclyVisible: false })));
+    for (const address of [media.url, media.posterUrl, url]) expect(stores.get(address).status).toBe(404);
+    expect((await publicRef.get()).data().revoked).toBe(true);
+  });
+
+  it("withdraws current captions that never reached the last page", async () => {
+    const stores = providers();
+    const url = media.url.replace(/[.]mp4$/, ".vtt");
+    stores.objects.set(new URL(url).pathname, "WEBVTT");
+    await firestore.collection("cmsPublicVideos").doc(assetId).update({
+      media: { ...media, captions: [{ url, language: "en-US" }] },
+    });
+    await consumer(stores)(await change("cmsPosts", "one", record({ publiclyVisible: false })));
+    for (const address of [media.url, media.posterUrl, url]) expect(stores.get(address).status).toBe(404);
+  });
+
+  it("wakes only the unfinished caption work for a video in a settled publication", async () => {
+    const stores = providers();
+    const mark = { revision: "expired-delivery", compare: false, refresh: true };
+    const pending = firestore.doc(`cmsPublicVideoCaptions/${assetId}`);
+    const unrelated = firestore.doc("cmsPublicVideoCaptions/unrelated-video");
+    await pending.set(mark);
+    await unrelated.set(mark);
+    await firestore.doc("cmsPosts/one").set(record({ publishBuildPending: true }));
+    await consumer(stores)(await change("cmsPosts", "one", record({ publishBuildPending: false })));
+    const next = (await pending.get()).data();
+    expect(next).toMatchObject({ compare: false, refresh: true });
+    expect(next.revision).not.toBe(mark.revision);
+    expect((await unrelated.get()).data()).toEqual(mark);
+  });
+
   it("ignores working drafts and hidden-row videos when retaining public copies", async () => {
     const stores = providers();
     await firestore

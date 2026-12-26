@@ -1,5 +1,4 @@
 "use strict";
-const { randomUUID } = require("node:crypto");
 const { liveBlogVideoBlocks } = require("./lib/live-blog");
 
 // cmsPublishSourceVideo (#2751): copy one video-library viewing copy and its poster to
@@ -33,13 +32,24 @@ const {
 } = require("./lib/public-video");
 const {
   REQUEST_COLLECTION,
+  releaseWithdrawalOwnership,
   withdrawalRequest,
   createPublicVideoWithdrawalHandler: withdrawalHandler,
   createPublicVideoWithdrawalRecoveryHandler: recoveryHandler,
 } = require("./lib/public-video-withdrawal");
 const { registeredPrincipalFromUserDoc } = require("./lib/principal");
 const { leadVideoBlocks } = require("./lib/post-lead-media");
-const { blockVideoSelections, VIDEO_BLOCK_SOURCE_ID } = require("./lib/video-block");
+const { blockVideoSelections, publicVideoUrls, VIDEO_BLOCK_SOURCE_ID } = require("./lib/video-block");
+const {
+  CAPTION_MARKS,
+  createPublicCaptionHandler,
+  currentApprovals,
+  keptCaptions,
+  markCaptions,
+  newApprovals,
+  wakeCaptionMark,
+  wakeCaptionsAfterPublication,
+} = require("./lib/public-video-captions");
 const { FUNCTION_SERVICE_ACCOUNT, respondWithError } = require("./source-media");
 
 const R2_ACCESS_KEY_ID = defineSecret("CMS_MEDIA_R2_ACCESS_KEY_ID");
@@ -138,29 +148,6 @@ async function currentPublicationPrincipal({ firestore, transaction, actor }) {
   return registeredPrincipalFromUserDoc(firestore, actor.uid, profile, transaction);
 }
 
-// Release only the URLs this copy queued in beforeCopy. A content withdrawal
-// queues only URLs that were already public, which beforeCopy never owns.
-function releaseWithdrawalOwnership(transaction, requestRef, snapshot, protectedUrls) {
-  if (!protectedUrls.length) return true;
-  const request = snapshot.data();
-  if (!Array.isArray(request?.urls) || !protectedUrls.every((url) => request.urls.includes(url))) {
-    // Restore durable intent in a committed transaction before the caller
-    // reports failure; throwing here would roll the repair back too.
-    transaction.set(
-      requestRef,
-      withdrawalRequest(Array.isArray(request?.urls) ? request : null, protectedUrls, Date.now()),
-    );
-    return false;
-  }
-  const remaining = request.urls.filter((url) => !protectedUrls.includes(url));
-  if (remaining.length) {
-    transaction.set(requestRef, { ...request, revision: randomUUID(), urls: remaining });
-  } else {
-    transaction.delete(requestRef);
-  }
-  return true;
-}
-
 function createCmsPublishSourceVideoHandler(deps = {}) {
   const firestore = deps.firestore ?? db;
   const requirePrincipalFn = deps.requirePrincipalFn ?? requirePrincipal;
@@ -217,8 +204,11 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       const r2 = r2Fn();
       const copy = await acquirePublicVideoCopy({ firestore, assetId: asset.id, asset });
       let result;
+      let approvals;
       let ownedUrls = [];
       try {
+        // A transcript read failure must not block publication. The caption event can retry its own read.
+        approvals = await currentApprovals(firestore, asset).catch(() => null);
         result = await publishSourceVideo({
           firestore,
           asset,
@@ -231,6 +221,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
           actorUid: actor.uid,
           pendingWithdrawalUrls: copy.pendingWithdrawalUrls,
           publicGeneration: copy.publicGeneration,
+          ...keptCaptions(copy.previous, asset),
           beforeCopy: (media) =>
             firestore.runTransaction(async (tx) => {
               const copyRef = firestore.collection("cmsPublicVideos").doc(asset.id);
@@ -243,16 +234,15 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
               // leaves these exact URLs for scheduled withdrawal and cache purge.
               // A same-generation re-publish reuses the live record's URLs. This copy
               // neither exposes them nor may release a content withdrawal queued for them.
-              const live =
-                copy.previous && copy.previous.revoked !== true
-                  ? [copy.previous.media?.url, copy.previous.media?.posterUrl]
-                  : [];
-              ownedUrls = [media.url, media.posterUrl].filter((url) => !live.includes(url));
+              const live = copy.previous?.media && copy.previous.revoked !== true ? copy.previous.media : null;
+              ownedUrls = publicVideoUrls(media).filter((url) => !live || !publicVideoUrls(live).includes(url));
               if (ownedUrls.length) {
                 tx.set(requestRef, withdrawalRequest(currentRequest.data(), ownedUrls, Date.now()));
               }
             }),
           writeRecord: async (record) => {
+            const freshCaptions = !approvals || newApprovals(record, asset, approvals).length > 0;
+            const readCaptionMark = !freshCaptions && Boolean(record.media.captions);
             const recorded = await firestore.runTransaction(async (tx) => {
               const copyRef = firestore.collection("cmsPublicVideos").doc(asset.id);
               const requestRef = firestore.collection(REQUEST_COLLECTION).doc(asset.id);
@@ -264,6 +254,9 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
                 ...(contentRef ? [contentRef] : []),
               ];
               const [currentAsset, currentCopy, currentRequest, currentContent] = await tx.getAll(...refs);
+              const captionMark = readCaptionMark
+                ? await tx.get(firestore.collection(CAPTION_MARKS).doc(asset.id))
+                : undefined;
               const current = currentAsset.data();
               if (currentCopy.data()?.operation?.id !== copy.operationId || !samePublicVideoSource(current, asset)) {
                 throw new PublicVideoError(
@@ -278,6 +271,8 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
               );
               if (!releaseWithdrawalOwnership(tx, requestRef, currentRequest, ownedUrls)) return false;
               tx.set(copyRef, record);
+              if (freshCaptions) markCaptions({ firestore, transaction: tx, assetId: asset.id });
+              else wakeCaptionMark(tx, captionMark);
               return true;
             });
             if (!recorded) {
@@ -293,7 +288,11 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
         throw error;
       }
       log.info("published source video", { assetId: asset.id, copied: result.copied, uid: actor.uid });
-      res.status(200).json({ success: true, media: result.media });
+      res.status(200).json({
+        success: true,
+        media: result.media,
+        ...(approvals ? { approvedCaptions: approvals.size > 0 || Boolean(result.media.captions) } : {}),
+      });
     } catch (error) {
       respondWithError(res, log, "publish source video", error);
     }
@@ -326,7 +325,12 @@ function withdrawalDeps(deps) {
 }
 
 function createPublicVideoWithdrawalHandler(deps = {}) {
-  return withdrawalHandler(withdrawalDeps(deps));
+  const options = withdrawalDeps(deps);
+  const withdraw = withdrawalHandler(options);
+  return async (event) => {
+    await withdraw(event);
+    await wakeCaptionsAfterPublication(options.firestore, event);
+  };
 }
 
 function createPublicVideoWithdrawalRecoveryHandler(deps = {}) {
@@ -347,6 +351,32 @@ const onPublicVideoPostWithdrawal = onDocumentWritten(
 const onPublicVideoPageWithdrawal = onDocumentWritten(
   { ...withdrawalOptions, document: "cmsPages/{id}" },
   createPublicVideoWithdrawalHandler(),
+);
+
+// The mark names one video. The snapshot refresh uses the existing replacement
+// scan because lead, body and live blog videos share no reverse lookup.
+const onPublicVideoCaptionWrite = onDocumentWritten(
+  {
+    document: `${CAPTION_MARKS}/{assetId}`,
+    retry: true,
+    memory: "512MiB",
+    timeoutSeconds: withdrawalOptions.timeoutSeconds,
+    secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY],
+    serviceAccount: FUNCTION_SERVICE_ACCOUNT,
+  },
+  (event) =>
+    createPublicCaptionHandler({
+      firestore: db,
+      log: logger,
+      publicOrigin: require("./media").MEDIA_PUBLIC_ORIGIN.value(),
+      r2: defaultR2,
+      readTranscript: (job) => {
+        const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
+        return createVideoTranscriptProcessor(require("./video-transcripts").transcriptConfig(), {
+          firestore: db,
+        }).read(job);
+      },
+    })(event),
 );
 
 const onPublicVideoWithdrawalRecovery = onSchedule(
@@ -370,6 +400,7 @@ module.exports = {
   createPublicVideoWithdrawalHandler,
   createPublicVideoWithdrawalRecoveryHandler,
   onPublicVideoWithdrawalRecovery,
+  onPublicVideoCaptionWrite,
   onPublicVideoPostWithdrawal,
   onPublicVideoPageWithdrawal,
 };

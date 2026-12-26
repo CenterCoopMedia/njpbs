@@ -706,6 +706,10 @@
           "module": "functions/private-video-copies.js"
         },
         {
+          "name": "onPublicVideoCaptionWrite",
+          "module": "functions/source-video-publication.js"
+        },
+        {
           "name": "onPublicVideoPageWithdrawal",
           "module": "functions/source-video-publication.js"
         },
