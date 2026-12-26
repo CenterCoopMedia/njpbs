@@ -1454,7 +1454,9 @@ export function useVideoProductionTools({
           </div>
           {transcriptState === "ready" ? (
             <>
-              <p>Saved transcript ready. Review speaker labels and wording before use.</p>
+              {transcript?.transcript.totalSegments === 0 ? null : (
+                <p>Saved transcript ready. Review speaker labels and wording before use.</p>
+              )}
               <details
                 ref={exportOptions}
                 className="video-transcript-export-options"

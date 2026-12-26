@@ -30,7 +30,7 @@ const {
   sameBinary,
 } = require("./lib/source-video-replacement");
 const { requestViewingCopy } = require("./lib/video-viewing-copy");
-const { viewingCopyInUse } = require("./lib/video-viewing-copy-use");
+const { viewingCopyUse } = require("./lib/video-viewing-copy-use");
 const { VIEWING_COPY } = require("./lib/video-preview-job");
 const { migrateVideoReferences } = require("./lib/source-video-replacement-publication");
 const { releaseRetiredCopies } = require("./lib/source-video-replacement-cleanup");
@@ -285,7 +285,7 @@ async function processReplacement({
   let record = (await ref.get()).data();
   if (!record) return;
   if (record.state === "ready" && (await holdForReview({ firestore, ref, sessionId: record.sessionId }))) return;
-  if (record.scope === VIEWING_COPY && record.state === "ready" && (await viewingCopyInUse(firestore, ref.id))) {
+  if (record.scope === VIEWING_COPY && record.state === "ready" && (await viewingCopyUse(firestore, ref.id)).inUse) {
     // The next tick looks again. Record the reason once, so waiting writes nothing.
     if (record.errorCode !== "viewing_copy_in_use") await ref.update({ errorCode: "viewing_copy_in_use" });
     return;

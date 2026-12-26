@@ -14,7 +14,13 @@ import { pathToFileURL } from "node:url";
 const require = createRequire(new URL("../functions/package.json", import.meta.url));
 const { initializeApp, cert, deleteApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
-const { DRAFT_QUEUE, DRAFT_SWITCH, draftInput, waitingRecord } = require("./lib/video-transcript-drafts");
+const {
+  DRAFT_QUEUE,
+  DRAFT_SWITCH,
+  countsAsRequest,
+  draftInput,
+  waitingRecord,
+} = require("./lib/video-transcript-drafts");
 
 const PROJECTS = ["njpbs-site", "njpbs-site-dev"];
 const refusal = (message) => Object.assign(new Error(message), { refusal: true });
@@ -37,13 +43,14 @@ export async function markWaiting({ firestore, source, apply = false }) {
     firestore.collection("mediaSourceAssets").where("sourceId", "==", source.id).get(),
     firestore
       .collection("mediaSourceTranscriptJobs")
-      .select("assetId", "sourceObjectKey", "sourceObjectVersionId")
+      .select("assetId", "sourceObjectKey", "sourceObjectVersionId", "automatic", "phase", "input")
       .get(),
     firestore.collection(DRAFT_QUEUE).select().get(),
   ]);
   const file = (id, key, version) => JSON.stringify([id, key, version]);
-  const requested = new Set(
-    jobs.docs.map((row) => file(row.get("assetId"), row.get("sourceObjectKey"), row.get("sourceObjectVersionId"))),
+  const requests = Map.groupBy(
+    jobs.docs.map((row) => row.data()),
+    (job) => file(job.assetId, job.sourceObjectKey, job.sourceObjectVersionId),
   );
   const waiting = new Set(queue.docs.map((row) => row.id));
   const counts = { videos: videos.size, cannotHaveDraft: 0, hasRequest: 0, alreadyWaiting: 0, toMark: 0, hours: 0 };
@@ -52,7 +59,11 @@ export async function markWaiting({ firestore, source, apply = false }) {
   for (const snapshot of videos.docs) {
     const found = draftInput(snapshot, source);
     if (!found) counts.cannotHaveDraft++;
-    else if (requested.has(file(found.asset.id, found.asset.objectKey, found.asset.objectVersionId)))
+    else if (
+      requests
+        .get(file(found.asset.id, found.asset.objectKey, found.asset.objectVersionId))
+        ?.some((job) => countsAsRequest(job, found.input))
+    )
       counts.hasRequest++;
     else if (waiting.has(snapshot.id)) counts.alreadyWaiting++;
     else {

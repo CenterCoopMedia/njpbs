@@ -84,7 +84,7 @@ async function requeueLocalFallback(tx, firestore, ref, job, now) {
   );
   return true;
 }
-/** Staff chose a paid service for a video whose automatic draft is not finished, so the draft ends. */
+/** Ends an unfinished automatic draft: staff chose a paid service or replaced the viewing copy. */
 function cancelDraft(tx, firestore, job, now) {
   releaseLocalQueue(tx, firestore, job);
   tx.update(

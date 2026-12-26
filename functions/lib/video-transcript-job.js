@@ -281,7 +281,7 @@ async function requestTranscript({
     };
     let found = await readRequest(staffRequest);
     // Staff cannot see an automatic draft that ended without a transcript, so their first request is a new attempt.
-    if (found.previous?.automatic && !found.previous.active && found.previous.phase !== "ready") {
+    while (found.previous?.automatic && !found.previous.active && found.previous.phase !== "ready") {
       found = await readRequest({ ...staffRequest, newAttemptOf: found.id });
     }
     const { request, attempt, id, ref, previous } = found;

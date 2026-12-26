@@ -4,6 +4,7 @@ import drafts from '../../functions/lib/video-transcript-drafts.js';
 import jobs from '../../functions/lib/video-transcript-job.js';
 import worker from '../../functions/lib/video-transcript-worker.js';
 import contract from '../../functions/lib/video-transcript-contract.js';
+import localQueue from '../../functions/lib/video-transcript-local-queue.js';
 import byok from '../../functions/video-transcript-byok.js';
 import credentials from '../../functions/lib/video-transcription-credentials.js';
 import renditions from '../../functions/lib/source-media-rendition.js';
@@ -215,6 +216,37 @@ describe('automatic draft transcripts', () => {
     }
     expect((await jobRef(id).get()).data()).toMatchObject({ provider: 'local', active: false, phase: 'needs_reconciliation' });
     expect(await read('video')).toBeNull();
+  });
+
+  it('drafts a new viewing copy after the draft of the old one ended, and staff take over the new draft', async () => {
+    const id = await upload('video');
+    await claim();
+    const ref = collection('mediaSourceAssets').doc('video');
+    const before = await ref.get();
+    const open = (await jobRef(id).get()).data();
+    // Another conversion of the same original has its own attempt folder.
+    const copy = JSON.parse(JSON.stringify(before.data().rendition).replaceAll('attempt/', 'second/').replace('"attemptId":"attempt"', '"attemptId":"second"'));
+    copy.web.objectVersionId = 'web-v2';
+    await firestore.runTransaction(async tx => {
+      tx.update(ref, { rendition: copy });
+      localQueue.cancelDraft(tx, firestore, open, now);
+    });
+    const next = await drafts.draftOnVideoWrite({ ...context, before, after: await ref.get() });
+    expect((await jobRef(next).get()).data()).toMatchObject({ automatic: true, active: true, attemptGeneration: 1,
+      previousTranscriptId: id, input: { objectVersionId: 'web-v2' } });
+    expect((await ask('video', { provider: 'local' })).job).toMatchObject({ id: next, automatic: false, requestedBy: actor.uid });
+  });
+
+  it('starts the next draft while a job is open at a paid service', async () => {
+    await turn(false);
+    await upload('waits');
+    await collection('mediaSourceAssets').doc('paid').set(asset('paid'));
+    const { job } = await ask('paid', {}, { localEnabled: false });
+    expect(job).toMatchObject({ provider: 'amazon-transcribe', active: true });
+    await turn(true);
+    // A local job that goes to the paid service gives the queue free too.
+    expect(await drafts.draftOnJobWrite({ ...context, before: { ...job, provider: 'local' }, after: job }))
+      .toBe((await jobOf('waits'))[0].id);
   });
 
   it('gives staff a new request after a draft that ended without a transcript', async () => {

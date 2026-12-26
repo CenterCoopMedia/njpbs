@@ -16,7 +16,8 @@ const { REQUEST_COLLECTION } = require("./public-video-withdrawal");
 const { retirePublicCopy } = require("./retired-video-copies");
 const { publicVideoUrls } = require("./video-block");
 const { VIEWING_COPY, previewJobKey } = require("./video-preview-job");
-const { viewingCopyInUse } = require("./video-viewing-copy-use");
+const { viewingCopyUse } = require("./video-viewing-copy-use");
+const { cancelDraft } = require("./video-transcript-local-queue");
 
 const REPLACEMENTS = "mediaSourceReplacements";
 const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
@@ -495,8 +496,8 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
     // The video became public after its replacement was ready, so staff did not watch it yet.
     if (publicCopy?.record && needsChoice(record)) throw choiceRequired();
     const copyOnly = record.scope === VIEWING_COPY;
-    if (copyOnly && (await viewingCopyInUse(firestore, assetId, tx)))
-      throw Object.assign(Error("viewing_copy_in_use"), { code: "viewing_copy_in_use" });
+    const use = copyOnly ? await viewingCopyUse(firestore, assetId, tx) : { inUse: false, drafts: [] };
+    if (use.inUse) throw Object.assign(Error("viewing_copy_in_use"), { code: "viewing_copy_in_use" });
     // A new viewing copy must not end the 14 days in which staff can restore a
     // replaced file. Its version remembers that file, and restoring the old copy
     // makes the file the next one to restore again.
@@ -572,6 +573,8 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
       updatedBy: record.actor.uid,
     };
     tx.update(assetRef, updated);
+    // The new viewing copy gets a draft of its own.
+    for (const draft of use.drafts) cancelDraft(tx, firestore, draft, now);
     tx.update(ref, {
       state: "complete",
       previousId: rollback && keptFileId ? keptFileId : id,

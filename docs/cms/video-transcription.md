@@ -53,8 +53,11 @@ request. `functions/lib/video-transcript-drafts.js` explains the queue. In short
 
 - A video waits in `mediaTranscriptDraftQueue` when its viewing copy becomes ready.
   The newest video goes first.
-- One draft runs at a time, and only while no other transcript job is open. When
-  staff requests need the worker of a running draft, the draft goes back to the queue.
+- One draft runs at a time, and only while no other job for our own workers is open.
+  A job at a paid service does not hold the queue. When staff requests need the
+  worker of a running draft, the draft goes back to the queue.
+- When staff replace the viewing copy, an unfinished draft of the old copy ends and
+  the new copy gets a draft of its own.
 - A draft uses the local worker only. A failed draft never goes to a paid provider.
 - The worker detects English or Spanish. A video in another language gets no draft.
 - Boardwalk shows a draft when it is ready. Before that, or after a failure, the

@@ -19,7 +19,8 @@ describe("Functions event trigger IAM preflight", () => {
   it("discovers the real media triggers and the platform defaults", () => {
     const events = eventTriggerRequirements(loadFunctionSource("njpbs-site"), number);
     expect(events.filter(event => event.account === media).map(event => event.name).sort()).toEqual([
-      "onPrivateVideoAssetWrite", "onPublicVideoCaptionWrite", "onVideoSearchAssetWrite", "onVideoSearchShardWrite",
+      "onPrivateVideoAssetWrite", "onPublicVideoCaptionWrite", "onTranscriptDraftSwitchWrite", "onTranscriptDraftVideoWrite",
+      "onVideoSearchAssetWrite", "onVideoSearchShardWrite",
     ]);
     expect(events.find(event => event.name === "onDatasetRefresh")).toEqual({ name: "onDatasetRefresh", region: "us-central1", account: compute });
     expect(events.every(event => event.account === compute || event.account === media)).toBe(true);

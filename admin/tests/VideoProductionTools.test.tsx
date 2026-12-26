@@ -118,6 +118,7 @@ describe("automatic draft transcripts", () => {
     await open(draft({ totalSegments: 0, segments: [] }));
     expect(screen.getByRole("heading", { name: "No speech found" })).toBeVisible();
     expect(screen.queryByText(/passages loaded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Saved transcript ready/)).not.toBeInTheDocument();
   });
 
   it("warns about a doubtful draft only", async () => {

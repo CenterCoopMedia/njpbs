@@ -5,7 +5,8 @@
 // - A video waits in DRAFT_QUEUE from the moment its viewing copy is ready. The newest video goes first.
 // - The next draft starts when a transcript job ends, a video starts to wait or the switch turns on. No timer
 //   looks for work, and no request handler reaches this module, so no browser or account can start a draft.
-// - A draft starts only while no other transcript job is open, so there is one at a time and staff go first.
+// - A draft starts only while no other job for our own workers is open, so there is one at a time and staff go
+//   first. A job at a paid service uses no worker of ours, so it does not hold the queue, also when it is stuck.
 //   A staff request that finds no free worker gets the worker of the draft: see yieldDraft.
 // - A draft is a "local" request. That provider never reaches a paid service, also when the draft fails.
 // - Boardwalk shows a draft only when it is ready. Before that, and after a failure, staff see a video without a
@@ -38,15 +39,28 @@ function draftInput(snapshot, source) {
   }
 }
 
-/** Any request for this file counts, also a failed one. A request for a file that was replaced does not. */
-async function hasTranscriptRequest(firestore, asset, tx) {
+/**
+ * Any request for this file counts, also a failed one. An automatic draft of an earlier viewing copy that gave no
+ * transcript does not: the new viewing copy gets a draft of its own.
+ */
+const countsAsRequest = (job, input) =>
+  !job.automatic || job.phase === "ready" || job.input?.objectVersionId === input.objectVersionId;
+
+const REQUEST_LIMIT = 20;
+/** The requests for this file: `requested` when one counts, and the last draft that does not count. */
+async function readRequests(firestore, { asset, input }, tx) {
   const query = firestore
     .collection(TRANSCRIPT_JOBS)
     .where("assetId", "==", asset.id)
     .where("sourceObjectKey", "==", asset.objectKey)
     .where("sourceObjectVersionId", "==", asset.objectVersionId)
-    .limit(1);
-  return !(await (tx ? tx.get(query) : query.get())).empty;
+    .limit(REQUEST_LIMIT);
+  const jobs = (await (tx ? tx.get(query) : query.get())).docs.map((row) => row.data());
+  const generation = (job) => job.attemptGeneration ?? 0;
+  return {
+    requested: jobs.length === REQUEST_LIMIT || jobs.some((job) => countsAsRequest(job, input)),
+    earlier: jobs.sort((a, b) => generation(b) - generation(a))[0],
+  };
 }
 
 const waitingRecord = (snapshot) => ({
@@ -61,7 +75,8 @@ async function startNextDraft({ firestore, source, localEnabled, now = Date.now(
     const { jobId, more } = await firestore.runTransaction(async (tx) => {
       const jobs = firestore.collection(TRANSCRIPT_JOBS);
       if ((await tx.get(firestore.doc(DRAFT_SWITCH))).data()?.enabled !== true) return {};
-      if (!(await tx.get(jobs.where("active", "==", true).limit(1))).empty) return {};
+      const open = jobs.where("active", "==", true).where("provider", "==", "local").limit(1);
+      if (!(await tx.get(open)).empty) return {};
       const waiting = await tx.get(firestore.collection(DRAFT_QUEUE).orderBy("videoCreatedAt", "desc").limit(BATCH));
       if (waiting.empty) return {};
       const localIds = await readLocalQueue(tx, firestore);
@@ -70,14 +85,19 @@ async function startNextDraft({ firestore, source, localEnabled, now = Date.now(
       for (const row of waiting.docs) {
         passed.push(row.ref);
         const found = draftInput(await tx.get(firestore.collection("mediaSourceAssets").doc(row.id)), source);
-        if (!found || (await hasTranscriptRequest(firestore, found.asset, tx))) continue;
+        if (!found) continue;
+        const { requested, earlier } = await readRequests(firestore, found, tx);
+        if (requested) continue;
+        const attempt = earlier
+          ? { attemptGeneration: (earlier.attemptGeneration ?? 0) + 1, previousTranscriptId: earlier.id }
+          : { attemptGeneration: 0 };
         job = newTranscriptJob({
           ...found,
-          id: transcriptId(found.asset, source.bucket, SETTINGS),
+          id: transcriptId(found.asset, source.bucket, { ...SETTINGS, ...attempt }),
           source,
           settings: SETTINGS,
           now,
-          fields: { automatic: true, attemptGeneration: 0, processingPolicy: "local-first-v1" },
+          fields: { automatic: true, ...attempt, processingPolicy: "local-first-v1" },
         });
         break;
       }
@@ -93,20 +113,21 @@ async function startNextDraft({ firestore, source, localEnabled, now = Date.now(
 }
 
 /** Runs for each write of a video. A viewing copy that just became ready puts its video in the queue. */
-async function draftOnVideoWrite({ firestore, source, localEnabled, before, after, now }) {
+async function draftOnVideoWrite({ firestore, source, localEnabled, before, after, now = Date.now() }) {
   const copy = (snapshot) => snapshot?.data()?.rendition?.web?.objectVersionId;
   if (!after?.exists || !copy(after) || copy(after) === copy(before)) return null;
   const found = draftInput(after, source);
-  if (!found || (await hasTranscriptRequest(firestore, found.asset))) return null;
+  if (!found || (await readRequests(firestore, found)).requested) return null;
   await firestore.collection(DRAFT_QUEUE).doc(after.id).set(waitingRecord(after));
   return startNextDraft({ firestore, source, localEnabled, now });
 }
 
-const staffWaits = (job) => Boolean(job?.active && job.provider === "local" && !job.automatic && !job.localLeaseToken);
+const holdsQueue = (job) => Boolean(job?.active && job.provider === "local");
+const staffWaits = (job) => Boolean(holdsQueue(job) && !job.automatic && !job.localLeaseToken);
 
 /** Runs for each write of a transcript job. */
 async function draftOnJobWrite({ firestore, source, localEnabled, before, after, now = Date.now() }) {
-  if (before?.active && !after?.active) return startNextDraft({ firestore, source, localEnabled, now });
+  if (holdsQueue(before) && !holdsQueue(after)) return startNextDraft({ firestore, source, localEnabled, now });
   if (staffWaits(after) && !staffWaits(before)) await yieldDraft({ firestore, now });
   return null;
 }
@@ -137,7 +158,7 @@ module.exports = {
   DRAFT_QUEUE,
   DRAFT_SWITCH,
   draftInput,
-  hasTranscriptRequest,
+  countsAsRequest,
   waitingRecord,
   startNextDraft,
   draftOnVideoWrite,
