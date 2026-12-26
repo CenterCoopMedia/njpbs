@@ -278,4 +278,32 @@ describe("one page over a limit", () => {
       [`${file("n257")}.jpg`, "more than 256 pictures"],
     ]);
   });
+
+  it("reads a large overflow roster and still refuses an unlisted picture", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const pages = Array.from({ length: 23 }, (_, pageIndex) => {
+      const photos = Array.from({ length: 100 }, (_, index) => {
+        const name = `gallery-${pageIndex}-photo-${index}`;
+        return [name, picture(name)];
+      });
+      return page(`/gallery-${pageIndex}/`, Object.fromEntries(photos));
+    });
+    const input = await bundle({ pages });
+    const fetchImage = vi.fn(async () => new Response("test jpeg", { headers: { "content-type": "image/jpeg" } }));
+    try {
+      await freezeRetainedPublicImages(directory, identity, fetchImage);
+    } finally {
+      log.mockRestore();
+    }
+    expect(fetchImage).toHaveBeenCalledTimes(256);
+    const manifestPath = path.join(directory, "remote-images.json");
+    const bytes = await readFile(manifestPath);
+    expect(bytes.length).toBeGreaterThan(256 * 1024);
+    await assertRetainedPreviewImages(directory, input);
+
+    const manifest = JSON.parse(bytes.toString("utf8"));
+    manifest.uncopied.pop();
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    await expect(assertRetainedPreviewImages(directory, input)).rejects.toThrow("Preview media catalog is incomplete");
+  });
 });

@@ -13,6 +13,7 @@ import type { PublicArtifactBundle } from "../src/lib/public-artifact-bundle";
 export const MAX_RETAINED_IMAGE_BYTES = 25 * 1024 * 1024;
 const MAX_IMAGE_BYTES = MAX_RETAINED_IMAGE_BYTES;
 const MAX_TOTAL_BYTES = 96 * 1024 * 1024;
+const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 const MAX_IMAGES = 256;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/svg+xml"]);
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -115,7 +116,7 @@ export async function freezeRetainedPublicImages(
   fetchImpl: typeof fetch = fetch,
 ): Promise<string[]> {
   const input = await readFile(path.join(directory, "input.json"));
-  if (input.length > 16 * 1024 * 1024) throw new Error("Public image input exceeds its bound");
+  if (input.length > MAX_INPUT_BYTES) throw new Error("Public image input exceeds its bound");
   const urls = await optimizedImages(JSON.parse(input.toString("utf8")) as PublicArtifactBundle);
   await mkdir(path.join(directory, "images"), { recursive: true, mode: 0o700 });
   const images: ImageReceipt[] = [];
@@ -174,7 +175,10 @@ export async function freezeRetainedPublicImages(
 
 async function readManifest(manifestPath: string, identity: Identity): Promise<ImageManifest> {
   const stat = await lstat(manifestPath);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024)
+  // The manifest can list every URL from the bounded input, even when the copy
+  // budget only leaves room for some of their bytes. Checkpoint storage uses the
+  // same input-file limit for this manifest.
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_INPUT_BYTES)
     throw new Error("Invalid retained image manifest");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as ImageManifest;
   if (
