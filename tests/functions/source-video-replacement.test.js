@@ -1696,7 +1696,7 @@ describe("a new viewing copy of the same original", () => {
     } finally { providers.close(); }
   });
 
-  it("keeps the approved captions, because the original file is the same", async () => {
+  it.each([false, true])("keeps the approved captions of the same original with pending withdrawal %s", async (pending) => {
     const providers = publicCopyProviders();
     try {
       const { objectKey, objectVersionId } = (await assetRef().get()).data(), media = await providers.seed((await assetRef().get()).data());
@@ -1705,13 +1705,21 @@ describe("a new viewing copy of the same original", () => {
         languages: { "en-US": { approvedAt: "2026-10-08T12:00:00.000Z" } } };
       const publicRef = db.doc(`cmsPublicVideos/${assetId}`);
       await publicRef.set({ schemaVersion: 1, media: { ...media, captions }, captionSources });
-      await request(); await processPreview(); await promoteChosen(providers.prepareCopy);
+      const withdrawalRef = db.doc(`cmsPublicVideoWithdrawals/${assetId}`);
+      await request(); await processPreview(); await promoteChosen(async (input) => {
+        const copy = await providers.prepareCopy(input);
+        if (pending) {
+          const current = (await withdrawalRef.get()).data();
+          await withdrawalRef.set(withdrawals.withdrawalRequest(current, captions.map(({ url }) => url), clock));
+        }
+        return copy;
+      });
       const record = (await publicRef.get()).data();
       expect(record.media.url).not.toBe(media.url);
       expect(record).toMatchObject({ media: { captions }, captionSources });
       // Their addresses are in use, so neither the 14 days nor a withdrawal ends them.
       expect((await retiredCopies()).map(row => row.urls)).toEqual([[media.url, media.posterUrl]]);
-      expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
+      expect((await withdrawalRef.get()).data()?.urls ?? []).toEqual(pending ? [captions[0].url] : []);
     } finally { providers.close(); }
   });
 

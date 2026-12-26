@@ -597,8 +597,10 @@ async function promoteReplacement({ firestore, assetId, sessionId, now = Date.no
     } else if (publicCopy?.previous) tx.set(publicRef, publicCopy.previous);
     else if (publicCopy) tx.delete(publicRef);
     if (withdrawal) {
-      const published = publicVideoUrls(publicCopy.record.media);
-      const remaining = withdrawal.urls.filter((url) => !published.includes(url));
+      // This copy reserved only its binary URLs. A retained caption can still
+      // have a withdrawal request from content that stopped using it.
+      const { url, posterUrl } = publicCopy.record.media;
+      const remaining = withdrawal.urls.filter((candidate) => candidate !== url && candidate !== posterUrl);
       if (remaining.length) tx.set(withdrawalRef, { ...withdrawal, revision: randomUUID(), urls: remaining });
       else tx.delete(withdrawalRef);
     }
