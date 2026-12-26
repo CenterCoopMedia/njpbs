@@ -13,6 +13,14 @@ write tcp 192.0.2.1:41234->192.0.2.2:443: write: connection reset by peer
 
 🪵  Logs were written to "/home/example/.config/.wrangler/logs/wrangler.log"`;
 
+// The push of Dec. 26, 2026 that the registry did not answer, account, image and digest replaced.
+const unansweredPush = `ba9876543210: Pushed
+failed commit on ref "layer-sha256:${"ab".repeat(32)}": failed to do request: Put "https://registry.cloudflare.com/v2/example/example-dev-renderer/blobs/uploads/example": net/http: timeout awaiting response headers
+
+✘ [ERROR] Docker command exited with code: 1
+
+🪵  Logs were written to "/home/example/.config/.wrangler/logs/wrangler.log"`;
+
 test("a lost connection is repeated and each repeat is printed", async () => {
   const failures = [
     Object.assign(new Error("containers push exited 1"), { output: push }),
@@ -26,6 +34,9 @@ test("a lost connection is repeated and each repeat is printed", async () => {
     new Error("HTTP 425"),
     new Error("failed to copy: unexpected EOF"),
     new Error("net/http: TLS handshake timeout"),
+    Object.assign(new Error("containers push exited 1"), { output: unansweredPush }),
+    new Error("net/http: request canceled (Client.Timeout exceeded while awaiting headers)"),
+    new Error("failed to do request: context deadline exceeded"),
     // A Google client (Firestore, gRPC) names a dropped or slow service by its status.
     new Error("Media discovery backfill failed: 14 UNAVAILABLE: No connection established"),
     new Error("4 DEADLINE_EXCEEDED: Deadline exceeded after 60.001s"),
