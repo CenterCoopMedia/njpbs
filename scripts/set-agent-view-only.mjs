@@ -24,6 +24,19 @@ export async function setAgentViewOnly({ firestore, auth, email, mark, confirm =
   // A repeated mark runs again in full, because an earlier run can stop before it ends the old sessions.
   if (!confirm || (!mark && !before)) return { ...state, changed: false };
 
+  // The audit row comes first: no change is ever without one, and a run that stops can be repeated.
+  // The fields of adminLogEntry (functions/lib/audit.js), which loads the default Firebase app.
+  await firestore.collection("admin_logs").add({
+    actorUid: "system:set-agent-view-only",
+    actorEmail: null,
+    action: mark ? "staff.agent_view_only.mark" : "staff.agent_view_only.remove",
+    target: user.uid,
+    before: { viewOnly: before },
+    after: { viewOnly: mark },
+    source: "scripts/set-agent-view-only.mjs",
+    timestamp: FieldValue.serverTimestamp(),
+    at: new Date().toISOString(),
+  });
   // This call replaces every claim, so the others are carried over.
   const claims = { ...user.customClaims };
   if (mark) claims.agentAccess = "view";
@@ -33,25 +46,13 @@ export async function setAgentViewOnly({ firestore, auth, email, mark, confirm =
   if (mark) await auth.revokeRefreshTokens(user.uid);
   const stored = await auth.getUser(user.uid);
   if (isViewOnly(stored) !== mark) throw new Error("readback failed");
-  await firestore.runTransaction(async (transaction) => {
-    const current = (await transaction.get(ref)).data();
-    if (mark) {
+  if (mark) {
+    await firestore.runTransaction(async (transaction) => {
+      const current = (await transaction.get(ref)).data();
       const tokensValidAfter = Math.max(current?.tokensValidAfter ?? 0, authSync.revocationSeconds(stored));
       transaction.update(ref, { tokensValidAfter, updatedAt: FieldValue.serverTimestamp() });
-    }
-    // The fields of adminLogEntry (functions/lib/audit.js), which loads the default Firebase app.
-    transaction.set(firestore.collection("admin_logs").doc(), {
-      actorUid: "system:set-agent-view-only",
-      actorEmail: null,
-      action: mark ? "staff.agent_view_only.mark" : "staff.agent_view_only.remove",
-      target: user.uid,
-      before: { viewOnly: before },
-      after: { viewOnly: mark },
-      source: "scripts/set-agent-view-only.mjs",
-      timestamp: FieldValue.serverTimestamp(),
-      at: new Date().toISOString(),
     });
-  });
+  }
   return { ...state, changed: true, viewOnlyAfter: mark };
 }
 

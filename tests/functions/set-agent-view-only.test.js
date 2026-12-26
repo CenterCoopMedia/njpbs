@@ -50,6 +50,21 @@ describe("view-only mark", () => {
     expect((await audit()).map((row) => row.action).sort()).toEqual(["staff.agent_view_only.mark", "staff.agent_view_only.remove"]);
   });
 
+  it.each([true, false])("writes the audit row before the claim changes, and a repeat completes (mark: %s)", async (mark) => {
+    if (!mark) await auth.setCustomUserClaims(uid, { other: "kept", agentAccess: "view" });
+    const before = await claims();
+    const change = (parts) => setAgentViewOnly({ firestore: db, auth, email, mark, confirm: true, ...parts });
+    const noAudit = { collection: (name) => (name === "admin_logs" ? { add: async () => { throw new Error("down"); } } : db.collection(name)), doc: (path) => db.doc(path), runTransaction: (run) => db.runTransaction(run) };
+    await expect(change({ firestore: noAudit })).rejects.toThrow("down");
+    expect(await claims()).toEqual(before);
+
+    const authDown = Object.assign(Object.create(auth), { setCustomUserClaims: async () => { throw new Error("auth down"); } });
+    await expect(change({ auth: authDown })).rejects.toThrow("auth down");
+    expect(await audit()).toHaveLength(1);
+    expect(await change()).toMatchObject({ changed: true, viewOnlyAfter: mark });
+    expect(await claims()).toEqual(mark ? { other: "kept", agentAccess: "view" } : { other: "kept" });
+  });
+
   it("keeps the mark through a level change, a deactivation and a reactivation", async () => {
     await run(true, true);
     for (const state of [{ accessTier: "editor" }, { active: false }, { active: true }]) {
