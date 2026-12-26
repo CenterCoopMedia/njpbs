@@ -21,12 +21,17 @@ case "$CMS_DEBUG_BROWSER_TARGET" in
       exit 1
     fi
     # An unsupervised agent must not open production as staff. The jawn-ops caller check
-    # exits 3 to refuse and prints the reason. A machine without the check continues.
+    # exits 3 to refuse and prints the reason. A machine without the check continues, and
+    # a check that fails to run must not lock out a person at a terminal.
     caller_check="${HOME:-}/.local/lib/jawn-ops/access/admin_caller.py"
     if [[ -f "$caller_check" ]]; then
       status=0
       python3 -I "$caller_check" boardwalk cms-debug-browser </dev/null >/dev/null || status=$?
       if [[ $status == 3 ]]; then exit 1; fi
+      if [[ $status != 0 ]]; then
+        echo "The caller check did not run (exit $status); production opens only from a terminal" >&2
+        { : </dev/tty; } 2>/dev/null || exit 1
+      fi
     fi ;;
   development)
     if [[ -z "${CMS_DEBUG_BROWSER_ACCESS_REF:-}" ]]; then
