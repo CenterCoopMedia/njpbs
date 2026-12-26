@@ -367,12 +367,43 @@ describe("committed Functions module graph", () => {
   });
 
   it.each(["scripts/compile-functions-contracts.mjs", "scripts/render-development-config.mjs",
-    "firebase.json", "firebase.dev.json", ".firebaserc", "package.json", "package-lock.json", ".npmrc", "functions/assets/logo.png",
+    "firebase.json", "firebase.dev.json", ".firebaserc", "package-lock.json", ".npmrc", "functions/assets/logo.png",
     "functions/unreached.js", "config/functions-deployment.json"])("deploys every Function for a declared build or package input: %s", async path => {
     const repo = repository(), before = (repo.write(path, "{}"), repo.commit());
     repo.write(path, '{"changed":true}');
     const { plan } = await releaseInputs(before, repo.commit(), repo.cwd);
     expect(decideRelease(plan)).toMatchObject({ functionDeployTargets: "all" });
+  });
+
+  it("selects Functions when the root workspace install or Functions build changes", async () => {
+    const repo = repository();
+    const source = gitSelectionSource({ cwd: repo.cwd });
+    const pkg = {
+      dependencies: { example: "1.0.0" },
+      scripts: { test: "vitest run", "functions:build": "node build.mjs" },
+    };
+    const commit = (value) => {
+      repo.write("package.json", JSON.stringify(value));
+      return repo.commit();
+    };
+    const before = commit(pkg);
+    const live = [{ name: "health", revision: before }, { name: "cmsPreview", revision: before }];
+    const onlyTest = commit({ ...pkg, scripts: { ...pkg.scripts, test: "vitest run --reporter=dot" } });
+    const skipped = await closureChanges({ head: onlyTest, live, ...source });
+    expect(skipped.all).toBeNull();
+    expect(skipped.changed).toEqual({});
+    const { plan, prior, target } = await releaseInputs(before, onlyTest, repo.cwd);
+    expect(target.graph.globalFingerprint).not.toBe(prior.graph.globalFingerprint);
+    expect(decideRelease(plan)).toMatchObject({ functionDeployTargets: "", functionsMutated: false });
+    for (const changed of [
+      { ...pkg, dependencies: { example: "2.0.0" } },
+      { ...pkg, scripts: { ...pkg.scripts, "functions:build": "node new-build.mjs" } },
+      { ...pkg, scripts: { ...pkg.scripts, "prefunctions:build": "node prepare.mjs" } },
+    ]) {
+      const head = commit(changed);
+      expect(await closureChanges({ head, live, ...source })).toEqual({ all: "shared_inputs_changed" });
+      expect(decideRelease((await releaseInputs(before, head, repo.cwd)).plan)).toMatchObject({ functionDeployTargets: "all" });
+    }
   });
 
   it("ignores documentation and types that no Function reads, and counts one that a loaded module names", async () => {

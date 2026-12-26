@@ -43,6 +43,29 @@ const FUNCTION_BUILD_INPUTS = Object.freeze([
   "package-lock.json",
   ".npmrc",
 ]);
+
+// The root install supplies the contract compiler. The deploy runs
+// `npm run functions:build`, which also reads its npm lifecycle hooks.
+function functionsWorkspacePackageFingerprint(source) {
+  const pkg = JSON.parse(source);
+  return stableObjectFingerprint({
+    name: pkg.name,
+    version: pkg.version,
+    type: pkg.type,
+    engines: pkg.engines,
+    devEngines: pkg.devEngines,
+    workspaces: pkg.workspaces,
+    dependencies: pkg.dependencies,
+    devDependencies: pkg.devDependencies,
+    optionalDependencies: pkg.optionalDependencies,
+    peerDependencies: pkg.peerDependencies,
+    peerDependenciesMeta: pkg.peerDependenciesMeta,
+    overrides: pkg.overrides,
+    build: pkg.scripts?.["functions:build"],
+    prebuild: pkg.scripts?.["prefunctions:build"],
+    postbuild: pkg.scripts?.["postfunctions:build"],
+  });
+}
 export const RECEIPT_INPUT_PATHS = Object.freeze({
   functions: Object.freeze([
     ...contractInputs,
@@ -757,13 +780,17 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     });
     if (result.warnings.length) return null;
     const inputs = result.metafile.inputs;
-    const digest = (paths) => {
+    const digest = (paths, workspacePackageFingerprint) => {
       const configured = deploymentInputFingerprint(paths, env, manifest);
       return createHash("sha256")
         .update(
           paths
             .sort()
-            .map((path) => `${files.get(path)}\t${path}`)
+            .map((path) =>
+              path === "package.json" && workspacePackageFingerprint
+                ? `workspace-package:${workspacePackageFingerprint}\t${path}`
+                : `${files.get(path)}\t${path}`,
+            )
             .join("\n") + (configured ? `\nrender-inputs:${configured}` : ""),
         )
         .digest("hex");
@@ -823,12 +850,19 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       reachable.has(path) ||
       FUNCTION_BUILD_INPUTS.includes(path);
     const comparedPaths = receiptPaths.filter(comparedPath);
+    // A runtime import still fingerprints the full file through its module closure.
+    // The reduced comparison is only for the root manifest's role in install and build.
+    const workspacePackageFingerprint =
+      files.has("package.json") && !reachable.has("package.json")
+        ? functionsWorkspacePackageFingerprint(await read("package.json"))
+        : undefined;
+    const compareDigest = (paths) => digest(paths, workspacePackageFingerprint);
     const { parameters, secrets, provider } = JSON.parse(await read(FUNCTIONS_CONFIGURATION_TABLE));
     return {
       graph,
       reads,
       rendererReaders,
-      sharedFingerprint: digest(
+      sharedFingerprint: compareDigest(
         shared.filter((path) => comparedPath(path) && (path !== FUNCTIONS_CONFIGURATION_TABLE || startup.has(path))),
       ),
       // Every compared input that no export fingerprint covers, for functions-deploy-selection.mjs: shared and unattributed
@@ -836,7 +870,7 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
       // that nothing reaches (the graph refuses dynamic loads, so none runs), the configuration table
       // (its contract is compared), the development inputs (each rendered file's fingerprint covers its inputs), the
       // list of compiled contracts (each compiled module has its own fingerprint) and the example environment file.
-      deploySharedFingerprint: digest(
+      deploySharedFingerprint: compareDigest(
         [...new Set([...shared, ...comparedPaths])].filter(
           (path) =>
             comparedPath(path) &&
@@ -851,10 +885,12 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
         ),
       ),
       configurationContract: stableObjectFingerprint({ parameters, secrets, provider }),
-      unattributedFingerprint: digest(
+      unattributedFingerprint: compareDigest(
         comparedPaths.filter((path) => path !== FUNCTIONS_CONFIGURATION_TABLE && !reachable.has(path)),
       ),
-      sourceWithoutConfigurationTable: digest(comparedPaths.filter((path) => path !== FUNCTIONS_CONFIGURATION_TABLE)),
+      sourceWithoutConfigurationTable: compareDigest(
+        comparedPaths.filter((path) => path !== FUNCTIONS_CONFIGURATION_TABLE),
+      ),
     };
   } catch {
     // Discovery uncertainty chooses a full deploy, including at receipt write.
