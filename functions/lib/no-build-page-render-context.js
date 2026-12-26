@@ -24,7 +24,7 @@ const {
   pairedAssetPaths,
   projectPairedAsset,
 } = require("./joined-records");
-const { mediaReplacementRef, mediaReplacementRuns } = require("./media-replacement");
+const { pendingMediaReplacements } = require("./media-replacement");
 const { selectedAssets, PublicContentProjectionError } = require("./public-content-projection");
 const { PublishedMediaSafetyError } = require("./published-media-safety");
 const { publiclyVisible } = require("./public-video-references");
@@ -204,13 +204,13 @@ async function readJoinedRecordsInTransaction({ firestore, transaction, recordId
     return record ? [publicJoinedRecord(record)] : [];
   });
   const ids = joinedAssetIds(joinedRecords);
-  const [media, locks] = ids.length
+  const [media, replacements] = ids.length
     ? await Promise.all([
         transaction.getAll(...pairedAssetPaths(ids).map((path) => firestore.doc(path))),
-        transaction.getAll(...ids.map((id) => mediaReplacementRef(firestore, id))),
+        pendingMediaReplacements(firestore, transaction, ids),
       ])
-    : [[], []];
-  if (locks.some((row) => mediaReplacementRuns(row))) refuse("joined media replacement is pending");
+    : [[], new Set()];
+  if (ids.some((id) => replacements.has(id))) refuse("joined media replacement is pending");
   const uploadedMediaReady = media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload");
   if (uploadedMediaReady) assertMediaPublicationReady(pointer);
   const assets = new Map(

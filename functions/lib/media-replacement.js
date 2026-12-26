@@ -1,10 +1,14 @@
 "use strict";
 
+const { isReadOnlyTransaction } = require("./read-only-transaction");
+
 // One deterministic server-only document serializes binary replacement against every other
 // asset mutation.
 
+const REPLACEMENTS = "system/media/replacements";
+
 function mediaReplacementRef(firestore, assetId) {
-  return firestore.collection("system/media/replacements").doc(assetId);
+  return firestore.collection(REPLACEMENTS).doc(assetId);
 }
 
 /** True until the lease of this claim ends. A claim without a readable lease counts as running. */
@@ -25,4 +29,32 @@ function mediaReplacementRuns(snapshot) {
   return Boolean(snapshot?.exists) && mediaClaimRuns(snapshot.data());
 }
 
-module.exports = { mediaClaimRuns, mediaReplacementRef, mediaReplacementRuns, mediaReservationEnded };
+const pendingReads = new WeakMap();
+
+const activeReplacementIds = (rows) => new Set(rows.filter(mediaReplacementRuns).map((row) => row.id));
+
+/** The public lists can check many images in this small collection at once.
+ * Read-write transactions check only their own images on every attempt, since Firestore retries with the same object.
+ * @returns {Promise<Set<string>>} */
+function pendingMediaReplacements(firestore, transaction, assetIds) {
+  if (!assetIds.length) return Promise.resolve(new Set());
+  if (!isReadOnlyTransaction(transaction)) {
+    return transaction.getAll(...assetIds.map((id) => mediaReplacementRef(firestore, id))).then(activeReplacementIds);
+  }
+  let pending = pendingReads.get(transaction);
+  if (!pending) {
+    pending = transaction
+      .get(firestore.collection(REPLACEMENTS).select("leaseExpiresAt"))
+      .then(({ docs }) => activeReplacementIds(docs));
+    pendingReads.set(transaction, pending);
+  }
+  return pending;
+}
+
+module.exports = {
+  mediaClaimRuns,
+  mediaReplacementRef,
+  mediaReplacementRuns,
+  mediaReservationEnded,
+  pendingMediaReplacements,
+};
