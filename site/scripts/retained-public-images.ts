@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   resolveCmsResponsiveAssets,
   resolveCmsResponsiveImage,
+  setUncopiedImages,
   type CmsImageOptimizer,
 } from "../src/lib/cms-responsive-image";
 import { newsletterSignupResolution } from "../src/lib/newsletter-signup";
@@ -12,6 +13,7 @@ import type { PublicArtifactBundle } from "../src/lib/public-artifact-bundle";
 export const MAX_RETAINED_IMAGE_BYTES = 25 * 1024 * 1024;
 const MAX_IMAGE_BYTES = MAX_RETAINED_IMAGE_BYTES;
 const MAX_TOTAL_BYTES = 96 * 1024 * 1024;
+const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 const MAX_IMAGES = 256;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/svg+xml"]);
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -30,6 +32,8 @@ interface ImageReceipt {
 interface ImageManifest extends Identity {
   schemaVersion: 1;
   images: ImageReceipt[];
+  /** Pictures over a limit. Their pages show the files that the media library recorded. */
+  uncopied?: string[];
 }
 
 function imageLocation(value: string): URL | null {
@@ -49,19 +53,27 @@ function admittedImageUrl(value: string): boolean {
   return Boolean(url && !url.username && !url.password && !url.port && !url.search && !url.hash);
 }
 
-async function optimizedImages(bundle: PublicArtifactBundle): Promise<Set<string>> {
-  const urls = new Set<string>();
+/** Each optimizer input, with the pages that show it. */
+async function optimizedImages(bundle: PublicArtifactBundle): Promise<Map<string, Set<string>>> {
+  const urls = new Map<string, Set<string>>();
+  let place = "";
   // Use the rendering adapters themselves to select optimizer inputs. Post
   // body/lead images, author photos and feed thumbnails remain public originals.
   const observe: CmsImageOptimizer = async ({ src }) => {
     if (imageLocation(src)) {
       if (!admittedImageUrl(src)) throw new Error("Public image URL has credentials or mutable arguments");
-      urls.add(new URL(src).href);
+      const { href } = new URL(src);
+      urls.set(href, (urls.get(href) ?? new Set()).add(place));
     }
     return { src, srcSet: { attribute: "" } };
   };
   const records = bundle.recordCards ?? [];
+  for (const program of bundle.programs ?? []) {
+    place = program.path;
+    if (program.keyArt) await resolveCmsResponsiveImage(program.keyArt, "content", observe);
+  }
   for (const page of bundle.pages ?? []) {
+    place = page.path;
     await resolveCmsResponsiveAssets(page.blocks ?? [], page.assets ?? {}, observe);
     await newsletterSignupResolution(
       page.blocks ?? [],
@@ -69,14 +81,15 @@ async function optimizedImages(bundle: PublicArtifactBundle): Promise<Set<string
       page.pageId === "kids" ? records.filter((record) => record.kind !== "newsletter") : records,
     );
   }
-  for (const program of bundle.programs ?? []) {
-    if (program.keyArt) await resolveCmsResponsiveImage(program.keyArt, "content", observe);
+  for (const post of bundle.posts ?? []) {
+    place = `post ${post.slug}`;
+    await newsletterSignupResolution(post.blocks ?? [], observe, records);
   }
-  for (const post of bundle.posts ?? []) await newsletterSignupResolution(post.blocks ?? [], observe, records);
   return urls;
 }
 
-async function imageBytes(response: Response): Promise<Buffer> {
+/** Nothing for a picture over the limit. */
+async function imageBytes(response: Response): Promise<Buffer | null> {
   if (!response.ok || !response.body) throw new Error("Public image freeze request failed");
   const reader = response.body.getReader();
   const chunks: Buffer[] = [];
@@ -86,7 +99,7 @@ async function imageBytes(response: Response): Promise<Buffer> {
       const next = await reader.read();
       if (next.done) break;
       size += next.value.byteLength;
-      if (size > MAX_IMAGE_BYTES) throw new Error("Public image exceeds its checkpoint bound");
+      if (size > MAX_IMAGE_BYTES) return null;
       chunks.push(Buffer.from(next.value));
     }
   } finally {
@@ -103,13 +116,24 @@ export async function freezeRetainedPublicImages(
   fetchImpl: typeof fetch = fetch,
 ): Promise<string[]> {
   const input = await readFile(path.join(directory, "input.json"));
-  if (input.length > 16 * 1024 * 1024) throw new Error("Public image input exceeds its bound");
+  if (input.length > MAX_INPUT_BYTES) throw new Error("Public image input exceeds its bound");
   const urls = await optimizedImages(JSON.parse(input.toString("utf8")) as PublicArtifactBundle);
-  if (urls.size > MAX_IMAGES) throw new Error("Public image count exceeds its checkpoint bound");
   await mkdir(path.join(directory, "images"), { recursive: true, mode: 0o700 });
   const images: ImageReceipt[] = [];
+  const uncopied: string[] = [];
+  // One page with too many or too large pictures must not stop the update of the others.
+  const leaveOut = (url: string, reason: string) => {
+    uncopied.push(url);
+    console.error(
+      JSON.stringify({ event: "public_image_not_copied", reason, image: url, shownOn: [...urls.get(url)!] }),
+    );
+  };
   let total = 0;
-  for (const url of [...urls].sort()) {
+  for (const url of urls.keys()) {
+    if (images.length === MAX_IMAGES) {
+      leaveOut(url, `more than ${MAX_IMAGES} pictures`);
+      continue;
+    }
     const signal = AbortSignal.timeout(120_000);
     let target = url;
     let response: Response | undefined;
@@ -131,8 +155,11 @@ export async function freezeRetainedPublicImages(
       throw new Error("Public image MIME type differs");
     }
     const bytes = await imageBytes(response);
+    if (!bytes || total + bytes.length > MAX_TOTAL_BYTES) {
+      leaveOut(url, bytes ? "all pictures together are over 96 MiB" : "the picture is over 25 MiB");
+      continue;
+    }
     total += bytes.length;
-    if (total > MAX_TOTAL_BYTES) throw new Error("Public images exceed their checkpoint bound");
     const digest = hash(bytes);
     const file = `images/${digest}`;
     await writeFile(path.join(directory, file), bytes, { mode: 0o600 });
@@ -140,7 +167,7 @@ export async function freezeRetainedPublicImages(
   }
   await writeFile(
     path.join(directory, retainedImageManifestFile),
-    JSON.stringify({ schemaVersion: 1, ...identity, images }),
+    JSON.stringify({ schemaVersion: 1, ...identity, images, ...(uncopied.length ? { uncopied } : {}) }),
     { mode: 0o600 },
   );
   return [retainedImageManifestFile, ...new Set(images.map((image) => image.file))];
@@ -148,7 +175,10 @@ export async function freezeRetainedPublicImages(
 
 async function readManifest(manifestPath: string, identity: Identity): Promise<ImageManifest> {
   const stat = await lstat(manifestPath);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024)
+  // The manifest can list every URL from the bounded input, even when the copy
+  // budget only leaves room for some of their bytes. Checkpoint storage uses the
+  // same input-file limit for this manifest.
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_INPUT_BYTES)
     throw new Error("Invalid retained image manifest");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as ImageManifest;
   if (
@@ -180,6 +210,12 @@ async function readManifest(manifestPath: string, identity: Identity): Promise<I
     total += image.size;
   }
   if (total > MAX_TOTAL_BYTES) throw new Error("Retained images exceed their bound");
+  const uncopied = manifest.uncopied ?? [];
+  if (
+    !Array.isArray(uncopied) ||
+    uncopied.some((url) => typeof url !== "string" || !admittedImageUrl(url) || urls.has(url))
+  )
+    throw new Error("Invalid retained image receipt");
   return manifest;
 }
 
@@ -205,7 +241,8 @@ export async function assertRetainedImageCheckpoint(
 export async function assertRetainedPreviewImages(directory: string, bundle: PublicArtifactBundle) {
   const manifest = await readManifest(path.join(directory, retainedImageManifestFile), bundle.receipt);
   const required = await optimizedImages(bundle);
-  if (manifest.images.length !== required.size || manifest.images.some((image) => !required.has(image.url))) {
+  const known = new Set([...manifest.images.map((image) => image.url), ...(manifest.uncopied ?? [])]);
+  if (known.size !== required.size || [...known].some((url) => !required.has(url))) {
     throw new Error("Preview media catalog is incomplete");
   }
   for (const image of manifest.images) {
@@ -254,7 +291,9 @@ export async function installRetainedPublicImages(manifestPath: string, identity
     });
   };
   globalThis.fetch = retainedFetch;
+  setUncopiedImages(new Set(manifest.uncopied));
   return () => {
+    setUncopiedImages();
     if (globalThis.fetch === retainedFetch) globalThis.fetch = previous;
   };
 }

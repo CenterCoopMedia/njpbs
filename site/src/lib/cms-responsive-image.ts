@@ -182,6 +182,14 @@ export function cmsResponsiveImageRequests(blocks: readonly PageBlock[]): CmsRes
   return requests;
 }
 
+const uncopiedImagesKey = Symbol.for("njpbs.uncopiedPublicImages");
+type ImageCopyState = { [uncopiedImagesKey]?: ReadonlySet<string> };
+
+/** The offline build has no bytes for these pictures. It shows the files that the media library recorded. */
+export function setUncopiedImages(urls?: ReadonlySet<string>): void {
+  (globalThis as ImageCopyState)[uncopiedImagesKey] = urls;
+}
+
 /**
  * Build a small responsive descriptor from one immutable CMS original. GIFs
  * remain unchanged because converting them through the static image service can
@@ -217,16 +225,13 @@ export async function resolveCmsResponsiveImage(
   const outputHeight = Math.max(1, Math.round((height * outputWidth) / width));
   const formats = [...new Set<CmsImageOutputFormat>(["avif", "webp", fallbackFormat])];
   const transformed = new Map<CmsImageOutputFormat, CmsImageTransformResult>();
+  const uncopied = (globalThis as ImageCopyState)[uncopiedImagesKey]?.has(asset.url);
 
   await Promise.all(
     formats.map(async (format) => {
-      const result = await optimizer({
-        src: asset.url,
-        width: outputWidth,
-        height: outputHeight,
-        widths,
-        format,
-      });
+      const result = uncopied
+        ? { src: asset.url, srcSet: { attribute: "" } }
+        : await optimizer({ src: asset.url, width: outputWidth, height: outputHeight, widths, format });
       transformed.set(format, result);
     }),
   );
