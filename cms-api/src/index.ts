@@ -29,6 +29,7 @@ import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
+import { viewOnlyBody, viewOnlyEndpoint } from "./view-only";
 import { CmsRateLimiter, type ConsumeResult, type DonationHealth } from "./rate-limiter";
 import {
   handleSpotlightFiles,
@@ -1485,13 +1486,15 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           const token = bearerToken(request);
           if (!token) return refuse(401);
           let uid: string;
+          let viewOnly: true | undefined;
           try {
-            ({ uid } = await verifyToken(token, env.FIREBASE_PROJECT_ID));
+            ({ uid, viewOnly } = await verifyToken(token, env.FIREBASE_PROJECT_ID));
           } catch (error) {
             return refuse(error instanceof FirebaseTokenError ? 401 : 503);
           }
           const staffLimit = await consumeStaff(env, "liveProductionConnect", uid, ip, startedAt);
           if (!staffLimit.allowed) return limited(staffLimit);
+          if (viewOnly) return streamResponse(new Response(null, { status: 403 }));
           return streamResponse(await env.LIVE_PRODUCTION_RELAYS.getByName(binding.deviceId).fetch(request));
         } catch {
           return streamResponse(new Response(null, { status: 503 }));
@@ -1600,6 +1603,11 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       // The person's row comes first, so a refused person never spends the office row.
       const spendStaff = async (uid: string, rateClass?: RateClass, message?: string): Promise<Response | null> =>
         (await spend("actor", uid, rateClass, message)) ?? (await spend("ip", ip ?? "missing", rateClass, message));
+      const viewOnlyRefusal = () =>
+        respond(
+          jsonResponse(403, { error: "This account can only view Boardwalk.", code: "view_only" }),
+          route.endpoint,
+        );
       const signInRefusal = async (status: number, body: Record<string, unknown>): Promise<Response> =>
         (await spend("ip", ip ?? "missing", "unverified")) ?? respond(jsonResponse(status, body), route.endpoint);
 
@@ -1617,6 +1625,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       let uid: string | null = null;
       let authTime: number | undefined;
       let deviceIdentity: true | undefined;
+      let viewOnly: true | undefined;
       if (worker) {
         if (!token || !/^[A-Za-z0-9]{48}$/.test(token)) {
           return respond(jsonResponse(401, { error: "Worker authentication required" }), route.endpoint);
@@ -1631,7 +1640,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           return signInRefusal(401, { error: "Missing or invalid authorization header", code: "session_expired" });
         }
         try {
-          ({ uid, authTime, deviceIdentity } = await verifyToken(token, env.FIREBASE_PROJECT_ID));
+          ({ uid, authTime, deviceIdentity, viewOnly } = await verifyToken(token, env.FIREBASE_PROJECT_ID));
         } catch (error) {
           if (error instanceof FirebaseTokenError) {
             return signInRefusal(401, {
@@ -1646,6 +1655,8 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
 
         const refused = await spendStaff(uid);
         if (refused) return refused;
+        // Before the body: a refused upload is never received.
+        if (viewOnly && !viewOnlyEndpoint(route.endpoint)) return viewOnlyRefusal();
       } else if (anonymous && !request.headers.get("x-firebase-appcheck")?.trim()) {
         return respond(jsonResponse(401, { error: "Missing App Check token" }), route.endpoint);
       }
@@ -1695,8 +1706,12 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
               return null;
             }
           : undefined;
-      let body = await boundedBody(request, route.policy.maxBytes, admitImageBytes);
+      let body: ArrayBuffer | Response | null = await boundedBody(request, route.policy.maxBytes, admitImageBytes);
       if (body instanceof Response) return respond(body, route.endpoint);
+      if (viewOnly) {
+        body = viewOnlyBody(route.endpoint, body);
+        if (!body) return viewOnlyRefusal();
+      }
 
       // A client's own admission call can fail before it reaches the audit writer, so it never
       // stands in for this check. A studio connector is not a person signing in.
@@ -1782,7 +1797,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       }
 
       const forwardHeaders = new Headers({
-        "content-type": request.headers.get("content-type")!,
+        "content-type": viewOnly ? "application/json" : request.headers.get("content-type")!,
         "x-njpbs-cms-edge": env.CMS_EDGE_ORIGIN_SECRET,
         "x-njpbs-request-id": requestId,
       });

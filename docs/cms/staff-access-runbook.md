@@ -165,6 +165,34 @@ JSON on stdin, one address in a private file, and an explicit project.
 `--confirm` it only prints the present state. It writes one audit row, reads the
 level back and sends no message. It does not create or reactivate an account.
 
+## View-only agent accounts
+
+A Viewer can still comment, share a collection, report a bug and save profile
+preferences. For an agent, `scripts/set-agent-view-only.mjs` marks a Viewer account
+with the token claim `agentAccess: "view"`. A marked account can only read:
+
+- `cms-api/src/view-only.ts` lists the endpoints and actions that it reaches. The CMS
+  API refuses every other call with 403 `view_only`. A new endpoint is refused until
+  it is on that list.
+- `firestore.rules` refuses the browser writes that a Viewer has: its staff profile and
+  its collection pins. Keep a marked account at Viewer, because a higher level can still
+  hold an editing lock.
+- An account with another value, or with no claim, works as before.
+
+The command takes the same input as the Owner recovery above, after `mark` or
+`remove`. Without `--confirm` it only prints the present state:
+
+```sh
+<service-account JSON on stdin> | STAFF_RECOVERY_PROJECTS=<id> \
+  node scripts/set-agent-view-only.mjs mark --project <id> --email-file <path>
+```
+
+`mark` refuses an account above Viewer, ends the account's open sessions, writes one
+audit row and reads the claim back. Sign in again afterwards. If it stops partway,
+run it again. A level change, a deactivation and a reactivation keep the mark. Only
+`remove` takes it away; an open session follows when its token refreshes, within an
+hour. Deploy the CMS API and the rules before the first `mark`.
+
 ## Proof limits
 
 Verify account creation, verification/resend/reset, approve/deny, Viewer reads,

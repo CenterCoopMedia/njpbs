@@ -41,6 +41,13 @@ service cloud.firestore {
       return hasValidStaffSession();
     }
 
+    // Every rule that lets a Viewer write calls this. cms-api/src/view-only.ts holds the same
+    // limit for the CMS API. Any other value of the claim means a normal account. The editing
+    // lock does not call it, because a Viewer can never hold one.
+    function mayWrite() {
+      return request.auth.token.get('agentAccess', null) != 'view';
+    }
+
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
@@ -526,7 +533,7 @@ service cloud.firestore {
 
       // Client profile fields only; privilege changes use audited functions.
       // Evaluate shared navigation validation once, including for either admin tier.
-      allow update: if hasValidStaffSession() &&
+      allow update: if mayWrite() && hasValidStaffSession() &&
         (isOwner(userId) || effectiveAdminRole(get(currentUserPath()).data) in ['admin', 'super_admin']) &&
         touchesOnlyClientProfileKeys() && !touchesPrivilegeKeys() && emailChangeAllowed(userId) && navigationChangeAllowed(userId) && homeShortcutsChangeAllowed(userId);
 
@@ -545,7 +552,7 @@ service cloud.firestore {
 
     match /mediaCollectionPins/{userId} {
       allow get: if isOwner(userId) && hasValidStaffSession();
-      allow create, update: if isOwner(userId) && hasValidStaffSession() && validCollectionPins(request.resource.data);
+      allow create, update: if isOwner(userId) && mayWrite() && hasValidStaffSession() && validCollectionPins(request.resource.data);
     }
 
     // Shared rail items (#2593). Staff read active shares with one query and fetch

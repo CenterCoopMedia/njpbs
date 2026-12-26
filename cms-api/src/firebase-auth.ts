@@ -30,7 +30,7 @@ export async function verifyFirebaseIdToken(
     currentDate?: Date;
     keySet?: JWTVerifyGetKey;
   } = {},
-): Promise<{ uid: string; authTime?: number; deviceIdentity?: true }> {
+): Promise<{ uid: string; authTime?: number; deviceIdentity?: true; viewOnly?: true }> {
   try {
     const currentDate = options.currentDate ?? new Date();
     const keySet = options.keySet ?? FIREBASE_JWKS;
@@ -77,6 +77,7 @@ export async function verifyFirebaseIdToken(
       uid: payload.sub,
       authTime: payload.auth_time,
       ...(typeof payload.liveProductionDeviceId === "string" ? { deviceIdentity: true as const } : {}),
+      ...(payload.agentAccess === "view" ? { viewOnly: true as const } : {}),
     };
   } catch (error) {
     if (error instanceof FirebaseTokenError) throw error;
