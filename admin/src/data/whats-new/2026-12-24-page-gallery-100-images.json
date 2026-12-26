@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "improved",
+  "title": "A gallery on a page holds up to 100 images",
+  "body": "An image gallery on a page now holds up to 100 images, the same as a gallery in a post. Before, it held 12. One page can use 100 different files in total.",
+  "prs": []
+}

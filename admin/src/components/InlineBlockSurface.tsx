@@ -287,8 +287,6 @@ interface BlockSurfaceProps {
   coverageCardCapacity?: number;
   /** The different media files the whole post or page uses now. */
   usedMediaIds?: ReadonlySet<string>;
-  /** The most images one gallery holds in this post or page. */
-  galleryMax?: number;
   showPageSeedAssets?: boolean;
   textLinkActions?: boolean;
   homeShelf?: boolean;
@@ -312,7 +310,6 @@ export function InlineBlockSurface({
   onPasteTables,
   coverageCardCapacity = Number.POSITIVE_INFINITY,
   usedMediaIds = NO_MEDIA_IDS,
-  galleryMax = IMAGE_GALLERY_MAX,
   showPageSeedAssets = false,
   textLinkActions = false,
   homeShelf = false,
@@ -463,7 +460,6 @@ export function InlineBlockSurface({
         <InlineImageGallery
           block={block}
           usedMediaIds={usedMediaIds}
-          galleryMax={galleryMax}
           hasError={hasError}
           errorId={errorId}
           loadMedia={loadMedia}
@@ -1422,7 +1418,6 @@ const NO_MEDIA_IDS: ReadonlySet<string> = new Set();
 function InlineImageGallery({
   block,
   usedMediaIds = NO_MEDIA_IDS,
-  galleryMax = IMAGE_GALLERY_MAX,
   hasError,
   errorId,
   loadMedia,
@@ -1437,11 +1432,8 @@ function InlineImageGallery({
   const images = storedImages.map(imageFromValue);
   const noticeRemoval = useRemovalNotice();
   const [chooserOpen, setChooserOpen] = useState(false);
-  const room = Math.max(0, galleryMax - images.length);
-  const limitText =
-    galleryMax < IMAGE_GALLERY_MAX
-      ? `A gallery on a page holds ${galleryMax} images. A gallery in a post holds ${IMAGE_GALLERY_MAX}.`
-      : `A gallery holds ${galleryMax} images.`;
+  const room = Math.max(0, IMAGE_GALLERY_MAX - images.length);
+  const limitText = `A gallery holds ${IMAGE_GALLERY_MAX} images.`;
 
   function refuseImages(chosen: readonly { id: string }[]): string | null {
     if (chosen.length > room)

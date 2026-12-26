@@ -114,7 +114,6 @@ export const BlockCard = memo(function BlockCard({
   onPasteTables,
   coverageCardCapacity,
   usedMediaIds,
-  galleryMax,
   onRemove,
   onDuplicate,
   onCancelRemove,
@@ -163,7 +162,6 @@ export const BlockCard = memo(function BlockCard({
   onPasteTables?: (id: string, parts: PastedPart[]) => boolean;
   coverageCardCapacity: number;
   usedMediaIds: ReadonlySet<string>;
-  galleryMax: number;
   onRemove: (id: string, position: number) => void;
   onDuplicate: (id: string) => void;
   onCancelRemove: () => void;
@@ -686,7 +684,6 @@ export const BlockCard = memo(function BlockCard({
                       onPasteTables={onPasteTables ? pasteTables : undefined}
                       coverageCardCapacity={coverageCardCapacity}
                       usedMediaIds={usedMediaIds}
-                      galleryMax={galleryMax}
                       hasError={Boolean(errors)}
                       errorId={errorId}
                       showPageSeedAssets={showPageSeedAssets}

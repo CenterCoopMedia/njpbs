@@ -2,6 +2,7 @@ import type { PageBlock } from "../../../packages/content-core/src/content-model
 import {
   cardImage,
   cmsImageSources,
+  cmsImageThumbnails,
   type CmsImageThumbnail,
 } from "../../../packages/content-core/src/cms-image-variants.ts";
 import type { ResolvedRenderAsset } from "../../../packages/content-core/src/content-render";
@@ -275,6 +276,9 @@ export async function resolveCmsResponsiveImage(
   };
 }
 
+/** Not an optimizer: the picture keeps its original and its recorded small files. */
+const libraryFiles: CmsImageOptimizer = async ({ src }) => ({ src, srcSet: { attribute: "" } });
+
 /** Resolve every unique page reference once and fail closed on a missing asset. */
 export async function resolveCmsResponsiveAssets(
   blocks: readonly PageBlock[],
@@ -283,15 +287,29 @@ export async function resolveCmsResponsiveAssets(
   contentSizes?: string,
   wide: ReadonlySet<string> = new Set(),
 ): Promise<Map<string, ResolvedRenderAsset>> {
+  // A gallery shows the small files of the media library, as it does in a Post. To copy and encode up to
+  // 100 large photos can take longer than a build may run. A picture that another block also shows is
+  // built, because the Home shelves are resolved without the gallery and need its copy.
+  const built = new Set(
+    cmsResponsiveImageRequests(blocks.filter((block) => block.type !== "image_gallery")).map(({ assetId, placement }) =>
+      responsiveImageKey(assetId, placement),
+    ),
+  );
   const entries = await Promise.all(
     cmsResponsiveImageRequests(blocks).map(async ({ assetId, placement }) => {
       const asset = assets[assetId];
       if (!asset) {
         throw new Error(`CMS responsive image asset is missing: ${assetId}`);
       }
+      const recorded = !built.has(responsiveImageKey(assetId, placement)) && cmsImageThumbnails(asset).length > 0;
       return [
         responsiveImageKey(assetId, placement),
-        await resolveCmsResponsiveImage(asset, wide.has(assetId) ? "content" : placement, optimizer, contentSizes),
+        await resolveCmsResponsiveImage(
+          asset,
+          wide.has(assetId) ? "content" : placement,
+          recorded ? libraryFiles : optimizer,
+          contentSizes,
+        ),
       ] as const;
     }),
   );
@@ -321,7 +339,7 @@ export function resolveCmsPostAssets(
   return resolveCmsResponsiveAssets(
     blocks,
     assets,
-    async ({ src }) => ({ src, srcSet: { attribute: "" } }),
+    libraryFiles,
     // A Post layout can show a photo as wide as the page frame (84rem).
     "min(calc(100vw - 2rem), 84rem)",
     wideGridAssets(blocks),
