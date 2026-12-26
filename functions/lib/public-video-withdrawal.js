@@ -132,6 +132,13 @@ async function claimWithdrawal({ firestore, assetId, urls, now, scan, queueAlert
     // A replaced copy keeps its 14 days only while the video is still public. When staff
     // take the video off every page, the copies that a replacement left behind go with it.
     const inUse = liveUse || scheduledUse;
+    const current = record.revoked !== true ? record.media : null;
+    const currentUrls = current ? publicVideoUrls(current) : [];
+    // The last page can still have an older snapshot of the same video. Once it
+    // leaves, withdraw the full current copy even if it never reached that page.
+    if (!inUse && currentUrls.some((url) => candidates.has(url))) {
+      for (const url of currentUrls) candidates.add(url);
+    }
     for (const url of held.flatMap((row) => row.data().urls)) {
       if (inUse) candidates.delete(url);
       else candidates.add(url);
@@ -153,10 +160,8 @@ async function claimWithdrawal({ firestore, assetId, urls, now, scan, queueAlert
     // Scheduling reads this same asset record transactionally, without storing
     // public URLs on the working draft. Retain only its usable current copy;
     // older withdrawn versions and already-revoked copies remain candidates.
-    const deferred =
-      scheduledUse && record.revoked !== true
-        ? (record.media ? publicVideoUrls(record.media) : []).filter((url) => candidates.delete(url))
-        : [];
+    const retained = scheduledUse ? currentUrls : liveUse ? (current?.captions ?? []).map(({ url }) => url) : [];
+    const deferred = retained.filter((url) => candidates.delete(url));
     const selected = [...candidates].slice(0, maxUrls);
     const remainingUrls = outstanding.filter((url) => !selected.includes(url));
     deferred.push(...[...candidates].slice(maxUrls));

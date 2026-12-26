@@ -41,7 +41,9 @@ while their selection stays independent of a Functions upload.
 
 The public video caption writer starts from a committed approval, publication,
 or replacement for one video. The same publication owners that refresh pages
-after a video replacement refresh pages after its captions change. Check the
+after a video replacement refresh pages after its captions change. A settled
+publication wakes any pending caption refresh for its videos. Publishing the
+video again re-arms an unfinished caption event after a storage incident. Check the
 public player's caption menu and the withdrawal of the old caption file during
 the development rehearsal.
 

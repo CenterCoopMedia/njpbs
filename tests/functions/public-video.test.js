@@ -121,7 +121,7 @@ function memoryFirestore(initial = {}) {
     async get() {
       reads.push(this.path);
       const data = docs.get(this.path);
-      return { id, exists: data !== undefined, data: () => (data === undefined ? undefined : structuredClone(data)) };
+      return { id, ref: this, exists: data !== undefined, data: () => (data === undefined ? undefined : structuredClone(data)) };
     },
     async set(value) {
       writes.push({ path: this.path, value: structuredClone(value) });
@@ -146,6 +146,7 @@ function memoryFirestore(initial = {}) {
     get: (docRef) => docRef.get(),
     getAll: (...docRefs) => Promise.all(docRefs.map((docRef) => docRef.get())),
     set: (docRef, value) => docRef.set(value),
+    update: (docRef, value) => docRef.set({ ...docs.get(docRef.path), ...value }),
     delete: (docRef) => docs.delete(docRef.path),
   };
   firestore.runTransaction = (callback) => callback(tx);
@@ -825,10 +826,11 @@ function describePublicVideoCaptions({ setup, request, response, body }) {
       return { assetId: ASSET_ID, sourceId, sourceObjectKey: objectKey, sourceObjectVersionId: objectVersionId, sourceSizeBytes: sizeBytes,
         languageCode: "en-US", phase: "ready", captionApproval: { contentHash: "a".repeat(64), approvedAt }, ...extra };
     };
-    async function publish({ record, job, lookupFails }) {
+    async function publish({ record, job, lookupFails, mark }) {
       const { handler, memory } = setup();
       if (record) memory.docs.set(`cmsPublicVideos/${ASSET_ID}`, record);
       if (job) memory.docs.set("mediaSourceTranscriptJobs/one", job);
+      if (mark) memory.docs.set(MARK, mark);
       if (lookupFails) {
         const collection = memory.firestore.collection;
         memory.firestore.collection = (name) => name === "mediaSourceTranscriptJobs"
@@ -860,6 +862,14 @@ function describePublicVideoCaptions({ setup, request, response, body }) {
       expect(published.media).toEqual(storedMedia());
       expect(published.approvedCaptions).toBeUndefined();
       expect(published.mark).toMatchObject({ compare: true });
+    });
+
+    it("wakes an unfinished refresh when staff publish the same approved video again", async () => {
+      const record = { media: storedMedia({ captions }), captionSources: captionSources("original-version-id") };
+      const mark = { revision: "previous-delivery", compare: false, refresh: true };
+      const published = await publish({ record, mark, job: transcript("2026-09-14T17:00:00.000Z") });
+      expect(published.mark).toMatchObject({ compare: false, refresh: true });
+      expect(published.mark.revision).not.toBe(mark.revision);
     });
 
     it("keeps the public captions at a new publication, also while a correction waits", async () => {

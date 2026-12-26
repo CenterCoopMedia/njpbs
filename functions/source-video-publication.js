@@ -47,6 +47,8 @@ const {
   keptCaptions,
   markCaptions,
   newApprovals,
+  wakeCaptionMark,
+  wakeCaptionsAfterPublication,
 } = require("./lib/public-video-captions");
 const { FUNCTION_SERVICE_ACCOUNT, respondWithError } = require("./source-media");
 
@@ -239,6 +241,8 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
               }
             }),
           writeRecord: async (record) => {
+            const freshCaptions = !approvals || newApprovals(record, asset, approvals).length > 0;
+            const readCaptionMark = !freshCaptions && Boolean(record.media.captions);
             const recorded = await firestore.runTransaction(async (tx) => {
               const copyRef = firestore.collection("cmsPublicVideos").doc(asset.id);
               const requestRef = firestore.collection(REQUEST_COLLECTION).doc(asset.id);
@@ -250,6 +254,9 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
                 ...(contentRef ? [contentRef] : []),
               ];
               const [currentAsset, currentCopy, currentRequest, currentContent] = await tx.getAll(...refs);
+              const captionMark = readCaptionMark
+                ? await tx.get(firestore.collection(CAPTION_MARKS).doc(asset.id))
+                : undefined;
               const current = currentAsset.data();
               if (currentCopy.data()?.operation?.id !== copy.operationId || !samePublicVideoSource(current, asset)) {
                 throw new PublicVideoError(
@@ -264,8 +271,8 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
               );
               if (!releaseWithdrawalOwnership(tx, requestRef, currentRequest, ownedUrls)) return false;
               tx.set(copyRef, record);
-              if (!approvals || newApprovals(record, asset, approvals).length)
-                markCaptions({ firestore, transaction: tx, assetId: asset.id });
+              if (freshCaptions) markCaptions({ firestore, transaction: tx, assetId: asset.id });
+              else wakeCaptionMark(tx, captionMark);
               return true;
             });
             if (!recorded) {
@@ -318,7 +325,12 @@ function withdrawalDeps(deps) {
 }
 
 function createPublicVideoWithdrawalHandler(deps = {}) {
-  return withdrawalHandler(withdrawalDeps(deps));
+  const options = withdrawalDeps(deps);
+  const withdraw = withdrawalHandler(options);
+  return async (event) => {
+    await withdraw(event);
+    await wakeCaptionsAfterPublication(options.firestore, event);
+  };
 }
 
 function createPublicVideoWithdrawalRecoveryHandler(deps = {}) {

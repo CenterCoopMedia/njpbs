@@ -29,6 +29,7 @@ const {
 } = require("./public-video");
 const { REQUEST_COLLECTION, releaseWithdrawalOwnership, withdrawalRequest } = require("./public-video-withdrawal");
 const { migrateVideoReferences } = require("./source-video-replacement-publication");
+const { pendingPublicRevision, publicCopies } = require("./public-video-references");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { sameOriginal } = require("./video-preview-job");
 const { approvedCaptionFile } = require("./video-transcript-contract");
@@ -43,6 +44,25 @@ function markCaptions({ firestore, transaction, assetId }) {
     { revision: randomUUID(), compare: true },
     { merge: true },
   );
+}
+
+function wakeCaptionMark(transaction, snapshot) {
+  const mark = snapshot?.data();
+  if (mark?.compare || mark?.refresh) transaction.update(snapshot.ref, { revision: randomUUID() });
+}
+
+/** A publication settlement can unblock caption work whose original delivery expired. */
+async function wakeCaptionsAfterPublication(firestore, event) {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!pendingPublicRevision(before) || pendingPublicRevision(after)) return;
+  const assets = new Set(publicCopies(after).map(({ assetId }) => assetId));
+  if (!assets.size) return;
+  const refs = [...assets].map((assetId) => firestore.collection(CAPTION_MARKS).doc(assetId));
+  await firestore.runTransaction(async (transaction) => {
+    const marks = await transaction.getAll(...refs);
+    for (const mark of marks) wakeCaptionMark(transaction, mark);
+  });
 }
 
 /**
@@ -245,4 +265,6 @@ module.exports = {
   newApprovals,
   processCaptionMark,
   createPublicCaptionHandler,
+  wakeCaptionMark,
+  wakeCaptionsAfterPublication,
 };
