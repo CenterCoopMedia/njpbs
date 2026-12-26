@@ -51,6 +51,7 @@ const { addressedPublishChanges } = require("./lib/publish-build-state");
 const TRANSITION_COLLECTIONS = new Set(["cmsPages", "cmsPosts"]);
 const MAX_DOCUMENT_ID_BYTES = 1_500;
 const FORBIDDEN_MESSAGE = "You do not have permission to change this record's lifecycle.";
+const SCHEDULED_EDIT_MESSAGE = "This content is scheduled. Ask a Publisher to cancel the schedule before you edit it.";
 const NOT_FOUND_MESSAGE = "This content record is no longer available.";
 const CONFLICT_MESSAGE = "This document changed since you opened it. Reload before changing its lifecycle.";
 
@@ -370,6 +371,14 @@ function createCmsTransitionContentHandler(deps = {}) {
           });
           throw new LifecycleTransitionRejection(403, FORBIDDEN_MESSAGE);
         }
+        // Edit removes the publication time, so it needs the right that cancels a schedule.
+        if (
+          action === "edit" &&
+          current.status === "scheduled" &&
+          !canTransition(currentPrincipal, LIFECYCLE_TRANSITIONS.unschedule, resource)
+        ) {
+          throw new LifecycleTransitionRejection(403, SCHEDULED_EDIT_MESSAGE);
+        }
         const translationReview = collection === "cmsPosts" && current.type === "post" && isSpanishEdition(current);
         if (translationReview && automationAccount && action === "approve") {
           throw new LifecycleTransitionRejection(403, "A staff editor must review the Spanish translation.");
@@ -531,6 +540,7 @@ function createCmsTransitionContentHandler(deps = {}) {
         // scheduled-publish failure, so clear it on the changed document.
         if (["unschedule", "edit", "unpublish", "archive"].includes(action)) {
           delete changed.scheduledPublishFailure;
+          delete changed.scheduledBy;
         }
         if (
           action === "revise" ||

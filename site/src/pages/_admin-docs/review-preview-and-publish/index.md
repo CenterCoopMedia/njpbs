@@ -203,6 +203,9 @@ permission and a saved version in draft or approved status. Before you confirm:
 - Recheck the scheduled item after any later draft edit. Selecting **Edit**
   returns scheduled or approved content to draft. Schedule it again, and
   approve it again when its content type requires approval.
+- On scheduled content, **Edit** also needs publishing permission, because it
+  removes the publication time. Ask a Publisher to cancel the schedule if you
+  need to edit it. Boardwalk shows who set the time when it has that name.
 
 Use an explicit date and time in handoff notes. Avoid “tomorrow morning” or
 other relative descriptions.

@@ -213,6 +213,8 @@ export interface PageContent {
   editingSection?: string;
   status?: string;
   publishAt?: string;
+  /** Who set the schedule, when the server knows the name. */
+  scheduledByName?: string;
   version?: number;
   // The last scheduled-publish failure the server recorded on an approved page,
   // validated at the ContentTab boundary before it reaches the lifecycle panel.
@@ -251,6 +253,7 @@ type PageLoad =
       editingSection?: string;
       pageStatus?: string;
       publishAt?: string;
+      scheduledByName?: string;
       scheduledPublishFailure?: ScheduledPublishFailure;
       contentVersion?: number;
       publiclyVisible?: boolean;
@@ -2473,6 +2476,7 @@ function EditorWorkspaceContent({
         editingSection: loadedEditingSection,
         status: loadedStatus,
         publishAt: loadedPublishAt,
+        scheduledByName: loadedScheduledByName,
         version,
         scheduledPublishFailure: loadedScheduledPublishFailure,
         contentVersion: loadedContentVersion,
@@ -2540,6 +2544,7 @@ function EditorWorkspaceContent({
         pageStatus: loadedStatus,
         scheduledPublishFailure: loadedScheduledPublishFailure,
         publishAt: loadedPublishAt,
+        scheduledByName: loadedScheduledByName,
         contentVersion: loadedContentVersion ?? version,
         publiclyVisible: loadedPubliclyVisible,
         publicSourceVersion: loadedPublicSourceVersion,
@@ -2810,6 +2815,7 @@ function EditorWorkspaceContent({
               : undefined
           }
           scheduledPublishFailure={recordScheduledPublishFailure}
+          scheduledByName={typeof initial?.scheduledByName === "string" ? initial.scheduledByName : undefined}
           status={typeof recordStatus === "string" ? recordStatus : undefined}
           workspaceActions={workspaceActionsAvailable}
         />
@@ -3224,6 +3230,7 @@ function EditorWorkspaceContent({
                   noun: recordSurface.record === "post" ? "post" : "record",
                   viewOnly: recordViewOnly,
                   publishAt: initial?.publishAt,
+                  canPublish: can(principal, "content.publish", recordLifecycleResourceValue),
                 }) ?? undefined)
           }
           saveLabel="Save draft"
@@ -3585,6 +3592,7 @@ function EditorWorkspaceContent({
             noun: "page",
             viewOnly: pageViewOnly,
             publishAt: content.publishAt,
+            canPublish: can(principal, "content.publish", pageLifecycleResourceValue),
           }) ?? undefined),
     };
     const metadataEditor: PageMetadataEditorControls = {
@@ -3667,6 +3675,7 @@ function EditorWorkspaceContent({
           noun: "page",
           viewOnly: pageViewOnly,
           publishAt: content.publishAt,
+          canPublish: can(principal, "content.publish", pageLifecycleResourceValue),
         }) ?? undefined,
     };
 

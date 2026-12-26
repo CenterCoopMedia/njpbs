@@ -261,6 +261,7 @@ export function ContentQuickEdit({
       ? pageSaveDecision(api.principal, target.pageId, {
           expectedAbsent: false,
           pageStatus: document.status,
+          scheduledByName: document.scheduledByName,
           createdBy: document.createdBy,
           editingSection: document.section,
         })

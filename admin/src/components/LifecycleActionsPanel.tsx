@@ -19,6 +19,7 @@ import { publicationScheduleDeadline } from "../../../packages/content-core/src/
 import { instantToStationLocal } from "../../../packages/content-core/src/station-time";
 import { formatPublicationTime, resolvePublicationSchedule } from "../lib/publication-schedule";
 import { contentStatusTone, displayContentStatus } from "../lib/content-status";
+import { scheduledEditReason } from "../lib/editor-save-decisions";
 import { AsyncActionButton, Button, InlineMessage, Panel, Select, StatusBadge, TextInput } from "./ui/Primitives";
 import {
   WorkspaceActions,
@@ -41,6 +42,8 @@ interface LifecycleActionsPanelProps {
   unifiedStatus?: boolean;
   status?: string;
   scheduledPublishFailure?: ScheduledPublishFailure;
+  /** Who set the schedule, when the server knows the name. */
+  scheduledByName?: string;
   baseVersion?: number;
   contentVersion?: number;
   /** Known live snapshot version. Undefined means this surface did not load publication state. */
@@ -262,6 +265,7 @@ export function LifecycleActionsPanel({
   unifiedStatus = true,
   status,
   scheduledPublishFailure,
+  scheduledByName,
   baseVersion,
   contentVersion = baseVersion,
   liveSourceVersion,
@@ -298,6 +302,7 @@ export function LifecycleActionsPanel({
   const publication = usePublicationMetadata(collection, documentId, baseVersion);
   const cardReceipt = publication?.data?.libraryCardPublication;
   const editCancelsSchedule = status === "scheduled";
+  const scheduleEditReasonId = useId();
   const baseDefinitions = cardPublication
     ? {
         ...ACTIONS,
@@ -397,7 +402,12 @@ export function LifecycleActionsPanel({
     returnFocusAction.current = null;
   }, [pending]);
 
-  const actions = availableActions(status, canSchedule, publicationSupported, approvable).filter(permissionFor);
+  // Edit stays in view here, unavailable, so that the reason has a place that the person looks at.
+  const scheduleNeedsPublisher = editCancelsSchedule && canEdit && !canPublish;
+  const scheduleEditBlock = scheduleNeedsPublisher ? scheduledEditReason(scheduledByName) : undefined;
+  const actions = availableActions(status, canSchedule, publicationSupported, approvable).filter(
+    (action) => permissionFor(action) || (action === "edit" && scheduleNeedsPublisher),
+  );
   const hasPublicSnapshot =
     status === "published" ||
     (publication?.data?.publiclyVisible === true && (publication.data.workingVersion ?? 0) >= (baseVersion ?? 0));
@@ -410,7 +420,7 @@ export function LifecycleActionsPanel({
   const sharedReason = disabledReason ?? versionReason;
 
   function permissionFor(action: PanelAction): boolean {
-    if (action === "edit") return canEdit;
+    if (action === "edit") return canEdit && !scheduleNeedsPublisher;
     if (action === "approve") return canApprove && (!cardPublication || canPublish);
     if (action === "unschedule" || action === "publish" || action === "schedule") {
       return canPublish;
@@ -421,7 +431,7 @@ export function LifecycleActionsPanel({
 
   function permissionReason(action: PanelAction): string | undefined {
     if (permissionFor(action)) return undefined;
-    if (action === "edit") return "Your role cannot edit this content.";
+    if (action === "edit") return scheduleEditBlock ?? "Your role cannot edit this content.";
     if (action === "approve" && cardPublication && !canPublish) return "Your role cannot publish this card.";
     if (action === "approve") return "Your role cannot approve this content.";
     if (action === "unschedule") return "Your role cannot cancel publication.";
@@ -618,7 +628,7 @@ export function LifecycleActionsPanel({
     reasonsInMenu || briefDisabledReason ? "lifecycle-actions-disabled sr-only" : "lifecycle-actions-disabled";
   const unavailableActionGroups = actions.reduce<Array<{ reason: string; labels: string[] }>>((groups, action) => {
     const reason = permissionReason(action) ?? connectionReason(action);
-    if (!reason) return groups;
+    if (!reason || reason === scheduleEditBlock) return groups;
     const group = groups.find((candidate) => candidate.reason === reason);
     const label = definitions[action].label;
     if (group) group.labels.push(label);
@@ -638,7 +648,7 @@ export function LifecycleActionsPanel({
       : workspaceActions && definition.variant === "primary" && action !== "edit"
         ? "secondary"
         : definition.variant;
-    const unavailableReason = sharedReason ?? permissionReason(action) ?? connectionReason(action);
+    const unavailableReason = permissionReason(action) ?? sharedReason ?? connectionReason(action);
     const disabled = submitting || Boolean(unavailableReason);
     const reasonId = menuItem && unavailableReason ? `${menuReasonId}-${action}` : undefined;
     const withReason = (button: ReactNode) => (
@@ -677,7 +687,7 @@ export function LifecycleActionsPanel({
     return withReason(
       <Button
         key={action}
-        aria-describedby={reasonId}
+        aria-describedby={action === "edit" && scheduleEditBlock ? scheduleEditReasonId : reasonId}
         {...(menuItem ? { "aria-disabled": disabled || undefined } : {})}
         disabled={disabled}
         ref={(element) => {
@@ -863,6 +873,11 @@ export function LifecycleActionsPanel({
         ? confirmation
         : null}
       {sharedReason ? <p className={reasonClass}>{sharedReason}</p> : null}
+      {scheduleEditBlock ? (
+        <p className="lifecycle-actions-disabled" id={scheduleEditReasonId}>
+          {scheduleEditBlock}
+        </p>
+      ) : null}
       {!sharedReason
         ? unavailableActionGroups.map(({ reason, labels }) => (
             <p className={reasonClass} key={reason}>

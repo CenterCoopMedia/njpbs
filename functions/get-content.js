@@ -34,6 +34,8 @@ const { resolveEditorTarget } = require("./lib/boardwalk-open-target");
 const { requirePrincipal } = require("./lib/auth");
 const { contentVersion } = require("./lib/content-version");
 const { PAGE_EDITOR_TEMPLATES } = require("./lib/public-page-contract");
+const { can, canEditContent } = require("./lib/rbac");
+const { staffNames } = require("./lib/source-media-uploader");
 const {
   authorizeContentRead,
   contentResource,
@@ -391,10 +393,8 @@ function createCmsGetContentHandler(deps = {}) {
       // editor for a page in their own area and create it; an absent record
       // states none, and the gate above has already limited that answer to
       // callers who may be told the id names nothing.
-      const decision = authorizeContentRead(user.principal, {
-        exists: snapshot.exists,
-        resource: contentResource({ collection, documentId: id, stored }),
-      });
+      const resource = contentResource({ collection, documentId: id, stored });
+      const decision = authorizeContentRead(user.principal, { exists: snapshot.exists, resource });
       if (!decision.allowed) {
         log.warn("cmsGetContent refused a read", {
           uid: user.uid,
@@ -430,6 +430,14 @@ function createCmsGetContentHandler(deps = {}) {
         collection === "cmsPosts" && stored?.locale === "es"
           ? await spanishSourceStatus(firestore, user.principal, stored, log)
           : undefined;
+      // Only editors who cannot cancel a schedule see the name of the person who set it.
+      const scheduledByName =
+        stored?.status === "scheduled" &&
+        stored.scheduledBy &&
+        canEditContent(user.principal, resource) &&
+        !can(user.principal, "content.publish", resource)
+          ? (await staffNames(firestore, [stored.scheduledBy])).get(stored.scheduledBy)
+          : undefined;
       // The addressed id wins over any `id` the document carries: an older
       // record can still hold a conflicting one, and the client keys its editor
       // on the document it asked for.
@@ -441,6 +449,7 @@ function createCmsGetContentHandler(deps = {}) {
               ...stored,
               id,
               ...(translationSourceStatus ? { translationSourceStatus } : {}),
+              ...(scheduledByName ? { scheduledByName } : {}),
             }
           : null,
       });

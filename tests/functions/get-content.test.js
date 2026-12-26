@@ -36,7 +36,7 @@ function makeRes() {
 /** A Firestore stub holding one document per "collection/id" path. */
 function makeFirestore(documents = {}) {
   const reads = [];
-  const document = path => ({ get: async () => {
+  const document = path => ({ id: path.split("/").at(-1), get: async () => {
     reads.push(path);
     const data = documents[path];
     return { exists: data !== undefined, data: () => data };
@@ -279,6 +279,30 @@ describe("cmsGetContent", () => {
     expect(res.statusCode).toBe(200);
     expect(res.body.found).toBe(true);
     expect(res.body.document).toEqual({ ...storedPage, id: "home" });
+  });
+
+  it("names the person who scheduled it for an editor who cannot cancel the schedule", async () => {
+    const getAll = vi.fn(async (...refs) => refs.map(({ id }) => ({
+      id, exists: true, data: () => ({ displayName: id === "user-2" ? "Sam Rivera" : "Another editor" }),
+    })));
+    const editor = { ...siteWide("editor"), principal: { id: "user-1", grants: [{ tier: "editor" }] } };
+    const read = async (stored, user = editor) => {
+      const firestore = makeFirestore({ "cmsPosts/post-1": { ...storedPage, updatedBy: "user-3", ...stored } });
+      firestore.getAll = getAll;
+      const res = makeRes();
+      await createCmsGetContentHandler({
+        firestore, requirePrincipalFn: async () => user, log: silentLog(),
+      })(makeReq({ body: { collection: "cmsPosts", id: "post-1" } }), res);
+      expect(res.statusCode).toBe(200);
+      return res.body.document;
+    };
+    const scheduled = { status: "scheduled", scheduledBy: "user-2" };
+    expect(await read(scheduled)).toMatchObject({ scheduledByName: "Sam Rivera" });
+    expect(await read({ status: "scheduled" })).not.toHaveProperty("scheduledByName");
+    expect(await read({ ...scheduled, status: "draft" })).not.toHaveProperty("scheduledByName");
+    expect(await read(scheduled, siteWide("admin"))).not.toHaveProperty("scheduledByName");
+    expect(await read(scheduled, siteWide("editor"))).not.toHaveProperty("scheduledByName");
+    expect(getAll).toHaveBeenCalledTimes(1);
   });
 
   it("reports an absent page as found: false without a document", async () => {

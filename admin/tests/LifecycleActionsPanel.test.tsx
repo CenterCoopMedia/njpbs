@@ -1099,6 +1099,30 @@ describe("LifecycleActionsPanel", () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["Sam Rivera", undefined],
+    [undefined, "Save is disabled until this tab reserves the editor."],
+  ])("tells a person without the publish right whom to ask about scheduled content (%s)", (scheduledByName, disabledReason) => {
+    const transition = vi.fn();
+    render(
+      <LifecycleActionsPanel baseVersion={4} canApprove canEdit canArchive canRestore={false}
+        canUnpublish={false} collection="cmsPosts" documentId="post-1" onTransition={transition}
+        briefDisabledReason disabledReason={disabledReason}
+        publicationSupported scheduledByName={scheduledByName} status="scheduled" />,
+    );
+    const ask = "This content is scheduled. Ask a Publisher to cancel the schedule before you edit it.";
+    const reason = screen.getByText(scheduledByName ? `${ask} Sam Rivera scheduled it.` : ask);
+    expect(reason).not.toHaveClass("sr-only");
+    const edit = screen.getByRole("button", { name: "Edit" });
+    expect(edit).toBeDisabled();
+    expect(edit).toHaveAccessibleDescription(reason.textContent);
+    if (!disabledReason) expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
+    fireEvent.click(edit);
+    expect(screen.queryByRole("button", { name: "Cancel schedule and edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel scheduled publication" })).not.toBeInTheDocument();
+    expect(transition).not.toHaveBeenCalled();
+  });
+
   it("requires confirmation before unpublishing and adopts the returned version", async () => {
     const transition = vi.fn(async () => ({
       success: true as const,
