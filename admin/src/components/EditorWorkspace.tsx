@@ -1092,6 +1092,8 @@ function EditorWorkspaceContent({
     if (typed) {
       drafts.current.set(activeSurfaceKey, typed);
       drafts.current.delete(renderedSurfaceKey);
+      draftLabels.current.set(activeSurfaceKey, labelForSurface(surface));
+      draftLabels.current.delete(renderedSurfaceKey);
     }
     // These lookups normalize drafts that match their clean baselines by deleting them. Compute
     // dirty state only after that normalization; otherwise a returned-to-clean page claims and
@@ -1294,8 +1296,9 @@ function EditorWorkspaceContent({
         ? readRecoveredWork(recoveryStorage, recoveryOwner, activeEditorLockSurfaceKey)
         : null;
     setRecoveryOffer(stored);
+    if (createdSurfaceKey === activeSurfaceKey && surfaceHasDraft(active)) refreshDirty(active);
     return flushWorkspaceSnapshot;
-  }, [activeEditorLockSurfaceKey, recoveryOwner, recoveryStorage, flushWorkspaceSnapshot]);
+  }, [activeEditorLockSurfaceKey, createdSurfaceKey, recoveryOwner, recoveryStorage, flushWorkspaceSnapshot]);
 
   useEffect(() => {
     const previous = activeEditorLockSurfaceKey && heldSnapshots.current.get(activeEditorLockSurfaceKey);

@@ -14,9 +14,11 @@ import {
 import { MemoryRouter } from "react-router";
 import {
   EditorWorkspace,
+  editorLockSurfaceKey,
   type Surface,
   type PageContent,
 } from "../src/components/EditorWorkspace";
+import { readRecoveredWork } from "../src/lib/editor-work-recovery";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { closeUploadDialog, uploadDialogRequest } from "../src/lib/upload-dialog-store";
 import { ShellProvider } from "../src/routes/ShellContext";
@@ -5493,6 +5495,33 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
       cleanup();
       intervals.mockRestore();
     }
+  });
+
+  it("keeps a recovery copy of text typed before a held first-save address takes effect", async () => {
+    const saveRecord = vi.fn(async (_kind: RecordKind, record: Record<string, unknown>) => ({
+      ...record, id: "story-held-address", version: 1, status: "draft",
+    }));
+    function Host() {
+      const [surface, setSurface] = useState<Surface>({ kind: "record", record: "post", id: null });
+      const [address, holdAddress] = useState<Surface | null>(null);
+      return <MemoryRouter>
+        {address ? <button onClick={() => setSurface(address)}>Use the saved address</button> : null}
+        <EditorWorkspace principal={admin} surface={surface} saveRecord={saveRecord}
+          loadRecord={vi.fn()} onNavigateSurface={holdAddress} />
+      </MemoryRouter>;
+    }
+    render(<Host />);
+    const title = await screen.findByRole("textbox", { name: "Post title" });
+    fireEvent.change(title, { target: { value: "Flood" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    const move = await screen.findByRole("button", { name: "Use the saved address" });
+    fireEvent.change(title, { target: { value: "Flood in Trenton" } });
+    fireEvent.click(move);
+    expect(screen.getByRole("textbox", { name: "Post title" })).toBe(title);
+    const recoveryKey = editorLockSurfaceKey({ kind: "record", record: "post", id: "story-held-address" })!;
+    await waitFor(() => expect(readRecoveredWork(localStorage, lockActor.id, recoveryKey)).toMatchObject({
+      payload: { draft: { kind: "record", record: { title: "Flood in Trenton" } } },
+    }));
   });
 
   it("lets a contributor go on after the first save, because the form takes the owner that the server stored", async () => {
