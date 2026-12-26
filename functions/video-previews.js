@@ -39,7 +39,15 @@ function previewProcessorConfig() {
 function finalErrorCode(error) {
   if (["original_archived", "original_restoring"].includes(error?.code)) return "original_archived";
   if (error instanceof SourceObjectError) return "source_unavailable";
-  return error?.conversionEnded ?? null;
+  if (error?.conversionEnded) return error.conversionEnded;
+  const status = error?.$metadata?.httpStatusCode;
+  const retryable =
+    error?.$retryable ||
+    [408, 429].includes(status) ||
+    /throttl|timeout|tooManyRequests|slowDown/i.test(error?.name ?? "");
+  // The provider can explicitly refuse the request. Throttling and timeouts say
+  // nothing about the conversion, including when the provider reports them as 400.
+  return status >= 400 && status < 500 && !retryable ? "processing_failed" : null;
 }
 
 async function processPreviewTick({
@@ -87,12 +95,15 @@ async function processPreviewTick({
       const errorCode = finalErrorCode(error);
       if (errorCode) {
         await save({ phase: "failed", active: false }, renditionState(job, "failed", { errorCode }));
+        if (errorCode === "processing_failed") {
+          logger.error("Video preview check ended", { jobId: job.id, phase: job.phase, errorCode });
+        }
         continue;
       }
       // Without an answer the conversion can still run or be finished, so the next tick asks again.
       const failures = (job.failures ?? 0) + 1;
       await save({ failures });
-      logger.warn("Video preview step failed", {
+      logger.error("Video preview check will retry", {
         jobId: job.id,
         phase: job.phase,
         failures,

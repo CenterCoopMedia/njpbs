@@ -82,6 +82,7 @@ it('finds the finished viewing copy after an hour without an answer from the pro
 
 it.each([
   ['the workflow does not know the conversion', () => { throw Object.assign(new Error('gone'), { name: 'ExecutionDoesNotExist' }); }, 'conversion_failed'],
+  ['the provider refuses the check', () => { throw Object.assign(new Error('denied'), { name: 'AccessDeniedException', $metadata: { httpStatusCode: 403 } }); }, 'processing_failed'],
   ['the output cannot be read', () => ({ status: 'SUCCEEDED', output: '{' }), 'processing_failed'],
   ['the output names another attempt', job => succeeded({ ...job, attemptId: 'other' }), 'processing_failed'],
 ])('ends the job at once when %s', async (_name, answer, errorCode) => {
@@ -90,6 +91,22 @@ it.each([
   await previews.processPreviewTick({ firestore: db, config, processor });
   expect((await db.collection(jobs.PREVIEW_JOBS).doc(job.id).get()).data()).toMatchObject({ active: false, phase: 'failed' });
   expect((await db.collection('mediaSourceAssets').doc(asset.id).get()).data().rendition).toMatchObject({ state: 'failed', errorCode });
+});
+
+it.each([
+  ['ThrottlingException', 400],
+  ['RequestTimeout', 400],
+  ['TooManyRequestsException', 429],
+  ['ServiceUnavailable', 503],
+])('keeps the same attempt after a %s response', async (name, httpStatusCode) => {
+  const [{ job }] = await seed(1);
+  const processor = processors.createVideoPreviewProcessor(config, { client: { send: async () => {
+    throw Object.assign(new Error('check unanswered'), { name, $metadata: { httpStatusCode } });
+  } } });
+  await previews.processPreviewTick({ firestore: db, config, processor });
+  expect((await db.collection(jobs.PREVIEW_JOBS).doc(job.id).get()).data()).toMatchObject({
+    active: true, phase: 'running', attemptId: job.attemptId, failures: 1,
+  });
 });
 
 it('ends a job whose original is gone from storage', async () => {

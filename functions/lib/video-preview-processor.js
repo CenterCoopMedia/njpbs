@@ -93,7 +93,8 @@ function createVideoPreviewProcessor(config, deps = {}) {
       await save({ phase: "running", executionArn: arn }, renditionState(job, "processing"));
       return;
     }
-    if (job.phase !== "running" || job.executionArn !== arn) throw new Error("workflow_identity_invalid");
+    if (job.phase !== "running" || job.executionArn !== arn)
+      throw conversionEnded("workflow_identity_invalid", "processing_failed");
     let result;
     try {
       result = await client.send(new DescribeExecutionCommand({ executionArn: arn }));
