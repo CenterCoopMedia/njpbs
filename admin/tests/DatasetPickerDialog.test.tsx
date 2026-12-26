@@ -79,7 +79,7 @@ it("shows the whole draft that the choice approves, and no list for an approved 
 });
 
 it("shows the values, places and groups a draft table will publish before approval", async () => {
-  const { api } = setup({ kind: "table" }, datasetTable(), true);
+  const { api } = setup({ kind: "table" }, { ...datasetTable(), total: { name: "Statewide total", values: [10569.58, 405153] } }, true);
   fireEvent.click(await screen.findByRole("button", { name: "Review values" }));
   const table = await screen.findByRole("table", { name: "Table values" });
   expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual([
@@ -88,6 +88,9 @@ it("shows the values, places and groups a draft table will publish before approv
     "Washington TownshipAtlantic$5,000Missing",
     "Washington TownshipWarren$10,168.73$247,444",
   ]);
+  const values = screen.getByRole("region", { name: "Everything that readers can see" });
+  expect(values).toHaveTextContent("Name of the totalStatewide total");
+  expect(values).toHaveTextContent("Total, Average tax$10,569.58");
   expect(screen.getByRole("button", { name: "Approve and use this dataset" })).toBeVisible();
   expect(api.transition).not.toHaveBeenCalled();
 });

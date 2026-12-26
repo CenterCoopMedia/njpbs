@@ -83,6 +83,7 @@ function addMeasure(
 function addTable(release: DatasetTableRelease, add: (name: string, text: string | undefined) => void) {
   add("Row title", release.rowLabel);
   add("Group title", release.groupLabel);
+  add("Name of the total", release.total?.name);
   release.columns.forEach((column, index) => {
     add(`Column ${index + 1}`, `${column.label} (${column.unit.replaceAll("_", " ")})`);
     if (release.total) add(`Total, ${column.label}`, measured(release.total.values[index], column.unit));
