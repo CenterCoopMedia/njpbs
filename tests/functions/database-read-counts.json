@@ -13,20 +13,20 @@
     "publisher check": 11
   },
   "publish": {
-    "cmsGetPublicPage": 41,
+    "cmsGetPublicPage": 165,
     "cmsSave": 75,
     "onNoBuildCloudState": 2,
-    "onNoBuildPostConfirmation": 88,
+    "onNoBuildPostConfirmation": 265,
     "publisher check": 69,
-    "publisher container": 279
+    "publisher container": 307
   },
   "unpublish": {
-    "cmsGetPublicPage": 17,
+    "cmsGetPublicPage": 131,
     "cmsTransitionContent": 26,
     "onNoBuildCloudState": 2,
-    "onNoBuildPostConfirmation": 28,
+    "onNoBuildPostConfirmation": 222,
     "publisher check": 101,
-    "publisher container": 277
+    "publisher container": 305
   },
   "onBugReportDelivery, idle": {
     "onBugReportDelivery": 4
@@ -75,6 +75,6 @@
     "onVideoPreviewTick": 2
   },
   "onVideoTranscriptTick, idle": {
-    "onVideoTranscriptTick": 1
+    "onVideoTranscriptTick": 4
   }
 }

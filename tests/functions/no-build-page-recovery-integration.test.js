@@ -615,6 +615,31 @@ it("the authorized Post retry resumes a failed Home refresh without replacing ei
   expect((await firestore.collection("cmsPublishQueue").get()).size).toBe(before);
   expect((await firestore.doc("cmsPages/home").get()).data().title).toBe("Private Home draft");
 });
+it.each(["shared edit", "newer Home refresh", "Home source", "Post source"])("saves no Home result when a source changes after the check read it: %s", async change => {
+  const home = await seedHomeRefresh();
+  const edit = {
+    "shared edit": () => firestore.doc("system/publicDeployment/contexts/public").update({ revision: FieldValue.increment(1) }),
+    "newer Home refresh": () => ownerHome().update({ "homeRefresh.revision": 2 }),
+    "Home source": () => firestore.doc("cmsPages/home").update({ "published.sourceVersion": FieldValue.increment(1) }),
+    "Post source": () => firestore.doc(`cmsPosts/${home.postId}`).update({ "published.sourceVersion": 5 }),
+  }[change];
+  const ownerHome = () => firestore.doc(`${ownership.PAGE_OWNER_COLLECTION}/home`);
+  let writes = 0;
+  const during = new Proxy(firestore, { get(client, key) {
+    const value = Reflect.get(client, key);
+    if (key !== "runTransaction") return typeof value === "function" ? value.bind(client) : value;
+    return async (work, options) => {
+      // The first transaction that can write claims the check. The second one saves its result.
+      if (!options?.readOnly && ++writes === 2) await edit();
+      return client.runTransaction(work, options);
+    };
+  } });
+  await recovery.recoverNoBuildHomeRefresh({ firestore: during, target, headers, currentCodeRequest: homeCodeFixture.request,
+    fetchPublic: fetchPublic(worker({ fetchAsset: home.fetchAsset })) });
+  expect((await firestore.doc(home.homeState.homeRefresh.taskPath).get()).data()).toMatchObject({ status: "pending", claim: null, attempts: 1 });
+  expect((await ownerHome().get()).data().homeRefresh.status).toBe("pending");
+  expect((await firestore.doc(`cmsHomeSourceCatalogs/${home.homeState.operationId}`).get()).exists).toBe(false);
+});
 it.each(["exact", "github", "github-foreign", "not-success", "changed-member", "missing-member", "settled-subset",
   "mixed-case", "punctuation", "github-mixed-case", "github-punctuation", "unsorted", "duplicate"])("proves a grouped serializer Home refresh only against its complete settled Post set: %s", async variant => {
   const home = await seedHomeRefresh();

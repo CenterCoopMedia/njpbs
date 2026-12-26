@@ -12,15 +12,38 @@ import { createRequire } from "node:module";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 vi.mock("../../publisher/wake", () => ({ PublicationWake: class {} }));
-vi.mock("../../site/scripts/frozen-publication", async (original) => ({
+vi.mock("../../site/scripts/build-no-build-cloud-background", () => import("../helpers/publication-services"));
+vi.mock("../../site/scripts/cms-publication-runtime-guard", async (original) => ({
   ...(await original<object>()),
-  freezeBackgroundPublicationInputs: async ({ retainedInputDirectory }: { retainedInputDirectory: string }) => {
-    const { writeFile } = await import("node:fs/promises");
-    for (const file of ["launch-media-manager.json", "spotlight-news.json", "schedule.json"])
-      await writeFile(`${retainedInputDirectory}/${file}`, "{}");
-    return [];
-  },
+  assertCmsPublicationSourceCheckout: async () => {},
 }));
+vi.mock("../../site/scripts/cloud-editorial-preview-retention", async (original) => {
+  const { cloudEditorialPreviewRetention: retention } =
+    await original<typeof import("../../site/scripts/cloud-editorial-preview-retention")>();
+  const { oneAtATime, previewServices } = await import("../helpers/publication-services");
+  return {
+    cloudEditorialPreviewRetention: (input: Parameters<typeof retention>[0]) =>
+      oneAtATime(retention({ ...input, ...previewServices(input.runtime.release) })),
+  };
+});
+vi.mock("../../site/scripts/cloud-external-refresh", async (original) => {
+  const refresh = await original<typeof import("../../site/scripts/cloud-external-refresh")>();
+  const { oneAtATime } = await import("../helpers/publication-services");
+  return {
+    ...refresh,
+    cloudExternalRefresh: (input: Parameters<typeof refresh.cloudExternalRefresh>[0]) =>
+      oneAtATime(refresh.cloudExternalRefresh(input)),
+  };
+});
+vi.mock("../../site/scripts/no-build-post-maintenance-service", async (original) => {
+  const { startNoBuildPostMaintenanceService: start } =
+    await original<typeof import("../../site/scripts/no-build-post-maintenance-service")>();
+  const { oneAtATime } = await import("../helpers/publication-services");
+  return {
+    startNoBuildPostMaintenanceService: (input: Parameters<typeof start>[0]) =>
+      start({ ...input, maintain: oneAtATime(input.maintain) }),
+  };
+});
 import { db as functionsDb } from "../../functions/lib/firebase.js";
 import targets from "../../functions/lib/publication-target.js";
 import { PublicationRuntime } from "../../publisher/worker";
@@ -58,17 +81,18 @@ afterAll(async () => {
 });
 
 it("reads the database exactly as often as the committed counts", async () => {
+  // Every stored answer of the functions has ended, so these are the first views.
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 6 * 60_000 });
   await count("story page, first view", () => world.visit("/posts/story-0-slug/"));
   await count("story page, repeat view", () => world.visit("/posts/story-0-slug/"));
   await count("homepage, first view", () => world.home());
   await count("homepage, repeat view", async () => expect(await world.home()).toMatchObject({ current: true }));
-  // The first checks finish the work of the seeded publications; the last one finds nothing to do.
+  vi.useRealTimers();
+  // The first check finishes the work of the seeded publications; the next one finds nothing to do.
   const check = async () => {
     world.wakePublisher();
     await world.drain();
   };
-  await check();
-  await world.storePreview();
   await check();
   await world.sleep();
   await count("publisher check, idle", check);
@@ -79,6 +103,7 @@ it("reads the database exactly as often as the committed counts", async () => {
       await world.drain();
     });
     await world.sleep();
+    expect(await world.results()).toEqual({ postId: "story-7", home: "verified", preview: "verified" });
     expect((await world.visit("/posts/story-7-slug/")).status).toBe(action === "publish" ? 200 : 410);
   }
   expect(world.failures).toEqual([]);
@@ -126,6 +151,13 @@ async function scheduled() {
   // These jobs stay off or refuse the emulator project without their settings, so they get settings here.
   const firestore = functionsDb;
   const aws = { bucket: "fixture", accountId: "1", controlRoleArn: "fixture", dataRoleArn: "fixture", source };
+  const audio = {
+    audioEnabled: true,
+    region: "us-east-2",
+    accountId: "1".repeat(12),
+    audioFunctionArn: `arn:aws:lambda:us-east-2:${"1".repeat(12)}:function:njpbs-boardwalk-transcript-audio-worker`,
+    audioArtifactSha256: "a".repeat(64),
+  };
   const operations: Record<string, () => Promise<unknown>> = {
     onNoBuildPostConfirmationRecovery: async () => {
       await require("../../functions/no-build-post-confirmation.js").recoverNoBuildPublications(confirmation);
@@ -144,7 +176,7 @@ async function scheduled() {
     onVideoTranscriptTick: () =>
       require("../../functions/video-transcripts.js").processTranscriptTick({
         firestore,
-        config: { ...aws, enabled: true },
+        config: { ...aws, ...audio, enabled: true },
       }),
   };
   const names = Object.keys(functions)
