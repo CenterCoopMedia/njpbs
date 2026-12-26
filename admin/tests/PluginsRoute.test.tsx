@@ -283,7 +283,7 @@ describe("plugin library", () => {
       "August 31, 202616.4 cents per kWh16.2 cents per kWh",
       "July 31, 2026Not in this feed15.9 cents per kWh",
     ]);
-    expect(within(dialog).getByText("2 numbers in the table differ from the published release. 1 published date is not in this feed.")).toBeInTheDocument();
+    expect(within(dialog).getByText("3 observations in the history differ from the published release.")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /Example agency: Monthly prices/ })).toHaveAttribute("href", "https://example.org/prices");
     expect(calls("approve")).toHaveLength(0);
   });
@@ -327,7 +327,7 @@ describe("plugin library", () => {
   it("keeps approval unavailable when the waiting feed cannot be shown", async () => {
     serve([status(true, [connection({ pendingRelease: undefined })])]);
     renderAt("/plugins?plugin=data-hub");
-    const approve = await screen.findByRole("button", { name: "Approve", exact: true });
+    const approve = await screen.findByRole("button", { name: /^Approve$/ });
     expect(await screen.findByText("Refresh the plugin to review the waiting feed before approval.")).toBeVisible();
     expect(approve).toBeDisabled();
     fireEvent.click(approve);
@@ -389,7 +389,7 @@ describe("plugin library", () => {
     await waitFor(() => expect(within(rates).getByRole("button", { name: "Approve" })).toBeEnabled());
     fireEvent.click(within(rates).getByRole("button", { name: "Approve" }));
     const approval = screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" });
-    expect(within(approval).getByText(/cannot show this feed's numbers/)).toBeInTheDocument();
+    expect(within(approval).getByRole("table", { name: "What this feed publishes" })).toBeVisible();
     fireEvent.click(within(approval).getByRole("button", { name: "Approve and publish" }));
     await waitFor(() => expect(calls("approve")).toHaveLength(1));
     expect(calls("approve")[0][2]).toEqual({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 3, pendingDigest: "f".repeat(64) });
