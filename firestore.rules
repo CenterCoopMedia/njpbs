@@ -41,8 +41,9 @@ service cloud.firestore {
       return hasValidStaffSession();
     }
 
-    // Every rule that lets a browser write calls this first. cms-api/src/view-only.ts holds
-    // the same limit for the CMS API. Any other value of the claim means a normal account.
+    // Every rule that lets a Viewer write calls this. cms-api/src/view-only.ts holds the same
+    // limit for the CMS API. Any other value of the claim means a normal account. The editing
+    // lock does not call it, because a Viewer can never hold one.
     function mayWrite() {
       return request.auth.token.get('agentAccess', null) != 'view';
     }
@@ -630,7 +631,7 @@ service cloud.firestore {
             )
           )
         );
-      allow create: if mayWrite() && canUseEditorLock(request.resource.data, lockId) &&
+      allow create: if canUseEditorLock(request.resource.data, lockId) &&
         validEditorLockData(lockId) &&
         !request.resource.data.keys().hasAny(editorLockRequestKeys()) &&
         request.resource.data.acquiredAt == request.time &&
@@ -642,7 +643,7 @@ service cloud.firestore {
       // A takeover request is the only write a non-holder may make to a live lease, and it moves
       // nothing but the request triple. Split it out first so the two paths stay independent and
       // neither has to be evaluated to decide the other.
-      allow update: if mayWrite() && (editorLockUnchangedExceptRequest()
+      allow update: if editorLockUnchangedExceptRequest()
         ? isEditorLockRequestChange(lockId)
         : (
       // Addressed writes cannot match either legacy schema. Do not spend their
@@ -740,7 +741,7 @@ service cloud.firestore {
         request.resource.data.releasedAt == request.time
       )
       )
-      ));
+      );
       allow delete: if false;
     }
 

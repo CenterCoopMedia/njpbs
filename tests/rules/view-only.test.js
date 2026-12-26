@@ -11,10 +11,10 @@ const pin = "a".repeat(64);
 let environment;
 const database = (uid, claims = {}) =>
   environment.authenticatedContext(uid, { auth_time: recentAuthTime, email_verified: true, ...claims }).firestore();
-const lock = {
-  surfaceKey: "cmsPosts:post-1", contentCollection: "cmsPosts", contentId: "post-1", ownerId: "editor", ownerName: "Editor",
+const lock = ownerId => ({
+  surfaceKey: "cmsPosts:post-1", contentCollection: "cmsPosts", contentId: "post-1", ownerId, ownerName: "Name",
   sessionId: "session-0123456789-abcdef", acquiredAt: serverTimestamp(), heartbeatAt: serverTimestamp(),
-};
+});
 
 // Cold rules initialization can exceed the default 10 s on loaded CI.
 beforeAll(async () => {
@@ -38,8 +38,6 @@ const writes = {
   "a profile field": ["viewer", client => updateDoc(doc(client, "users/viewer"), { displayName: "New" })],
   "a preference": ["viewer", client => updateDoc(doc(client, "users/viewer"), { "preferences.homeShortcuts": ["media"] })],
   "a collection pin": ["viewer", client => setDoc(doc(client, "mediaCollectionPins/viewer"), { version: 1, ids: [pin] })],
-  // The mark still holds when somebody raises the account's level.
-  "an editing lock": ["editor", client => setDoc(doc(client, "cmsEditorLocks/cmsPosts:post-1"), lock)],
 };
 
 describe("view-only agent accounts", () => {
@@ -52,13 +50,15 @@ describe("view-only agent accounts", () => {
     await assertSucceeds(writes["a profile field"][1](database("viewer", { agentAccess })));
   });
 
-  it("refuses to change a stored pin list or a held editing lock", async () => {
+  it("refuses to change a stored pin list", async () => {
     await assertSucceeds(writes["a collection pin"][1](database("viewer")));
-    await assertSucceeds(writes["an editing lock"][1](database("editor")));
-    const heartbeat = client => updateDoc(doc(client, "cmsEditorLocks/cmsPosts:post-1"), { heartbeatAt: serverTimestamp() });
     await assertFails(updateDoc(doc(database("viewer", { agentAccess: "view" }), "mediaCollectionPins/viewer"), { ids: [] }));
-    await assertFails(heartbeat(database("editor", { agentAccess: "view" })));
-    await assertSucceeds(heartbeat(database("editor")));
+  });
+
+  it("needs no check on the editing lock, which no Viewer can hold", async () => {
+    const claim = uid => setDoc(doc(database(uid), "cmsEditorLocks/cmsPosts:post-1"), lock(uid));
+    await assertFails(claim("viewer"));
+    await assertSucceeds(claim("editor"));
   });
 
   it("keeps the reads of a Viewer", async () => {
@@ -67,12 +67,15 @@ describe("view-only agent accounts", () => {
     await assertSucceeds(getDoc(doc(client, "mediaCollectionPins/viewer")));
   });
 
-  it("has the check on every rule that admits a browser write", () => {
+  it("has the check on every rule that admits a Viewer to a write", () => {
     const source = rules.replace(/\/\/.*$/gm, "");
     const admitting = [...source.matchAll(/allow ([^:;]+):\s*if\s+([^;]+);/g)]
       .filter(([, methods, condition]) => /create|update|delete|write/.test(methods) && condition.trim() !== "false");
-    expect(admitting.length).toBe(4);
-    for (const [rule] of admitting) expect(rule).toMatch(/if (isOwner\(userId\) && )?mayWrite\(\) && /);
+    const unchecked = admitting.filter(([rule]) => !rule.includes("mayWrite()")).map(([rule]) => rule);
+    // The two editing lock rules, by their first condition. A new write rule fails here.
+    expect(unchecked.map(rule => rule.split("(")[0])).toEqual(["allow create: if canUseEditorLock", "allow update: if editorLockUnchangedExceptRequest"]);
+    expect(admitting).toHaveLength(4);
+    for (const [rule] of admitting.filter(([rule]) => !unchecked.includes(rule))) expect(rule).toMatch(/if (isOwner\(userId\) && )?mayWrite\(\) && /);
     // An allow without a condition admits everyone.
     expect(source).not.toMatch(/allow [^:;]+;/);
   });

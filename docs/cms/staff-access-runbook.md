@@ -174,7 +174,9 @@ with the token claim `agentAccess: "view"`. A marked account can only read:
 - `cms-api/src/view-only.ts` lists the endpoints and actions that it reaches. The CMS
   API refuses every other call with 403 `view_only`. A new endpoint is refused until
   it is on that list.
-- `firestore.rules` refuses every browser write of a marked account.
+- `firestore.rules` refuses the browser writes that a Viewer has: its staff profile and
+  its collection pins. Keep a marked account at Viewer, because a higher level can still
+  hold an editing lock.
 - An account with another value, or with no claim, works as before.
 
 The command takes the same input as the Owner recovery above, after `mark` or
