@@ -81,6 +81,12 @@ for (const root of ["functions", "site"]) {
   patch(createRequire(require.resolve("firebase-admin/firestore"))("@google-cloud/firestore").Firestore);
 }
 
+// In production each function has its own instances, so one function never uses a read that another one kept.
+const revisionCache = createRequire(import.meta.url)("../../functions/lib/public-revision-cache.js");
+const { readForPublicRevision } = revisionCache;
+revisionCache.readForPublicRevision = (transaction, name, read) =>
+  readForPublicRevision(transaction, `${reader.getStore()}:${name}`, read);
+
 /** Runs `work` with each read counted under `name`. An inner name wins. */
 export const readsAs = (name, work) => reader.run(name, work);
 export const uncounted = (work) => reader.run(null, work);

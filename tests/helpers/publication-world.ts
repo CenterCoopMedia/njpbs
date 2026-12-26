@@ -1,10 +1,11 @@
 // One local copy of every part that reads the database for a publication: the staff save, the Firestore triggers,
 // the publisher Worker, its container and the public site Worker.
-import { generateKeyPairSync } from "node:crypto";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isolatedFirestore } from "./emulator-firestore.js";
+import { wakes } from "./publication-services";
 import { countedRest, countRead, onCommits, readsAs, uncounted } from "./database-reads.js";
 import { backgroundStorageFixture } from "../functions/background-storage-fixture";
 import save from "../../functions/save.js";
@@ -20,11 +21,10 @@ import targets from "../../functions/lib/publication-target.js";
 import confirmation from "../../functions/no-build-post-confirmation.js";
 import wake from "../../functions/no-build-cloud-wake.js";
 import video from "../../functions/source-video-publication.js";
-import work from "../../functions/lib/no-build-cloud-work.js";
-import due from "../../functions/lib/no-build-cloud-due-queries.js";
 import { firebaseAdminRuntime } from "../../site/scripts/firebase-admin-runtime";
-import { noBuildPostMaintenance } from "../../site/scripts/no-build-post-background";
-import { startNoBuildPostMaintenanceService } from "../../site/scripts/no-build-post-maintenance-service";
+import { startNoBuildCloudRuntime } from "../../site/scripts/no-build-cloud-runtime";
+import { externalInputContentDigest } from "../../site/scripts/cloud-external-refresh";
+import { createNoBuildPageWorker } from "../../workers/src/no-build-page-worker";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
 import { readDurablePostWithdrawal, readDurableWithdrawnSlugs } from "../../workers/src/durable-post-withdrawals";
 
@@ -73,6 +73,32 @@ async function invoke(handler: Handler, body: unknown) {
   };
   await handler({ method: "POST", body, headers: {}, ip: "127.0.0.1" } as never, result as never);
   return result;
+}
+
+/** The stored answers of the program and news providers, as the last refresh kept them. */
+function providerInputs(objects: Map<string, Buffer>) {
+  const operationId = "N".repeat(20);
+  const values: Record<string, object> = {
+    "launch-media-manager.json": {},
+    "spotlight-news.json": { checkedAt: "2026-10-12T10:00:00.000Z", cards: [] },
+    "schedule.json": {},
+  };
+  const bytes = Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [name, Buffer.from(JSON.stringify(value))]),
+  );
+  const files = Object.entries(bytes).map(([name, content]) => {
+    const key = `post-background-v1/external-inputs/${operationId}/${name}`;
+    objects.set(key, content);
+    return [name, { key, digest: createHash("sha256").update(content).digest("hex"), size: content.length }];
+  });
+  return {
+    schemaVersion: 1,
+    operationId,
+    runtime,
+    checkedAt: Date.parse("2026-10-12T10:00:00.000Z"),
+    contentDigest: externalInputContentDigest(bytes),
+    files: Object.fromEntries(files),
+  };
 }
 
 /** The Cache API of one data center, with the purge by tag. */
@@ -175,81 +201,62 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
   type Listener = { matches: (name: string) => boolean; wake: () => void };
   const listeners = new Set<Listener>();
   const held = new Set<Listener>();
-  const listen = (matches: Listener["matches"], records: () => Promise<string[]>) => ({
-    onSnapshot(wake: () => void, stop: (error: unknown) => void) {
-      const listener = { matches, wake };
+  let delivering = 0;
+  const listen =
+    (matches: Listener["matches"], read: () => Promise<{ value: unknown; names: string[] }>) =>
+    (next: (value: never) => void, stop: (error: unknown) => void) => {
+      const deliver = (first: boolean) => {
+        delivering += 1;
+        uncounted(read)
+          .then(({ value, names }) => {
+            if (first) for (const name of names) countRead("publisher container", name);
+            if (listeners.has(listener)) next(value as never);
+          }, stop)
+          .finally(() => (delivering -= 1));
+      };
+      const listener: Listener = { matches, wake: () => deliver(false) };
       listeners.add(listener);
-      records().then((names) => {
-        for (const name of names) countRead("publisher container", name);
-        if (listeners.has(listener)) wake();
-      }, stop);
+      deliver(true);
       return () => void (listeners.delete(listener), held.delete(listener));
-    },
-  });
-  const listening = {
-    doc: (name: string) =>
-      listen(
-        (written) => written === name,
-        async () => [name],
-      ),
-    collection: (name: string) =>
-      listen(
-        (written) => written.slice(0, written.lastIndexOf("/")) === name,
-        async () => (await uncounted(() => containerDb.collection(name).get())).docs.map((row) => row.ref.path),
-      ),
+    };
+  wakes.settled = async () => {
+    while (delivering) await new Promise((resolve) => setTimeout(resolve, 1));
+  };
+  const { doc, collection } = containerDb;
+  containerDb.doc = (name) => {
+    const ref = doc.call(containerDb, name);
+    const read = async () => ({ value: await ref.get(), names: [name] });
+    return Object.assign(ref, { onSnapshot: listen((written) => written === name, read) });
+  };
+  containerDb.collection = (name) => {
+    const ref = collection.call(containerDb, name);
+    const read = async () => {
+      const value = await ref.get();
+      return { value, names: value.docs.map((row) => row.ref.path) };
+    };
+    return Object.assign(ref, {
+      onSnapshot: listen((written) => written.slice(0, written.lastIndexOf("/")) === name, read),
+    });
   };
 
   const failures: unknown[] = [];
   // The container holds its listeners while it runs, and starts them again after it slept.
-  let service: ReturnType<typeof startNoBuildPostMaintenanceService> | null = null;
-  const maintain = noBuildPostMaintenance({
-    firestore: containerDb,
-    firebaseApp: app,
-    runtime,
-    commitSha: release,
-    serializerId: "cloudflare-publisher",
-    stateDirectory: directory,
-    distDirectory: path.join(directory, "dist"),
-    buildEnvironment: {},
-    backgroundBucket: bucket,
-    buildPreviewProjection: (async (_input: unknown, output: string) => {
-      // Private like the real build's folder, or the container refuses it when the umask is 0022, as in CI.
-      await mkdir(output, { recursive: true, mode: 0o700 });
-      await writeFile(path.join(output, "public-context.json"), "{}");
-    }) as never,
-    buildPublication: (async ({ retainedInputDirectory }: { retainedInputDirectory: string }) => {
-      for (const file of outputs) {
-        const destination = path.join(directory, "dist", file);
-        await mkdir(path.dirname(destination), { recursive: true });
-        await writeFile(destination, `Fixture ${file}`);
-      }
-      for (const file of ["artifact-inventory.json", "public-context.json"])
-        await writeFile(path.join(retainedInputDirectory, file), "{}");
-    }) as never,
-  });
-  const outputs = [
-    "index.html",
-    "posts/index.html",
-    "authors/example/index.html",
-    "feeds/news.xml",
-    "api/v1/content.json",
-    "sitemap-index.xml",
-    "pagefind/pagefind.js",
-    "search/meaning-index.json",
-  ];
+  let service: ReturnType<typeof startNoBuildCloudRuntime> | null = null;
   const wakeContainer = () =>
     readsAs("publisher container", async () => {
       if (service) return service.wake();
-      service = startNoBuildPostMaintenanceService({
-        firestore: listening as never,
-        maintain: async () => {
-          const found = await work.readNoBuildCloudWork({
-            runtime,
-            read: async (document: string) => (await containerDb.doc(document).get()).data() ?? null,
-            ...due.cloudDueQueries(containerDb),
-          });
-          if (found?.maintenance) await maintain();
-        },
+      service = startNoBuildCloudRuntime({
+        firestore: containerDb,
+        firebaseApp: app,
+        commitSha: release,
+        serializerId: "cloudflare-publisher",
+        stateDirectory: directory,
+        buildEnvironment: {},
+        cloudflareApiToken: "t".repeat(40),
+        previewStorageCredential: { accessKeyId: "fixture", secretAccessKey: "fixture" },
+        mediaManagerCredential: { key: "fixture", secret: "fixture" },
+        target,
+        storage: { target } as never,
       });
     });
   let containerAsked = false;
@@ -260,7 +267,7 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
     if (containerAsked) await wakeContainer();
     containerAsked = false;
     readsAs("publisher container", () => waiting.forEach((listener) => listener.wake()));
-    while (service?.isRunning()) await new Promise((resolve) => setTimeout(resolve, 5));
+    while (delivering || service?.isRunning()) await new Promise((resolve) => setTimeout(resolve, 5));
   }
 
   const storage = new Map<string, unknown>();
@@ -295,7 +302,7 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
   const readPublic = publicContent.createCmsGetPublicPageHandler({
     firestore: named,
     log: quiet,
-    decisionCache: decisions.createPublicDecisionCache(),
+    decisionCache: decisions.createPublicDecisionCache({ clock: () => Date.now() }),
   });
   const tasks: Promise<unknown>[] = [];
   const site = createTransitionalPostReadWorker({
@@ -324,26 +331,53 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
         return reply.headers["x-njpbs-public-catalog-lasts"] ? { ...reply.body, catalogLasts: true } : reply.body;
       }),
   });
+  const homepage = createNoBuildPageWorker({
+    target,
+    rendererSha: release,
+    rendererReady: true,
+    cache: cache as never,
+    fetchAsset: async () => new Response("Not found", { status: 404 }),
+    render: async (content) => `<!doctype html><html><body>${content.pages[0].title}</body></html>`,
+    getDecision: (address, method) =>
+      readsAs("cmsGetPublicPage", async () => {
+        const reply = await invoke(readPublic, {
+          mode: "no-build-page-v1",
+          path: address,
+          method,
+          rendererSha: release,
+        });
+        if (reply.code !== 200) throw new Error(`Homepage read refused with ${reply.code}`);
+        return reply.body as never;
+      }),
+  });
+  const fetchSite = async (request: Request) =>
+    (["/", "/_home-sources.json"].includes(new URL(request.url).pathname) ? homepage : site).fetch(request);
   const visit = async (address: string) => {
-    const response = await site.fetch(new Request(`${target.origin}${address}`));
+    const response = await fetchSite(new Request(`${target.origin}${address}`));
     const text = await response!.text();
     await Promise.all(tasks.splice(0));
     return { status: response!.status, text };
   };
 
+  // Two requests at the same moment can both read what one of them would keep for the other.
+  let request: Promise<unknown> = Promise.resolve();
   const network = {
     config: () => ({ zoneId: "b".repeat(32), token: "fixture" }),
     readback: () => ({ target, headers: {} }),
-    fetchPublic: async (url: string, init: RequestInit) => {
-      const response = await site.fetch(new Request(url, { method: init.method, headers: init.headers }));
-      return response ?? new Response("Not found", { status: 404 });
+    fetchPublic: (url: string, init: RequestInit) => {
+      const answer = request.then(async () => {
+        const response = await fetchSite(new Request(url, { method: init.method, headers: init.headers }));
+        return response ?? new Response("Not found", { status: 404 });
+      });
+      request = answer.catch(() => {});
+      return answer;
     },
     fetchPurge: async (_url: string, init: { body: string }) => {
       cache.purge(JSON.parse(init.body).tags);
       return Response.json({ success: true });
     },
   };
-  const confirm = confirmation.createNoBuildPostConfirmationHandler({ firestore: db, ...network });
+  const confirm = confirmation.createNoBuildPostConfirmationHandler({ firestore: named, ...network });
   const withdrawVideo = video.createPublicVideoWithdrawalHandler({ firestore: db });
 
   async function deliver({ path: name, before, after }: Event) {
@@ -468,7 +502,9 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
       generation: 1,
       terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: release },
     });
-    await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
+    await db
+      .doc("system/publicDeployment/contexts/public")
+      .set({ schemaVersion: 1, revision: 1, externalInputs: providerInputs(boundary.objects) });
     await db.doc("system/cmsPublicationRuntime").set({
       schemaVersion: 1,
       phase: "ready",
@@ -566,20 +602,15 @@ export async function publicationWorld(name: string, PublicationRuntime: { proto
     failures,
     wakePublisher,
     home,
-    /** Records the stored preview copy of the newest publication. The stand-in build of this container makes none. */
-    async storePreview() {
-      const { operationId, contextDigest } = (
-        await db.doc("system/publicDeployment/aggregateContexts/current").get()
-      ).data()!;
-      const seal = "c".repeat(64);
-      const previewContext = {
-        status: "verified",
-        contextDigest,
-        manifestId: seal,
-        publicationArtifactReceiptDigest: seal,
-        publicationGeneration: 1,
-      };
-      await db.doc(`cmsPublishQueue/${operationId}`).update({ previewContext });
+    /** The results that only the homepage check and the preview retention write for the last publication. */
+    async results() {
+      const [home, context] = await db.getAll(
+        db.doc(`${pageOwners.PAGE_OWNER_COLLECTION}/home`),
+        db.doc("system/publicDeployment/aggregateContexts/current"),
+      );
+      const queue = await db.doc(`cmsPublishQueue/${context.data()!.operationId}`).get();
+      const { postId, status } = home.data()!.homeRefresh;
+      return { postId, home: status, preview: queue.data()!.previewContext?.status };
     },
     /** The container sleeps three minutes after its last work. */
     async sleep() {
