@@ -23,7 +23,9 @@ const STORY_LATE_MS = 30 * MINUTE_MS;
 // The same limit as the line on every screen (admin/src/lib/publishing-status.ts).
 const STATUS_STALE_MS = 12 * MINUTE_MS;
 
-const SEE_WHY = "Open the story to see why, and publish it again.";
+const SEE_WHY = "Open the story to see why, and";
+/** The next step, also for a person who sees the failure but cannot publish. */
+const publishStep = (row, step) => (row.needsPublisher ? `ask a person with publish access to ${step}` : step);
 
 const clock = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",
@@ -43,7 +45,7 @@ const stationDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_Yo
 const stationDay = (now) => stationDate.format(now);
 const inQuietHours = (now) => Number(stationHour.format(now)) < 7;
 
-const storyPath = (row) => `/content/${row.kind}/${encodeURIComponent(row.id)}/edit`;
+const storyPath = (row) => `/content/${row.kind === "page" ? "pages" : row.kind}/${encodeURIComponent(row.id)}/edit`;
 const videosPath = (row) => `/media/videos/${encodeURIComponent(row.sourceId)}`;
 const videoPath = (row) => `${videosPath(row)}?asset=${encodeURIComponent(row.id)}`;
 
@@ -65,7 +67,7 @@ function storyNotice(row, nowMs) {
       ...item,
       kind: "story_failed",
       heading: `Your ${what} did not go live`,
-      note: `${row.update ? "The site still shows the earlier version. " : ""}${SEE_WHY}`,
+      note: `${row.update ? "The site still shows the earlier version. " : ""}${SEE_WHY} ${publishStep(row, "publish it again.")}`,
     };
   }
   if (nowMs - Date.parse(row.at) < STORY_LATE_MS) return null;
@@ -87,15 +89,18 @@ function storyNotices({ drafts, published, status, nowMs }) {
   const solved = [];
   for (const row of drafts ?? []) {
     if (!row.scheduleFailedAt) continue;
+    const what = row.kind === "page" ? "page" : "story";
+    const next = publishStep(row, "publish it or choose a new time.");
     due.push({
       // Each planned time fails once, and a new time is a new plan.
-      key: `schedule-${row.id}-${Date.parse(row.scheduleFailedAt)}`,
+      key: `${row.kind === "page" ? "page-schedule" : "schedule"}-${row.id}-${Date.parse(row.scheduleFailedAt)}`,
       kind: "schedule_failed",
-      heading: "Your scheduled story did not go live",
+      heading: `Your scheduled ${what} did not go live`,
+      what,
       title: row.title,
       note: row.scheduleFailedReason
-        ? `${row.scheduleFailedReason} It is a draft again. Open it, then publish it or choose a new time.`
-        : "It is a draft again. Open it to see why. Then publish it or choose a new time.",
+        ? `${row.scheduleFailedReason} It is a draft again. Open it, then ${next}`
+        : `It is a draft again. Open it to see why. Then ${next}`,
       path: storyPath(row),
       at: row.scheduleFailedAt,
       needsMe: true,
@@ -181,7 +186,7 @@ function fileNotices({ files, nowMs }) {
 /** Puts the reason in place of "see why" when the page check has it in plain words. */
 function withReason(notice, reason) {
   if (!reason) return notice;
-  return { ...notice, note: notice.note.replace(SEE_WHY, `${reason} Then publish it again.`) };
+  return { ...notice, note: notice.note.replace(SEE_WHY, `${reason} Then`) };
 }
 
 /**

@@ -74,7 +74,7 @@
     "onStaffAccessEmailRetry": 2
   },
   "onStaffNoticeTick, idle": {
-    "onStaffNoticeTick": 9
+    "onStaffNoticeTick": 10
   },
   "onVideoClipTick, idle": {
     "onVideoClipTick": 3

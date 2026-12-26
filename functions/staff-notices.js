@@ -67,8 +67,8 @@ async function holdAlertNotice({ firestore, uid, alertId, now }) {
 }
 
 /** The email header already says "Your work", so the card says what the title below it names. */
-function cardTitle({ kind, titleLabel }) {
-  if (isUrgent(kind)) return "Your story";
+function cardTitle({ kind, titleLabel, what = "story" }) {
+  if (isUrgent(kind)) return `Your ${what}`;
   return titleLabel === "Collection" ? "The collection" : "The file";
 }
 

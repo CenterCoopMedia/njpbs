@@ -2242,6 +2242,10 @@ function createCmsSaveHandler(deps = {}) {
               delete composed.scheduledPublishFailure;
             }
             if (status !== "scheduled" || schedulesPublication) delete composed.scheduledPublicationTransport;
+            // The scheduler replaces `updatedBy`, so only this field names the person who chose the time.
+            // A script account gets no notices, so its schedules name nobody and the creator is told.
+            if (schedulesPublication && !automationAccount) composed.scheduledBy = user.uid;
+            else if (!composed.scheduledPublishFailure) delete composed.scheduledBy;
             if (schedulesPublication && collection === "cmsPosts" && composed.type === "post") {
               const scheduleAdmission = await readNoBuildFamilyAdmission({ firestore, transaction: tx });
               const { state: scheduleOwner } = await readNoBuildPostOwner({
