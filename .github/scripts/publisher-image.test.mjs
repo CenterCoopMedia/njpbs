@@ -269,7 +269,7 @@ test("a push that lost its connection is sent again, and a refused push ends at 
     if (error) { console.error(error); process.exit(1); }`);
   const push = (errors, lines) => {
     writeFileSync(calls, "");
-    return pushImage(wrangler, `${imageName}:${sha}`, { ERRORS: JSON.stringify(errors) }, { wait: () => {}, log: line => lines.push(line) });
+    return pushImage(wrangler, ["push", `${imageName}:${sha}`], { ERRORS: JSON.stringify(errors) }, { wait: () => {}, log: line => lines.push(line) });
   };
   const sent = () => readFileSync(calls, "utf8").trim().split("\n");
   const lost = `Put "https://registry.cloudflare.com/v2/${account}/${imageName}/blobs/uploads/1?_state=example-state": write: connection reset by peer`;

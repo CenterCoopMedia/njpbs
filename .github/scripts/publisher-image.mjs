@@ -235,9 +235,9 @@ function command(executable, args, options = {}) {
   }
 }
 
-// The registry keeps the layers that landed, so a push that lost its connection is sent again without a new build.
-export const pushImage = (wrangler, tag, env, options) =>
-  repeatNetworkFault("Publisher image push", () => command(process.execPath, [wrangler, "containers", "push", tag], { env }), options);
+// The registry keeps the layers that landed and Docker keeps the layers it built, so a repeat costs only the rest of the push.
+export const pushImage = (wrangler, args, env, options) =>
+  repeatNetworkFault("Publisher image push", () => command(process.execPath, [wrangler, "containers", ...args], { env }), options);
 
 async function main(mode, env = process.env) {
   const sha = env.SOURCE_SHA, checkout = process.cwd();
@@ -287,7 +287,7 @@ async function main(mode, env = process.env) {
     const inputFingerprint = command("docker", ["image", "inspect", "--format", `{{index .Config.Labels "${inputLabel}"}}`, `${imageName}:${sha}`]).trim();
     const image = await publishImage({ sha, account, imageName, inputFingerprint,
       lookup: async ref => (await registryReader(account, env.CLOUDFLARE_API_TOKEN, imageName))(ref),
-      build: tag => pushImage("publisher/node_modules/wrangler/bin/wrangler.js", tag, { ...env, CLOUDFLARE_ACCOUNT_ID: account }),
+      build: tag => pushImage("publisher/node_modules/wrangler/bin/wrangler.js", ["push", tag], { ...env, CLOUDFLARE_ACCOUNT_ID: account }),
     });
     writeFileSync(metadataPath, bytes({ variables: { CLOUDFLARE_ACCOUNT_ID: account } }), { mode: 0o600 });
     writeReceipt(image, inputFingerprint);
@@ -297,9 +297,7 @@ async function main(mode, env = process.env) {
     const image = await publishImage({ sha, account, imageName, inputFingerprint: prepared.inputFingerprint,
       lookup: async ref => (await registryReader(account, env.CLOUDFLARE_API_TOKEN, imageName))(ref),
       // One command: only `build --push` checks the image size against the account limit before it pushes.
-      build: tag => command(process.execPath, [prepared.wrangler, "containers", "build", prepared.directory, "--push", "--tag", tag], {
-        env: { ...env, CLOUDFLARE_ACCOUNT_ID: account },
-      }),
+      build: tag => pushImage(prepared.wrangler, ["build", prepared.directory, "--push", "--tag", tag], { ...env, CLOUDFLARE_ACCOUNT_ID: account }),
     });
     const config = productionConfig(source(), targetSource(json(prepared.configPath), target), { checkout, sha, image, target, variables: prepared.variables });
     writeReceipt(image, prepared.inputFingerprint, config);
