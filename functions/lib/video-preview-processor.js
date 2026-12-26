@@ -94,7 +94,7 @@ function createVideoPreviewProcessor(config, deps = {}) {
       return;
     }
     if (job.phase !== "running" || job.executionArn !== arn)
-      throw conversionEnded("workflow_identity_invalid", "processing_failed");
+      throw Object.assign(new Error("workflow_identity_invalid"), { previewCheckRefused: true });
     let result;
     try {
       result = await client.send(new DescribeExecutionCommand({ executionArn: arn }));

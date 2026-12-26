@@ -1557,6 +1557,26 @@ describe("a new viewing copy of the same original", () => {
       expect((await assetRef().get()).data().rendition).toMatchObject({ state: "ready", attemptId: job.attemptId });
     });
 
+    it("finds the existing execution when staff retry a refused status check", async () => {
+      const job = await withoutCopy("running");
+      const executionArn = previewProcessor.executionArn(workflowArn, job);
+      const ref = await jobRef();
+      await ref.update({ active: true, executionArn });
+      const check = previewProcessor.createVideoPreviewProcessor({ source, workflowArn }, {
+        client: { send: async () => {
+          throw Object.assign(new Error("denied"), { name: "AccessDeniedException", $metadata: { httpStatusCode: 403 } });
+        } },
+      });
+      await previews.processPreviewTick({ firestore: db, config: { source }, processor: check, now: () => clock });
+      expect((await ref.get()).data()).toMatchObject({
+        active: false, phase: "needs_reconciliation", attemptId: job.attemptId, executionArn,
+      });
+      expect((await assetRef().get()).data().rendition).toMatchObject({ state: "failed", errorCode: "processing_failed" });
+      await request({ firstCopy: true });
+      expect(await convert()).toEqual([]);
+      expect((await assetRef().get()).data().rendition).toMatchObject({ state: "ready", attemptId: job.attemptId });
+    });
+
     it("joins repeated requests, and refuses one at capacity, of an old version or during a file replacement", async () => {
       await withoutCopy("failed");
       await expect(request({ expectedVersion: 99 })).rejects.toMatchObject({ status: 409 });

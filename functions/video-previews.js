@@ -35,11 +35,15 @@ function previewProcessorConfig() {
   };
 }
 
-/** Why a job can never get its viewing copy, or null when the check got no answer about it. */
+/** Why the conversion ended, when storage or the workflow can prove the outcome. */
 function finalErrorCode(error) {
   if (["original_archived", "original_restoring"].includes(error?.code)) return "original_archived";
   if (error instanceof SourceObjectError) return "source_unavailable";
-  if (error?.conversionEnded) return error.conversionEnded;
+  return error?.conversionEnded ?? null;
+}
+
+function previewCheckRefused(error) {
+  if (error?.previewCheckRefused) return true;
   const status = error?.$metadata?.httpStatusCode;
   const retryable =
     error?.$retryable ||
@@ -47,7 +51,7 @@ function finalErrorCode(error) {
     /throttl|timeout|tooManyRequests|slowDown/i.test(error?.name ?? "");
   // The provider can explicitly refuse the request. Throttling and timeouts say
   // nothing about the conversion, including when the provider reports them as 400.
-  return status >= 400 && status < 500 && !retryable ? "processing_failed" : null;
+  return status >= 400 && status < 500 && !retryable;
 }
 
 async function processPreviewTick({
@@ -98,6 +102,14 @@ async function processPreviewTick({
         if (errorCode === "processing_failed") {
           logger.error("Video preview check ended", { jobId: job.id, phase: job.phase, errorCode });
         }
+        continue;
+      }
+      if (previewCheckRefused(error)) {
+        await save(
+          { phase: "needs_reconciliation", active: false },
+          renditionState(job, "failed", { errorCode: "processing_failed" }),
+        );
+        logger.error("Video preview check refused", { jobId: job.id, phase: job.phase });
         continue;
       }
       // Without an answer the conversion can still run or be finished, so the next tick asks again.

@@ -82,7 +82,6 @@ it('finds the finished viewing copy after an hour without an answer from the pro
 
 it.each([
   ['the workflow does not know the conversion', () => { throw Object.assign(new Error('gone'), { name: 'ExecutionDoesNotExist' }); }, 'conversion_failed'],
-  ['the provider refuses the check', () => { throw Object.assign(new Error('denied'), { name: 'AccessDeniedException', $metadata: { httpStatusCode: 403 } }); }, 'processing_failed'],
   ['the output cannot be read', () => ({ status: 'SUCCEEDED', output: '{' }), 'processing_failed'],
   ['the output names another attempt', job => succeeded({ ...job, attemptId: 'other' }), 'processing_failed'],
 ])('ends the job at once when %s', async (_name, answer, errorCode) => {

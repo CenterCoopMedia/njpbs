@@ -95,7 +95,9 @@ async function savePreview(db, ref, job, changes, rendition) {
       }
       // A failed status/start read is not proof that remote writes stopped.
       // This applies to the original as well as an isolated candidate.
-      const uncertain = !terminal && (job.phase === "pending" || job.executionArn || current.executionArn);
+      const uncertain =
+        changes.phase === "needs_reconciliation" ||
+        (!terminal && (job.phase === "pending" || job.executionArn || current.executionArn));
       tx.update(ref, { ...changes, phase: uncertain ? "needs_reconciliation" : "stale", active: false, leaseUntil: 0 });
       return false;
     }
