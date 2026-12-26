@@ -5,7 +5,6 @@ import { parse, type DefaultTreeAdapterMap } from "parse5";
 import type { PublicArtifactBundle } from "../src/lib/public-artifact-bundle";
 import {
   assertProgramImageCatalog,
-  isLibraryFile,
   programImagePath,
   programImageReferences,
   verifyProgramImageCatalog,
@@ -129,7 +128,7 @@ export async function prepareProgramImageCatalog({
   for (const program of catalog.programs) {
     for (const descriptor of [program.content, program.grid]) {
       for (const url of programImageReferences(descriptor)) {
-        if (isLibraryFile(url, program.original) || files.has(url)) continue;
+        if (files.has(url)) continue;
         if (!programImagePath(url)) refuse("program_image_contract");
         if (files.size >= 256) refuse("program_image_cap_exceeded");
         const bytes = await sealedFile(directory, decodeURIComponent(url.slice(1)), PROGRAM_IMAGE_FILE_LIMIT);

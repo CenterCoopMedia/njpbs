@@ -145,7 +145,9 @@ describe("private prepared Program image catalog", () => {
     const check = (input: unknown) => assertProgramImageCatalog(input, [{ ...program, keyArt }], { rendererSha });
     expect(() => check(value)).not.toThrow();
     const other = structuredClone(value);
-    other.programs[0].content.srcset = "https://example.org/a.webp 480w";
-    expect(() => check(other)).toThrow("program_image_contract");
+    for (const url of ["https://example.org/a.webp", `${address}-other.jpg`]) {
+      other.programs[0].content.srcset = `${url} 480w`;
+      expect(() => check(other)).toThrow("program_image_contract");
+    }
   });
 });

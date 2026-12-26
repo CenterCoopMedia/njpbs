@@ -1,3 +1,5 @@
+import { cmsImageThumbnails } from "../../../packages/content-core/src/cms-image-variants";
+
 /** Private prepared Program art; public HTML receives descriptors only. */
 export const PROGRAM_IMAGE_FILE_LIMIT = 2 * 1024 * 1024;
 export const PROGRAM_IMAGE_DESCRIPTOR_LIMIT = 2 * 1024 * 1024;
@@ -70,13 +72,9 @@ export function programImagePath(value: unknown): value is string {
     !/%(?:2f|5c|00)/i.test(value)
   );
 }
-/** A file that the media library keeps for this original: the original itself or a recorded small file. */
-export function isLibraryFile(url: unknown, original: { url: string }): boolean {
-  return typeof url === "string" && url.startsWith(original.url.slice(0, original.url.lastIndexOf("/") + 1));
-}
-/** The built files of one image, or its own address when the media library serves it. */
+/** Files sealed into the build. Media library URLs have no sealed files. */
 export function programImageReferences(image: PreparedProgramImage): string[] {
-  if (!programImagePath(image.url)) return [image.url];
+  if (!programImagePath(image.url)) return [];
   const paths = [image.url];
   for (const srcset of [image.srcset, ...(image.sources ?? []).map((source) => source.srcset)]) {
     if (!srcset) continue;
@@ -88,6 +86,42 @@ export function programImageReferences(image: PreparedProgramImage): string[] {
   }
   return [...new Set(paths)];
 }
+
+/** A library descriptor can name the original and derivatives of that exact image. */
+function assertLibraryDescriptor(value: Record<string, unknown>, original: NonNullable<ProgramImageSource["keyArt"]>) {
+  const { url, srcset, sizes, sources } = value;
+  if (sources !== undefined || (srcset === undefined) !== (sizes === undefined)) refuse();
+  if (srcset === undefined) {
+    if (url !== original.url) refuse();
+    return;
+  }
+  if (
+    typeof srcset !== "string" ||
+    !srcset ||
+    srcset.length > 16_384 ||
+    typeof sizes !== "string" ||
+    !sizes ||
+    sizes.length > 300
+  )
+    refuse();
+  const candidates = srcset.split(",").map((candidate) => {
+    const match = /^(\S+) ([1-9][0-9]*w)$/.exec(candidate.trim());
+    if (!match) refuse();
+    const width = Number.parseInt(match[2], 10);
+    return { url: match[1], width, height: Math.round((original.height * width) / original.width) };
+  });
+  const thumbnails = cmsImageThumbnails({
+    ...original,
+    thumbnails: candidates.filter((item) => item.url !== original.url),
+  });
+  const allowed = new Map([
+    [original.url, original.width],
+    ...thumbnails.map(({ url, width }) => [url, width] as const),
+  ]);
+  if (typeof url !== "string" || !allowed.has(url) || candidates.some((item) => allowed.get(item.url) !== item.width))
+    refuse();
+}
+
 function descriptor(
   value: unknown,
   original: NonNullable<ProgramImageSource["keyArt"]>,
@@ -111,22 +145,11 @@ function descriptor(
     return;
   }
   // The build had no copy of this picture. The page shows the files of the media library.
-  if (isLibraryFile(value.url, original)) {
-    const { srcset, sizes } = value;
-    if (
-      value.sources !== undefined ||
-      (srcset === undefined) !== (sizes === undefined) ||
-      (srcset !== undefined &&
-        (typeof srcset !== "string" ||
-          srcset.length > 16_384 ||
-          !srcset.split(", ").every((file) => isLibraryFile(file, original)))) ||
-      (sizes !== undefined && (typeof sizes !== "string" || sizes.length > 1_000))
-    )
-      refuse();
+  if (!programImagePath(value.url)) {
+    assertLibraryDescriptor(value, original);
     return;
   }
   if (
-    !programImagePath(value.url) ||
     typeof value.srcset !== "string" ||
     !value.srcset ||
     value.srcset.length > 16_384 ||
@@ -251,7 +274,6 @@ export function assertProgramImageCatalog(
       const paths = programImageReferences(entry[role]);
       let size = 0;
       for (const path of paths) {
-        if (isLibraryFile(path, program.keyArt)) continue;
         const file = fileMap.get(path);
         if (!file) refuse("program_image_integrity");
         references.add(path);
