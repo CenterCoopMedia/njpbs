@@ -29,6 +29,7 @@ async function assertPageContextInRange(firestore, transaction, receipt, page) {
   if (!publicContextDigestInRange(receipt.contextDigest, revision, { floorRevision: page.contextRevision })) {
     refuse(`The public Page context is outside the publication range (current revision ${revision}).`);
   }
+  return revision;
 }
 const { settleBuildQueue } = require("./publish-build-state");
 const { can, canEditContent } = require("./rbac");
@@ -396,9 +397,8 @@ async function capturePageRenderContext({
       return { rendered, home };
     });
   if (now() >= deadline) refuse("The Page confirmation deadline expired.");
-  await withinDeadline(deadline - now(), () => read());
-  capture.seal();
   const selection = await withinDeadline(deadline - now(), () => read());
+  capture.seal();
   return { capture, homeCodeCapture, ...selection };
 }
 
@@ -818,17 +818,15 @@ async function recoverNoBuildHomeRefresh({
       (signal) => readPublicPageReceipt({ state, fetchPublic, signal, target, headers }),
       { observed, isCurrent: () => pageOperationIsCurrent(firestore, state) },
     );
-    const records = state.visible
-      ? await capturePageRenderContext({
-          firestore,
-          state,
-          rendererSha: receipt.rendererSha,
-          target,
-          now,
-          deadline,
-          currentCodeRequest,
-        })
-      : null;
+    const records = await capturePageRenderContext({
+      firestore,
+      state,
+      rendererSha: receipt.rendererSha,
+      target,
+      now,
+      deadline,
+      currentCodeRequest,
+    });
     await firestore.runTransaction(async (transaction) => {
       if (now() >= deadline) refuse("The Home confirmation deadline expired.");
       const current = (await readNoBuildPageOwner({ firestore, transaction, pageId: "home" })).state;
@@ -859,7 +857,13 @@ async function recoverNoBuildHomeRefresh({
         receipt.homeRefreshRevision !== current.homeRefresh.revision
       )
         refuse();
-      await assertPageContextInRange(firestore, transaction, receipt, current);
+      // Each public change of a source of Home advances the public context revision in its own transaction
+      // (public-decision-cache.js), so the same revision means that the one full read is still right. An image
+      // replacement that only started changes nothing public yet; it advances the revision when it ends.
+      const revision = await assertPageContextInRange(firestore, transaction, receipt, current);
+      if (revision !== records.rendered.sourceSeal.contextRevision)
+        refuse("The Home render inputs moved after immutable IO.");
+      assertRenderedRecordSourceBinding(receipt, records.rendered);
       const home = await require("./no-build-home-ownership").readHomeSourcesInTransaction({
         firestore,
         transaction,
@@ -870,18 +874,6 @@ async function recoverNoBuildHomeRefresh({
         target,
       });
       if (digest(home) !== digest(records.home)) refuse("The Home provider selection moved after immutable IO.");
-      if (current.visible) {
-        const rendered = await require("./no-build-page-render-context").assertNoBuildPageContextInTransaction({
-          firestore,
-          transaction,
-          pageId: "home",
-          rendererSha: receipt.rendererSha,
-          nextDocument: authority.document,
-          target,
-        });
-        if (digest(rendered) !== digest(records.rendered)) refuse("The Home render inputs moved after immutable IO.");
-        assertRenderedRecordSourceBinding(receipt, rendered);
-      }
       const writeCatalog = await require("./home-source-selection-admission").preparePageHomeCatalogInTransaction({
         firestore,
         transaction,
@@ -892,7 +884,7 @@ async function recoverNoBuildHomeRefresh({
         homeRefreshRevision: receipt.homeRefreshRevision,
       });
       if (now() >= deadline) refuse("The Home confirmation deadline expired.");
-      records?.capture.assertCurrent();
+      records.capture.assertCurrent();
       writeCatalog();
       transaction.update(taskRef, {
         status: "verified",

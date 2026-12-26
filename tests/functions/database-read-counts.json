@@ -16,7 +16,7 @@
     "cmsGetPublicPage": 165,
     "cmsSave": 75,
     "onNoBuildCloudState": 2,
-    "onNoBuildPostConfirmation": 265,
+    "onNoBuildPostConfirmation": 200,
     "publisher check": 69,
     "publisher container": 307
   },
@@ -24,7 +24,7 @@
     "cmsGetPublicPage": 131,
     "cmsTransitionContent": 26,
     "onNoBuildCloudState": 2,
-    "onNoBuildPostConfirmation": 222,
+    "onNoBuildPostConfirmation": 165,
     "publisher check": 101,
     "publisher container": 305
   },
