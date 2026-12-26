@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "title": "More even spacing between Data Hub figures",
+  "body": "The Data Hub uses a consistent gap between figures and sections.",
+  "prs": []
+}
