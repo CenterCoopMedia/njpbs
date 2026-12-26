@@ -1,6 +1,6 @@
 "use strict";
 
-const libraryKinds = new Set(["sponsor", "newsletter"]);
+const isLibraryCard = (record) => ["sponsor", "newsletter"].includes(record?.type);
 const version = (value) => Number.isSafeInteger(value) && value > 0;
 
 // Approval already commits the complete `after` document to immutable
@@ -8,8 +8,7 @@ const version = (value) => Number.isSafeInteger(value) && value > 0;
 // saving and sending back leave that approval intact. Archive/unpublish revoke it
 // until a later approval; restoring a record alone does not approve its content.
 function approvedLibraryVersion(record, history) {
-  if (!libraryKinds.has(record.type) || record.deleted || record.status === "archived" || !version(record.version))
-    return null;
+  if (!isLibraryCard(record) || record.deleted || record.status === "archived" || !version(record.version)) return null;
   let latest = null;
   let ambiguous = false;
   for (const entry of history) {
@@ -51,7 +50,7 @@ async function resolveApprovedLibraryVersions(firestore, records, readQuery = (q
     records.map(async (record) => {
       // This is an in-memory projection, never a field trusted from cmsPosts.
       let approved = null;
-      if (libraryKinds.has(record.type) && !record.deleted && record.status !== "archived") {
+      if (isLibraryCard(record) && !record.deleted && record.status !== "archived") {
         const query = firestore
           .collection("cmsVersionHistory")
           .where("collection", "==", "cmsPosts")
@@ -67,4 +66,4 @@ async function resolveApprovedLibraryVersions(firestore, records, readQuery = (q
   );
 }
 
-module.exports = { approvedLibraryVersion, resolveApprovedLibraryVersions };
+module.exports = { approvedLibraryVersion, isLibraryCard, resolveApprovedLibraryVersions };

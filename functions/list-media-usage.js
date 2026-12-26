@@ -15,6 +15,7 @@ const { assertPublicDeploymentPointer } = require("./lib/public-deployment-point
 const { mayUseMedia, setPrivateNoStore } = require("./list-media");
 const { mayReadTemplate } = require("./lib/post-templates");
 const { STORIES, maySearchArchive } = require("./lib/spotlight-archive");
+const { isLibraryCard } = require("./lib/approved-library-records");
 
 const MAX_USAGE_SCAN = 500;
 const MAX_USAGE_JSON_BYTES = 4 * 1024;
@@ -137,31 +138,32 @@ function savedFile(usage, assetId, currentOriginal) {
     : { fileVersion: "earlier", savedFileName: recorded.originalName };
 }
 
+function matchesUsageSource(usage, stored, state, deployment, profile) {
+  if (state === "deployed") {
+    return usage.generation === deployment.generation && usage.commitSha === deployment.commitSha;
+  }
+  // Working usage comes from the last save. Published card usage comes from the
+  // last approval. Later lifecycle changes can advance the owner version alone.
+  if (state === "working" || isLibraryCard(stored)) {
+    return Number.isSafeInteger(stored.version) && usage.sourceVersion <= stored.version;
+  }
+  return usage.sourceVersion === (profile ? stored.version : stored.published?.sourceVersion);
+}
+
 function usageRow(owner, stored, query, deployment, currentOriginal) {
   const usage = owner.usage;
   const profile = owner.ownerPath.startsWith("cmsAuthorProfiles/");
-  const sourceVersion = query.state === "published" && !profile ? stored.published?.sourceVersion : stored.version;
-  // Content-free lifecycle transitions advance the owner version without
-  // rewriting working usage. Keep that indexed version; it is not a stale
-  // reference merely because the owner's status changed after its last save.
-  const matchesMutableVersion =
-    query.state === "working"
-      ? Number.isSafeInteger(sourceVersion) && usage.sourceVersion <= sourceVersion
-      : usage.sourceVersion === sourceVersion;
-  const matchesSource =
-    query.state === "deployed"
-      ? usage.generation === deployment.generation && usage.commitSha === deployment.commitSha
-      : matchesMutableVersion;
   if (
     usage.state !== query.state ||
     !Number.isSafeInteger(usage.sourceVersion) ||
     usage.sourceVersion < 1 ||
-    !matchesSource ||
+    !matchesUsageSource(usage, stored, query.state, deployment, profile) ||
     (query.state === "published" && profile && stored.visibility !== "published")
   ) {
     throw new MediaUsageReadError(503, "The media usage index needs to be refreshed.");
   }
-  const label = profile ? stored.displayName : owner.collection === "cmsPostTemplates" ? stored.name : stored.title;
+  const named = owner.collection === "cmsPostTemplates" || stored.type === "sponsor";
+  const label = profile ? stored.displayName : named ? stored.name : stored.title;
   // occurrenceCount belongs to ALL assets on this owner. It cannot answer how
   // many times the selected asset occurs, so it is deliberately not projected.
   return {
