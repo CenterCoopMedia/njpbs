@@ -682,6 +682,14 @@ describe("the next step", () => {
     expect(text).toContain("https://admin.example.org/content/pages/contact/edit");
   });
 
+  it("includes both a page and a story with the same ID and failed time", async () => {
+    work.drafts = [failed(), failed({ kind: "post", title: "A contact story" })];
+    await run();
+    const [{ text }] = sendEmail.mock.calls[0];
+    expect(text).toContain("Your scheduled page did not go live");
+    expect(text).toContain("Your scheduled story did not go live");
+  });
+
   it("does not tell a person without publish access to publish", async () => {
     work.drafts = [failed({ needsPublisher: true }), failed({ id: "faq", needsPublisher: true, scheduleFailedReason: "A media file is missing." })];
     work.published = [story({ needsPublisher: true })];

@@ -93,7 +93,7 @@ function storyNotices({ drafts, published, status, nowMs }) {
     const next = publishStep(row, "publish it or choose a new time.");
     due.push({
       // Each planned time fails once, and a new time is a new plan.
-      key: `schedule-${row.id}-${Date.parse(row.scheduleFailedAt)}`,
+      key: `${row.kind === "page" ? "page-schedule" : "schedule"}-${row.id}-${Date.parse(row.scheduleFailedAt)}`,
       kind: "schedule_failed",
       heading: `Your scheduled ${what} did not go live`,
       what,

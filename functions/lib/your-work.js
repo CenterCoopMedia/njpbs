@@ -3,14 +3,14 @@
 // "Your work" on Home: what the signed-in person uploaded, asked for, wrote and published
 // lately (#2010). One request returns the whole list, so Home adds one call.
 //
-// - Every read has a limit. No read grows with the size of the library.
+// - Reads are bounded or limited to a person's unresolved schedule failures.
 // - Files and stories fail apart. A group that could not be read says so; the other still shows.
 // - Each row passes the same access check as the screen it links to.
 // - The words staff see are strong only where the record proves them. "Live" needs the
 //   confirmed public version, and "stopped" needs the browser's own report. Everything else
 //   gets the weaker state.
 
-const { FieldPath } = require("firebase-admin/firestore");
+const { FieldPath, Filter } = require("firebase-admin/firestore");
 const {
   authorizeContentRead,
   contentResource,
@@ -41,9 +41,6 @@ const OWN_STORIES = 30;
 // The scheduler becomes the last editor of a story it publishes, so a person's scheduled story
 // would leave their list at the moment it goes out. A second bounded read keeps it.
 const SCHEDULED_STORIES = 25;
-// Another person can edit a story or page after its schedule failed, so the failures have their own read. A page has
-// a row only when its schedule failed. This many of the latest failures of each are read.
-const FAILED_SCHEDULES = 25;
 const SCHEDULED_PUBLISH_ACTOR = "system:scheduler";
 const OWN_VIDEOS_PER_SOURCE = 12;
 const OWN_IMAGES = 12;
@@ -109,9 +106,10 @@ const TRANSCRIPT_FIELDS = [
 /** The person who hears how a story or page does. After the scheduler, and while a failed schedule is on record,
  * that is the person who chose the time. */
 function storyOwner(row) {
-  const byScheduler = row.get("updatedBy") === SCHEDULED_PUBLISH_ACTOR;
-  const scheduledBy = (byScheduler || row.get("scheduledPublishFailure")) && row.get("scheduledBy");
-  return scheduledBy || row.get(byScheduler ? "createdBy" : "updatedBy");
+  if (row.get("updatedBy") === SCHEDULED_PUBLISH_ACTOR || row.get("scheduledPublishFailure.failedAt")) {
+    return row.get("scheduledBy") || row.get("createdBy");
+  }
+  return row.get("updatedBy");
 }
 
 const isoString = (value) => (typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null);
@@ -460,9 +458,9 @@ async function readStories({ firestore, user, hiddenPostId, now, limit }) {
   const failedSchedules = (collection) =>
     firestore
       .collection(collection)
+      .where(Filter.or(Filter.where("scheduledBy", "==", user.uid), Filter.where("createdBy", "==", user.uid)))
       .orderBy("scheduledPublishFailure.failedAt", "desc")
       .select(...STORY_FIELDS)
-      .limit(FAILED_SCHEDULES)
       .get();
   const [own, scheduled, failedPosts, failedPages] = await Promise.all([
     readUsable(lastEditedBy(user.uid), { pageSize: OWN_STORIES, wanted: OWN_STORIES, usable }),

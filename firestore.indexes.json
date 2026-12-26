@@ -594,6 +594,38 @@
       ]
     },
     {
+      "collectionGroup": "cmsPages",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "scheduledBy", "order": "ASCENDING" },
+        { "fieldPath": "scheduledPublishFailure.failedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "cmsPages",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "createdBy", "order": "ASCENDING" },
+        { "fieldPath": "scheduledPublishFailure.failedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "cmsPosts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "scheduledBy", "order": "ASCENDING" },
+        { "fieldPath": "scheduledPublishFailure.failedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "cmsPosts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "createdBy", "order": "ASCENDING" },
+        { "fieldPath": "scheduledPublishFailure.failedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "cmsPosts",
       "queryScope": "COLLECTION",
       "fields": [

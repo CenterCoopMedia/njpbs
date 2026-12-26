@@ -394,7 +394,7 @@ describe("stories in Your work", () => {
     const failed = (extra) => ({ title: "Contact NJ PBS", status: "draft", version: 2, createdBy: "staff-1", updatedBy: "system:scheduler",
       updatedAt: ago(1), scheduledPublishFailure: { failedAt: ago(1), plannedFor: ago(2), reason: "No section" }, ...extra });
     await put("cmsPages", {
-      contact: failed(), faq: failed({ scheduledBy: "staff-2" }), about: failed({ deleted: true }), Unknown: failed(),
+      contact: failed({ updatedBy: "staff-2" }), faq: failed({ scheduledBy: "staff-2" }), about: failed({ deleted: true }), Unknown: failed(),
       watch: failed({ scheduledPublishFailure: null }),
     });
     const user = account("contributor");
@@ -407,6 +407,11 @@ describe("stories in Your work", () => {
 
   it("keeps a failed schedule with the person who made it when another person edits the draft", async () => {
     await put("cmsPosts", {
+      ...Object.fromEntries(Array.from({ length: 26 }, (_, index) => [`other-${index}`, {
+        type: "post", title: "Another scheduled story", status: "draft", version: 3, section: "news", createdBy: "staff-3",
+        updatedBy: "system:scheduler", scheduledBy: "staff-3", updatedAt: ago(1),
+        scheduledPublishFailure: { failedAt: ago(1) },
+      }])),
       budget: { type: "post", title: "Budget hearing", status: "draft", version: 3, section: "news", createdBy: "staff-3",
         updatedBy: "staff-2", scheduledBy: "staff-1", updatedAt: ago(1),
         scheduledPublishFailure: { failedAt: ago(2), plannedFor: ago(2), reason: "No image" } },

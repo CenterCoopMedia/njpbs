@@ -40,17 +40,17 @@ const SOURCES = [
   {
     kinds: ["schedule_failed"],
     async read({ firestore, posts, since }) {
-      const pages = firestore.collection("cmsPages").select(...STORY_FIELDS);
-      const failed = await Promise.all(
-        [posts, pages].map((query) => query.where("scheduledPublishFailure.failedAt", ">=", since).get()),
-      );
-      return failed
-        .flatMap(({ docs }) => docs)
-        .map((row) => [
-          storyOwner(row),
-          "drafts",
-          { id: row.id, scheduleFailedAt: row.get("scheduledPublishFailure.failedAt") },
-        ]);
+      const failed = (query) => query.where("scheduledPublishFailure.failedAt", ">=", since).get();
+      const [stories, pages] = await Promise.all([
+        failed(posts),
+        failed(firestore.collection("cmsPages").select(...STORY_FIELDS)),
+      ]);
+      const signal = (row, kind) => [
+        storyOwner(row),
+        "drafts",
+        { id: row.id, kind, scheduleFailedAt: row.get("scheduledPublishFailure.failedAt") },
+      ];
+      return [...stories.docs.map((row) => signal(row, "post")), ...pages.docs.map((row) => signal(row, "page"))];
     },
   },
   {
