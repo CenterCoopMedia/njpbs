@@ -86,7 +86,8 @@ async function main() {
   const { project, apply, enabled } = argumentsFor(process.argv.slice(2));
   const credential = JSON.parse(readFileSync(0, "utf8"));
   if (credential.project_id !== project) throw refusal("The credential is for another project");
-  const app = initializeApp({ credential: cert(credential), projectId: project });
+  // The Functions modules above already hold the default app.
+  const app = initializeApp({ credential: cert(credential), projectId: project }, "transcript-drafts");
   try {
     const firestore = getFirestore(app);
     if (enabled !== undefined) {
@@ -103,7 +104,9 @@ async function main() {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
-    console.error(error.refusal ? error.message : "The draft queue command failed");
+    // Class and code only: the message of a credential error can quote the credential.
+    const reason = [error.constructor.name, error.code].filter((part) => part !== undefined).join(" ");
+    console.error(error.refusal ? error.message : `The draft queue command failed: ${reason}`);
     process.exitCode = 1;
   });
 }
