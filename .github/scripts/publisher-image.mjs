@@ -296,11 +296,10 @@ async function main(mode, env = process.env) {
     if (!/^[a-f0-9]{32}$/.test(account ?? "") || !env.CLOUDFLARE_API_TOKEN) throw new ImageRefusal("Registry configuration missing");
     const image = await publishImage({ sha, account, imageName, inputFingerprint: prepared.inputFingerprint,
       lookup: async ref => (await registryReader(account, env.CLOUDFLARE_API_TOKEN, imageName))(ref),
-      build: tag => {
-        const wranglerEnv = { ...env, CLOUDFLARE_ACCOUNT_ID: account };
-        command(process.execPath, [prepared.wrangler, "containers", "build", prepared.directory, "--tag", tag], { env: wranglerEnv });
-        return pushImage(prepared.wrangler, tag, wranglerEnv);
-      },
+      // One command: only `build --push` checks the image size against the account limit before it pushes.
+      build: tag => command(process.execPath, [prepared.wrangler, "containers", "build", prepared.directory, "--push", "--tag", tag], {
+        env: { ...env, CLOUDFLARE_ACCOUNT_ID: account },
+      }),
     });
     const config = productionConfig(source(), targetSource(json(prepared.configPath), target), { checkout, sha, image, target, variables: prepared.variables });
     writeReceipt(image, prepared.inputFingerprint, config);
