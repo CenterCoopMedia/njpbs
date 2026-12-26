@@ -11,7 +11,9 @@ export interface CmsImageThumbnail {
 const PBS_ART_WIDTHS = [320, 480, 640, 768, 960, 1280, 1600];
 
 export function pbsArtAtWidth(url: string, width: number): string {
-  return `${url}?format=webp&resize=${width}x`;
+  const image = new URL(url);
+  image.search = `?format=webp&resize=${width}x`;
+  return image.href;
 }
 
 /** The small copies of a PBS picture. `src` stays the full file, which the page loads when a copy fails. */

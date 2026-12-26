@@ -3,6 +3,7 @@ import { HOME_NEWSCAST_PROGRAM_HREF, newscastTitleDate } from "./home-newscast-s
 import type { HomeEditorialCatalog } from "./home-source-catalog.ts";
 import { resolvePublishedHomeNewscast } from "./home-newscast-published.ts";
 import { cmsImageSourceAttributes } from "./cms-image-variants.ts";
+import { pbsShelfImageFallback } from "./home-rail-render.ts";
 import { homeSourceImage } from "./home-source-curation.ts";
 import { formatEditorialDate } from "./editorial-date-format.ts";
 
@@ -35,7 +36,7 @@ function posterSources(url: string, layout: "feature" | "compact"): string {
     layout === "compact"
       ? "min(36rem, 100vw - clamp(2rem, 6vw, 3rem) - 2px)"
       : "(max-width: 760px) calc(100vw - clamp(2rem, 6vw, 3rem)), calc((min(100vw - 3rem, 84rem) - 1.5rem) * 0.6)";
-  return `src="${escapeHtml(url)}"${cmsImageSourceAttributes({ url }, sizes)}`;
+  return `src="${escapeHtml(url)}"${cmsImageSourceAttributes({ url }, sizes)}${pbsShelfImageFallback(url)}`;
 }
 /** Shared public/component preview markup; destinations and episode fields are source-owned. */
 export function renderHomeNewscast(

@@ -195,6 +195,7 @@ describe("one staff-arrangeable automatic Newscast section", () => {
       const html = renderHomeNewscast(value, current);
       expect(html).toContain(`src="${url}" srcset="${url}?format=webp&amp;resize=320x 320w, `);
       expect(html).toContain(`${url}?format=webp&amp;resize=1600x 1600w"`);
+      expect(html).toContain('data-fallback-src="/brand/home/new-jersey-blue.webp"');
       expect(html).toContain('width="1280" height="720" loading="lazy"');
       expect(html).toContain(layout === "compact" ? 'sizes="min(36rem,' : 'sizes="(max-width: 760px)');
     }
