@@ -111,20 +111,22 @@ async function htmlPages(directory, prefix = "") {
   return pages.sort();
 }
 
-const MISSING_FILE_REPORT = "console.error(`Failed to load the index chunk ${url}:\n${e?.toString()}`);";
-
 /**
- * Pagefind writes a line to the console when an index or filter file does not load, and then searches without that
- * file. The reader sees "No results" for a word that has results (#2466). With this change the search fails, so the
- * page can try again or say that the search did not load.
+ * Pagefind catches failed index and filter loads and searches without those files. Let the load error reach the
+ * reader's search handler so it can retry or report the failure (#2466).
  */
 export function searchThatNeedsItsFiles(files) {
   return files.map((file) => {
     if (file.path !== "pagefind.js" && file.path !== "pagefind-worker.js") return file;
-    const parts = Buffer.from(file.content).toString("utf8").split(MISSING_FILE_REPORT);
-    if (parts.length !== 2)
-      throw new Error(`pagefind: ${file.path} no longer reports a missing index file as expected`);
-    return { ...file, content: Buffer.from(parts.join(`${MISSING_FILE_REPORT}throw e;`)) };
+    let script = Buffer.from(file.content).toString("utf8");
+    for (const method of ["load_index_chunk", "load_filter_chunk"]) {
+      const load = `"${method}"))`;
+      const parts = script.split(`${load}.catch(()=>{});`);
+      if (parts.length !== 2)
+        throw new Error(`pagefind: ${file.path} no longer has the expected ${method} rejection handler`);
+      script = parts.join(`${load};`);
+    }
+    return { ...file, content: Buffer.from(script) };
   });
 }
 
@@ -164,9 +166,8 @@ export async function writeSearchFiles(directory, files) {
  *
  * Pagefind numbers pages in the order it receives them, and its own directory
  * read follows the order on the disk. The pages go in one at a time in address
- * order, so equal pages give equal files (#316). Pagefind before 1.6 wrote the
- * values of each filter in a random order; tests/search-index-order.test.ts
- * fails if a version does that again.
+ * order, so equal pages give equal files (#316). The search index order test
+ * compares every output, including filters and the files that name them.
  */
 export async function buildSearchIndex(directory = distDir) {
   const pagefind = await import("pagefind");
