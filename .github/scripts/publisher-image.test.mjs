@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { productionConfig, publicVariables, publisherTarget, publishImage, receiptFiles, registryReader, targetSource, verifySource } from "./publisher-image.mjs";
+import { productionConfig, publicVariables, publisherTarget, publishImage, pushImage, receiptFiles, registryReader, targetSource, verifySource } from "./publisher-image.mjs";
 
 const sha = "a".repeat(40), account = "0123456789abcdef0123456789abcdef";
 const digest = `sha256:${"b".repeat(64)}`;
@@ -256,4 +256,33 @@ test("the development variables step writes one output line, or stops with the n
   assert.equal(readFileSync(output, "utf8"), "");
   run('{\n "A": "1"\n}');
   assert.equal(readFileSync(output, "utf8"), 'variables={"A":"1"}\n');
+});
+
+test("a push that lost its connection is sent again, and a refused push ends at once", async t => {
+  const directory = mkdtempSync(path.join(tmpdir(), "publisher-push-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const calls = path.join(directory, "calls"), wrangler = path.join(directory, "wrangler.cjs");
+  // A stand-in for Wrangler: records its arguments, then fails while an error text is left.
+  writeFileSync(wrangler, `const { appendFileSync, readFileSync } = require("node:fs");
+    appendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(" ") + "\\n");
+    const error = JSON.parse(process.env.ERRORS)[readFileSync(${JSON.stringify(calls)}, "utf8").trim().split("\\n").length - 1];
+    if (error) { console.error(error); process.exit(1); }`);
+  const push = (errors, lines) => {
+    writeFileSync(calls, "");
+    return pushImage(wrangler, `${imageName}:${sha}`, { ERRORS: JSON.stringify(errors) }, { wait: () => {}, log: line => lines.push(line) });
+  };
+  const sent = () => readFileSync(calls, "utf8").trim().split("\n");
+  const lost = `Put "https://registry.cloudflare.com/v2/${account}/${imageName}/blobs/uploads/1?_state=example-state": write: connection reset by peer`;
+
+  let lines = [];
+  await push([lost], lines);
+  assert.deepEqual(sent(), Array(2).fill(`containers push ${imageName}:${sha}`));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /connection reset by peer/);
+  assert.ok(![account, "example-state"].some(value => lines[0].includes(value)));
+
+  lines = [];
+  await assert.rejects(push(["unauthorized: authentication required"], lines), /child output withheld/);
+  assert.equal(sent().length, 1);
+  assert.deepEqual(lines, []);
 });

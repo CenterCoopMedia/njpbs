@@ -2,8 +2,8 @@
 
 For production, `publisher-image.yml` builds the exact main commit after its `CI/ci` result
 succeeds. It prepares the committed source with its locked dependencies, then
-uses `wrangler containers build --push --tag njpbs-cms-publisher:<SHA>`.
-The command follows Cloudflare's [image management documentation](https://developers.cloudflare.com/containers/guides/image-management/).
+runs `wrangler containers build --tag njpbs-cms-publisher:<SHA>`, then `wrangler containers push`.
+A push that loses its connection is sent again without a new build. The commands follow Cloudflare's [image management documentation](https://developers.cloudflare.com/containers/guides/image-management/).
 It performs no publisher deployment. Concurrent runs for a SHA serialize;
 reruns read and reuse its registry digest before considering a build. A failed
 registry lookup stops the run; only a missing manifest permits a push.

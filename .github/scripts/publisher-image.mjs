@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { requireReleaseSource } from "./require-release-source.mjs";
 import { developmentCi, requireMainCi } from "./require-main-ci.mjs";
 import { failureText, faultCause, faultKind, faultLine, httpFault, providerCall } from "../../scripts/lib/provider-call.mjs";
+import { repeatNetworkFault } from "../../scripts/lib/network-fault.mjs";
 import { repositoryMatches, workflowMatches } from "../../scripts/lib/repository-identity.mjs";
 import { deploymentInputFingerprint, productionDeploymentInputs, readDeploymentManifest } from "../../scripts/render-development-config.mjs";
 import targets from "../../functions/lib/publication-target.js";
@@ -229,9 +230,14 @@ function command(executable, args, options = {}) {
     return execFileSync(executable, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, ...options });
   } catch (error) {
     // Child errors can retain credential-bearing output. Never print the error object.
-    throw new ImageRefusal(`Publisher image command failed (exit ${Number.isInteger(error.status) ? error.status : "unknown"}); child output withheld`);
+    // `output` only decides whether a push is repeated; the repeat line passes faultLine, which withholds secrets.
+    throw Object.assign(new ImageRefusal(`Publisher image command failed (exit ${Number.isInteger(error.status) ? error.status : "unknown"}); child output withheld`), { output: error.stderr });
   }
 }
+
+// The registry keeps the layers that landed, so a push that lost its connection is sent again without a new build.
+export const pushImage = (wrangler, tag, env, options) =>
+  repeatNetworkFault("Publisher image push", () => command(process.execPath, [wrangler, "containers", "push", tag], { env }), options);
 
 async function main(mode, env = process.env) {
   const sha = env.SOURCE_SHA, checkout = process.cwd();
@@ -281,9 +287,7 @@ async function main(mode, env = process.env) {
     const inputFingerprint = command("docker", ["image", "inspect", "--format", `{{index .Config.Labels "${inputLabel}"}}`, `${imageName}:${sha}`]).trim();
     const image = await publishImage({ sha, account, imageName, inputFingerprint,
       lookup: async ref => (await registryReader(account, env.CLOUDFLARE_API_TOKEN, imageName))(ref),
-      build: tag => command(process.execPath, ["publisher/node_modules/wrangler/bin/wrangler.js", "containers", "push", tag], {
-        env: { ...env, CLOUDFLARE_ACCOUNT_ID: account },
-      }),
+      build: tag => pushImage("publisher/node_modules/wrangler/bin/wrangler.js", tag, { ...env, CLOUDFLARE_ACCOUNT_ID: account }),
     });
     writeFileSync(metadataPath, bytes({ variables: { CLOUDFLARE_ACCOUNT_ID: account } }), { mode: 0o600 });
     writeReceipt(image, inputFingerprint);
@@ -292,9 +296,11 @@ async function main(mode, env = process.env) {
     if (!/^[a-f0-9]{32}$/.test(account ?? "") || !env.CLOUDFLARE_API_TOKEN) throw new ImageRefusal("Registry configuration missing");
     const image = await publishImage({ sha, account, imageName, inputFingerprint: prepared.inputFingerprint,
       lookup: async ref => (await registryReader(account, env.CLOUDFLARE_API_TOKEN, imageName))(ref),
-      build: tag => command(process.execPath, [prepared.wrangler, "containers", "build", prepared.directory, "--push", "--tag", tag], {
-        env: { ...env, CLOUDFLARE_ACCOUNT_ID: account },
-      }),
+      build: tag => {
+        const wranglerEnv = { ...env, CLOUDFLARE_ACCOUNT_ID: account };
+        command(process.execPath, [prepared.wrangler, "containers", "build", prepared.directory, "--tag", tag], { env: wranglerEnv });
+        return pushImage(prepared.wrangler, tag, wranglerEnv);
+      },
     });
     const config = productionConfig(source(), targetSource(json(prepared.configPath), target), { checkout, sha, image, target, variables: prepared.variables });
     writeReceipt(image, prepared.inputFingerprint, config);
