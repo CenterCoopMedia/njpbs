@@ -2728,7 +2728,11 @@
 }
 .data-hub--composed .cms-page__blocks[data-cms-page-blocks] {
   gap: var(--space-8);
-  padding-block: 0 var(--space-8);
+  padding-block: var(--space-8);
+}
+.data-hub--composed
+  .cms-page__blocks[data-cms-page-blocks]:has(> :first-child > [data-data-hub-section="introduction"]) {
+  padding-block-start: 0;
 }
 .data-hub--composed :is(.summary, .explore) {
   padding: 0;
