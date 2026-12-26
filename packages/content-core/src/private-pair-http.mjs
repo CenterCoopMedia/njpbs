@@ -24,12 +24,12 @@ export function privatePairReaderCapabilities(commitSha) {
     schemaVersion: 1,
     rendererSha: commitSha,
     post: {
-      dataFigureVersion: 1,
+      dataFigureVersion: 2,
       electionResultsVersion: 3,
       liveBlogVersion: 1,
       spanishPostVersion: 1,
     },
-    page: { dataFigureVersion: 1, electionResultsVersion: 3, dataHubReportingVersion: 1, dataHubCompositionVersion: 1 },
+    page: { dataFigureVersion: 2, electionResultsVersion: 3, dataHubReportingVersion: 1, dataHubCompositionVersion: 1 },
     record: {
       families: ["programs", "events"],
       terminalOwner: { schemaVersion: 1, transport: "public-context-no-build-v1", rendererSha: commitSha },

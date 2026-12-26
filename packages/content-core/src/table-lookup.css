@@ -44,8 +44,12 @@
 .cms-data-figure .table-lookup__card tbody td:nth-child(2) {
   font-weight: 700;
 }
-/* On a phone the name of each number takes its own line, so large amounts and long titles fit. */
+/* On a phone the button goes under the field, so a town and its county fit. The name of each number takes its own line, so
+   large amounts and long titles fit. */
 @container (max-width: 30rem) {
+  .table-lookup .lookup-search :is(input, button) {
+    flex-basis: 100%;
+  }
   .cms-data-figure .table-lookup__card :is(caption, thead, tbody) {
     display: block;
   }

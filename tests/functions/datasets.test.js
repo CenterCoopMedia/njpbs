@@ -352,14 +352,14 @@ describe("dataset HTTP/Auth/Firestore boundary", () => {
     expect(listed.body.datasets.find((item) => item.id === record.id)).toMatchObject({ kind: "table" });
     expect((await reader.readDatasetList({ firestore: db })).datasets.map((item) => item.id)).not.toContain(record.id);
     const figure = await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } }, contributor);
-    expect(figure).toMatchObject({ status: 409, body: { error: expect.stringContaining("is a table") } });
+    expect(figure).toMatchObject({ status: 200, body: { figure: { kind: "table", rows: datasetTable().rows } } });
     // A page can hold it as a lookup. A step of a story has no room for a search.
     const placed = { datasetId: record.id, version: { mode: "latestApproved" }, display: "expanded" };
     const freeze = (blocks) => db.runTransaction((transaction) =>
       dependencies.resolveDatasetFiguresInTransaction({ firestore: db, transaction, snapshot: { blocks } }));
     const block = { id: "tax", type: "data_figure", order: 0, visible: true, data: placed };
     const [frozen] = (await freeze([block])).datasetFigures.releases;
-    expect(frozen).toMatchObject({ kind: "table", datasetId: record.id, rows: datasetTable().rows });
+    expect(frozen).toEqual(figure.body.figure);
     for (const field of ["upload", "changeNote", "release"]) expect(frozen).not.toHaveProperty(field);
     const step = { text: "Taxes", assetId: "", alt: "", caption: "", figure: placed };
     await expect(freeze([{ id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [step] } }])).rejects.toThrow("is a table");

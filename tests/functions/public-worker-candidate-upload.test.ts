@@ -111,7 +111,7 @@ const DEFAULT_VARIABLES = {
   NO_BUILD_POST_FAMILIES: "posts",
   NO_BUILD_POST_RENDERER_SHA: COMMIT_SHA,
   NO_BUILD_PAGE_RENDERER_SHA: COMMIT_SHA,
-  DATA_FIGURE_VERSION: "1",
+  DATA_FIGURE_VERSION: "2",
   ELECTION_RESULTS_VERSION: "0",
   LIVE_BLOG_VERSION: "0",
   SPANISH_POST_VERSION: "0",
@@ -119,7 +119,7 @@ const DEFAULT_VARIABLES = {
   DATA_HUB_PUBLIC: "0",
 };
 const FAMILY_CAPABILITY = { schemaVersion: 2, families: ["posts"], enabled: true,
-  rendererSha: COMMIT_SHA, authoritative: true, dataFigureVersion: 1 };
+  rendererSha: COMMIT_SHA, authoritative: true, dataFigureVersion: 2 };
 const PILOT_ENVIRONMENT = {
   NO_BUILD_POST_ENABLED: "true",
   NO_BUILD_POST_ID: "pilot-post",
@@ -388,7 +388,7 @@ describe("public Worker candidate upload orchestration", () => {
     ]));
     expect(upload?.filter((_, index) => upload[index - 1] === "--var")).toEqual([
       `NO_BUILD_RECORD_RENDERER_SHA:${COMMIT_SHA}`, "NO_BUILD_POST_FAMILIES:posts", `NO_BUILD_POST_RENDERER_SHA:${COMMIT_SHA}`,
-      `NO_BUILD_PAGE_RENDERER_SHA:${COMMIT_SHA}`, "DATA_FIGURE_VERSION:1", "ELECTION_RESULTS_VERSION:0", "LIVE_BLOG_VERSION:0", "SPANISH_POST_VERSION:0", "SPOTLIGHT_ROUTE_VERSION:0", "DATA_HUB_PUBLIC:0", "DATA_HUB_COMPOSITION_VERSION:0",
+      `NO_BUILD_PAGE_RENDERER_SHA:${COMMIT_SHA}`, "DATA_FIGURE_VERSION:2", "ELECTION_RESULTS_VERSION:0", "LIVE_BLOG_VERSION:0", "SPANISH_POST_VERSION:0", "SPOTLIGHT_ROUTE_VERSION:0", "DATA_HUB_PUBLIC:0", "DATA_HUB_COMPOSITION_VERSION:0",
     ]);
     expect(upload?.[upload.indexOf("--assets") + 1]).toBe(prepared.distDirectory);
     expect(candidate.noBuildPost).toEqual(FAMILY_CAPABILITY);
@@ -475,7 +475,7 @@ describe("public Worker candidate upload orchestration", () => {
     const upload = wrangler.commands.find(args => args[1] === "upload")!;
     expect(upload.filter((_, index) => upload[index - 1] === "--var")).toEqual([
       `NO_BUILD_RECORD_RENDERER_SHA:${COMMIT_SHA}`, "NO_BUILD_POST_FAMILIES:posts", `NO_BUILD_POST_RENDERER_SHA:${COMMIT_SHA}`,
-      `NO_BUILD_PAGE_RENDERER_SHA:${COMMIT_SHA}`, "DATA_FIGURE_VERSION:1", "ELECTION_RESULTS_VERSION:0", "LIVE_BLOG_VERSION:0", "SPANISH_POST_VERSION:0", "SPOTLIGHT_ROUTE_VERSION:0", "DATA_HUB_PUBLIC:0", "DATA_HUB_COMPOSITION_VERSION:0",
+      `NO_BUILD_PAGE_RENDERER_SHA:${COMMIT_SHA}`, "DATA_FIGURE_VERSION:2", "ELECTION_RESULTS_VERSION:0", "LIVE_BLOG_VERSION:0", "SPANISH_POST_VERSION:0", "SPOTLIGHT_ROUTE_VERSION:0", "DATA_HUB_PUBLIC:0", "DATA_HUB_COMPOSITION_VERSION:0",
     ]);
   });
 
@@ -518,7 +518,7 @@ describe("public Worker candidate upload orchestration", () => {
     const upload = wrangler.commands.find(args => args[1] === "upload")!;
     expect(upload.filter((_, index) => upload[index - 1] === "--var")).toEqual([
       `NO_BUILD_RECORD_RENDERER_SHA:${COMMIT_SHA}`, "NO_BUILD_POST_FAMILIES:posts", `NO_BUILD_POST_RENDERER_SHA:${COMMIT_SHA}`,
-      `NO_BUILD_PAGE_RENDERER_SHA:${COMMIT_SHA}`, "DATA_FIGURE_VERSION:1", "ELECTION_RESULTS_VERSION:0", "LIVE_BLOG_VERSION:0", "SPANISH_POST_VERSION:0", "SPOTLIGHT_ROUTE_VERSION:0", "DATA_HUB_PUBLIC:0", "DATA_HUB_COMPOSITION_VERSION:0",
+      `NO_BUILD_PAGE_RENDERER_SHA:${COMMIT_SHA}`, "DATA_FIGURE_VERSION:2", "ELECTION_RESULTS_VERSION:0", "LIVE_BLOG_VERSION:0", "SPANISH_POST_VERSION:0", "SPOTLIGHT_ROUTE_VERSION:0", "DATA_HUB_PUBLIC:0", "DATA_HUB_COMPOSITION_VERSION:0",
     ]);
     const stored = await db.doc(`system/publicDeployment/buildBatches/${candidate.buildBatchId}/candidates/worker`).get();
     expect(stored.data()?.noBuildPost).toEqual(candidate.noBuildPost);
@@ -690,7 +690,7 @@ it("retains immutable Page capability from the uploaded version in the durable c
     NO_BUILD_PAGE_RENDERER_SHA: COMMIT_SHA } });
   const result = await uploadPublicWorkerCandidate({ ...prepared, firestore: db, runCommand: wrangler.runCommand });
   const expected = { schemaVersion: 1, rendererSha: COMMIT_SHA, enabled: true, authoritative: true,
-    dataFigureVersion: 1 };
+    dataFigureVersion: 2 };
   expect(result.noBuildPage).toEqual(expected);
   const stored = await db.doc("system/publicDeployment/buildBatches/build-page-upload/candidates/worker").get();
   expect(stored.data()?.noBuildPage).toEqual(expected);

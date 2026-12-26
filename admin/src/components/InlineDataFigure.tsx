@@ -3,19 +3,18 @@ import {
   DATA_FIGURE_PARTS,
   FIGURE_EMBED_SIZES,
   isDataFigureData,
+  isTableFigure,
   MAX_FIGURE_HEADING,
   MAX_FIGURE_INTRODUCTION,
   withFigureOption,
   type DataFigureData,
   type DataFigureOptions,
-  type DatasetPublicProjection,
   type FigureEmbedSize,
+  type PublicFigureRelease,
 } from "../../../packages/content-core/src/data-figure";
-import {
-  formatDatasetValue,
-  isDatasetPublicProjection,
-  renderDataFigure,
-} from "../../../packages/content-core/src/data-figure-render";
+import { formatDatasetValue } from "../../../packages/content-core/src/data-figure-render";
+import { isPublicFigureRelease, renderDatasetFigure } from "../../../packages/content-core/src/dataset-figures";
+import { installTableLookupControls } from "../../../packages/content-core/src/table-lookup-controls";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { AdminBlock } from "../lib/block-factory";
 import { datasetApi, type DatasetApi } from "../lib/datasets";
@@ -27,6 +26,8 @@ import { DatasetPickerDialog, type DataFigureDatasetApi } from "./DatasetPickerD
 import { PluginEmbedPreview } from "./PluginEmbedPreview";
 import { Button, Select, Textarea, TextInput } from "./ui/Primitives";
 import "../../../packages/content-core/src/data-figure.css";
+import "../../../packages/content-core/src/lookup-search.css";
+import "../../../packages/content-core/src/table-lookup.css";
 import "../styles/dataset-figures.css";
 import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 import { focusIsLost } from "../lib/focus-lost";
@@ -43,6 +44,8 @@ const SWITCH_LABELS = {
   method: "Method note",
   downloads: "Download line",
 };
+/** A table always has its search, card and full list. */
+const TABLE_SWITCHES: (keyof typeof SWITCH_LABELS)[] = ["method", "downloads"];
 
 /** The figure with another box height for its plugin chart. Medium leaves no field. */
 function withEmbedSize(data: DataFigureData, size: FigureEmbedSize): DataFigureData {
@@ -56,12 +59,14 @@ function FigureOptions({
   id,
   data,
   label,
+  table,
   readOnly,
   onChange,
 }: {
   id: string;
   data: DataFigureData;
   label: string;
+  table: boolean;
   readOnly: boolean;
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
 }) {
@@ -94,21 +99,23 @@ function FigureOptions({
             </Select>
           </label>
         ) : null}
-        <label className="dataset-figure-more__field" htmlFor={`${id}-figure-only`}>
-          <span>Show</span>
-          <Select
-            id={`${id}-figure-only`}
-            value={options.only ?? ""}
-            onChange={(event) => set("only", event.currentTarget.value as DataFigureOptions["only"] | "")}
-          >
-            <option value="">Number, chart and table</option>
-            {DATA_FIGURE_PARTS.map((part) => (
-              <option key={part} value={part}>
-                {PART_LABELS[part]}
-              </option>
-            ))}
-          </Select>
-        </label>
+        {table ? null : (
+          <label className="dataset-figure-more__field" htmlFor={`${id}-figure-only`}>
+            <span>Show</span>
+            <Select
+              id={`${id}-figure-only`}
+              value={options.only ?? ""}
+              onChange={(event) => set("only", event.currentTarget.value as DataFigureOptions["only"] | "")}
+            >
+              <option value="">Number, chart and table</option>
+              {DATA_FIGURE_PARTS.map((part) => (
+                <option key={part} value={part}>
+                  {PART_LABELS[part]}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <label className="dataset-figure-more__field" htmlFor={`${id}-figure-heading`}>
           <span>Heading</span>
           <TextInput
@@ -130,7 +137,7 @@ function FigureOptions({
           />
         </label>
         <div className="dataset-figure-more__switches" role="group" aria-label="Parts of the figure">
-          {(Object.keys(SWITCH_LABELS) as (keyof typeof SWITCH_LABELS)[]).map((key) => (
+          {(table ? TABLE_SWITCHES : (Object.keys(SWITCH_LABELS) as (keyof typeof SWITCH_LABELS)[])).map((key) => (
             <label key={key}>
               <input
                 type="checkbox"
@@ -142,7 +149,9 @@ function FigureOptions({
           ))}
         </div>
         <p className="field-hint">
-          The source and dates always show. The Data Hub draws its own figures and does not use these options for them.
+          {table
+            ? "The search, the full list, the source and the dates always show."
+            : "The source and dates always show. The Data Hub draws its own figures and does not use these options for them."}
         </p>
       </EditorReadOnlyBoundary>
     </details>
@@ -154,6 +163,7 @@ export function InlineDataFigure({
   onChange,
   readOnly = false,
   generatedHeadingLevel = 2,
+  tables = true,
   api: suppliedApi,
   principal: suppliedPrincipal,
   getIdToken: suppliedGetIdToken,
@@ -164,6 +174,8 @@ export function InlineDataFigure({
   onChange: (data: Record<string, unknown>, discrete?: boolean) => void;
   readOnly?: boolean;
   generatedHeadingLevel?: number;
+  /** False in a step of a scroll story, which has no room for a table with a search. */
+  tables?: boolean;
   api?: DataFigureDatasetApi;
   principal?: Principal;
   getIdToken?: () => Promise<string>;
@@ -179,13 +191,13 @@ export function InlineDataFigure({
   const datasetId = data?.datasetId ?? "";
   const versionMode = data?.version.mode ?? "pinned";
   const releaseId = data?.version.mode === "pinned" ? data.version.releaseId : "";
-  const [projection, setProjection] = useState<DatasetPublicProjection | null>(null);
+  const [projection, setProjection] = useState<PublicFigureRelease | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [retry, setRetry] = useState(0);
-  const selectedProjection = useRef<DatasetPublicProjection | null>(null);
+  const selectedProjection = useRef<PublicFigureRelease | null>(null);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
   const pinnedVersion = useRef<HTMLInputElement>(null);
   const latestVersion = useRef<HTMLInputElement>(null);
@@ -193,6 +205,7 @@ export function InlineDataFigure({
   const focusAfterLoad = useRef<"library" | "pinned" | "latest" | "chart" | "retry" | null>(null);
   const surface = useRef<HTMLElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
+  const previewBox = useRef<HTMLDivElement>(null);
 
   // A failed list leaves the Boardwalk chart as the only choice, and a chosen plugin chart stays chosen.
   useEffect(() => {
@@ -239,7 +252,7 @@ export function InlineDataFigure({
       .then((result) => {
         if (!current) return;
         if (
-          !isDatasetPublicProjection(result) ||
+          !isPublicFigureRelease(result) ||
           result.datasetId !== datasetId ||
           (version.mode === "pinned" && result.releaseId !== version.releaseId)
         ) {
@@ -282,13 +295,16 @@ export function InlineDataFigure({
     (versionMode === "latestApproved" || projection.releaseId === releaseId)
       ? projection
       : null;
-  const resolvedLabel = matchingProjection && !loading && !error ? matchingProjection.release.label : null;
+  const table = isTableFigure(matchingProjection) ? matchingProjection : null;
+  const measure = matchingProjection && !isTableFigure(matchingProjection) ? matchingProjection : null;
+  const shown = table ?? measure?.release;
+  const resolvedLabel = shown && !loading && !error ? shown.label : null;
   useEffect(() => {
     onResolvedLabel?.(resolvedLabel);
     return () => onResolvedLabel?.(null);
   }, [onResolvedLabel, resolvedLabel]);
 
-  function select(next: DatasetPublicProjection) {
+  function select(next: PublicFigureRelease) {
     // A new figure follows the latest approved release. A figure that has a dataset keeps its choice.
     const version: DataFigureData["version"] =
       datasetId && versionMode === "pinned"
@@ -323,7 +339,7 @@ export function InlineDataFigure({
     setError("");
     try {
       const next = await connectedApi.figure({ id, version: { mode: "latestApproved" } });
-      if (!isDatasetPublicProjection(next) || next.datasetId !== id)
+      if (!isPublicFigureRelease(next) || next.datasetId !== id)
         throw new Error("The approved dataset response did not match this selection.");
       select(next);
     } catch (error) {
@@ -332,6 +348,11 @@ export function InlineDataFigure({
       setLoading(false);
     }
   }
+
+  // The search works in the preview, so staff can check a town before readers do.
+  useEffect(() => {
+    if (previewBox.current) installTableLookupControls(previewBox.current, { address: false });
+  });
 
   if (!data)
     return (
@@ -345,7 +366,7 @@ export function InlineDataFigure({
   // The plugin's chart has its own preview below: the public address shows nothing before the data is public.
   const preview =
     matchingProjection && isDataFigureData(data, true)
-      ? renderDataFigure(block.id, data, matchingProjection, generatedHeadingLevel, publicSiteOrigin).replace(
+      ? renderDatasetFigure(block.id, data, matchingProjection, generatedHeadingLevel, publicSiteOrigin).replace(
           /<iframe[^>]*><\/iframe>/,
           "<p><strong>The plugin's chart shows here.</strong></p>",
         )
@@ -369,7 +390,7 @@ export function InlineDataFigure({
       true,
     );
   };
-  const ready = projection && matchingProjection && !loading && !error;
+  const ready = projection && shown && !loading && !error;
   return (
     <section ref={surface} tabIndex={-1} className="inline-block-surface inline-data-figure" aria-label="Data figure">
       {!datasetId ? (
@@ -419,20 +440,22 @@ export function InlineDataFigure({
         <div className="dataset-figure-summary">
           <div>
             <p>
-              <strong>{projection.release.label}</strong>
+              <strong>{shown.label}</strong>
             </p>
             <p className="dataset-figure-summary__value">
-              {formatDatasetValue(projection.release.value, projection.release.unit)}
+              {measure
+                ? formatDatasetValue(measure.release.value, measure.release.unit)
+                : `Table with ${table!.rows.length.toLocaleString("en-US")} rows`}
             </p>
           </div>
           <dl>
             <div>
               <dt>Period</dt>
-              <dd>{projection.release.period.label}</dd>
+              <dd>{shown.period.label}</dd>
             </div>
             <div>
               <dt>Source</dt>
-              <dd>{projection.release.source.publisher}</dd>
+              <dd>{shown.source.publisher}</dd>
             </div>
             <div>
               <dt>Approval</dt>
@@ -464,10 +487,10 @@ export function InlineDataFigure({
               </label>
             </EditorReadOnlyBoundary>
           ) : null}
-          {data.embed && chosen && chartShows ? (
+          {measure && data.embed && chosen && chartShows ? (
             <PluginEmbedPreview
               embed={chosen}
-              projection={projection}
+              projection={measure}
               size={data.embed.size}
               onSize={readOnly ? undefined : (size) => onChange({ ...withEmbedSize(data, size) }, true)}
             />
@@ -513,39 +536,43 @@ export function InlineDataFigure({
                 <p className="field-hint">A plugin's chart always shows the latest approved release.</p>
               ) : null}
             </EditorReadOnlyBoundary>
-            <EditorReadOnlyBoundary readOnly={readOnly}>
-              <legend>Display</legend>
-              <label>
-                <input
-                  type="radio"
-                  name={`data-figure-display-${block.id}`}
-                  disabled={Boolean(data.options?.only)}
-                  checked={data.display === "compact"}
-                  onChange={() => onChange({ ...data, display: "compact" }, true)}
-                />
-                <span>Compact</span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name={`data-figure-display-${block.id}`}
-                  disabled={Boolean(data.options?.only)}
-                  checked={data.display === "expanded"}
-                  onChange={() => onChange({ ...data, display: "expanded" }, true)}
-                />
-                <span>Expanded</span>
-              </label>
-              {data.options?.only ? (
-                <p className="field-hint">This choice applies when the figure shows all its parts.</p>
-              ) : null}
-            </EditorReadOnlyBoundary>
+            {/* A table has one display. */}
+            {table ? null : (
+              <EditorReadOnlyBoundary readOnly={readOnly}>
+                <legend>Display</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name={`data-figure-display-${block.id}`}
+                    disabled={Boolean(data.options?.only)}
+                    checked={data.display === "compact"}
+                    onChange={() => onChange({ ...data, display: "compact" }, true)}
+                  />
+                  <span>Compact</span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name={`data-figure-display-${block.id}`}
+                    disabled={Boolean(data.options?.only)}
+                    checked={data.display === "expanded"}
+                    onChange={() => onChange({ ...data, display: "expanded" }, true)}
+                  />
+                  <span>Expanded</span>
+                </label>
+                {data.options?.only ? (
+                  <p className="field-hint">This choice applies when the figure shows all its parts.</p>
+                ) : null}
+              </EditorReadOnlyBoundary>
+            )}
           </div>
           <FigureOptions
             // A figure with options opens them, so a hidden part has a visible cause.
             key={block.id}
             id={block.id}
             data={data}
-            label={projection.release.label}
+            label={shown.label}
+            table={Boolean(table)}
             readOnly={readOnly}
             onChange={onChange}
           />
@@ -553,7 +580,12 @@ export function InlineDataFigure({
             Shared values change in the dataset. This block keeps only the dataset and the choices above.
           </p>
           <div
+            // A Post keeps its blocks in a form, and a browser drops a form that it reads inside another one. A new
+            // element is filled before it joins the page, so the search of a table keeps its own form.
+            key={preview}
+            ref={previewBox}
             className="dataset-figure-preview"
+            data-readonly-allowed
             role="group"
             aria-label="Data figure preview"
             dangerouslySetInnerHTML={{ __html: preview }}
@@ -563,6 +595,7 @@ export function InlineDataFigure({
       {supportsFigure(connectedApi) ? (
         <DatasetPickerDialog
           api={connectedApi}
+          tables={tables}
           open={pickerOpen}
           selectedId={datasetId || undefined}
           onClose={() => setPickerOpen(false)}
@@ -572,6 +605,7 @@ export function InlineDataFigure({
       {libraryOpen && supportsFigure(connectedApi) && principal ? (
         <DatasetLibraryDialog
           api={connectedApi}
+          tables={tables}
           principal={principal}
           selectedId={datasetId || undefined}
           onClose={() => {

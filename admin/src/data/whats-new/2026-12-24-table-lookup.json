@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "new",
+  "title": "Let readers find their town in a table",
+  "body": "A data figure can now show a table dataset. Readers type the name of their town or district and see its numbers beside the county and the state. The full list stays below, closed. Select Add, Data figure, then Choose dataset, and choose the table. The search works in the preview, so you can check a town before you publish.",
+  "prs": []
+}

@@ -23,7 +23,7 @@ const CONTROLS =
   'button, input, select, textarea, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], ' +
   '[role="menuitem"], [role="option"], [role="slider"], [role="tab"], [draggable="true"]';
 const MARK = "data-readonly-set";
-// A control that only reads (retrying a failed load, for instance) opts out of the lock.
+// A control that only reads (retrying a failed load, or the search in a preview) opts out of the lock.
 const ALLOWED = "[data-readonly-allowed]";
 const PASS_KEYS = new Set(["Tab", "Escape", "Shift", "Control", "Alt", "Meta"]);
 const POINTER = new Set(["click", "auxclick", "dblclick", "pointerdown", "mousedown"]);
@@ -62,13 +62,13 @@ function unlock(root: Element) {
 // keep caret movement, selection and copying; other controls keep focus.
 function guard(event: Event) {
   const target = event.target;
-  if (!(target instanceof Element)) return;
+  if (!(target instanceof Element) || target.closest(ALLOWED)) return;
   const text = target.closest(TEXT_FIELDS);
   const control = target.closest(CONTROLS);
   const interaction = event.type === "keydown" || POINTER.has(event.type);
   // Clicks and keys on content that is not a control (selecting a block to see its
   // details, for instance) reach their handlers, as they did under a disabled fieldset.
-  if (interaction && (!control || control.closest(ALLOWED))) return;
+  if (interaction && !control) return;
   if (event.type === "keydown") {
     const key = (event as KeyboardEvent).key;
     if (PASS_KEYS.has(key)) return;

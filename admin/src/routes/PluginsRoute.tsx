@@ -50,7 +50,7 @@ import type { DatasetPoint, DatasetUnit } from "../../../packages/content-core/s
 import { AP_MONTHS } from "../../../packages/content-core/src/editorial-date-format";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { PLUGIN_AUTHOR_PROVIDERS, type PluginAuthorProvider } from "../../../packages/content-core/src/plugin-review";
-import type { DatasetPublicProjection } from "../../../packages/content-core/src/data-figure";
+import { isTableFigure, type DatasetPublicProjection } from "../../../packages/content-core/src/data-figure";
 import { PluginEmbedPreview } from "../components/PluginEmbedPreview";
 import { contentPagesPath, figureChoiceFor, guidePath, pluginDatasetPath, pluginsPath } from "../lib/routes";
 import {
@@ -2079,7 +2079,11 @@ function PluginEmbedRow({
     datasetApi(getIdToken)
       .figure({ id: datasetId, version: { mode: "latestApproved" } })
       .then(
-        (figure) => current && setProjection(figure),
+        (figure) => {
+          if (!current) return;
+          // A plugin draws one measure. No preview is right for a table.
+          setProjection(isTableFigure(figure) ? null : figure);
+        },
         (cause) => {
           if (!current) return;
           setProjection(null);

@@ -74,8 +74,8 @@ describe("a table dataset as a figure", () => {
     expect(caption()).toBe("Your town beside New Jersey");
     expect(card()).toEqual([
       ["", "Town", "County", "New Jersey"],
-      ["Average tax", "", "", "$10,570"],
-      ["Average value", "", "", "$405,153"],
+      ["Average tax", "–", "–", "$10,570"],
+      ["Average value", "–", "–", "$405,153"],
     ]);
     expect(text(".cms-data-figure__source")).toEqual(["Source: Example agency, Synthetic tax table"]);
   });

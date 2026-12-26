@@ -65,6 +65,7 @@ export function DatasetLibraryDialog({
   onClose,
   onBack,
   onSelect,
+  tables = false,
   onOpenRecord,
   guardNavigation = false,
 }: {
@@ -75,6 +76,8 @@ export function DatasetLibraryDialog({
   loadSample?: () => Promise<PluginDatasetSample>;
   onClose: () => void;
   onSelect?: (id: string) => void;
+  /** Whether the figure under this window can show a table. */
+  tables?: boolean;
   onBack?: () => void;
   onOpenRecord?: (id: string) => void;
   guardNavigation?: boolean;
@@ -734,7 +737,7 @@ export function DatasetLibraryDialog({
                   >
                     {item.canEdit ? "Edit dataset" : "View dataset"}
                   </Button>
-                  {onSelect && item.approvedReleaseId && !item.archived && item.kind !== "table" ? (
+                  {onSelect && item.approvedReleaseId && !item.archived && (tables || item.kind !== "table") ? (
                     <Button disabled={busy} onClick={() => onSelect(item.id)}>
                       Choose
                     </Button>
@@ -766,7 +769,7 @@ export function DatasetLibraryDialog({
                 <Button ref={backTrigger} disabled={busy} onClick={back}>
                   Back to datasets
                 </Button>
-                {onSelect && record?.approvedReleaseId && !record.archived && !isTableRelease(release) ? (
+                {onSelect && record?.approvedReleaseId && !record.archived && (tables || !isTableRelease(release)) ? (
                   <Button disabled={busy || dirty} onClick={() => onSelect(record.id)}>
                     Choose this dataset
                   </Button>
@@ -845,13 +848,7 @@ export function DatasetLibraryDialog({
                 {record?.state !== "approved" && !unsaved ? ` Approval updates ${useCount} of them.` : ""}
               </p>
             ) : (
-              <p className="dataset-use-summary">
-                {!isTableRelease(release)
-                  ? "No published figures use this record."
-                  : record?.approvedReleaseId
-                    ? "This table is ready for a lookup on a page. No page shows it yet."
-                    : "No page shows this table yet."}
-              </p>
+              <p className="dataset-use-summary">No published figures use this record.</p>
             )}
             {refresh ? (
               <InlineMessage

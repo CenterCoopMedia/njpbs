@@ -1,31 +1,41 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { DataFigureVersion, DatasetPublicProjection } from "../../../packages/content-core/src/data-figure";
+import {
+  isTableFigure,
+  type DataFigureVersion,
+  type DatasetPublicProjection,
+  type PublicFigureRelease,
+} from "../../../packages/content-core/src/data-figure";
 import {
   formatDatasetCoverage,
   formatDatasetDate,
   formatDatasetValue,
-  isDatasetPublicProjection,
 } from "../../../packages/content-core/src/data-figure-render";
-import { validateDatasetRelease, type DatasetRelease } from "../../../packages/content-core/src/datasets";
+import { isPublicFigureRelease } from "../../../packages/content-core/src/dataset-figures";
+import {
+  validateAnyDatasetRelease,
+  type AnyDatasetRelease,
+  type PublicTableRelease,
+} from "../../../packages/content-core/src/datasets";
 import type { DatasetApi, DatasetSummary } from "../lib/datasets";
 import { Button, StatusBadge, TextInput } from "./ui/Primitives";
 import { focusIsLost } from "../lib/focus-lost";
 
 export interface DataFigureDatasetApi extends DatasetApi {
-  figure(input: { id: string; version: DataFigureVersion }): Promise<DatasetPublicProjection>;
+  figure(input: { id: string; version: DataFigureVersion }): Promise<PublicFigureRelease>;
 }
 
 /** The values under review: an approved release, or a draft that the choice will approve. */
 interface Candidate {
-  release: DatasetRelease | DatasetPublicProjection["release"];
-  projection?: DatasetPublicProjection;
+  release: AnyDatasetRelease | DatasetPublicProjection["release"] | PublicTableRelease;
+  projection?: PublicFigureRelease;
   /** One request id for each review of a draft, so a retry cannot approve twice. */
   draft?: { id: string; baseVersion: number; requestId: string };
 }
 
-function availability(record: DatasetSummary): { available: boolean; label: string } {
+function availability(record: DatasetSummary, tables: boolean): { available: boolean; label: string } {
   if (record.archived) return { available: false, label: "Archived. This dataset cannot be selected." };
-  if (record.kind === "table") return { available: false, label: "Table. A data figure shows one measure." };
+  if (record.kind === "table" && !tables)
+    return { available: false, label: "Table. A step of a story shows one measure." };
   if (!record.approvedReleaseId) {
     return record.canApprove
       ? { available: true, label: "Draft. Your choice approves this version." }
@@ -39,14 +49,17 @@ export function DatasetPickerDialog({
   api,
   open,
   selectedId,
+  tables = false,
   onClose,
   onChoose,
 }: {
   api: DataFigureDatasetApi;
   open: boolean;
   selectedId?: string;
+  /** Whether the figure can show a table with a search. */
+  tables?: boolean;
   onClose: () => void;
-  onChoose: (projection: DatasetPublicProjection) => void;
+  onChoose: (projection: PublicFigureRelease) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -126,7 +139,7 @@ export function DatasetPickerDialog({
         const { dataset } = await api.get(record.id);
         if (sequence !== candidateRequest.current) return;
         // The server runs the same check. Here the person sees what is missing before the values.
-        validateDatasetRelease(dataset.workingRelease, { complete: true });
+        validateAnyDatasetRelease(dataset.workingRelease, { complete: true });
         setCandidate({
           release: dataset.workingRelease,
           draft: { id: dataset.id, baseVersion: dataset.version, requestId: crypto.randomUUID() },
@@ -139,12 +152,12 @@ export function DatasetPickerDialog({
       });
       if (sequence !== candidateRequest.current) return;
       if (
-        !isDatasetPublicProjection(projection) ||
+        !isPublicFigureRelease(projection) ||
         projection.datasetId !== record.id ||
         projection.releaseId !== record.approvedReleaseId
       )
         throw new Error("The approved dataset response did not match this selection.");
-      setCandidate({ release: projection.release, projection });
+      setCandidate({ release: isTableFigure(projection) ? projection : projection.release, projection });
     } catch (error) {
       if (sequence === candidateRequest.current)
         setError(error instanceof Error ? error.message : "The dataset could not be loaded.");
@@ -171,11 +184,7 @@ export function DatasetPickerDialog({
       if (!releaseId) throw new Error("The dataset was not approved. Try again.");
       const projection = await api.figure({ id: draft.id, version: { mode: "pinned", releaseId } });
       if (sequence !== candidateRequest.current) return;
-      if (
-        !isDatasetPublicProjection(projection) ||
-        projection.datasetId !== draft.id ||
-        projection.releaseId !== releaseId
-      )
+      if (!isPublicFigureRelease(projection) || projection.datasetId !== draft.id || projection.releaseId !== releaseId)
         throw new Error("The approved dataset response did not match this selection.");
       onChoose(projection);
       onClose();
@@ -227,7 +236,7 @@ export function DatasetPickerDialog({
       ) : null}
       <ul className="dataset-picker-dialog__results">
         {visible.map((record) => {
-          const status = availability(record);
+          const status = availability(record, tables);
           const statusId = `${searchId}-${record.id}-status`;
           return (
             <li key={record.id} data-selected={selectedId === record.id || undefined}>
@@ -262,7 +271,9 @@ export function DatasetPickerDialog({
             </StatusBadge>
           </div>
           <p className="dataset-picker-dialog__value">
-            {formatDatasetValue(candidate.release.value, candidate.release.unit)}
+            {"kind" in candidate.release
+              ? `Table with ${candidate.release.rows.length.toLocaleString("en-US")} rows`
+              : formatDatasetValue(candidate.release.value, candidate.release.unit)}
           </p>
           <dl>
             <div>
@@ -297,7 +308,11 @@ export function DatasetPickerDialog({
               </dd>
             </div>
           </dl>
-          <p>{candidate.release.chartText}</p>
+          <p>
+            {"kind" in candidate.release
+              ? `Numbers for each row: ${candidate.release.columns.map(({ label }) => label).join(", ")}.`
+              : candidate.release.chartText}
+          </p>
           <Button
             ref={candidateChoice}
             variant="primary"

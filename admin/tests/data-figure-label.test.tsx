@@ -9,6 +9,9 @@ import { outlineSummary } from "../src/lib/content-outline";
 import type { DatasetApi } from "../src/lib/datasets";
 import type { AdminBlock } from "../src/lib/block-factory";
 import type { DatasetPublicProjection } from "../../packages/content-core/src/data-figure";
+import { publicTableRelease } from "../../packages/content-core/src/datasets";
+// @ts-expect-error The shared fixture is plain JavaScript.
+import { datasetTable } from "../../tests/fixtures/dataset-table.js";
 
 const { figure, getIdToken } = vi.hoisted(() => ({ figure: vi.fn(), getIdToken: async () => "fixture-token" }));
 vi.mock("../src/lib/datasets", async importOriginal => ({
@@ -172,6 +175,78 @@ it("keeps More options closed for a standard figure and shows each choice in the
   for (const name of ["Heading", "Introduction"]) fireEvent.change(screen.getByLabelText(name), { target: { value: "" } });
   fireEvent.click(screen.getByRole("checkbox", { name: "Method note" }));
   expect(saved).not.toHaveProperty("options");
+});
+
+const table = publicTableRelease({ datasetId: id, releaseId: "wage-2026", revision: 1, digest: "a".repeat(64),
+  approvedAt: "2026-10-20T14:00:00.000Z", release: datasetTable() });
+
+it("shows a table with a search that works in the preview, and only the choices that change it", async () => {
+  figure.mockResolvedValue(structuredClone(table));
+  const onChange = vi.fn();
+  const onResolvedLabel = vi.fn();
+  const { container } = render(<InlineDataFigure block={structuredClone(block)} onChange={onChange} onResolvedLabel={onResolvedLabel} />);
+  expect(await screen.findByText("Table with 3 rows")).toBeInTheDocument();
+  expect(onResolvedLabel).toHaveBeenLastCalledWith("Synthetic tax by town");
+  expect(screen.queryByRole("radio", { name: "Compact" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Show")).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "Categories" })).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Method note" })).toBeChecked();
+  const address = location.href;
+  fireEvent.input(screen.getByLabelText("Find your town"), { target: { value: "Absecon City, Atlantic County" } });
+  expect(container.querySelector(".table-lookup__card caption")).toHaveTextContent("Absecon City, Atlantic County");
+  expect(container.querySelector(".table-lookup__card")).toHaveTextContent("$6,048");
+  // The search of the preview changes neither the block nor the address of Boardwalk.
+  expect(onChange).not.toHaveBeenCalled();
+  expect(location.href).toBe(address);
+});
+
+it("keeps the search of the preview inside a Post's form, also after a change of the block", async () => {
+  figure.mockResolvedValue(structuredClone(table));
+  const save = vi.fn((event: Event) => event.preventDefault());
+  const draw = (heading: string) => <form onSubmit={event => save(event.nativeEvent)}>
+    <InlineDataFigure block={{ ...block, data: { ...block.data, options: { heading } } }} onChange={vi.fn()} />
+  </form>;
+  const { container, rerender } = render(draw("Find your bill"));
+  await screen.findByText("Table with 3 rows");
+  rerender(draw("Find your tax bill"));
+  expect(container.querySelector(".table-lookup h2")).toHaveTextContent("Find your tax bill");
+  fireEvent.input(screen.getByLabelText("Find your town"), { target: { value: "absecon" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  expect(container.querySelector(".table-lookup__card caption")).toHaveTextContent("Absecon City, Atlantic County");
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("lets a person who cannot edit search the preview", async () => {
+  figure.mockResolvedValue(structuredClone(table));
+  const { container } = render(<EditorReadOnlyBoundary readOnly><InlineDataFigure readOnly block={structuredClone(block)} onChange={vi.fn()} /></EditorReadOnlyBoundary>);
+  await screen.findByText("Table with 3 rows");
+  const search = screen.getByLabelText("Find your town");
+  expect(search).not.toHaveAttribute("readonly");
+  expect(fireEvent(search, new InputEvent("beforeinput", { bubbles: true, cancelable: true }))).toBe(true);
+  fireEvent.input(search, { target: { value: "absecon" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show" }));
+  expect(container.querySelector(".table-lookup__card caption")).toHaveTextContent("Absecon City, Atlantic County");
+  expect(screen.getByRole("checkbox", { name: "Method note" })).toHaveAttribute("aria-disabled", "true");
+});
+
+it("lets a data figure choose a table, but not a step of a story", async () => {
+  figure.mockResolvedValue(structuredClone(table));
+  const list = vi.fn().mockResolvedValue({ datasets: [{ id, title: "Tax by town", kind: "table", state: "approved", ownerName: "Example", approvedReleaseId: "wage-2026" }], nextCursor: null });
+  const api = { figure, list } as unknown as DatasetApi;
+  const onChange = vi.fn();
+  const empty = { ...block, data: { datasetId: "", version: { mode: "latestApproved" }, display: "expanded" } };
+  render(<InlineDataFigure api={api} block={empty} onChange={onChange} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Choose dataset" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Review values" }));
+  expect(await screen.findByText("Table with 3 rows")).toBeInTheDocument();
+  expect(screen.getByText("Numbers for each row: Average tax, Average value.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Use this approved dataset" }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ datasetId: id, version: latest, display: "expanded" }, true);
+  cleanup();
+  render(<InlineDataFigure api={api} tables={false} block={empty} onChange={onChange} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Choose dataset" }));
+  expect(await screen.findByText("Table. A step of a story shows one measure.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Review values" })).toBeDisabled();
 });
 
 it("opens More options on a figure that has a choice", async () => {

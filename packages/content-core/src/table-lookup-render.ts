@@ -29,6 +29,9 @@ function cellValue(value: number | null | undefined, unit: DatasetUnit): string 
 /** "town" inside a sentence, but "LEA" stays as it is. */
 const inSentence = (label: string) => (label === label.toUpperCase() ? label : label.toLowerCase());
 
+/** A number that waits for a choice. An empty cell would look like a fault. */
+const NO_CHOICE = "–";
+
 /** The phone layout changes the display of the rows, and some browsers then drop the meaning of the table. The roles keep it. */
 function renderCard(table: PublicTableRelease, row: string): string {
   const { columns, groups, total } = table;
@@ -36,7 +39,7 @@ function renderCard(table: PublicTableRelease, row: string): string {
   const cell = (text = "") => `<td role="cell">${escapeHtml(text)}</td>`;
   const rows = columns.slice(0, CARD_COLUMNS).map(({ label, unit }, index) => {
     const state = total ? cell(shortTableValue(cellValue(total.values[index], unit))) : "";
-    return `<tr role="row"><th scope="row" role="rowheader">${escapeHtml(label)}</th>${cell()}${groups ? cell() : ""}${state}</tr>`;
+    return `<tr role="row"><th scope="row" role="rowheader">${escapeHtml(label)}</th>${cell(NO_CHOICE)}${groups ? cell(NO_CHOICE) : ""}${state}</tr>`;
   });
   const titles = heads.map((label) => `<th scope="col" role="columnheader">${escapeHtml(label)}</th>`).join("");
   return (

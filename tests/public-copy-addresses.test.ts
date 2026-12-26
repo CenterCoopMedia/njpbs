@@ -71,9 +71,9 @@ it.each([
 it("asks the origin for a name that is not in the list", async () => {
   const read = site();
   await read("/authors/");
-  for (const query of ["q=rail", "cms-code=1", "utm_source=a&member=1", "utm=1", "xutm_source=1", "by=Ann", "program=x", "all=1", "view=table", "pg=2", "referrer=x"])
+  for (const query of ["q=rail", "cms-code=1", "utm_source=a&member=1", "utm=1", "xutm_source=1", "by=Ann", "program=x", "all=1", "view=table", "pg=2", "referrer=x", "towns=1"])
     expect((await read(`/authors/?${query}`)).cache, query).toBe("BYPASS");
   for (const name of ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "mc_cid", "mc_eid", "ct", "gclid",
-    "gad_source", "gad_campaignid", "gbraid", "wbraid", "vgo_ee", "fbclid", "msclkid", "trk", "clcn", "_ga", "_gl", "__twitter_impression"])
+    "gad_source", "gad_campaignid", "gbraid", "wbraid", "vgo_ee", "fbclid", "msclkid", "trk", "clcn", "_ga", "_gl", "__twitter_impression", "town"])
     expect((await read(`/authors/?${name}=1`)).cache, name).toBe("HIT");
 });
