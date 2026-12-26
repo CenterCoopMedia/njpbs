@@ -45,7 +45,7 @@ async function readNoBuildPageProjectionInTransaction({ firestore, transaction, 
     firestore.doc(`media_assets_public/${id}`),
   ]);
   const [media, replacements] = refs.length
-    ? await Promise.all([transaction.getAll(...refs), pendingMediaReplacements(firestore, transaction)])
+    ? await Promise.all([transaction.getAll(...refs), pendingMediaReplacements(firestore, transaction, assetIds)])
     : [[], new Set()];
   let uploadedMediaReady = false;
   if (assetIds.some((_id, index) => media[index * 2]?.data()?.source === "upload")) {

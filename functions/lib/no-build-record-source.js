@@ -44,7 +44,7 @@ async function readRecordMediaInTransaction({ firestore, transaction, assetIds, 
     transaction,
     assetIds.flatMap((id) => [firestore.doc(`media_assets/${id}`), firestore.doc(`media_assets_public/${id}`)]),
   );
-  const replacements = assetIds.length ? await pendingMediaReplacements(firestore, transaction) : new Set();
+  const replacements = await pendingMediaReplacements(firestore, transaction, assetIds);
   const uploadedMediaReady = assetIds.some((_id, index) => rows[index * 2].data()?.source === "upload");
   if (uploadedMediaReady) assertMediaPublicationReady(pointer);
   const assets = new Map(

@@ -207,7 +207,7 @@ async function readJoinedRecordsInTransaction({ firestore, transaction, recordId
   const [media, replacements] = ids.length
     ? await Promise.all([
         transaction.getAll(...pairedAssetPaths(ids).map((path) => firestore.doc(path))),
-        pendingMediaReplacements(firestore, transaction),
+        pendingMediaReplacements(firestore, transaction, ids),
       ])
     : [[], new Set()];
   if (ids.some((id) => replacements.has(id))) refuse("joined media replacement is pending");

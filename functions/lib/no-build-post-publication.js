@@ -174,7 +174,7 @@ function createPostMediaReader(firestore, transaction) {
         ),
         // Public projections are compared in full.
         transaction.getAll(...missing.map((id) => firestore.doc(`media_assets_public/${id}`))),
-        pendingMediaReplacements(firestore, transaction),
+        pendingMediaReplacements(firestore, transaction, missing),
       ]);
       missing.forEach((id, index) =>
         byId.set(

@@ -99,7 +99,7 @@ async function readRoster({ firestore, transaction, recordIds, pointer, now }) {
     transaction,
     pairedAssetPaths(ids).map((path) => firestore.doc(path)),
   );
-  const replacements = ids.length ? await pendingMediaReplacements(firestore, transaction) : new Set();
+  const replacements = await pendingMediaReplacements(firestore, transaction, ids);
   let uploadedMediaReady = false;
   if (media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload"))
     try {

@@ -1,5 +1,7 @@
 "use strict";
 
+const { isReadOnlyTransaction } = require("./read-only-transaction");
+
 // One deterministic server-only document serializes binary replacement against every other
 // asset mutation.
 
@@ -29,14 +31,21 @@ function mediaReplacementRuns(snapshot) {
 
 const pendingReads = new WeakMap();
 
-/** The active claims in one transaction. The public lists can check many images in this small collection at once.
+const activeReplacementIds = (rows) => new Set(rows.filter(mediaReplacementRuns).map((row) => row.id));
+
+/** The public lists can check many images in this small collection at once.
+ * Read-write transactions check only their own images on every attempt, since Firestore retries with the same object.
  * @returns {Promise<Set<string>>} */
-function pendingMediaReplacements(firestore, transaction) {
+function pendingMediaReplacements(firestore, transaction, assetIds) {
+  if (!assetIds.length) return Promise.resolve(new Set());
+  if (!isReadOnlyTransaction(transaction)) {
+    return transaction.getAll(...assetIds.map((id) => mediaReplacementRef(firestore, id))).then(activeReplacementIds);
+  }
   let pending = pendingReads.get(transaction);
   if (!pending) {
     pending = transaction
       .get(firestore.collection(REPLACEMENTS).select("leaseExpiresAt"))
-      .then(({ docs }) => new Set(docs.filter(mediaReplacementRuns).map((row) => row.id)));
+      .then(({ docs }) => activeReplacementIds(docs));
     pendingReads.set(transaction, pending);
   }
   return pending;

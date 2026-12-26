@@ -6,6 +6,7 @@ import projection from "../../functions/lib/public-content-projection.js";
 import contract from "../../functions/lib/no-build-page-contract.js";
 import source from "../../functions/lib/no-build-page-source.js";
 import media from "../../functions/lib/media-contract.js";
+import { pendingMediaReplacements } from "../../functions/lib/media-replacement.js";
 import publicContent from "../../functions/public-content.js";
 import deployment from "../../functions/lib/public-deployment.js";
 
@@ -47,9 +48,19 @@ function database(page = snapshot(), extras = {}, projectId = "njpbs-site-dev") 
   const transaction = { get: read, getAll: async (...refs) => Promise.all(refs.map(read)) };
   const firestore = { projectId, doc: path => ({ path }),
     collection: path => ({ doc: id => ({ path: `${path}/${id}` }), select: () => ({ path, query: true }) }),
-    runTransaction: vi.fn(work => work({ ...transaction })) };
+    runTransaction: vi.fn(work => work(transaction)) };
   return { firestore, documents, reads, transaction };
 }
+
+it("reads the current replacement claim when Firestore retries a write transaction", async () => {
+  const { firestore, transaction, documents, reads } = database();
+  const path = "system/media/replacements/hero";
+  const read = () => pendingMediaReplacements(firestore, transaction, ["hero"]);
+  expect(await read()).toEqual(new Set());
+  documents[path] = { state: "pending" };
+  expect(await read()).toEqual(new Set(["hero"]));
+  expect(reads).toEqual([path, path]);
+});
 
 describe("strict Page source contract", () => {
   it("maps canonical Page ownership without accepting arbitrary paths", () => {

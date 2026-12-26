@@ -18,6 +18,9 @@
 // Transaction and fails if it changes.
 
 const READS = new Set(["get", "getAll"]);
+const READ_ONLY = Symbol("read-only transaction");
+
+const isReadOnlyTransaction = (transaction) => transaction[READ_ONLY] === true;
 
 function observeLazyStart(transaction) {
   const pending = transaction._transactionIdPromise;
@@ -28,6 +31,7 @@ function observedTransaction(transaction) {
   if (!transaction || typeof transaction !== "object") return transaction;
   return new Proxy(transaction, {
     get(target, key) {
+      if (key === READ_ONLY) return true;
       const value = Reflect.get(target, key, target);
       if (typeof value !== "function") return value;
       if (typeof key !== "string" || !READS.has(key)) return value.bind(target);
@@ -57,4 +61,4 @@ function runReadOnlyTransaction(firestore, read, options = {}) {
   });
 }
 
-module.exports = { runReadOnlyTransaction };
+module.exports = { runReadOnlyTransaction, isReadOnlyTransaction };

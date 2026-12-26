@@ -760,9 +760,10 @@ async function readPostCardReplies({
     ...card.assetIds.flatMap((id) => [firestore.doc(`media_assets/${id}`), firestore.doc(`media_assets_public/${id}`)]),
   ]);
   const uniqueRefs = [...new Map(refs.map((ref) => [ref.path, ref])).values()];
+  const assetIds = [...new Set(cards.flatMap((card) => card.assetIds))];
   const [snapshots, replacements] = await Promise.all([
     uniqueRefs.length ? readRefs(uniqueRefs) : [],
-    cards.some((card) => card.assetIds.length) ? pendingMediaReplacements(firestore, transaction) : new Set(),
+    pendingMediaReplacements(firestore, transaction, assetIds),
   ]);
   const rows = new Map(snapshots.map((snapshot) => [snapshot.ref.path, snapshot]));
   const uploadedMedia = cards.some((card) =>
