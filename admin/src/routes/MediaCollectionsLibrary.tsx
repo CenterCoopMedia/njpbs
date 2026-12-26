@@ -77,6 +77,7 @@ import {
 } from "../lib/upload-collections";
 import { routeChosenFiles } from "../lib/upload-router";
 import { focusAfterReply } from "../lib/focus-after-reply";
+import { focusIsLost } from "../lib/focus-lost";
 import { MediaCollectionItems } from "./MediaCollectionItems";
 import { CollectionAudienceBadge, MediaCollectionCards } from "./MediaCollectionCards";
 import { CollectionDestinationDialog } from "../components/media/CollectionDestinationDialog";
@@ -829,6 +830,7 @@ export function MediaCollectionsLibrary({
         clearOpened();
       syncEditForm(page.collection);
       setDetailMoreError("");
+      return page.collection.version;
     } catch (error) {
       if (generation.current === current) {
         const message =
@@ -1494,9 +1496,19 @@ export function MediaCollectionsLibrary({
     if (editPending) return;
     const view = viewIdentity.current;
     const account = accountGeneration.current;
+    const trigger = document.activeElement;
     setEditPending(true);
     try {
-      await refreshDetail();
+      const version = await refreshDetail();
+      if (
+        version !== undefined &&
+        version !== editConflictVersion &&
+        viewIdentity.current === view &&
+        accountGeneration.current === account &&
+        (document.activeElement === trigger || focusIsLost())
+      ) {
+        focusAfterReply(() => editNameLabelRef.current?.control);
+      }
     } finally {
       if (viewIdentity.current === view && accountGeneration.current === account) setEditPending(false);
     }

@@ -311,7 +311,7 @@ describe("MediaCollectionsLibrary", () => {
     expect(router.state.location.pathname).toBe(`/media/collections/${collectionId}`);
   });
 
-  it("keeps the draft when the conflict reload fails and makes the saved version available on retry", async () => {
+  it("keeps the draft and returns focus to the name after retrying a failed conflict reload", async () => {
     mocks.listItems.mockResolvedValueOnce(detail(1))
       .mockRejectedValueOnce(new Error("Connection lost"))
       .mockResolvedValueOnce(detail(2));
@@ -325,8 +325,10 @@ describe("MediaCollectionsLibrary", () => {
     await waitFor(() => expect(reload).toBeEnabled());
     expect(name).toHaveValue("My revision");
     expect(screen.getByRole("button", { name: "Save collection details" })).toBeDisabled();
+    reload.focus();
     fireEvent.click(reload);
     expect(await screen.findByRole("button", { name: "Load the saved version" })).toBeEnabled();
+    await waitFor(() => expect(name).toHaveFocus());
     expect(name).toHaveValue("My revision");
     expect(mocks.listItems).toHaveBeenCalledTimes(3);
     expect(mocks.mutate).toHaveBeenCalledOnce();
