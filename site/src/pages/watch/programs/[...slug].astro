@@ -1,5 +1,6 @@
 ---
 import type { GetStaticPaths } from "astro";
+import FirstViewEnd from "../../../components/FirstViewEnd.astro";
 import PublicSiteLayout from "../../../layouts/PublicSiteLayout.astro";
 import launchContent from "../../../data/launch-media-manager.json";
 import { loadLaunchContentData } from "../../../lib/launch-content-data";
@@ -140,6 +141,8 @@ player?.searchParams.set("autoplay", "false");
             <span aria-hidden="true">▶</span> Open PBS player
           </span>
         </a>
+        {/* The centered play button needs its full label before the first paint. */}
+        <FirstViewEnd />
         <template data-video-player>
           <iframe
             class="video-page__player"
