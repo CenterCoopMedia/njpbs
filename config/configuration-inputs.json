@@ -86,7 +86,7 @@
     },
     {
       "suppliers": ["process-environment"],
-      "names": ["NJPBS_PUBLICATION_R2_CREDENTIAL", "NJPBS_PUBLISHER_CLOUDFLARE_TOKEN", "RELEASE_DRIFT_SHOW_UNLISTED"]
+      "names": ["NJPBS_PUBLICATION_R2_CREDENTIAL", "NJPBS_PUBLISHER_CLOUDFLARE_TOKEN", "RELEASE_DRIFT_SHOW_UNLISTED", "STAFF_RECOVERY_PROJECTS"]
     },
     {
       "suppliers": ["github-variable", "process-environment"],

@@ -156,6 +156,15 @@ reload an active row does not offer Reactivate; deactivate then reactivate if
 needed. Stop assignments on any contradictory readback and preserve audits,
 protected rules and activation evidence for recovery.
 
+## Recovery without an Owner
+
+When no Owner can sign in, `scripts/restore-staff-owner.mjs` sets one active
+staff account with a verified address to Owner. It takes the service-account
+JSON on stdin, one address in a private file, and an explicit project.
+`STAFF_RECOVERY_PROJECTS` must list that project; it has no default. Without
+`--confirm` it only prints the present state. It writes one audit row, reads the
+level back and sends no message. It does not create or reactivate an account.
+
 ## Proof limits
 
 Verify account creation, verification/resend/reset, approve/deny, Viewer reads,
