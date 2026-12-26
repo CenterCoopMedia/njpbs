@@ -138,8 +138,8 @@ describe("build-free scheduled Post acceptance", () => {
     await db.doc("cmsPosts/first").update({ createdBy: "writer" });
     await db.doc("cmsPosts/second").set({ ...post("second"), createdBy: "writer" });
     for (const id of ["first", "second"]) expect((await schedule(id)).code).toBe(200);
-    // Nobody can publish this Post when its time comes. The other one is published and stays unconfirmed.
-    await legacyHomeCard();
+    // The first Post has lost its required title. The other one publishes and stays unconfirmed.
+    await db.doc("cmsPosts/first").update({ title: "" });
     // An administrator assigned the Page after it was scheduled.
     await db.doc("cmsPages/contact").set({ title: "Contact", template: "genericPage", blocks: [], status: "scheduled", version: 1,
       publishAt: due, createdBy: "writer", updatedBy: "administrator", scheduledBy: actor.uid });
@@ -160,7 +160,6 @@ describe("build-free scheduled Post acceptance", () => {
       .toEqual({ files: [], drafts: [], published: [] });
 
     // A colleague who corrects the draft before anybody repairs the schedule does not take over its failure.
-    await db.doc("cmsPages/home").delete();
     const { version: baseVersion } = (await db.doc("cmsPosts/first").get()).data();
     const colleague = { ...actor, uid: "colleague" };
     const saved = await schedule("first", { baseVersion, scheduleAt: null, document: { title: "First story, corrected" } },
