@@ -16,6 +16,7 @@ import {
   authorProfileFormChanged,
   authorProfileFormFromProfile,
   authorProfileFormText,
+  mergeSavedAuthorProfile,
   emptyAuthorProfileForm,
   validateAuthorProfileForm,
   type AuthorProfileFieldName,
@@ -132,7 +133,6 @@ function EditableAuthorProfileRoute() {
     };
   }, []);
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const heldPhoto = useHeldPhotoGuard();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profile, setProfile] = useState<SelfAuthorProfile | null>(null);
   const [values, setValues] = useState<AuthorProfileFormValues>(emptyAuthorProfileForm());
@@ -140,6 +140,7 @@ function EditableAuthorProfileRoute() {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthorProfileFieldName, string>>>({});
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [photoSaving, setPhotoSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<ConflictState>(null);
@@ -195,6 +196,16 @@ function EditableAuthorProfileRoute() {
   }, [load]);
 
   const dirty = authorProfileFormChanged(values, baseline);
+  const heldPhoto = useHeldPhotoGuard(
+    // The photo question already covers the save of a photo, so that save does not replace it with a wait.
+    (saving && !photoSaving) || visibilityPending,
+    saveError !== null || conflict !== null || visibilityError !== null || archiveQuestion !== null,
+    // Without the form there is nothing to go back to.
+    dirty && loadState === "ready",
+  );
+  // A photo upload can end long after it started, so it reads the form as it is then.
+  const form = useRef({ values, baseline });
+  form.current = { values, baseline };
 
   function updateValues(next: AuthorProfileFormValues) {
     setValues(next);
@@ -207,7 +218,7 @@ function EditableAuthorProfileRoute() {
   // told someone else changed the profile, so overwriting is a choice, never a retry
   // that quietly wins a race.
   async function submit(overwrite = false): Promise<void> {
-    if (!profile) return;
+    if (!profile || saving || visibilityPending || (conflict?.kind === "edit" && !overwrite)) return;
     const validation = validateAuthorProfileForm(values);
     setFieldErrors(validation.fieldErrors);
     setFormErrors(validation.formErrors);
@@ -220,13 +231,28 @@ function EditableAuthorProfileRoute() {
     setSaving(true);
     setSaveError(null);
     setSavedMessage(null);
+    setVisibilityError(null);
     try {
       const token = await getIdToken();
-      const expectedVersion = overwrite ? (await cmsGetAuthorProfile(token)).profile.version : profile.version;
-      const response = await cmsUpdateAuthorProfile(token, {
-        ...validation.value,
-        expectedVersion,
-      });
+      let value = validation.value;
+      let expectedVersion = profile.version;
+      if (overwrite) {
+        // The person chose to keep what they changed. A field that they did not change is not
+        // their version, so another person's correction there stays (#2452).
+        const latest = (await cmsGetAuthorProfile(token)).profile;
+        const merged = mergeSavedAuthorProfile(values, baseline, authorProfileFormFromProfile(latest)).values;
+        const checked = validateAuthorProfileForm(merged);
+        if (!mountedRef.current) return;
+        if (!checked.value) {
+          setValues(merged);
+          setFieldErrors(checked.fieldErrors);
+          setFormErrors(checked.formErrors);
+          return;
+        }
+        value = checked.value;
+        expectedVersion = latest.version;
+      }
+      const response = await cmsUpdateAuthorProfile(token, { ...value, expectedVersion });
       if (!mountedRef.current) return;
       applyProfile(response.profile);
       setSavedMessage("Profile saved.");
@@ -285,12 +311,14 @@ function EditableAuthorProfileRoute() {
   // kept its old photograph.
   //
   // Read the current saved profile before attaching the file. This preserves any
-  // profile save that completed while the upload was in flight. Local edits made
-  // during the upload stay in `values`; only the saved photo and version baseline
-  // are replaced below.
+  // profile save that completed while the upload was in flight. Local edits stay in
+  // `values`, and each field that this person did not change takes the saved value.
+  // Without that, a correction by an administrator looked like an unsaved change
+  // here, and the next save put the old text back (#2452).
   const saveUploadedPhoto = useCallback(
     async (photo: AuthorPhotoFormValue): Promise<void> => {
       setSaving(true);
+      setPhotoSaving(true);
       setSaveError(null);
       setSavedMessage(null);
       try {
@@ -301,6 +329,10 @@ function EditableAuthorProfileRoute() {
 
         for (let attempt = 0; attempt < 2; attempt += 1) {
           const currentValues = authorProfileFormFromProfile(current);
+          if (mergeSavedAuthorProfile(form.current.values, form.current.baseline, currentValues).clash) {
+            setConflict({ kind: "edit" });
+            throw new Error("Review the changes to your profile before adding the photo.");
+          }
           const validation = validateAuthorProfileForm({
             ...currentValues,
             photo,
@@ -332,12 +364,11 @@ function EditableAuthorProfileRoute() {
 
         if (!response || !mountedRef.current) return;
         const savedValues = authorProfileFormFromProfile(response.profile);
+        const local = { ...form.current.values, photo: savedValues.photo };
+        const merged = mergeSavedAuthorProfile(local, form.current.baseline, savedValues);
         setProfile(response.profile);
         setBaseline(savedValues);
-        setValues((localValues) => ({
-          ...localValues,
-          photo: savedValues.photo,
-        }));
+        setValues(merged.values);
         setConflict(null);
         setOwnPhoto(response.profile.photo ?? null);
         setSavedMessage("Photo saved.");
@@ -354,7 +385,10 @@ function EditableAuthorProfileRoute() {
           )}`,
         );
       } finally {
-        if (mountedRef.current) setSaving(false);
+        if (mountedRef.current) {
+          setSaving(false);
+          setPhotoSaving(false);
+        }
       }
     },
     [getIdToken, setOwnPhoto],
@@ -366,15 +400,16 @@ function EditableAuthorProfileRoute() {
   }
 
   // `retry` is the way out of a publish/unpublish conflict: read the stored version,
-  // then make the same visibility change against it. It is only ever offered with a
-  // clean form, so nothing typed can be lost to the reload it does.
+  // then make the same visibility change against it. It is off while the form has
+  // unsaved changes, so nothing typed can be lost to the reload it does.
   async function setVisibility(
     visibility: Visibility,
     retry = false,
     answer?: { archiveAuthor: ArchiveAuthorAnswer; version: number },
   ): Promise<void> {
-    if (!profile) return;
+    if (!profile || dirty || saving || visibilityPending) return;
     setVisibilityPending(true);
+    setSaveError(null);
     setVisibilityError(null);
     setVisibilityNotice(null);
     setArchiveQuestion(null);
@@ -506,12 +541,12 @@ function EditableAuthorProfileRoute() {
                 unsaved={dirty}
                 draft={authorProfileFormText(values)}
                 saved={authorProfileFormText(baseline)}
-                onLoad={() => heldPhoto.guard(() => void load())}
+                onLoad={() => heldPhoto.guardPhoto(() => void load())}
               >
                 Load the saved version
               </LoadSavedVersion>
               <Button
-                disabled={dirty || (conflict.visibility === "published" && !canTurnOn)}
+                disabled={dirty || saving || visibilityPending || (conflict.visibility === "published" && !canTurnOn)}
                 onClick={() => void setVisibility(conflict.visibility, true)}
                 variant="secondary"
               >
@@ -552,7 +587,7 @@ function EditableAuthorProfileRoute() {
                 unsaved={dirty}
                 draft={authorProfileFormText(values)}
                 saved={authorProfileFormText(baseline)}
-                onLoad={() => heldPhoto.guard(() => void load())}
+                onLoad={() => heldPhoto.guardPhoto(() => void load())}
               >
                 Load the saved version
               </LoadSavedVersion>
@@ -617,7 +652,7 @@ function EditableAuthorProfileRoute() {
           </span>
           <div className="author-profile-actions">
             <AsyncActionButton
-              disabled={!dirty}
+              disabled={!dirty || visibilityPending || conflict?.kind === "edit"}
               label="Save profile"
               pending={saving}
               pendingAnnouncement="Saving your profile."

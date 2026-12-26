@@ -1,5 +1,5 @@
 import { confirmLoadSaved } from "./helpers/load-saved";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, RouterProvider, createMemoryRouter } from "react-router";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
 
@@ -574,6 +574,189 @@ describe("author profile route", () => {
     expect(signOut).not.toHaveBeenCalled();
   });
 
+  it("asks before a link or a closed tab drops typed text", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    const router = createMemoryRouter([
+      { path: "/profile", element: <><Link to="/elsewhere">Elsewhere</Link><AuthorProfileRoute /></> },
+      { path: "/elsewhere", element: <p>Elsewhere page</p> },
+    ], { initialEntries: ["/profile"] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    const closeTab = () => {
+      const unload = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(unload);
+      return unload.defaultPrevented;
+    };
+    expect(closeTab()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    expect(closeTab()).toBe(true);
+
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    expect(await screen.findByText("Leave with unsaved changes?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(router.state.location.pathname).toBe("/profile");
+    expect(screen.getByLabelText("Job title")).toHaveValue("Senior director");
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
+    expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
+  });
+
+  it("lets a link wait for a running save and then go on without a question", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    let finishSave: (value: unknown) => void = () => undefined;
+    mocks.cmsUpdateAuthorProfile.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+    const router = createMemoryRouter([
+      { path: "/profile", element: <><Link to="/elsewhere">Elsewhere</Link><AuthorProfileRoute /></> },
+      { path: "/elsewhere", element: <p>Elsewhere page</p> },
+    ], { initialEntries: ["/profile"] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    expect(await screen.findByText(/Finishing the profile action before leaving/)).toBeInTheDocument();
+    expect(screen.queryByText("Leave with unsaved changes?")).toBeNull();
+    finishSave({ success: true, profile: profile({ jobTitle: "Senior director", version: 5 }) });
+    expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
+  });
+
+  it("keeps a failed save on screen and drops the link that waited for it", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    let failSave: (error: Error) => void = () => undefined;
+    mocks.cmsUpdateAuthorProfile.mockImplementationOnce(() => new Promise((_, reject) => { failSave = reject; }));
+    const router = createMemoryRouter([
+      { path: "/profile", element: <><Link to="/elsewhere">Elsewhere</Link><AuthorProfileRoute /></> },
+      { path: "/elsewhere", element: <p>Elsewhere page</p> },
+    ], { initialEntries: ["/profile"] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    await screen.findByText(/Finishing the profile action before leaving/);
+    failSave(new HttpError(500, "The save did not work."));
+    await waitFor(() => expect(screen.queryByText(/Finishing the profile action/)).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(router.state.location.pathname).toBe("/profile");
+    expect(screen.getByLabelText("Job title")).toHaveValue("Senior director");
+    // The next link asks as usual.
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    expect(await screen.findByText("Leave with unsaved changes?")).toBeInTheDocument();
+  });
+
+  it("keeps the one photo question open while the photo is saved", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    let finishUpload: (value: unknown) => void = () => undefined;
+    mocks.uploadAuthorPhoto.mockImplementationOnce(() => new Promise((resolve) => { finishUpload = resolve; }));
+    mocks.cmsUpdateAuthorProfile.mockImplementationOnce(() => new Promise(() => undefined));
+    const router = createMemoryRouter([
+      { path: "/profile", element: <><Link to="/elsewhere">Elsewhere</Link><AuthorProfileRoute /></> },
+      { path: "/elsewhere", element: <p>Elsewhere page</p> },
+    ], { initialEntries: ["/profile"] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    await choosePhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    expect(await screen.findByText("Leave before the photo is added?")).toBeInTheDocument();
+    finishUpload({
+      success: true, asset: uploadedAsset("asset-uploaded", "https://media.njpbs.org/cms-media/staff-profile/asset-uploaded/new.png"),
+    });
+    await waitFor(() => expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("Leave before the photo is added?")).toBeInTheDocument();
+    expect(screen.queryByText(/Finishing the profile action/)).toBeNull();
+  });
+
+  it("lets sign-out wait for a running save and then go on without a question", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    let finishSave: (value: unknown) => void = () => undefined;
+    mocks.cmsUpdateAuthorProfile.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+    const signOut = vi.fn();
+    function SignOut() {
+      const requestExit = useExitGuard();
+      return <button type="button" onClick={() => requestExit(signOut)}>Sign out</button>;
+    }
+    render(<MemoryRouter><ExitGuardProvider><SignOut /><AuthorProfileRoute /></ExitGuardProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(signOut).not.toHaveBeenCalled();
+    finishSave({ success: true, profile: profile({ jobTitle: "Senior director", version: 5 }) });
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks before sign-out drops typed text", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    const signOut = vi.fn();
+    function SignOut() {
+      const requestExit = useExitGuard();
+      return <button type="button" onClick={() => requestExit(signOut)}>Sign out</button>;
+    }
+    render(<MemoryRouter><ExitGuardProvider><SignOut /><AuthorProfileRoute /></ExitGuardProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it("holds the fields while a visibility change runs, so its answer replaces no typed text", async () => {
+    await renderLoaded({ visibility: "published", publicPath: "/authors/sam-morgan/" });
+    mocks.cmsSetAuthorProfileVisibility.mockImplementationOnce(() => new Promise(() => undefined));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off my page" }));
+    await waitFor(() => expect(screen.getByLabelText("Job title")).toBeDisabled());
+  });
+
+  it("takes another person's correction into untouched fields when a photo is saved", async () => {
+    await renderLoaded();
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    const corrected = profile({ version: 5, bio: "Corrected by an administrator." });
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: corrected });
+    mocks.cmsUpdateAuthorProfile.mockResolvedValueOnce({
+      success: true, profile: { ...corrected, version: 6, photo: { ...storedPhoto(), assetId: "asset-uploaded" } },
+    });
+    mocks.uploadAuthorPhoto.mockResolvedValueOnce({
+      success: true, asset: uploadedAsset("asset-uploaded", "https://media.njpbs.org/cms-media/staff-profile/asset-uploaded/new.png"),
+    });
+    await choosePhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    expect(await screen.findByText("Photo saved.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Short bio")).toHaveValue("Corrected by an administrator.");
+    expect(screen.getByLabelText("Job title")).toHaveValue("Senior director");
+
+    mocks.cmsUpdateAuthorProfile.mockResolvedValueOnce({ success: true, profile: { ...corrected, version: 7 } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(mocks.cmsUpdateAuthorProfile).toHaveBeenLastCalledWith("id-token",
+      expect.objectContaining({ expectedVersion: 6, jobTitle: "Senior director", bio: "Corrected by an administrator." })));
+  });
+
+  it("shows the conflict without updating the profile when both people changed one field", async () => {
+    await renderLoaded();
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    const corrected = profile({ version: 5, jobTitle: "Managing editor", bio: "Corrected by an administrator." });
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: corrected });
+    mocks.uploadAuthorPhoto.mockResolvedValueOnce({
+      success: true, asset: uploadedAsset("asset-uploaded", "https://media.njpbs.org/cms-media/staff-profile/asset-uploaded/new.png"),
+    });
+    await choosePhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    expect(await screen.findByText("This profile changed after you opened it")).toBeInTheDocument();
+    expect(screen.getByLabelText("Job title")).toHaveValue("Senior director");
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    expect(mocks.cmsUpdateAuthorProfile).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Save my version anyway" }));
+    await waitFor(() => expect(mocks.cmsUpdateAuthorProfile).toHaveBeenLastCalledWith("id-token",
+      expect.objectContaining({ expectedVersion: 5, jobTitle: "Senior director", bio: "Corrected by an administrator." })));
+  });
+
   it("holds a photo that finishes during a save conflict instead of saving over it", async () => {
     await renderLoaded();
     let finishUpload: (value: unknown) => void = () => undefined;
@@ -692,6 +875,16 @@ describe("author profile route", () => {
     ).toBeInTheDocument();
     fireEvent.click(unpublish);
     expect(mocks.cmsSetAuthorProfileVisibility).not.toHaveBeenCalled();
+  });
+
+  it("holds the second try of an unpublish while the form has typed text", async () => {
+    await renderLoaded({ visibility: "published", publicPath: "/authors/sam-morgan/" });
+    mocks.cmsSetAuthorProfileVisibility.mockRejectedValueOnce(new HttpError(409, "Profile was changed by someone else"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off my page" }));
+    const again = await screen.findByRole("button", { name: "Try to turn it off again" });
+    await waitFor(() => expect(again).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    expect(again).toBeDisabled();
   });
 
   it("offers a way out of an unpublish conflict that actually unpublishes", async () => {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "kind": "fixed",
+  "title": "Profile changes are no longer lost without a question",
+  "body": "My profile and Staff profiles now ask before you leave, close a profile, open another one or sign out with unsaved changes. When you add a photo while a colleague corrects your profile, the form takes over their correction instead of putting the old text back. If you both changed the same field, Boardwalk asks which version to keep. The fields also wait while a profile is published or unpublished.",
+  "prs": []
+}

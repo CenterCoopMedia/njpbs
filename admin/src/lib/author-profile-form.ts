@@ -215,6 +215,42 @@ export function authorProfileFormChanged(a: AuthorProfileFormValues, b: AuthorPr
 }
 
 /**
+ * Bring a newer saved profile into a form that is still open.
+ *
+ * `baseline` is the saved profile that the form started from. A field that the person did not change takes
+ * the saved value, so an old copy never looks like an edit. A field that the person changed stays. `clash` means
+ * that someone else changed one of those fields too: the person has to choose, and the form cannot.
+ */
+export function mergeSavedAuthorProfile(
+  local: AuthorProfileFormValues,
+  baseline: AuthorProfileFormValues,
+  saved: AuthorProfileFormValues,
+): { values: AuthorProfileFormValues; clash: boolean } {
+  let clash = false;
+  const pick = <T>(mine: T, before: T, theirs: T): T => {
+    const same = (a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
+    if (same(mine, before)) return theirs;
+    if (!same(theirs, before) && !same(theirs, mine)) clash = true;
+    return mine;
+  };
+  const links = { ...local.links };
+  for (const platform of SOCIAL_PLATFORMS) {
+    const url = pick(local.links[platform].url, baseline.links[platform].url, saved.links[platform].url);
+    links[platform] = url === local.links[platform].url ? local.links[platform] : saved.links[platform];
+  }
+  const values = {
+    displayName: pick(local.displayName, baseline.displayName, saved.displayName),
+    jobTitle: pick(local.jobTitle, baseline.jobTitle, saved.jobTitle),
+    bio: pick(local.bio, baseline.bio, saved.bio),
+    photo: authorPhotoChanged(local.photo, baseline.photo) ? local.photo : saved.photo,
+    links,
+    pinnedPostId: pick(local.pinnedPostId, baseline.pinnedPostId, saved.pinnedPostId),
+    hiddenPostIds: pick(local.hiddenPostIds, baseline.hiddenPostIds, saved.hiddenPostIds),
+  };
+  return { values, clash };
+}
+
+/**
  * Check a form submission and, when it passes, return the draft body to send.
  *
  * A social link is optional. A filled link is checked against the same allowlist

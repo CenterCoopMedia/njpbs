@@ -211,8 +211,8 @@ function AuthorProfilesSurface() {
   const busy = request !== null;
   // A Back or Forward pressed during a request waits for it. It goes ahead after a
   // success and is dropped after a failure or conflict, so it stays on screen.
-  const heldPhoto = useHeldPhotoGuard(busy, lastRequestFailed);
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
+  const heldPhoto = useHeldPhotoGuard(busy, lastRequestFailed, dirty && loadState === "ready");
   const linkedUser = linkableUsers.find((entry) => entry.uid === linkedUid);
 
   // Runs one request for the roster. It refuses to start while another runs, clears
@@ -359,6 +359,8 @@ function AuthorProfilesSurface() {
                   const question = archiveAuthorQuestion(error);
                   if (!question) throw error;
                   setArchiveQuestion({ authorId: selected.authorId, question });
+                  // The question needs an answer, so a held Back does not leave past it.
+                  setLastRequestFailed(true);
                   return null;
                 })
               : await cmsAdminUpdateAuthorProfile(token, {
@@ -574,7 +576,9 @@ function AuthorProfilesSurface() {
             onSubmit={(event) => {
               event.preventDefault();
               // Creating reloads the roster and opens the new profile, which closes this one.
-              heldPhoto.guard(() => void createProfile());
+              // An empty name creates nothing, so its message needs no question first.
+              if (createName.trim()) heldPhoto.guard(() => void createProfile());
+              else void createProfile();
             }}
           >
             <div className="author-profile-field">
@@ -699,7 +703,7 @@ function AuthorProfilesSurface() {
                   unsaved={dirty}
                   draft={authorProfileFormText(values)}
                   saved={authorProfileFormText(baseline)}
-                  onLoad={() => heldPhoto.guard(reloadProfile)}
+                  onLoad={() => heldPhoto.guardPhoto(reloadProfile)}
                 >
                   Reload staff profiles
                 </LoadSavedVersion>
