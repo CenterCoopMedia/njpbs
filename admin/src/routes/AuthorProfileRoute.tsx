@@ -218,7 +218,7 @@ function EditableAuthorProfileRoute() {
   // told someone else changed the profile, so overwriting is a choice, never a retry
   // that quietly wins a race.
   async function submit(overwrite = false): Promise<void> {
-    if (!profile) return;
+    if (!profile || saving || visibilityPending || (conflict?.kind === "edit" && !overwrite)) return;
     const validation = validateAuthorProfileForm(values);
     setFieldErrors(validation.fieldErrors);
     setFormErrors(validation.formErrors);
@@ -329,6 +329,10 @@ function EditableAuthorProfileRoute() {
 
         for (let attempt = 0; attempt < 2; attempt += 1) {
           const currentValues = authorProfileFormFromProfile(current);
+          if (mergeSavedAuthorProfile(form.current.values, form.current.baseline, currentValues).clash) {
+            setConflict({ kind: "edit" });
+            throw new Error("Review the changes to your profile before adding the photo.");
+          }
           const validation = validateAuthorProfileForm({
             ...currentValues,
             photo,
@@ -362,19 +366,10 @@ function EditableAuthorProfileRoute() {
         const savedValues = authorProfileFormFromProfile(response.profile);
         const local = { ...form.current.values, photo: savedValues.photo };
         const merged = mergeSavedAuthorProfile(local, form.current.baseline, savedValues);
-        if (!merged.clash) {
-          setProfile(response.profile);
-          setBaseline(savedValues);
-          setValues(merged.values);
-          setConflict(null);
-        } else {
-          // Someone else changed a field that this person changed too. The photo is saved. The form keeps
-          // its old version, so a save is refused until the person chooses in the conflict message.
-          setProfile((opened) => opened && { ...opened, photo: response.profile.photo });
-          setBaseline({ ...form.current.baseline, photo: savedValues.photo });
-          setValues(local);
-          setConflict({ kind: "edit" });
-        }
+        setProfile(response.profile);
+        setBaseline(savedValues);
+        setValues(merged.values);
+        setConflict(null);
         setOwnPhoto(response.profile.photo ?? null);
         setSavedMessage("Photo saved.");
       } catch (error) {
@@ -412,7 +407,7 @@ function EditableAuthorProfileRoute() {
     retry = false,
     answer?: { archiveAuthor: ArchiveAuthorAnswer; version: number },
   ): Promise<void> {
-    if (!profile) return;
+    if (!profile || dirty || saving || visibilityPending) return;
     setVisibilityPending(true);
     setSaveError(null);
     setVisibilityError(null);
@@ -546,12 +541,12 @@ function EditableAuthorProfileRoute() {
                 unsaved={dirty}
                 draft={authorProfileFormText(values)}
                 saved={authorProfileFormText(baseline)}
-                onLoad={() => heldPhoto.guard(() => void load())}
+                onLoad={() => heldPhoto.guardPhoto(() => void load())}
               >
                 Load the saved version
               </LoadSavedVersion>
               <Button
-                disabled={dirty || (conflict.visibility === "published" && !canTurnOn)}
+                disabled={dirty || saving || visibilityPending || (conflict.visibility === "published" && !canTurnOn)}
                 onClick={() => void setVisibility(conflict.visibility, true)}
                 variant="secondary"
               >
@@ -657,7 +652,7 @@ function EditableAuthorProfileRoute() {
           </span>
           <div className="author-profile-actions">
             <AsyncActionButton
-              disabled={!dirty}
+              disabled={!dirty || visibilityPending || conflict?.kind === "edit"}
               label="Save profile"
               pending={saving}
               pendingAnnouncement="Saving your profile."

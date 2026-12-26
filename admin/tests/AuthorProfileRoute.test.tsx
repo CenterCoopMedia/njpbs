@@ -1,5 +1,5 @@
 import { confirmLoadSaved } from "./helpers/load-saved";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, RouterProvider, createMemoryRouter } from "react-router";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
 
@@ -710,7 +710,7 @@ describe("author profile route", () => {
   it("holds the fields while a visibility change runs, so its answer replaces no typed text", async () => {
     await renderLoaded({ visibility: "published", publicPath: "/authors/sam-morgan/" });
     mocks.cmsSetAuthorProfileVisibility.mockImplementationOnce(() => new Promise(() => undefined));
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off my page" }));
     await waitFor(() => expect(screen.getByLabelText("Job title")).toBeDisabled());
   });
 
@@ -737,34 +737,24 @@ describe("author profile route", () => {
       expect.objectContaining({ expectedVersion: 6, jobTitle: "Senior director", bio: "Corrected by an administrator." })));
   });
 
-  it("shows the conflict when both people changed one field and a photo is saved", async () => {
+  it("shows the conflict without updating the profile when both people changed one field", async () => {
     await renderLoaded();
     fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
     const corrected = profile({ version: 5, jobTitle: "Managing editor", bio: "Corrected by an administrator." });
     mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: corrected });
-    mocks.cmsUpdateAuthorProfile.mockResolvedValueOnce({
-      success: true, profile: { ...corrected, version: 6, photo: { ...storedPhoto(), assetId: "asset-uploaded" } },
-    });
     mocks.uploadAuthorPhoto.mockResolvedValueOnce({
       success: true, asset: uploadedAsset("asset-uploaded", "https://media.njpbs.org/cms-media/staff-profile/asset-uploaded/new.png"),
     });
     await choosePhoto();
     fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
     expect(await screen.findByText("This profile changed after you opened it")).toBeInTheDocument();
-    expect(screen.getByText("Photo saved.")).toBeInTheDocument();
     expect(screen.getByLabelText("Job title")).toHaveValue("Senior director");
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    expect(mocks.cmsUpdateAuthorProfile).not.toHaveBeenCalled();
 
-    // A plain save still names the version that the form started from, so the server refuses it.
-    mocks.cmsUpdateAuthorProfile.mockRejectedValueOnce(new HttpError(409, "Profile was changed by someone else"));
-    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
-    await waitFor(() => expect(mocks.cmsUpdateAuthorProfile).toHaveBeenLastCalledWith("id-token",
-      expect.objectContaining({ expectedVersion: 4 })));
-
-    // The deliberate save keeps the person's own change, and the correction of a field they did not touch.
-    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: { ...corrected, version: 6 } });
     fireEvent.click(await screen.findByRole("button", { name: "Save my version anyway" }));
     await waitFor(() => expect(mocks.cmsUpdateAuthorProfile).toHaveBeenLastCalledWith("id-token",
-      expect.objectContaining({ expectedVersion: 6, jobTitle: "Senior director", bio: "Corrected by an administrator." })));
+      expect.objectContaining({ expectedVersion: 5, jobTitle: "Senior director", bio: "Corrected by an administrator." })));
   });
 
   it("holds a photo that finishes during a save conflict instead of saving over it", async () => {
@@ -890,8 +880,8 @@ describe("author profile route", () => {
   it("holds the second try of an unpublish while the form has typed text", async () => {
     await renderLoaded({ visibility: "published", publicPath: "/authors/sam-morgan/" });
     mocks.cmsSetAuthorProfileVisibility.mockRejectedValueOnce(new HttpError(409, "Profile was changed by someone else"));
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish profile" }));
-    const again = await screen.findByRole("button", { name: "Try unpublishing again" });
+    fireEvent.click(screen.getByRole("button", { name: "Turn off my page" }));
+    const again = await screen.findByRole("button", { name: "Try to turn it off again" });
     await waitFor(() => expect(again).toBeEnabled());
     fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
     expect(again).toBeDisabled();

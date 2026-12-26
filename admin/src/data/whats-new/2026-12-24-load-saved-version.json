@@ -2,6 +2,6 @@
   "date": "2026-12-24",
   "kind": "fixed",
   "title": "Your typed text stays safe when you load a saved version",
-  "body": "When a colleague saves the same content first, Boardwalk offers to load the saved version. In settings, staff profiles, story lists, quick edits, media details and voiceover reviews, that button replaced your unsaved text at once. Boardwalk now asks first and shows the text that you typed, with a button to copy it. In the Page and Post editor, the reload buttons for assignments and publishing ask too.",
+  "body": "When a colleague saves the same content first, Boardwalk offers to load the saved version. In settings, staff profiles, story lists, quick edits, media details and voiceover reviews, that button replaced your unsaved text at once. Boardwalk now asks first and shows the text that you typed, with a button to copy it. In the Page and Post editor, the reload buttons for assignments, publishing and version history ask too.",
   "prs": []
 }
