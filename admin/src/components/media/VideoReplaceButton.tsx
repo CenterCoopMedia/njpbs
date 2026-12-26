@@ -274,13 +274,14 @@ export function VideoReplaceButton({
     controller.current = new AbortController();
     try {
       if (confirming) {
-        const send = confirming === "rollback" ? rollbackVideoReplacement : requestVideoViewingCopy;
         const { signal } = controller.current;
         const result = await whenItsTurn(
           async () => {
             const token = await getIdToken();
             signal.throwIfAborted();
-            return send(token, asset.id, expectedVersion);
+            return confirming === "rollback"
+              ? rollbackVideoReplacement(token, asset.id, expectedVersion)
+              : requestVideoViewingCopy(token, asset.id, expectedVersion, asset.viewingCopy?.state !== "ready");
           },
           { signal, onWait: () => setWaitingForTurn(true) },
         );

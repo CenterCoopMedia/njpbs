@@ -69,11 +69,11 @@ export function chooseVideoReplacement(
   );
 }
 /** A repeated request joins the conversion that is already running. */
-export function requestVideoViewingCopy(token: string, assetId: string, expectedVersion: number) {
+export function requestVideoViewingCopy(token: string, assetId: string, expectedVersion: number, firstCopy: boolean) {
   return postFunction<{ asset: SourceMediaAssetSummary }>(
     "cmsRequestVideoViewingCopy",
     token,
-    { sourceId: "video-library", assetId, expectedVersion, confirmed: true },
+    { sourceId: "video-library", assetId, expectedVersion, confirmed: true, ...(firstCopy ? { firstCopy: true } : {}) },
     {},
     { appCheck: true },
   );

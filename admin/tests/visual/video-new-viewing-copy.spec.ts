@@ -129,7 +129,7 @@ for (const width of [390, 1280]) {
       await expect(make).toBeDisabled();
       await expect(versions.getByRole("heading", { name: "File versions" })).toBeFocused();
       expect((await make.boundingBox())!.y - (await versions.boundingBox())!.y).toBeCloseTo(place, 1);
-      expect(sent).toEqual([{ sourceId: "video-library", assetId: VIDEO_LIBRARY_RECORD.id, expectedVersion: 1, confirmed: true }]);
+      expect(sent).toEqual([{ sourceId: "video-library", assetId: VIDEO_LIBRARY_RECORD.id, expectedVersion: 1, confirmed: true, firstCopy: true }]);
       await page.screenshot({ path: testInfo.outputPath(`making-${width}.png`) });
     });
   });

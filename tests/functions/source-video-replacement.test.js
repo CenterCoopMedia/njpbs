@@ -1563,8 +1563,10 @@ describe("a new viewing copy of the same original", () => {
       await Promise.all([1, 2].map(index => db.doc(`mediaSourcePreviewJobs/busy-${index}`).set({ active: true, actorUid: actor.uid })));
       await expect(request()).rejects.toMatchObject({ status: 429 });
       for (const index of [1, 2]) await db.doc(`mediaSourcePreviewJobs/busy-${index}`).delete();
-      await Promise.all(Array.from({ length: 3 }, () => request()));
+      await Promise.all(Array.from({ length: 3 }, () => request({ firstCopy: true })));
       expect(await convert()).toHaveLength(1);
+      expect(await request({ firstCopy: true })).toMatchObject({ viewingCopy: { state: "ready" } });
+      expect((await replacementRef().get()).exists).toBe(false);
 
       await withoutCopy("failed");
       expect((await start()).statusCode).toBe(200);

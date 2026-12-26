@@ -59,7 +59,7 @@ function firstCopyJob(asset, previous, actor, now) {
   };
 }
 
-async function requestViewingCopy({ firestore, actor, source, assetId, expectedVersion, now = Date.now() }) {
+async function requestViewingCopy({ firestore, actor, source, assetId, expectedVersion, firstCopy, now = Date.now() }) {
   requireReplacePermission(actor, source);
   const {
     advancePreviewAdmissionLocks,
@@ -79,8 +79,9 @@ async function requestViewingCopy({ firestore, actor, source, assetId, expectedV
     const [assetRow, row, publicRow] = await tx.getAll(assetRef, ref, firestore.doc(`cmsPublicVideos/${assetId}`));
     const asset = assetRow.exists ? parseSourceMediaAsset(assetRow.id, assetRow.data()) : null;
     if (!asset || asset.sourceId !== source.id) refuse("This video is no longer in the library.", 404);
+    const ready = asset.rendition?.state === "ready";
     const firstJobRef = firestore.collection(PREVIEW_JOBS).doc(previewIdentity(asset));
-    const firstJob = asset.rendition?.state === "ready" ? null : (await tx.get(firstJobRef)).data();
+    const firstJob = ready ? null : (await tx.get(firstJobRef)).data();
     const existing = row.data();
     // A repeated or concurrent request joins the conversion that is already running.
     if (
@@ -89,8 +90,10 @@ async function requestViewingCopy({ firestore, actor, source, assetId, expectedV
     )
       return sourceMediaAssetDetail(asset);
     if (asset.version !== expectedVersion) refuse("This video changed. Reload it, then try again.");
+    // A first-copy request can be repeated after the job finishes and before its answer reaches Boardwalk.
+    if (firstCopy && ready) return sourceMediaAssetDetail(asset);
     requireNoPendingReplacement(existing, now);
-    if (asset.rendition?.state !== "ready") {
+    if (!ready) {
       await admit();
       const job = firstCopyJob(asset, firstJob, actor, now);
       const rendition = renditionState(job, "processing");
