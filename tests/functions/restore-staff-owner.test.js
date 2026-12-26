@@ -1,6 +1,6 @@
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { restoreStaffOwner } from "../../scripts/restore-staff-owner.mjs";
+import { options, restoreStaffOwner } from "../../scripts/restore-staff-owner.mjs";
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const db = isolatedFirestore("restore-staff-owner.test.js");
@@ -30,6 +30,14 @@ beforeEach(async () => {
 });
 
 describe("Owner recovery", () => {
+  it("takes the permitted projects from the environment only", () => {
+    const args = ["--project", "demo-one", "--email-file", "/nonexistent"];
+    expect(() => options(args, {})).toThrow("set STAFF_RECOVERY_PROJECTS");
+    expect(() => options(args, { STAFF_RECOVERY_PROJECTS: "demo-two" })).toThrow("does not list this project");
+    // A listed project goes on to the next check.
+    expect(() => options(args, { STAFF_RECOVERY_PROJECTS: "demo-two, demo-one" })).toThrow("address file could not be read");
+  });
+
   it("reads without a change, then sets one account to Owner with one audit row", async () => {
     const before = await users();
     expect(await restore("editor@example.org")).toEqual({ before: "editor", otherActiveOwners: 1, changed: false });

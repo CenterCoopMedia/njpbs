@@ -2,6 +2,7 @@
 // Recovery when no Owner can sign in: set one existing Boardwalk staff account to Owner.
 // Staff access normally does this, but only for a signed-in Owner (functions/staff-access-level.js).
 // Usage: <service-account JSON on stdin> | node scripts/restore-staff-owner.mjs --project <id> --email-file <path> [--confirm]
+// STAFF_RECOVERY_PROJECTS lists the project IDs that this may touch, separated by commas. It has no default.
 // Without --confirm it only reads. It prints states and counts, never an address, an ID or a credential.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -82,14 +83,18 @@ export async function restoreStaffOwner({ firestore, auth, email, confirm = fals
   return { ...result, after: stored.accessTier };
 }
 
-function options(args) {
-  const usage = "use --project njpbs-site|njpbs-site-dev --email-file <path> [--confirm]";
+export function options(args, env = process.env) {
+  const usage = "use --project <id> --email-file <path> [--confirm]";
+  const permitted = (env.STAFF_RECOVERY_PROJECTS ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
   const confirm = args.at(-1) === "--confirm";
   const [projectFlag, project, fileFlag, file, ...extra] = confirm ? args.slice(0, -1) : args;
-  if (projectFlag !== "--project" || !["njpbs-site", "njpbs-site-dev"].includes(project)) refuse(usage);
-  if (fileFlag !== "--email-file" || !file || extra.length) refuse(usage);
-  if (process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST)
-    refuse("unset the emulator variables");
+  if (projectFlag !== "--project" || !project || fileFlag !== "--email-file" || !file || extra.length) refuse(usage);
+  if (!permitted.length) refuse("set STAFF_RECOVERY_PROJECTS to the permitted project IDs");
+  if (!permitted.includes(project)) refuse("STAFF_RECOVERY_PROJECTS does not list this project");
+  if (env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_AUTH_EMULATOR_HOST) refuse("unset the emulator variables");
   let email;
   try {
     email = readFileSync(file, "utf8").trim().toLowerCase();
