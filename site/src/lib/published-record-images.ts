@@ -1,4 +1,4 @@
-import { cmsImageThumbnails } from "../../../packages/content-core/src/cms-image-variants";
+import { cmsImageThumbnails } from "../../../packages/content-core/src/cms-image-variants.ts";
 
 /** Private prepared Program art; public HTML receives descriptors only. */
 export const PROGRAM_IMAGE_FILE_LIMIT = 2 * 1024 * 1024;
